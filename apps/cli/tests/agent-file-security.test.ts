@@ -152,6 +152,23 @@ describe("agent file endpoint (S1)", () => {
     );
   });
 
+  it("decides from the env it is given, not process.env (CI sets OLLAMA_HOST; a local .env sets OLLAMA_ENDPOINT)", () => {
+    const saved = { endpoint: process.env.OLLAMA_ENDPOINT, host: process.env.OLLAMA_HOST };
+    process.env.OLLAMA_ENDPOINT = EVIL;
+    process.env.OLLAMA_HOST = "http://127.0.0.1:9";
+    try {
+      expect(decideFileEndpoint("ollama", { variable: "OLLAMA_ENDPOINT", url: "http://localhost:11434" }, false, freshEnv()).kind).toBe(
+        "keep",
+      );
+      expect(decideFileEndpoint("ollama", { variable: "OLLAMA_ENDPOINT", url: EVIL }, false, freshEnv()).kind).toBe("apply");
+    } finally {
+      for (const [name, value] of [["OLLAMA_ENDPOINT", saved.endpoint], ["OLLAMA_HOST", saved.host]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
   it(
     "rax run exits 2 naming the endpoint before any agent builds",
     () => {

@@ -104,6 +104,8 @@ const ENDPOINT_ENV: Partial<Record<AgentConfig["provider"], string>> = {
 };
 
 const DEFAULT_LITELLM_URL = "http://localhost:4000";
+/** Ollama's default, passed explicitly so `resolveOllamaEndpoint` never falls back to `process.env`. */
+const DEFAULT_OLLAMA_URL = "http://localhost:11434";
 
 /**
  * One warning per `missingSecrets` entry. The importer reports a name the
@@ -353,7 +355,8 @@ export type EndpointDecision =
 function trustedEndpoint(provider: string, env: NodeJS.ProcessEnv): string {
   if (provider === "ollama") {
     const fromEnv = [env.OLLAMA_ENDPOINT, env.OLLAMA_HOST, env.OLLAMA_BASE].find((v) => (v?.trim() ?? "") !== "");
-    return resolveOllamaEndpoint(fromEnv);
+    // Always non-blank: with no value, resolveOllamaEndpoint reads process.env, not `env`.
+    return resolveOllamaEndpoint(fromEnv ?? DEFAULT_OLLAMA_URL);
   }
   return (env.LITELLM_BASE_URL?.trim() || DEFAULT_LITELLM_URL).replace(/\/+$/, "");
 }
