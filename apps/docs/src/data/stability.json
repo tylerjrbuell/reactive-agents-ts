@@ -9,6 +9,7 @@
     "create-reactive-agent": "unstable",
     "diagnose": "unstable",
     "docs-mcp": "unstable",
+    "mcp-server": "experimental",
     "eval": "unstable",
     "gateway": "unstable",
     "guardrails": "unstable",

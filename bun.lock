@@ -37,29 +37,28 @@
         "reactive-agents": "dist/index.js",
       },
       "dependencies": {
-        "@modelcontextprotocol/sdk": "^1.32.2",
-        "@reactive-agents/a2a": "workspace:*",
-        "@reactive-agents/core": "workspace:*",
-        "@reactive-agents/diagnose": "workspace:*",
-        "@reactive-agents/eval": "workspace:*",
-        "@reactive-agents/llm-provider": "workspace:*",
-        "@reactive-agents/memory": "workspace:*",
-        "@reactive-agents/runtime": "workspace:*",
-        "@reactive-agents/tools": "workspace:*",
-        "@reactive-agents/trace": "workspace:*",
+        "@reactive-agents/a2a": "0.19.1",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/diagnose": "0.19.1",
+        "@reactive-agents/eval": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/memory": "0.19.1",
+        "@reactive-agents/runtime": "0.19.1",
+        "@reactive-agents/tools": "0.19.1",
+        "@reactive-agents/trace": "0.19.1",
         "boxen": "^8.0.1",
         "chalk": "^5.4.0",
-        "create-reactive-agent": "workspace:*",
+        "create-reactive-agent": "0.19.1",
         "effect": "^3.10.0",
         "ora": "^8.2.0",
       },
       "devDependencies": {
-        "@reactive-agents/benchmarks": "workspace:*",
+        "@reactive-agents/benchmarks": "0.19.1",
         "bun-types": "^1.3.13",
         "typescript": "^6.0.3",
       },
       "peerDependencies": {
-        "@reactive-agents/cortex": "workspace:*",
+        "@reactive-agents/cortex": "0.19.1",
       },
       "optionalPeers": [
         "@reactive-agents/cortex",
@@ -205,16 +204,16 @@
       "name": "@reactive-agents/benchmarks",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/cost": "0.18.0",
-        "@reactive-agents/judge-server": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/reasoning": "0.18.0",
-        "@reactive-agents/replay": "0.18.0",
-        "@reactive-agents/runtime": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
-        "@reactive-agents/tools": "0.18.0",
-        "@reactive-agents/trace": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/cost": "0.19.1",
+        "@reactive-agents/judge-server": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/reasoning": "0.19.1",
+        "@reactive-agents/replay": "0.19.1",
+        "@reactive-agents/runtime": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
+        "@reactive-agents/tools": "0.19.1",
+        "@reactive-agents/trace": "0.19.1",
         "effect": "^3.10.0",
       },
       "devDependencies": {
@@ -237,9 +236,9 @@
       "name": "@reactive-agents/channels",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/gateway": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/gateway": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
         "effect": "^3.10.0",
       },
       "devDependencies": {
@@ -254,7 +253,7 @@
       "name": "@reactive-agents/compose",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -280,11 +279,11 @@
       "name": "@reactive-agents/cost",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/judgment": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/memory": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/judgment": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/memory": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -314,8 +313,8 @@
         "rax-diagnose": "./dist/cli.js",
       },
       "dependencies": {
-        "@reactive-agents/replay": "0.18.0",
-        "@reactive-agents/trace": "0.18.0",
+        "@reactive-agents/replay": "0.19.1",
+        "@reactive-agents/trace": "0.19.1",
         "effect": "^3.10.0",
       },
       "devDependencies": {
@@ -343,10 +342,10 @@
       "name": "@reactive-agents/eval",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/judgment": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/judgment": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -361,8 +360,8 @@
       "name": "@reactive-agents/gateway",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -377,9 +376,9 @@
       "name": "@reactive-agents/guardrails",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/judgment": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/judgment": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -394,7 +393,7 @@
       "name": "@reactive-agents/health",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/runtime-shim": "0.18.0",
+        "@reactive-agents/runtime-shim": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -443,11 +442,11 @@
       "name": "@reactive-agents/judge-server",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/eval": "0.18.0",
-        "@reactive-agents/judgment": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/eval": "0.19.1",
+        "@reactive-agents/judgment": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
         "effect": "*",
       },
       "peerDependencies": {
@@ -458,8 +457,8 @@
       "name": "@reactive-agents/judgment",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
         "@typesafe-ai/sdk": "^0.6.0",
         "effect": "^3.10.0",
       },
@@ -476,9 +475,9 @@
       "name": "@reactive-agents/llm-provider",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/memory": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/memory": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
       },
       "devDependencies": {
         "@google/genai": "^1.42.0",
@@ -497,12 +496,25 @@
         "effect": "^3.10.0",
       },
     },
+    "packages/mcp-server": {
+      "name": "@reactive-agents/mcp-server",
+      "version": "0.19.1",
+      "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.32.2",
+        "@reactive-agents/runtime-shim": "0.19.1",
+      },
+      "devDependencies": {
+        "bun-types": "^1.3.13",
+        "tsup": "*",
+        "typescript": "^6.0.3",
+      },
+    },
     "packages/memory": {
       "name": "@reactive-agents/memory",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -523,7 +535,7 @@
         "@opentelemetry/resources": "^2.6.0",
         "@opentelemetry/sdk-metrics": "^2.6.0",
         "@opentelemetry/sdk-trace-base": "^2.6.0",
-        "@reactive-agents/core": "0.19.0",
+        "@reactive-agents/core": "0.19.1",
         "boxen": "^8.0.1",
         "chalk": "^5.4.0",
       },
@@ -545,8 +557,8 @@
         "@opentelemetry/resources": "^2.6.0",
         "@opentelemetry/sdk-trace-base": "^2.6.0",
         "@opentelemetry/sdk-trace-node": "^2.6.0",
-        "@reactive-agents/core": "0.19.0",
-        "@reactive-agents/observability": "0.19.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/observability": "0.19.1",
         "effect": "^3.10.0",
       },
       "devDependencies": {
@@ -558,7 +570,7 @@
       "name": "@reactive-agents/prompts",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -629,10 +641,10 @@
       "name": "@reactive-agents/reactive-intelligence",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
-        "@reactive-agents/trace": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
+        "@reactive-agents/trace": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -647,13 +659,13 @@
       "name": "@reactive-agents/reasoning",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/judgment": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/memory": "0.18.0",
-        "@reactive-agents/observability": "0.18.0",
-        "@reactive-agents/prompts": "0.18.0",
-        "@reactive-agents/tools": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/judgment": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/memory": "0.19.1",
+        "@reactive-agents/observability": "0.19.1",
+        "@reactive-agents/prompts": "0.19.1",
+        "@reactive-agents/tools": "0.19.1",
         "@standard-schema/spec": "^1.0.0",
         "@valibot/to-json-schema": "^1.7.1",
         "ulid": "^2.3.0",
@@ -675,10 +687,10 @@
       "name": "@reactive-agents/replay",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/tools": "0.18.0",
-        "@reactive-agents/trace": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/tools": "0.19.1",
+        "@reactive-agents/trace": "0.19.1",
         "effect": "^3.10.0",
       },
       "devDependencies": {
@@ -690,33 +702,33 @@
       "name": "@reactive-agents/runtime",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/a2a": "0.18.0",
-        "@reactive-agents/channels": "0.18.0",
-        "@reactive-agents/compose": "0.18.0",
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/cost": "0.18.0",
-        "@reactive-agents/eval": "0.18.0",
-        "@reactive-agents/gateway": "0.18.0",
-        "@reactive-agents/guardrails": "0.18.0",
-        "@reactive-agents/health": "0.18.0",
-        "@reactive-agents/judgment": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/memory": "0.18.0",
-        "@reactive-agents/observability": "0.18.0",
-        "@reactive-agents/observe": "0.18.0",
-        "@reactive-agents/prompts": "0.18.0",
-        "@reactive-agents/reactive-intelligence": "0.18.0",
-        "@reactive-agents/reasoning": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
-        "@reactive-agents/tools": "0.18.0",
-        "@reactive-agents/trace": "0.18.0",
-        "@reactive-agents/verification": "0.18.0",
+        "@reactive-agents/a2a": "0.19.1",
+        "@reactive-agents/channels": "0.19.1",
+        "@reactive-agents/compose": "0.19.1",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/cost": "0.19.1",
+        "@reactive-agents/eval": "0.19.1",
+        "@reactive-agents/gateway": "0.19.1",
+        "@reactive-agents/guardrails": "0.19.1",
+        "@reactive-agents/health": "0.19.1",
+        "@reactive-agents/judgment": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/memory": "0.19.1",
+        "@reactive-agents/observability": "0.19.1",
+        "@reactive-agents/observe": "0.19.1",
+        "@reactive-agents/prompts": "0.19.1",
+        "@reactive-agents/reactive-intelligence": "0.19.1",
+        "@reactive-agents/reasoning": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
+        "@reactive-agents/tools": "0.19.1",
+        "@reactive-agents/trace": "0.19.1",
+        "@reactive-agents/verification": "0.19.1",
         "@standard-schema/spec": "^1.0.0",
       },
       "devDependencies": {
         "@opentelemetry/api": "^1.9.0",
         "@opentelemetry/sdk-trace-base": "^1.30.1",
-        "@reactive-agents/ui-core": "0.18.0",
+        "@reactive-agents/ui-core": "0.19.1",
         "bun-types": "^1.3.13",
         "effect": "^3.10.0",
         "typescript": "^6.0.3",
@@ -773,10 +785,10 @@
       "version": "0.19.1",
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.32.2",
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/judgment": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/runtime-shim": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/judgment": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/runtime-shim": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -793,8 +805,8 @@
       "name": "@reactive-agents/trace",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/observability": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/observability": "0.19.1",
         "effect": "^3.10.0",
       },
       "devDependencies": {
@@ -818,9 +830,9 @@
       "name": "@reactive-agents/verification",
       "version": "0.19.1",
       "dependencies": {
-        "@reactive-agents/core": "0.18.0",
-        "@reactive-agents/llm-provider": "0.18.0",
-        "@reactive-agents/memory": "0.18.0",
+        "@reactive-agents/core": "0.19.1",
+        "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/memory": "0.19.1",
       },
       "devDependencies": {
         "bun-types": "^1.3.13",
@@ -1735,6 +1747,8 @@
     "@reactive-agents/judgment": ["@reactive-agents/judgment@workspace:packages/judgment"],
 
     "@reactive-agents/llm-provider": ["@reactive-agents/llm-provider@workspace:packages/llm-provider"],
+
+    "@reactive-agents/mcp-server": ["@reactive-agents/mcp-server@workspace:packages/mcp-server"],
 
     "@reactive-agents/memory": ["@reactive-agents/memory@workspace:packages/memory"],
 
@@ -4608,6 +4622,8 @@
 
     "@reactive-agents/llm-provider/bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
+    "@reactive-agents/mcp-server/bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
+
     "@reactive-agents/memory/bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
     "@reactive-agents/observability/@opentelemetry/sdk-trace-base": ["@opentelemetry/sdk-trace-base@2.12.0", "", { "dependencies": { "@opentelemetry/core": "2.12.0", "@opentelemetry/resources": "2.12.0", "@opentelemetry/sdk-trace": "2.12.0", "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.3.0 <1.10.0" } }, "sha512-JOERgZCxRM06FEJ5kEWxlSRChah6MmXDx3KwCruqEv/iEyLkTokCSemf2y1w8oIHtfrr8EVTpzebq/31vn2Cpg=="],
@@ -5329,6 +5345,8 @@
     "@reactive-agents/judgment/bun-types/@types/node": ["@types/node@25.3.0", "", { "dependencies": { "undici-types": "~7.18.0" } }, "sha512-4K3bqJpXpqfg2XKGK9bpDTc6xO/xoUP/RBWS7AtRMug6zZFaRekiLzjVtAoZMquxoAbzBvy5nxQ7veS5eYzf8A=="],
 
     "@reactive-agents/llm-provider/bun-types/@types/node": ["@types/node@25.3.0", "", { "dependencies": { "undici-types": "~7.18.0" } }, "sha512-4K3bqJpXpqfg2XKGK9bpDTc6xO/xoUP/RBWS7AtRMug6zZFaRekiLzjVtAoZMquxoAbzBvy5nxQ7veS5eYzf8A=="],
+
+    "@reactive-agents/mcp-server/bun-types/@types/node": ["@types/node@25.3.0", "", { "dependencies": { "undici-types": "~7.18.0" } }, "sha512-4K3bqJpXpqfg2XKGK9bpDTc6xO/xoUP/RBWS7AtRMug6zZFaRekiLzjVtAoZMquxoAbzBvy5nxQ7veS5eYzf8A=="],
 
     "@reactive-agents/memory/bun-types/@types/node": ["@types/node@25.3.0", "", { "dependencies": { "undici-types": "~7.18.0" } }, "sha512-4K3bqJpXpqfg2XKGK9bpDTc6xO/xoUP/RBWS7AtRMug6zZFaRekiLzjVtAoZMquxoAbzBvy5nxQ7veS5eYzf8A=="],
 

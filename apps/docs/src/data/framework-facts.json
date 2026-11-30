@@ -109,6 +109,12 @@
       "allUnstable": false
     },
     {
+      "dir": "mcp-server",
+      "name": "@reactive-agents/mcp-server",
+      "private": false,
+      "allUnstable": false
+    },
+    {
       "dir": "memory",
       "name": "@reactive-agents/memory",
       "private": false,

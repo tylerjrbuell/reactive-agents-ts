@@ -30,7 +30,7 @@ Required: 4–5 before claiming done. Optional: 1–3. Hooks enforce the shell r
 ### Package Dependency Tree (`<-` = deps, drives build order; top to bottom)
 
 ```
-no deps: core, runtime-shim, ui-core, create-reactive-agent
+no deps: core, runtime-shim, ui-core, create-reactive-agent, docs-mcp
 memory <- core, runtime-shim
 llm-provider <- core, memory, runtime-shim
 judgment, prompts, verification <- core, llm-provider
@@ -43,7 +43,7 @@ eval <- core, llm-provider, judgment
 gateway <- core, runtime-shim
 channels <- core, gateway
 testing (dev only) <- core, llm-provider
-health <- runtime-shim
+health, mcp-server <- runtime-shim
 reactive-intelligence <- core, llm-provider, runtime-shim, trace
 judge-server (private) <- core, eval, llm-provider, runtime-shim
 react, svelte, vue (UI bindings) <- ui-core

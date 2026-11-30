@@ -1,0 +1,64 @@
+{
+  "name": "@reactive-agents/mcp-server",
+  "version": "0.19.1",
+  "description": "Expose a Reactive Agents agent as an MCP server, callable from Claude Desktop, Cursor, Codex and any MCP host",
+  "keywords": [
+    "ai",
+    "agents",
+    "ai-agents",
+    "llm",
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "streamable-http",
+    "claude-desktop",
+    "cursor",
+    "typescript"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json",
+    "test": "bun test --reporter=dots"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@reactive-agents/runtime-shim": "0.19.1"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "bun-types": "^1.3.13",
+    "tsup": "*"
+  },
+  "exports": {
+    ".": {
+      "bun": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "license": "MIT",
+  "engines": {
+    "bun": ">=1.1.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tylerjrbuell/reactive-agents-ts.git",
+    "directory": "packages/mcp-server"
+  },
+  "homepage": "https://docs.reactiveagents.dev/",
+  "bugs": {
+    "url": "https://github.com/tylerjrbuell/reactive-agents-ts/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

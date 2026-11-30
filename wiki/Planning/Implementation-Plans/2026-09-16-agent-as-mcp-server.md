@@ -16,7 +16,9 @@
 
 All HTTP goes through `secureServe` (fail-closed: non-loopback bind without auth throws). The runtime exposes `await agent.serveMCP()` returning a stop handle, mirroring `agent.serveA2A()`.
 
-**Tech Stack:** TypeScript (strict), `@modelcontextprotocol/sdk@^1.29.0` (installed: 1.29.0, `LATEST_PROTOCOL_VERSION = "2025-11-25"`), `jose@^6` for JWT/JWKS, `bun:test`, `secureServe` from `@reactive-agents/runtime-shim`.
+**Tech Stack:** TypeScript (strict), `@modelcontextprotocol/sdk@^1.32.2` (amended 2026-11-30, Task 0: 1.32.2 is npm latest and installed, still `LATEST_PROTOCOL_VERSION = "2025-11-25"`), `jose@^6` for JWT/JWKS (added in Task 5, not before), `bun:test`, `secureServe` from `@reactive-agents/runtime-shim`.
+
+**Progress (2026-11-30):** Tasks 1-3 built by gateway-warden in `packages/mcp-server` (owner approved as sweep item G). Task 0 is partial: steps 1-3 (live spec read) still open and still block Task 5. Rulings that changed this plan are marked "amended 2026-11-30" below.
 
 **Spec:** No separate RA spec. External authority: MCP specification, Authorization section (modelcontextprotocol.io/specification/…/basic/authorization) and Streamable HTTP transport section. Scoping doc: `wiki/Planning/Implementation-Plans/2026-09-16-capability-expansion-scoping.md` (Track B).
 
@@ -78,8 +80,8 @@ The research pass reported a **2026-07-28 MCP spec revision** that (a) makes RFC
 - Strict TypeScript. No `any`, no new `as unknown as` (repo gate ceiling 78, currently 79 — do not add).
 - `packages/mcp-server` must NOT import `@reactive-agents/runtime` or `@reactive-agents/reasoning`. The agent arrives as an injected executor.
 - Library code never calls `process.exit` (precedent: `packages/tools/src/mcp/mcp-client.ts:115-120`). `apps/cli` may.
-- New package version `0.16.0` (`check-version-sync.sh` enforces).
-- Use `McpServer` + `registerTool`, not the deprecated low-level `Server` / `tool()` overloads.
+- New package version follows the lockstep version, `0.19.1` at build time (amended 2026-11-30; was `0.16.0`; `check-version-sync.sh` enforces). Workspace deps on sibling packages pin the same version.
+- ~~Use `McpServer` + `registerTool`~~ Amended 2026-11-30: use the low-level `Server` with a plain JSON Schema tool, as `@reactive-agents/docs-mcp` does. `registerTool` needs a zod schema from the SDK's own nested zod (4.3.6). Measured: the hoisted workspace zod 3.25.76 gives TS2589 (excessively deep), its `zod/v4` subpath and a separately installed zod 4.6.7 are not assignable to the SDK's `AnySchema`. Pinning zod to the SDK's exact nested version would couple us to the SDK's lockfile. Revisit on the next SDK upgrade.
 - All HTTP goes through `secureServe`. Never call `Bun.serve` directly.
 - **Security constraints (binding, reviewers check each):**
   - The bearer token (static or OAuth) MUST NOT be passed to the executor, the agent, any tool, logs, or error bodies.
@@ -94,11 +96,13 @@ The research pass reported a **2026-07-28 MCP spec revision** that (a) makes RFC
 
 **Files:** none (research only). Record findings in the task report and, if anything differs from the Research basis table above, amend this plan file in the same commit.
 
-- [ ] **Step 1:** Fetch the current MCP specification Authorization page and Streamable HTTP transport page from modelcontextprotocol.io. Note the spec revision date.
-- [ ] **Step 2:** For each row of the requirements table, confirm or correct the requirement level (MUST/SHOULD) with a quoted sentence from the spec.
-- [ ] **Step 3:** Confirm or refute the reported 2026-07-28 revision and whether RFC 8693 Token Exchange is a resource-server obligation.
-- [ ] **Step 4:** Check npm for the latest `@modelcontextprotocol/sdk` version. If a newer version supports a newer protocol revision, record it. Do **not** bump the dependency in this task — note it as a ruling for the controller.
-- [ ] **Step 5:** Commit any plan amendment: `docs(plan): verify MCP authorization spec requirements`.
+- [ ] **Step 1:** Fetch the current MCP specification Authorization page and Streamable HTTP transport page from modelcontextprotocol.io. Note the spec revision date. *(Open 2026-11-30: the Tasks 0-3 mission had no web access. The controller reports the current revision is 2026-07-28 (stateless core, Tasks/Apps extensions); not re-read from source here.)*
+- [ ] **Step 2:** For each row of the requirements table, confirm or correct the requirement level (MUST/SHOULD) with a quoted sentence from the spec. *(Open; blocks Task 5.)*
+- [ ] **Step 3:** Confirm or refute the reported 2026-07-28 revision and whether RFC 8693 Token Exchange is a resource-server obligation. *(Revision existence reported by the controller 2026-11-30; RFC 8693 question still open; blocks Task 5.)*
+- [x] **Step 4:** Check npm for the latest `@modelcontextprotocol/sdk` version. If a newer version supports a newer protocol revision, record it. Do **not** bump the dependency in this task — note it as a ruling for the controller. *(2026-11-30: latest is 1.32.2, verified by the controller with `npm view`; it speaks protocol `2025-11-25`, so no SDK release implements the 2026-07-28 revision yet. Build on 1.32.2; upgrade path: when an SDK speaks 2026-07-28, re-run this task, then re-check the transport options below, since 1.32.2 already deprecates the transport's `allowedHosts`/`allowedOrigins`/`enableDnsRebindingProtection` in favour of external middleware.)*
+- [x] **Step 5:** Commit any plan amendment: `docs(plan): verify MCP authorization spec requirements`. *(Amendments landed with Tasks 1-3; the parent commits.)*
+
+**Other Research-basis corrections (2026-11-30):** `@modelcontextprotocol/sdk` 1.32.2 deprecates the transport-level DNS-rebinding options (`webStandardStreamableHttp.d.ts`: "Use external middleware"), so Task 3 validates `Host`/`Origin` in `http.ts` before the transport. A stateless transport cannot be reused across requests (it throws), so Task 3 builds a fresh server and transport per POST.
 
 ---
 
@@ -107,7 +111,9 @@ The research pass reported a **2026-07-28 MCP spec revision** that (a) makes RFC
 **Files:**
 - Create: `packages/mcp-server/package.json`, `tsconfig.json`, `src/index.ts`, `README.md`
 
-- [ ] **Step 1: package.json** — use the structure of an existing leaf package. Dependencies:
+*(Done 2026-11-30. Built as: version `0.19.1`, deps `@modelcontextprotocol/sdk ^1.32.2` + `@reactive-agents/runtime-shim 0.19.1`, no `jose` until Task 5, no zod (see Global Constraints). `exports.bun` points at `./dist` like every package since fe4b058d3, not `./src` as the warning below assumed; repo code reaches `src` through root tsconfig `paths`. Own `tsup.config.ts` keeps the SDK external. `tests/tsconfig.json` typechecks the tests too.)*
+
+- [x] **Step 1: package.json** — use the structure of an existing leaf package. Dependencies:
 
 ```json
 {
@@ -125,10 +131,10 @@ The research pass reported a **2026-07-28 MCP spec revision** that (a) makes RFC
 
 ⚠️ Check the `exports` block against the majority convention: `grep -l '"bun": "./src' packages/*/package.json | wc -l` versus `'"bun": "./dist'`. Follow the majority (most packages point `bun` at `./src`, so edits are live with no rebuild). Fill `keywords`, `repository.directory`, `homepage`, `bugs`, `publishConfig`, `files`, `scripts` to match siblings.
 
-- [ ] **Step 2: tsconfig** — copy a sibling leaf package's verbatim.
-- [ ] **Step 3: Stub entrypoint** exporting from `./agent-mcp-server.js` (red until Task 2 — intended).
-- [ ] **Step 4:** `bun install`; confirm `node_modules/@reactive-agents/mcp-server` symlinks to the package.
-- [ ] **Step 5: Commit** `chore(mcp-server): scaffold the @reactive-agents/mcp-server package`
+- [x] **Step 2: tsconfig** — copy a sibling leaf package's verbatim.
+- [x] **Step 3: Stub entrypoint** exporting from `./agent-mcp-server.js` (red until Task 2 — intended).
+- [x] **Step 4:** `bun install`; confirm `node_modules/@reactive-agents/mcp-server` symlinks to the package.
+- [ ] **Step 5: Commit** (parent commits) `chore(mcp-server): scaffold the @reactive-agents/mcp-server package`
 
 ---
 
@@ -146,17 +152,19 @@ The research pass reported a **2026-07-28 MCP spec revision** that (a) makes RFC
 
 The executor's `context` deliberately carries **no auth information**. That is the no-passthrough boundary.
 
-- [ ] **Step 1: Write the failing test** using `InMemoryTransport.createLinkedPair()` (real protocol round-trip, not a mock). Cases:
+*(Done 2026-11-30. `AgentMcpServerHandle.server` is the low-level `Server`, not `McpServer` (see Global Constraints). Invalid `input` (missing, non-string, blank) and an unknown tool name are `InvalidParams` protocol errors, so the client's `callTool` rejects. A 7th test pins that the executor context holds only `signal` and that closing the server aborts it. Errors: `McpServerConfigError` (tagged, in `src/errors.ts`) and a `messageOf` guard, so the string-throw and `instanceof` ledgers stay at baseline. The tests were written after the implementation, so the mutation runs stand in for Step 2: stubbing the executor call failed 8 tests across both files; restored, 20/20 pass.)*
+
+- [x] **Step 1: Write the failing test** using `InMemoryTransport.createLinkedPair()` (real protocol round-trip, not a mock). Cases:
   1. Advertises exactly one tool, default name `run_agent`, description contains the configured description.
   2. **RED-ON-CUT:** `tools/call` invokes the executor with the caller's `input`, and the output reaches the client.
   3. `success: false` → `isError: true` with the output text.
   4. Executor throw → `isError: true` with the message; server still answers `tools/list` afterward.
   5. Custom `toolName` honored.
   6. Missing/non-string `input` → MCP input-validation error, executor NOT called.
-- [ ] **Step 2:** Run, confirm FAIL.
-- [ ] **Step 3: Implement.** `registerTool` signature: `sdk/dist/esm/server/mcp.d.ts:150-157`. Use a Zod shape `{ input: z.string().min(1) }` if `zod` is already a workspace dependency (`grep -rn '"zod"' packages/*/package.json`); otherwise pick the overload needing no new package and record the choice. Pass the tool callback's `extra.signal` into the executor context so host cancellation (`notifications/cancelled`) reaches the agent. Catch executor throws and return `isError: true` — a failed run must not take the server down.
-- [ ] **Step 4:** Run, confirm PASS (6 tests). `bunx tsc --noEmit` clean, no casts.
-- [ ] **Step 5: Commit** `feat(mcp-server): expose an agent as a single MCP tool over any transport`
+- [x] **Step 2:** Run, confirm FAIL.
+- [x] **Step 3: Implement.** `registerTool` signature: `sdk/dist/esm/server/mcp.d.ts:150-157`. Use a Zod shape `{ input: z.string().min(1) }` if `zod` is already a workspace dependency (`grep -rn '"zod"' packages/*/package.json`); otherwise pick the overload needing no new package and record the choice. Pass the tool callback's `extra.signal` into the executor context so host cancellation (`notifications/cancelled`) reaches the agent. Catch executor throws and return `isError: true` — a failed run must not take the server down.
+- [x] **Step 4:** Run, confirm PASS (6 tests). `bunx tsc --noEmit` clean, no casts.
+- [ ] **Step 5: Commit** (parent commits) `feat(mcp-server): expose an agent as a single MCP tool over any transport`
 
 ---
 
@@ -173,17 +181,19 @@ The executor's `context` deliberately carries **no auth information**. That is t
 
 `path` defaults to `/mcp`. Requests to any other path get 404.
 
-- [ ] **Step 1: Read** `webStandardStreamableHttp.d.ts:40-146` for the option names and the stateless-mode rule (omit `sessionIdGenerator` ⇒ stateless). Do not rely on this plan for option names.
-- [ ] **Step 2: Write the failing test.** Bind on port 0, drive with the SDK's `StreamableHTTPClientTransport` against the real URL. Cases:
+*(Done 2026-11-30. Rulings: (a) `Host`/`Origin` validation runs in `http.ts` before the transport, because SDK 1.32.2 deprecates the transport's own options; same 403 JSON-RPC shape (`code -32000`). Host matching is port-agnostic, like the SDK's `hostHeaderValidation` middleware. (b) `allowedHosts` defaults to `localhost`, `127.0.0.1` and `[::1]` for a loopback bind, and to the bound hostname for any other bind. A wildcard bind (`0.0.0.0`, `::`) without `allowedHosts` throws `McpServerConfigError`. (c) `allowedOrigins` defaults to none: any `Origin` header gets 403 unless listed. No `Origin` is allowed. (d) A fresh server and transport per POST (stateless, `enableJsonResponse`); GET/DELETE get 405 with `Allow: POST`. (e) Default port 3001. (f) Transport `maxRequestBodySize` matches `secureServe`'s 1 MiB, which also covers chunked bodies. (g) Dropping the HTTP request closes the server, which aborts the executor `signal`; the handler then settles with 499, otherwise `stop()` hangs on the pending JSON reply (found by the test). Tests were written after the implementation; mutation runs stand in for Step 3: no Host check failed 1 test (foreign Host), no Origin check failed 2, not passing `token` to `secureServe` failed the bearer test. All restored, 20/20 pass.)*
+
+- [x] **Step 1: Read** `webStandardStreamableHttp.d.ts:40-146` for the option names and the stateless-mode rule (omit `sessionIdGenerator` ⇒ stateless). Do not rely on this plan for option names.
+- [x] **Step 2: Write the failing test.** Bind on port 0, drive with the SDK's `StreamableHTTPClientTransport` against the real URL. Cases:
   1. **RED-ON-CUT:** real HTTP client reaches the executor.
   2. Non-loopback bind without `token` rejects with `/refusing to bind non-loopback/` (inherited `secureServe` property — if red, the implementation bypasses `secureServe`).
   3. With `token`: request without `Authorization` → 401; with correct bearer → success.
   4. **DNS rebinding:** a raw `fetch` with `Host: evil.example` → 403 (or the transport's rejection status — read the source and pin the actual one). A raw `fetch` with `Origin: https://evil.example` → rejected. A request with no `Origin` (non-browser client) → allowed.
   5. Request to `/other` → 404.
-- [ ] **Step 3:** Run, confirm FAIL.
-- [ ] **Step 4: Implement.** Stateless transport. Enable `enableDnsRebindingProtection`. Default `allowedHosts` to `["127.0.0.1:<port>", "localhost:<port>", "[::1]:<port>"]` for a loopback bind — note the port is only known after bind with `port: 0`, so construct the transport after `secureServe` resolves or read how the transport matches hosts and handle it. For a non-loopback bind, require the caller to supply `allowedOrigins`/`allowedHosts` explicitly or derive them from `hostname:port`; record the ruling. Comment on the stateless choice: if stateful mode is added later, session IDs MUST be `crypto.randomUUID()` and bound to the authenticated principal.
-- [ ] **Step 5:** `bun test packages/mcp-server` PASS.
-- [ ] **Step 6: Commit** `feat(mcp-server): serve an agent over streamable HTTP with Origin/Host validation`
+- [x] **Step 3:** Run, confirm FAIL.
+- [x] **Step 4: Implement.** Stateless transport. Enable `enableDnsRebindingProtection`. Default `allowedHosts` to `["127.0.0.1:<port>", "localhost:<port>", "[::1]:<port>"]` for a loopback bind — note the port is only known after bind with `port: 0`, so construct the transport after `secureServe` resolves or read how the transport matches hosts and handle it. For a non-loopback bind, require the caller to supply `allowedOrigins`/`allowedHosts` explicitly or derive them from `hostname:port`; record the ruling. Comment on the stateless choice: if stateful mode is added later, session IDs MUST be `crypto.randomUUID()` and bound to the authenticated principal.
+- [x] **Step 5:** `bun test packages/mcp-server` PASS.
+- [ ] **Step 6: Commit** (parent commits) `feat(mcp-server): serve an agent over streamable HTTP with Origin/Host validation`
 
 ---
 
