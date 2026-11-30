@@ -1,0 +1,6 @@
+{
+  "name": "rax-config-helper",
+  "provider": "test",
+  "model": "test-model",
+  "execution": { "maxIterations": 5 }
+}

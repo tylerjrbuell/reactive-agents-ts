@@ -1,0 +1,29 @@
+{
+  "component_type": "Agent",
+  "id": "rax-test-helper",
+  "name": "rax-test-helper",
+  "description": null,
+  "metadata": {
+    "reactive-agents": {
+      "schemaVersion": 1,
+      "config": { "execution": { "maxIterations": 30 } }
+    }
+  },
+  "inputs": [],
+  "outputs": [],
+  "system_prompt": "You answer briefly.",
+  "llm_config": {
+    "component_type": "LlmConfig",
+    "id": "rax-test-helper-llm",
+    "name": "test-model",
+    "description": null,
+    "metadata": {},
+    "model_id": "test-model",
+    "default_generation_parameters": null,
+    "provider": "test"
+  },
+  "tools": [],
+  "toolboxes": [],
+  "human_in_the_loop": false,
+  "agentspec_version": "26.1.2"
+}

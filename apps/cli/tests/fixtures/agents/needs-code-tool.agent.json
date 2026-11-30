@@ -1,0 +1,35 @@
+{
+  "component_type": "Agent",
+  "id": "rax-needs-tool",
+  "name": "rax-needs-tool",
+  "description": null,
+  "metadata": {},
+  "inputs": [],
+  "outputs": [],
+  "system_prompt": "You publish releases.",
+  "llm_config": {
+    "component_type": "LlmConfig",
+    "id": "rax-needs-tool-llm",
+    "name": "test-model",
+    "description": null,
+    "metadata": {},
+    "model_id": "test-model",
+    "default_generation_parameters": null,
+    "provider": "test"
+  },
+  "tools": [
+    {
+      "component_type": "ServerTool",
+      "id": "tool-publish-release",
+      "name": "publish_release",
+      "description": "Publish a GitHub release",
+      "metadata": {},
+      "inputs": [{ "title": "tag", "type": "string" }],
+      "outputs": [],
+      "requires_confirmation": false
+    }
+  ],
+  "toolboxes": [],
+  "human_in_the_loop": false,
+  "agentspec_version": "26.1.2"
+}

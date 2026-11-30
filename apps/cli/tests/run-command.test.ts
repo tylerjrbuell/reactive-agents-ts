@@ -104,7 +104,9 @@ describe("CLI Run Command — Agent Integration", () => {
   it("prints the run's cost as an exact total when every call was priced", async () => {
     const r = await runPiped();
     expectExitZero(r);
-    const line = r.out.split("\n").find((l) => l.includes("Cost"));
+    // Metrics are chrome: stderr. stdout carries only the answer.
+    expect(r.out).not.toContain("Cost");
+    const line = r.err.split("\n").find((l) => l.includes("Cost"));
     expect(line).toContain("$0.000000");
     expect(line).not.toContain("some prices unknown");
   }, TEST_TIMEOUT_MS);

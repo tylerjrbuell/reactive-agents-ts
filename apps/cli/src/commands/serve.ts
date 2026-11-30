@@ -1,6 +1,9 @@
-import { ReactiveAgents, type ReactiveAgent } from "@reactive-agents/runtime";
-import { banner, kv, success, fail, info, muted, box } from "../ui.js";
+import { ReactiveAgents, agentConfigToBuilder, type ReactiveAgent, type ReactiveAgentBuilder } from "@reactive-agents/runtime";
+import { Either } from "effect";
+import { banner, kv, success, fail, info, muted, box, warn } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
+import { loadCliAgentFile } from "../agent-file.js";
+import { EXIT_CODES } from "../process-contract.js";
 
 const HELP = `
   Usage: rax serve [options]
@@ -8,6 +11,8 @@ const HELP = `
   Start an agent as an A2A server
 
   Options:
+    --agent <file>      Serve an agent file (Open Agent Spec or AgentConfig JSON);
+                        the flags below override the file
     --port <number>      Port for A2A server (default: 3000)
     --name <string>     Agent name (default: "agent")
     --provider <name>   LLM provider: ${providerList("|")} (default: test)
@@ -16,6 +21,9 @@ const HELP = `
     --with-reasoning    Enable reasoning strategies
     --with-memory [enhanced]   Enable memory (basic by default; pass "enhanced" for tier 2)
     --help              Show this help
+
+  Example:
+    rax serve --agent helper.agent.json --port 4000
 `.trimEnd();
 
 export async function runServe(argv: string[]) {
@@ -27,9 +35,10 @@ export async function runServe(argv: string[]) {
   }
 
   let port = 3000;
-  let name = "agent";
-  let provider: Provider = "test";
+  let name: string | undefined;
+  let provider: Provider | undefined;
   let model: string | undefined;
+  let agentPath: string | undefined;
   let withTools = false;
   let withReasoning = false;
   let enableMemory = false;
@@ -43,6 +52,13 @@ export async function runServe(argv: string[]) {
         break;
       case "--name":
         name = args[++i];
+        break;
+      case "--agent":
+        if (!args[i + 1]) {
+          console.error(fail("Missing value for --agent"));
+          process.exit(EXIT_CODES.usage);
+        }
+        agentPath = args[++i];
         break;
       case "--provider":
         if (!args[i + 1]) {
@@ -79,18 +95,35 @@ export async function runServe(argv: string[]) {
     }
   }
 
-  banner("rax serve", `Starting A2A server: ${name}`);
+  // Agent file: flags override the file. Every file problem is a config error.
+  let builder: ReactiveAgentBuilder;
+  let label: { name: string; provider: string; model?: string };
+  if (agentPath) {
+    const loaded = await loadCliAgentFile(agentPath, { provider, model, name });
+    if (Either.isLeft(loaded)) {
+      console.error(fail(loaded.left.message));
+      process.exit(EXIT_CODES.usage);
+    }
+    for (const line of loaded.right.warnings) console.error(warn(line));
+    const config = loaded.right.config;
+    label = { name: config.name, provider: config.provider, model: config.model };
+    builder = (await agentConfigToBuilder(config)).withA2A({ port });
+  } else {
+    label = { name: name ?? "agent", provider: provider ?? "test", model: model ?? "test" };
+    builder = ReactiveAgents.create()
+      .withName(label.name)
+      .withProvider(provider ?? "test")
+      .withModel(label.model ?? "test")
+      .withA2A({ port });
+  }
+
+  banner("rax serve", `Starting A2A server: ${label.name}`);
   console.log(kv("Port", String(port)));
-  console.log(kv("Provider", `${provider}${model ? ` (${model})` : ""}`));
+  if (agentPath) console.log(kv("Agent file", agentPath));
+  console.log(kv("Provider", `${label.provider}${label.model ? ` (${label.model})` : ""}`));
   console.log(kv("Tools", withTools ? "enabled" : "disabled"));
   console.log(kv("Reasoning", withReasoning ? "enabled" : "disabled"));
   console.log(kv("Memory", enableMemory ? (memoryEnhanced ? "enhanced" : "basic") : "disabled"));
-
-  let builder = ReactiveAgents.create()
-    .withName(name)
-    .withProvider(provider)
-    .withModel(model ?? "test")
-    .withA2A({ port });
 
   if (withTools) builder = builder.withTools();
   if (withReasoning) builder = builder.withReasoning();
@@ -101,7 +134,7 @@ export async function runServe(argv: string[]) {
   // `secureServe` non-loopback refusal) surfaces through the command's
   // normal `fail(...)` + exit path instead of becoming an unhandled promise
   // rejection (final-review Minor #3).
-  await startServer(builder.build(), name, port);
+  await startServer(builder.build(), label.name, port);
 }
 
 /**

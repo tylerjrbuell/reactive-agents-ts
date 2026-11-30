@@ -1,0 +1,10 @@
+{
+  "component_type": "Flow",
+  "id": "rax-flow",
+  "name": "rax-flow",
+  "description": null,
+  "metadata": {},
+  "nodes": [],
+  "control_flow_connections": [],
+  "agentspec_version": "26.1.2"
+}

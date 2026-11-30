@@ -1,20 +1,27 @@
-import { ReactiveAgents, type ReactiveAgent } from "@reactive-agents/runtime";
+import {
+  ReactiveAgents,
+  agentConfigToBuilder,
+  type AgentConfig,
+  type ReactiveAgent,
+  type ReactiveAgentBuilder,
+} from "@reactive-agents/runtime";
+import type { TestTurn } from "@reactive-agents/llm-provider";
+import { Either } from "effect";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
-import { createSpinner, kv, muted, fail, section, info, hint, formatCost } from "../ui.js";
+import { createSpinner, kv, muted, fail, section, info, hint, warn, formatCost } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
+import { loadCliAgentFile } from "../agent-file.js";
+import {
+  EXIT_CODES,
+  attachProcessContract,
+  exitCodeFor,
+  isTerminalEvent,
+  readStdinTask,
+  type TerminalStreamEvent,
+} from "../process-contract.js";
 
 const DEFAULT_CORTEX_URL = "http://127.0.0.1:4321";
-
-/** The `StreamCompleted` metadata fields `rax run --stream` prints. */
-interface StreamRunMetadata {
-  readonly duration: number;
-  readonly stepsCount: number;
-  readonly cost: number;
-  /** `false` when a call had no known price (`cost` is a lower bound). */
-  readonly costComplete?: boolean;
-  readonly strategyUsed?: string;
-}
 
 interface MCPConfigFile {
   servers: Array<{
@@ -50,31 +57,192 @@ const PROVIDER_API_KEYS: Record<Provider, { env: string; label: string } | null>
 };
 
 const HELP = `
-  Usage: rax run <prompt> [options]
+  Usage: rax run [prompt] [options]
 
-  Run an agent with a one-shot prompt.
+  Run an agent with a one-shot prompt. The process follows the agent process
+  contract: answer on stdout, logs on stderr, signals control the run, and the
+  exit code says how it ended.
 
   Arguments:
-    <prompt>              Prompt text (positional, may be multiple words)
+    [prompt]              Prompt text (may be multiple words). Without it, the
+                          prompt is read from stdin when stdin is piped.
 
   Options:
+    --agent <file>        Run an agent file (Open Agent Spec or AgentConfig JSON);
+                          the flags below override the file
     --provider <name>     ${providerList(", ")} (default: anthropic)
     --model <model>       Model identifier
     --name <name>         Agent name (default: cli-agent)
     --tools               Enable the built-in tools (files, web, code)
     --reasoning           Enable reasoning strategies
     --mcp-config <path>   Path to MCP server config JSON
+    --events jsonl        Stream every run event as one JSON line on stdout
+    --durable             Record the run durably, so \`rax ps\` and \`rax attach\` see it
+    --test-scenario <path>  Scripted turns (JSON array) for --provider test
     --verbose, -v         Show phase-by-phase execution details
     --quiet, -q           Show only output (no metadata)
     --stream              Stream LLM output tokens
     --cortex              Send events to Cortex ingest (CORTEX_URL or ${DEFAULT_CORTEX_URL})
     --help, -h            Show this help
 
+  Signals:
+    SIGTERM               Stop gracefully: the agent answers with what it has
+    SIGTERM again, SIGINT Terminate the run now
+    SIGTSTP / SIGCONT     Pause at the next iteration / resume
+    SIGUSR2               Print a run snapshot (JSON) on stderr
+
+  Exit codes:
+    0 completed   1 failed   2 usage or config error   3 abstained
+    130 terminated by SIGINT   143 terminated by SIGTERM
+
   Examples:
     rax run "Summarize the README"
-    rax run "Plan a trip" --provider openai --model gpt-4o-mini --reasoning
-    rax run "List files" --tools --stream
+    rax run --agent helper.agent.json "Plan a trip" --model gpt-4o-mini
+    echo "List files" | rax run --tools --events jsonl
 `.trimEnd();
+
+/** Parsed `rax run` flags. */
+interface RunOptions {
+  readonly promptParts: string[];
+  provider?: Provider;
+  model?: string;
+  name?: string;
+  agentPath?: string;
+  enableTools: boolean;
+  enableReasoning: boolean;
+  mcpConfigPath?: string;
+  verbose: boolean;
+  quiet: boolean;
+  stream: boolean;
+  events: boolean;
+  durable: boolean;
+  testScenarioPath?: string;
+  enableCortex: boolean;
+}
+
+/** Print a usage or config error and exit 2. */
+function exitConfigError(message: string, detail?: string): never {
+  console.error(fail(message));
+  if (detail) console.error(info(detail));
+  process.exit(EXIT_CODES.usage);
+}
+
+/** Flags that take a value: a missing value is a usage error, not a silent default. */
+const VALUE_FLAGS = new Set([
+  "--provider",
+  "--model",
+  "--name",
+  "--agent",
+  "--mcp-config",
+  "--mcp",
+  "--events",
+  "--test-scenario",
+]);
+
+function parseRunArgs(args: readonly string[]): RunOptions {
+  const opts: RunOptions = {
+    promptParts: [],
+    enableTools: false,
+    enableReasoning: false,
+    verbose: false,
+    quiet: false,
+    stream: false,
+    events: false,
+    durable: false,
+    enableCortex: false,
+  };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (VALUE_FLAGS.has(arg) && args[i + 1] === undefined) {
+      exitConfigError(`Missing value for ${arg}`, "Run `rax run --help` for usage.");
+    }
+    if (arg === "--provider") {
+      const raw = args[++i];
+      if (!isValidProvider(raw)) {
+        exitConfigError(`Unknown provider: "${raw}". Valid: ${VALID_PROVIDERS.join(", ")}`);
+      }
+      opts.provider = raw;
+    } else if (arg === "--model") {
+      opts.model = args[++i];
+    } else if (arg === "--name") {
+      opts.name = args[++i];
+    } else if (arg === "--agent") {
+      opts.agentPath = args[++i];
+    } else if (arg === "--tools") {
+      opts.enableTools = true;
+    } else if (arg === "--reasoning") {
+      opts.enableReasoning = true;
+    } else if (arg === "--mcp-config" || arg === "--mcp") {
+      opts.mcpConfigPath = args[++i];
+    } else if (arg === "--events") {
+      const format = args[++i];
+      if (format !== "jsonl") exitConfigError(`Unknown --events format: "${format}". Valid: jsonl`);
+      opts.events = true;
+    } else if (arg === "--durable") {
+      opts.durable = true;
+    } else if (arg === "--test-scenario") {
+      opts.testScenarioPath = args[++i];
+    } else if (arg === "--verbose" || arg === "-v") {
+      opts.verbose = true;
+    } else if (arg === "--quiet" || arg === "-q") {
+      opts.quiet = true;
+    } else if (arg === "--stream") {
+      opts.stream = true;
+    } else if (arg === "--cortex") {
+      opts.enableCortex = true;
+    } else if (arg.startsWith("--")) {
+      exitConfigError(`Unknown option: ${arg}`, "Run `rax run --help` for usage.");
+    } else {
+      opts.promptParts.push(arg);
+    }
+  }
+  if (opts.stream && opts.events) {
+    exitConfigError("--stream and --events cannot be combined: --events jsonl already streams every event");
+  }
+  return opts;
+}
+
+function printUsage(): void {
+  console.error(fail("Usage: rax run <prompt> [options]   (or pipe the prompt on stdin)\n"));
+  console.error(section("Options"));
+  console.error(kv("--agent <file>", "Run an agent file (Open Agent Spec or AgentConfig JSON)"));
+  console.error(kv("--provider <name>", providerList(", ")));
+  console.error(kv("--model <model>", "Model identifier"));
+  console.error(kv("--name <name>", "Agent name (default: cli-agent)"));
+  console.error(kv("--tools", "Enable the built-in tools (files, web, code)"));
+  console.error(kv("--reasoning", "Enable reasoning strategies"));
+  console.error(kv("--mcp-config <path>", "Path to MCP server config JSON"));
+  console.error(kv("--events jsonl", "Stream every run event as a JSON line on stdout"));
+  console.error(kv("--durable", "Record the run so `rax ps` and `rax attach` see it"));
+  console.error(kv("--verbose, -v", "Show phase-by-phase execution details"));
+  console.error(kv("--quiet, -q", "Show only output (no metadata)"));
+  console.error(kv("--stream", "Stream LLM output tokens"));
+  console.error(
+    kv("--cortex", `Call .withCortex() — events to Cortex ingest (CORTEX_URL or ${DEFAULT_CORTEX_URL})`),
+  );
+  console.error(hint("Start studio: run `rax cortex` (needs @reactive-agents/cortex); then re-run with --cortex"));
+}
+
+function isTestTurn(value: unknown): value is TestTurn {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  return ["text", "json", "toolCall", "toolCalls", "error"].some((key) => key in value);
+}
+
+/** Read a `--test-scenario` file: a JSON array of test-provider turns. */
+function readTestScenario(path: string): TestTurn[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf-8"));
+  } catch (err) {
+    exitConfigError(`Cannot read test scenario ${path}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (!Array.isArray(raw) || !raw.every(isTestTurn)) {
+    exitConfigError(
+      `Test scenario ${path} must be a JSON array of turns ({ "text" }, { "json" }, { "toolCall" }, { "toolCalls" } or { "error" })`,
+    );
+  }
+  return raw;
+}
 
 export async function runAgent(args: string[]): Promise<void> {
   if (args.includes("--help") || args.includes("-h")) {
@@ -82,97 +250,60 @@ export async function runAgent(args: string[]): Promise<void> {
     return;
   }
 
-  // Parse arguments
-  const promptParts: string[] = [];
-  let provider: Provider = "anthropic";
-  let model: string | undefined;
-  let name = "cli-agent";
-  let enableTools = false;
-  let enableReasoning = false;
-  let mcpConfigPath: string | undefined;
-  let verbose = false;
-  let quiet = false;
-  let stream = false;
-  let enableCortex = false;
+  const opts = parseRunArgs(args);
+  const quiet = opts.quiet || opts.events;
+  // Chrome (status, metrics) goes to stderr; stdout carries only the answer or the event lines.
+  const log = (line: string): void => {
+    if (!quiet) console.error(line);
+  };
 
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === "--provider" && args[i + 1]) {
-      const raw = args[++i];
-      if (!isValidProvider(raw)) {
-        console.error(fail(`Unknown provider: "${raw}". Valid: ${VALID_PROVIDERS.join(", ")}`));
-        process.exit(1);
-      }
-      provider = raw;
-    } else if (arg === "--model" && args[i + 1]) {
-      model = args[++i];
-    } else if (arg === "--name" && args[i + 1]) {
-      name = args[++i];
-    } else if (arg === "--tools") {
-      enableTools = true;
-    } else if (arg === "--reasoning") {
-      enableReasoning = true;
-    } else if ((arg === "--mcp-config" || arg === "--mcp") && args[i + 1]) {
-      mcpConfigPath = args[++i];
-    } else if (arg === "--verbose" || arg === "-v") {
-      verbose = true;
-    } else if (arg === "--quiet" || arg === "-q") {
-      quiet = true;
-    } else if (arg === "--stream") {
-      stream = true;
-    } else if (arg === "--cortex") {
-      enableCortex = true;
-    } else if (!arg.startsWith("--")) {
-      promptParts.push(arg);
-    }
-  }
-
-  const prompt = promptParts.join(" ");
+  const prompt = opts.promptParts.join(" ") || (await readStdinTask());
   if (!prompt) {
-    console.error(fail("Usage: rax run <prompt> [options]\n"));
-    console.error(section("Options"));
-    console.error(kv("--provider <name>", providerList(", ")));
-    console.error(kv("--model <model>", "Model identifier"));
-    console.error(kv("--name <name>", "Agent name (default: cli-agent)"));
-    console.error(kv("--tools", "Enable the built-in tools (files, web, code)"));
-    console.error(kv("--reasoning", "Enable reasoning strategies"));
-    console.error(kv("--mcp-config <path>", "Path to MCP server config JSON"));
-    console.error(kv("--verbose, -v", "Show phase-by-phase execution details"));
-    console.error(kv("--quiet, -q", "Show only output (no metadata)"));
-    console.error(kv("--stream", "Stream LLM output tokens"));
-    console.error(
-      kv(
-        "--cortex",
-        `Call .withCortex() — events to Cortex ingest (CORTEX_URL or ${DEFAULT_CORTEX_URL})`,
-      ),
-    );
-    console.error(hint("Start studio: run `rax cortex` (needs @reactive-agents/cortex); then re-run with --cortex"));
-    process.exit(1);
+    printUsage();
+    process.exit(EXIT_CODES.usage);
   }
+
+  // Agent file: flags override the file.
+  let fileConfig: AgentConfig | undefined;
+  if (opts.agentPath) {
+    const loaded = await loadCliAgentFile(opts.agentPath, {
+      provider: opts.provider,
+      model: opts.model,
+      name: opts.name,
+    });
+    if (Either.isLeft(loaded)) exitConfigError(loaded.left.message);
+    for (const line of loaded.right.warnings) console.error(warn(line));
+    fileConfig = loaded.right.config;
+  }
+
+  const providerName = fileConfig?.provider ?? opts.provider ?? "anthropic";
+  if (!isValidProvider(providerName)) {
+    exitConfigError(`Unknown provider: "${providerName}". Valid: ${VALID_PROVIDERS.join(", ")}`);
+  }
+  const provider: Provider = providerName;
+  const model = fileConfig ? fileConfig.model : opts.model;
+  const name = fileConfig?.name ?? opts.name ?? "cli-agent";
 
   // Validate API key exists before building agent (fast fail)
   const keySpec = PROVIDER_API_KEYS[provider];
   if (keySpec && !process.env[keySpec.env]) {
-    console.error(fail(`Missing API key: ${keySpec.env} is not set.`));
-    console.error(info(`Set it with: export ${keySpec.env}=<your-key>`));
-    process.exit(1);
+    exitConfigError(`Missing API key: ${keySpec.env} is not set.`, `Set it with: export ${keySpec.env}=<your-key>`);
+  }
+
+  const testScenario = opts.testScenarioPath ? readTestScenario(opts.testScenarioPath) : undefined;
+  if (testScenario && provider !== "test") {
+    exitConfigError(`--test-scenario needs --provider test (provider is ${provider})`);
   }
 
   // Load MCP config: explicit path > auto-detect .rax/mcp.json
   let mcpConfig: MCPConfigFile | undefined;
-  const configFile = mcpConfigPath ?? resolve(process.cwd(), ".rax", "mcp.json");
-  if (mcpConfigPath || existsSync(configFile)) {
+  const configFile = opts.mcpConfigPath ?? resolve(process.cwd(), ".rax", "mcp.json");
+  if (opts.mcpConfigPath || existsSync(configFile)) {
     try {
-      const raw = readFileSync(mcpConfigPath ?? configFile, "utf-8");
-      mcpConfig = JSON.parse(raw) as MCPConfigFile;
-      if (!quiet) {
-        console.log(info(`Loaded MCP config: ${mcpConfig.servers.length} server(s)`));
-      }
+      mcpConfig = JSON.parse(readFileSync(configFile, "utf-8")) as MCPConfigFile;
+      log(info(`Loaded MCP config: ${mcpConfig.servers.length} server(s)`));
     } catch (err) {
-      if (mcpConfigPath) {
-        console.error(fail(`Failed to load MCP config from ${mcpConfigPath}: ${err}`));
-        process.exit(1);
-      }
+      if (opts.mcpConfigPath) exitConfigError(`Failed to load MCP config from ${opts.mcpConfigPath}: ${err}`);
     }
   }
 
@@ -180,15 +311,15 @@ export async function runAgent(args: string[]): Promise<void> {
   const spin = quiet ? null : createSpinner(`Building agent "${name}" with provider: ${provider}`);
   let agent: ReactiveAgent | null = null;
 
-  let builder = ReactiveAgents.create()
-    .withName(name)
-    .withProvider(provider);
+  let builder: ReactiveAgentBuilder = fileConfig
+    ? await agentConfigToBuilder(fileConfig)
+    : ReactiveAgents.create().withName(name).withProvider(provider);
 
-  if (model) {
+  if (model && !fileConfig) {
     builder = builder.withModel(model);
   }
 
-  if (enableTools) {
+  if (opts.enableTools) {
     // Built-ins are opt-in in the framework: a bare `.withTools()` gives the
     // model no capability tools, so `--tools` would enable nothing.
     builder = builder.withTools({ builtins: true });
@@ -196,22 +327,22 @@ export async function runAgent(args: string[]): Promise<void> {
 
   // `--verbose` promises phase-by-phase detail. Off a TTY the framework is
   // quiet unless a verbosity is set, so state it explicitly.
-  if (verbose) {
+  if (opts.verbose) {
     builder = builder.withObservability({ verbosity: "verbose" });
   } else if (quiet) {
     builder = builder.withObservability({ verbosity: "minimal" });
   }
 
   // On a TTY the framework draws its own live status line. `--quiet` promises
-  // output only, and `--stream` writes tokens to the same terminal, so both
+  // output only, and `--stream` / `--events` write to the same terminal, so they
   // turn the status renderer off through its documented host switch.
-  if (quiet || stream) {
+  if (quiet || opts.stream) {
     process.env.REACTIVE_AGENTS_DISABLE_STATUS_MODE = "true";
   }
   const frameworkStatusLine =
     Boolean(process.stdout.isTTY) && process.env.REACTIVE_AGENTS_DISABLE_STATUS_MODE !== "true";
 
-  if (enableReasoning) {
+  if (opts.enableReasoning) {
     builder = builder.withReasoning();
   }
 
@@ -221,141 +352,83 @@ export async function runAgent(args: string[]): Promise<void> {
     }
   }
 
-  if (enableCortex) {
+  if (opts.durable) {
+    builder = builder.withDurableRuns();
+  }
+
+  if (testScenario) {
+    builder = builder.withTestScenario(testScenario);
+  }
+
+  if (opts.enableCortex) {
     const cortexUrl = process.env.CORTEX_URL?.trim() || DEFAULT_CORTEX_URL;
     process.env.CORTEX_URL = cortexUrl;
     builder = builder.withCortex(cortexUrl);
   }
 
   let buildPhase = true;
+  let exitCode: number = EXIT_CODES.failed;
   try {
     agent = await builder.build();
     buildPhase = false;
     spin?.stop(`Agent ready: ${agent.agentId}`);
 
-    if (verbose) {
-      console.log(kv("Provider", provider));
-      if (model) console.log(kv("Model", model));
-      console.log(kv("Tools", enableTools ? "enabled" : "disabled"));
-      console.log(kv("Reasoning", enableReasoning ? "enabled" : "disabled"));
-      if (mcpConfig) console.log(kv("MCP servers", String(mcpConfig.servers.length)));
-      if (enableCortex) {
-        console.log(kv("Cortex", `${process.env.CORTEX_URL} (ingest WS)`));
-      }
-      console.log("");
+    if (opts.verbose) {
+      log(kv("Provider", provider));
+      if (model) log(kv("Model", model));
+      if (opts.agentPath) log(kv("Agent file", opts.agentPath));
+      log(kv("Tools", opts.enableTools ? "enabled" : "disabled"));
+      log(kv("Reasoning", opts.enableReasoning ? "enabled" : "disabled"));
+      if (mcpConfig) log(kv("MCP servers", String(mcpConfig.servers.length)));
+      if (opts.enableCortex) log(kv("Cortex", `${process.env.CORTEX_URL} (ingest WS)`));
+      log("");
     }
 
-    if (!quiet) {
-      console.log(info(`Running: "${prompt}"\n`));
-      if (enableCortex && !verbose) {
-        console.log(
-          info(
-            `Cortex → ${process.env.CORTEX_URL} (ingest WS). Start studio: rax cortex`,
-          ),
-        );
-        console.log("");
-      }
+    log(info(`Running: "${prompt}"\n`));
+    if (opts.enableCortex && !opts.verbose) {
+      log(info(`Cortex → ${process.env.CORTEX_URL} (ingest WS). Start studio: rax cortex`));
+      log("");
     }
+    if (opts.stream) log(section("Streaming Output"));
 
     // The framework's status line already shows progress on a TTY; a second
     // spinner on the same terminal interleaves with it.
-    const execSpin = quiet || stream || frameworkStatusLine ? null : createSpinner("Executing...");
-    const result = stream
-      ? await (async (): Promise<{
-          success: boolean;
-          output: string;
-          metadata: StreamRunMetadata;
-          error?: string;
-        }> => {
-          if (!quiet) {
-            console.log(section("Streaming Output"));
-          }
+    const execSpin = quiet || opts.stream || frameworkStatusLine ? null : createSpinner("Executing...");
+    // Until the run ends, an emptied event loop must not read as success.
+    process.exitCode = EXIT_CODES.failed;
+    const handle = agent.runStream(prompt, {
+      density: opts.events ? "full" : "tokens",
+      onRunId: (runId) => {
+        if (opts.durable) console.error(info(`Durable run ${runId} (rax attach ${runId})`));
+      },
+    });
+    const contract = attachProcessContract(handle, process);
 
-          let output = "";
-          let streamError: string | null = null;
-          let finalMetadata: StreamRunMetadata | undefined;
-
-          for await (const event of agent.runStream(prompt)) {
-            switch (event._tag) {
-              case "TextDelta":
-                process.stdout.write(event.text);
-                output += event.text;
-                break;
-              case "StreamCompleted":
-                finalMetadata = event.metadata;
-                if (!quiet) {
-                  process.stdout.write("\n");
-                }
-                break;
-              case "StreamError":
-                streamError = event.cause;
-                break;
-            }
-          }
-
-          if (streamError !== null) {
-            return {
-              success: false,
-              output,
-              metadata: {
-                duration: 0,
-                stepsCount: 0,
-                cost: 0,
-              },
-              error: streamError,
-            };
-          }
-
-          return {
-            success: true,
-            output,
-            metadata:
-              finalMetadata ?? {
-                duration: 0,
-                stepsCount: 0,
-                cost: 0,
-              },
-          };
-        })()
-      : await agent.run(prompt);
-    execSpin?.stop("Execution complete");
-
-    if (result.success) {
-      if (quiet) {
-        // Quiet mode: output only, no chrome
-        console.log(result.output || "");
-      } else {
-        console.log(section("Output"));
-        console.log(result.output || muted("(no output)"));
-        console.log(section("Metrics"));
-        console.log(kv("Duration", `${result.metadata.duration}ms`));
-        console.log(kv("Steps", String(result.metadata.stepsCount)));
-        // run() results resolve the billed total (background debrief
-        // included); a stream reports the pre-debrief spend. Either is a lower
-        // bound when a model had no known price.
-        const cost =
-          "totalCost" in result && result.totalCost
-            ? await result.totalCost()
-            : { usd: result.metadata.cost, complete: result.metadata.costComplete !== false };
-        console.log(kv("Cost", formatCost(cost)));
-        if (verbose && (result.metadata as { strategyUsed?: string }).strategyUsed) {
-          console.log(kv("Strategy", (result.metadata as { strategyUsed?: string }).strategyUsed!));
+    let end: TerminalStreamEvent | undefined;
+    try {
+      for await (const event of handle) {
+        if (opts.events) {
+          process.stdout.write(`${JSON.stringify(event)}\n`);
+        } else if (opts.stream && event._tag === "TextDelta") {
+          process.stdout.write(event.text);
         }
+        if (isTerminalEvent(event)) end = event;
       }
-    } else {
-      const errorDetail = "error" in result ? result.error : undefined;
-      console.error(fail(`Agent execution failed.${errorDetail ? ` ${errorDetail}` : ""}`));
-      process.exit(1);
+    } finally {
+      contract.dispose();
     }
+    exitCode = exitCodeFor(end, contract.hardStopCode());
+    if (exitCode === EXIT_CODES.completed) execSpin?.stop("Execution complete");
+    else execSpin?.fail("Execution did not complete");
+
+    if (opts.stream && !quiet) process.stdout.write("\n");
+    reportEnd(end, exitCode, opts, quiet);
   } catch (err) {
     spin?.fail(buildPhase ? "Build failed" : "Execution failed");
     const msg = err instanceof Error ? err.message : String(err);
     const cause = readErrorCause(err);
-    const causeStr = cause
-      ? `\n  Caused by: ${cause}`
-      : "";
-    console.error(fail(`${msg}${causeStr}`));
-    process.exit(1);
+    console.error(fail(`${msg}${cause ? `\n  Caused by: ${cause}` : ""}`));
+    exitCode = EXIT_CODES.failed;
   } finally {
     if (agent) {
       try {
@@ -363,6 +436,64 @@ export async function runAgent(args: string[]): Promise<void> {
       } catch {
         // Best-effort cleanup only; preserve original execution outcome.
       }
+    }
+  }
+  // Exit with the code once stdout drains. If a leftover handle (an MCP child,
+  // a terminated fiber) keeps the event loop alive, leave after a grace period.
+  process.exitCode = exitCode;
+  setTimeout(() => process.exit(exitCode), 5000).unref();
+}
+
+/** Print the answer (stdout) and the run's summary or failure (stderr). */
+function reportEnd(
+  end: TerminalStreamEvent | undefined,
+  exitCode: number,
+  opts: RunOptions,
+  quiet: boolean,
+): void {
+  if (exitCode === EXIT_CODES.sigint || exitCode === EXIT_CODES.sigterm) {
+    console.error(fail(`Run terminated by ${exitCode === EXIT_CODES.sigint ? "SIGINT" : "SIGTERM"}.`));
+    return;
+  }
+  if (end === undefined) {
+    console.error(fail("Agent execution failed: the run ended without a result."));
+    return;
+  }
+  if (end._tag === "StreamError") {
+    console.error(fail(`Agent execution failed. ${end.cause}`));
+    return;
+  }
+  if (end._tag === "StreamCancelled") {
+    console.error(fail(`Run cancelled: ${end.reason}`));
+    return;
+  }
+
+  // The answer: stdout, unless it already went there as tokens or events.
+  if (exitCode === EXIT_CODES.completed && !opts.stream && !opts.events) {
+    if (quiet) console.log(end.output || "");
+    else {
+      console.error(section("Output"));
+      console.log(end.output || muted("(no output)"));
+    }
+  }
+
+  if (exitCode === EXIT_CODES.abstained) {
+    const missing = end.abstention?.missing?.length ? ` (missing: ${end.abstention.missing.join(", ")})` : "";
+    console.error(warn(`Agent abstained: ${end.abstention?.reason ?? "no reason given"}${missing}`));
+  } else if (end.status !== undefined) {
+    console.error(warn(`Run paused (${end.status}).${end.runId ? ` Continue it with: rax attach ${end.runId}` : ""}`));
+  } else if (exitCode !== EXIT_CODES.completed) {
+    console.error(fail(`Agent execution failed.${end.error ? ` ${end.error}` : ""}`));
+  }
+
+  if (!quiet && exitCode === EXIT_CODES.completed) {
+    console.error(section("Metrics"));
+    console.error(kv("Duration", `${end.metadata.duration}ms`));
+    console.error(kv("Steps", String(end.metadata.stepsCount)));
+    // A stream reports the pre-debrief spend; a lower bound when a model had no known price.
+    console.error(kv("Cost", formatCost({ usd: end.metadata.cost, complete: end.metadata.costComplete !== false })));
+    if (opts.verbose && end.metadata.strategyUsed) {
+      console.error(kv("Strategy", end.metadata.strategyUsed));
     }
   }
 }

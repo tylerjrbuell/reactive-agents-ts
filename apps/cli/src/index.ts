@@ -33,9 +33,9 @@ const HELP = `
     init <name> [--template <template>]               Scaffold a new project (default template: ${DEFAULT_TEMPLATE})
                   templates: ${listTemplates().map((t) => t.name).join(", ")}
     create agent <name> [--recipe basic|...]          Generate an agent file
-    run <prompt> [--provider ...] [options]           Run an agent (see --help on usage error)
+    run <prompt> [--agent <file>] [options]           Run an agent as a process (signals, exit codes; see rax run --help)
     cortex [--port <n>] [--no-open] [--help]          Cortex companion studio (requires @reactive-agents/cortex)
-    serve [--port <n>] [--name <name>]               Start agent as A2A server
+    serve [--agent <file>] [--port <n>]               Start agent as A2A server
     discover <url>                                    Fetch and display remote agent card
     dev [--entry <path>] [--no-watch]                Run agent entrypoint in dev mode
     eval run --suite <name>                           Run evaluation suite
