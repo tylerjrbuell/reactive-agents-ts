@@ -1,5 +1,7 @@
 # MCP Client OAuth Implementation Plan
 
+> **Status (2026-11-30):** implemented; the checkboxes below were never ticked and are not the record. The code is in `packages/tools/src/mcp/auth/` (authorization-code, client_credentials and private_key_jwt providers; hardened provider; token store; `login.ts`; `stored-login.ts`), `rax mcp login | logout | status` (`26b6301da`), and Cortex sign-in (`65c89026b`, `6ccaf3dd3`). The RFC 9207 `iss` check (Task 0 gap 2) lives in the loopback listener (`loopback-redirect.ts`, same rejection shape as `state`; issuer captured in `authorization-code-provider.ts`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let Reactive Agents agents connect to OAuth-protected remote MCP servers — for example hosted SaaS MCP servers that require a user login, and internal servers protected by an enterprise identity provider — with security that holds up against the known MCP client attack classes.
