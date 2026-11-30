@@ -135,14 +135,20 @@ It returns `{ port, url, stop() }`. `port` is the bound port, the real one when 
 | `path` | `/mcp` | Endpoint path; every other path gets `404` |
 | `allowedHosts` | `localhost`, `127.0.0.1`, `[::1]` for a loopback bind, else the bound hostname | Host names accepted in the `Host` header. Required for a wildcard bind (`0.0.0.0`, `::`). `rax serve` reads it from `RA_MCP_ALLOWED_HOSTS` |
 | `allowedOrigins` | none | Exact `Origin` values accepted from browser clients |
+| `maxConcurrentRuns` | `4` | Most agent runs in flight at once, across all requests. See [Bounded work](#bounded-work) |
+| `onError` | one line on stderr | Receives the detail of a failed run. The caller sees only `Agent run failed`. See [What the host gets back](#what-the-host-gets-back) |
 
-These options configure the streamable HTTP server. For stdio, call `agent.serveMCP({ transport: "stdio" })` (options: `name`, `description`, `toolName`, and optional `stdin`/`stdout` streams; it returns `{ stop() }`), or use `rax serve --protocol mcp --transport stdio`. Over stdio, stdout carries the protocol, so keep your own logging on stderr.
+These options configure the streamable HTTP server. For stdio, call `agent.serveMCP({ transport: "stdio" })` (options: `name`, `description`, `toolName`, `maxConcurrentRuns`, `onError`, and optional `stdin`/`stdout` streams; it returns `{ stop() }`), or use `rax serve --protocol mcp --transport stdio`. Over stdio, stdout carries the protocol, so keep your own logging on stderr. `@reactive-agents/runtime` exports the type of the two options both transports share as `ServeMcpRunOptions`.
 
 ## What the host gets back
 
 - A run with `success: true` returns its output as the tool result text.
-- A run with `success: false` (an abstention or other decline) returns a tool error (`isError: true`) whose text is the run's `error`, else `Agent declined to complete the task: <reason>`, else the partial output. A2A callers see the same text.
-- A run that throws returns a tool error with the generic text `Agent run failed`. The error itself goes to the server's `onError` hook (default: one line on stderr), never to the caller. The server keeps running.
+- A run with `success: false` returns a tool error (`isError: true`):
+  - An abstention says `Agent declined to complete the task: <reason>`.
+  - A run that failed with an `error` says only `Agent run failed`. The `error` text goes to the `onError` hook (default: one line on stderr), never to the caller.
+  - Any other decline returns the partial output, else `Agent declined to complete the task`.
+- A run that throws (a `run()` rejection, including a run stopped because the caller cancelled) also returns `Agent run failed`, with the error passed to `onError`. The server keeps running.
+- `agent.serveA2A()` is unchanged: its callers still get the run's `error` text.
 - A call made while every run slot is taken returns the tool error `Server busy: too many agent runs in progress. Retry later.` and the agent does not run. See [Bounded work](#bounded-work).
 - A missing or empty `input` is an MCP `InvalidParams` error; the agent does not run. An unknown tool name is refused without echoing the name back.
 
@@ -154,28 +160,19 @@ Each call is a separate `run()`. The host's conversation does not carry over bet
 - **Bearer token.** With `token` (or `RA_MCP_TOKEN`), every request needs `Authorization: Bearer <token>`. The token authenticates the HTTP request only: it never reaches the agent, its tools or its trace.
 - **Host and Origin checks.** A request whose `Host` header is not an allowed host name gets `403`, which blocks DNS rebinding. A request with any `Origin` header gets `403` unless the origin is in `allowedOrigins`. Desktop hosts and CLIs send no `Origin`. The `403` body does not repeat the rejected value. `allowedHosts` entries are lowercased and a bare IPv6 address gets brackets, so `"LocalHost"` and `"::1"` match; an entry with a port is refused at start.
 - **Stateless.** There are no session IDs. The endpoint accepts `POST` only (`GET` and `DELETE` get `405`), and request bodies are capped at 1 MiB.
-- **No error echo.** A run that throws reaches the caller only as `Agent run failed`; the detail goes to `onError`.
+- **No error echo.** A run that throws or fails with an `error` reaches the caller only as `Agent run failed`; the detail goes to `onError`.
 
 ### Bounded work
 
 One request starts at most one run, and the whole server runs a fixed number of agents at once:
 
 - **One `tools/call` per request.** A JSON-RPC batch that carries more than one `tools/call` gets `400` (`Invalid Request: at most one tools/call per request`) before any agent run starts. A batch with one call, or calls to other methods, is served as usual. This applies to the HTTP transport.
-- **`maxConcurrentRuns` (default `4`).** Caps agent runs in flight across all requests. A call past the limit gets the tool error `Server busy: too many agent runs in progress. Retry later.` and does not run. A run holds its slot until it settles, even when the caller has disconnected (see [Limits](#limits)).
+- **`maxConcurrentRuns` (default `4`).** Caps agent runs in flight across all requests. A call past the limit gets the tool error `Server busy: too many agent runs in progress. Retry later.` and does not run. A run holds its slot until it settles. A caller that cancels or disconnects stops its run, which frees the slot (see [Limits](#limits) for the exceptions).
 
-`agent.serveMCP()` uses the defaults: 4 concurrent runs, and errors from a thrown run written to stderr. To change them, build the server with `@reactive-agents/mcp-server` and pass the options:
+`agent.serveMCP()` takes both options on HTTP and stdio:
 
 ```ts
-import { serveAgentMcpHttp } from "@reactive-agents/mcp-server";
-
-// `agent` is built as in "Serve from code" above.
-const server = await serveAgentMcpHttp({
-  name: "researcher",
-  description: "Researches a topic and returns a sourced summary.",
-  executor: async (input) => {
-    const result = await agent.run(input);
-    return { output: result.output, success: result.success };
-  },
+const server = await agent.serveMCP({
   maxConcurrentRuns: 2,
   onError: (error) => console.error("[researcher] run failed:", error),
 });
@@ -184,9 +181,9 @@ const server = await serveAgentMcpHttp({
 | Option | Default | Description |
 |--------|---------|-------------|
 | `maxConcurrentRuns` | `4` | Most agent runs in flight at once, across all requests. A positive integer; anything else is refused at start with `McpServerConfigError` |
-| `onError` | one line on stderr | Receives the error when the executor throws. The caller sees only `Agent run failed` |
+| `onError` | one line on stderr | Receives the detail of a failed run: the error a `run()` rejection carries, or the `error` string of a `success: false` result. The caller sees only `Agent run failed` (or the abstention reason) |
 
-`createAgentMcpServer()`, the transport-neutral builder for stdio or your own HTTP layer, takes the same two options. The concurrency cap applies to every transport; the one-call-per-request rule is enforced by the HTTP server.
+`serveAgentMcpHttp()` and `createAgentMcpServer()` from `@reactive-agents/mcp-server` take the same two options when you write your own executor. `createAgentMcpServer()` is the transport-neutral builder for stdio or your own HTTP layer. The concurrency cap applies to every transport; the one-call-per-request rule is enforced by the HTTP server.
 
 For a remote deployment, bind a specific address or use `allowedHosts`, set a long random token (or use [OAuth](#oauth-21-resource-server)), and put the server behind a TLS proxy:
 
@@ -295,7 +292,7 @@ Only the allow-or-deny decision crosses into the MCP handler. The agent, its too
 
 ## Limits
 
-- **Cancelling does not stop the run.** When the host cancels the call or drops the connection, the HTTP exchange ends, but the agent run continues in the background until it finishes, and it keeps its [run slot](#bounded-work) until then. Bound long runs with the agent's own limits (iterations, timeout, budget).
+- **Cancelling stops the run, except on durable agents.** A host cancel, a closed connection or `stop()` passes the call's abort signal to `run(input, { signal })`, which interrupts the run and frees its [run slot](#bounded-work). Agents built with `.withDurableRuns()` do not honor the signal yet: their runs continue in the background until they finish and keep their slot until then. Bound those with the agent's own limits (iterations, timeout, budget).
 - **Four runs at a time by default.** Calls past `maxConcurrentRuns` get `Server busy` instead of queuing; the host or its model has to retry.
 - **No progress notifications.** The result arrives as one response when the run ends.
 - **One tool.** The host sees `run_agent` only, not the agent's own tools.

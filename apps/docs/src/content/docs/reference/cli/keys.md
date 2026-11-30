@@ -76,7 +76,7 @@ Set it with: export ANTHROPIC_API_KEY=<your-key>  or save it once: rax keys set 
 
 If a saved key cannot be decrypted, the message says so; save the key again. `rax playground` prints the same message as a warning and starts anyway.
 
-Builder code does not read the store unless you ask it to: pass `resolveProviderKey(provider).apiKey` from `@reactive-agents/llm-provider` to `.withProvider(provider, { apiKey })`.
+Builder code does not read the store unless you ask it to. Pass `.withProvider(provider, { useStoredKey: true })`: an explicit `apiKey` wins, then the environment variable, then the stored key, read once when `.withProvider()` runs. See [Provider keys](/reference/builder-api/core-and-model/#provider-keys). To read the key yourself, `resolveProviderKey(provider)` from `@reactive-agents/llm-provider` applies the same environment-then-store order.
 
 ## Where keys are stored
 

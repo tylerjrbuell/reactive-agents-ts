@@ -30,7 +30,26 @@ Methods that decide who the agent is and which model runs it: identity and promp
 | `withModel`    | `(model: string, params?: Omit<ModelParams, "model">) => this`                               | Set the LLM model by name (e.g., `"claude-sonnet-4-6"`), optionally with `thinking`, `temperature`, `maxTokens`, `numCtx` |
 | `withModel`    | `(params: ModelParams) => this`                                                              | Set model with advanced parameters: `thinking`, `temperature`, `maxTokens`, `numCtx`. `model` may be omitted to keep the provider default |
 | `withThinking` | `(options?: boolean \| ThinkingOptions) => this`                                             | Enable native thinking / reasoning mode with optional effort + budget. The rich-config home for thinking; `.withModel({ thinking })` remains the quick boolean. `true` / absent enables, `false` disables, or pass `{ effort, budgetTokens }`. Off unless enabled. |
-| `withProvider` | `(provider: "anthropic" \| "openai" \| "ollama" \| "gemini" \| "groq" \| "xai" \| "litellm" \| "test") => this` | Set the LLM provider                                                       |
+| `withProvider` | `(provider: "anthropic" \| "openai" \| "ollama" \| "gemini" \| "groq" \| "xai" \| "litellm" \| "test", options?: WithProviderOptions) => this` | Set the LLM provider. Options: `baseUrl`, `apiKey`, `headers`, `useStoredKey`. See [Provider keys](#provider-keys) |
+
+### Provider keys
+
+By default the provider reads its key from its environment variable (for example `ANTHROPIC_API_KEY`), or from `apiKey` when you pass one. To use a key saved with [`rax keys set`](/reference/cli/keys/) or in [Cortex Settings](/features/cortex/settings-and-keys/), opt in with `useStoredKey`:
+
+```typescript
+// Uses the key saved with `rax keys set anthropic` when ANTHROPIC_API_KEY is unset.
+const agent = await ReactiveAgents.create()
+    .withProvider("anthropic", { useStoredKey: true })
+    .build()
+```
+
+- **Off by default.** Without `useStoredKey: true` the builder never reads the per-user key store (`~/.reactive-agents/keys`).
+- **Precedence:** an explicit `apiKey`, then the provider's environment variable, then the stored key.
+- **Read once,** when `.withProvider()` runs. A key saved later does not reach an agent built from that builder.
+- The key is never logged and never appears in `toConfig()` output. A store that cannot be read prints one builder notice naming the reason, and the agent continues without the stored key. A provider with no stored key (for example `test`) ignores the option with a notice.
+- A stored Ollama key is sent only to an https, non-loopback endpoint.
+
+`@reactive-agents/runtime` exports the options type as `WithProviderOptions`.
 
 ### ModelParams
 

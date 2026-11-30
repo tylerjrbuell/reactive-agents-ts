@@ -85,6 +85,15 @@ const agent = await ReactiveAgents.create()
 
 An explicit `apiKey` is always sent (as a Bearer token, only to that endpoint). An `OLLAMA_API_KEY` from the environment is attached only when the endpoint is `https`, never to loopback or plain `http` hosts. A rejected key fails with a typed `OllamaAuthError`. Judgment models are not available on Ollama Cloud.
 
+### Keys saved with `rax keys` or Cortex
+
+```ts
+// Uses the key saved with `rax keys set anthropic` (or in Cortex Settings) when ANTHROPIC_API_KEY is unset.
+.withProvider("anthropic", { useStoredKey: true })
+```
+
+Off by default: without `useStoredKey: true` the builder never reads `~/.reactive-agents/keys`. Precedence: explicit `apiKey`, then the provider's env variable, then the stored key, read once when `.withProvider()` runs. The key never appears in logs or `toConfig()`. An unreadable store prints one builder notice and the agent continues without it.
+
 ### Input modalities
 
 Ask what a model accepts before sending images or audio: `modelInputCapabilities(provider, model)` returns `{ vision, audioIn?, authoritative }`. `audioIn` mirrors the capability's `supportsAudioIn`. An image or audio part for a model that authoritatively cannot take it fails with `UnsupportedModalityError`; otherwise audio on providers with no audio slot (Anthropic, Ollama, LiteLLM) becomes a text placeholder. See the Multimodal Input guide on the docs site.
@@ -127,7 +136,7 @@ Adapter selection is automatic via `selectAdapter(capabilities, tier)`. Each pro
 
 | Method | Key params | Notes |
 |--------|-----------|-------|
-| `.withProvider(p)` | `"anthropic"\|"openai"\|"gemini"\|"ollama"\|"litellm"\|"test"` | Required |
+| `.withProvider(p, opts?)` | `"anthropic"\|"openai"\|"gemini"\|"ollama"\|"litellm"\|"test"`; `opts: { baseUrl?, apiKey?, headers?, useStoredKey? }` | Required. `useStoredKey: true` reads the `rax keys` store when the env var is unset |
 | `.withModel(m)` | `string \| { model, thinking?, temperature? }` | `thinking: true` = extended reasoning |
 | `.withCircuitBreaker(cfg?)` | `{ failureThreshold?, cooldownMs?, halfOpenRequests? }` | Auto-retry with backoff |
 | `.withRateLimiting(cfg)` | `{ requestsPerMinute?, tokensPerMinute?, maxConcurrent? }` | |
