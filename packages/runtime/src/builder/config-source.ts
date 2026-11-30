@@ -5,12 +5,15 @@
  * call list that `agentConfigToBuilder()` applies (`agentConfigToBuilderCalls`),
  * so the printed code and the live builder cannot drift apart.
  *
- * Secrets never appear in the output. MCP `env` and `headers` values and any
- * `apiKey` / `secret` / `password` string print as `process.env.NAME ?? ""`.
+ * Secrets never appear in the output. MCP `env` and `headers` values, secret
+ * stdio args, credential-bearing URLs and any string under a secret-looking key
+ * (`apiKey`, `clientSecret`, `privateKey`, `token`, `password`, ...) print as
+ * `process.env.NAME ?? ""`. The rules live in `./secrets.ts`.
  */
 import type { AgentConfig } from "../agent-config.js";
 import { HarnessProfile, type HarnessProfileName } from "../capabilities/profile.js";
 import { agentConfigToBuilderCalls, type BuilderCall } from "./config-calls.js";
+import { redactSecrets } from "./secrets.js";
 
 /** Options for {@link agentConfigToSource}. */
 export interface AgentConfigSourceOptions {
@@ -29,72 +32,22 @@ export interface AgentConfigSourceOptions {
   readonly build?: boolean;
 }
 
-/** A secret replaced by an environment variable reference. */
+/** A secret replaced by an environment variable reference (`prefix` is printed before its value). */
 class EnvRef {
-  constructor(readonly name: string) {}
+  constructor(
+    readonly name: string,
+    readonly prefix?: string,
+  ) {}
 }
 
 const INDENT = "  ";
 const INLINE_MAX = 72;
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-const SECRET_KEYS = new Set(["apiKey", "secret", "password"]);
-/** Records keyed by user names (tools, models): never treated as secrets. */
-const NAME_KEYED_RECORDS = new Set(["riskLevels", "maxCallsPerTool", "pricingRegistry"]);
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof EnvRef);
 
-/** Upper snake case, safe as a `process.env.NAME` identifier. */
-const envName = (parts: readonly string[]): string => {
-  const name = parts
-    .join("_")
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
-  return /^[0-9]/.test(name) ? `_${name}` : name || "SECRET";
-};
-
-/** An env-var name that is already a valid identifier is kept as written. */
-const envKeyName = (key: string): string => (IDENTIFIER.test(key) ? key : envName([key]));
-
-const redactRecordValues = (
-  rec: Record<string, unknown>,
-  nameOf: (key: string) => string,
-  toRef: (name: string) => unknown,
-): Record<string, unknown> => {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(rec)) out[k] = typeof v === "string" ? toRef(nameOf(k)) : v;
-  return out;
-};
-
-/**
- * Replace secret strings with env references. `hint` collects context for the
- * variable name (method, then the nearest `name` or `path` field). `toRef`
- * builds the reference value from the variable name.
- *
- * MCP `env` values become a reference to the same key, MCP `headers` values to
- * `<HINT>_<SERVER>_<HEADER>`, and `apiKey` / `secret` / `password` strings to
- * an upper-snake name built from where they sit. Shared by the TypeScript
- * printer and the Agent Spec export (`agent-spec.ts`), so both name a secret
- * the same way.
- */
-export const redactSecrets = (value: unknown, hint: readonly string[], toRef: (name: string) => unknown): unknown => {
-  if (Array.isArray(value)) return value.map((v) => redactSecrets(v, hint, toRef));
-  if (!isRecord(value)) return value;
-  const own = typeof value["name"] === "string" ? [value["name"]] : typeof value["path"] === "string" ? [value["path"]] : [];
-  const h = [...hint, ...own];
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value)) {
-    if (k === "env" && isRecord(v)) out[k] = redactRecordValues(v, envKeyName, toRef);
-    else if (k === "headers" && isRecord(v)) out[k] = redactRecordValues(v, (key) => envName([...h, key]), toRef);
-    else if (SECRET_KEYS.has(k) && typeof v === "string") out[k] = toRef(envName([...h, k]));
-    else if (NAME_KEYED_RECORDS.has(k)) out[k] = v;
-    else out[k] = redactSecrets(v, h, toRef);
-  }
-  return out;
-};
-
-const toEnvRef = (name: string): EnvRef => new EnvRef(name);
+const toEnvRef = (name: string, prefix?: string): EnvRef => new EnvRef(name, prefix);
 
 const methodHint = (method: string): string => {
   if (method === "withMCP") return "MCP";
@@ -107,7 +60,10 @@ const isScalar = (v: unknown): boolean => !Array.isArray(v) && !isRecord(v);
 
 /** Print a value as a TypeScript expression at the given indent level. */
 const printValue = (value: unknown, level: number): string => {
-  if (value instanceof EnvRef) return `process.env.${value.name} ?? ""`;
+  if (value instanceof EnvRef) {
+    const ref = `process.env.${value.name} ?? ""`;
+    return value.prefix ? `${JSON.stringify(value.prefix)} + (${ref})` : ref;
+  }
   if (value === undefined) return "undefined";
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) {
     return JSON.stringify(value);
@@ -160,10 +116,12 @@ const printCall = (c: BuilderCall): { readonly line: string; readonly usesProfil
  * deterministic: the same config always prints the same text.
  *
  * Secrets are never printed. MCP `env` values print as `process.env.<KEY>`,
- * MCP `headers` values as `process.env.MCP_<SERVER>_<HEADER>`, and `apiKey` /
- * `secret` / `password` strings as an upper-snake name built from where they
- * sit (a gateway webhook `secret` on `/hook` becomes
- * `process.env.GATEWAY_HOOK_SECRET`). Each reference ends in `?? ""`.
+ * MCP `headers` values as `process.env.MCP_<SERVER>_<HEADER>`, and strings
+ * under a secret-looking key (`apiKey`, `clientSecret`, `privateKey`, `token`,
+ * `password`, ...) or URLs with credentials as an upper-snake name built from
+ * where they sit (a gateway webhook `secret` on `/hook` becomes
+ * `process.env.GATEWAY_HOOK_SECRET`). Secret MCP stdio args print as
+ * `process.env.MCP_<SERVER>_<FLAG>`. Each reference ends in `?? ""`.
  *
  * `outputSchema` prints as `.withOutputSchema(<JSON Schema>, options)`.
  * `outputSchemaOptions` without an `outputSchema` print as a comment, so add

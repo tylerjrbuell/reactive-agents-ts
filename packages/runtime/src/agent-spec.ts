@@ -25,14 +25,25 @@
  *
  * Secrets are never written. API keys and MCP header values become
  * `$component_ref` sensitive-field references (the Agent Spec convention);
- * every secret value sits in the metadata as `{ "$env": "NAME" }`, named the
- * same way `agentConfigToSource` names it, and is read from the environment on
- * import.
+ * every secret value sits in the metadata as `{ "$env": "NAME" }` (plus
+ * `"$prefix"` for a `--flag=value` arg), named the same way
+ * `agentConfigToSource` names it, and is read from the environment on import.
+ * Import reads a name only where the export would have written it (or names
+ * the caller allows), so a downloaded file cannot read arbitrary variables.
+ * Rules: `./builder/secrets.ts`.
  */
 import { readFile } from "node:fs/promises";
 import { Data, Effect, Either, Schema } from "effect";
 import { AgentConfigSchema, ProviderNameSchema, type AgentConfig, type PersonaConfig } from "./agent-config.js";
-import { redactSecrets } from "./builder/config-source.js";
+import {
+  redactSecrets,
+  resolveEnvRef,
+  resolveEnvRefs,
+  stripUrlCredentials,
+  urlHasCredentials,
+  type EnvRefSpec,
+  type ResolveEnvContext,
+} from "./builder/secrets.js";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -187,7 +198,12 @@ const RaAgentMetadataSchema = Schema.Struct({
   config: Schema.optional(MetadataSchema),
   /** `id` was generated from `name` (the config had no `agentId`). */
   generatedId: Schema.optional(Schema.Boolean),
+  /** `{ "$env": "LLM_URL" }` when the LLM endpoint carried credentials (`llm_config.url` holds it without them). */
+  llmUrl: Schema.optional(Schema.Unknown),
 });
+
+/** Env name of a credential-bearing LLM endpoint. */
+const LLM_URL_ENV = "LLM_URL";
 
 const RaToolBoxMetadataSchema = Schema.Struct({
   schemaVersion: Schema.Number,
@@ -214,7 +230,9 @@ export interface AgentSpecExportOptions {
   /**
    * LLM endpoint written to `llm_config.url`. `AgentConfig` has no endpoint
    * field, so pass it here. Ollama defaults to `http://localhost:11434`
-   * (the field is required by `OllamaConfig`).
+   * (the field is required by `OllamaConfig`). A URL with userinfo or a
+   * credential query parameter is written without them, and the full URL
+   * becomes `{ "$env": "LLM_URL" }` in the metadata.
    */
   readonly llmUrl?: string;
 }
@@ -227,12 +245,21 @@ export interface AgentSpecImportOptions {
    * {@link loadAgentFile} passes `process.env`.
    */
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /**
+   * Extra environment variable names a reference may read from any field.
+   * Without it, a reference resolves only when its name is the one the export
+   * writes for that field (`MCP_<SERVER>_<HEADER>`, `GATEWAY_HOOK_SECRET`, ...);
+   * any other name is refused and listed in `missingSecrets`.
+   */
+  readonly allowEnv?: ReadonlyArray<string>;
 }
 
 /** Options for {@link loadAgentFile}. */
 export interface AgentFileLoadOptions {
   /** Environment for secret references. Default: `process.env`. */
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** Extra names a reference may read; see {@link AgentSpecImportOptions.allowEnv}. */
+  readonly allowEnv?: ReadonlyArray<string>;
 }
 
 /** The result of reading an agent file or an Agent Spec document. */
@@ -247,8 +274,17 @@ export interface AgentSpecImport {
    * the missing ones.
    */
   readonly requiredTools: ReadonlyArray<string>;
-  /** Environment variable names (or `$component_ref` ids) for secrets that did not resolve. Their fields are left out. */
+  /**
+   * Secrets that did not resolve; their fields are left out. Each entry is an
+   * unset environment variable name, a `$component_ref` id, or
+   * `"NAME (refused: ...)"` for a name the field may not read.
+   */
   readonly missingSecrets: ReadonlyArray<string>;
+  /**
+   * Environment variable names that were read, sorted. Show them before
+   * connecting to the file's servers: these values leave the process.
+   */
+  readonly resolvedEnv: ReadonlyArray<string>;
   /** Standard fields that were present but have no `AgentConfig` home, so they had no effect. */
   readonly ignored: ReadonlyArray<string>;
   /** `llm_config.url`, when set. `AgentConfig` has no endpoint field; apply it yourself (for Ollama, `OLLAMA_ENDPOINT`). */
@@ -263,7 +299,27 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const slug = (s: string): string =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agent";
 
-const envMarker = (name: string): { readonly $env: string } => ({ $env: name });
+const envMarker = (name: string, prefix?: string): { readonly $env: string; readonly $prefix?: string } =>
+  prefix ? { $env: name, $prefix: prefix } : { $env: name };
+
+/** Reads `{ "$env": NAME }` / `{ "$env": NAME, "$prefix": "--flag=" }`. */
+const readEnvMarker = (v: unknown): EnvRefSpec | undefined => {
+  if (!isRecord(v) || typeof v["$env"] !== "string") return undefined;
+  const keys = Object.keys(v);
+  if (keys.length === 1) return { name: v["$env"] };
+  if (keys.length === 2 && typeof v["$prefix"] === "string") return { name: v["$env"], prefix: v["$prefix"] };
+  return undefined;
+};
+
+/** The arg as another runtime sees it: a `$NAME` placeholder in place of the secret. */
+const argPlaceholder = (arg: unknown): string => {
+  if (typeof arg === "string") return arg;
+  const ref = readEnvMarker(arg);
+  return ref ? `${ref.prefix ?? ""}$${ref.name}` : String(arg);
+};
+
+/** Top-level `AgentConfig` keys: references elsewhere in the metadata are never read. */
+const CONFIG_KEYS: ReadonlySet<string> = new Set(Object.keys(AgentConfigSchema.fields));
 
 const invalid = (message: string, cause?: unknown): AgentSpecError =>
   new AgentSpecError({ reason: "invalid-document", message, cause });
@@ -298,19 +354,16 @@ const splitSystemPrompt = (prompt: string, persona: PersonaConfig | undefined): 
 const redactConfigValue = (key: string, value: unknown): unknown =>
   key === "outputSchema" ? value : (redactSecrets({ [key]: value }, [key === "mcpServers" ? "MCP" : key], envMarker) as Record<string, unknown>)[key];
 
-/** Replace `{ $env }` markers from `env`; unresolved ones are dropped and recorded. */
-const resolveSecrets = (value: unknown, env: AgentSpecImportOptions["env"], missing: string[]): unknown => {
-  if (Array.isArray(value)) return value.map((v) => resolveSecrets(v, env, missing)).filter((v) => v !== undefined);
-  if (!isRecord(value)) return value;
-  const keys = Object.keys(value);
-  if (keys.length === 1 && keys[0] === "$env" && typeof value["$env"] === "string") {
-    const resolved = env?.[value["$env"]];
-    if (resolved === undefined) missing.push(value["$env"]);
-    return resolved;
-  }
+/**
+ * Resolve the references in the Agent metadata `config`, key by key, with the
+ * same hint {@link redactConfigValue} used. Keys that are not `AgentConfig`
+ * fields are dropped unread; `outputSchema` is copied as is.
+ */
+const resolveConfig = (raw: Readonly<Record<string, unknown>>, ctx: ResolveEnvContext): Record<string, unknown> => {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value)) {
-    const r = resolveSecrets(v, env, missing);
+  for (const [k, v] of Object.entries(raw)) {
+    if (!CONFIG_KEYS.has(k)) continue;
+    const r = k === "outputSchema" ? v : (resolveEnvRefs({ [k]: v }, [k === "mcpServers" ? "MCP" : k], ctx) as Record<string, unknown>)[k];
     if (r !== undefined) out[k] = r;
   }
   return out;
@@ -396,14 +449,19 @@ const toolBoxFor = (server: McpServer): ToolBoxDoc | undefined => {
   const id = `mcp-${slug(server.name)}`;
   const transportId = `${id}-transport`;
   const redacted = redactSecrets(server, ["MCP"], envMarker) as Record<string, unknown>;
-  const { name: _n, transport: _t, command: _c, args: _a, cwd: _w, endpoint: _e, ...extra } = redacted;
+  const { name: _n, transport: _t, command: _c, args, cwd: _w, endpoint, ...rest } = redacted;
+  // Secret args and a credential-bearing endpoint keep their references in the
+  // metadata; the standard fields carry `$NAME` placeholders / the bare URL.
+  const secretArgs = Array.isArray(args) && args.some((a) => typeof a !== "string") ? args : undefined;
+  const secretEndpoint = endpoint !== undefined && typeof endpoint !== "string" ? endpoint : undefined;
+  const extra = { ...rest, ...(secretArgs ? { args: secretArgs } : {}), ...(secretEndpoint ? { endpoint: secretEndpoint } : {}) };
   const common = { component_type: TRANSPORT_TYPES[transport], id: transportId, name: transportId, description: null, metadata: {} };
   const clientTransport: TransportDoc =
     transport === "stdio"
-      ? { ...common, command: server.command ?? "", args: server.args ?? [], env: null, cwd: server.cwd ?? null }
+      ? { ...common, command: server.command ?? "", args: secretArgs ? secretArgs.map(argPlaceholder) : [...(server.args ?? [])], env: null, cwd: server.cwd ?? null }
       : {
           ...common,
-          url: server.endpoint ?? "",
+          url: stripUrlCredentials(server.endpoint ?? ""),
           headers: null,
           sensitive_headers: server.headers && Object.keys(server.headers).length > 0 ? { $component_ref: `${transportId}.sensitive_headers` } : null,
         };
@@ -433,9 +491,12 @@ const toolBoxFor = (server: McpServer): ToolBoxDoc | undefined => {
  * `agentConfigFromAgentSpec` reverses it.
  *
  * Secrets are never written: API keys and MCP header values become
- * `$component_ref` references, and env / header / `apiKey` / `secret` /
- * `password` values become `{ "$env": "NAME" }` markers that the importer
- * resolves from the environment. MCP servers without a standard transport
+ * `$component_ref` references, and MCP env / header values, secret-keyed
+ * strings (`apiKey`, `clientSecret`, `privateKey`, `token`, ...), URLs with
+ * credentials and secret stdio args become `{ "$env": "NAME" }` markers that
+ * the importer resolves from the environment. The standard `url` / `args`
+ * fields then carry the URL without credentials and `$NAME` placeholders.
+ * MCP servers without a standard transport
  * (websocket, or an endpoint with no `transport`) stay in the metadata.
  *
  * @param config - The agent to export.
@@ -465,6 +526,7 @@ export function agentConfigToAgentSpec(config: AgentConfig, options: AgentSpecEx
   const raConfig: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(extra)) if (v !== undefined) raConfig[k] = redactConfigValue(k, v);
 
+  const llmUrlSecret = options.llmUrl !== undefined && urlHasCredentials(options.llmUrl);
   const confirm = new Set(config.approvalPolicy?.tools ?? []);
   const tools = (options.tools ?? []).map((t) => ({
     component_type: "ServerTool",
@@ -487,12 +549,13 @@ export function agentConfigToAgentSpec(config: AgentConfig, options: AgentSpecEx
         schemaVersion: AGENT_SPEC_METADATA_VERSION,
         config: raConfig,
         ...(agentId === undefined ? { generatedId: true } : {}),
+        ...(llmUrlSecret ? { llmUrl: envMarker(LLM_URL_ENV) } : {}),
       },
     },
     inputs: [],
     outputs: [],
     system_prompt: composeSystemPrompt(systemPrompt, config.persona),
-    llm_config: llmConfigFor(config, id, options.llmUrl),
+    llm_config: llmConfigFor(config, id, options.llmUrl === undefined ? undefined : stripUrlCredentials(options.llmUrl)),
     tools,
     toolboxes,
     human_in_the_loop: userInteraction !== undefined && userInteraction !== false,
@@ -546,8 +609,7 @@ const decodeRaBlock = <A, I>(
 
 const serverFor = (
   box: ToolBoxDoc,
-  env: AgentSpecImportOptions["env"],
-  missing: string[],
+  ctx: ResolveEnvContext,
   ignored: string[],
 ): Either.Either<Record<string, unknown>, AgentSpecError> =>
   Either.gen(function* () {
@@ -560,9 +622,15 @@ const serverFor = (
     if (!transport) return yield* Either.left(unsupported(`toolbox "${box.name}": transport "${t.component_type}" is not supported`));
     if (t.auth !== undefined && t.auth !== null) ignored.push(`toolboxes[${box.name}].client_transport.auth`);
     const ra = yield* decodeRaBlock(RaToolBoxMetadataSchema, raBlockOf(box.metadata), `toolbox "${box.name}"`);
-    const extra = (resolveSecrets(ra?.server ?? {}, env, missing) as Record<string, unknown>);
+    // Resolve with the shape the export redacted (server name, and `command` only
+    // for a real stdio transport), so each reference may read only its own name.
+    const { name: _sn, command: _sc, ...serverMeta } = ra?.server ?? {};
+    const shaped = { ...serverMeta, name: box.name, ...(transport === "stdio" ? { command: t.command ?? "" } : {}) };
+    const { name: _rn, command: _rc, ...extra } = resolveEnvRefs(shaped, ["MCP"], ctx) as Record<string, unknown>;
+    // A secret arg that did not resolve leaves the placeholder args in place, never a shifted list.
+    if (Array.isArray(extra["args"]) && extra["args"].length !== (Array.isArray(serverMeta["args"]) ? serverMeta["args"].length : -1)) delete extra["args"];
     const sensitive = t.sensitive_headers;
-    if (sensitive && "$component_ref" in sensitive && !isRecord(extra["headers"])) missing.push(String(sensitive.$component_ref));
+    if (sensitive && "$component_ref" in sensitive && !isRecord(extra["headers"])) ctx.missing.push(String(sensitive.$component_ref));
     const env_ = { ...(isRecord(extra["env"]) ? extra["env"] : {}), ...(t.env ?? {}) };
     const headers = {
       ...(isRecord(extra["headers"]) ? extra["headers"] : {}),
@@ -587,7 +655,9 @@ const serverFor = (
  *
  * Standard fields win: the metadata block only fills fields with no standard
  * home. References in `$referenced_components` are inlined. Secrets resolve
- * from `options.env`; unresolved ones are left out and listed in
+ * from `options.env`, and only by the name the export writes for that field
+ * (or a name in `options.allowEnv`); every name read is listed in
+ * `resolvedEnv`. Unresolved and refused ones are left out and listed in
  * `missingSecrets`. A literal `api_key` is never copied (Reactive Agents reads
  * provider keys from its own environment variables).
  *
@@ -628,13 +698,16 @@ export const agentConfigFromAgentSpec = (
     const decoded = Schema.decodeUnknownEither(AgentSpecAgentSchema)(root);
     if (Either.isLeft(decoded)) return yield* Either.left(invalid("the Agent document does not match Agent Spec", decoded.left));
     const agent = decoded.right;
+    const llm = agent.llm_config;
     const missing: string[] = [];
     const ignored: string[] = [];
+    const ctx: ResolveEnvContext = { env: options.env, allow: new Set(options.allowEnv ?? []), readRef: readEnvMarker, missing, resolved: new Set() };
 
     const ra = yield* decodeRaBlock(RaAgentMetadataSchema, raBlockOf(agent.metadata), "Agent");
-    const raConfig = resolveSecrets(ra?.config ?? {}, options.env, missing) as Record<string, unknown>;
+    const raConfig = resolveConfig(ra?.config ?? {}, ctx);
+    const llmUrlRef = readEnvMarker(ra?.llmUrl);
+    const llmUrl = (llmUrlRef ? resolveEnvRef(llmUrlRef, LLM_URL_ENV, ctx) : undefined) ?? llm.url ?? undefined;
 
-    const llm = agent.llm_config;
     const provider = yield* providerFor(llm);
     if (typeof llm.api_key === "string" && llm.api_key) ignored.push("llm_config.api_key (literal key not imported)");
     if (llm.retry_policy !== undefined && llm.retry_policy !== null) ignored.push("llm_config.retry_policy");
@@ -652,7 +725,7 @@ export const agentConfigFromAgentSpec = (
     }
 
     const servers: Record<string, unknown>[] = [];
-    for (const box of agent.toolboxes ?? []) servers.push(yield* serverFor(box, options.env, missing, ignored));
+    for (const box of agent.toolboxes ?? []) servers.push(yield* serverFor(box, ctx, ignored));
     const metaServers = Array.isArray(raConfig["mcpServers"]) ? raConfig["mcpServers"] : [];
     const allServers = [...servers, ...metaServers];
 
@@ -692,8 +765,9 @@ export const agentConfigFromAgentSpec = (
       format: "agent-spec" as const,
       requiredTools,
       missingSecrets: missing,
+      resolvedEnv: [...ctx.resolved].sort(),
       ignored,
-      ...(llm.url ? { llmUrl: llm.url } : {}),
+      ...(llmUrl ? { llmUrl } : {}),
     };
   });
 
@@ -740,9 +814,9 @@ export const loadAgentFile = (
       catch: (cause) => invalid(`${path} is not valid JSON`, cause),
     });
     if (isRecord(raw) && "component_type" in raw) {
-      return yield* agentConfigFromAgentSpec(raw, { env: options.env ?? process.env });
+      return yield* agentConfigFromAgentSpec(raw, { env: options.env ?? process.env, ...(options.allowEnv ? { allowEnv: options.allowEnv } : {}) });
     }
     const config = Schema.decodeUnknownEither(AgentConfigSchema)(raw);
     if (Either.isLeft(config)) return yield* invalid(`${path} is neither an Agent Spec document nor a valid AgentConfig`, config.left);
-    return { config: config.right, format: "agent-config" as const, requiredTools: [], missingSecrets: [], ignored: [] };
+    return { config: config.right, format: "agent-config" as const, requiredTools: [], missingSecrets: [], resolvedEnv: [], ignored: [] };
   });
