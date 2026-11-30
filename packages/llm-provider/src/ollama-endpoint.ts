@@ -20,10 +20,19 @@
 //   3. `OLLAMA_HOST` — what Ollama itself documents
 //   4. `OLLAMA_BASE` — the calibration runner's original name
 //   5. `http://localhost:11434`
+//
+// Rungs 2-4 (and `OLLAMA_API_KEY`) read ONLY the `env` the caller passes, which
+// defaults to `process.env`. A caller that injects an env (the CLI's agent-file
+// endpoint check) must never be overridden by ambient state: CI's `OLLAMA_HOST`
+// once made a matching localhost endpoint look foreign (2026-11-30, c33632d07).
 
 import { OllamaAuthError } from "./errors.js";
 
-const DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434";
+/** Ollama's own default base URL: the last resolution rung. */
+export const DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434";
+
+/** Environment the resolvers read (`process.env` shape). */
+export type OllamaEnv = Readonly<Record<string, string | undefined>>;
 
 function firstNonBlank(...values: (string | undefined)[]): string | undefined {
   for (const v of values) {
@@ -39,15 +48,15 @@ function firstNonBlank(...values: (string | undefined)[]): string | undefined {
  * for `ollama serve`, so a bare host:port gets `http://` prepended rather than
  * producing an unusable URL. A trailing slash is trimmed so callers can append
  * `/api/show` without doubling it.
+ *
+ * @param explicit - Caller-resolved value; wins when non-blank.
+ * @param env - Environment for the `OLLAMA_ENDPOINT` / `OLLAMA_HOST` / `OLLAMA_BASE`
+ *   rungs. Defaults to `process.env`; when given, `process.env` is never read.
  */
-export function resolveOllamaEndpoint(explicit?: string): string {
+export function resolveOllamaEndpoint(explicit?: string, env: OllamaEnv = process.env): string {
   const raw =
-    firstNonBlank(
-      explicit,
-      process.env.OLLAMA_ENDPOINT,
-      process.env.OLLAMA_HOST,
-      process.env.OLLAMA_BASE,
-    ) ?? DEFAULT_OLLAMA_ENDPOINT;
+    firstNonBlank(explicit, env.OLLAMA_ENDPOINT, env.OLLAMA_HOST, env.OLLAMA_BASE) ??
+    DEFAULT_OLLAMA_ENDPOINT;
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`;
   return withScheme.replace(/\/+$/, "");
 }
@@ -120,13 +129,22 @@ export function ambientKeyAllowed(endpoint: string): boolean {
  * `warning` says so. Ollama Cloud rejects unauthenticated requests, so every
  * call (pre-flight, /api/show, /api/tags, /api/chat) must use this one
  * result. The key is only ever attached to the resolved endpoint.
+ *
+ * `env` (default `process.env`) is the only source for the endpoint env rungs
+ * and `OLLAMA_API_KEY`; when given, `process.env` is never read.
  */
 export function resolveOllamaTarget(
-  opts: { readonly baseUrl?: string; readonly apiKey?: string; readonly ambientApiKey?: string } = {},
+  opts: {
+    readonly baseUrl?: string;
+    readonly apiKey?: string;
+    readonly ambientApiKey?: string;
+    readonly env?: OllamaEnv;
+  } = {},
 ): OllamaTarget {
-  const endpoint = resolveOllamaEndpoint(opts.baseUrl);
+  const env = opts.env ?? process.env;
+  const endpoint = resolveOllamaEndpoint(opts.baseUrl, env);
   const explicit = firstNonBlank(opts.apiKey);
-  const ambient = firstNonBlank(opts.ambientApiKey, process.env.OLLAMA_API_KEY);
+  const ambient = firstNonBlank(opts.ambientApiKey, env.OLLAMA_API_KEY);
   let apiKey = explicit;
   let warning: string | undefined;
   if (explicit !== undefined) {

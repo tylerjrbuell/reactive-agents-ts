@@ -9,9 +9,9 @@
 // to the conservative 2048/none entry, and `.withStrictValidation()` failed the
 // build with a message about the MODEL rather than the endpoint).
 import { describe, it, expect, afterEach, beforeEach } from "bun:test";
-import { resolveOllamaEndpoint } from "./ollama-endpoint.js";
+import { DEFAULT_OLLAMA_ENDPOINT, resolveOllamaEndpoint, resolveOllamaTarget } from "./ollama-endpoint.js";
 
-const VARS = ["OLLAMA_ENDPOINT", "OLLAMA_HOST", "OLLAMA_BASE"] as const;
+const VARS = ["OLLAMA_ENDPOINT", "OLLAMA_HOST", "OLLAMA_BASE", "OLLAMA_API_KEY"] as const;
 
 // Save and clear BEFORE each case: the ambient environment (e.g. `bun run repo ci`
 // sets OLLAMA_HOST=http://127.0.0.1:9) must not leak into the first case, and the
@@ -74,5 +74,46 @@ describe("resolveOllamaEndpoint", () => {
   it("trims a trailing slash so callers can concatenate paths", () => {
     process.env.OLLAMA_HOST = "http://host:11434/";
     expect(resolveOllamaEndpoint()).toBe("http://host:11434");
+  });
+});
+
+// An injected env is the ONLY env source. The CLI's agent-file endpoint check
+// injects one; ambient `OLLAMA_HOST` (set by `bun run repo ci`) once leaked
+// through and made a matching localhost endpoint look foreign (c33632d07).
+describe("injected env", () => {
+  it("resolveOllamaEndpoint: an injected env wins over ambient process.env", () => {
+    process.env.OLLAMA_ENDPOINT = "http://ambient-endpoint:1";
+    process.env.OLLAMA_HOST = "http://ambient-host:1";
+    process.env.OLLAMA_BASE = "http://ambient-base:1";
+    expect(resolveOllamaEndpoint(undefined, { OLLAMA_HOST: "injected:2" })).toBe("http://injected:2");
+    // Empty injected env: default, never the ambient values.
+    expect(resolveOllamaEndpoint(undefined, {})).toBe(DEFAULT_OLLAMA_ENDPOINT);
+  });
+
+  it("resolveOllamaEndpoint: omitted env still reads process.env", () => {
+    process.env.OLLAMA_HOST = "http://ambient-host:1";
+    expect(resolveOllamaEndpoint()).toBe("http://ambient-host:1");
+    expect(resolveOllamaEndpoint(undefined, process.env)).toBe("http://ambient-host:1");
+  });
+
+  it("resolveOllamaTarget: endpoint and OLLAMA_API_KEY come only from the injected env", () => {
+    process.env.OLLAMA_HOST = "https://ambient.example";
+    process.env.OLLAMA_API_KEY = "ambient-key";
+    const empty = resolveOllamaTarget({ env: {} });
+    expect(empty.endpoint).toBe(DEFAULT_OLLAMA_ENDPOINT);
+    expect(empty.apiKey).toBeUndefined();
+    const injected = resolveOllamaTarget({
+      env: { OLLAMA_HOST: "https://injected.example", OLLAMA_API_KEY: "injected-key" },
+    });
+    expect(injected.endpoint).toBe("https://injected.example");
+    expect(injected.headers).toEqual({ Authorization: "Bearer injected-key" });
+  });
+
+  it("resolveOllamaTarget: omitted env still reads process.env", () => {
+    process.env.OLLAMA_HOST = "https://ambient.example";
+    process.env.OLLAMA_API_KEY = "ambient-key";
+    const t = resolveOllamaTarget();
+    expect(t.endpoint).toBe("https://ambient.example");
+    expect(t.apiKey).toBe("ambient-key");
   });
 });
