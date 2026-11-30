@@ -28,6 +28,7 @@ import { HumanGateLive, humanGateLayer } from '../../engine/human-gate.js'
 import { composeHealthLayer } from '../build-effect/health-layer.js'
 import { composeTracingLayer } from '../build-effect/tracing-layer.js'
 import { instantiateAgent } from '../build-effect/agent-instantiation.js'
+import { connectMcpAtBuild } from '../build-effect/mcp-connect-at-build.js'
 import type { ReactiveAgent } from '../../reactive-agent.js'
 import type { MCPServerConfig } from '../../runtime.js'
 import type { BuilderState } from '../withers/_state.js'
@@ -285,7 +286,9 @@ export const runBuilderBuildEffect = <TOut>(
 
         // ManagedRuntime + ReactiveAgent construction extracted to
         // ./builder/build-effect/agent-instantiation.ts (W26-B step 4).
-        return instantiateAgent({
+        // With MCP servers, the runtime is built here so a failed connect
+        // fails the build (typed MCPConnectionError), not the first run.
+        const agent = instantiateAgent({
             engine,
             fullRuntime,
             agentId,
@@ -369,5 +372,6 @@ export const runBuilderBuildEffect = <TOut>(
                 enableReasoning: state._enableReasoning,
             },
         })
+        return yield* connectMcpAtBuild(agent, mcpServers.length)
     }) as Effect.Effect<ReactiveAgent<TOut>, Error>
 }

@@ -16,6 +16,7 @@ import { wireRiHooks } from '../ri-wiring.js'
 import { autoShadowRequested, probeAutoShadow } from '../../judgment-autoshadow.js'
 import { unwrapError } from '../../errors.js'
 import { emitBuilderNotice } from '../builder-notice.js'
+import { mcpConnectFailureOf } from '../build-effect/mcp-connect-at-build.js'
 import type { ReactiveAgent } from '../../reactive-agent.js'
 import type { MCPServerConfig } from '../../runtime.js'
 import type { BuilderState } from '../withers/_state.js'
@@ -288,8 +289,10 @@ export const buildAgent = async <TOut>(
             verbosity: state._enableObservability ? state._observabilityOptions.verbosity : undefined,
         })
 
+        // A failed MCP connect (connect-at-build) is rethrown raw: the typed
+        // MCPConnectionError keeps serverName / status / reason.
         const agent = await Effect.runPromise(deps.buildEffect()).catch((e) => {
-            throw unwrapError(e)
+            throw mcpConnectFailureOf(e) ?? unwrapError(e)
         })
 
         // RI hook subscription — extracted to ./builder/ri-wiring.ts (W25-C step 1)
