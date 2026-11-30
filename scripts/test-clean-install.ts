@@ -21,6 +21,8 @@
  *   9. Bun + Node: keyless code-action run executes a scripted program in the sandbox
  *      worker (catches runtime-loaded files missing from dist; v0.19.0 shipped without
  *      reasoning's sandbox-worker, so every npm user's Code Action failed with ModuleNotFound)
+ *  10. Node: reactive-agents-docs-mcp --version matches the package version (loads the bundled
+ *      docs content), then one MCP stdio handshake + search_docs call against the installed bin
  *
  * Install check: the same tarballs are also installed with `bun install` into a second fresh
  * project, which fails on any `incorrect peer dependency` / `unmet peer` line (npm is silent
@@ -155,6 +157,41 @@ function assertNoBunPeerWarnings(dir: string, tarballs: Record<string, string>):
     );
   }
   log("bun install: no peer dependency warnings");
+}
+
+/**
+ * `@reactive-agents/docs-mcp` serves a content bundle generated at build time. `--version` loads
+ * that bundle before printing, so it fails if the bundle is missing from the tarball; the stdio
+ * session proves the installed bin speaks MCP and the bundle is searchable. Keyless and offline.
+ */
+function smokeDocsMcp(projectDir: string, expected: string | undefined): void {
+  if (expected === undefined) throw new Error("@reactive-agents/docs-mcp is not among the publishable packages");
+  const bin = "./node_modules/.bin/reactive-agents-docs-mcp";
+  const got = run(`${bin} --version`, projectDir).trim();
+  if (got !== expected) throw new Error(`reactive-agents-docs-mcp --version printed "${got}", package version is ${expected}`);
+  // The client SDK is docs-mcp's own dependency, resolved from the project root through npm's
+  // hoisting. Failures throw inside `try` so `finally` closes the client and stops the server;
+  // the watchdog fails a hung handshake instead of stalling the release gate.
+  writeFileSync(
+    join(projectDir, "smoke-docs-mcp.mjs"),
+    `import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+setTimeout(() => { console.error("docs-mcp: no answer within 30s"); process.exit(1); }, 30_000).unref();
+const client = new Client({ name: "clean-install-smoke", version: "0.0.0" });
+await client.connect(new StdioClientTransport({ command: ${JSON.stringify(bin)}, args: [], stderr: "inherit" }));
+try {
+  const served = client.getServerVersion()?.version;
+  if (served !== ${JSON.stringify(expected)}) throw new Error(\`docs-mcp: server reports version \${served}, expected ${expected}\`);
+  const hit = await client.callTool({ name: "search_docs", arguments: { query: "withMCP", limit: 3 } });
+  const results = hit.structuredContent?.results ?? [];
+  if (hit.isError || results.length === 0) throw new Error(\`docs-mcp: search_docs("withMCP") returned no results: \${JSON.stringify(hit)}\`);
+  console.log("docs-mcp stdio OK:", results.map((r) => r.id).join(", "));
+} finally {
+  await client.close();
+}
+`,
+  );
+  run("node smoke-docs-mcp.mjs", projectDir, { stdio: "inherit" });
 }
 
 async function main() {
@@ -386,6 +423,9 @@ console.log("scaffold import OK");
 `,
   );
   run("node smoke-scaffold.mjs", scaffoldAppDir, { stdio: "inherit" });
+
+  log("smoke test 10: reactive-agents-docs-mcp bin: --version + one MCP stdio search (Node, offline)");
+  smokeDocsMcp(projectDir, versionMap.get("@reactive-agents/docs-mcp"));
 
   log("✓ all clean-install smoke tests passed");
 }
