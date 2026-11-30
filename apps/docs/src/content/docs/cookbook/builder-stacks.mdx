@@ -135,7 +135,7 @@ for await (const event of agent.runStream("Write a haiku about TypeScript.")) {
 
 ## Stack F — Agent as Data (serialize / restore)
 
-`toConfig()` captures the builder state as **`AgentConfig`**. Use **`agentConfigToJSON`** / **`agentConfigFromJSON`** (from `reactive-agents`) for strings. Some runtime-only fields (e.g. custom ICS functions) are not round-tripped — see [Builder API — Agent as Data](/reference/builder-api/#agent-as-data-toconfig--serialization).
+`toConfig()` captures the builder state as **`AgentConfig`**. Use **`agentConfigToJSON`** / **`agentConfigFromJSON`** (from `reactive-agents`) for strings. Some runtime-only fields (e.g. custom ICS functions) are not round-tripped — see [Builder API — Agent as Data](/reference/builder-api/#agent-as-data-toconfig--serialization). To save the agent as a file other tools and runtimes can read, with secrets left out, use the [Portable Agent File](/reference/agent-file/).
 
 {/* docs-skip-typecheck */}
 ```typescript title="src/agent.ts"

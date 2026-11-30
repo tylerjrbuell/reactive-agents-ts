@@ -200,6 +200,21 @@ On a configured builder:
 -   **`toConfig()`** → `AgentConfig` (plain object, JSON-serializable except documented exceptions).
 -   Use **`agentConfigToJSON`** / **`agentConfigFromJSON`** from **`reactive-agents`** or **`@reactive-agents/runtime`** for string round-trips.
 
+### Portable agent file (`agentConfigToAgentSpec` / `loadAgentFile`)
+
+An agent saved as an [Open Agent Spec](https://github.com/oracle/agent-spec) `Agent` JSON document. Secrets are never written. The format, field mapping and limits are on [Portable Agent File](/reference/agent-file/).
+
+| Export | Signature | Notes |
+| ------ | --------- | ----- |
+| `agentConfigToAgentSpec` | `(config: AgentConfig, options?: { tools?, llmUrl? }) => AgentSpecAgent` | Pure. `tools` declares code tools as `ServerTool` entries; `llmUrl` is written to `llm_config.url`. |
+| `agentConfigFromAgentSpec` | `(doc: unknown, options?: { env? }) => Effect<AgentSpecImport, AgentSpecError>` | `env` resolves secret references (default: empty). |
+| `loadAgentFile` | `(path: string, options?: { env? }) => Effect<AgentSpecImport, AgentSpecError \| AgentFileReadError>` | Reads an Agent Spec JSON document or a plain `AgentConfig` JSON. `env` defaults to `process.env`. |
+| `AgentSpecError` | tagged error with `reason` | `"unsupported-component"`, `"unsupported-version"`, `"unsupported-format"` or `"invalid-document"`. |
+| `AgentFileReadError` | tagged error with `path` | The file could not be read. |
+| `AGENT_SPEC_VERSION` | `"26.1.2"` | The `agentspec_version` the writer writes. |
+
+`AgentSpecImport` carries `config`, `format`, `requiredTools`, `missingSecrets`, `ignored` and `llmUrl`. `AGENT_SPEC_MAX_READ_VERSION`, `AGENT_SPEC_METADATA_KEY`, `AGENT_SPEC_METADATA_VERSION` and `AgentSpecAgentSchema` are exported from `@reactive-agents/runtime` only.
+
 ### Config as code (`agentConfigToSource`)
 
 `agentConfigToSource(config, options?)` prints the TypeScript builder chain for an `AgentConfig`. It reads the same call list as `fromConfig()` (`agentConfigToBuilderCalls(config)`, an ordered `{ method, args }[]`), so the printed code builds the same agent: evaluating it and calling `toConfig()` gives back the original config.

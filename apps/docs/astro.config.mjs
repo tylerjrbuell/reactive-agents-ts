@@ -592,6 +592,7 @@ export default defineConfig({
                             ],
                         },
                         { label: 'Configuration Reference', link: 'reference/configuration/' },
+                        { label: 'Portable Agent File', link: 'reference/agent-file/' },
                         { label: 'Compose API', link: 'reference/compose-api/' },
                         { label: 'Harness Tag Reference', link: 'reference/harness-tags/' },
                         { label: 'API Stability & Versioning', link: 'reference/stability/' },

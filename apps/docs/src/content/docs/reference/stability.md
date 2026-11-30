@@ -66,6 +66,7 @@ These work, but the **shape may change** in a later minor. Pin exact versions if
 - **Calibration field schema** — fields are growing; consumer count is small. Expect additions and possible renames.
 - **Harness config object** — `.withHarness({ ... })` with a config object is a separate call from the `.compose()` callback form (typed harness-mechanism settings); its `HarnessConfig` fields are still growing.
 - **Durable execution** — `.withDurableRuns()`, `agent.resumeRun(runId)` and `agent.listRuns({ status? })`. Moved down from stable: the durable code kept changing through v0.17 and v0.18. The durable human-in-the-loop gates (see [Durable HITL](/guides/durable-hitl/)) are unstable too.
+- **Portable agent file** *(new in 0.20)* — `agentConfigToAgentSpec`, `agentConfigFromAgentSpec`, `loadAgentFile` and `AgentSpecError` (see [Portable Agent File](/reference/agent-file/)). The file is versioned (`agentspec_version`, plus `schemaVersion` on the Reactive Agents metadata block), but the mapping may still change between minors.
 - **`create-reactive-agent`** — the scaffolder. Templates and generated project shape change with each minor.
 
 ## What's experimental as of v0.19
