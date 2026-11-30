@@ -71,8 +71,11 @@ function isLoopbackHost(hostname: string): boolean {
   return h === "localhost" || h === "::1" || /^127\.\d+\.\d+\.\d+$/.test(h);
 }
 
-/** Env/ambient keys may only go to https endpoints (or the Ollama Cloud origin), never loopback. */
-function ambientKeyAllowed(endpoint: string): boolean {
+/**
+ * Env/ambient keys may only go to https endpoints (or the Ollama Cloud origin), never loopback.
+ * Also gates a stored Ollama key (`resolveProviderKey`), which is sent as an explicit key.
+ */
+export function ambientKeyAllowed(endpoint: string): boolean {
   let url: URL;
   try {
     url = new URL(endpoint);

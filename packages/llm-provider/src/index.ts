@@ -89,6 +89,23 @@ export type { CapabilityCache, ResolveCapabilityOptions } from "./capability-res
 export { resolveOllamaEndpoint, resolveOllamaTarget, checkOllamaConnection } from "./ollama-endpoint.js";
 export type { OllamaTarget, OllamaConnectionCheck } from "./ollama-endpoint.js";
 
+// ─── Per-user provider key store (~/.reactive-agents/keys) ───
+// `revealStoredKey` stays internal: `resolveProviderKey` is the only path to a stored key.
+export {
+  openProviderKeyStore,
+  resolveProviderKeysDir,
+  defaultProviderKeysDir,
+  maskKey,
+  redactKey,
+  ProviderKeyStoreError,
+  PROVIDER_KEYS_DIR_ENV,
+  PROVIDER_KEYS_FILE,
+  SECRET_KEY_FILE,
+} from "./provider-key-store.js";
+export type { ProviderKeyStore, ProviderKeyStoreOptions, StoredKeyStatus } from "./provider-key-store.js";
+export { resolveProviderKey, resolveApiKey, isKeyedProvider, PROVIDER_KEY_ENV } from "./provider-key-resolve.js";
+export type { ApiKeyResolution, KeyedProvider, NoKeyReason, ResolveApiKeyOptions } from "./provider-key-resolve.js";
+
 // Canonical capability resolver (Sprint-1 B3β). The single function consumers
 // should call when they need model-capability info; returns the canonical
 // `Capability` shape from `@reactive-agents/core/contracts/capability`.
