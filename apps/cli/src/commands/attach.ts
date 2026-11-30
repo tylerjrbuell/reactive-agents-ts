@@ -4,7 +4,7 @@
 // (`createRunAttachEndpoint` in `server/endpoints.ts`) for a later task.
 import { Effect } from "effect";
 import { RunStoreLive, RunStoreService, type RunRecord } from "@reactive-agents/runtime";
-import { discoverDbPaths, TERMINAL_STATUSES } from "./ps.js";
+import { discoverDbPaths, NO_DB_LOCATIONS, TERMINAL_STATUSES } from "./ps.js";
 import { box, fail, kv, muted, section } from "../ui.js";
 
 const HELP = `
@@ -119,7 +119,7 @@ export async function attachCommand(args: string[], opts?: AttachPollOptions): P
 
   const dbPaths = parsed.db !== undefined ? [parsed.db] : discoverDbPaths();
   if (dbPaths.length === 0) {
-    console.error(fail("No RunStore databases found under ~/.reactive-agents/*/runs.db (or --db)."));
+    console.error(fail(`No RunStore databases found under ${NO_DB_LOCATIONS}.`));
     process.exitCode = 1;
     return;
   }

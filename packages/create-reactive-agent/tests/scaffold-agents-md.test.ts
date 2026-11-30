@@ -1,6 +1,7 @@
 // AGENTS.md pin: every scaffolded project ships one AGENTS.md that points
 // coding agents at the current docs (llms.txt, .md page twins, consumer
 // skills) instead of training data, and the post-scaffold output says so.
+// A `.mcp.json` registers the version-matched docs MCP server for the same agents.
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
@@ -8,7 +9,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import { scaffold } from "../src/lib/scaffold.js";
 import { listTemplates } from "../src/templates/index.js";
-import { AGENTS_MD_HINT, DOCS_URL, LLMS_TXT_URL } from "../src/templates/agents-md.js";
+import { AGENTS_MD_HINT, DOCS_MCP_SERVER, DOCS_URL, LLMS_TXT_URL } from "../src/templates/agents-md.js";
 import type { PackageManager } from "../src/types.js";
 
 let tmpRoot: string;
@@ -49,6 +50,21 @@ describe("AGENTS.md in every scaffolded project", () => {
           expect(md).toContain(".env.example");
         }
         expect(md.split("\n").length).toBeLessThanOrEqual(60);
+        expect(md).toContain(`\`${DOCS_MCP_SERVER}\` MCP server`);
+
+        // .mcp.json wires the docs MCP server, pinned to the framework range
+        // the project installs, so the docs match the code.
+        expect(result.files).toContain(".mcp.json");
+        const raRange = (
+          JSON.parse(await readFile(path.join(result.dir, "package.json"), "utf8")) as {
+            dependencies: Record<string, string>;
+          }
+        ).dependencies["reactive-agents"];
+        expect(JSON.parse(await readFile(path.join(result.dir, ".mcp.json"), "utf8"))).toEqual({
+          mcpServers: {
+            [DOCS_MCP_SERVER]: { command: "npx", args: ["-y", `@reactive-agents/docs-mcp@${raRange}`] },
+          },
+        });
 
         // The Run section lists only scripts the generated package.json has.
         const pkg = JSON.parse(

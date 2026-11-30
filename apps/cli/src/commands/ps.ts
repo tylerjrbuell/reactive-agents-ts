@@ -1,5 +1,6 @@
 // rax ps — process-model listing over the durable RunStore substrate (Arc 1
-// Task 7). Scans every `~/.reactive-agents/*/runs.db` (or a `--db` override),
+// Task 7). Scans every `~/.reactive-agents/*/runs.db` and
+// `$REACTIVE_AGENTS_RUNS_DIR/*/runs.db` (or a `--db` override),
 // lists run rows, and by default hides every TERMINAL status (`completed` /
 // `failed` — the only two terminal values in `RunStatus`; `paused`,
 // `awaiting-approval`, and `awaiting-interaction` are non-terminal: the run is
@@ -8,14 +9,15 @@
 import { Effect } from "effect";
 import { existsSync, globSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { listDurableRuns, type RunRecord } from "@reactive-agents/runtime";
 import { box, fail, muted, section } from "../ui.js";
 
 const HELP = `
   Usage: rax ps [options]
 
-  List durable runs across ~/.reactive-agents/*/runs.db (or --db).
+  List durable runs across ~/.reactive-agents/*/runs.db, plus
+  $REACTIVE_AGENTS_RUNS_DIR/*/runs.db when that variable is set (or --db).
 
   Options:
     --db <path>    Only scan this RunStore db (skips glob discovery)
@@ -35,6 +37,9 @@ export interface PsRow {
   readonly forkedAtIteration?: number;
 }
 
+/** Where discovery looked, for the "nothing found" line of `rax ps` and `rax attach`. */
+export const NO_DB_LOCATIONS = "~/.reactive-agents/*/runs.db ($REACTIVE_AGENTS_RUNS_DIR/*/runs.db when set, or --db)";
+
 /**
  * Statuses hidden by `rax ps` default and that end the `rax attach` poll loop —
  * the only two terminal values in `RunStatus`. Shared with `attach.ts`.
@@ -43,14 +48,29 @@ export const TERMINAL_STATUSES: ReadonlySet<string> = new Set(["completed", "fai
 
 /**
  * Default DB discovery: every `runs.db` under `~/.reactive-agents/<agentId>/`
- * (mirrors the write-side default in `execute-stream.ts`). `globSync` throws
- * ENOENT when the base directory doesn't exist yet (fresh machine, no durable
- * run ever recorded) — swallow that as "no runs anywhere" rather than a CLI
- * crash. Falls back to a manual `readdirSync` walk if `globSync` is ever
- * unavailable in a pinned Bun/Node version.
+ * and, when `REACTIVE_AGENTS_RUNS_DIR` is set, under `<that dir>/<agentId>/`
+ * (the two bases the runtime's `defaultDurableRunsDir` writes to). A path
+ * found under both bases is listed once.
+ *
+ * @param env - Environment to read `REACTIVE_AGENTS_RUNS_DIR` from. Default: `process.env`.
+ * @param home - Home directory. Default: `os.homedir()`.
  */
-export function discoverDbPaths(): string[] {
-  const base = join(homedir(), ".reactive-agents");
+export function discoverDbPaths(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  home: string = homedir(),
+): string[] {
+  const bases = [join(home, ".reactive-agents")];
+  const override = env["REACTIVE_AGENTS_RUNS_DIR"];
+  if (override !== undefined && override !== "") bases.push(resolve(override));
+  return [...new Set(bases.map((base) => resolve(base)).flatMap((base) => discoverUnder(base)))];
+}
+
+/**
+ * Every `<base>/<agentId>/runs.db`. A missing base is "no runs" (fresh
+ * machine, no durable run ever recorded), not a crash. Falls back to a manual
+ * `readdirSync` walk if `globSync` is unavailable in a pinned Bun/Node version.
+ */
+function discoverUnder(base: string): string[] {
   if (!existsSync(base)) return [];
   const pattern = join(base, "*", "runs.db");
   try {
@@ -112,7 +132,7 @@ export async function psCommand(args: string[]): Promise<void> {
   const dbPaths = dbOverride ? [dbOverride] : discoverDbPaths();
 
   if (dbPaths.length === 0) {
-    console.log(muted("No RunStore databases found under ~/.reactive-agents/*/runs.db (or --db)."));
+    console.log(muted(`No RunStore databases found under ${NO_DB_LOCATIONS}.`));
     return;
   }
 

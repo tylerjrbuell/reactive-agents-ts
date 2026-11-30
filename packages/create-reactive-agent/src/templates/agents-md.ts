@@ -7,9 +7,30 @@ export const DOCS_URL = "https://docs.reactiveagents.dev";
 /** Machine-readable docs index for coding agents (starlight-llms-txt). */
 export const LLMS_TXT_URL = `${DOCS_URL}/llms.txt`;
 
+/** Server name of the docs MCP server in the generated `.mcp.json`. */
+export const DOCS_MCP_SERVER = "reactive-agents-docs";
+
+/**
+ * Renders the `.mcp.json` written into every scaffolded project: it registers
+ * `@reactive-agents/docs-mcp` (docs, skills and examples, offline) for coding
+ * agents that read project MCP config (Claude Code, and others via the same
+ * shape). The package is pinned to the project's `reactive-agents` range,
+ * because its content is fixed to the framework version it was built with.
+ *
+ * @param frameworkRange - The `reactive-agents` dependency range of the project.
+ */
+export function renderMcpJson(frameworkRange: string): string {
+  const config = {
+    mcpServers: {
+      [DOCS_MCP_SERVER]: { command: "npx", args: ["-y", `@reactive-agents/docs-mcp@${frameworkRange}`] },
+    },
+  };
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
 /** One-line post-scaffold hint, shared by `create-reactive-agent` and `rax init`. */
 export const AGENTS_MD_HINT =
-  "Using a coding agent? AGENTS.md points it at the current docs and skills.";
+  "Using a coding agent? AGENTS.md and .mcp.json point it at the current docs and skills.";
 
 /**
  * Renders the AGENTS.md written into every scaffolded project (one shared
@@ -62,6 +83,8 @@ Instructions for coding agents (Claude Code, Cursor, Codex, Copilot) working in 
 
 Reactive Agents changes quickly. Your training data likely holds older APIs. Trust the docs over memory.
 
+- Docs MCP server: \`.mcp.json\` registers the \`${DOCS_MCP_SERVER}\` MCP server (docs, skills and examples for
+  this project's version, offline). Use its \`search_docs\` and \`get_doc\` tools before writing framework code.
 - Docs index for agents: ${LLMS_TXT_URL}
 - Any docs page as markdown: append \`.md\` to the page URL.
 - Install the framework's agent skills: \`npx skills add ${DOCS_URL}\`

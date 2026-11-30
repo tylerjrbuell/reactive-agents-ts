@@ -16,6 +16,7 @@ import {
   EXIT_CODES,
   attachProcessContract,
   exitCodeFor,
+  exitUsageError,
   isTerminalEvent,
   readStdinTask,
   type TerminalStreamEvent,
@@ -93,6 +94,7 @@ const HELP = `
 
   Exit codes:
     0 completed   1 failed   2 usage or config error   3 abstained
+    4 paused: a durable run awaits approval or input (resume: rax attach <runId>)
     130 terminated by SIGINT   143 terminated by SIGTERM
 
   Examples:
@@ -118,13 +120,6 @@ interface RunOptions {
   durable: boolean;
   testScenarioPath?: string;
   enableCortex: boolean;
-}
-
-/** Print a usage or config error and exit 2. */
-function exitConfigError(message: string, detail?: string): never {
-  console.error(fail(message));
-  if (detail) console.error(info(detail));
-  process.exit(EXIT_CODES.usage);
 }
 
 /** Flags that take a value: a missing value is a usage error, not a silent default. */
@@ -154,12 +149,12 @@ function parseRunArgs(args: readonly string[]): RunOptions {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (VALUE_FLAGS.has(arg) && args[i + 1] === undefined) {
-      exitConfigError(`Missing value for ${arg}`, "Run `rax run --help` for usage.");
+      exitUsageError(`Missing value for ${arg}`, "Run `rax run --help` for usage.");
     }
     if (arg === "--provider") {
       const raw = args[++i];
       if (!isValidProvider(raw)) {
-        exitConfigError(`Unknown provider: "${raw}". Valid: ${VALID_PROVIDERS.join(", ")}`);
+        exitUsageError(`Unknown provider: "${raw}". Valid: ${VALID_PROVIDERS.join(", ")}`);
       }
       opts.provider = raw;
     } else if (arg === "--model") {
@@ -176,7 +171,7 @@ function parseRunArgs(args: readonly string[]): RunOptions {
       opts.mcpConfigPath = args[++i];
     } else if (arg === "--events") {
       const format = args[++i];
-      if (format !== "jsonl") exitConfigError(`Unknown --events format: "${format}". Valid: jsonl`);
+      if (format !== "jsonl") exitUsageError(`Unknown --events format: "${format}". Valid: jsonl`);
       opts.events = true;
     } else if (arg === "--durable") {
       opts.durable = true;
@@ -191,13 +186,13 @@ function parseRunArgs(args: readonly string[]): RunOptions {
     } else if (arg === "--cortex") {
       opts.enableCortex = true;
     } else if (arg.startsWith("--")) {
-      exitConfigError(`Unknown option: ${arg}`, "Run `rax run --help` for usage.");
+      exitUsageError(`Unknown option: ${arg}`, "Run `rax run --help` for usage.");
     } else {
       opts.promptParts.push(arg);
     }
   }
   if (opts.stream && opts.events) {
-    exitConfigError("--stream and --events cannot be combined: --events jsonl already streams every event");
+    exitUsageError("--stream and --events cannot be combined: --events jsonl already streams every event");
   }
   return opts;
 }
@@ -234,10 +229,10 @@ function readTestScenario(path: string): TestTurn[] {
   try {
     raw = JSON.parse(readFileSync(path, "utf-8"));
   } catch (err) {
-    exitConfigError(`Cannot read test scenario ${path}: ${err instanceof Error ? err.message : String(err)}`);
+    exitUsageError(`Cannot read test scenario ${path}: ${err instanceof Error ? err.message : String(err)}`);
   }
   if (!Array.isArray(raw) || !raw.every(isTestTurn)) {
-    exitConfigError(
+    exitUsageError(
       `Test scenario ${path} must be a JSON array of turns ({ "text" }, { "json" }, { "toolCall" }, { "toolCalls" } or { "error" })`,
     );
   }
@@ -271,14 +266,14 @@ export async function runAgent(args: string[]): Promise<void> {
       model: opts.model,
       name: opts.name,
     });
-    if (Either.isLeft(loaded)) exitConfigError(loaded.left.message);
+    if (Either.isLeft(loaded)) exitUsageError(loaded.left.message);
     for (const line of loaded.right.warnings) console.error(warn(line));
     fileConfig = loaded.right.config;
   }
 
   const providerName = fileConfig?.provider ?? opts.provider ?? "anthropic";
   if (!isValidProvider(providerName)) {
-    exitConfigError(`Unknown provider: "${providerName}". Valid: ${VALID_PROVIDERS.join(", ")}`);
+    exitUsageError(`Unknown provider: "${providerName}". Valid: ${VALID_PROVIDERS.join(", ")}`);
   }
   const provider: Provider = providerName;
   const model = fileConfig ? fileConfig.model : opts.model;
@@ -287,12 +282,12 @@ export async function runAgent(args: string[]): Promise<void> {
   // Validate API key exists before building agent (fast fail)
   const keySpec = PROVIDER_API_KEYS[provider];
   if (keySpec && !process.env[keySpec.env]) {
-    exitConfigError(`Missing API key: ${keySpec.env} is not set.`, `Set it with: export ${keySpec.env}=<your-key>`);
+    exitUsageError(`Missing API key: ${keySpec.env} is not set.`, `Set it with: export ${keySpec.env}=<your-key>`);
   }
 
   const testScenario = opts.testScenarioPath ? readTestScenario(opts.testScenarioPath) : undefined;
   if (testScenario && provider !== "test") {
-    exitConfigError(`--test-scenario needs --provider test (provider is ${provider})`);
+    exitUsageError(`--test-scenario needs --provider test (provider is ${provider})`);
   }
 
   // Load MCP config: explicit path > auto-detect .rax/mcp.json
@@ -303,7 +298,7 @@ export async function runAgent(args: string[]): Promise<void> {
       mcpConfig = JSON.parse(readFileSync(configFile, "utf-8")) as MCPConfigFile;
       log(info(`Loaded MCP config: ${mcpConfig.servers.length} server(s)`));
     } catch (err) {
-      if (opts.mcpConfigPath) exitConfigError(`Failed to load MCP config from ${opts.mcpConfigPath}: ${err}`);
+      if (opts.mcpConfigPath) exitUsageError(`Failed to load MCP config from ${opts.mcpConfigPath}: ${err}`);
     }
   }
 
@@ -480,8 +475,8 @@ function reportEnd(
   if (exitCode === EXIT_CODES.abstained) {
     const missing = end.abstention?.missing?.length ? ` (missing: ${end.abstention.missing.join(", ")})` : "";
     console.error(warn(`Agent abstained: ${end.abstention?.reason ?? "no reason given"}${missing}`));
-  } else if (end.status !== undefined) {
-    console.error(warn(`Run paused (${end.status}).${end.runId ? ` Continue it with: rax attach ${end.runId}` : ""}`));
+  } else if (exitCode === EXIT_CODES.paused) {
+    console.error(warn(`Run paused (${end.status}).${end.runId ? ` Resume it with: rax attach ${end.runId}` : ""}`));
   } else if (exitCode !== EXIT_CODES.completed) {
     console.error(fail(`Agent execution failed.${end.error ? ` ${end.error}` : ""}`));
   }

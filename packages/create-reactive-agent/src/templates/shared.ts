@@ -1,7 +1,7 @@
 import type { ScaffoldOptions, Template, TemplateFile } from "../types.js";
 import { KEY_PLACEHOLDER, providerDefaultModel, providerEnvVar, providerDisplayName } from "../lib/provider-config.js";
 import { ownPackageVersionRange } from "../lib/own-version.js";
-import { renderAgentsMd } from "./agents-md.js";
+import { renderAgentsMd, renderMcpJson } from "./agents-md.js";
 
 export function renderSharedFiles(
   opts: ScaffoldOptions,
@@ -95,6 +95,7 @@ export function renderSharedFiles(
     { path: ".gitignore", content: gitignore },
     { path: "README.md", content: renderReadme(opts) },
     { path: "AGENTS.md", content: renderAgentsMd(opts, scripts) },
+    { path: ".mcp.json", content: renderMcpJson(raVersion) },
   ];
 }
 

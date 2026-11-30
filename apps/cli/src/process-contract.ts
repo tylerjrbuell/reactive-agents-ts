@@ -11,11 +11,13 @@
 // | SIGTSTP / SIGCONT           | handle.pause() / handle.resume()                |
 // | SIGUSR2                     | handle.inspect() snapshot as JSON on stderr     |
 // | exit code                   | 0 completed, 1 failed, 2 config/usage error,    |
-// |                             | 3 abstained, 130 SIGINT, 143 SIGTERM            |
+// |                             | 3 abstained, 4 paused (durable run awaiting a   |
+// |                             | decision), 130 SIGINT, 143 SIGTERM              |
 //
 // SIGUSR1 is not used: Node reserves it for the inspector.
 
 import type { AgentStreamEvent, RunHandle } from "@reactive-agents/runtime";
+import { fail, info } from "./ui.js";
 
 /** Exit codes of a `rax run` process. */
 export const EXIT_CODES = {
@@ -27,11 +29,30 @@ export const EXIT_CODES = {
   usage: 2,
   /** The agent abstained: it declined to answer instead of guessing. */
   abstained: 3,
+  /**
+   * A durable run paused awaiting approval or user input. Not a failure: the
+   * run is checkpointed and continues with `rax attach <runId>`.
+   */
+  paused: 4,
   /** Hard stop by SIGINT (128 + 2). */
   sigint: 130,
   /** Hard stop by a second SIGTERM (128 + 15). */
   sigterm: 143,
 } as const;
+
+/**
+ * Print a usage or config error on stderr and exit {@link EXIT_CODES.usage}.
+ * Every agent-running command (`rax run`, `rax serve`) stops through here, so
+ * an unknown flag, a missing flag value or a bad `--provider` exits 2 everywhere.
+ *
+ * @param message - The error line.
+ * @param detail - Optional hint line (for example "Run `rax serve --help` for usage.").
+ */
+export function exitUsageError(message: string, detail?: string): never {
+  console.error(fail(message));
+  if (detail) console.error(info(detail));
+  process.exit(EXIT_CODES.usage);
+}
 
 /** The run controls the process contract drives (the verbs of a {@link RunHandle}). */
 export type RunControls = Pick<RunHandle, "pause" | "resume" | "stop" | "terminate" | "status" | "inspect">;
@@ -62,8 +83,9 @@ export function exitCodeFor(end: TerminalStreamEvent | undefined, hardStopCode?:
     case "StreamCancelled":
       return EXIT_CODES.failed;
     case "StreamCompleted":
-      // A paused durable run (awaiting approval or interaction) has not completed.
-      if (end.status !== undefined) return EXIT_CODES.failed;
+      // A paused durable run (awaiting approval or interaction) has not completed,
+      // nor failed: a supervisor resumes it with `rax attach <runId>`.
+      if (end.status !== undefined) return EXIT_CODES.paused;
       if (end.outcome === "abstained") return EXIT_CODES.abstained;
       if (end.outcome !== undefined) return end.outcome === "success" ? EXIT_CODES.completed : EXIT_CODES.failed;
       return end.success === false ? EXIT_CODES.failed : EXIT_CODES.completed;

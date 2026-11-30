@@ -1,0 +1,8 @@
+{
+  "name": "rax-approval-gated",
+  "provider": "test",
+  "model": "test-model",
+  "execution": { "maxIterations": 5 },
+  "durableRuns": {},
+  "approvalPolicy": { "mode": "detach", "tools": ["recall"] }
+}

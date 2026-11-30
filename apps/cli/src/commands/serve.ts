@@ -3,7 +3,7 @@ import { Either } from "effect";
 import { banner, kv, success, fail, info, muted, box, warn } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
 import { loadCliAgentFile } from "../agent-file.js";
-import { EXIT_CODES } from "../process-contract.js";
+import { exitUsageError } from "../process-contract.js";
 
 const HELP = `
   Usage: rax serve [options]
@@ -17,23 +17,41 @@ const HELP = `
     --name <string>     Agent name (default: "agent")
     --provider <name>   LLM provider: ${providerList("|")} (default: test)
     --model <string>    Model name
-    --with-tools        Enable tools
+    --with-tools        Enable the built-in tools (files, web, code)
     --with-reasoning    Enable reasoning strategies
     --with-memory [enhanced]   Enable memory (basic by default; pass "enhanced" for tier 2)
     --help              Show this help
+
+  Exit codes:
+    0 stopped by SIGINT/SIGTERM   1 build or server start failed   2 usage or config error
 
   Example:
     rax serve --agent helper.agent.json --port 4000
 `.trimEnd();
 
-export async function runServe(argv: string[]) {
-  const args = argv.slice();
+/** Parsed `rax serve` flags. */
+export interface ServeOptions {
+  readonly port: number;
+  readonly name?: string;
+  readonly provider?: Provider;
+  readonly model?: string;
+  readonly agentPath?: string;
+  readonly withTools: boolean;
+  readonly withReasoning: boolean;
+  readonly enableMemory: boolean;
+  readonly memoryEnhanced: boolean;
+}
 
-  if (args.includes("--help") || args.includes("-h")) {
-    box(HELP, { title: " rax serve " });
-    return;
-  }
+/** Flags that take a value: a missing value is a usage error, not a silent default. */
+const VALUE_FLAGS = new Set(["--port", "--name", "--provider", "--model", "--agent"]);
 
+const USAGE_HINT = "Run `rax serve --help` for usage.";
+
+/**
+ * Parse `rax serve` flags with `rax run`'s rules: an unknown option, a missing
+ * value, a bad `--provider` or a bad `--port` exits 2 (process contract).
+ */
+export function parseServeArgs(args: readonly string[]): ServeOptions {
   let port = 3000;
   let name: string | undefined;
   let provider: Provider | undefined;
@@ -46,95 +64,120 @@ export async function runServe(argv: string[]) {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    switch (arg) {
-      case "--port":
-        port = parseInt(args[++i], 10);
-        break;
-      case "--name":
-        name = args[++i];
-        break;
-      case "--agent":
-        if (!args[i + 1]) {
-          console.error(fail("Missing value for --agent"));
-          process.exit(EXIT_CODES.usage);
-        }
-        agentPath = args[++i];
-        break;
-      case "--provider":
-        if (!args[i + 1]) {
-          console.error(fail("Missing value for --provider"));
-          process.exit(1);
-        }
-        {
-          const raw = args[++i];
-          if (!isValidProvider(raw)) {
-            console.error(fail(`Unknown provider: "${raw}". Valid providers: ${VALID_PROVIDERS.join(", ")}`));
-            process.exit(1);
-          }
-          provider = raw;
-        }
-        break;
-      case "--model":
-        model = args[++i];
-        break;
-      case "--with-tools":
-        withTools = true;
-        break;
-      case "--with-reasoning":
-        withReasoning = true;
-        break;
-      case "--with-memory":
-        enableMemory = true;
-        if (args[i + 1] === "enhanced" || args[i + 1] === "2") {
-          memoryEnhanced = true;
-          i++;
-        } else if (args[i + 1] === "1" || args[i + 1] === "basic") {
-          i++;
-        }
-        break;
+    if (VALUE_FLAGS.has(arg) && args[i + 1] === undefined) {
+      exitUsageError(`Missing value for ${arg}`, USAGE_HINT);
+    }
+    if (arg === "--port") {
+      const raw = args[++i];
+      const parsed = Number(raw);
+      if (!/^\d+$/.test(raw) || parsed > 65535) {
+        exitUsageError(`Invalid --port: "${raw}". Use a number from 0 to 65535.`);
+      }
+      port = parsed;
+    } else if (arg === "--name") {
+      name = args[++i];
+    } else if (arg === "--agent") {
+      agentPath = args[++i];
+    } else if (arg === "--provider") {
+      const raw = args[++i];
+      if (!isValidProvider(raw)) {
+        exitUsageError(`Unknown provider: "${raw}". Valid: ${VALID_PROVIDERS.join(", ")}`);
+      }
+      provider = raw;
+    } else if (arg === "--model") {
+      model = args[++i];
+    } else if (arg === "--with-tools") {
+      withTools = true;
+    } else if (arg === "--with-reasoning") {
+      withReasoning = true;
+    } else if (arg === "--with-memory") {
+      enableMemory = true;
+      const tier = args[i + 1];
+      if (tier === "enhanced" || tier === "2") {
+        memoryEnhanced = true;
+        i++;
+      } else if (tier === "1" || tier === "basic") {
+        i++;
+      }
+    } else {
+      exitUsageError(`Unknown option: ${arg}`, USAGE_HINT);
     }
   }
 
-  // Agent file: flags override the file. Every file problem is a config error.
+  return {
+    port,
+    ...(name !== undefined ? { name } : {}),
+    ...(provider !== undefined ? { provider } : {}),
+    ...(model !== undefined ? { model } : {}),
+    ...(agentPath !== undefined ? { agentPath } : {}),
+    withTools,
+    withReasoning,
+    enableMemory,
+    memoryEnhanced,
+  };
+}
+
+/**
+ * The builder `rax serve` builds: the agent file (flags override it) or a
+ * flag-only agent, with A2A on the port and the `--with-*` capabilities.
+ * An agent file problem exits 2.
+ */
+export async function serveAgentBuilder(
+  opts: ServeOptions,
+): Promise<{ builder: ReactiveAgentBuilder; label: { name: string; provider: string; model?: string } }> {
   let builder: ReactiveAgentBuilder;
   let label: { name: string; provider: string; model?: string };
-  if (agentPath) {
-    const loaded = await loadCliAgentFile(agentPath, { provider, model, name });
-    if (Either.isLeft(loaded)) {
-      console.error(fail(loaded.left.message));
-      process.exit(EXIT_CODES.usage);
-    }
+  if (opts.agentPath) {
+    const loaded = await loadCliAgentFile(opts.agentPath, {
+      provider: opts.provider,
+      model: opts.model,
+      name: opts.name,
+    });
+    if (Either.isLeft(loaded)) exitUsageError(loaded.left.message);
     for (const line of loaded.right.warnings) console.error(warn(line));
     const config = loaded.right.config;
     label = { name: config.name, provider: config.provider, model: config.model };
-    builder = (await agentConfigToBuilder(config)).withA2A({ port });
+    builder = (await agentConfigToBuilder(config)).withA2A({ port: opts.port });
   } else {
-    label = { name: name ?? "agent", provider: provider ?? "test", model: model ?? "test" };
+    label = { name: opts.name ?? "agent", provider: opts.provider ?? "test", model: opts.model ?? "test" };
     builder = ReactiveAgents.create()
       .withName(label.name)
-      .withProvider(provider ?? "test")
+      .withProvider(opts.provider ?? "test")
       .withModel(label.model ?? "test")
-      .withA2A({ port });
+      .withA2A({ port: opts.port });
   }
 
-  banner("rax serve", `Starting A2A server: ${label.name}`);
-  console.log(kv("Port", String(port)));
-  if (agentPath) console.log(kv("Agent file", agentPath));
-  console.log(kv("Provider", `${label.provider}${label.model ? ` (${label.model})` : ""}`));
-  console.log(kv("Tools", withTools ? "enabled" : "disabled"));
-  console.log(kv("Reasoning", withReasoning ? "enabled" : "disabled"));
-  console.log(kv("Memory", enableMemory ? (memoryEnhanced ? "enhanced" : "basic") : "disabled"));
+  // Built-ins are opt-in in the framework: a bare `.withTools()` gives the
+  // model no capability tools, so `--with-tools` would enable nothing.
+  if (opts.withTools) builder = builder.withTools({ builtins: true });
+  if (opts.withReasoning) builder = builder.withReasoning();
+  if (opts.enableMemory) builder = opts.memoryEnhanced ? builder.withMemory({ tier: "enhanced" }) : builder.withMemory();
+  return { builder, label };
+}
 
-  if (withTools) builder = builder.withTools();
-  if (withReasoning) builder = builder.withReasoning();
-  if (enableMemory) builder = memoryEnhanced ? builder.withMemory({ tier: "enhanced" }) : builder.withMemory();
+export async function runServe(argv: string[]) {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    box(HELP, { title: " rax serve " });
+    return;
+  }
+
+  const opts = parseServeArgs(argv);
+  const { builder, label } = await serveAgentBuilder(opts);
+
+  banner("rax serve", `Starting A2A server: ${label.name}`);
+  console.log(kv("Port", String(opts.port)));
+  if (opts.agentPath) console.log(kv("Agent file", opts.agentPath));
+  console.log(kv("Provider", `${label.provider}${label.model ? ` (${label.model})` : ""}`));
+  console.log(kv("Tools", opts.withTools ? "built-ins enabled" : "disabled"));
+  console.log(kv("Reasoning", opts.withReasoning ? "enabled" : "disabled"));
+  console.log(kv("Memory", opts.enableMemory ? (opts.memoryEnhanced ? "enhanced" : "basic") : "disabled"));
 
   // Build the agent and start the A2A server. Awaited so a rejection from
   // either the build step or `agent.serveA2A()` itself (e.g. EADDRINUSE, a
   // `secureServe` non-loopback refusal) surfaces through the command's
   // normal `fail(...)` + exit path instead of becoming an unhandled promise
   // rejection (final-review Minor #3).
-  await startServer(builder.build(), label.name, port);
+  await startServer(builder.build(), label.name, opts.port);
 }
 
 /**

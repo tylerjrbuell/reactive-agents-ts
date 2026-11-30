@@ -43,8 +43,13 @@ describe("exitCodeFor", () => {
     expect(exitCodeFor(completed({ success: false, outcome: "abstained" }))).toBe(3);
   });
 
-  it("treats a paused durable run, an error, a cancel and a missing end as not completed", () => {
-    expect(exitCodeFor(completed({ success: false, status: "awaiting-approval" }))).toBe(1);
+  it("a paused durable run exits 4: neither completed nor failed", () => {
+    expect(EXIT_CODES.paused).toBe(4);
+    expect(exitCodeFor(completed({ success: false, status: "awaiting-approval" }))).toBe(4);
+    expect(exitCodeFor(completed({ success: false, status: "awaiting-interaction" }))).toBe(4);
+  });
+
+  it("treats an error, a cancel and a missing end as failed", () => {
     expect(exitCodeFor({ _tag: "StreamError", cause: "boom" })).toBe(1);
     expect(exitCodeFor({ _tag: "StreamCancelled", reason: "x", iterationsCompleted: 0 })).toBe(1);
     expect(exitCodeFor(undefined)).toBe(1);
@@ -260,6 +265,29 @@ describe("rax run --agent: exit codes", () => {
     const r = await spawnRax(["run", "--agent", join(FIXTURES, "flow-root.agent.json"), "go"]).finish();
     expect(r.code).toBe(EXIT_CODES.usage);
     expect(r.err).toContain("unsupported-component");
+  }, TEST_TIMEOUT_MS);
+
+  it("exits 4 when a durable run pauses for approval, naming the rax attach command", async () => {
+    const gated = join(scratch, "gated.json");
+    writeFileSync(
+      gated,
+      JSON.stringify([{ toolCall: { name: "recall", args: { key: "a", content: "1" } } }, { text: "done" }]),
+    );
+    const r = await spawnRax([
+      "run",
+      "--agent",
+      join(FIXTURES, "approval-gated.config.json"),
+      "--tools",
+      "--test-scenario",
+      gated,
+      "remember a",
+    ]).finish();
+    expect({ code: r.code, err: r.code === EXIT_CODES.paused ? "" : r.err }).toEqual({
+      code: EXIT_CODES.paused,
+      err: "",
+    });
+    expect(r.err).toMatch(/Run paused \(awaiting-approval\)\. Resume it with: rax attach \S+/);
+    expect(r.out).toBe("");
   }, TEST_TIMEOUT_MS);
 
   it("exits 2 on a missing file, an unknown flag, and no task", async () => {

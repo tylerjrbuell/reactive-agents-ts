@@ -1,7 +1,10 @@
 import { describe, test, expect } from "bun:test";
 import { Effect } from "effect";
-import { RunStoreLive, RunStoreService } from "@reactive-agents/runtime";
-import { collectRuns } from "../src/commands/ps.js";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { RunStoreLive, RunStoreService, defaultDurableRunsDir } from "@reactive-agents/runtime";
+import { collectRuns, discoverDbPaths } from "../src/commands/ps.js";
 
 describe("rax ps", () => {
   test("collects runs across db paths with status filter", async () => {
@@ -64,5 +67,41 @@ describe("rax ps", () => {
     const rows = await collectRuns([dbPath], { all: false });
     expect(rows[0]?.forkedFrom).toBe("r-parent");
     expect(rows[0]?.forkedAtIteration).toBe(3);
+  });
+
+  test("discovers runs.db under REACTIVE_AGENTS_RUNS_DIR as well as ~/.reactive-agents", () => {
+    const root = mkdtempSync(join(tmpdir(), "rax-ps-discover-"));
+    try {
+      const home = join(root, "home");
+      const runsDir = join(root, "runs");
+      // The write path's layout: `<base>/<agentId>/runs.db` (defaultDurableRunsDir).
+      const homeDb = join(home, ".reactive-agents", "agent-a", "runs.db");
+      const prev = process.env["REACTIVE_AGENTS_RUNS_DIR"];
+      process.env["REACTIVE_AGENTS_RUNS_DIR"] = runsDir;
+      let envDb: string;
+      try {
+        // Where the runtime writes under the override.
+        envDb = join(defaultDurableRunsDir("agent-b"), "runs.db");
+      } finally {
+        if (prev === undefined) delete process.env["REACTIVE_AGENTS_RUNS_DIR"];
+        else process.env["REACTIVE_AGENTS_RUNS_DIR"] = prev;
+      }
+      expect(envDb.startsWith(runsDir)).toBe(true);
+      for (const db of [homeDb, envDb]) {
+        mkdirSync(dirname(db), { recursive: true });
+        writeFileSync(db, "");
+      }
+
+      expect(new Set(discoverDbPaths({ REACTIVE_AGENTS_RUNS_DIR: runsDir }, home))).toEqual(
+        new Set([homeDb, envDb]),
+      );
+      // Unset or empty: only the home base.
+      expect(discoverDbPaths({}, home)).toEqual([homeDb]);
+      expect(discoverDbPaths({ REACTIVE_AGENTS_RUNS_DIR: "" }, home)).toEqual([homeDb]);
+      // The override pointing at the home base: listed once.
+      expect(discoverDbPaths({ REACTIVE_AGENTS_RUNS_DIR: join(home, ".reactive-agents") }, home)).toEqual([homeDb]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
