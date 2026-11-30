@@ -650,8 +650,8 @@ export const createRuntime = (options: RuntimeOptions) => {
   // in the engine — the kernel arm is the sole agent loop. A bare builder gets
   // the `reactive` default (see `bareReasoningConfig`); `.withReasoning()` users
   // get the opt-in config unchanged. `enableReasoning` no longer selects the
-  // loop; it only gates reasoning EXTRAS (calibration auto-on, features flag,
-  // durable runs) elsewhere.
+  // loop; it gates reasoning EXTRAS elsewhere (calibration auto-on, features flag,
+  // agent/run-contract.ts bare-builder throws). Durable runs do not need it.
   const reasoningOptLayer = (() => {
         // Build reasoning config from defaults + user overrides (single
         // derivation shared with createLightRuntime — see resolveReasoningConfig).

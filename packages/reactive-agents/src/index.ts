@@ -188,6 +188,12 @@ export type {
   JudgeRankQuestion,
   JudgeRankResult,
 
+  // Protocol serving (`agent.serveA2A()` / `agent.serveMCP()`)
+  ServeA2AOptions,
+  ServeA2AHandle,
+  ServeMcpOptions,
+  ServeMcpHandle,
+
   // Memory inspection (`agent.memory()`)
   AgentMemoryHandle,
   SemanticMemoryItem,

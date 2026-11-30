@@ -316,16 +316,18 @@ async serveMCP(options?: {
 
 Defaults match `serveA2A()`: `name = options.name ?? this._name ?? this.agentId`. `description` defaults to a generic "Runs the <name> agent on a task" string. Default port 3001 (A2A uses 3000 — avoid collision when both run).
 
-- [ ] **Step 1: Extract the shared failure-message logic.** `serveA2A()`'s executor computes the decline message (`result.error ?? abstention reason ?? output ?? 'Agent declined…'`) inline. Extract it to a private helper and use it from both methods. Two copies would drift.
-- [ ] **Step 2: Write the failing wiring test** (copy a working `.withTestScenario()` from `packages/runtime/tests`):
+*(Built 2026-11-30. Deviations: the `reactive-agent.ts` shell is LOC-pinned, so `serveA2A()`'s body moved verbatim to `packages/runtime/src/agent/serve-facade.ts` next to `serveMcpFacade`, and both class methods are one-line delegates; the shell went 1901 to 1847. The decline helper is `agent/decline-message.ts` (`declineMessage`), shared by `a2a-executor.ts` and the MCP executor, rather than a private method. No `oauth` option until Task 5. `serveMCP()` also forwards `allowedHosts`/`allowedOrigins` from Task 3. Option and handle types are exported as `ServeMcpOptions`/`ServeMcpHandle` (plus `ServeA2AOptions`/`ServeA2AHandle`).)*
+
+- [x] **Step 1: Extract the shared failure-message logic.** `serveA2A()`'s executor computes the decline message (`result.error ?? abstention reason ?? output ?? 'Agent declined…'`) inline. Extract it to a private helper and use it from both methods. Two copies would drift.
+- [x] **Step 2: Write the failing wiring test** (copy a working `.withTestScenario()` from `packages/runtime/tests`):
   1. **RED-ON-CUT:** an HTTP MCP client's `tools/call` runs the real agent and returns the scenario's answer.
   2. A declining run (`success: false`) → `isError: true` with the same message `serveA2A()` would produce.
   3. **No passthrough:** with `token` set, the agent run receives only the input — assert the token string appears nowhere in the run's captured messages/trace.
   4. `name` defaults to the `.withName()` value in `tools/list` title.
-- [ ] **Step 3:** Run, confirm FAIL (`agent.serveMCP is not a function`).
-- [ ] **Step 4: Implement.** Pass the executor's `signal` into `run()` if `run()` accepts an abort signal; if not, do not add one — record the limitation (host cancellation doesn't stop the run) in the report and the docs. Match `serveA2A()`'s import style (static vs dynamic).
-- [ ] **Step 5:** Prove red-on-cut: replace the executor body with a stub, confirm test 1 fails, restore byte-identical, confirm pass. Record both.
-- [ ] **Step 6: Commit** `feat(runtime): add agent.serveMCP() to expose an agent to MCP hosts`
+- [x] **Step 3:** Run, confirm FAIL (`agent.serveMCP is not a function`). *(4/4 failed with `TypeError: agent.serveMCP is not a function`.)*
+- [x] **Step 4: Implement.** Pass the executor's `signal` into `run()` if `run()` accepts an abort signal; if not, do not add one — record the limitation (host cancellation doesn't stop the run) in the report and the docs. Match `serveA2A()`'s import style (static vs dynamic). *(`run()` takes no abort signal: the limitation is in the `serveMCP()` JSDoc and the changeset. Static imports, as `serveA2A()`.)*
+- [x] **Step 5:** Prove red-on-cut: replace the executor body with a stub, confirm test 1 fails, restore byte-identical, confirm pass. Record both. *(Stub returning `"stub"`: tests 1-3 fail. A second mutation appended the token to the run input: the passthrough test fails with `Received: "LEAKED"`, because the test scenario answers LEAKED to any prompt containing the token. Both restored; 4/4 pass.)*
+- [ ] **Step 6: Commit** `feat(runtime): add agent.serveMCP() to expose an agent to MCP hosts` *(parent commits)*
 
 ---
 

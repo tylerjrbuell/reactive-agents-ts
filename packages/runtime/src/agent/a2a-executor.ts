@@ -7,6 +7,7 @@
 import { Effect } from 'effect'
 import { A2AError } from '@reactive-agents/a2a'
 import type { AgentResult } from '../builder/types.js'
+import { declineMessage } from './decline-message.js'
 
 /**
  * A graceful `success: false` decline (abstention, fabrication-guard rejection,
@@ -25,13 +26,8 @@ export const a2aResultToEffect = (result: AgentResult): Effect.Effect<string, A2
     // maps it to `state: "failed"` instead.
     if (result.success) return Effect.succeed(result.output)
 
-    const message =
-        result.error ??
-        (result.abstention
-            ? `Agent declined to complete the task: ${result.abstention.reason}`
-            : result.output.length > 0
-              ? result.output
-              : 'Agent declined to complete the task')
+    // Shared with `agent.serveMCP()` so both protocols word a decline alike.
+    const message = declineMessage(result)
 
     // No dedicated "agent declined" code exists in A2AError's
     // code family (see errors.ts) and the finding's constraint is

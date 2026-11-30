@@ -26,6 +26,7 @@ export type {
 } from "./types.js";
 
 export type { JudgeInput } from "./reactive-agent.js";
+export type { ServeA2AOptions, ServeA2AHandle, ServeMcpOptions, ServeMcpHandle } from "./agent/serve-facade.js";
 export type { JudgmentModel } from "@reactive-agents/judgment";
 export type {
   JudgeRankCandidate,

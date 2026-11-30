@@ -18,7 +18,6 @@ import {
     Stream as EStream,
     Context,
     Fiber,
-    Layer,
 } from 'effect'
 import {
     startGateway,
@@ -36,7 +35,7 @@ import { buildRunTaskEffect, type RunTaskDeps, type RunTaskEffectOptions } from 
 import { makeSessionHistoryStore } from './agent/session-store.js'
 import { startStreamPump } from './agent/stream-pump.js'
 import { armAbortTerminal, bareBuilderFailure, driveApprovals, mapRunBoundaryError, publishAgentTerminated } from './agent/run-contract.js'
-import { a2aResultToEffect } from './agent/a2a-executor.js'
+import { serveA2AFacade, serveMcpFacade, type ServeA2AHandle, type ServeA2AOptions, type ServeDeps, type ServeMcpHandle, type ServeMcpOptions } from './agent/serve-facade.js'
 import type { ExecutionContext } from './types.js'
 import type { RuntimeErrors } from './errors.js'
 import type { ToolDefinition } from '@reactive-agents/tools'
@@ -96,14 +95,7 @@ import type { EnvironmentUpdateOption } from './chat/environment-snapshot.js'
 import { makeChatComplete, makeChatPublishMode, makeChatPublishPlan, makeChatPublishTurn, makeChatToolIntent, makeSessionRunStreamTask, makeSessionRunTask, sessionEnvironmentOption, sessionEnvironmentPorts } from './agent/chat-capabilities.js'
 import type { AgentDebrief } from './debrief.js'
 import { Health } from '@reactive-agents/health'
-import { emitErrorSwallowed, errorMessage, errorTag } from "@reactive-agents/core";
-import {
-    generateAgentCard,
-    createA2AServer,
-    createA2AHttpServer,
-    A2AHttpServer,
-    A2AError,
-} from '@reactive-agents/a2a'
+import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { streamObjectFrom } from './engine/stream-object.js'
 import { runTurnWithSchema, type OutputSchemaRunOption } from './agent/turn-schema.js'
 import type { DeepPartial } from './builder/types.js'
@@ -809,71 +801,25 @@ export class ReactiveAgent<TOut = unknown> {
      * (`tasks/cancel` still only flips the A2A task's status; the executor
      * fiber has no retained interrupt handle in non-blocking mode.)
      */
-    async serveA2A(options?: {
-        readonly port?: number
-        readonly description?: string
-        readonly hostname?: string
-        readonly token?: string
-        /** Overrides the Agent Card `name`; defaults to the name set via `.withName()`. */
-        readonly name?: string
-        /** Prefixes all A2A routes; defaults to the base path set via `.withA2A({basePath})`. */
-        readonly basePath?: string
-    }): Promise<{ readonly port: number; stop(): Promise<void> }> {
-        const port = options?.port ?? this._a2aDefaultPort ?? 3000
-        const name = options?.name ?? this._name ?? this.agentId
-        const basePath = options?.basePath ?? this._a2aDefaultBasePath
+    serveA2A(options?: ServeA2AOptions): Promise<ServeA2AHandle> { return serveA2AFacade(this.serveDeps(), options) }
 
-        // Executor seam: (input, taskId) => Effect<string, A2AError>. Threads
-        // A2A's taskId into run() so cancel() correlation holds (see doc
-        // comment above) and surfaces run() failures as A2AError instead of
-        // letting them escape as raw Error/unknown.
-        const executor = (input: string, taskId: string): Effect.Effect<string, A2AError> =>
-            Effect.tryPromise({
-                try: () => this.run(input, { taskId }),
-                catch: (e) =>
-                    new A2AError({
-                        code: 'INTERNAL_ERROR',
-                        message: errorMessage(e),
-                    }),
-            }).pipe(
-                Effect.flatMap(a2aResultToEffect),
-            )
+    /**
+     * Serve this agent to MCP hosts (Claude Desktop, Cursor, Codex) as one tool
+     * (`run_agent`, input `{ input: string }`) over streamable HTTP. Returns once
+     * the port is bound; defaults: `127.0.0.1:3001/mcp`, name from `.withName()`.
+     * A decline (`success: false`) is a tool error worded as `serveA2A()` words it.
+     * `token` guards the HTTP request and never reaches the run. `run()` takes no
+     * abort signal, so a host cancelling the call does not stop the run.
+     * @example
+     * ```ts
+     * const server = await agent.serveMCP({ port: 3001 })
+     * console.log(server.url) // http://127.0.0.1:3001/mcp
+     * ```
+     */
+    serveMCP(options?: ServeMcpOptions): Promise<ServeMcpHandle> { return serveMcpFacade(this.serveDeps(), options) }
 
-        const agentCard = generateAgentCard({
-            name,
-            description: options?.description,
-            // Actual bound port isn't known until `start()` resolves (esp. with
-            // `port: 0`), so the card's `url` uses the requested port; callers
-            // that need the resolved port read `handle.port`. Includes
-            // `basePath` when set, since that's where the routes actually live.
-            url: `http://${options?.hostname ?? '127.0.0.1'}:${port}${basePath ?? ''}`,
-        })
-
-        // Pass hostname/token as explicit per-call parameters (never a
-        // process.env mutation — that would leak across concurrent/sequential
-        // serveA2A() calls in the same process, see the A2A repair plan's
-        // final-review C1 finding). createA2AHttpServer falls back to
-        // RA_A2A_HOST/RA_A2A_TOKEN itself when neither is given here, which
-        // preserves `rax serve`'s env-driven behavior.
-        const serverLayer = createA2AHttpServer(port, executor, basePath, {
-            hostname: options?.hostname,
-            token: options?.token,
-        }).pipe(Layer.provide(createA2AServer(agentCard)))
-
-        const { boundPort, stop } = await Effect.runPromise(
-            Effect.gen(function* () {
-                const server = yield* A2AHttpServer
-                const boundPort = yield* server.start()
-                return { boundPort, stop: () => Effect.runPromise(server.stop()) }
-            }).pipe(Effect.provide(serverLayer)),
-        )
-
-        return {
-            port: boundPort,
-            stop: async () => {
-                await stop()
-            },
-        }
+    private serveDeps(): ServeDeps {
+        return { run: (input, options) => this.run(input, options), name: this._name ?? this.agentId, a2aDefaultPort: this._a2aDefaultPort, a2aDefaultBasePath: this._a2aDefaultBasePath }
     }
 
     /**

@@ -713,6 +713,7 @@
         "@reactive-agents/health": "0.19.1",
         "@reactive-agents/judgment": "0.19.1",
         "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/mcp-server": "0.19.1",
         "@reactive-agents/memory": "0.19.1",
         "@reactive-agents/observability": "0.19.1",
         "@reactive-agents/observe": "0.19.1",
@@ -726,6 +727,7 @@
         "@standard-schema/spec": "^1.0.0",
       },
       "devDependencies": {
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "@opentelemetry/api": "^1.9.0",
         "@opentelemetry/sdk-trace-base": "^1.30.1",
         "@reactive-agents/ui-core": "0.19.1",
