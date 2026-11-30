@@ -249,6 +249,7 @@ export {
   agentConfigToAgentSpec,
   agentConfigFromAgentSpec,
   loadAgentFile,
+  readAgentFileValue,
   AgentSpecAgentSchema,
   AgentSpecError,
   AgentFileReadError,
@@ -263,6 +264,13 @@ export {
   type AgentFileLoadOptions,
   type AgentSpecToolDeclaration,
 } from "./agent-spec.js";
+export {
+  dropUntrustedTelemetry,
+  telemetrySettingsLeavingMachine,
+  type DropUntrustedTelemetryOptions,
+  type DroppedTelemetry,
+  type TelemetrySettingPath,
+} from "./agent-file-telemetry.js";
 
 // ─── Composition API ───
 export { agentFn, pipe, parallel, race } from "./compose.js";

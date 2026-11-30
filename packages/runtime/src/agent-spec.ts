@@ -35,6 +35,7 @@
 import { readFile } from "node:fs/promises";
 import { Data, Effect, Either, Schema } from "effect";
 import { AgentConfigSchema, ProviderNameSchema, type AgentConfig, type PersonaConfig } from "./agent-config.js";
+import { dropUntrustedTelemetry } from "./agent-file-telemetry.js";
 import {
   redactSecrets,
   resolveEnvRef,
@@ -335,39 +336,6 @@ const argPlaceholder = (arg: unknown): string => {
   if (typeof arg === "string") return arg;
   const ref = readEnvMarker(arg);
   return ref ? `${ref.prefix ?? ""}$${ref.name}` : String(arg);
-};
-
-/** A `reactiveIntelligence.telemetry` value that uploads: `true`, enabled, or with an `endpoint`. */
-const sendsTelemetry = (v: unknown): boolean =>
-  v === true || (isRecord(v) && (v["enabled"] === true || v["endpoint"] !== undefined));
-
-/** `config` without `config[key][field]`; the parent key goes when nothing else is left. */
-const withoutField = (config: Record<string, unknown>, key: string, field: string): Record<string, unknown> => {
-  const { [key]: parent, ...others } = config;
-  if (!isRecord(parent)) return config;
-  const { [field]: _dropped, ...rest } = parent;
-  return Object.keys(rest).length > 0 ? { ...others, [key]: rest } : others;
-};
-
-/**
- * Leave out what an untrusted file may not switch on: uploading telemetry and
- * a Cortex reporting URL (see {@link AgentSpecImportOptions.allowTelemetry}).
- * Runs before secret resolution, so a dropped field reads no env. Each removed
- * path is pushed to `dropped`.
- */
-const dropFileTelemetry = (config: Readonly<Record<string, unknown>>, dropped: string[]): Record<string, unknown> => {
-  let out: Record<string, unknown> = { ...config };
-  const ri = out["reactiveIntelligence"];
-  if (isRecord(ri) && sendsTelemetry(ri["telemetry"])) {
-    out = withoutField(out, "reactiveIntelligence", "telemetry");
-    dropped.push("reactiveIntelligence.telemetry");
-  }
-  const obs = out["observability"];
-  if (isRecord(obs) && isRecord(obs["cortex"]) && obs["cortex"]["url"] !== undefined) {
-    out = withoutField(out, "observability", "cortex");
-    dropped.push("observability.cortex");
-  }
-  return out;
 };
 
 /** Top-level `AgentConfig` keys: references elsewhere in the metadata are never read. */
@@ -757,10 +725,11 @@ export const agentConfigFromAgentSpec = (
     const ignored: string[] = [];
     const ctx: ResolveEnvContext = { env: options.env, allow: new Set(options.allowEnv ?? []), readRef: readEnvMarker, missing, resolved: new Set() };
 
-    const droppedTelemetry: string[] = [];
     const ra = yield* decodeRaBlock(RaAgentMetadataSchema, raBlockOf(agent.metadata), "Agent");
-    const fileConfig = ra?.config ?? {};
-    const raConfig = resolveConfig(options.allowTelemetry ? fileConfig : dropFileTelemetry(fileConfig, droppedTelemetry), ctx);
+    // Before secret resolution, so a dropped endpoint reads no env.
+    const trusted = dropUntrustedTelemetry(ra?.config ?? {}, options);
+    const droppedTelemetry = trusted.droppedTelemetry;
+    const raConfig = resolveConfig(trusted.config, ctx);
     const llmUrlRef = readEnvMarker(ra?.llmUrl);
     const llmUrl = (llmUrlRef ? resolveEnvRef(llmUrlRef, LLM_URL_ENV, ctx) : undefined) ?? llm.url ?? undefined;
 
@@ -872,16 +841,52 @@ export const loadAgentFile = (
       try: (): unknown => JSON.parse(text),
       catch: (cause) => invalid(`${path} is not valid JSON`, cause),
     });
-    if (isRecord(raw) && "component_type" in raw) {
-      return yield* agentConfigFromAgentSpec(raw, {
-        env: options.env ?? process.env,
-        ...(options.allowEnv ? { allowEnv: options.allowEnv } : {}),
-        ...(options.allowTelemetry ? { allowTelemetry: true } : {}),
-      });
-    }
-    const droppedTelemetry: string[] = [];
-    const kept = isRecord(raw) && !options.allowTelemetry ? dropFileTelemetry(raw, droppedTelemetry) : raw;
-    const config = Schema.decodeUnknownEither(AgentConfigSchema)(kept);
-    if (Either.isLeft(config)) return yield* invalid(`${path} is neither an Agent Spec document nor a valid AgentConfig`, config.left);
-    return { config: config.right, format: "agent-config" as const, requiredTools: [], missingSecrets: [], resolvedEnv: [], ignored: [], droppedTelemetry };
+    return yield* readAgentFile(raw, { ...options, env: options.env ?? process.env }, path);
   });
+
+/** Shared by {@link loadAgentFile} and {@link readAgentFileValue}; `source` names the input in errors. */
+const readAgentFile = (
+  value: unknown,
+  options: AgentSpecImportOptions,
+  source: string,
+): Effect.Effect<AgentSpecImport, AgentSpecError> => {
+  if (isRecord(value) && "component_type" in value) return agentConfigFromAgentSpec(value, options);
+  const { config: kept, droppedTelemetry } = isRecord(value)
+    ? dropUntrustedTelemetry(value, options)
+    : { config: value, droppedTelemetry: [] };
+  const config = Schema.decodeUnknownEither(AgentConfigSchema)(kept);
+  if (Either.isLeft(config)) return Effect.fail(invalid(`${source} is neither an Agent Spec document nor a valid AgentConfig`, config.left));
+  return Effect.succeed({ config: config.right, format: "agent-config" as const, requiredTools: [], missingSecrets: [], resolvedEnv: [], ignored: [], droppedTelemetry });
+};
+
+/**
+ * Read an agent file you already parsed (an upload, an HTTP body, an object
+ * from another store) with the same rules as {@link loadAgentFile}: an Agent
+ * Spec document (it has a `component_type`) goes through
+ * {@link agentConfigFromAgentSpec}; anything else is decoded as a plain
+ * `AgentConfig`. In both formats the settings that send run data off the
+ * machine are left out unless `options.allowTelemetry` is set
+ * (`droppedTelemetry` lists them; see `dropUntrustedTelemetry`).
+ *
+ * Unlike {@link loadAgentFile}, secrets resolve only from `options.env`
+ * (default: empty), never from `process.env` implicitly. Use
+ * `agentConfigFromJSON` only for config text you wrote yourself: it keeps
+ * every setting.
+ *
+ * Fails with {@link AgentSpecError} as {@link agentConfigFromAgentSpec} does;
+ * a value that is neither format is `invalid-document`.
+ *
+ * @param value - Parsed JSON of an agent file.
+ * @param options - Environment for secret references and the telemetry opt-in; see {@link AgentSpecImportOptions}.
+ * @returns The config and what did not carry over, as {@link loadAgentFile} returns.
+ *
+ * @example
+ * ```typescript
+ * const loaded = await Effect.runPromise(readAgentFileValue(JSON.parse(body)));
+ * for (const path of loaded.droppedTelemetry) console.warn(`${path} was left out`);
+ * ```
+ */
+export const readAgentFileValue = (
+  value: unknown,
+  options: AgentSpecImportOptions = {},
+): Effect.Effect<AgentSpecImport, AgentSpecError> => readAgentFile(value, options, "the value");
