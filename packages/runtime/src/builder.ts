@@ -158,7 +158,7 @@ import type { RemoteAgentClient } from '@reactive-agents/tools'
 import type { PromptTemplate } from '@reactive-agents/prompts'
 import type { StreamDensity } from './stream-types.js'
 import type { Redactor, TelemetryConfig } from '@reactive-agents/observability'
-import { OpenInferenceTracerLayer } from '@reactive-agents/observe'
+import type { OpenInferenceTracerLayer } from '@reactive-agents/observe'
 import type { DocumentSpec } from './context-ingestion.js'
 import type { ChannelsConfig } from "./channels-config.js";
 import { toOutputSchemaContract, type OutputSchemaInput } from './engine/finalize/json-schema-contract.js'

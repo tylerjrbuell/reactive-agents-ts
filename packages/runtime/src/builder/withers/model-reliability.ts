@@ -5,9 +5,8 @@
  * Class methods on the builder are thin delegates that mutate state via these
  * helpers and return `this` for chaining; public-contract JSDoc moved verbatim.
  */
-import { Layer } from 'effect'
+import { Effect, Layer } from 'effect'
 import { resolveTraceDir } from '@reactive-agents/trace'
-import { OpenInferenceTracerLayer } from '@reactive-agents/observe'
 import type { LLMService } from '@reactive-agents/llm-provider'
 import type { BuilderState } from './_state.js'
 
@@ -189,6 +188,14 @@ export const applyWithOpenInference = (state: BuilderState, ) => {
     // would double-subscribe EventBus → duplicate spans).
     if (state._openInferenceAdded === true) return
     state._openInferenceAdded = true
+    // `@reactive-agents/observe` (OpenTelemetry trace SDK) loads when the
+    // runtime builds this layer, so agents without `.withOpenInference()`
+    // never import it (startup budget, tests/startup-budget.test.ts).
+    const OpenInferenceTracerLayer = Layer.unwrapEffect(
+        Effect.promise(() => import('@reactive-agents/observe')).pipe(
+            Effect.map((m) => m.OpenInferenceTracerLayer),
+        ),
+    )
     state._extraLayers = state._extraLayers
         ? Layer.mergeAll(state._extraLayers, OpenInferenceTracerLayer)
         : OpenInferenceTracerLayer

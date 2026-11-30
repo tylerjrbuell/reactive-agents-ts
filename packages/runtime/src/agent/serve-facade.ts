@@ -16,13 +16,10 @@ import {
     A2AError,
 } from '@reactive-agents/a2a'
 import type { Readable, Writable } from 'node:stream'
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import {
-    createAgentMcpServer,
-    serveAgentMcpHttp,
-    type AgentExecutor,
-    type McpOAuthOptions,
-} from '@reactive-agents/mcp-server'
+// Type-only at module scope: the MCP server stack (MCP SDK, zod, jose) loads
+// in serveMcpFacade on first use, so agents that never serve MCP skip it at
+// import time (startup budget, packages/runtime/tests/startup-budget.test.ts).
+import type { AgentExecutor, McpOAuthOptions } from '@reactive-agents/mcp-server'
 import type { AgentResult } from '../builder/types.js'
 import { a2aResultToEffect } from './a2a-executor.js'
 import { declineMessage } from './decline-message.js'
@@ -239,7 +236,9 @@ export async function serveMcpFacade(
     const name = options?.name ?? deps.name
     const description = options?.description ?? defaultMcpDescription(name)
     const executor = mcpExecutor(deps.run)
+    const { createAgentMcpServer, serveAgentMcpHttp } = await import('@reactive-agents/mcp-server')
     if (options?.transport === 'stdio') {
+        const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
         const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName })
         await server.connect(new StdioServerTransport(options.stdin, options.stdout))
         return { stop: () => server.close() }
