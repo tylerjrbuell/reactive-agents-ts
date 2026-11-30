@@ -216,6 +216,14 @@
       "docs": []
     },
     {
+      "glob": "packages/docs-mcp/**",
+      "owner": "dx-warden",
+      "checks": [],
+      "docs": [
+        "wiki/Planning/Recommended-Enhancements.md"
+      ]
+    },
+    {
       "glob": "packages/eval/**",
       "owner": "eval-warden",
       "checks": [],
