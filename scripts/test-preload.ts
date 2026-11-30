@@ -35,7 +35,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installDnsGuard } from "../tools/repo/src/lib/dns-guard.ts";
-import { installKeysDirIsolation, installMcpAuthIsolation, testHomeEnv } from "../tools/repo/src/lib/test-home.ts";
+import { installCortexDirIsolation, installKeysDirIsolation, installMcpAuthIsolation, testHomeEnv } from "../tools/repo/src/lib/test-home.ts";
 import { pidAlive } from "../tools/repo/src/lib/test-slots.ts";
 import { makeTestRoot, realFs, sweep, TEST_ROOT_ENV, testTmpBase } from "../tools/repo/src/lib/tmp-janitor.ts";
 
@@ -124,6 +124,17 @@ try {
  */
 try {
   installKeysDirIsolation();
+} catch {
+  // preloads fail open
+}
+
+/**
+ * Cortex data-dir isolation (2026-11-30): Cortex defaults its DB to ~/.reactive-agents/cortex via
+ * os.homedir() (cached by Bun). installCortexDirIsolation points REACTIVE_AGENTS_CORTEX_DIR at a temp
+ * dir; an outer value wins. apps/cortex's own preload does the same for runs from that folder.
+ */
+try {
+  installCortexDirIsolation();
 } catch {
   // preloads fail open
 }

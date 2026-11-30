@@ -98,6 +98,24 @@ export function installKeysDirIsolation(
   return installStoreDirIsolation(PROVIDER_KEYS_DIR_ENV, "keys-", env, onExit, pid)
 }
 
+/** The Cortex data-dir override (`CORTEX_DATA_DIR_ENV` in apps/cortex/server/services/cortex-data-dir.ts). */
+export const CORTEX_DATA_DIR_ENV = "REACTIVE_AGENTS_CORTEX_DIR"
+
+/**
+ * Cortex data-dir isolation (2026-11-30): Cortex now defaults its DB and settings to
+ * `~/.reactive-agents/cortex` via `os.homedir()` (cached by Bun, so the HOME swap misses it). Under raw
+ * `bun test` from the repo root, any suite that starts Cortex without a `dbPath` would open the
+ * developer's real desk. Same shape as {@link installKeysDirIsolation}: point `REACTIVE_AGENTS_CORTEX_DIR`
+ * (read at call time) at a fresh dir in a per-PID test root. An outer value wins.
+ */
+export function installCortexDirIsolation(
+  env: Record<string, string | undefined> = process.env,
+  onExit: (cleanup: () => void) => void = (cleanup) => process.on("exit", cleanup),
+  pid: number = process.pid,
+): string | undefined {
+  return installStoreDirIsolation(CORTEX_DATA_DIR_ENV, "cortex-data-", env, onExit, pid)
+}
+
 /**
  * Point the dir override `envName` at a fresh `<prefix>*` dir inside the runner's test root (or a per-PID
  * root made here) and remove it on exit. An outer non-empty value wins and nothing is created.

@@ -6,7 +6,8 @@ import { basename, dirname, join, resolve } from "node:path"
 import { parseWorktreeList } from "../src/commands/janitor.ts"
 import { testRootEnv } from "../src/commands/test.ts"
 import { BUN_CACHE_REPORT_BYTES, cacheHogs, testMemoryLeftovers, TURBO_REPORT_BYTES } from "../src/lib/dev-hogs.ts"
-import { installKeysDirIsolation, installMcpAuthIsolation, makeTestHome, MCP_AUTH_DIR_ENV, PROVIDER_KEYS_DIR_ENV, REAL_HOME_ENV, realHome } from "../src/lib/test-home.ts"
+import { CORTEX_DATA_DIR_ENV, installCortexDirIsolation, installKeysDirIsolation, installMcpAuthIsolation, makeTestHome, MCP_AUTH_DIR_ENV, PROVIDER_KEYS_DIR_ENV, REAL_HOME_ENV, realHome } from "../src/lib/test-home.ts"
+import { CORTEX_DATA_DIR_ENV as CORTEX_STORE_DIR_ENV, resolveCortexDataDir } from "../../../apps/cortex/server/services/cortex-data-dir.ts"
 import {
   defaultProviderKeysDir,
   PROVIDER_KEYS_DIR_ENV as STORE_KEYS_DIR_ENV,
@@ -117,6 +118,36 @@ describe("installKeysDirIsolation", () => {
     const dir = resolveProviderKeysDir()
     expect(dir).not.toBe(defaultProviderKeysDir())
     expect(dir.startsWith(join(realHome(), ".reactive-agents"))).toBe(false)
+  })
+})
+
+describe("installCortexDirIsolation", () => {
+  test("sets REACTIVE_AGENTS_CORTEX_DIR to a fresh dir in the runner root and removes it on exit", () => {
+    const root = mkdtempSync(join(scratch, "runner-root-"))
+    const env: Record<string, string | undefined> = { [TEST_ROOT_ENV]: root }
+    const exits: Array<() => void> = []
+    const dir = installCortexDirIsolation(env, (cleanup) => exits.push(cleanup))
+    expect(env[CORTEX_DATA_DIR_ENV]).toBe(dir)
+    expect(dirname(dir!)).toBe(root)
+    exits[0]!()
+    expect(existsSync(dir!)).toBe(false)
+    expect(existsSync(root)).toBe(true)
+  })
+  test("an outer value wins; a blank one does not", () => {
+    const outer: Record<string, string | undefined> = { [CORTEX_DATA_DIR_ENV]: "/outer/cortex" }
+    expect(installCortexDirIsolation(outer, () => undefined)).toBeUndefined()
+    expect(outer[CORTEX_DATA_DIR_ENV]).toBe("/outer/cortex")
+    const base = mkdtempSync(join(scratch, "base-"))
+    const blank: Record<string, string | undefined> = { [CORTEX_DATA_DIR_ENV]: "  ", REPO_TEST_TMPDIR: base }
+    expect(installCortexDirIsolation(blank, () => undefined)).toBeDefined()
+  })
+  test("names the same env var Cortex reads", () => {
+    expect(CORTEX_DATA_DIR_ENV).toBe(CORTEX_STORE_DIR_ENV)
+  })
+  test("the preload already set it for this process: Cortex's data dir is outside the real ~/.reactive-agents", () => {
+    const placement = resolveCortexDataDir({ env: process.env, cwd: scratch })
+    expect(placement.source).toBe("env")
+    expect(placement.dir.startsWith(join(realHome(), ".reactive-agents"))).toBe(false)
   })
 })
 
