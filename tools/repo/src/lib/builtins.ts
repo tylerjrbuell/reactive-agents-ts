@@ -6,6 +6,7 @@ import { docCommandDrift } from "./doc-drift.ts"
 import { loadRules, ruleProblems } from "./hook-rules.ts"
 import { manifestHealth } from "./manifest-expiry.ts"
 import { loadOwnership, nameAll, ownershipProblems } from "./ownership.ts"
+import { agentsTreeDrift, factsCheck, factsNext } from "./package-registry.ts"
 import { evaluateRatchets, isViolation } from "./ratchet.ts"
 import { loadPlacement, placementAudit, placementProblems } from "./placement.ts"
 import { auditSkills, syncWardenParagraphs, type SkillProblem } from "./skills.ts"
@@ -123,6 +124,29 @@ export const builtins: Readonly<Record<string, Builtin>> = {
       output: hits.map((h) => `${h.file}:${h.line}: unknown command "${h.command}"`).join("\n"),
       next: "rename to an existing command (bun run repo help)",
     }
+  },
+
+  /**
+   * Fails when a workspace package is not registered where the full suite expects it: the AGENTS.md dependency
+   * tree (both directions) and the docs framework facts (framework-facts.json current, a stability.json tier per
+   * public package). Moves those test-suite-only failures into `repo check`.
+   */
+  "package-registry": (root) => {
+    const { missing, dangling } = agentsTreeDrift(root)
+    const facts = factsCheck(root)
+    const lines = [
+      ...missing.map((n) => `AGENTS.md dependency tree lacks on-disk package ${n}`),
+      ...dangling.map((n) => `AGENTS.md dependency tree names ${n}, which has no packages/*/package.json`),
+      ...(facts.ok ? [] : facts.lines),
+    ]
+    if (lines.length === 0) return { ok: true, output: "AGENTS.md tree, framework facts and stability tiers cover every package" }
+    const next =
+      missing.length > 0
+        ? `add ${missing.map((n) => n.replace("@reactive-agents/", "")).join(", ")} to the AGENTS.md "### Package Dependency Tree" block as "<name> <- <its @reactive-agents deps>"`
+        : dangling.length > 0
+          ? `remove ${dangling.join(", ")} from the AGENTS.md dependency tree, or restore the package`
+          : factsNext(facts.lines)
+    return { ok: false, output: lines.join("\n"), next }
   },
 
   /** Fails when a skill, `.claude/skills` symlink or warden file drifts from the repo (see `auditSkills`). */
