@@ -253,6 +253,8 @@ rax run "Research topic" --cortex --provider anthropic
 | `CORTEX_ALLOWED_HOSTS` | Comma-separated extra host names Cortex accepts in `Host`/`Origin` (for a public URL or reverse proxy). Requests naming any other host get 403 |
 | `CORTEX_NO_OPEN` | Set to `1` to skip opening a browser |
 | `CORTEX_URL` | Base URL the agent uses to reach Cortex ingest |
+| `REACTIVE_AGENTS_CORTEX_DIR` | Cortex data folder (default `~/.reactive-agents/cortex`, per user; an older `./.cortex` is still used until migrated). See [Where Cortex keeps its data](/features/cortex/settings-and-keys/#where-cortex-keeps-its-data) |
+| `REACTIVE_AGENTS_CORTEX_MIGRATE` | Set to `1` to copy an older `./.cortex` (data and saved keys) into the per-user folders on this start; the old folder is never changed |
 
 ### `rax serve`
 

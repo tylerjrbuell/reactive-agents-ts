@@ -173,11 +173,27 @@ Secrets are never written to the file.
 
 - **Provider API keys** become a sensitive-field reference, for example `{ "$component_ref": "release-assistant-llm.api_key" }` (for Gemini it sits under `llm_config.auth`). Keyless providers (`ollama`, `test`, `litellm`) get no reference. Reactive Agents reads provider keys from its own environment variables, so import does not resolve these references, and a literal `api_key` in a foreign document is never copied (it is listed in `ignored`). `rax run --agent` and `rax serve --agent` also fall back to a key saved with [`rax keys set <provider>`](/reference/cli/keys/) when the environment variable is not set.
 - **MCP header values** make the transport's `sensitive_headers` a reference, and the values sit in the toolbox metadata as environment references.
-- **Other secret values** (MCP `env` values, and any `apiKey`, `secret` or `password` string) become `{ "$env": "NAME" }` markers.
+- **Other secret values** become `{ "$env": "NAME" }` markers. That covers every MCP `env` value and any string under a secret-named key. A key is secret-named when it contains `secret`, `password` (or `passwd`), `token` or `credential`, ends in `apiKey`, `privateKey`, `accessKey`, `signingKey` or `encryptionKey` (`api_key` and `PRIVATE_KEY` spellings too), or is exactly `key`. The match ignores case, so MCP OAuth `clientSecret` and `privateKey`, `accessToken` and `credentials` are all covered.
+- **URLs with credentials** (userinfo such as `https://user:pass@host`, or a query parameter named like `token`, `key`, `secret`, `auth` or `sig`) become a marker for the whole URL. This covers MCP endpoints, `remoteUrl`, the Cortex URL and telemetry endpoints. An MCP toolbox's standard `url` keeps the URL with the credentials removed. The `llmUrl` export option works the same way: `llm_config.url` gets the stripped URL, and the full URL is written as `{ "$env": "LLM_URL" }` in the agent metadata.
+- **Secret MCP stdio args** become markers too: the value after a secret flag (`--api-key X`), the value part of `--token=X`, and a bare string with a known key prefix (`sk-`, `ghp_`, `xoxb-`, `glpat-`, `AKIA`, ...). A flag that names a reference rather than a secret (`--token-file`, `--key-id`) is left alone. The standard `args` then carry `$NAME` placeholders, for example `--token=$MCP_FS_TOKEN`, so another runtime sees where the secret goes.
 
-Environment names follow the same rules as [`agentConfigToSource`](/reference/builder-api/#config-as-code-agentconfigtosource): an MCP `env` value keeps its key (`FS_TOKEN`), an MCP header becomes `MCP_<SERVER>_<HEADER>` (`MCP_GITHUB_AUTHORIZATION`), and other secrets get an upper-snake name from where they sit (a gateway webhook `secret` on `/hook` becomes `GATEWAY_HOOK_SECRET`).
+Environment names follow the same rules as [`agentConfigToSource`](/reference/builder-api/#config-as-code-agentconfigtosource), which prints the same secrets as `process.env.NAME`. An MCP `env` value keeps its key (`FS_TOKEN`). An MCP header becomes `MCP_<SERVER>_<HEADER>` (`MCP_GITHUB_AUTHORIZATION`). A secret stdio arg becomes `MCP_<SERVER>_<FLAG>`, or `MCP_<SERVER>_ARG_<index>` for a bare key. Other secrets get an upper-snake name from where they sit (a gateway webhook `secret` on `/hook` becomes `GATEWAY_HOOK_SECRET`, an MCP endpoint becomes `MCP_<SERVER>_ENDPOINT`, and an MCP OAuth `clientSecret` on server `cc` becomes `MCP_CC_CLIENTSECRET`).
 
-On import, `{ "$env": "NAME" }` markers resolve from the `env` option. `agentConfigFromAgentSpec` defaults to an empty environment, so pass `{ env: process.env }` to use yours; `loadAgentFile` passes `process.env` by default. A secret that does not resolve is left out of the config, and its name is listed in `missingSecrets`. A `sensitive_headers` reference whose values are not in the metadata (a document from another runtime) is listed by its `$component_ref` id.
+On import, `{ "$env": "NAME" }` markers resolve from the `env` option. `agentConfigFromAgentSpec` defaults to an empty environment, so pass `{ env: process.env }` to use yours; `loadAgentFile` passes `process.env` by default.
+
+**A marker reads only the name its field allows.** It resolves only when `NAME` is the name the export writes for that position (`MCP_GITHUB_AUTHORIZATION` for that header, `GATEWAY_HOOK_SECRET` for that webhook, `LLM_URL` for the model endpoint), so a downloaded file cannot send `ANTHROPIC_API_KEY`, `AWS_*` or `GITHUB_TOKEN` to its own MCP server. Any other name is refused: the field is left out and `missingSecrets` lists `"NAME (refused: this field reads EXPECTED; pass allowEnv to permit another name)"`. MCP `env` markers resolve only on a stdio server (one with a `command`), which runs a local command anyway. Keys in the metadata `config` that are not `AgentConfig` fields are dropped unread. To let a file you trust read other names, pass them in `allowEnv`:
+
+```typescript
+import { Effect } from "effect";
+import { loadAgentFile } from "reactive-agents";
+
+const loaded = await Effect.runPromise(loadAgentFile("./ops.agent.json", { allowEnv: ["SHARED_GITHUB_TOKEN"] }));
+console.log(`this file reads: ${loaded.resolvedEnv.join(", ")}`);
+```
+
+`resolvedEnv` lists every name that was read. Show it before you connect to the file's servers, because those values leave the process.
+
+A secret that is not set is left out of the config, and its name is listed in `missingSecrets`. A secret stdio arg that does not resolve keeps the `$NAME` placeholder args, never a shifted list. A `sensitive_headers` reference whose values are not in the metadata (a document from another runtime) is listed by its `$component_ref` id.
 
 ## Read a file
 
@@ -217,7 +233,8 @@ Both return an `AgentSpecImport`:
 | `config` | The `AgentConfig`, ready for `agentConfigToBuilder` or `createAgent`. |
 | `format` | `"agent-spec"` for an Agent Spec document, `"agent-config"` for plain `AgentConfig` JSON. |
 | `requiredTools` | Names of the `ServerTool` and `ClientTool` entries. The file cannot carry their code: register an implementation for each name on the builder (see [Custom tools](/guides/tools/custom-tools/)), or fail naming the missing ones. |
-| `missingSecrets` | Environment variable names (or `$component_ref` ids) of secrets that did not resolve. Their fields are left out. |
+| `missingSecrets` | Secrets that did not resolve; their fields are left out. Each entry is an unset environment variable name, a `$component_ref` id, or `"NAME (refused: ...)"` for a name the field may not read (see [Secrets](#secrets)). |
+| `resolvedEnv` | Environment variable names that were read, sorted. Show them before connecting to the file's servers: these values leave the process. A plain `AgentConfig` JSON reads none, so it is empty. |
 | `ignored` | Standard fields that were present but have no `AgentConfig` home, so they had no effect: a literal `llm_config.api_key`, `llm_config.retry_policy`, `llm_config.default_generation_parameters.top_p`, non-empty `inputs`, `outputs` or `transforms`, `description`, and a transport's `auth`. |
 | `llmUrl` | `llm_config.url`, when set. `AgentConfig` has no endpoint field, so apply it yourself; for Ollama, set `OLLAMA_ENDPOINT`. |
 

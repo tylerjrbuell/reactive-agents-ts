@@ -88,7 +88,7 @@ ReactiveAgentBuilder                 server/index.ts
 
 **Server stack:** Bun + Elysia + `bun:sqlite`  
 **UI stack:** SvelteKit 2, Svelte 5 (runes), Tailwind CSS, D3 for signal charts  
-**Persistence:** SQLite at `.cortex/cortex.db` relative to the server process cwd
+**Persistence:** SQLite at `~/.reactive-agents/cortex/cortex.db`, per user, whichever folder the server starts from (`REACTIVE_AGENTS_CORTEX_DIR` moves it; an older `./.cortex` keeps working until you migrate it). Details: [Where Cortex keeps its data](/features/cortex/settings-and-keys/#where-cortex-keeps-its-data).
 
 The live WebSocket at `/ws/live/:agentId` supports **replay**: on connection, the server immediately replays all persisted events for the requested `runId`, so the UI refreshes correctly even after a page reload.
 
@@ -122,6 +122,13 @@ cd apps/cortex
 bun run build:ui
 bun run dev:server
 # → Serves static UI + API on http://localhost:4321
+```
+
+To run the hot-reloading UI and the server by hand (from a source checkout, in `apps/cortex`), set `CORTEX_UI_PORT` for the server to the Vite port. The request guard accepts a `localhost` page only from Cortex's own port and that one, so without it the UI on `:5173` gets `403`. `bun start` sets it for you.
+
+```bash
+CORTEX_UI_PORT=5173 bun run dev:server   # API on :4321
+bun run dev:ui                           # UI on http://localhost:5173
 ```
 
 Security and keys: [Settings and keys](/features/cortex/settings-and-keys/).

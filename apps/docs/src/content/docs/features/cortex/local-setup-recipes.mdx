@@ -65,4 +65,4 @@ bun run dev-stack status
 bun run dev-stack stop --port 4399
 ```
 
-It keeps its own database under `<dir>/.cortex/` and its pid files and logs under `<dir>/.cortex-run/`, refuses a port that is busy, and `stop` ends only the processes it started. Run these from `apps/cortex`.
+With `--cwd`, it keeps its own database under `<dir>/.cortex/` (passed to the server as `REACTIVE_AGENTS_CORTEX_DIR`, so your per-user desk in `~/.reactive-agents/cortex` is not touched; an outer `REACTIVE_AGENTS_CORTEX_DIR` wins). Without `--cwd`, the server uses the usual [data folder](/features/cortex/settings-and-keys/#where-cortex-keeps-its-data). Provider keys always come from the per-user key store (`REACTIVE_AGENTS_KEYS_DIR`, else `~/.reactive-agents/keys`). Pid files and logs go to `.cortex-run/` in the folder you run the command from (`--run-dir` or `CORTEX_RUN_DIR` moves them). It sets `CORTEX_UI_PORT` for the server to the `--ui-port` value, refuses a port that is busy, and `stop` ends only the processes it started. Run these from `apps/cortex`.

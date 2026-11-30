@@ -207,13 +207,13 @@ An agent saved as an [Open Agent Spec](https://github.com/oracle/agent-spec) `Ag
 | Export | Signature | Notes |
 | ------ | --------- | ----- |
 | `agentConfigToAgentSpec` | `(config: AgentConfig, options?: { tools?, llmUrl? }) => AgentSpecAgent` | Pure. `tools` declares code tools as `ServerTool` entries; `llmUrl` is written to `llm_config.url`. |
-| `agentConfigFromAgentSpec` | `(doc: unknown, options?: { env? }) => Effect<AgentSpecImport, AgentSpecError>` | `env` resolves secret references (default: empty). |
-| `loadAgentFile` | `(path: string, options?: { env? }) => Effect<AgentSpecImport, AgentSpecError \| AgentFileReadError>` | Reads an Agent Spec JSON document or a plain `AgentConfig` JSON. `env` defaults to `process.env`. |
+| `agentConfigFromAgentSpec` | `(doc: unknown, options?: { env?, allowEnv? }) => Effect<AgentSpecImport, AgentSpecError>` | `env` resolves secret references (default: empty). A reference reads only the name its field allows; `allowEnv` lists extra names it may read. |
+| `loadAgentFile` | `(path: string, options?: { env?, allowEnv? }) => Effect<AgentSpecImport, AgentSpecError \| AgentFileReadError>` | Reads an Agent Spec JSON document or a plain `AgentConfig` JSON. `env` defaults to `process.env`. |
 | `AgentSpecError` | tagged error with `reason` | `"unsupported-component"`, `"unsupported-version"`, `"unsupported-format"` or `"invalid-document"`. |
 | `AgentFileReadError` | tagged error with `path` | The file could not be read. |
 | `AGENT_SPEC_VERSION` | `"26.1.2"` | The `agentspec_version` the writer writes. |
 
-`AgentSpecImport` carries `config`, `format`, `requiredTools`, `missingSecrets`, `ignored` and `llmUrl`. `AGENT_SPEC_MAX_READ_VERSION`, `AGENT_SPEC_METADATA_KEY`, `AGENT_SPEC_METADATA_VERSION` and `AgentSpecAgentSchema` are exported from `@reactive-agents/runtime` only.
+`AgentSpecImport` carries `config`, `format`, `requiredTools`, `missingSecrets`, `resolvedEnv` (the environment names that were read), `ignored` and `llmUrl`. `AGENT_SPEC_MAX_READ_VERSION`, `AGENT_SPEC_METADATA_KEY`, `AGENT_SPEC_METADATA_VERSION` and `AgentSpecAgentSchema` are exported from `@reactive-agents/runtime` only.
 
 ### Config as code (`agentConfigToSource`)
 
@@ -238,7 +238,7 @@ agentConfigToSource({ name: "helper", provider: "anthropic", execution: { maxIte
 | `importFrom` | `"reactive-agents"` | Package the `import` line names.                                   |
 | `build`      | `true`              | `false` stops the chain before `.build()` (exported as `builder`). |
 
-Secrets are never printed. MCP `env` values become `process.env.<KEY>`, MCP `headers` become `process.env.MCP_<SERVER>_<HEADER>`, and `apiKey`, `secret` and `password` strings become an upper-snake name from where they sit (a gateway webhook `secret` on `/hook` prints as `process.env.GATEWAY_HOOK_SECRET`). Set those variables before running the code. Two config keys print differently: `profile` prints as `.withProfile(HarnessProfile.<name>())`, and `outputSchemaOptions` prints as a comment, because the schema object is code-only. Code-only builder options (hooks, custom tools, layers) have no `AgentConfig` field, so they are not printed.
+Secrets are never printed. MCP `env` values become `process.env.<KEY>`, MCP `headers` become `process.env.MCP_<SERVER>_<HEADER>`, and strings under secret-named keys (`apiKey`, `api_key`, `clientSecret`, `privateKey`, `token`, `password`, `credentials`, ...), URLs with credentials and secret MCP stdio args become an upper-snake name from where they sit (a gateway webhook `secret` on `/hook` prints as `process.env.GATEWAY_HOOK_SECRET`). The full rules are under [Secrets](/reference/agent-file/#secrets) on the agent file page. Set those variables before running the code. Two config keys print differently: `profile` prints as `.withProfile(HarnessProfile.<name>())`, and `outputSchemaOptions` prints as a comment, because the schema object is code-only. Code-only builder options (hooks, custom tools, layers) have no `AgentConfig` field, so they are not printed.
 
 ## Builder methods
 
