@@ -4,6 +4,12 @@ import { banner, kv, success, fail, info, muted, box, warn } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
 import { loadCliAgentFile } from "../agent-file.js";
 import { exitUsageError } from "../process-contract.js";
+import {
+  missingProviderKeyError,
+  resolveCliProviderKey,
+  storedKeyNotice,
+  withStoredProviderKey,
+} from "../provider-keys.js";
 import { reserveStdoutForProtocol, serveMcpHttp, serveMcpStdio } from "./serve-mcp.js";
 
 const HELP = `
@@ -28,6 +34,8 @@ const HELP = `
     --help              Show this help
 
   Environment:
+    <PROVIDER>_API_KEY          Provider key (e.g. ANTHROPIC_API_KEY); without it, the
+                                key saved with \`rax keys set <provider>\` is used
     RA_A2A_HOST, RA_A2A_TOKEN   A2A bind address and static bearer token
     RA_MCP_HOST, RA_MCP_TOKEN   MCP over HTTP bind address and static bearer token
                                 (a non-loopback host requires the token)
@@ -195,6 +203,17 @@ export async function serveAgentBuilder(
       .withName(label.name)
       .withProvider(opts.provider ?? "test")
       .withModel(label.model ?? "test");
+  }
+  // Env key first, else the per-user key store (`rax keys set <provider>`).
+  // Notices go to stderr: with --transport stdio, stdout carries only MCP.
+  const provider = label.provider;
+  if (isValidProvider(provider)) {
+    const keyResolution = resolveCliProviderKey(provider);
+    const missingKey = missingProviderKeyError(provider, keyResolution);
+    if (missingKey) exitUsageError(missingKey.message, missingKey.detail);
+    const keyNotice = storedKeyNotice(provider, keyResolution);
+    if (keyNotice) console.error(info(keyNotice));
+    builder = withStoredProviderKey(builder, provider, keyResolution);
   }
   if (opts.protocol === "a2a") builder = builder.withA2A({ port: opts.port });
 

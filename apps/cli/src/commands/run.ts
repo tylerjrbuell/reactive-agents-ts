@@ -13,6 +13,12 @@ import { createSpinner, kv, muted, fail, section, info, hint, warn, formatCost }
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
 import { loadCliAgentFile } from "../agent-file.js";
 import {
+  missingProviderKeyError,
+  resolveCliProviderKey,
+  storedKeyNotice,
+  withStoredProviderKey,
+} from "../provider-keys.js";
+import {
   EXIT_CODES,
   attachProcessContract,
   exitCodeFor,
@@ -44,19 +50,6 @@ function readErrorCause(err: unknown): string | undefined {
   return symbolCause instanceof Error ? symbolCause.message : String(symbolCause);
 }
 
-// Exhaustive over Provider: a provider added to the framework fails to compile
-// here until its key requirement is stated.
-const PROVIDER_API_KEYS: Record<Provider, { env: string; label: string } | null> = {
-  anthropic: { env: "ANTHROPIC_API_KEY", label: "Anthropic" },
-  openai: { env: "OPENAI_API_KEY", label: "OpenAI" },
-  gemini: { env: "GOOGLE_API_KEY", label: "Google" },
-  groq: { env: "GROQ_API_KEY", label: "Groq" },
-  xai: { env: "XAI_API_KEY", label: "xAI" },
-  litellm: null, // Uses LITELLM_BASE_URL + optional LITELLM_API_KEY
-  ollama: null, // No API key needed
-  test: null,
-};
-
 const HELP = `
   Usage: rax run [prompt] [options]
 
@@ -85,6 +78,10 @@ const HELP = `
     --stream              Stream LLM output tokens
     --cortex              Send events to Cortex ingest (CORTEX_URL or ${DEFAULT_CORTEX_URL})
     --help, -h            Show this help
+
+  API keys:
+    Read from the provider's env variable (ANTHROPIC_API_KEY, ...), else from
+    the per-user key store. Save a key once with: rax keys set <provider>
 
   Signals:
     SIGTERM               Stop gracefully: the agent answers with what it has
@@ -279,11 +276,13 @@ export async function runAgent(args: string[]): Promise<void> {
   const model = fileConfig ? fileConfig.model : opts.model;
   const name = fileConfig?.name ?? opts.name ?? "cli-agent";
 
-  // Validate API key exists before building agent (fast fail)
-  const keySpec = PROVIDER_API_KEYS[provider];
-  if (keySpec && !process.env[keySpec.env]) {
-    exitUsageError(`Missing API key: ${keySpec.env} is not set.`, `Set it with: export ${keySpec.env}=<your-key>`);
-  }
+  // Resolve the API key before building the agent (fast fail): env first, then
+  // the per-user key store (`rax keys set <provider>`).
+  const keyResolution = resolveCliProviderKey(provider);
+  const missingKey = missingProviderKeyError(provider, keyResolution);
+  if (missingKey) exitUsageError(missingKey.message, missingKey.detail);
+  const keyNotice = storedKeyNotice(provider, keyResolution);
+  if (keyNotice) log(info(keyNotice));
 
   const testScenario = opts.testScenarioPath ? readTestScenario(opts.testScenarioPath) : undefined;
   if (testScenario && provider !== "test") {
@@ -306,9 +305,11 @@ export async function runAgent(args: string[]): Promise<void> {
   const spin = quiet ? null : createSpinner(`Building agent "${name}" with provider: ${provider}`);
   let agent: ReactiveAgent | null = null;
 
-  let builder: ReactiveAgentBuilder = fileConfig
-    ? await agentConfigToBuilder(fileConfig)
-    : ReactiveAgents.create().withName(name).withProvider(provider);
+  let builder: ReactiveAgentBuilder = withStoredProviderKey(
+    fileConfig ? await agentConfigToBuilder(fileConfig) : ReactiveAgents.create().withName(name).withProvider(provider),
+    provider,
+    keyResolution,
+  );
 
   if (model && !fileConfig) {
     builder = builder.withModel(model);

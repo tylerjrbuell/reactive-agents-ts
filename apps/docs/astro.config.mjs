@@ -605,6 +605,7 @@ export default defineConfig({
                                 { label: 'Command Reference', link: 'reference/cli/' },
                                 { label: 'rax serve', link: 'reference/cli/serve/' },
                                 { label: 'rax deploy', link: 'reference/cli/deploy/' },
+                                { label: 'rax keys', link: 'reference/cli/keys/' },
                             ],
                         },
                     ],

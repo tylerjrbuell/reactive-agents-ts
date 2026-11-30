@@ -21,6 +21,7 @@ import { runTrace } from "./commands/trace.js";
 import { runSkills } from "./commands/skills.js";
 import { runDiagnose, DIAGNOSE_SUBCOMMANDS } from "./commands/diagnose.js";
 import { runMcp } from "./commands/mcp.js";
+import { runKeys } from "./commands/keys.js";
 import { listTemplates } from "create-reactive-agent";
 import { printBanner, printVersion, VERSION } from "./banner.js";
 import { fail, info } from "./ui.js";
@@ -64,6 +65,8 @@ const HELP = `
     mcp logout <name|--url <endpoint>>                Delete (and revoke) stored MCP credentials
     mcp status                                        List stored MCP OAuth credentials
                                                         (run \`rax mcp --help\` for details)
+    keys set <provider>                               Save a provider API key (stdin or hidden prompt)
+    keys list | keys remove <provider>                Show saved keys (masked) / delete one
     ps [--db <path>] [--all]                          List durable runs (process model)
     attach <runId> [--db <path>]                      Poll a durable run's status until terminal
     help                                              Show this help
@@ -164,6 +167,14 @@ export function main(argv: string[] = process.argv.slice(2)) {
 
     case "mcp":
       runAsync(runMcp(argv.slice(1)));
+      break;
+
+    case "keys":
+      runAsync(
+        runKeys(argv.slice(1)).then((code) => {
+          if (code !== 0) process.exit(code);
+        }),
+      );
       break;
 
     case "ps":

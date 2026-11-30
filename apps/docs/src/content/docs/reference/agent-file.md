@@ -171,7 +171,7 @@ Import reverses each row. **Standard fields win:** if a person or another tool e
 
 Secrets are never written to the file.
 
-- **Provider API keys** become a sensitive-field reference, for example `{ "$component_ref": "release-assistant-llm.api_key" }` (for Gemini it sits under `llm_config.auth`). Keyless providers (`ollama`, `test`, `litellm`) get no reference. Reactive Agents reads provider keys from its own environment variables, so import does not resolve these references, and a literal `api_key` in a foreign document is never copied (it is listed in `ignored`).
+- **Provider API keys** become a sensitive-field reference, for example `{ "$component_ref": "release-assistant-llm.api_key" }` (for Gemini it sits under `llm_config.auth`). Keyless providers (`ollama`, `test`, `litellm`) get no reference. Reactive Agents reads provider keys from its own environment variables, so import does not resolve these references, and a literal `api_key` in a foreign document is never copied (it is listed in `ignored`). `rax run --agent` and `rax serve --agent` also fall back to a key saved with [`rax keys set <provider>`](/reference/cli/keys/) when the environment variable is not set.
 - **MCP header values** make the transport's `sensitive_headers` a reference, and the values sit in the toolbox metadata as environment references.
 - **Other secret values** (MCP `env` values, and any `apiKey`, `secret` or `password` string) become `{ "$env": "NAME" }` markers.
 
@@ -249,7 +249,7 @@ Two versions are in every file:
 - **`Agent` roots only.** A `Flow` (a multi-step workflow) or any other root fails with `unsupported-component`; it is never dropped silently.
 - **No code.** Tools defined in code travel as declarations. The program that loads the file must provide their implementations.
 - **The model endpoint is not part of `AgentConfig`.** It travels as `llm_config.url`: pass `llmUrl` on export and apply the returned `llmUrl` on import.
-- **Lossy edges with other runtimes.** A document written by another Agent Spec runtime keeps only what maps: the fields listed in `ignored` have no effect, `tool_filter` is refused, provider keys come from your environment, not the file, and an LLM config other than `OllamaConfig`, `OpenAiConfig`, `GeminiConfig` or a base `LlmConfig` with a Reactive Agents provider is refused. Another runtime reading a Reactive Agents file sees the standard fields and ignores the metadata block, so reasoning, memory, guardrails and the other metadata settings apply only in Reactive Agents.
+- **Lossy edges with other runtimes.** A document written by another Agent Spec runtime keeps only what maps: the fields listed in `ignored` have no effect, `tool_filter` is refused, provider keys come from your environment (or, under `rax`, the [key store](/reference/cli/keys/)), not the file, and an LLM config other than `OllamaConfig`, `OpenAiConfig`, `GeminiConfig` or a base `LlmConfig` with a Reactive Agents provider is refused. Another runtime reading a Reactive Agents file sees the standard fields and ignores the metadata block, so reasoning, memory, guardrails and the other metadata settings apply only in Reactive Agents.
 
 ## Run a file from the CLI
 

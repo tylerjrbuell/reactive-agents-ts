@@ -39,6 +39,7 @@ rax serve [--agent <file>] [--protocol a2a|mcp] [--transport http|stdio] [--port
 
 | Variable | Applies to | Description |
 |----------|------------|-------------|
+| `<PROVIDER>_API_KEY` | both | Provider key, for example `ANTHROPIC_API_KEY`. Without it, the key saved with [`rax keys set <provider>`](/reference/cli/keys/) is used. A provider that needs a key and has neither exits with code `2` |
 | `RA_A2A_HOST` | A2A | Interface to bind. Default: loopback |
 | `RA_A2A_TOKEN` | A2A | Static bearer token required on every request |
 | `RA_MCP_HOST` | MCP over HTTP | Interface to bind. Default `127.0.0.1`. A non-loopback address requires `RA_MCP_TOKEN` |
@@ -98,7 +99,7 @@ The MCP host starts this command and exchanges JSON-RPC on stdin and stdout. std
 }
 ```
 
-`rax` must be on the host's `PATH`. Provider API keys come from the environment the host passes to the command (the `env` block in most host configs). Host-specific setup: [Connect a host](/guides/serve-over-mcp/#connect-a-host).
+`rax` must be on the host's `PATH`. Provider API keys come from the environment the host passes to the command (the `env` block in most host configs), else from the key saved with [`rax keys set <provider>`](/reference/cli/keys/), so a saved key keeps it out of the host config. Host-specific setup: [Connect a host](/guides/serve-over-mcp/#connect-a-host).
 
 ## Exit codes
 

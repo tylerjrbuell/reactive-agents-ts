@@ -21,6 +21,12 @@ import {
   box,
 } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
+import {
+  missingProviderKeyError,
+  resolveCliProviderKey,
+  storedKeyNotice,
+  withStoredProviderKey,
+} from "../provider-keys.js";
 
 // ── Constants ────────────────────────────────────────────────
 
@@ -158,9 +164,17 @@ function parseArgs(args: string[]): PlaygroundConfig | null {
 }
 
 async function buildAgent(config: PlaygroundConfig) {
-  let builder = ReactiveAgents.create()
-    .withName(config.name)
-    .withProvider(config.provider);
+  // Env key first, else the per-user key store (`rax keys set <provider>`).
+  const keyResolution = resolveCliProviderKey(config.provider);
+  const missingKey = missingProviderKeyError(config.provider, keyResolution);
+  if (missingKey) console.error(warn(`${missingKey.message} ${missingKey.detail}`));
+  const keyNotice = storedKeyNotice(config.provider, keyResolution);
+  if (keyNotice) console.log(info(keyNotice));
+  let builder = withStoredProviderKey(
+    ReactiveAgents.create().withName(config.name).withProvider(config.provider),
+    config.provider,
+    keyResolution,
+  );
 
   if (config.model) builder = builder.withModel(config.model);
   if (config.enableTools) builder = builder.withTools();

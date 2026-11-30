@@ -159,6 +159,8 @@ echo "List the files in this folder" | rax run --tools
 
 The code comes from the run's typed outcome, never from the answer text.
 
+**API keys.** `rax run` reads the provider's key from its environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, ...) first, else from the key saved with [`rax keys set <provider>`](/reference/cli/keys/). With neither, it exits `2` and names both fixes.
+
 #### Run an agent file
 
 ```bash
@@ -262,7 +264,7 @@ rax serve --agent researcher.agent.json --protocol mcp                         #
 rax serve --agent researcher.agent.json --protocol mcp --transport stdio       # MCP over stdio (the host starts it)
 ```
 
-Options, `RA_A2A_*` and `RA_MCP_*` environment variables, endpoints, host config and exit codes are on [rax serve](/reference/cli/serve/). Host setup: [Serve an agent over MCP](/guides/serve-over-mcp/).
+The provider key comes from its environment variable, else from [`rax keys`](/reference/cli/keys/). Options, `RA_A2A_*` and `RA_MCP_*` environment variables, endpoints, host config and exit codes are on [rax serve](/reference/cli/serve/). Host setup: [Serve an agent over MCP](/guides/serve-over-mcp/).
 
 ### `rax discover`
 
@@ -415,6 +417,10 @@ rax skills list --agent <id>
 - `import` stores the skill under `--agent`, or under `--rebind` if given. `--regenerate-id` gives it a fresh id.
 - `list` prints name, version, confidence, success rate, use count and task categories per skill.
 - All three accept `--db <path>` to override the memory database, which defaults to `~/.reactive-agents/memory/<agent>/memory.db`.
+
+### `rax keys`
+
+`rax keys set|list|remove <provider>` manages saved provider API keys in the per-user key store (`~/.reactive-agents/keys`), shared with Cortex. `rax run`, `rax serve` and `rax playground` use a saved key when the provider's environment variable is not set. Details and exit codes: [rax keys](/reference/cli/keys/).
 
 ### `rax mcp`
 

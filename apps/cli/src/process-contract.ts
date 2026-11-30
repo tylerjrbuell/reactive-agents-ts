@@ -215,10 +215,21 @@ export function attachProcessContract(
  */
 export async function readStdinTask(stdin: NodeJS.ReadStream = process.stdin): Promise<string> {
   if (stdin.isTTY) return "";
-  const chunks: Buffer[] = [];
-  for await (const chunk of stdin) {
-    const value: unknown = chunk;
-    chunks.push(Buffer.isBuffer(value) ? value : Buffer.from(String(value)));
-  }
-  return Buffer.concat(chunks).toString("utf8").trim();
+  return readAllStdin(stdin);
+}
+
+/**
+ * Read all of a non-TTY stdin as trimmed UTF-8. Uses `data`/`end` events, not
+ * `for await`: under Bun 1.3, async iteration of a file-redirected stdin
+ * (`rax run < task.txt`) yields nothing once chalk has been imported.
+ */
+export function readAllStdin(stdin: NodeJS.ReadStream = process.stdin): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stdin.on("data", (chunk: unknown) => {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+    });
+    stdin.once("end", () => resolve(Buffer.concat(chunks).toString("utf8").trim()));
+    stdin.once("error", reject);
+  });
 }
