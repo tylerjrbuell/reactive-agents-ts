@@ -9,7 +9,7 @@ related:
   - reference/builder-api
 ---
 
-An agent file is one JSON document that describes an agent. You write it from an `AgentConfig` and load it back into the same `AgentConfig`, so the agent you build in code can be saved, checked into a repository and loaded somewhere else. The `rax` CLI and Cortex will read and write the same file (see [Coming next](#coming-next)).
+An agent file is one JSON document that describes an agent. You write it from an `AgentConfig` and load it back into the same `AgentConfig`, so the agent you build in code can be saved, checked into a repository and loaded somewhere else. The `rax` CLI runs and serves the same file (see [Run a file from the CLI](#run-a-file-from-the-cli)), and the Cortex Lab exports and imports it (see [Export and import in Cortex](#export-and-import-in-cortex)).
 
 The file is an [Open Agent Spec](https://github.com/oracle/agent-spec) `Agent` document. Open Agent Spec is an open, declarative and framework-neutral agent format with a versioned language spec. Its files carry no executable code and no inline secrets, which matches how Reactive Agents treats configuration. Portable fields sit in their standard Agent Spec places, so another Agent Spec runtime can read the core agent. Settings only Reactive Agents understands sit under `metadata["reactive-agents"]`, which the spec allows.
 
@@ -251,6 +251,18 @@ Two versions are in every file:
 - **The model endpoint is not part of `AgentConfig`.** It travels as `llm_config.url`: pass `llmUrl` on export and apply the returned `llmUrl` on import.
 - **Lossy edges with other runtimes.** A document written by another Agent Spec runtime keeps only what maps: the fields listed in `ignored` have no effect, `tool_filter` is refused, provider keys come from your environment, not the file, and an LLM config other than `OllamaConfig`, `OpenAiConfig`, `GeminiConfig` or a base `LlmConfig` with a Reactive Agents provider is refused. Another runtime reading a Reactive Agents file sees the standard fields and ignores the metadata block, so reasoning, memory, guardrails and the other metadata settings apply only in Reactive Agents.
 
-## Coming next
+## Run a file from the CLI
 
-`rax run --agent` and Cortex Lab export and import of this file are in progress and are not released yet. This page will document them when they ship.
+`rax run --agent` runs a file once and `rax serve --agent` serves it over A2A:
+
+```bash
+rax run --agent release-assistant.agent.json "Draft the notes for v1.2"
+rax run --agent release-assistant.agent.json "Draft the notes for v1.2" --provider ollama --model qwen3:8b
+rax serve --agent release-assistant.agent.json --port 4000
+```
+
+`--provider`, `--model` and `--name` override the file. A file with `requiredTools` is refused, because the CLI has no code tools to register. How the CLI applies `llm_config.url`, warnings and exit codes: [Run an agent file](/reference/cli/#run-an-agent-file).
+
+## Export and import in Cortex
+
+In the Cortex Lab, **Export > Agent file (JSON)** downloads the Builder's agent as `<name>.agent.json` and lists the Cortex-only settings the file leaves out. **Import** reads an Agent Spec document, a plain `AgentConfig` JSON or the Lab's older export, and lists what did not carry over: code tools, MCP servers Cortex has not saved, secret references (Cortex never reads secrets from a file), `ignored` fields and the model endpoint. A `Flow` root is refused. Details: [Lab builder](/features/cortex/lab-builder/).

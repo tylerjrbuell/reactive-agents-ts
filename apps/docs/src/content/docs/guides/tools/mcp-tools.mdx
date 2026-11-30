@@ -367,6 +367,11 @@ const agent = await ReactiveAgents.create()
 The reuse is skipped when the endpoint is plain HTTP to a non-loopback host, or when you set your own
 `Authorization` header. To turn it off for a server, set `auth: false` on its `MCPServer` config.
 
+A server that needs a login and has none fails `build()` with `MCPConnectionError` and
+`reason: "auth-required"` (see [Connection failures](#connection-failures)). In Cortex, the same
+login can be made with **Sign in** under Lab › Tools › Servers (see [Cortex MCP
+sign-in](/features/cortex/lab-builder/#mcp-sign-in-oauth)).
+
 ### What RA does not do
 
 - Host an OAuth authorization server — RA is a **client** only; you point it at a server you (or a
@@ -445,6 +450,39 @@ await using agent = await ReactiveAgents.create()
   </TabItem>
 </Tabs>
 
+## Connection failures
+
+An agent with MCP servers connects them during `build()` (and `buildEffect()`), for every transport: stdio, docker, SSE and streamable HTTP. If a server cannot connect (an unreachable URL, a stdio command that does not start, a server that answers 401), `build()` rejects with the typed `MCPConnectionError`. Servers that did connect are closed first. An agent without MCP servers builds as before.
+
+| Field | Meaning |
+|-------|---------|
+| `serverName` | The `name` of the server that failed. |
+| `transport` | Its transport. |
+| `status` | The HTTP status the server answered with, when one was seen. |
+| `reason` | `"auth-required"` when the server wants credentials the agent does not have: a 401 challenge, or an `authorization_code` server with no stored login. Otherwise absent. |
+| `message` | Human-readable, with credentials redacted. Check `reason`, not `message`. |
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+import { MCPConnectionError } from "reactive-agents/tools";
+
+try {
+  await using agent = await ReactiveAgents.create()
+    .withProvider("anthropic")
+    .withMCP({ name: "my-calendar", transport: "streamable-http", endpoint: "https://mcp.example.com/mcp" })
+    .build();
+  console.log((await agent.run("What is on my calendar today?")).output);
+} catch (err) {
+  if (err instanceof MCPConnectionError && err.reason === "auth-required") {
+    console.error(`Sign in first: rax mcp login ${err.serverName}`);
+  } else {
+    throw err;
+  }
+}
+```
+
+Before 0.20, `build()` resolved, every `run()` rejected with a wrapped error, and `dispose()` rejected again with the same error. `rax run` reports a failed build on stderr and exits with code `1`.
+
 ## Marking MCP tools read-only
 
 By default every MCP tool is unclassified, so it is dropped when an agent is narrowed to read-only tools. Two operator-set fields on the server config change that:
@@ -474,7 +512,7 @@ For MCP tools the mapping is: a trusted `readOnlyHint: true` (or an operator `re
 
 The effect also decides whether an approval policy gates the tool. With any `.withApprovalPolicy()` set, an MCP tool whose effect is `write` (`destructiveHint: true` or `readOnlyHint: false`) is gated automatically, even from an untrusted server. A `read` tool is not gated. An `unknown` tool is not gated by default, the same rule as a custom tool without `requiresApproval`. To gate one, name it in the policy's `tools` by its prefixed name (`"github/create_issue"`, that is `server/tool`), or match it with a `requireFor` predicate on `toolName`.
 
-MCP tools connect after `build()`, so the gate reads the live tool registry on each reasoning pass. Before 0.19, MCP tools were never gated automatically. The full list of what a policy gates is in [Human-in-the-Loop Approval](/guides/durable-hitl/#what-a-policy-gates).
+The gate reads the live tool registry on each reasoning pass, so it covers every tool the MCP servers listed. Before 0.19, MCP tools were never gated automatically. The full list of what a policy gates is in [Human-in-the-Loop Approval](/guides/durable-hitl/#what-a-policy-gates).
 
 ## Cleanup
 

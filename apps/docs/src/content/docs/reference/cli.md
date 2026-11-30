@@ -100,20 +100,79 @@ Create Agent (Interactive)
 
 ### `rax run`
 
-Run an agent with a prompt.
+Run an agent with a one-shot prompt. The process follows the agent process contract: the answer goes to stdout, logs go to stderr, signals control the run, and the exit code says how it ended.
 
 ```bash
-rax run <prompt> [--provider anthropic|openai|gemini|groq|xai|ollama|litellm|test]
-          [--model <model>] [--name <name>] [--tools] [--reasoning] [--stream] [--cortex]
-          [--verbose|-v] [--quiet]
+rax run [prompt] [--agent <file>] [--provider anthropic|openai|gemini|groq|xai|ollama|litellm|test]
+          [--model <model>] [--name <name>] [--tools] [--reasoning] [--mcp-config <path>]
+          [--events jsonl] [--durable] [--test-scenario <path>]
+          [--stream] [--cortex] [--verbose|-v] [--quiet|-q]
+```
+
+The prompt is every word that is not a flag. Without one, `rax run` reads the prompt from stdin when stdin is piped:
+
+```bash
+echo "List the files in this folder" | rax run --tools
 ```
 
 | Flag | Behavior |
 | --- | --- |
+| `--agent <file>` | Runs an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file. See [Run an agent file](#run-an-agent-file). |
+| `--provider <name>` | LLM provider. Default `anthropic`. |
+| `--model <model>` | Model identifier. |
+| `--name <name>` | Agent name. Default `cli-agent`. |
 | `--tools` | Enables the built-in tools (files, web, code), equivalent to `.withTools({ builtins: true })`. |
+| `--reasoning` | Enables reasoning strategies (`.withReasoning()`). |
+| `--mcp-config <path>` | MCP server config JSON. Without it, `rax run` loads `.rax/mcp.json` from the current directory when that file exists. |
+| `--events jsonl` | Writes every run event to stdout as one JSON line, ending with the terminal event (`StreamCompleted`, `StreamError` or `StreamCancelled`). Implies `--quiet`. `jsonl` is the only format. Cannot be combined with `--stream`. |
+| `--durable` | Records the run durably (`.withDurableRuns()`), so [`rax ps`](#rax-ps) and [`rax attach`](#rax-attach) see it. The run id is printed on stderr. |
+| `--test-scenario <path>` | A JSON array of scripted turns (`{ "text" }`, `{ "json" }`, `{ "toolCall" }`, `{ "toolCalls" }` or `{ "error" }`) for `--provider test`. With any other provider it is a usage error. |
 | `--stream` | Streams tokens to the terminal and turns off the live status line. |
-| `--quiet` | Prints only the output and turns off the live status line. |
+| `--quiet`, `-q` | Prints only the output and turns off the live status line. |
 | `--verbose`, `-v` | Shows phase-by-phase execution details, including when output is piped (not a TTY). |
+
+**stdout and stderr.** stdout carries only the answer, or the token stream with `--stream`, or the event lines with `--events jsonl`. Status, warnings, errors and the metrics summary go to stderr, so `rax run "..." > answer.txt` captures the answer alone.
+
+**Signals.** While the run is going, `rax run` maps OS signals onto the run's controls:
+
+| Signal | Effect |
+| --- | --- |
+| `SIGTERM` | Stops gracefully: the agent answers with what it has, and the process exits with the run's outcome. |
+| `SIGTERM` a second time | Terminates the run now. Exits `143`. |
+| `SIGINT` (Ctrl-C) | Terminates the run now. Exits `130`. |
+| `SIGTSTP` / `SIGCONT` | Pauses at the next iteration / resumes. |
+| `SIGUSR2` | Prints a JSON snapshot of the run (`status` and `inspection`) on stderr. The run continues. |
+
+`SIGTSTP`, `SIGCONT` and `SIGUSR2` are POSIX only. If a terminated run does not end within 5 seconds, the process exits anyway with `130` or `143`.
+
+**Exit codes.**
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The run completed with an answer. |
+| `1` | The run failed, was cancelled, or ended without a result. Also: the agent failed to build (for example an [MCP server that cannot connect](/guides/tools/mcp-tools/#connection-failures)), and a `--durable` run that paused (awaiting approval or a question); stderr names the run id to continue with `rax attach`. |
+| `2` | Usage or configuration error, before the run starts: an unknown flag or value, a missing value, `--stream` with `--events`, a missing provider API key, no prompt, an unreadable `--mcp-config` or `--test-scenario`, or any `--agent` file problem. |
+| `3` | The agent abstained: it declined to answer instead of guessing. The reason is printed on stderr. |
+| `130` | Terminated by `SIGINT`. |
+| `143` | Terminated by a second `SIGTERM`. |
+
+The code comes from the run's typed outcome, never from the answer text.
+
+#### Run an agent file
+
+```bash
+rax run --agent helper.agent.json "Plan a trip"
+rax run --agent helper.agent.json "Plan a trip" --model gpt-4o-mini
+```
+
+`--agent` reads the file with the framework's [`loadAgentFile`](/reference/agent-file/#read-a-file), then applies the command line:
+
+- `--provider`, `--model` and `--name` replace the file's values. A `--provider` that differs from the file's provider also drops the file's model (it named a model of the other provider), unless you pass `--model` too.
+- `llm_config.url` sets `OLLAMA_ENDPOINT` (Ollama) or `LITELLM_BASE_URL` (LiteLLM) when that variable is unset. For other providers, or when the variable already holds a different URL, the URL is not applied and a warning says so.
+- Secrets that did not resolve from the environment, and fields with no Reactive Agents equivalent, are printed as warnings on stderr. The run continues without them.
+- A file that declares code tools (`ServerTool` or `ClientTool` entries) is refused: `rax` has no implementation to register for them. Run it from your own program with the tools registered.
+
+Every agent file problem (unreadable, unsupported, invalid, code tools) exits `2`.
 
 **`--cortex`:** Enables `.withCortex()` on the builder so run lifecycle events are sent to a local **Cortex** companion studio (WebSocket ingest). Cortex is available as a public npm package (`@reactive-agents/cortex`). For npm-installed CLI: `bun add @reactive-agents/cortex && rax cortex`. For repo contributors: `bun cortex` (runs from source with hot reload). Set `CORTEX_URL` to the HTTP base (default `http://127.0.0.1:4321`).
 
@@ -197,7 +256,7 @@ rax run "Research topic" --cortex --provider anthropic
 Start an agent as an A2A server. `--provider` takes any built-in provider or `test`, including `groq` and `xai`.
 
 ```bash
-rax serve [--port <number>] [--name <name>] [--provider <provider>] [--model <model>]
+rax serve [--agent <file>] [--port <number>] [--name <name>] [--provider <provider>] [--model <model>]
           [--with-tools] [--with-reasoning] [--with-memory]
 ```
 
@@ -205,6 +264,7 @@ rax serve [--port <number>] [--name <name>] [--provider <provider>] [--model <mo
 
 | Option | Default | Description |
 |--------|---------|-------------|
+| `--agent <file>` | — | Serve an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file, with the same rules as [`rax run --agent`](#run-an-agent-file); `--with-*` flags add to it. An agent file problem exits with code `2`. |
 | `--port` | `3000` | HTTP port for the A2A server |
 | `--name` | `"agent"` | Agent name (used in Agent Card) |
 | `--provider` | `"test"` | LLM provider |
@@ -223,7 +283,10 @@ rax serve [--port <number>] [--name <name>] [--provider <provider>] [--model <mo
 
 ```bash
 rax serve --name researcher --provider anthropic --model claude-sonnet-4-6 --with-tools --port 4000
+rax serve --agent helper.agent.json --port 4000
 ```
+
+`rax serve` keeps running until `SIGINT` or `SIGTERM`, then stops the server and exits `0`. The [`rax run` process contract](#rax-run) (pause, inspect, outcome exit codes) does not apply to it.
 
 ### `rax discover`
 
@@ -290,9 +353,9 @@ These commands and flags are validated by `apps/cli/tests/cli-contracts.test.ts`
 | railway | `railway` | supports `whoami`, `link`, `up`, `down --yes`, `status`, `logs`, `variables` |
 | render | `render` | supports `blueprints validate`, `services list`, `logs`. There is no CLI command that creates services from a blueprint: connect the Git repo at `dashboard.render.com/blueprints` |
 | cloudrun | `gcloud` | SDK `>= 380`, supports `config get-value project`, `auth list --filter --format`, `run deploy --source --region --port --memory --timeout --no-allow-unauthenticated\|--allow-unauthenticated --min-instances --no-cpu-throttling`, `run services describe/delete/update` |
+| digitalocean | `doctl` | `>= 1.72`, supports `account get --format --no-header`, `apps create/list/update/delete/logs`, `--spec`, `--format` |
 
 **Always-on daemon settings.** `--mode daemon` runs cron, heartbeat and channels, so the scaffolds keep an instance running: Fly sets `auto_stop_machines = "off"` with one health check; Cloud Run deploys with `--min-instances=1 --no-cpu-throttling`; Render needs a paid (non-free) plan, which the scaffold uses. `--mode sdk` is request-driven and may scale to zero.
-| digitalocean | `doctl` | `>= 1.72`, supports `account get --format --no-header`, `apps create/list/update/delete/logs`, `--spec`, `--format` |
 
 **Containerized CLI fallback:**
 
@@ -426,7 +489,23 @@ rax skills list --agent <id>
 
 ### `rax mcp`
 
-Manage OAuth credentials for remote MCP servers: `rax mcp login <name|--url <endpoint>>`, `rax mcp logout <name|--url <endpoint>>` and `rax mcp status`. `<name>` resolves against `.rax/mcp.json` in the current directory (or `--mcp-config <path>`). `status` never prints tokens. Flags, the grant types and where tokens are stored are in the [MCP tools guide](/guides/tools/mcp-tools/#rax-mcp-login-logout-status).
+Manage OAuth credentials for remote MCP servers: `rax mcp login <name|--url <endpoint>>`, `rax mcp logout <name|--url <endpoint>>` and `rax mcp status`. `<name>` resolves against `.rax/mcp.json` in the current directory (or `--mcp-config <path>`). `status` never prints tokens. Flags, the grant types and where tokens are stored are in the [MCP tools guide](/guides/tools/mcp-tools/#rax-mcp-login--logout--status).
+
+`rax mcp status` lists each stored login:
+
+```text
+$ rax mcp status
+
+══ MCP OAuth credentials ══
+  Name: my-calendar
+  Resource: https://mcp.example.com/mcp
+  Status: signed-in
+  Scope: calendar.read calendar.write
+  Expiry: expires in 3599s
+  Refresh token: yes
+```
+
+`Name` appears when the login recorded one (`rax mcp login <name>`, a Cortex sign-in); a `--url` login has none. `Expiry` is `expires in <seconds>s`, `expired`, or `unknown`. With no logins it prints `No stored MCP OAuth credentials.` The store is `~/.reactive-agents/mcp-auth/`, or `REACTIVE_AGENTS_MCP_AUTH_DIR` when set.
 
 ### `rax bench`
 
