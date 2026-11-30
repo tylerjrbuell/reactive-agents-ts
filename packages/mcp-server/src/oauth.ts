@@ -31,10 +31,25 @@ export interface McpOAuthOptions {
   readonly algorithms?: readonly string[];
   /**
    * Custom verifier for opaque tokens (for example RFC 7662 introspection). Its
-   * result must carry a `resource` equal to `resource` (fragment ignored), else
-   * the request gets 401; required scopes are still enforced.
+   * result must carry a `resource` equal to `resource` (fragment ignored) and an
+   * `expiresAt` in the future, else the request gets 401; required scopes are still
+   * enforced.
    */
   readonly verifier?: OAuthTokenVerifier;
+  /**
+   * Accept a custom verifier's result that has no `expiresAt`. Default `false`: such a
+   * token gets 401, so expiry is always checked. Set only when your verifier already
+   * rejects expired tokens. The JWT path always requires `exp`.
+   */
+  readonly allowTokensWithoutExpiry?: boolean;
+  /**
+   * Require the RFC 9068 JWT access-token type: header `typ` must be `at+jwt`
+   * (`application/at+jwt` also matches), else 401. Stops an ID token or other JWT from
+   * the same issuer and audience being used as an access token. Default `false`,
+   * because some authorization servers mint access tokens with `typ: "JWT"`.
+   * JWT path only: setting it together with `verifier` is refused at startup.
+   */
+  readonly requireAccessTokenType?: boolean;
 }
 
 /** What `authenticate` decided a request may reach: the public metadata, or the MCP endpoint. */
@@ -119,6 +134,11 @@ export function createOAuthGate(options: McpOAuthOptions): OAuthGate {
   if (algorithms.length === 0) {
     throw new McpServerConfigError("serveAgentMcpHttp: oauth.algorithms has no asymmetric algorithm (HS* and none are refused)");
   }
+  if (options.requireAccessTokenType === true && options.verifier !== undefined) {
+    throw new McpServerConfigError(
+      "serveAgentMcpHttp: oauth.requireAccessTokenType checks the JWT header and only applies with `jwksUri`",
+    );
+  }
   const jwks = options.jwksUri === undefined ? undefined : createRemoteJWKSet(secureUrl("jwksUri", options.jwksUri));
   const verifier = options.verifier;
 
@@ -159,13 +179,17 @@ export function createOAuthGate(options: McpOAuthOptions): OAuthGate {
         algorithms,
         clockTolerance: CLOCK_TOLERANCE,
         requiredClaims: ["exp"],
+        // jose compares case-insensitively and ignores an `application/` prefix.
+        ...(options.requireAccessTokenType === true ? { typ: "at+jwt" } : {}),
       });
       return scopesOf(payload);
     }
     if (verifier === undefined) return undefined;
     const info = await verifier.verifyAccessToken(token);
     if (info.resource === undefined || withoutHash(info.resource) !== withoutHash(resourceUrl)) return undefined;
-    if (info.expiresAt !== undefined && info.expiresAt + CLOCK_TOLERANCE < Date.now() / 1000) return undefined;
+    // Expired tokens MUST get 401; a result without expiresAt cannot show it is not expired.
+    if (info.expiresAt === undefined) return options.allowTokensWithoutExpiry === true ? info.scopes : undefined;
+    if (info.expiresAt + CLOCK_TOLERANCE < Date.now() / 1000) return undefined;
     return info.scopes;
   };
 

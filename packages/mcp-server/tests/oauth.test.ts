@@ -289,6 +289,27 @@ describe("serveAgentMcpHttp oauth: authentication", () => {
     expect(calls).toHaveLength(0);
   });
 
+  // RED-ON-CUT: requireAccessTokenType must reach jwtVerify's `typ` check.
+  test("requireAccessTokenType: only typ at+jwt (or application/at+jwt) passes; off by default", async () => {
+    const withTyp = (typ: string | undefined): Promise<string> => {
+      const header = typ === undefined ? { alg: "RS256", kid: KID } : { alg: "RS256", kid: KID, typ };
+      return new SignJWT({ scope: SCOPE })
+        .setProtectedHeader(header)
+        .setIssuer(ISSUER)
+        .setAudience(RESOURCE)
+        .setExpirationTime(now() + 300)
+        .sign(signingKey);
+    };
+    const strict = await start({ oauth: oauth({ requireAccessTokenType: true }) });
+    for (const token of [await withTyp(undefined), await withTyp("JWT")]) {
+      await expectRejected401(await rawCall(strict.url, bearer(token)), token);
+    }
+    expect((await rawCall(strict.url, bearer(await withTyp("at+jwt")))).status).toBe(200);
+    expect((await rawCall(strict.url, bearer(await withTyp("application/at+jwt")))).status).toBe(200);
+    const byDefault = await start();
+    expect((await rawCall(byDefault.url, bearer(await withTyp("JWT")))).status).toBe(200);
+  });
+
   test("JWKS unreachable: fails closed with 401", async () => {
     const down = jwksHttpServer(jwks);
     const port = await listen(down);
@@ -300,13 +321,34 @@ describe("serveAgentMcpHttp oauth: authentication", () => {
 });
 
 describe("serveAgentMcpHttp oauth: custom verifier", () => {
-  const info = (resource: URL | undefined) => ({
-    verifyAccessToken: async (token: string) => ({ token, clientId: "c", scopes: [SCOPE], resource }),
+  /** A verifier returning AuthInfo for `resource`; `expiresAt: "none"` omits the field. */
+  const info = (resource: URL | undefined, expiresAt: number | "none" = now() + 300) => ({
+    verifyAccessToken: async (token: string) => ({
+      token,
+      clientId: "c",
+      scopes: [SCOPE],
+      resource,
+      ...(expiresAt === "none" ? {} : { expiresAt }),
+    }),
   });
 
   test("a matching resource passes (control)", async () => {
     const server = await start({ oauth: oauth({ jwksUri: undefined, verifier: info(new URL(`${RESOURCE}#frag`)) }) });
     expect((await rawCall(server.url, bearer("opaque-token-1"))).status).toBe(200);
+  });
+
+  // RED-ON-CUT: a verifier result without expiresAt used to pass, so expiry was never checked.
+  test("AuthInfo without expiresAt gets 401 unless allowTokensWithoutExpiry is set", async () => {
+    const verifier = info(new URL(RESOURCE), "none");
+    const strict = await start({ oauth: oauth({ jwksUri: undefined, verifier }) });
+    await expectRejected401(await rawCall(strict.url, bearer("opaque-token-5")), "opaque-token-5");
+    const lenient = await start({ oauth: oauth({ jwksUri: undefined, verifier, allowTokensWithoutExpiry: true }) });
+    expect((await rawCall(lenient.url, bearer("opaque-token-6"))).status).toBe(200);
+  });
+
+  test("an expired AuthInfo gets 401", async () => {
+    const server = await start({ oauth: oauth({ jwksUri: undefined, verifier: info(new URL(RESOURCE), now() - 3600) }) });
+    await expectRejected401(await rawCall(server.url, bearer("opaque-token-7")), "opaque-token-7");
   });
 
   test("AuthInfo without resource gets 401 (fail closed)", async () => {
@@ -358,6 +400,13 @@ describe("serveAgentMcpHttp oauth: configuration", () => {
     expect(await rejection({ oauth: oauth({ jwksUri: undefined }) })).toMatchObject({ _tag: "McpServerConfigError" });
     const verifier = { verifyAccessToken: async (token: string) => ({ token, clientId: "c", scopes: [] }) };
     expect(await rejection({ oauth: oauth({ verifier }) })).toMatchObject({ _tag: "McpServerConfigError" });
+  });
+
+  test("requireAccessTokenType with a custom verifier is refused (it only checks JWT headers)", async () => {
+    const verifier = { verifyAccessToken: async (token: string) => ({ token, clientId: "c", scopes: [] }) };
+    expect(
+      await rejection({ oauth: oauth({ jwksUri: undefined, verifier, requireAccessTokenType: true }) }),
+    ).toMatchObject({ _tag: "McpServerConfigError" });
   });
 
   test("a non-loopback bind with oauth is allowed (secureServe's auth rule is satisfied)", async () => {

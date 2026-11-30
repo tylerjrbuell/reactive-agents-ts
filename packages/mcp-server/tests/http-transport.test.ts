@@ -93,18 +93,41 @@ describe("serveAgentMcpHttp", () => {
   });
 
   describe("DNS-rebinding protection", () => {
-    test("a foreign Host header gets 403", async () => {
+    // RED-ON-CUT: the 403 body must not reflect the attacker-supplied header value.
+    test("a foreign Host header gets 403 without echoing it", async () => {
       const server = await start();
-      const res = await rawPost(server.url, { host: "evil.example" });
+      const res = await rawPost(server.url, { host: "evil-probe.example" });
       expect(res.status).toBe(403);
-      expect(await res.text()).toContain("Invalid Host header");
+      const body = await res.text();
+      expect(body).toContain("Invalid Host header");
+      expect(body).not.toContain("evil-probe");
     });
 
-    test("a foreign Origin header gets 403", async () => {
+    test("a foreign Origin header gets 403 without echoing it", async () => {
       const server = await start();
-      const res = await rawPost(server.url, { origin: "https://evil.example" });
+      const res = await rawPost(server.url, { origin: "https://evil-probe.example" });
       expect(res.status).toBe(403);
-      expect(await res.text()).toContain("Invalid Origin header");
+      const body = await res.text();
+      expect(body).toContain("Invalid Origin header");
+      expect(body).not.toContain("evil-probe");
+    });
+
+    // RED-ON-CUT: un-normalized entries ("LOCALHOST", bare "::1") never match a parsed Host header.
+    test("allowedHosts entries are normalized: case and bare IPv6", async () => {
+      const server = await start({ allowedHosts: ["LocalHost", " ::1 "] });
+      expect((await rawPost(server.url, { host: `localhost:${server.port}` })).status).toBe(200);
+      expect((await rawPost(server.url, { host: "[::1]:1234" })).status).toBe(200);
+      expect((await rawPost(server.url, { host: `127.0.0.1:${server.port}` })).status).toBe(403);
+    });
+
+    test("an allowedHosts entry with a port, or empty, is refused at startup", async () => {
+      for (const allowedHosts of [["example.com:8080"], ["[::1]:80"], [""]]) {
+        const refused = await start({ allowedHosts }).then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        expect(refused).toMatchObject({ _tag: "McpServerConfigError" });
+      }
     });
 
     test("loopback Host aliases with any port are accepted", async () => {
@@ -126,6 +149,111 @@ describe("serveAgentMcpHttp", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as { result?: { tools?: { name: string }[] } };
       expect(body.result?.tools?.map((t) => t.name)).toEqual(["run_agent"]);
+    });
+  });
+
+  describe("bounded work", () => {
+    const toolCall = (id: number) => ({
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name: "run_agent", arguments: { input: `t${id}` } },
+    });
+    const post = (url: string, body: unknown): Promise<Response> =>
+      fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-03-26",
+        },
+        body: JSON.stringify(body),
+      });
+
+    // RED-ON-CUT: without the batch check one POST starts up to maxConcurrentRuns runs (100 before the cap).
+    test("a batch with 100 tools/call is rejected before any run starts", async () => {
+      let runs = 0;
+      const server = await start({
+        executor: async (input) => {
+          runs++;
+          return { output: input, success: true };
+        },
+      });
+      const res = await post(server.url, Array.from({ length: 100 }, (_, i) => toolCall(i + 1)));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: -32600 } });
+      expect(runs).toBe(0);
+      // Two calls are already too many; one call in a batch is still served.
+      expect((await post(server.url, [toolCall(1), toolCall(2)])).status).toBe(400);
+      expect(runs).toBe(0);
+      const single = await post(server.url, [toolCall(7)]);
+      expect(single.status).toBe(200);
+      expect(runs).toBe(1);
+    });
+
+    test("an oversized body gets 413; invalid JSON gets a parse error", async () => {
+      const server = await start();
+      const big = await fetch(server.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        // A stream has no Content-Length, so secureServe's header check cannot catch it.
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(" ".repeat(1024 * 1024 + 1)));
+            controller.close();
+          },
+        }),
+        duplex: "half",
+      } as RequestInit);
+      expect(big.status).toBe(413);
+      const bad = await fetch(server.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: "{not json",
+      });
+      expect(bad.status).toBe(400);
+      expect(await bad.json()).toMatchObject({ error: { code: -32700 } });
+    });
+
+    // RED-ON-CUT: slots must be shared across requests (each request builds a fresh MCP server).
+    test("maxConcurrentRuns is enforced across separate requests", async () => {
+      let started!: () => void;
+      const startedP = new Promise<void>((r) => (started = r));
+      let finish!: () => void;
+      const finishP = new Promise<void>((r) => (finish = r));
+      let runs = 0;
+      const server = await start({
+        maxConcurrentRuns: 1,
+        executor: async (input) => {
+          runs++;
+          started();
+          await finishP;
+          return { output: input, success: true };
+        },
+      });
+      const first = post(server.url, toolCall(1));
+      await startedP;
+      const second = (await (await post(server.url, toolCall(2))).json()) as { result?: CallToolResult };
+      expect(second.result?.isError).toBe(true);
+      expect(second.result === undefined ? "" : textOf(second.result)).toMatch(/Server busy/);
+      expect(runs).toBe(1);
+      finish();
+      expect((await first).status).toBe(200);
+    });
+
+    test("an executor throw reaches the remote caller only as 'Agent run failed'", async () => {
+      const reported: unknown[] = [];
+      const server = await start({
+        executor: async () => {
+          throw new Error("db password=hunter2 rejected");
+        },
+        onError: (e) => reported.push(e),
+      });
+      const res = await post(server.url, toolCall(1));
+      const text = await res.text();
+      expect(text).toContain("Agent run failed");
+      expect(text).not.toContain("hunter2");
+      expect(reported).toHaveLength(1);
     });
   });
 

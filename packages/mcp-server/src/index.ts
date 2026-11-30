@@ -8,6 +8,7 @@
  */
 export {
   createAgentMcpServer,
+  DEFAULT_MAX_CONCURRENT_RUNS,
   DEFAULT_TOOL_NAME,
   type AgentExecutor,
   type AgentMcpServerHandle,

@@ -14,7 +14,7 @@ import {
   type CallToolResult,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import { messageOf } from "./errors.js";
+import { McpServerConfigError, messageOf } from "./errors.js";
 import { PACKAGE_VERSION } from "./version.js";
 
 /**
@@ -49,6 +49,19 @@ export interface AgentMcpServerOptions {
   readonly executor: AgentExecutor;
   /** Tool name. Defaults to {@link DEFAULT_TOOL_NAME} (`run_agent`). */
   readonly toolName?: string;
+  /**
+   * Most agent runs in flight at once. A call past the limit gets a tool error
+   * (`isError: true`, "Server busy") and the executor does not run. A slot is held
+   * until the executor settles, even when the caller has disconnected. A positive
+   * integer; defaults to {@link DEFAULT_MAX_CONCURRENT_RUNS}.
+   */
+  readonly maxConcurrentRuns?: number;
+  /**
+   * Receives the error when the executor throws. The caller only sees the generic
+   * "Agent run failed" tool error, so this hook is where the detail goes. Defaults
+   * to writing one line to stderr (`console.error`).
+   */
+  readonly onError?: (error: unknown) => void;
 }
 
 /** A configured MCP server exposing one agent tool. Connect it to any MCP transport. */
@@ -63,6 +76,45 @@ export interface AgentMcpServerHandle {
 
 /** Default name of the single tool the server advertises. */
 export const DEFAULT_TOOL_NAME = "run_agent";
+
+/** Default for {@link AgentMcpServerOptions.maxConcurrentRuns}. */
+export const DEFAULT_MAX_CONCURRENT_RUNS = 4;
+
+/** Tool error text for an executor throw. The detail goes to `onError`, never to the caller. */
+export const RUN_FAILED_MESSAGE = "Agent run failed";
+
+/** Tool error text when every run slot is taken. */
+export const BUSY_MESSAGE = "Server busy: too many agent runs in progress. Retry later.";
+
+/** A counter of in-flight runs, shared by every server built from it. */
+export interface RunSlots {
+  /** Takes a slot and returns its release function, or `undefined` when all are taken. */
+  tryAcquire(): (() => void) | undefined;
+}
+
+/** Run slots for `max` concurrent runs. Throws {@link McpServerConfigError} unless `max` is a positive integer. */
+export function createRunSlots(max: number = DEFAULT_MAX_CONCURRENT_RUNS): RunSlots {
+  if (!Number.isInteger(max) || max < 1) {
+    throw new McpServerConfigError(`maxConcurrentRuns must be a positive integer, got ${String(max)}`);
+  }
+  let inFlight = 0;
+  return {
+    tryAcquire: () => {
+      if (inFlight >= max) return undefined;
+      inFlight++;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        inFlight--;
+      };
+    },
+  };
+}
+
+const defaultOnError = (error: unknown): void => {
+  console.error(`[mcp-server] agent run failed: ${messageOf(error)}`);
+};
 
 function textResult(text: string, isError: boolean): CallToolResult {
   return isError ? { content: [{ type: "text", text }], isError: true } : { content: [{ type: "text", text }] };
@@ -82,8 +134,11 @@ function inputOf(args: Record<string, unknown> | undefined): string {
  * input `{ input: string }`).
  *
  * - `success: false` from the executor becomes `isError: true` with the output text.
- * - An executor throw becomes `isError: true` with the error message; the server
- *   keeps answering. A failed run never takes the server down.
+ * - An executor throw becomes `isError: true` with the generic "Agent run failed";
+ *   the error itself goes to `onError`, never to the caller. The server keeps
+ *   answering. A failed run never takes the server down.
+ * - At most `maxConcurrentRuns` executor calls run at once; a call past the limit
+ *   gets the "Server busy" tool error.
  * - Missing, empty or non-string `input`, or an unknown tool name, is an MCP
  *   `InvalidParams` protocol error; the executor does not run.
  *
@@ -98,7 +153,16 @@ function inputOf(args: Record<string, unknown> | undefined): string {
  * ```
  */
 export function createAgentMcpServer(options: AgentMcpServerOptions): AgentMcpServerHandle {
+  return buildAgentMcpServer(options, createRunSlots(options.maxConcurrentRuns));
+}
+
+/**
+ * {@link createAgentMcpServer} with caller-owned run slots. The stateless HTTP server
+ * builds one MCP server per request, so it shares one {@link RunSlots} across them.
+ */
+export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSlots): AgentMcpServerHandle {
   const { executor } = options;
+  const onError = options.onError ?? defaultOnError;
   const toolName = options.toolName ?? DEFAULT_TOOL_NAME;
   const tool: Tool = {
     name: toolName,
@@ -117,15 +181,23 @@ export function createAgentMcpServer(options: AgentMcpServerOptions): AgentMcpSe
 
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [tool] }));
   server.setRequestHandler(CallToolRequestSchema, async (request, extra): Promise<CallToolResult> => {
-    if (request.params.name !== toolName) {
-      throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${request.params.name}`);
-    }
+    // The requested name is caller input: never echo it back.
+    if (request.params.name !== toolName) throw new McpError(ErrorCode.InvalidParams, "Unknown tool");
     const input = inputOf(request.params.arguments);
+    const release = slots.tryAcquire();
+    if (release === undefined) return textResult(BUSY_MESSAGE, true);
     try {
       const result = await executor(input, { signal: extra.signal });
       return textResult(result.output, !result.success);
     } catch (error) {
-      return textResult(messageOf(error), true);
+      try {
+        onError(error);
+      } catch {
+        // A throwing reporter must not turn a failed run into a protocol error.
+      }
+      return textResult(RUN_FAILED_MESSAGE, true);
+    } finally {
+      release();
     }
   });
 

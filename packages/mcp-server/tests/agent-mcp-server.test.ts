@@ -5,6 +5,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
   createAgentMcpServer,
+  DEFAULT_MAX_CONCURRENT_RUNS,
   DEFAULT_TOOL_NAME,
   type AgentExecutor,
   type AgentMcpServerHandle,
@@ -89,17 +90,111 @@ describe("createAgentMcpServer", () => {
     expect(textOf(result)).toBe("declined: out of scope");
   });
 
-  test("an executor throw becomes isError: true and the server keeps answering", async () => {
+  // RED-ON-CUT: the raw executor error must reach onError, never the caller.
+  test("an executor throw becomes a generic isError: true, the detail goes to onError, the server keeps answering", async () => {
+    const reported: unknown[] = [];
     const { client } = await connect({
       executor: async () => {
-        throw new Error("provider unreachable");
+        throw new Error("provider unreachable at 10.0.0.5 key=sk-123");
+      },
+      onError: (e) => reported.push(e),
+    });
+    const result = (await client.callTool({ name: "run_agent", arguments: { input: "x" } })) as CallToolResult;
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("Agent run failed");
+    expect(JSON.stringify(result)).not.toContain("provider unreachable");
+    expect(reported).toHaveLength(1);
+    expect(String(reported[0])).toContain("provider unreachable");
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(1);
+  });
+
+  test("an onError that throws still yields the generic tool error", async () => {
+    const { client } = await connect({
+      executor: async () => {
+        throw new Error("boom");
+      },
+      onError: () => {
+        throw new Error("reporter broke");
       },
     });
     const result = (await client.callTool({ name: "run_agent", arguments: { input: "x" } })) as CallToolResult;
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toBe("provider unreachable");
-    const { tools } = await client.listTools();
-    expect(tools).toHaveLength(1);
+    expect(textOf(result)).toBe("Agent run failed");
+  });
+
+  test("an unknown tool name is not echoed back", async () => {
+    const { client } = await connect({ executor: async (i) => ({ output: i, success: true }) });
+    const error = await client.callTool({ name: "<script>probe-name</script>", arguments: { input: "hi" } }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(String(error)).toMatch(/Unknown tool/);
+    expect(String(error)).not.toContain("probe-name");
+  });
+
+  describe("maxConcurrentRuns", () => {
+    /** An executor whose runs stay open until `releaseAll()`; counts how many started. */
+    function gatedExecutor(): { executor: AgentExecutor; started: () => number; releaseAll: () => void } {
+      let count = 0;
+      const pending: (() => void)[] = [];
+      return {
+        executor: (input) => {
+          count++;
+          return new Promise((resolve) => pending.push(() => resolve({ output: input, success: true })));
+        },
+        started: () => count,
+        releaseAll: () => {
+          for (const resolve of pending.splice(0)) resolve();
+        },
+      };
+    }
+
+    // RED-ON-CUT: without the slot check every concurrent call starts a run.
+    test("the default (4) lets four runs start; the fifth gets the busy tool error without running", async () => {
+      expect(DEFAULT_MAX_CONCURRENT_RUNS).toBe(4);
+      const gate = gatedExecutor();
+      const { client } = await connect({ executor: gate.executor });
+      const call = (i: number) => client.callTool({ name: "run_agent", arguments: { input: `t${i}` } }) as Promise<CallToolResult>;
+      const first = [call(1), call(2), call(3), call(4)];
+      while (gate.started() < 4) await new Promise((r) => setTimeout(r, 1));
+      const fifth = await call(5);
+      expect(fifth.isError).toBe(true);
+      expect(textOf(fifth)).toMatch(/Server busy/);
+      expect(gate.started()).toBe(4);
+      gate.releaseAll();
+      for (const result of await Promise.all(first)) expect(result.isError).toBeUndefined();
+      // Slots come back once runs settle.
+      const again = call(6);
+      while (gate.started() < 5) await new Promise((r) => setTimeout(r, 1));
+      gate.releaseAll();
+      expect(textOf(await again)).toBe("t6");
+    });
+
+    test("a slot is released when the executor throws", async () => {
+      let calls = 0;
+      const { client } = await connect({
+        maxConcurrentRuns: 1,
+        onError: () => undefined,
+        executor: async (input) => {
+          calls++;
+          if (calls === 1) throw new Error("first fails");
+          return { output: input, success: true };
+        },
+      });
+      await client.callTool({ name: "run_agent", arguments: { input: "a" } });
+      const second = (await client.callTool({ name: "run_agent", arguments: { input: "b" } })) as CallToolResult;
+      expect(textOf(second)).toBe("b");
+    });
+
+    test("a non-positive or non-integer limit is refused", () => {
+      const executor: AgentExecutor = async () => ({ output: "", success: true });
+      for (const maxConcurrentRuns of [0, -1, 1.5, Number.NaN]) {
+        expect(() => createAgentMcpServer({ name: "n", description: "d", executor, maxConcurrentRuns })).toThrow(
+          /maxConcurrentRuns/,
+        );
+      }
+    });
   });
 
   test("a custom toolName is honored", async () => {

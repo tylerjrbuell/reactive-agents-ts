@@ -1,6 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { secureServe } from "@reactive-agents/runtime-shim";
-import { createAgentMcpServer, type AgentMcpServerOptions } from "./agent-mcp-server.js";
+import { buildAgentMcpServer, createRunSlots, type AgentMcpServerOptions } from "./agent-mcp-server.js";
 import { McpServerConfigError } from "./errors.js";
 import { createOAuthGate, type McpOAuthOptions } from "./oauth.js";
 
@@ -23,7 +23,8 @@ export interface ServeAgentMcpHttpOptions extends AgentMcpServerOptions {
    * Hostnames (no port) accepted in the `Host` header, for DNS-rebinding protection.
    * IPv6 literals go in brackets (`[::1]`). Defaults to `localhost`, `127.0.0.1`, `[::1]`
    * for a loopback bind and to the bound hostname otherwise. A wildcard bind
-   * (`0.0.0.0`, `::`) has no usable default and must set this.
+   * (`0.0.0.0`, `::`) has no usable default and must set this. Entries are normalized
+   * at startup (lowercase; bare IPv6 gets brackets); an entry with a port is refused.
    */
   readonly allowedHosts?: readonly string[];
   /**
@@ -58,9 +59,12 @@ function urlHost(hostname: string): string {
   return hostname.includes(":") && !hostname.startsWith("[") ? `[${hostname}]` : hostname;
 }
 
-/** JSON-RPC error response in the shape the SDK transport uses for its own rejections. */
-function jsonRpcError(status: number, message: string, headers?: Record<string, string>): Response {
-  return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message }, id: null }), {
+/**
+ * JSON-RPC error response in the shape the SDK transport uses for its own rejections.
+ * Messages are fixed strings: request values (Host, Origin, body) are never echoed.
+ */
+function jsonRpcError(status: number, message: string, headers?: Record<string, string>, code = -32000): Response {
+  return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code, message }, id: null }), {
     status,
     headers: { "Content-Type": "application/json", ...headers },
   });
@@ -73,6 +77,53 @@ function hostnameOf(hostHeader: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A configured host name in the form a parsed `Host` header takes: lowercase, IPv6
+ * bracketed and compressed. Refuses values with a port or that do not parse.
+ */
+function normalizeAllowedHost(value: string): string {
+  // urlHost brackets anything with a colon, so "host:8080" becomes an invalid IPv6
+  // literal. A bracketed entry must end at its bracket ("[::1]:80" carries a port, and
+  // URL drops a default port, so `url.port` cannot be the check).
+  const candidate = urlHost(value.trim());
+  try {
+    const url = new URL(`http://${candidate}`);
+    if (!candidate.startsWith("[") || candidate.endsWith("]")) return url.hostname;
+  } catch {
+    // fall through to the config error
+  }
+  throw new McpServerConfigError(
+    `serveAgentMcpHttp: allowedHosts entry ${JSON.stringify(value)} is not a hostname (no port; IPv6 like [::1]).`,
+  );
+}
+
+/** The request body as text, or `undefined` once it passes `max` bytes (reading stops there). */
+async function readCappedText(req: Request, max: number): Promise<string | undefined> {
+  if (req.body === null) return "";
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return undefined;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/** Number of `tools/call` requests in a parsed JSON-RPC body (a batch or one message). */
+function toolCallCount(body: unknown): number {
+  const messages: readonly unknown[] = Array.isArray(body) ? body : [body];
+  return messages.filter(
+    (m) => typeof m === "object" && m !== null && "method" in m && m.method === "tools/call",
+  ).length;
 }
 
 /**
@@ -90,6 +141,10 @@ function hostnameOf(hostHeader: string): string | undefined {
  *   else 403. Done here rather than through the SDK transport's `allowedHosts` /
  *   `allowedOrigins`, which SDK 1.32 deprecates in favour of external middleware.
  * - POST only; GET and DELETE get 405 (no standalone SSE stream, no sessions).
+ * - **Bounded work.** A JSON-RPC batch with more than one `tools/call` gets 400 before
+ *   any handler runs, and `maxConcurrentRuns` (default 4) caps runs across all requests.
+ * - Error responses carry fixed messages: no Host, Origin, tool name or executor error
+ *   text goes back to the caller (`onError` receives executor errors).
  * - Closing the HTTP request aborts the executor's `signal`.
  *
  * @example
@@ -113,7 +168,7 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
 
   let allowedHosts: ReadonlySet<string>;
   if (options.allowedHosts !== undefined) {
-    allowedHosts = new Set(options.allowedHosts);
+    allowedHosts = new Set(options.allowedHosts.map(normalizeAllowedHost));
   } else if (LOOPBACK_HOSTS.has(hostname)) {
     allowedHosts = new Set(LOOPBACK_HOST_HEADER_NAMES);
   } else if (WILDCARD_HOSTS.has(hostname)) {
@@ -122,8 +177,10 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
         `for DNS-rebinding protection.`,
     );
   } else {
-    allowedHosts = new Set([urlHost(hostname)]);
+    allowedHosts = new Set([normalizeAllowedHost(hostname)]);
   }
+  // One counter for the whole server: every request builds a fresh MCP server around it.
+  const slots = createRunSlots(options.maxConcurrentRuns);
 
   const handle = async (req: Request): Promise<Response> => {
     if (new URL(req.url).pathname !== path) return new Response("Not Found", { status: 404 });
@@ -131,17 +188,31 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
     const hostHeader = req.headers.get("host");
     const requestHost = hostHeader === null ? undefined : hostnameOf(hostHeader);
     if (requestHost === undefined || !allowedHosts.has(requestHost)) {
-      return jsonRpcError(403, `Invalid Host header: ${hostHeader ?? "(missing)"}`);
+      return jsonRpcError(403, "Forbidden: Invalid Host header");
     }
     const origin = req.headers.get("origin");
     if (origin !== null && !allowedOrigins.has(origin)) {
-      return jsonRpcError(403, `Invalid Origin header: ${origin}`);
+      return jsonRpcError(403, "Forbidden: Invalid Origin header");
     }
     if (req.method !== "POST") {
       return jsonRpcError(405, "Method Not Allowed: this server is stateless and accepts POST only", { Allow: "POST" });
     }
 
-    const agentServer = createAgentMcpServer(options);
+    // Parse here (same cap as the transport) so a batch is bounded before any handler runs:
+    // one POST carrying many tools/call would otherwise start that many agent runs.
+    const text = await readCappedText(req, MAX_BODY_BYTES);
+    if (text === undefined) return jsonRpcError(413, "Request body too large");
+    let parsedBody: unknown;
+    try {
+      parsedBody = JSON.parse(text);
+    } catch {
+      return jsonRpcError(400, "Parse error: Invalid JSON", undefined, -32700);
+    }
+    if (toolCallCount(parsedBody) > 1) {
+      return jsonRpcError(400, "Invalid Request: at most one tools/call per request", undefined, -32600);
+    }
+
+    const agentServer = buildAgentMcpServer(options, slots);
     // Stateless: no `sessionIdGenerator`. JSON responses: the reply is one body, no SSE stream to keep open.
     const transport = new WebStandardStreamableHTTPServerTransport({
       enableJsonResponse: true,
@@ -161,7 +232,7 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
     req.signal.addEventListener("abort", onAbort, { once: true });
     if (req.signal.aborted) onAbort();
     try {
-      return await Promise.race([transport.handleRequest(req), dropped]);
+      return await Promise.race([transport.handleRequest(req, { parsedBody }), dropped]);
     } finally {
       req.signal.removeEventListener("abort", onAbort);
       await agentServer.close();
