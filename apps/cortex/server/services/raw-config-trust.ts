@@ -14,8 +14,10 @@
  *   An imported file may carry them; they are dropped and listed so the user can set them in
  *   the Lab's own controls, which they then own.
  * - on import only ({@link stripImportedTelemetry}): a file's telemetry upload and Cortex URL,
- *   reported as `droppedTelemetry` like the framework's own import.
+ *   by the framework's own rule (`dropUntrustedTelemetry`), reported as `droppedTelemetry`.
  */
+
+import { dropUntrustedTelemetry } from "@reactive-agents/runtime";
 
 type Obj = Record<string, unknown>;
 
@@ -62,40 +64,18 @@ export function stripImportedRawConfig(raw: Obj): StrippedRawConfig {
   return { raw: out, dropped };
 }
 
-/** `obj` without `obj[key][field]`; the parent key goes when nothing else is left. */
-function withoutField(obj: Obj, key: string, field: string): Obj {
-  const { [key]: parent, ...others } = obj;
-  if (!isObj(parent)) return obj;
-  const { [field]: _dropped, ...rest } = parent;
-  return Object.keys(rest).length > 0 ? { ...others, [key]: rest } : others;
-}
-
 /**
- * Drop from an imported `rawConfig` the settings that send run data off the machine, using the
- * framework's rule and names (`agentConfigFromAgentSpec` without `allowTelemetry`, runtime
- * `agent-spec.ts`): `reactiveIntelligence.telemetry` when it is `true`, enabled or names an
- * `endpoint`, and `observability.cortex` when it sets a `url`. Cortex never opts in: a downloaded
- * file must not redirect run events or turn on reporting to an endpoint it chose.
+ * Drop from an imported `rawConfig` the settings that send run data off the machine. The rule is
+ * the framework's `dropUntrustedTelemetry` (`@reactive-agents/runtime`); Cortex only maps its
+ * result to {@link StrippedRawConfig} and never passes `allowTelemetry`: a downloaded file must
+ * not redirect run events or turn on reporting to an endpoint it chose.
  *
- * Agent Spec documents arrive already stripped by the framework; this covers the plain
- * AgentConfig and Lab formats, which the runtime exposes no object-level reader for (only
- * `loadAgentFile(path)`), so the rule is mirrored here.
+ * Agent Spec and plain AgentConfig files arrive already stripped by the framework's
+ * `readAgentFileValue`; this covers the Lab formats, whose `rawConfig` the framework never reads.
  */
 export function stripImportedTelemetry(raw: Obj): StrippedRawConfig {
-  let out: Obj = raw;
-  const dropped: string[] = [];
-  const ri = out.reactiveIntelligence;
-  const t = isObj(ri) ? ri.telemetry : undefined;
-  if (t === true || (isObj(t) && (t.enabled === true || t.endpoint !== undefined))) {
-    out = withoutField(out, "reactiveIntelligence", "telemetry");
-    dropped.push("reactiveIntelligence.telemetry");
-  }
-  const obs = out.observability;
-  if (isObj(obs) && isObj(obs.cortex) && obs.cortex.url !== undefined) {
-    out = withoutField(out, "observability", "cortex");
-    dropped.push("observability.cortex");
-  }
-  return { raw: out, dropped };
+  const { config, droppedTelemetry } = dropUntrustedTelemetry(raw);
+  return { raw: config, dropped: droppedTelemetry };
 }
 
 /** Sanitised imported Lab fields: what was dropped as untrusted, and the telemetry left out. */

@@ -10,8 +10,8 @@
  * entries (name and inputs, never code); for Ollama the file carries the
  * endpoint Cortex uses.
  *
- * Import reads the document with the framework's `agentConfigFromAgentSpec`
- * (or decodes a plain AgentConfig) and maps the config back to Lab fields
+ * Import reads an Agent Spec document or a plain AgentConfig with the
+ * framework's `readAgentFileValue` and maps the config back to Lab fields
  * (`agentConfigToCortexFields`). Secrets: export never writes one (framework
  * redaction; a saved provider key is a Cortex overlay and never in the
  * AgentConfig). Import resolves no secret reference: the environment passed to
@@ -21,11 +21,10 @@
  * `droppedTelemetry` (Cortex never passes `allowTelemetry`). MCP servers attach to saved
  * Cortex servers by name, whose credentials stay in Cortex's own store.
  */
-import { Data, Effect, Either, Schema } from "effect";
+import { Data, Effect, Either } from "effect";
 import {
-  AgentConfigSchema,
-  agentConfigFromAgentSpec,
   agentConfigToAgentSpec,
+  readAgentFileValue,
   type AgentConfig,
   type AgentSpecAgent,
   type AgentSpecToolDeclaration,
@@ -121,8 +120,9 @@ const isLabEnvelope = (v: Record<string, unknown>): boolean =>
 
 // Both import paths sanitise `rawConfig` (raw-config-trust.ts): a file cannot add MCP servers,
 // gateway settings or remote A2A agents through the generic overrides; dropped keys are listed in `ignored`.
-// They also drop a file's telemetry upload and Cortex URL (`droppedTelemetry`); an Agent Spec
-// document arrives already stripped by the framework, so the lists are merged without repeats.
+// They also drop a file's telemetry upload and Cortex URL (`droppedTelemetry`, the framework's
+// `dropUntrustedTelemetry`); an Agent Spec or plain AgentConfig arrives already stripped by the
+// framework's `readAgentFileValue`, so the lists are merged without repeats.
 function labImport(fields: Record<string, unknown>): CortexAgentFileImport {
   const safe = sanitizeImportedFields(fields);
   return {
@@ -181,12 +181,17 @@ export const importCortexAgentFile = (
     if (!isObj(parsed)) {
       return yield* new AgentFileImportError({ reason: "invalid-json", message: "The file is not a JSON object." });
     }
-    if ("component_type" in parsed) {
-      // Empty environment: secret references are reported, never filled from this server's env.
-      const loaded = yield* agentConfigFromAgentSpec(parsed, { env: {} }).pipe(
-        Effect.mapError((e) => new AgentFileImportError({ reason: e.reason, message: e.message })),
-      );
-      return configImport("agent-spec", loaded.config, savedMcp, {
+    if (isLabEnvelope(parsed)) {
+      const config = parsed.config as Record<string, unknown>;
+      const name = typeof parsed.name === "string" ? parsed.name.trim() : "";
+      return labImport(name ? { ...config, agentName: name } : config);
+    }
+    // The framework reads Agent Spec documents and plain AgentConfigs alike, telemetry rule included.
+    // Empty environment: secret references are reported, never filled from this server's env.
+    const read = yield* Effect.either(readAgentFileValue(parsed, { env: {} }));
+    if (Either.isRight(read)) {
+      const loaded = read.right;
+      return configImport(loaded.format, loaded.config, savedMcp, {
         requiredTools: loaded.requiredTools,
         missingSecrets: loaded.missingSecrets,
         ignored: loaded.ignored,
@@ -194,14 +199,9 @@ export const importCortexAgentFile = (
         ...(loaded.llmUrl !== undefined ? { llmUrl: loaded.llmUrl } : {}),
       });
     }
-    if (isLabEnvelope(parsed)) {
-      const config = parsed.config as Record<string, unknown>;
-      const name = typeof parsed.name === "string" ? parsed.name.trim() : "";
-      return labImport(name ? { ...config, agentName: name } : config);
-    }
-    const decoded = Schema.decodeUnknownEither(AgentConfigSchema)(parsed);
-    if (Either.isRight(decoded)) {
-      return configImport("agent-config", decoded.right, savedMcp, { requiredTools: [], missingSecrets: [], ignored: [], droppedTelemetry: [] });
+    // A document that is not an Agent Spec nor a valid AgentConfig is a Lab builder config.
+    if ("component_type" in parsed) {
+      return yield* new AgentFileImportError({ reason: read.left.reason, message: read.left.message });
     }
     return labImport(parsed);
   });
