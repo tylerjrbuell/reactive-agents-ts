@@ -23,14 +23,36 @@ export interface CortexConfig {
    * is not loopback; the server refuses to start without it. Loopback needs none.
    */
   readonly token?: string;
+  /**
+   * SQLite DB path; its directory is the data dir. Unset in `startCortexServer`: the data dir
+   * resolves to `dataDir`, else `REACTIVE_AGENTS_CORTEX_DIR`, else a legacy `./.cortex` that
+   * holds a `cortex.db` (used with a notice), else `~/.reactive-agents/cortex`
+   * (`services/cortex-data-dir.ts`).
+   */
   readonly dbPath: string;
+  /** Data dir (the DB is `<dataDir>/cortex.db`); ignored when `dbPath` is set. */
+  readonly dataDir?: string;
+  /**
+   * Provider key store dir. Default: the framework's per-user store
+   * (`REACTIVE_AGENTS_KEYS_DIR`, else `~/.reactive-agents/keys`), shared with `rax`.
+   */
+  readonly keysDir?: string;
+  /**
+   * Copy a legacy `./.cortex` into the per-user data dir (when that dir is empty) before
+   * starting, then use it. The legacy dir is left untouched. Default:
+   * `REACTIVE_AGENTS_CORTEX_MIGRATE=1`.
+   */
+  readonly migrateLegacyData?: boolean;
   readonly staticAssetsPath?: string;
   readonly openBrowser: boolean;
 }
 
-export const defaultCortexConfig: CortexConfig = {
+/**
+ * Defaults for every field but `dbPath`, which `startCortexServer` resolves per user
+ * (see {@link CortexConfig.dbPath}).
+ */
+export const defaultCortexConfig: Omit<CortexConfig, "dbPath"> = {
   port: 4321,
-  dbPath: ".cortex/cortex.db",
   openBrowser: true,
 };
 

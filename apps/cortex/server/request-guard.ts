@@ -11,7 +11,8 @@
  * page can only reach us through a DNS name), the host of `CORTEX_URL`, and the
  * comma-separated names in `CORTEX_ALLOWED_HOSTS`. Allowed `Origin`: the same names minus
  * bare IP literals other than loopback (a page served from a LAN address must not call a
- * loopback Cortex).
+ * loopback Cortex); a loopback origin only on Cortex's own port, `CORTEX_UI_PORT` (the Vite dev
+ * UI, set by the dev stack) or the `CORTEX_URL` port (`originPorts`).
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isLoopbackHost } from "./listen-host.js";
@@ -22,25 +23,45 @@ export interface RequestGuardConfig {
   readonly extraHosts: readonly string[];
   /** Access token every `/api/*` and `/ws/*` request must present. Unset: no login (loopback only). */
   readonly token?: string;
+  /**
+   * Ports a loopback `Origin` may use: Cortex's own port, the UI dev server's (`CORTEX_UI_PORT`)
+   * and the `CORTEX_URL` port. A page served by another local program (e.g. `localhost:8080`)
+   * is a different site to the browser but the same host here, so without this it could POST
+   * to `/api/*` (add an stdio MCP server, sign MCP servers in or out). Unset: any port (tests and
+   * callers that only check names); `startCortexServer` always sets it.
+   */
+  readonly originPorts?: readonly number[];
 }
 
-/** Host names (lower-case, no port or brackets) from `CORTEX_URL` and `CORTEX_ALLOWED_HOSTS`; the token from `CORTEX_TOKEN`. */
-export function guardConfigFromEnv(env: Readonly<Record<string, string | undefined>>): RequestGuardConfig {
+/** Port of a URL, with the scheme's default when the URL names none. */
+const portOf = (u: URL): number => (u.port !== "" ? Number(u.port) : u.protocol === "https:" ? 443 : 80);
+
+/**
+ * Host names (lower-case, no port or brackets) from `CORTEX_URL` and `CORTEX_ALLOWED_HOSTS`; the
+ * token from `CORTEX_TOKEN`; with `ownPort`, the loopback origin ports (`ownPort`, `CORTEX_UI_PORT`,
+ * the `CORTEX_URL` port).
+ */
+export function guardConfigFromEnv(env: Readonly<Record<string, string | undefined>>, ownPort?: number): RequestGuardConfig {
   const extra: string[] = [];
+  const ports: number[] = ownPort !== undefined ? [ownPort] : [];
   const url = env.CORTEX_URL?.trim();
   if (url) {
     try {
-      extra.push(new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, ""));
+      const u = new URL(url);
+      extra.push(u.hostname.toLowerCase().replace(/^\[|\]$/g, ""));
+      ports.push(portOf(u));
     } catch {
       /* an invalid CORTEX_URL adds nothing */
     }
   }
+  const uiPort = Number(env.CORTEX_UI_PORT?.trim());
+  if (Number.isInteger(uiPort) && uiPort > 0 && uiPort < 65536) ports.push(uiPort);
   for (const h of (env.CORTEX_ALLOWED_HOSTS ?? "").split(",")) {
     const t = h.trim().toLowerCase().replace(/^\[|\]$/g, "");
     if (t !== "") extra.push(t);
   }
   const token = env.CORTEX_TOKEN?.trim();
-  return { extraHosts: extra, ...(token ? { token } : {}) };
+  return { extraHosts: extra, ...(token ? { token } : {}), ...(ownPort !== undefined ? { originPorts: ports } : {}) };
 }
 
 /** Host name of a `Host` header value (port and IPv6 brackets removed), lower-case. */
@@ -67,8 +88,12 @@ export function isAllowedHost(hostHeader: string | null, cfg: RequestGuardConfig
 export function isAllowedOrigin(originHeader: string | null, cfg: RequestGuardConfig): boolean {
   if (originHeader === null) return true;
   try {
-    const name = new URL(originHeader).hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    return isLoopbackHost(name) || cfg.extraHosts.includes(name);
+    const u = new URL(originHeader);
+    const name = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    // A loopback page on another port is another program's site: only Cortex's own ports pass
+    // (also when CORTEX_URL names a loopback host).
+    if (isLoopbackHost(name)) return cfg.originPorts === undefined || cfg.originPorts.includes(portOf(u));
+    return cfg.extraHosts.includes(name);
   } catch {
     return false; // "null" and other opaque origins
   }

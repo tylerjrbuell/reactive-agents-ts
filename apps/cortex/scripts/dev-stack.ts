@@ -34,6 +34,9 @@ function spawnCortex(
 
 const server = spawnCortex(["bun", "run", "server/index.ts"], cortexRoot, {
   CORTEX_NO_OPEN: "1",
+  // The Vite UI (default port 5173) calls the API with its own Origin; the server's request guard
+  // accepts a loopback Origin only on its own port and CORTEX_UI_PORT.
+  CORTEX_UI_PORT: process.env.CORTEX_UI_PORT ?? "5173",
 });
 
 const ui = spawnCortex(["bun", "run", "dev"], `${cortexRoot}/ui`, {});

@@ -52,14 +52,19 @@ The connection is best-effort: if Cortex is not running, the agent still runs an
 - **Lab**: an agent builder with TypeScript and agent-file export (Open Agent Spec JSON that code, `rax` and the Lab's Import read), saved agents, memory and skills studios, tools and prompts. Connect a saved gateway agent to Telegram, Signal or a signed webhook, and watch its channels and schedules in the Gateway tab.
 - **Settings**: provider keys (including Ollama Cloud), judgment backends, voice engines.
 
-Everything is stored in a local SQLite file (`.cortex/cortex.db` under the directory you start Cortex in), so you can reopen any run later.
+Everything is stored in a local SQLite file, so you can reopen any run later. Since 0.20 the data is per user: `~/.reactive-agents/cortex/cortex.db`, the same desk whichever folder you start Cortex from. Provider keys saved in Settings live in the per-user key store `~/.reactive-agents/keys`, shared with `rax keys` and with builder code that calls `resolveProviderKey`.
+
+### Upgrading from an older Cortex
+
+An older Cortex kept its data in `.cortex/` under the folder you started it in. If that folder has a `.cortex/cortex.db` (yours, mode 0700), Cortex keeps using it and prints a notice. To move it to the per-user folder, start Cortex once with `REACTIVE_AGENTS_CORTEX_MIGRATE=1`: it copies the data (the database through a consistent SQLite snapshot) into `~/.reactive-agents/cortex` when that folder is empty, and copies the saved provider keys into `~/.reactive-agents/keys` when that store is empty. The old folder is never changed or deleted; delete `.cortex/secret.key` once you are satisfied. Keys are never copied on a plain start, and a `.cortex/` that is not private to you (for example one inside a downloaded repository) is ignored with a notice.
 
 ## API
 
 | Export or command | Use it when |
 |---|---|
 | `rax cortex` | You want the studio. Starts the API, WebSocket ingest and the built UI on one port. |
-| `startCortexServer(config?)` | You embed Cortex in your own Bun process. Takes a partial config (`port`, `hostname`, `token`, `dbPath`, `openBrowser`) and returns `{ hostname, port, stop }`. |
+| `startCortexServer(config?)` | You embed Cortex in your own Bun process. Takes a partial config (`port`, `hostname`, `token`, `dbPath` or `dataDir`, `keysDir`, `migrateLegacyData`, `openBrowser`) and returns `{ hostname, port, stop }`. |
+| `resolveCortexDataDir(input?)`, `migrateCortexDataDir(from, to)` | You host Cortex and need to know or move its data folder (see Upgrading above). |
 | `.withCortex(url?)` | On the agent builder (`reactive-agents`): stream that agent's events to Cortex. |
 
 ## Configuration
@@ -71,6 +76,10 @@ Everything is stored in a local SQLite file (`.cortex/cortex.db` under the direc
 | `CORTEX_TOKEN` | unset | Access token for `/api/*` and `/ws/*`. Not needed on loopback. Required for a non-loopback `CORTEX_HOST`. Clients send `Authorization: Bearer <token>`; in a browser open `/?token=<token>` once (sets an HttpOnly cookie); sockets also accept `?token=` |
 | `CORTEX_NO_OPEN` | unset | Set to `1` to not open a browser on start |
 | `CORTEX_URL` | local Cortex on port `4321` | Where agents (`.withCortex()`, `rax run --cortex`) send events |
+| `REACTIVE_AGENTS_CORTEX_DIR` | `~/.reactive-agents/cortex` | Cortex data folder (wins over an older `./.cortex`) |
+| `REACTIVE_AGENTS_CORTEX_MIGRATE` | unset | `1` copies an older `./.cortex` (data and keys) into the per-user folders on this start |
+| `REACTIVE_AGENTS_KEYS_DIR` | `~/.reactive-agents/keys` | Provider key store (shared with `rax keys`) |
+| `CORTEX_UI_PORT` | unset | Port of a separately served UI (the Vite dev server); the API accepts a `localhost` page only from Cortex's own port and this one |
 
 ### Security note (Lab: host shell)
 

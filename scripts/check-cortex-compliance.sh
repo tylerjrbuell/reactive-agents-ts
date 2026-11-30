@@ -57,12 +57,13 @@ GIANT_BAR=800
 #   2026-11-19 chat-session-service.ts 1448->1446: turn-cost wiring moved to chat-turn-cost.ts.
 #   2026-11-19 chat-session-service.ts 1446->1441: direct-reply StreamCompleted metadata
 #     moved to chat-turn-cost.ts directReplyMetadata.
+#   2026-11-30 instanceof *Error 38->37: cortex per-user state work (audit S7 follow-up).
 SERVER_ANY_BASELINE=0
 UI_ANY_BASELINE=0
 SERVER_AS_UNKNOWN_AS_BASELINE=6
 UI_AS_UNKNOWN_AS_BASELINE=4
 NEW_ERROR_BASELINE=20
-INSTANCEOF_BASELINE=38
+INSTANCEOF_BASELINE=37
 CONSOLE_BASELINE=0
 PROCESS_ENV_BASELINE=29
 BUN_SQLITE_BASELINE=49

@@ -32,6 +32,7 @@ import type { BuildCortexAgentParams } from "./build-cortex-agent.js";
 import { cortexParamsToAgentConfig } from "./cortex-to-agent-config.js";
 import { cortexOnlySettings, type CortexOnlySetting } from "./cortex-agent-source.js";
 import { agentConfigToCortexFields, type SavedMcpServerRef } from "./agent-config-to-cortex.js";
+import { sanitizeImportedFields } from "./raw-config-trust.js";
 
 /** The Agent Spec document for an agent plus the Cortex-only settings it leaves out. */
 export interface CortexAgentFile {
@@ -110,8 +111,11 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const isLabEnvelope = (v: Record<string, unknown>): boolean =>
   isObj(v.config) && Object.keys(v).every((k) => k === "name" || k === "config");
 
+// Both import paths sanitise `rawConfig` (raw-config-trust.ts): a file cannot add MCP servers,
+// gateway settings or remote A2A agents through the generic overrides; dropped keys are listed in `ignored`.
 function labImport(fields: Record<string, unknown>): CortexAgentFileImport {
-  return { format: "cortex-lab", fields, requiredTools: [], missingSecrets: [], ignored: [], unmatchedMcpServers: [] };
+  const safe = sanitizeImportedFields(fields);
+  return { format: "cortex-lab", fields: safe.fields, requiredTools: [], missingSecrets: [], ignored: [...safe.dropped], unmatchedMcpServers: [] };
 }
 
 function configImport(
@@ -120,8 +124,9 @@ function configImport(
   savedMcp: readonly SavedMcpServerRef[],
   extra: Pick<CortexAgentFileImport, "requiredTools" | "missingSecrets" | "ignored" | "llmUrl">,
 ): CortexAgentFileImport {
-  const { fields, unmatchedMcpServers } = agentConfigToCortexFields(config, savedMcp);
-  return { format, fields, ...extra, unmatchedMcpServers };
+  const mapped = agentConfigToCortexFields(config, savedMcp);
+  const safe = sanitizeImportedFields(mapped.fields);
+  return { format, fields: safe.fields, ...extra, ignored: [...extra.ignored, ...safe.dropped], unmatchedMcpServers: mapped.unmatchedMcpServers };
 }
 
 /**

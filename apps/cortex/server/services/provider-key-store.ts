@@ -1,46 +1,48 @@
 /**
  * Provider API keys saved through Settings · Providers.
  *
- * Keys live only on the server, encrypted at rest with AES-256-GCM (`node:crypto`):
- * - `secret.key`: 32 random bytes, created once with mode 0600 (never overwritten:
- *   replacing it would make every stored key unreadable).
- * - `provider-keys.json`: one sealed entry per provider (iv, auth tag, ciphertext,
- *   the provider id as AAD so an entry cannot be moved to another provider), mode
- *   0600, written atomically (temp file + rename).
+ * Keys live in the framework's per-user key store (`@reactive-agents/llm-provider`
+ * `openProviderKeyStore`, default `~/.reactive-agents/keys`, `REACTIVE_AGENTS_KEYS_DIR`
+ * overrides it), so a key saved in Cortex is the key `rax` and builder code resolve with
+ * `resolveProviderKey`, and Cortex sees the same keys from any folder. Encryption, file modes
+ * and the file format (`secret.key` + `provider-keys.json`, AES-256-GCM with the id as AAD) are
+ * the framework's; this module adds what is Cortex's own:
+ * - which ids Settings may store and the env variables each id reads ({@link KEYED_PROVIDER_ENV},
+ *   including the `GEMINI_API_KEY` alias and the web-search, voice and TypeSafe keys);
+ * - the "use stored key" choice (`preferStored`), honoured through
+ *   `resolveApiKey(..., { honorPreferStored: true })`;
+ * - generic secrets (channel credentials) under namespaced ids in the same store;
+ * - the explicit, one-time copy of a pre-0.20 `.cortex/` key pair into the per-user store
+ *   ({@link migrateLegacyProviderKeys}).
  *
- * Both files sit in the Cortex data dir (the directory of the SQLite DB, by default
- * `.cortex/` under the server's cwd). The API never returns a key: only a mask
- * (`••••last4`) and where the key the agent will use comes from.
- *
- * Precedence: a key in the server environment wins; a stored key is used when the
- * environment has none, or when the user chose "use stored key" (`preferStored`).
- * The key reaches the agent as `.withProvider(provider, { apiKey })` at build time
- * (`buildCortexAgent`); `process.env` is never written.
+ * The API never returns a key: only a mask (`••••last4`) and where the key the agent will use
+ * comes from. Precedence: a key in the server environment wins; a stored key is used when the
+ * environment has none, or when the user chose "use stored key". The key reaches the agent as
+ * `.withProvider(provider, { apiKey })` at build time (`buildCortexAgent`); `process.env` is
+ * never written.
  *
  * Nothing here throws: every operation returns a tagged result.
  */
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { Either } from "effect";
 import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  closeSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-  writeSync,
-} from "node:fs";
-import { join } from "node:path";
+  maskKey,
+  openProviderKeyStore,
+  PROVIDER_KEYS_FILE,
+  redactKey,
+  resolveApiKey,
+  resolveProviderKeysDir,
+  SECRET_KEY_FILE,
+  type ProviderKeyStore as FrameworkKeyStore,
+  type ProviderKeyStoreError as FrameworkKeyStoreError,
+  type StoredKeyStatus,
+} from "@reactive-agents/llm-provider";
 import { effectiveOllamaEndpoint, ollamaKeyApplies } from "./ollama-cloud.js";
+import { errorMessage, notPrivateReason } from "./private-path.js";
 import { WEB_SEARCH_KEYED_ENV, WEB_SEARCH_KEY_IDS } from "./web-search-keys.js";
 
-/** File holding the 32-byte AES key. */
-export const SECRET_KEY_FILE = "secret.key";
-/** File holding the sealed provider keys. */
-export const PROVIDER_KEYS_FILE = "provider-keys.json";
+export { maskKey, redactKey, PROVIDER_KEYS_FILE, SECRET_KEY_FILE };
 
 /** Key-store id of the speech-to-text endpoint's API key (Settings · Voice). */
 export const VOICE_STT_KEY_ID = "voice-stt";
@@ -132,60 +134,44 @@ export interface ProviderKeyStoreError {
 
 export type StoreResult<A> = { readonly ok: true; readonly value: A } | { readonly ok: false; readonly error: ProviderKeyStoreError };
 
-interface SealedEntry {
-  readonly iv: string;
-  readonly tag: string;
-  readonly data: string;
-  /** First 8 hex chars of sha256(secret key): which key sealed the entry. */
-  readonly kid: string;
-  readonly updatedAt: number;
-  readonly preferStored: boolean;
-}
-
-interface KeysFile {
-  readonly v: 1;
-  readonly keys: Readonly<Record<string, SealedEntry>>;
-}
-
-const FILE_MODE = 0o600;
 const ok = <A>(value: A): StoreResult<A> => ({ ok: true, value });
 const err = <A>(reason: ProviderKeyStoreError["reason"], message: string): StoreResult<A> => ({
   ok: false,
   error: { _tag: "ProviderKeyStoreError", reason, message },
 });
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** `••••` plus the last 4 characters (all bullets for keys shorter than 12). */
-export function maskKey(key: string): string {
-  return key.length >= 12 ? `••••${key.slice(-4)}` : "••••";
-}
+/** The framework's `Either` as a Cortex {@link StoreResult}; an invalid id reads as an unknown provider (HTTP 400). */
+const fromEither = <A>(e: Either.Either<A, FrameworkKeyStoreError>): StoreResult<A> =>
+  Either.isRight(e)
+    ? ok(e.right)
+    : err(e.left.reason === "invalid-id" ? "unknown-provider" : e.left.reason, e.left.message);
 
-/** Replace every occurrence of `secret` in `text` with its mask. */
-export function redactKey(text: string, secret: string | undefined): string {
-  if (!secret || secret.length < 4) return text;
-  return text.split(secret).join(maskKey(secret));
-}
+const unknownProvider = <A>(provider: string): StoreResult<A> =>
+  err("unknown-provider", `no stored key support for provider "${provider}"`);
 
 /** Options for {@link ProviderKeyStore}. */
 export interface ProviderKeyStoreOptions {
-  /** Directory for `secret.key` and `provider-keys.json` (the Cortex data dir). */
-  readonly dir: string;
-  /** Environment read for env keys (default `process.env`; read on every call). */
+  /**
+   * Directory for `secret.key` and `provider-keys.json`. Default: the per-user store
+   * (`REACTIVE_AGENTS_KEYS_DIR`, else `~/.reactive-agents/keys`).
+   */
+  readonly dir?: string;
+  /** Environment read for env keys and the default dir (default `process.env`; read on every call). */
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Clock for `updatedAt` (tests). */
   readonly now?: () => number;
 }
 
-/** File-backed, encrypted store of provider API keys. One instance per Cortex server. */
+/** Cortex's view of the per-user key store. One instance per Cortex server. */
 export class ProviderKeyStore {
   readonly dir: string;
   private readonly envOf: () => Readonly<Record<string, string | undefined>>;
-  private readonly now: () => number;
+  private readonly store: FrameworkKeyStore;
 
-  constructor(opts: ProviderKeyStoreOptions) {
-    this.dir = opts.dir;
+  constructor(opts: ProviderKeyStoreOptions = {}) {
     this.envOf = () => opts.env ?? process.env;
-    this.now = opts.now ?? Date.now;
+    this.dir = opts.dir ?? resolveProviderKeysDir(this.envOf());
+    this.store = openProviderKeyStore({ dir: this.dir, ...(opts.now ? { now: opts.now } : {}) });
   }
 
   /** Path of the AES key file. */
@@ -200,126 +186,96 @@ export class ProviderKeyStore {
 
   /** Status of every keyed provider. */
   list(): StoreResult<readonly ProviderKeyStatus[]> {
-    const file = this.readFile();
-    if (!file.ok) return file;
-    return ok(Object.keys(KEYED_PROVIDER_ENV).map((p) => this.statusFrom(p, file.value)));
+    const all = fromEither(this.store.list());
+    if (!all.ok) return all;
+    const byId = new Map(all.value.map((s) => [s.id, s]));
+    return ok(Object.keys(KEYED_PROVIDER_ENV).map((p) => this.statusFrom(p, byId.get(p))));
   }
 
   /** Status of one provider. */
   status(provider: string): StoreResult<ProviderKeyStatus> {
-    if (!isKeyedProvider(provider)) return err("unknown-provider", `no stored key support for provider "${provider}"`);
-    const file = this.readFile();
-    if (!file.ok) return file;
-    return ok(this.statusFrom(provider, file.value));
+    if (!isKeyedProvider(provider)) return unknownProvider(provider);
+    const s = fromEither(this.store.status(provider));
+    return s.ok ? ok(this.statusFrom(provider, s.value)) : s;
   }
 
   /** Save (or replace) a provider's key. `preferStored` defaults to the current choice, else false. */
   set(provider: string, apiKey: string, preferStored?: boolean): StoreResult<ProviderKeyStatus> {
-    if (!isKeyedProvider(provider)) return err("unknown-provider", `no stored key support for provider "${provider}"`);
-    const key = apiKey.trim();
-    if (!key) return err("empty-key", "API key is empty");
-    const secret = this.secretKey(true);
-    if (!secret.ok) return secret;
-    const file = this.readFile();
-    if (!file.ok) return file;
-    const entry = this.seal(provider, key, secret.value, preferStored ?? file.value.keys[provider]?.preferStored ?? false);
-    const written = this.writeFile({ v: 1, keys: { ...file.value.keys, [provider]: entry } });
-    if (!written.ok) return written;
-    return this.status(provider);
+    if (!isKeyedProvider(provider)) return unknownProvider(provider);
+    const s = fromEither(this.store.set(provider, apiKey, preferStored));
+    return s.ok ? ok(this.statusFrom(provider, s.value)) : s;
   }
 
   // ─── generic secrets (channel credentials) ───
-  // Same sealing, files and permissions as provider keys, but ids are not providers: they never
+  // Same store, sealing and permissions as provider keys, but ids are not providers: they never
   // appear in `list()` / `status()` and never reach `keyForAgent`. Callers namespace the id
   // (`channel:<channelId>:<field>`, see `channel-credentials.ts`).
 
   /** Seal `value` under `id` (replacing any earlier value). Returns the mask and save time, never the value. */
   putSecret(id: string, value: string): StoreResult<{ readonly masked: string; readonly updatedAt: number }> {
-    const plain = value.trim();
-    if (!plain) return err("empty-key", "value is empty");
-    const secret = this.secretKey(true);
-    if (!secret.ok) return secret;
-    const file = this.readFile();
-    if (!file.ok) return file;
-    const entry = this.seal(id, plain, secret.value, false);
-    const written = this.writeFile({ v: 1, keys: { ...file.value.keys, [id]: entry } });
-    if (!written.ok) return written;
-    return ok({ masked: maskKey(plain), updatedAt: entry.updatedAt });
+    if (!value.trim()) return err("empty-key", "value is empty");
+    const s = fromEither(this.store.set(id, value, false));
+    if (!s.ok) return s;
+    return s.value.stored ? ok({ masked: s.value.stored.masked, updatedAt: s.value.stored.updatedAt }) : err("io", "secret was not saved");
   }
 
   /** The decrypted secret under `id`, or undefined when none is stored or it cannot be read. */
   getSecret(id: string): string | undefined {
-    const file = this.readFile();
-    if (!file.ok) return undefined;
-    const entry = file.value.keys[id];
-    return entry ? this.open(id, entry) : undefined;
+    // No env names: the generic seam reads the store only.
+    return resolveApiKey(id, [], { store: this.store }).apiKey;
   }
 
   /** Mask and save time of the secret under `id` (never the value), or null when none is readable. */
   secretMeta(id: string): { readonly masked: string; readonly updatedAt: number } | null {
-    const file = this.readFile();
-    if (!file.ok) return null;
-    const entry = file.value.keys[id];
-    const plain = entry ? this.open(id, entry) : undefined;
-    return entry && plain !== undefined ? { masked: maskKey(plain), updatedAt: entry.updatedAt } : null;
+    const s = this.store.status(id);
+    if (Either.isLeft(s) || !s.right.stored) return null;
+    return { masked: s.right.stored.masked, updatedAt: s.right.stored.updatedAt };
   }
 
   /** Remove the secret under `id` (no-op when none is stored). */
   removeSecret(id: string): StoreResult<void> {
-    const file = this.readFile();
-    if (!file.ok) return file;
-    if (!file.value.keys[id]) return ok(undefined);
-    const { [id]: _removed, ...rest } = file.value.keys;
-    return this.writeFile({ v: 1, keys: rest });
+    const s = fromEither(this.store.remove(id));
+    return s.ok ? ok(undefined) : s;
   }
 
   /** Change whether the stored key wins over an env key. */
   setPreferStored(provider: string, preferStored: boolean): StoreResult<ProviderKeyStatus> {
-    if (!isKeyedProvider(provider)) return err("unknown-provider", `no stored key support for provider "${provider}"`);
-    const file = this.readFile();
-    if (!file.ok) return file;
-    const entry = file.value.keys[provider];
-    if (!entry) return err("not-found", `no stored key for provider "${provider}"`);
-    const written = this.writeFile({ v: 1, keys: { ...file.value.keys, [provider]: { ...entry, preferStored } } });
-    if (!written.ok) return written;
-    return this.status(provider);
+    if (!isKeyedProvider(provider)) return unknownProvider(provider);
+    const s = this.store.setPreferStored(provider, preferStored);
+    if (Either.isLeft(s) && s.left.reason === "not-found") return err("not-found", `no stored key for provider "${provider}"`);
+    const r = fromEither(s);
+    return r.ok ? ok(this.statusFrom(provider, r.value)) : r;
   }
 
   /** Remove a provider's stored key (no-op when none is stored). */
   remove(provider: string): StoreResult<ProviderKeyStatus> {
-    if (!isKeyedProvider(provider)) return err("unknown-provider", `no stored key support for provider "${provider}"`);
-    const file = this.readFile();
-    if (!file.ok) return file;
-    if (file.value.keys[provider]) {
-      const { [provider]: _removed, ...rest } = file.value.keys;
-      const written = this.writeFile({ v: 1, keys: rest });
-      if (!written.ok) return written;
-    }
-    return this.status(provider);
+    if (!isKeyedProvider(provider)) return unknownProvider(provider);
+    const s = fromEither(this.store.remove(provider));
+    return s.ok ? ok(this.statusFrom(provider, s.value)) : s;
   }
 
   /** The decrypted stored key, or undefined when none is stored or it cannot be read. */
   storedKey(provider: string): string | undefined {
     if (!isKeyedProvider(provider)) return undefined;
-    const file = this.readFile();
-    if (!file.ok) return undefined;
-    const entry = file.value.keys[provider];
-    return entry ? this.open(provider, entry) : undefined;
+    return resolveApiKey(provider, [], { store: this.store }).apiKey;
   }
 
   /**
    * The key to hand the agent for `provider`: the stored key when it wins the
    * precedence (no env key, or `preferStored`), else undefined (the framework then
    * reads its env variable itself, as before).
+   *
+   * `resolveApiKey` rather than `resolveProviderKey`: Cortex's env list for an id is wider
+   * (the `GEMINI_API_KEY` alias, web-search, TypeSafe and voice ids), and the Ollama endpoint
+   * gate is Cortex's saved endpoint ({@link providerKeyForAgent}), not the process env.
    */
   keyForAgent(provider: string): string | undefined {
     if (!isKeyedProvider(provider)) return undefined;
-    const file = this.readFile();
-    if (!file.ok) return undefined;
-    const entry = file.value.keys[provider];
-    if (!entry) return undefined;
-    if (this.envSet(provider) && !entry.preferStored) return undefined;
-    return this.open(provider, entry);
+    return resolveApiKey(provider, KEYED_PROVIDER_ENV[provider] ?? [], {
+      store: this.store,
+      env: this.envOf(),
+      honorPreferStored: true,
+    }).apiKey;
   }
 
   // ─── internals ───
@@ -329,13 +285,9 @@ export class ProviderKeyStore {
     return (KEYED_PROVIDER_ENV[provider] ?? []).some((name) => Boolean(env[name]?.trim()));
   }
 
-  private statusFrom(provider: string, file: KeysFile): ProviderKeyStatus {
+  private statusFrom(provider: string, entry: StoredKeyStatus | undefined): ProviderKeyStatus {
     const envSet = this.envSet(provider);
-    const entry = file.keys[provider];
-    const plain = entry ? this.open(provider, entry) : undefined;
-    const stored = entry && plain !== undefined
-      ? { masked: maskKey(plain), updatedAt: entry.updatedAt, preferStored: entry.preferStored }
-      : null;
+    const stored = entry?.stored ?? null;
     const source: ProviderKeySource =
       stored && (stored.preferStored || !envSet) ? "stored" : envSet ? "env" : "none";
     return {
@@ -343,119 +295,91 @@ export class ProviderKeyStore {
       env: KEYED_PROVIDER_ENV[provider] ?? [],
       envSet,
       stored,
-      unreadable: entry !== undefined && plain === undefined,
+      unreadable: entry?.unreadable ?? false,
       source,
       appliesToAgents: storedKeyAppliesToAgents(provider),
     };
   }
+}
 
-  private seal(id: string, plain: string, secret: Buffer, preferStored: boolean): SealedEntry {
-    const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", secret, iv);
-    cipher.setAAD(Buffer.from(id, "utf8"));
-    const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
-    return {
-      iv: iv.toString("base64"),
-      tag: cipher.getAuthTag().toString("base64"),
-      data: data.toString("base64"),
-      kid: kidOf(secret),
-      updatedAt: this.now(),
-      preferStored,
-    };
+// ─── One-time move of pre-0.20 `.cortex/` keys into the per-user store ───
+
+/** Outcome of {@link migrateLegacyProviderKeys}. */
+export type ProviderKeysMigration =
+  /** Both files were copied; the originals in `from` are left in place and no longer read. */
+  | { readonly _tag: "copied"; readonly from: string; readonly to: string }
+  /** `from` has no complete key pair (nothing was ever saved there), or `from` is `to`. */
+  | { readonly _tag: "nothing-to-migrate" }
+  /** The per-user store already holds this pair's `secret.key` (an earlier start copied it). */
+  | { readonly _tag: "already-migrated" }
+  /** `from` or a key file is not private to the current user (or is a symlink): nothing is read. */
+  | { readonly _tag: "untrusted-source"; readonly from: string; readonly reason: string }
+  /** The per-user store already has key files: nothing is overwritten. */
+  | { readonly _tag: "target-not-empty"; readonly from: string; readonly to: string }
+  | { readonly _tag: "failed"; readonly message: string };
+
+/**
+ * Copy a legacy Cortex key pair (`secret.key` + `provider-keys.json` in the old data dir) into
+ * the per-user key store when that store has neither file. The format is the framework's, so
+ * the files are copied byte for byte: no key is decrypted or re-encrypted. Never overwrites a
+ * file (exclusive create, mode 0600) and never touches `from`; a half-done copy is undone so the
+ * next attempt starts clean. Refuses a `from` that is not private to the current user
+ * (`untrusted-source`). Runs only on an explicit request (`REACTIVE_AGENTS_CORTEX_MIGRATE=1`,
+ * see `prepareCortexStorage`), never on a plain start.
+ */
+export function migrateLegacyProviderKeys(from: string, to: string): ProviderKeysMigration {
+  if (resolve(from) === resolve(to)) return { _tag: "nothing-to-migrate" };
+  const files = [PROVIDER_KEYS_FILE, SECRET_KEY_FILE] as const;
+  if (!files.every((f) => existsSync(join(from, f)))) return { _tag: "nothing-to-migrate" };
+  if (files.some((f) => existsSync(join(to, f)))) {
+    return sameFile(join(from, SECRET_KEY_FILE), join(to, SECRET_KEY_FILE))
+      ? { _tag: "already-migrated" }
+      : { _tag: "target-not-empty", from, to };
   }
-
-  private open(provider: string, entry: SealedEntry): string | undefined {
-    const secret = this.secretKey(false);
-    if (!secret.ok || entry.kid !== kidOf(secret.value)) return undefined;
-    try {
-      const decipher = createDecipheriv("aes-256-gcm", secret.value, Buffer.from(entry.iv, "base64"));
-      decipher.setAAD(Buffer.from(provider, "utf8"));
-      decipher.setAuthTag(Buffer.from(entry.tag, "base64"));
-      return Buffer.concat([decipher.update(Buffer.from(entry.data, "base64")), decipher.final()]).toString("utf8");
-    } catch {
-      return undefined;
+  // Only the user's own private files: a `.cortex/` shipped in a cloned repo (an attacker's AES
+  // key and API keys) is 0755/0644 or a symlink and is refused (private-path.ts).
+  const untrusted = [from, ...files.map((f) => join(from, f))].map(notPrivateReason).find((r) => r !== undefined);
+  if (untrusted !== undefined) return { _tag: "untrusted-source", from, reason: untrusted };
+  const copied: string[] = [];
+  try {
+    mkdirSync(to, { recursive: true, mode: 0o700 });
+    for (const f of files) {
+      const target = join(to, f);
+      // Exclusive create with mode 0600 in one step: never overwrites, never briefly world-readable.
+      writeFileSync(target, readFileSync(join(from, f)), { flag: "wx", mode: 0o600 });
+      copied.push(target);
     }
-  }
-
-  /** Read the AES key; with `create`, make it (0600, exclusive) when absent. */
-  private secretKey(create: boolean): StoreResult<Buffer> {
-    const path = this.secretKeyPath;
-    try {
-      if (!existsSync(path)) {
-        if (!create) return err("not-found", "no secret key yet");
-        mkdirSync(this.dir, { recursive: true });
-        const fd = openSync(path, "wx", FILE_MODE);
-        try {
-          writeSync(fd, randomBytes(32));
-        } finally {
-          closeSync(fd);
-        }
-      }
-      tighten(path);
-      const key = readFileSync(path);
-      if (key.length !== 32) return err("corrupt", `${SECRET_KEY_FILE} is not a 32-byte key; stored keys cannot be read`);
-      return ok(key);
-    } catch (e) {
-      return err("io", `cannot read ${SECRET_KEY_FILE}: ${messageOf(e)}`);
-    }
-  }
-
-  private readFile(): StoreResult<KeysFile> {
-    const path = this.keysPath;
-    if (!existsSync(path)) return ok({ v: 1, keys: {} });
-    try {
-      tighten(path);
-      const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-      if (!isKeysFile(parsed)) return err("corrupt", `${PROVIDER_KEYS_FILE} is not a Cortex keys file`);
-      return ok(parsed);
-    } catch (e) {
-      return err("corrupt", `cannot read ${PROVIDER_KEYS_FILE}: ${messageOf(e)}`);
-    }
-  }
-
-  private writeFile(file: KeysFile): StoreResult<void> {
-    const tmp = `${this.keysPath}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-    try {
-      mkdirSync(this.dir, { recursive: true });
-      writeFileSync(tmp, JSON.stringify(file, null, 2), { mode: FILE_MODE, flag: "wx" });
-      renameSync(tmp, this.keysPath);
-      tighten(this.keysPath);
-      return ok(undefined);
-    } catch (e) {
+    return { _tag: "copied", from, to };
+  } catch (e) {
+    for (const path of copied) {
       try {
-        if (existsSync(tmp)) unlinkSync(tmp);
+        unlinkSync(path);
       } catch {
-        /* best effort */
+        // best effort: the next start sees a non-empty target and reports it
       }
-      return err("io", `cannot write ${PROVIDER_KEYS_FILE}: ${messageOf(e)}`);
     }
+    return { _tag: "failed", message: errorMessage(e) };
   }
 }
 
-const kidOf = (key: Buffer): string => createHash("sha256").update(key).digest("hex").slice(0, 8);
-
-/** Drop group/other permission bits a file may have picked up (e.g. copied by hand). */
-function tighten(path: string): void {
-  if (process.platform === "win32") return;
-  if ((statSync(path).mode & 0o077) !== 0) chmodSync(path, FILE_MODE);
+/**
+ * True when `from` holds a key pair that {@link migrateLegacyProviderKeys} has not copied to `to`
+ * (for the "keys not read" notice on a plain start; reads nothing but file presence and the AES
+ * key bytes for the already-copied check).
+ */
+export function hasUnmigratedLegacyKeys(from: string, to: string): boolean {
+  if (resolve(from) === resolve(to)) return false;
+  if (![PROVIDER_KEYS_FILE, SECRET_KEY_FILE].every((f) => existsSync(join(from, f)))) return false;
+  return !sameFile(join(from, SECRET_KEY_FILE), join(to, SECRET_KEY_FILE));
 }
 
-function isKeysFile(v: unknown): v is KeysFile {
-  if (typeof v !== "object" || v === null) return false;
-  const o = v as { v?: unknown; keys?: unknown };
-  if (o.v !== 1 || typeof o.keys !== "object" || o.keys === null) return false;
-  return Object.values(o.keys as Record<string, unknown>).every((e) => {
-    if (typeof e !== "object" || e === null) return false;
-    const s = e as Record<string, unknown>;
-    return (
-      typeof s.iv === "string" &&
-      typeof s.tag === "string" &&
-      typeof s.data === "string" &&
-      typeof s.kid === "string" &&
-      typeof s.updatedAt === "number" &&
-      typeof s.preferStored === "boolean"
-    );
-  });
+/** True when both files exist and hold the same bytes (unreadable counts as different). */
+function sameFile(a: string, b: string): boolean {
+  try {
+    return readFileSync(a).equals(readFileSync(b));
+  } catch {
+    return false;
+  }
 }
 
 // ─── The server's store ───

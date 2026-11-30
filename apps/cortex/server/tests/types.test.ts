@@ -12,7 +12,8 @@ describe("Cortex types / config", () => {
 
   it("defaultCortexConfig has expected defaults", () => {
     expect(defaultCortexConfig.port).toBe(4321);
-    expect(defaultCortexConfig.dbPath).toBe(".cortex/cortex.db");
+    // No dbPath default: startCortexServer resolves the data dir per user (cortex-data-dir.ts).
+    expect("dbPath" in defaultCortexConfig).toBe(false);
     expect(defaultCortexConfig.openBrowser).toBe(true);
     expect(defaultCortexConfig.staticAssetsPath).toBeUndefined();
   });

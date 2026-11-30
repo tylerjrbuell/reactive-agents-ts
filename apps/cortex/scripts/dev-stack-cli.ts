@@ -6,8 +6,10 @@
  *   status [--run-dir DIR]
  *
  * `--port` is the Cortex server port (env `CORTEX_PORT`, default 4321); `--ui-port` the Vite port
- * (env `CORTEX_UI_PORT`, default 5173). `--cwd` is the server's working directory, which decides
- * where its database lives (`<cwd>/.cortex/cortex.db`). The runtime dir (pid files and logs) is
+ * (env `CORTEX_UI_PORT`, default 5173). `--cwd` is the server's working directory; given, the
+ * database lives in `<cwd>/.cortex/cortex.db` (passed as `REACTIVE_AGENTS_CORTEX_DIR`; an outer
+ * value of that variable wins), else the server's usual data dir. Provider keys are the per-user store
+ * (`REACTIVE_AGENTS_KEYS_DIR`, else `~/.reactive-agents/keys`). The runtime dir (pid files and logs) is
  * `CORTEX_RUN_DIR` or `<invoking cwd>/.cortex-run`. `stop` kills only pids from those files.
  *
  * Exit codes: 0 ok, 1 failed (refused, never became ready, could not stop), 2 usage error.
@@ -78,7 +80,19 @@ async function start(flags: Flags, env: NodeJS.ProcessEnv): Promise<number> {
   }
   const cwd = resolve(flags.values.get("cwd") ?? cortexRoot);
   const runDir = resolve(flags.values.get("run-dir") ?? resolveRunDir(env, process.cwd()));
-  const childEnv = { ...env, CORTEX_PORT: String(port), CORTEX_NO_OPEN: "1" };
+  // `--cwd <scratch>` is a separate desk: its data stays in `<scratch>/.cortex`, not the per-user dir
+  // a plain Cortex start uses. Without `--cwd` the server resolves its data dir as `bun run cortex`
+  // does (server/services/cortex-data-dir.ts). An outer REACTIVE_AGENTS_CORTEX_DIR wins.
+  const outerDir = env.REACTIVE_AGENTS_CORTEX_DIR?.trim();
+  const dataDir = outerDir ? resolve(outerDir) : flags.values.has("cwd") ? join(cwd, ".cortex") : undefined;
+  const childEnv = {
+    ...env,
+    CORTEX_PORT: String(port),
+    CORTEX_NO_OPEN: "1",
+    // The request guard accepts the Vite UI's loopback Origin only on CORTEX_UI_PORT.
+    ...(withUi ? { CORTEX_UI_PORT: String(uiPort) } : {}),
+    ...(dataDir !== undefined ? { REACTIVE_AGENTS_CORTEX_DIR: dataDir } : {}),
+  };
 
   const started: PidRecord[] = [];
   const abort = async (reason: string): Promise<number> => {
@@ -99,7 +113,7 @@ async function start(flags: Flags, env: NodeJS.ProcessEnv): Promise<number> {
     cwd,
     env: childEnv,
     runDir,
-    dbPath: `${cwd}/.cortex/cortex.db`,
+    ...(dataDir !== undefined ? { dbPath: join(dataDir, "cortex.db") } : {}),
   });
   if (!server.ok) return abort(server.reason);
   started.push(server.record);

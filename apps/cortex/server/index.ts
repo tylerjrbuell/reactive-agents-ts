@@ -35,6 +35,16 @@ import { VoiceSettingsStore } from "./services/voice/voice-settings.js";
 import { createSpeechSupervisor, execDockerRunner } from "./services/voice/speech-supervisor.js";
 import { installOllamaEndpointStore, OllamaEndpointStore } from "./services/ollama-cloud.js";
 import { installProviderKeyStore, ProviderKeyStore } from "./services/provider-key-store.js";
+import { prepareCortexStorage } from "./services/cortex-data-dir.js";
+// Data-dir resolution and the legacy `./.cortex` copy, for hosts such as `rax cortex`.
+export {
+  CORTEX_DATA_DIR_ENV,
+  CORTEX_MIGRATE_ENV,
+  defaultCortexDataDir,
+  migrateCortexDataDir,
+  resolveCortexDataDir,
+} from "./services/cortex-data-dir.js";
+export type { CortexDataDirPlacement, CortexDataDirSource, CortexDataMigration } from "./services/cortex-data-dir.js";
 import { gatewayRouter } from "./api/gateway.js";
 import { channelHubRouter } from "./api/channel-hub.js";
 import { webhookChannelRouter } from "./api/webhook-channel.js";
@@ -67,7 +77,13 @@ import { CortexStartRefusedError } from "./errors.js";
 import { closeOrphanedChatRuns } from "./db/queries.js";
 import { listMcpServers } from "./db/mcp-queries.js";
 import { isLoopbackHost, resolveCortexHostname } from "./listen-host.js";
-import { bindRefusal, guardConfigFromEnv, guardRequest } from "./request-guard.js";
+import { bindRefusal, guardConfigFromEnv, guardRequest, type RequestGuardConfig } from "./request-guard.js";
+
+/**
+ * Largest request body the server reads (Bun's default is 128 MB). The biggest legitimate body
+ * is a voice recording (`MAX_AUDIO_BYTES`, 25 MB); this leaves room for its framing.
+ */
+const MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 
 /** Base URL for startup log and “open browser” (aligns with CORTEX_URL when set). */
 function cortexListenDisplayUrl(port: number): string {
@@ -94,14 +110,6 @@ export async function startCortexServer(
   // Auto-resolve UI assets path when not provided, so npm consumers get the bundled UI
   // without configuration. From dist/index.js → `../ui/build`. From source server/index.ts →
   // `../ui/build`. Both layouts go up one level to reach the package root.
-  const resolvedConfig: CortexConfig = {
-    ...defaultCortexConfig,
-    ...config,
-    staticAssetsPath:
-      config.staticAssetsPath ??
-      defaultCortexConfig.staticAssetsPath ??
-      new URL("../ui/build", import.meta.url).pathname,
-  };
 
   // Off loopback the API needs an access token; refuse to start before anything is opened or bound.
   applyCortexProcessDefaults();
@@ -110,11 +118,34 @@ export async function startCortexServer(
   const refusal = bindRefusal(resolveCortexHostname(config.hostname, env.raw), token);
   if (refusal !== undefined) throw new CortexStartRefusedError({ message: refusal });
 
+  // Data and keys are per user (services/cortex-data-dir.ts): an explicit dbPath/dataDir, else
+  // REACTIVE_AGENTS_CORTEX_DIR, else a legacy ./.cortex (used, with a notice), else
+  // ~/.reactive-agents/cortex. A legacy key pair is copied once into the per-user key store.
+  const storage = prepareCortexStorage({
+    ...(config.dbPath !== undefined ? { dbPath: config.dbPath } : {}),
+    ...(config.dataDir !== undefined ? { dataDir: config.dataDir } : {}),
+    ...(config.keysDir !== undefined ? { keysDir: config.keysDir } : {}),
+    ...(config.migrateLegacyData !== undefined ? { migrateLegacyData: config.migrateLegacyData } : {}),
+    env: env.raw,
+  });
+  for (const notice of storage.notices) cortexLog(notice.level, "storage", notice.message);
+  cortexLog("info", "storage", `data: ${storage.placement.dir} · provider keys: ${storage.keysDir}`);
+
+  const resolvedConfig: CortexConfig = {
+    ...defaultCortexConfig,
+    ...config,
+    dbPath: storage.placement.dbPath,
+    staticAssetsPath:
+      config.staticAssetsPath ??
+      defaultCortexConfig.staticAssetsPath ??
+      new URL("../ui/build", import.meta.url).pathname,
+  };
+
   const runtime = createCortexRuntime(resolvedConfig);
 
-  // Provider keys saved in Settings: encrypted beside the DB; every build path reads them
-  // through `providerKeyForAgent` (services/provider-key-store.ts).
-  const providerKeys = new ProviderKeyStore({ dir: dirname(resolvedConfig.dbPath) });
+  // Provider keys saved in Settings live in the per-user key store shared with `rax`
+  // (services/provider-key-store.ts); every build path reads them through `providerKeyForAgent`.
+  const providerKeys = new ProviderKeyStore({ dir: storage.keysDir });
   installProviderKeyStore(providerKeys);
   // The Ollama endpoint saved in Settings (Ollama Cloud preset) applies to every agent build
   // and probe in this process (services/ollama-cloud.ts).
@@ -186,7 +217,9 @@ export async function startCortexServer(
 
   // DNS-rebinding wall, cross-site check and access token for /api/* and /ws/* (request-guard.ts);
   // runs before routing, WS upgrades included.
-  const guard = { ...guardConfigFromEnv(env.raw), ...(token ? { token } : {}) };
+  // A loopback Origin passes only on this server's port, CORTEX_UI_PORT or the CORTEX_URL port.
+  const guardFor = (port: number): RequestGuardConfig => ({ ...guardConfigFromEnv(env.raw, port), ...(token ? { token } : {}) });
+  let guard = guardFor(resolvedConfig.port);
   // Opt-in supervisor for a local Speaches container (services/voice/speech-supervisor.ts); inert until the user turns it on.
   const voiceSettings = new VoiceSettingsStore(dirname(resolvedConfig.dbPath));
   // Loopback bind or an access token: this Cortex may run docker and bind local ports for OAuth sign-in.
@@ -300,8 +333,11 @@ export async function startCortexServer(
   // Bun’s default idleTimeout (~10s) drops connections that send no response bytes yet — e.g. long MCP
   // `refresh-tools` (docker pull / handshake). Node’s Vite proxy then logs "socket hang up". 0 disables.
   app.listen(
-    { port: resolvedConfig.port, hostname, idleTimeout: 0 },
+    { port: resolvedConfig.port, hostname, idleTimeout: 0, maxRequestBodySize: MAX_REQUEST_BODY_BYTES },
     () => {
+      // Port 0 (tests, embedders): the loopback origin allowlist needs the port actually bound.
+      const bound = app.server?.port;
+      if (bound !== undefined && bound !== resolvedConfig.port) guard = guardFor(bound);
       if (!env.spawnedByRax) {
         cortexBanner(`\n◈ CORTEX running at ${displayUrl}\n`);
         cortexLog(

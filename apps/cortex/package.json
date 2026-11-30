@@ -60,7 +60,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "elysia": "^1.1.0",
+    "elysia": "^1.4.29",
     "effect": "^3.10.0",
     "@reactive-agents/core": "0.19.1",
     "@reactive-agents/memory": "0.19.1",

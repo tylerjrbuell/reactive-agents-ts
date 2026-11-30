@@ -29,6 +29,8 @@ process.env.USERPROFILE = dir;
 process.env.XDG_CONFIG_HOME = join(dir, ".config");
 process.env.XDG_DATA_HOME = join(dir, ".local", "share");
 process.env.REACTIVE_AGENTS_RUNS_DIR = join(dir, "runs");
+// Provider keys are per user (~/.reactive-agents/keys) since 0.20: keep the demo off the real store.
+process.env.REACTIVE_AGENTS_KEYS_DIR = join(dir, "keys");
 process.env.CORTEX_NO_OPEN = "1";
 process.env.CORTEX_LOG = "warn";
 process.env.CORTEX_HOST = "127.0.0.1";

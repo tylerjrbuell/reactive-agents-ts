@@ -18,6 +18,7 @@ import {
   splitCortexListInput,
 } from "./cortex-agent-config.js";
 import { isDurableBuild } from "./crashed-runs.js";
+import { stripUntrustedBuildKeys } from "./raw-config-trust.js";
 
 /**
  * `.withMetaTools` `todoGuidance` option: passed only when the to-do tool is on AND at least one
@@ -446,10 +447,10 @@ export function cortexParamsToAgentConfig(
   // curated `draft` OVER rawConfig so curated cortex controls win, while
   // advanced framework-only fields the UI doesn't curate still flow through.
   // Decode validates the merged result — an invalid override fails cleanly here.
-  const effective =
-    params.rawConfig && Object.keys(params.rawConfig).length > 0
-      ? deepMerge(params.rawConfig, draft)
-      : draft;
+  // `rawConfig.mcpServers` is dropped (raw-config-trust.ts): MCP servers come only from saved,
+  // enabled rows (`params.mcpConfigs`), never from overrides an imported file could carry.
+  const raw = params.rawConfig ? stripUntrustedBuildKeys(params.rawConfig) : undefined;
+  const effective = raw && Object.keys(raw).length > 0 ? deepMerge(raw, draft) : draft;
 
   return Schema.decodeUnknownSync(AgentConfigSchema)(effective);
 }

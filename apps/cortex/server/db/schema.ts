@@ -21,6 +21,21 @@ export function securePrivateStorage(dbPath: string, dirCreated: boolean): void 
   }
 }
 
+/**
+ * Write a consistent copy of the database at `sourcePath` to `targetPath` (`VACUUM INTO`: the
+ * WAL is folded in and a concurrent writer cannot tear the copy). The source is opened read-only:
+ * its data is never changed (SQLite may create the usual `-wal`/`-shm` sidecars beside it).
+ * Throws on failure; the caller (`migrateCortexDataDir`) turns that into a tagged result.
+ */
+export function snapshotDatabase(sourcePath: string, targetPath: string): void {
+  const db = new Database(sourcePath, { readonly: true });
+  try {
+    db.run("VACUUM INTO ?", [targetPath]);
+  } finally {
+    db.close();
+  }
+}
+
 export function openDatabase(dbPath: string): Database {
   const dir = path.dirname(dbPath);
   const dirCreated = dbPath !== ":memory:" && !existsSync(dir);
