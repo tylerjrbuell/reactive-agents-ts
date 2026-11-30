@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { ChatTurn } from "$lib/stores/chat-store.js";
   import { tooltip } from "$lib/actions/tooltip.js";
-  import { prettyArgs, previewArgs, turnSteps, turnSummary } from "$lib/stores/chat-timeline.js";
+  import { prettyArgs, turnSteps, turnSummary } from "$lib/stores/chat-timeline.js";
+  import { loopArgs, splitToolName, stripResultWrapper } from "$lib/tool-result-display.js";
   import type { ChatToolCall } from "$lib/stores/chat-store.js";
   import { groupToolNames } from "$lib/tool-groups.js";
   import ChatSubAgentCards from "$lib/components/ChatSubAgentCards.svelte";
@@ -60,14 +61,14 @@
               role="img"
               aria-label={call.status}
             ><Icon name={call.status === "running" ? "circle" : call.status === "failed" ? "alert" : "tool"} size="sm" /></span>
-            <span class="font-semibold text-[var(--cortex-io)]">{call.name}</span>
+            <span class="shrink-0 font-semibold text-[var(--cortex-io)]">{#if splitToolName(call.name).server}<span class="font-normal text-[var(--cortex-text-3)]">{splitToolName(call.name).server}/</span>{/if}{splitToolName(call.name).tool}</span>
             {#if !open && call.args !== undefined}
-              <span class="min-w-0 flex-1 truncate text-[var(--cortex-text-2)]">{previewArgs(call.args)}</span>
+              <span class="ml-1 min-w-0 flex-1 truncate text-[var(--cortex-text-3)]" use:tooltip={loopArgs(call.args)}>{loopArgs(call.args)}</span>
             {:else}
               <span class="flex-1"></span>
             {/if}
             {#if call.durationMs != null}
-              <span class="shrink-0 tabular-nums text-[var(--cortex-text-2)]">{call.durationMs}ms</span>
+              <span class="ml-2 shrink-0 tabular-nums text-[var(--cortex-text-2)]">{fmtMs(call.durationMs)}</span>
             {/if}
           </button>
           {#if open}
@@ -87,7 +88,7 @@
                 {#if call.status === "running"}
                   <span class="font-mono italic text-[var(--cortex-text-2)] {text}">running…</span>
                 {:else if (call.status === "failed" ? call.error : call.result) !== undefined}
-                  <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug {call.status === 'failed' ? 'text-[var(--cortex-bad)]' : 'text-[var(--cortex-text)]'} {text}">{call.status === "failed" ? call.error : call.result}{call.resultTruncated ? "\n… (truncated)" : ""}</pre>
+                  <pre class="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono leading-snug {call.status === 'failed' ? 'text-[var(--cortex-bad)]' : 'text-[var(--cortex-text)]'} {text}">{call.status === "failed" ? call.error : stripResultWrapper(call.result ?? "")}{call.resultTruncated ? "\n… (truncated)" : ""}</pre>
                 {:else}
                   <span class="font-mono italic text-[var(--cortex-text-2)] {text}">no output</span>
                 {/if}

@@ -7,6 +7,8 @@
    */
   import type { ReactLoop } from "@reactive-agents/ui-core";
   import Icon from "../kit/Icon.svelte";
+  import { tooltip } from "../../actions/tooltip.js";
+  import { splitToolName } from "../../tool-result-display.js";
 
   interface Props {
     loop: ReactLoop;
@@ -16,6 +18,7 @@
   const ICON = { running: "retry", done: "check-circle", failed: "alert-circle" } as const;
   const WORD = { running: "running", done: "done", failed: "failed" } as const;
   const fmtMs = (ms: number): string => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`);
+  const serverOf = (name: string): string | undefined => splitToolName(name).server;
 </script>
 
 <ol class="loop">
@@ -27,7 +30,11 @@
         {#each r.actions as a (a.id)}
           <span class="action" data-status={a.status} data-testid="loop-action">
             <span class="ico" role="img" aria-label={WORD[a.status]}><Icon name={ICON[a.status]} size="sm" /></span>
-            <span class="call"><span class="tool">{a.shortName}</span>{#if a.args}<span class="args">({a.args})</span>{/if}{#if a.durationMs !== undefined && a.status !== "running"}<span class="dur"> {fmtMs(a.durationMs)}</span>{/if}</span>
+            <span class="call">
+              <span class="name">{#if serverOf(a.name)}<span class="server">{serverOf(a.name)}/</span>{/if}<span class="tool">{a.shortName}</span></span>
+              {#if a.args}<span class="args" use:tooltip={a.args}>{a.args}</span>{/if}
+              {#if a.durationMs !== undefined && a.status !== "running"}<span class="dur">{fmtMs(a.durationMs)}</span>{/if}
+            </span>
           </span>
           {#if a.observation}<span class="obs" data-status={a.status} data-testid="loop-observation">{a.observation}</span>{/if}
         {/each}
@@ -50,9 +57,12 @@
   .action[data-status="done"] .ico { color: var(--cortex-ok); }
   .action[data-status="running"] .ico { color: var(--cortex-accent); }
   .action[data-status="failed"] .ico { color: var(--cortex-bad); }
-  .call { min-width: 0; overflow-wrap: anywhere; }
-  .tool { font-family: var(--cortex-font-mono); }
+  .call { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+  .tool, .server { font-family: var(--cortex-font-mono); }
+  .server { color: var(--cortex-text-3); }
   .args, .dur { color: var(--cortex-text-3); font-family: var(--cortex-font-mono); }
+  .args { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dur { margin-left: auto; font-variant-numeric: tabular-nums; }
   .obs { padding-left: 19px; color: var(--cortex-text-2); overflow-wrap: anywhere; }
   .obs[data-status="failed"] { color: var(--cortex-bad); }
 </style>

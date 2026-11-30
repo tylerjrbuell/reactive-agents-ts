@@ -1,3 +1,5 @@
+import { redactSecrets } from "./run-error.js";
+
 /**
  * Display-side cleanup of a tool call's result and arguments for the transcript.
  *
@@ -78,3 +80,6 @@ export function argsLine(args: unknown, redact: (text: string) => string, max = 
   const safe = redact(text);
   return safe.length > max ? `${safe.slice(0, max - 1)}…` : safe;
 }
+
+/** Collapsed-row arguments with secrets redacted: `argsLine` over the host's `redactSecrets`. */
+export const loopArgs = (args: unknown): string => argsLine(args, redactSecrets);

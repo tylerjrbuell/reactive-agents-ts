@@ -12,6 +12,7 @@
   import StrategyCard from "$lib/components/strategy/StrategyCard.svelte";
   import { reactLoopOf, strategyStatusOf } from "@reactive-agents/ui-core";
   import { planCardModel } from "$lib/checklist-view.js";
+  import { loopArgs, withCleanResults } from "$lib/tool-result-display.js";
   import ChatRunEndingNote from "$lib/components/ChatRunEndingNote.svelte";
   import RunNotes from "$lib/components/run/RunNotes.svelte";
   import ChatRunFailedNote from "$lib/components/ChatRunFailedNote.svelte";
@@ -75,7 +76,7 @@
   // The goal-checks card already draws a plan strategy's plan: the strategy card adds nothing then.
   const hasPlan = $derived(turn.checklist !== undefined && planCardModel(turn.checklist, { ended: !turn.streaming }).plan.length > 0);
   // The ReAct loop the reactive card draws: thought, action, observation per iteration (args redacted by previewArgs).
-  const reactLoop = $derived(reactLoopOf({ steps: turn.reasoningSteps ?? [], calls: turn.toolCalls ?? [], ended: !turn.streaming, describeArgs: previewArgs }));
+  const reactLoop = $derived(reactLoopOf({ steps: turn.reasoningSteps ?? [], calls: withCleanResults(turn.toolCalls ?? [], true), ended: !turn.streaming, describeArgs: loopArgs }));
   // A run waiting on the user's approval is not thinking: the approval card says what it waits for.
   const waitingOnYou = $derived(turn.streaming === true && (turn.liveApproval !== undefined || turn.liveInteraction !== undefined));
   const showIdle = $derived(turn.streaming === true && answer === undefined && !lastIsRunningGroup && !waitingOnYou);
