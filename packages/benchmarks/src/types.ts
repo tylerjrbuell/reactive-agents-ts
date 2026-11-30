@@ -556,7 +556,8 @@ export interface CompetitorVariant {
   readonly type: "competitor";
   readonly id: string;
   readonly label: string;
-  readonly framework: "langchain" | "vercel-ai" | "openai-agents" | "mastra" | "llamaindex";
+  /** `plain-loop` = no framework: a hand-written Ollama `/api/chat` tool loop (competitors/ollama-plain-loop.ts). */
+  readonly framework: "langchain" | "vercel-ai" | "openai-agents" | "mastra" | "llamaindex" | "plain-loop";
   readonly frameworkVersion?: string;
   readonly frameworkConfig?: Record<string, unknown>;
 }

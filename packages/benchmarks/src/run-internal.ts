@@ -115,6 +115,27 @@ export function computeGroundingSet(
   return declared ?? (task.fixtures?.length ? ["file-read"] : builtins)
 }
 
+/**
+ * The exact task prompt an internal (RA) cell sends: each fixture's relative
+ * path is replaced by its absolute path under `tmpDir`, and fixture-bearing
+ * tasks get a "Working directory for this task" header. Exported so a baseline
+ * arm (e.g. the plain Ollama tool loop) can send the byte-identical prompt;
+ * otherwise prompt wording, not the harness, would differ between arms.
+ */
+export function resolveBenchPrompt(task: BenchmarkTask, tmpDir: string): string {
+  let resolvedPrompt = task.prompt
+  for (const fixture of task.fixtures ?? []) {
+    const absPath = join(tmpDir, fixture.path)
+    // Word-boundary replacement so "report.md" inside "my-report.md"
+    // doesn't get corrupted; preserves the original task prose otherwise.
+    const re = new RegExp(`\\b${fixture.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g")
+    resolvedPrompt = resolvedPrompt.replace(re, absPath)
+  }
+  return task.fixtures?.length
+    ? `Working directory for this task: ${tmpDir}\n\n${resolvedPrompt}`
+    : task.prompt
+}
+
 async function runInternal(
   task: BenchmarkTask,
   model: ModelVariant,
@@ -336,17 +357,7 @@ async function runInternal(
       // arm-level signal on cs-overflow-* cells. The fix: substitute each
       // declared fixture's relative path with its absolute path INSIDE the
       // task prompt itself, so the model has nothing relative to drop.
-      let resolvedPrompt = task.prompt
-      for (const fixture of task.fixtures ?? []) {
-        const absPath = join(tmpDir, fixture.path)
-        // Word-boundary replacement so "report.md" inside "my-report.md"
-        // doesn't get corrupted; preserves the original task prose otherwise.
-        const re = new RegExp(`\\b${fixture.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g")
-        resolvedPrompt = resolvedPrompt.replace(re, absPath)
-      }
-      const prompt = task.fixtures?.length
-        ? `Working directory for this task: ${tmpDir}\n\n${resolvedPrompt}`
-        : task.prompt
+      const prompt = resolveBenchPrompt(task, tmpDir)
       // Hard-kill on timeout (feedback-loop amplification, 2026-07-07): the old
       // Promise.race abandoned the agent fiber, which kept consuming the GPU
       // and degraded every later cell (qwen3:14b session: successful cell
