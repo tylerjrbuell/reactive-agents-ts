@@ -5,7 +5,7 @@
 [![npm](https://img.shields.io/npm/v/@reactive-agents/mcp-server?color=CB3837&logo=npm)](https://www.npmjs.com/package/@reactive-agents/mcp-server)
 [![docs](https://img.shields.io/badge/docs-reactiveagents.dev-7C3AED)](https://docs.reactiveagents.dev/guides/tools/mcp-tools/)
 
-> **Stability:** experimental. New package; option names and the HTTP defaults can change between minors, and OAuth resource-server mode is not built yet.
+> **Stability:** experimental. New package; option names and the HTTP defaults can change between minors.
 
 The agent arrives as an injected executor function, so this package depends on neither the runtime nor the reasoning layer. The host sees one tool, `run_agent`, with a single `input` string argument.
 
@@ -58,14 +58,43 @@ await handle.connect(new StdioServerTransport());
 
 HTTP security defaults:
 
-- Binds `127.0.0.1`. A non-loopback bind without `token` is refused. With `token`, every request needs `Authorization: Bearer <token>`.
+- Binds `127.0.0.1`. A non-loopback bind without `token` or `oauth` is refused. With `token`, every request needs `Authorization: Bearer <token>`.
 - DNS-rebinding protection: the `Host` header must name an allowed hostname (`allowedHosts`, default the loopback names or the bound hostname), and any request carrying an `Origin` header gets 403 unless the origin is in `allowedOrigins`. Desktop hosts and CLIs send no `Origin` and are allowed.
 - Stateless: no session IDs. POST only; GET and DELETE get 405. Request bodies are capped at 1 MiB.
 - The executor receives only the input and an abort signal, never the bearer token. Dropping the HTTP request aborts the signal.
 
+## OAuth 2.1 resource server
+
+Pass `oauth` (exclusive with `token`) to validate access tokens minted by your own authorization server. The server never issues tokens or registers clients.
+
+```ts
+const server = await serveAgentMcpHttp({
+  name: "researcher",
+  description: "Researches a topic",
+  executor,
+  hostname: "0.0.0.0",
+  allowedHosts: ["agents.example.com"],
+  oauth: {
+    resource: "https://agents.example.com/mcp",
+    authorizationServers: ["https://auth.example.com"],
+    jwksUri: "https://auth.example.com/.well-known/jwks.json",
+    requiredScopes: ["agents:run"],
+  },
+});
+```
+
+Put it behind a TLS proxy that forwards both `/mcp` and `/.well-known/oauth-protected-resource*` to the server.
+
+- `resource`: canonical URI of this server; tokens must carry it as their audience (RFC 8707). `https` unless loopback, no fragment.
+- `authorizationServers`: issuer(s); a JWT `iss` must match one exactly.
+- `jwksUri` or `verifier`: exactly one. `jwksUri` uses the built-in JWT check; `verifier` handles opaque tokens (for example RFC 7662 introspection).
+- `requiredScopes`: scopes every call needs; a missing scope gets 403 `insufficient_scope`.
+- `algorithms`: accepted JWS algorithms, default `["RS256", "ES256", "EdDSA"]`; `HS*` and `none` are refused.
+
+The server publishes RFC 9728 metadata at `/.well-known/oauth-protected-resource`, accepts tokens only in the `Authorization` header, and fails closed: a missing, foreign, expired or unverifiable token gets 401 with a challenge. The token and its claims never reach the executor. Setup and IdP details: [OAuth 2.1 resource server](https://docs.reactiveagents.dev/guides/serve-over-mcp/#oauth-21-resource-server).
+
 ## Limitations
 
-- No OAuth 2.1 resource-server mode yet; remote deployments use a static bearer token behind a TLS proxy.
 - Results return as one JSON response; there are no progress notifications while the agent runs.
 
 ## Documentation
