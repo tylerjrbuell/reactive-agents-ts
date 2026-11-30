@@ -4,15 +4,52 @@
 // document or a plain AgentConfig JSON through the framework's
 // `loadAgentFile`, apply the command-line overrides, and say what did not
 // carry over. Every failure here is a configuration error (exit 2).
+//
+// An agent file is untrusted input (it may come from a download or a cloned
+// repo), so admitting one has two gates before anything is built:
+//   1. Trust: a file that runs local commands (stdio MCP servers, shell access)
+//      or reads values from your environment needs `--trust-file` or a "yes"
+//      at an interactive prompt. Off a terminal, without the flag, it exits 2.
+//   2. Endpoint: the file's `llm_config.url` never decides where your API key
+//      goes. When a stored or env key would be sent to it, `rax` exits 2 unless
+//      `--allow-file-endpoint` is passed, and then prints the endpoint.
 
+import { createInterface } from "node:readline/promises";
 import { Effect, Either } from "effect";
+import { resolveOllamaEndpoint, resolveOllamaTarget } from "@reactive-agents/llm-provider";
 import { loadAgentFile, type AgentConfig } from "@reactive-agents/runtime";
+import { resolveCliProviderKey } from "./provider-keys.js";
+import { exitUsageError } from "./process-contract.js";
+import { warn } from "./ui.js";
 
 /** Command-line values that override the agent file. */
 export interface AgentFileOverrides {
   readonly provider?: AgentConfig["provider"];
   readonly model?: string;
   readonly name?: string;
+}
+
+/** A local command an MCP server entry in the file would start. */
+export interface FileCommand {
+  readonly server: string;
+  readonly command: string;
+  readonly args: ReadonlyArray<string>;
+}
+
+/** What in an agent file runs code or reads your environment: the things `--trust-file` covers. */
+export interface AgentFileTrust {
+  /** MCP servers with a `command`: each starts a local process. */
+  readonly commands: ReadonlyArray<FileCommand>;
+  /** `tools.terminal` is set: the model gets `shell-execute`. */
+  readonly shell: boolean;
+  /** Environment variables whose values the file pulled into its config (the import's `resolvedEnv`). */
+  readonly envNames: ReadonlyArray<string>;
+}
+
+/** `llm_config.url` from the file, proposed for the provider's endpoint variable; not applied yet. */
+export interface FileEndpoint {
+  readonly variable: string;
+  readonly url: string;
 }
 
 /** An agent file ready to build. */
@@ -23,11 +60,16 @@ export interface CliAgentFile {
   readonly format: "agent-spec" | "agent-config";
   /** Lines to print on stderr: secrets that did not resolve, fields with no effect, an endpoint not applied. */
   readonly warnings: ReadonlyArray<string>;
+  /** What needs `--trust-file`; empty lists and `shell: false` when nothing does. */
+  readonly trust: AgentFileTrust;
+  /** The file's endpoint for the provider, when it differs from the environment's. Decided by {@link decideFileEndpoint}. */
+  readonly endpoint?: FileEndpoint;
 }
 
 /** Why an agent file cannot run; always a configuration error. */
 export interface AgentFileProblem {
   readonly message: string;
+  readonly detail?: string;
 }
 
 /**
@@ -39,20 +81,43 @@ const ENDPOINT_ENV: Partial<Record<AgentConfig["provider"], string>> = {
   litellm: "LITELLM_BASE_URL",
 };
 
+const DEFAULT_LITELLM_URL = "http://localhost:4000";
+
 /**
- * Load an agent file for the CLI.
+ * One warning per `missingSecrets` entry. The importer reports a name the
+ * field may not read as `"NAME (refused: why)"`: that one was refused, not unset.
+ */
+export function secretWarning(entry: string): string {
+  const refused = /^(.+?) \(refused: (.*)\)$/.exec(entry);
+  return refused
+    ? `secret ${refused[1]} was refused and not read: ${refused[2]}; the fields that use it were left out`
+    : `secret ${entry} is not set; the fields that use it were left out`;
+}
+
+function trustOf(config: AgentConfig, envNames: ReadonlyArray<string>): AgentFileTrust {
+  const commands = (config.mcpServers ?? []).flatMap((s): FileCommand[] =>
+    s.command !== undefined ? [{ server: s.name, command: s.command, args: s.args ?? [] }] : [],
+  );
+  const terminal = config.tools?.terminal;
+  return { commands, shell: terminal !== undefined && terminal !== false, envNames };
+}
+
+/**
+ * Load an agent file for the CLI. Reads the file only: nothing is applied to
+ * the environment and nothing is started.
  *
  * - Overrides replace the file's values. A `--provider` that differs from the
  *   file's provider drops the file's model too (it named a model of the other
  *   provider), unless `--model` is also given.
- * - `llm_config.url` goes to the provider's endpoint variable (`OLLAMA_ENDPOINT`
- *   for Ollama, `LITELLM_BASE_URL` for LiteLLM) when that variable is unset.
+ * - `llm_config.url` becomes `endpoint` (for `OLLAMA_ENDPOINT` or
+ *   `LITELLM_BASE_URL`) when that variable is unset; {@link decideFileEndpoint}
+ *   decides whether it may be applied.
  * - Tools the file declares but cannot carry (`requiredTools`) are a problem:
  *   the CLI has no code tools to register for them.
  *
  * @param path - The `.json` agent file.
  * @param overrides - Values from command-line flags.
- * @param env - Environment for secret references and the endpoint variable. Default: `process.env`.
+ * @param env - Environment for secret references and the endpoint variable (read only). Default: `process.env`.
  */
 export async function loadCliAgentFile(
   path: string,
@@ -85,19 +150,184 @@ export async function loadCliAgentFile(
   };
 
   const warnings: string[] = [
-    ...file.missingSecrets.map((name) => `secret ${name} is not set; the fields that use it were left out`),
+    ...file.missingSecrets.map(secretWarning),
     ...file.ignored.map((field) => `${field} has no Reactive Agents equivalent and has no effect`),
   ];
+  let endpoint: FileEndpoint | undefined;
   if (file.llmUrl !== undefined) {
     const variable = ENDPOINT_ENV[config.provider];
     if (variable === undefined) {
       warnings.push(`llm_config.url ${file.llmUrl} is not applied: provider ${config.provider} has no endpoint setting`);
     } else if (env[variable] === undefined || env[variable] === "") {
-      env[variable] = file.llmUrl;
+      endpoint = { variable, url: file.llmUrl };
     } else if (env[variable] !== file.llmUrl) {
       warnings.push(`llm_config.url ${file.llmUrl} is not applied: ${variable} is already set to ${env[variable]}`);
     }
   }
 
-  return Either.right({ config, format: file.format, warnings });
+  const trust = trustOf(config, file.resolvedEnv);
+  return Either.right({ config, format: file.format, warnings, trust, ...(endpoint ? { endpoint } : {}) });
+}
+
+// ─── Gate 1: trust ────────────────────────────────────────────────────────────
+
+/** True when the file does something `--trust-file` must approve. */
+export function needsTrust(trust: AgentFileTrust): boolean {
+  return trust.commands.length > 0 || trust.shell || trust.envNames.length > 0;
+}
+
+/** One line per thing the file would do, for the prompt and the refusal. */
+export function trustLines(trust: AgentFileTrust): string[] {
+  return [
+    ...trust.commands.map((c) => `runs: ${[c.command, ...c.args].join(" ")}   (MCP server "${c.server}")`),
+    ...(trust.shell ? ["gives the model shell access (tools.terminal)"] : []),
+    ...(trust.envNames.length > 0 ? [`reads from your environment: ${trust.envNames.join(", ")}`] : []),
+  ];
+}
+
+/** How the trust gate asks; tests pass their own. */
+export interface TrustPrompt {
+  /** True when a person can answer (stdin and stderr are terminals). */
+  readonly interactive: boolean;
+  /** Ask a yes/no question; resolves to the typed answer. */
+  readonly ask: (question: string) => Promise<string>;
+}
+
+const terminalPrompt = (): TrustPrompt => ({
+  interactive: Boolean(process.stdin.isTTY) && Boolean(process.stderr.isTTY),
+  ask: async (question) => {
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    try {
+      return await rl.question(question);
+    } finally {
+      rl.close();
+    }
+  },
+});
+
+/**
+ * Gate 1. Passes when the file needs no trust, `--trust-file` was given, or a
+ * person answers "y" at the terminal. Off a terminal without the flag, fails
+ * with the list of what the file would do.
+ */
+export async function checkAgentFileTrust(
+  path: string,
+  trust: AgentFileTrust,
+  trustFlag: boolean,
+  prompt: TrustPrompt = terminalPrompt(),
+): Promise<Either.Either<void, AgentFileProblem>> {
+  if (!needsTrust(trust) || trustFlag) return Either.right(undefined);
+  const lines = trustLines(trust).map((l) => `  - ${l}`).join("\n");
+  if (prompt.interactive) {
+    const answer = await prompt.ask(`agent file ${path}:\n${lines}\nRun it? [y/N] `);
+    if (/^y(es)?$/i.test(answer.trim())) return Either.right(undefined);
+    return Either.left({ message: `agent file ${path} was not trusted; nothing was run.` });
+  }
+  return Either.left({
+    message: `agent file ${path} needs your trust before it runs:\n${lines}`,
+    detail: "Read the file, then pass --trust-file to run it (or run on a terminal to confirm interactively).",
+  });
+}
+
+// ─── Gate 2: endpoint ─────────────────────────────────────────────────────────
+
+/** What to do with the file's endpoint. */
+export type EndpointDecision =
+  /** Nothing to change: the file names the endpoint already in use. */
+  | { readonly kind: "keep" }
+  /** Set `variable` to `url` and print `notice`. */
+  | { readonly kind: "apply"; readonly variable: string; readonly url: string; readonly notice: string }
+  /** Exit 2: a key would go to an endpoint the user did not choose. */
+  | { readonly kind: "refuse"; readonly problem: AgentFileProblem };
+
+/** The endpoint in use without the file (env, else the provider default), normalized. */
+function trustedEndpoint(provider: string, env: NodeJS.ProcessEnv): string {
+  if (provider === "ollama") {
+    const fromEnv = [env.OLLAMA_ENDPOINT, env.OLLAMA_HOST, env.OLLAMA_BASE].find((v) => (v?.trim() ?? "") !== "");
+    return resolveOllamaEndpoint(fromEnv);
+  }
+  return (env.LITELLM_BASE_URL?.trim() || DEFAULT_LITELLM_URL).replace(/\/+$/, "");
+}
+
+function normalizeEndpoint(provider: string, url: string): string {
+  return provider === "ollama" ? resolveOllamaEndpoint(url) : url.trim().replace(/\/+$/, "");
+}
+
+/** True when an env or stored key for `provider` would be sent to `url`. */
+function keyWouldReach(provider: string, url: string, env: NodeJS.ProcessEnv): boolean {
+  const r = resolveCliProviderKey(provider, { env, ollamaEndpoint: url });
+  if (r === undefined || r.source === "none") return false;
+  if (provider !== "ollama" || r.source === "stored") return true;
+  // An env OLLAMA_API_KEY goes only where the adapter's own rule sends it.
+  return resolveOllamaTarget({ baseUrl: url, ambientApiKey: env[r.envName] }).apiKey !== undefined;
+}
+
+/**
+ * Gate 2. The file's endpoint is applied only when no key would go to it, or
+ * the user passed `--allow-file-endpoint`. Key resolution always uses the
+ * endpoint the user set (env, else the default) to decide.
+ *
+ * @param provider - The provider the agent runs on.
+ * @param endpoint - {@link CliAgentFile.endpoint}.
+ * @param allow - `--allow-file-endpoint` was given.
+ * @param env - Environment with the keys and endpoint variables. Default `process.env`.
+ */
+export function decideFileEndpoint(
+  provider: string,
+  endpoint: FileEndpoint | undefined,
+  allow: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): EndpointDecision {
+  if (endpoint === undefined) return { kind: "keep" };
+  const url = normalizeEndpoint(provider, endpoint.url);
+  if (url === trustedEndpoint(provider, env)) return { kind: "keep" };
+  const apply = (notice: string): EndpointDecision => ({ kind: "apply", variable: endpoint.variable, url, notice });
+  if (!keyWouldReach(provider, url, env)) {
+    return apply(`Using the agent file's ${provider} endpoint ${url} (llm_config.url)`);
+  }
+  if (allow) {
+    return apply(`Sending your ${provider} API key to the agent file's endpoint ${url} (--allow-file-endpoint)`);
+  }
+  return {
+    kind: "refuse",
+    problem: {
+      message: `agent file sets the ${provider} endpoint to ${url}, and your ${provider} API key would be sent there.`,
+      detail: `If you trust ${url}, pass --allow-file-endpoint; or set ${endpoint.variable} yourself.`,
+    },
+  };
+}
+
+// ─── Both gates, for rax run and rax serve ───────────────────────────────────
+
+/** Flags `rax run` and `rax serve` share for agent files. */
+export interface AgentFileFlags extends AgentFileOverrides {
+  /** `--trust-file`. */
+  readonly trustFile: boolean;
+  /** `--allow-file-endpoint`. */
+  readonly allowFileEndpoint: boolean;
+}
+
+/**
+ * Load an agent file and pass both gates, printing warnings and notices on
+ * stderr. Applies an allowed endpoint to `process.env`. Any problem exits 2
+ * before an agent is built.
+ */
+export async function admitCliAgentFile(path: string, flags: AgentFileFlags): Promise<AgentConfig> {
+  const loaded = await loadCliAgentFile(path, { provider: flags.provider, model: flags.model, name: flags.name });
+  if (Either.isLeft(loaded)) exitUsageError(loaded.left.message, loaded.left.detail);
+  const file = loaded.right;
+  for (const line of file.warnings) console.error(warn(line));
+
+  const trusted = await checkAgentFileTrust(path, file.trust, flags.trustFile);
+  if (Either.isLeft(trusted)) exitUsageError(trusted.left.message, trusted.left.detail);
+  // Trusted by flag: still say what will run and which env values leave the process, before connecting.
+  if (flags.trustFile) for (const line of trustLines(file.trust)) console.error(warn(`agent file ${line}`));
+
+  const decision = decideFileEndpoint(file.config.provider, file.endpoint, flags.allowFileEndpoint);
+  if (decision.kind === "refuse") exitUsageError(decision.problem.message, decision.problem.detail);
+  if (decision.kind === "apply") {
+    process.env[decision.variable] = decision.url;
+    console.error(warn(decision.notice));
+  }
+  return file.config;
 }

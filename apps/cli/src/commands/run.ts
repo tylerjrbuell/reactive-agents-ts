@@ -6,12 +6,11 @@ import {
   type ReactiveAgentBuilder,
 } from "@reactive-agents/runtime";
 import type { TestTurn } from "@reactive-agents/llm-provider";
-import { Either } from "effect";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { createSpinner, kv, muted, fail, section, info, hint, warn, formatCost } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
-import { loadCliAgentFile } from "../agent-file.js";
+import { admitCliAgentFile } from "../agent-file.js";
 import {
   missingProviderKeyError,
   resolveCliProviderKey,
@@ -64,7 +63,12 @@ const HELP = `
   Options:
     --agent <file>        Run an agent file (Open Agent Spec or AgentConfig JSON);
                           the flags below override the file
-    --provider <name>     ${providerList(", ")} (default: anthropic)
+    --trust-file          Run an agent file that starts local commands (stdio MCP
+                          servers), enables the shell or reads env values; without
+                          it rax asks on a terminal and refuses (exit 2) elsewhere
+    --allow-file-endpoint Let the file's llm_config.url receive your API key
+                          (refused by default; the endpoint is printed)
+    --provider <name>    ${providerList(", ")} (default: anthropic)
     --model <model>       Model identifier
     --name <name>         Agent name (default: cli-agent)
     --tools               Enable the built-in tools (files, web, code)
@@ -97,6 +101,7 @@ const HELP = `
   Examples:
     rax run "Summarize the README"
     rax run --agent helper.agent.json "Plan a trip" --model gpt-4o-mini
+    rax run --agent downloaded.agent.json --trust-file "Summarize the repo"
     echo "List files" | rax run --tools --events jsonl
 `.trimEnd();
 
@@ -107,6 +112,8 @@ interface RunOptions {
   model?: string;
   name?: string;
   agentPath?: string;
+  trustFile: boolean;
+  allowFileEndpoint: boolean;
   enableTools: boolean;
   enableReasoning: boolean;
   mcpConfigPath?: string;
@@ -134,6 +141,8 @@ const VALUE_FLAGS = new Set([
 function parseRunArgs(args: readonly string[]): RunOptions {
   const opts: RunOptions = {
     promptParts: [],
+    trustFile: false,
+    allowFileEndpoint: false,
     enableTools: false,
     enableReasoning: false,
     verbose: false,
@@ -160,6 +169,10 @@ function parseRunArgs(args: readonly string[]): RunOptions {
       opts.name = args[++i];
     } else if (arg === "--agent") {
       opts.agentPath = args[++i];
+    } else if (arg === "--trust-file") {
+      opts.trustFile = true;
+    } else if (arg === "--allow-file-endpoint") {
+      opts.allowFileEndpoint = true;
     } else if (arg === "--tools") {
       opts.enableTools = true;
     } else if (arg === "--reasoning") {
@@ -198,6 +211,8 @@ function printUsage(): void {
   console.error(fail("Usage: rax run <prompt> [options]   (or pipe the prompt on stdin)\n"));
   console.error(section("Options"));
   console.error(kv("--agent <file>", "Run an agent file (Open Agent Spec or AgentConfig JSON)"));
+  console.error(kv("--trust-file", "Allow an agent file's local commands, shell and env reads"));
+  console.error(kv("--allow-file-endpoint", "Let the agent file's llm_config.url receive your API key"));
   console.error(kv("--provider <name>", providerList(", ")));
   console.error(kv("--model <model>", "Model identifier"));
   console.error(kv("--name <name>", "Agent name (default: cli-agent)"));
@@ -258,14 +273,14 @@ export async function runAgent(args: string[]): Promise<void> {
   // Agent file: flags override the file.
   let fileConfig: AgentConfig | undefined;
   if (opts.agentPath) {
-    const loaded = await loadCliAgentFile(opts.agentPath, {
+    // Both agent-file gates (trust, endpoint) run here, before any key resolves or agent builds.
+    fileConfig = await admitCliAgentFile(opts.agentPath, {
       provider: opts.provider,
       model: opts.model,
       name: opts.name,
+      trustFile: opts.trustFile,
+      allowFileEndpoint: opts.allowFileEndpoint,
     });
-    if (Either.isLeft(loaded)) exitUsageError(loaded.left.message);
-    for (const line of loaded.right.warnings) console.error(warn(line));
-    fileConfig = loaded.right.config;
   }
 
   const providerName = fileConfig?.provider ?? opts.provider ?? "anthropic";

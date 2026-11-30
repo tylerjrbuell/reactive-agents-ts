@@ -39,6 +39,37 @@ export function parseAllowedHosts(raw: string | undefined): string[] | undefined
 }
 
 /**
+ * Why an `RA_MCP_ALLOWED_HOSTS` entry is refused, or `undefined` when it is a
+ * hostname. Mirrors the MCP server's own rule so a bad entry exits 2 before
+ * the agent is built: no port (`host:8080`, `[::1]:80`), IPv6 bracketed or bare.
+ */
+export function allowedHostProblem(entry: string): string | undefined {
+  const bracketed = entry.startsWith("[");
+  const colons = entry.split(":").length - 1;
+  const why = `RA_MCP_ALLOWED_HOSTS entry ${JSON.stringify(entry)} is not a hostname`;
+  if (bracketed ? !entry.endsWith("]") : colons === 1) return `${why}: drop the port (Host checks compare hostnames only).`;
+  try {
+    new URL(`http://${bracketed || colons === 0 ? entry : `[${entry}]`}`);
+    return undefined;
+  } catch {
+    return `${why}.`;
+  }
+}
+
+/**
+ * The URL to print for a server bound to `handle.url`. A wildcard bind
+ * (`0.0.0.0`, `::`) has no address clients use, and the server's Host check
+ * refuses it, so the first allowed host stands in.
+ */
+export function clientUrl(url: string, hostname: string | undefined, allowedHosts: readonly string[] | undefined): string {
+  const first = allowedHosts?.[0];
+  if (hostname === undefined || !WILDCARD_HOSTS.has(hostname) || first === undefined) return url;
+  const u = new URL(url);
+  u.hostname = first.includes(":") && !first.startsWith("[") ? `[${first}]` : first;
+  return u.toString();
+}
+
+/**
  * The stdio host config arguments: the same `rax serve` arguments, with
  * `--agent` made absolute because hosts spawn the command from their own cwd.
  */
@@ -106,6 +137,11 @@ export async function serveMcpHttp(agent: ReactiveAgent, target: ServeMcpTarget)
       "Example: RA_MCP_ALLOWED_HOSTS=agents.example.com,10.0.0.5",
     );
   }
+  const badHost = allowedHosts?.map(allowedHostProblem).find((p) => p !== undefined);
+  if (badHost !== undefined) {
+    await agent.dispose();
+    exitUsageError(badHost, "Example: RA_MCP_ALLOWED_HOSTS=agents.example.com,10.0.0.5,[::1]");
+  }
   let handle: ServeMcpHandle;
   try {
     handle = await agent.serveMCP({ port: target.port, hostname, token, name: target.name, allowedHosts });
@@ -114,11 +150,12 @@ export async function serveMcpHttp(agent: ReactiveAgent, target: ServeMcpTarget)
     process.exit(1);
   }
 
-  const server: Record<string, unknown> = { url: handle.url };
+  const url = clientUrl(handle.url, hostname, allowedHosts);
+  const server: Record<string, unknown> = { url };
   // Never print the token itself: the snippet names where it goes.
   if (token) server.headers = { Authorization: "Bearer <RA_MCP_TOKEN>" };
   console.log("");
-  console.log(success(`MCP server listening on ${handle.url}`));
+  console.log(success(`MCP server listening on ${url}`));
   console.log("");
   console.log("Add to your MCP host config:");
   console.log(`  ${JSON.stringify({ mcpServers: { [target.name]: server } })}`);

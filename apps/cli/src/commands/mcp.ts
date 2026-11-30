@@ -33,6 +33,8 @@ import {
   type McpLogoutResult,
 } from "@reactive-agents/tools";
 import { fail, info, kv, section, success, warn } from "../ui.js";
+import { exitUsageError } from "../process-contract.js";
+import { readSecretFromStdin } from "./keys.js";
 
 // ─── Server resolution (`.rax/mcp.json`, matching `run.ts`) ───────────────
 
@@ -159,6 +161,8 @@ export interface MCPLoginArgs {
    * following the spec's default posture use a public client with no secret.
    */
   readonly clientSecret?: string;
+  /** `--client-secret-stdin`: read the secret from stdin (piped) or a hidden prompt. */
+  readonly clientSecretFromStdin?: boolean;
   readonly scope?: string;
   readonly noBrowser: boolean;
   readonly timeoutMs?: number;
@@ -174,11 +178,23 @@ export interface MCPLoginArgs {
 }
 
 const LOGIN_USAGE =
-  "Usage: rax mcp login <name|--url <endpoint>> [--client-id <id>] [--client-secret <secret>] [--scope <scope>] [--redirect-port <port>] [--no-browser]";
+  "Usage: rax mcp login <name|--url <endpoint>> [--client-id <id>] [--client-secret-stdin] [--scope <scope>] [--redirect-port <port>] [--no-browser]";
 
+/** Env variable `rax mcp login` reads a confidential client's secret from. */
+export const CLIENT_SECRET_ENV = "RA_MCP_CLIENT_SECRET";
+
+const CLIENT_SECRET_IN_ARGV =
+  "rax mcp login does not take the client secret as an argument (it would stay in your shell history and in ps). " +
+  `Set ${CLIENT_SECRET_ENV}, or pass --client-secret-stdin and pipe it in or type it at the prompt.`;
+
+/**
+ * Parse `rax mcp login` arguments. The client secret is never an argument:
+ * `--client-secret <value>` throws; `--client-secret-stdin` asks for it on
+ * stdin (see {@link resolveLoginClientSecret}).
+ */
 export function parseLoginArgs(argv: readonly string[]): MCPLoginArgs {
   let clientId: string | undefined;
-  let clientSecret: string | undefined;
+  let clientSecretFromStdin = false;
   let scope: string | undefined;
   let noBrowser = false;
   let timeoutMs: number | undefined;
@@ -193,10 +209,11 @@ export function parseLoginArgs(argv: readonly string[]): MCPLoginArgs {
         clientId = v;
         return true;
       }
-      if (arg === "--client-secret") {
-        const v = next();
-        if (v === undefined) throw new Error(`${LOGIN_USAGE}: --client-secret requires a value`);
-        clientSecret = v;
+      if (arg === "--client-secret" || arg.startsWith("--client-secret=")) {
+        throw new Error(CLIENT_SECRET_IN_ARGV);
+      }
+      if (arg === "--client-secret-stdin") {
+        clientSecretFromStdin = true;
         return true;
       }
       if (arg === "--scope") {
@@ -234,7 +251,26 @@ export function parseLoginArgs(argv: readonly string[]): MCPLoginArgs {
     LOGIN_USAGE,
   );
 
-  return { target, mcpConfigPath, clientId, clientSecret, scope, noBrowser, timeoutMs, redirectPort };
+  return { target, mcpConfigPath, clientId, clientSecretFromStdin, scope, noBrowser, timeoutMs, redirectPort };
+}
+
+/**
+ * The client secret for `rax mcp login`: piped stdin or a hidden prompt with
+ * `--client-secret-stdin`, else `RA_MCP_CLIENT_SECRET`, else none (public client).
+ * Returns the args with `clientSecret` set; an empty stdin secret is an error.
+ */
+export async function resolveLoginClientSecret(
+  args: MCPLoginArgs,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  readSecret: (prompt: string) => Promise<string> = (prompt) => readSecretFromStdin(prompt),
+): Promise<MCPLoginArgs> {
+  if (args.clientSecretFromStdin === true) {
+    const secret = (await readSecret("Paste the OAuth client secret (input hidden): ")).trim();
+    if (secret.length === 0) throw new Error("--client-secret-stdin: no client secret given on stdin.");
+    return { ...args, clientSecret: secret };
+  }
+  const fromEnv = env[CLIENT_SECRET_ENV]?.trim();
+  return fromEnv ? { ...args, clientSecret: fromEnv } : args;
 }
 
 export interface MCPLogoutArgs {
@@ -321,6 +357,8 @@ function revocationWarning(result: McpLogoutResult): string | undefined {
       return `Token revocation failed (${result.revocationDetail ?? "unknown error"}) — deleted local credentials anyway.`;
     case "insecure-endpoint":
       return "Skipped token revocation — the authorization server or its revocation endpoint is not HTTPS and is not a loopback address — deleted local credentials anyway.";
+    case "issuer-mismatch":
+      return "Signed out locally; the token was not revoked because the server's authorization server changed or the login predates issuer binding. Revoke it at the provider if needed.";
     case "revoked":
     case "unsupported":
     case "none":
@@ -387,7 +425,9 @@ const HELP = `
 
   login options:
     --client-id <id>       Statically registered client ID (default: dynamic client registration)
-    --client-secret <s>    Client secret, for confidential-client authorization servers
+    --client-secret-stdin  Read a confidential client's secret from stdin (piped, or a
+                            hidden prompt). Or set RA_MCP_CLIENT_SECRET. The secret is
+                            never an argument (shell history, ps): --client-secret exits 2
     --scope <scope>        OAuth scope to request
     --redirect-port <port> Fixed loopback callback port (default: ephemeral) — required by
                             authorization servers that validate an exact pre-registered
@@ -421,7 +461,10 @@ export async function runMcp(argv: string[]): Promise<void> {
         console.log(HELP);
         return;
       }
-      await runLogin(parseLoginArgs(rest));
+      if (rest.some((a) => a === "--client-secret" || a.startsWith("--client-secret="))) {
+        exitUsageError(CLIENT_SECRET_IN_ARGV);
+      }
+      await runLogin(await resolveLoginClientSecret(parseLoginArgs(rest)));
       return;
     }
     case "logout": {

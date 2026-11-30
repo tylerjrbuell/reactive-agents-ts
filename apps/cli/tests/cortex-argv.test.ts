@@ -1,5 +1,6 @@
 // Run: bun test apps/cli/tests/cortex-argv.test.ts --timeout 15000
 import { describe, expect, it, spyOn } from "bun:test";
+import { resolve } from "node:path";
 import { parseCortexArgv, printCortexHelp } from "../src/commands/cortex.js";
 
 describe("rax cortex --help", () => {
@@ -24,6 +25,17 @@ describe("rax cortex argv", () => {
 
   it("--host sets the listen address", () => {
     expect(parseCortexArgv(["--host", "0.0.0.0", "--port", "4400"])).toMatchObject({ host: "0.0.0.0", port: 4400 });
+  });
+
+  it("--data-dir resolves to an absolute path; --migrate opts in; neither is set by default", () => {
+    expect(parseCortexArgv(["--data-dir", "cortex-data", "--migrate"])).toMatchObject({
+      dataDir: resolve("cortex-data"),
+      migrate: true,
+    });
+    const plain = parseCortexArgv([]);
+    expect(plain.dataDir).toBeUndefined();
+    expect(plain.migrate).toBeUndefined();
+    expect(() => parseCortexArgv(["--data-dir"])).toThrow("--data-dir requires a value");
   });
 
   it("--host without a value is an error", () => {

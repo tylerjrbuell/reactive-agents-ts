@@ -98,6 +98,21 @@ const defaultIO = (): KeysIO => ({
   err: (line) => console.error(line),
 });
 
+/**
+ * An argument as it may be printed: a name such as "anthropic" or
+ * "websearch-tavily" as is; anything that could be a key (long, mixed case,
+ * digits runs, `_`, a key prefix) is never echoed. A key pasted into the
+ * provider slot must not land on the terminal or in a log.
+ */
+export function shownId(arg: string): string {
+  return looksLikeKey(arg) ? "(an argument that looks like a key; not shown)" : `"${arg}"`;
+}
+
+/** True unless `arg` reads as an id name: short, lowercase, no long digit run, no key prefix. */
+function looksLikeKey(arg: string): boolean {
+  return !/^[a-z][a-z0-9:._-]{0,39}$/.test(arg) || /\d{4}/.test(arg) || /^(sk|gsk|xai|pk|rk)-/.test(arg);
+}
+
 function formatDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 }
@@ -154,7 +169,7 @@ export async function runKeys(argv: readonly string[], io: KeysIO = defaultIO())
 
   switch (sub) {
     case "list": {
-      if (id !== undefined) return usage(`rax keys list takes no arguments (got "${id}").`);
+      if (id !== undefined) return usage(`rax keys list takes no arguments (got ${shownId(id)}).`);
       const listed = store.list();
       if (Either.isLeft(listed)) return storeFailed(listed.left.message);
       for (const line of listRows(listed.right, io.env)) io.out(line);
@@ -167,10 +182,11 @@ export async function runKeys(argv: readonly string[], io: KeysIO = defaultIO())
       if (extra.length > 0) {
         return usage(
           "rax keys set does not take the key as an argument (it would stay in your shell history). " +
-            `Pipe it in or type it at the prompt: rax keys set ${id}`,
+            `Pipe it in or type it at the prompt: rax keys set ${isKeyedProvider(id) ? id : "<provider>"}`,
         );
       }
-      if (!isKeyedProvider(id)) return usage(`Unknown provider: "${id}". Valid: ${KEYED_PROVIDERS.join(", ")}`);
+      // A failed id is never echoed: it may be a key pasted into the provider slot.
+      if (!isKeyedProvider(id)) return usage(`Unknown provider (not shown). Valid: ${KEYED_PROVIDERS.join(", ")}`);
       const key = await io.readSecret(`Paste your ${id} API key (input hidden): `);
       if (key.length === 0) return usage(`No key given; nothing saved for ${id}.`);
       const saved = store.set(id, key);
@@ -184,12 +200,16 @@ export async function runKeys(argv: readonly string[], io: KeysIO = defaultIO())
     case "remove": {
       if (id === undefined) return usage("rax keys remove needs a provider, e.g. rax keys remove anthropic.");
       if (extra.length > 0) return usage(`rax keys remove takes one provider (got ${argv.length - 1} arguments).`);
+      if (looksLikeKey(id)) return usage(`Invalid key id (not shown): ids are names such as "anthropic".`);
       const before = store.status(id);
       if (Either.isLeft(before)) {
-        return before.left.reason === "invalid-id" ? usage(before.left.message) : storeFailed(before.left.message);
+        // A failed id is never echoed (the store's message for a non-key-shaped id quotes it).
+        return before.left.reason === "invalid-id"
+          ? usage(`Invalid key id (not shown): ids are names such as "anthropic".`)
+          : storeFailed(before.left.message);
       }
       if (before.right.stored === null && !before.right.unreadable) {
-        io.out(info(`No key saved for ${id}; nothing to remove.`));
+        io.out(info(`No key saved for ${shownId(id)}; nothing to remove.`));
         return EXIT_CODES.completed;
       }
       const removed = store.remove(id);
@@ -199,6 +219,6 @@ export async function runKeys(argv: readonly string[], io: KeysIO = defaultIO())
     }
 
     default:
-      return usage(`Unknown keys subcommand: ${sub}`);
+      return usage(`Unknown keys subcommand: ${shownId(sub)}`);
   }
 }

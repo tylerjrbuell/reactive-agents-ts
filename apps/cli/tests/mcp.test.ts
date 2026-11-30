@@ -129,16 +129,27 @@ describe("mcp login argument parsing", () => {
     expect(args.mcpConfigPath).toBe("/tmp/custom.json");
   });
 
-  it("parses --client-secret and --redirect-port", () => {
-    const args = parseLoginArgs([
-      "docs-server",
-      "--client-secret",
-      "shh-its-a-secret",
-      "--redirect-port",
-      "51789",
-    ]);
-    expect(args.clientSecret).toBe("shh-its-a-secret");
+  it("parses --client-secret-stdin and --redirect-port", () => {
+    const args = parseLoginArgs(["docs-server", "--client-secret-stdin", "--redirect-port", "51789"]);
+    expect(args.clientSecretFromStdin).toBe(true);
+    expect(args.clientSecret).toBeUndefined();
     expect(args.redirectPort).toBe(51789);
+  });
+
+  it("refuses --client-secret <value> without echoing the value (audit F8c)", () => {
+    for (const argv of [
+      ["docs-server", "--client-secret", "shh-its-a-secret"],
+      ["docs-server", "--client-secret=shh-its-a-secret"],
+    ]) {
+      let message = "";
+      try {
+        parseLoginArgs(argv);
+      } catch (err) {
+        message = err instanceof Error ? err.message : String(err);
+      }
+      expect(message).toContain("RA_MCP_CLIENT_SECRET");
+      expect(message).not.toContain("shh-its-a-secret");
+    }
   });
 
   it("rejects a non-integer --redirect-port", () => {
@@ -408,6 +419,8 @@ describe("mcp logout", () => {
           access_token: "access-tok",
           token_type: "Bearer",
           refresh_token: "refresh-tok-to-revoke",
+          // The issuer stamped at login: logout revokes only at that authorization server.
+          issuer: `http://127.0.0.1:${authServer.port}`,
         },
         resourceUrl,
         savedAt: Date.now(),
@@ -422,7 +435,12 @@ describe("mcp logout", () => {
       // Case 2: revocation endpoint returns an error — deletion still proceeds.
       revocationStatus = 500;
       await store.set(key, {
-        tokens: { access_token: "access-tok-2", token_type: "Bearer", refresh_token: "refresh-tok-2" },
+        tokens: {
+          access_token: "access-tok-2",
+          token_type: "Bearer",
+          refresh_token: "refresh-tok-2",
+          issuer: `http://127.0.0.1:${authServer.port}`,
+        },
         resourceUrl,
         savedAt: Date.now(),
       });

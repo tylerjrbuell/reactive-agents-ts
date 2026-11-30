@@ -131,18 +131,19 @@ describe("rax serve --protocol mcp --transport http", () => {
     expect(textOf(result)).toBe(TEST_ANSWER);
   }, TEST_TIMEOUT_MS);
 
-  it("a wildcard RA_MCP_HOST serves with RA_MCP_ALLOWED_HOSTS", async () => {
+  it("a wildcard RA_MCP_HOST serves with RA_MCP_ALLOWED_HOSTS; the banner shows the first allowed host", async () => {
     const token = "test-token";
     const child = spawnServe(["--protocol", "mcp", "--port", "0"], {
       RA_MCP_HOST: "0.0.0.0",
       RA_MCP_TOKEN: token,
       RA_MCP_ALLOWED_HOSTS: "127.0.0.1",
     });
-    const [, port] = await waitForStdout(child, /MCP server listening on http:\/\/0\.0\.0\.0:(\d+)\/mcp\s[\s\S]*mcpServers[^\n]*\n/);
+    // The wildcard is not an address clients can use (the Host check refuses it), so the URL printed is one they can.
+    const [, url] = await waitForStdout(child, /MCP server listening on (http:\/\/127\.0\.0\.1:\d+\/mcp)\s[\s\S]*mcpServers[^\n]*\n/);
     const client = new Client({ name: "rax-serve-test", version: "0.0.0" });
     clients.push(client);
     await client.connect(
-      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      new StreamableHTTPClientTransport(new URL(url), {
         requestInit: { headers: { Authorization: `Bearer ${token}` } },
       }),
     );

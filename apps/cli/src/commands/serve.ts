@@ -1,8 +1,13 @@
-import { ReactiveAgents, agentConfigToBuilder, type ReactiveAgent, type ReactiveAgentBuilder } from "@reactive-agents/runtime";
-import { Either } from "effect";
+import {
+  ReactiveAgents,
+  agentConfigToBuilder,
+  type AgentConfig,
+  type ReactiveAgent,
+  type ReactiveAgentBuilder,
+} from "@reactive-agents/runtime";
 import { banner, kv, success, fail, info, muted, box, warn } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
-import { loadCliAgentFile } from "../agent-file.js";
+import { admitCliAgentFile } from "../agent-file.js";
 import { exitUsageError } from "../process-contract.js";
 import {
   missingProviderKeyError,
@@ -31,6 +36,12 @@ const HELP = `
     --with-tools        Enable the built-in tools (files, web, code)
     --with-reasoning    Enable reasoning strategies
     --with-memory [enhanced]   Enable memory (basic by default; pass "enhanced" for tier 2)
+    --trust-file        Serve an agent file that starts local commands (stdio MCP
+                        servers), enables the shell or reads env values; without it
+                        rax asks on a terminal and refuses (exit 2) elsewhere
+    --allow-file-endpoint  Let the file's llm_config.url receive your API key
+    --expose-tools      Silence the warning for tools on a non-loopback bind
+                        (every caller with the token can use them)
     --help              Show this help
 
   Environment:
@@ -80,6 +91,12 @@ export interface ServeOptions {
   readonly withReasoning: boolean;
   readonly enableMemory: boolean;
   readonly memoryEnhanced: boolean;
+  /** `--trust-file`: the agent file's commands, shell and env reads are approved. */
+  readonly trustFile: boolean;
+  /** `--allow-file-endpoint`: the file's `llm_config.url` may receive the API key. */
+  readonly allowFileEndpoint: boolean;
+  /** `--expose-tools`: tools on a non-loopback bind are intended; no warning. */
+  readonly exposeTools: boolean;
 }
 
 /** Flags that take a value: a missing value is a usage error, not a silent default. */
@@ -103,6 +120,9 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
   let withReasoning = false;
   let enableMemory = false;
   let memoryEnhanced = false;
+  let trustFile = false;
+  let allowFileEndpoint = false;
+  let exposeTools = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -138,6 +158,12 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
       model = args[++i];
     } else if (arg === "--with-tools") {
       withTools = true;
+    } else if (arg === "--trust-file") {
+      trustFile = true;
+    } else if (arg === "--allow-file-endpoint") {
+      allowFileEndpoint = true;
+    } else if (arg === "--expose-tools") {
+      exposeTools = true;
     } else if (arg === "--with-reasoning") {
       withReasoning = true;
     } else if (arg === "--with-memory") {
@@ -173,7 +199,53 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
     withReasoning,
     enableMemory,
     memoryEnhanced,
+    trustFile,
+    allowFileEndpoint,
+    exposeTools,
   };
+}
+
+/** True for a bind address only this machine reaches; unset means the loopback default. */
+function isLoopbackBind(host: string | undefined): boolean {
+  if (host === undefined || host.trim() === "") return true;
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return h === "localhost" || h === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+}
+
+/** The tools an agent config hands to the model, one phrase each; empty when none. */
+export function exposedTools(config: AgentConfig): string[] {
+  const tools = config.tools;
+  const builtins = tools?.builtins;
+  return [
+    ...(builtins === true ? ["built-in tools (file read/write, web, code execution)"] : []),
+    ...(typeof builtins === "string" ? [`built-in ${builtins}`] : []),
+    ...(Array.isArray(builtins) && builtins.length > 0 ? [`built-ins ${builtins.join(", ")}`] : []),
+    ...(tools?.terminal !== undefined && tools.terminal !== false ? ["shell-execute"] : []),
+    ...(config.mcpServers ?? []).map((s) => `MCP server "${s.name}"`),
+  ];
+}
+
+/**
+ * The stderr warning for tools served on a non-loopback address, or `undefined`
+ * (stdio, a loopback bind, no tools, or `--expose-tools`). Every caller that holds
+ * the token can then read and write files and run code on this machine.
+ */
+export function exposedToolsWarning(
+  opts: ServeOptions,
+  config: AgentConfig,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+  if (opts.transport === "stdio" || opts.exposeTools) return undefined;
+  const hostVar = opts.protocol === "mcp" ? "RA_MCP_HOST" : env.RA_A2A_HOST !== undefined ? "RA_A2A_HOST" : "RA_SERVE_HOST";
+  const host = env[hostVar];
+  if (isLoopbackBind(host)) return undefined;
+  const tools = exposedTools(config);
+  if (tools.length === 0) return undefined;
+  return (
+    `${hostVar}=${host} serves this agent beyond this machine with tools: ${tools.join("; ")}. ` +
+    "Every caller with the token can use them on this machine (files, code). " +
+    "Pass --expose-tools if that is intended, or bind to 127.0.0.1."
+  );
 }
 
 /**
@@ -187,14 +259,14 @@ export async function serveAgentBuilder(
   let builder: ReactiveAgentBuilder;
   let label: { name: string; provider: string; model?: string };
   if (opts.agentPath) {
-    const loaded = await loadCliAgentFile(opts.agentPath, {
+    // Both agent-file gates (trust, endpoint) run here, before any key resolves or agent builds.
+    const config = await admitCliAgentFile(opts.agentPath, {
       provider: opts.provider,
       model: opts.model,
       name: opts.name,
+      trustFile: opts.trustFile,
+      allowFileEndpoint: opts.allowFileEndpoint,
     });
-    if (Either.isLeft(loaded)) exitUsageError(loaded.left.message);
-    for (const line of loaded.right.warnings) console.error(warn(line));
-    const config = loaded.right.config;
     label = { name: config.name, provider: config.provider, model: config.model };
     builder = await agentConfigToBuilder(config);
   } else {
@@ -235,6 +307,8 @@ export async function runServe(argv: string[]) {
   // stdio: claim stdout for MCP before anything (agent build included) can print.
   const protocolOut = opts.transport === "stdio" ? reserveStdoutForProtocol() : undefined;
   const { builder, label } = await serveAgentBuilder(opts);
+  const exposure = exposedToolsWarning(opts, builder.toConfig());
+  if (exposure) console.error(warn(exposure));
 
   const what = opts.protocol === "mcp" ? `MCP server (${opts.transport})` : "A2A server";
   banner("rax serve", `Starting ${what}: ${label.name}`);

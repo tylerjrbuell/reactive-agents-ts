@@ -2,6 +2,7 @@
 // rax cortex — lazy-loads @reactive-agents/cortex (optional peer dep).
 import { banner, fail, info, kv, section } from "../ui.js";
 import { ensureBunRuntime } from "../runtime.js";
+import { resolve } from "node:path";
 
 const DEFAULT_PORT = 4321;
 
@@ -10,6 +11,10 @@ export interface CortexCommandOptions {
   /** Listen address; loopback (127.0.0.1) unless set. */
   readonly host?: string;
   readonly noOpen?: boolean;
+  /** `--data-dir`: Cortex data directory, absolute (default: Cortex's own resolution). */
+  readonly dataDir?: string;
+  /** `--migrate`: copy a legacy `./.cortex` into the per-user data dir first. */
+  readonly migrate?: boolean;
 }
 
 export function printCortexHelp(): void {
@@ -26,7 +31,14 @@ ${section("Options")}
                  Any other address requires CORTEX_TOKEN (Cortex refuses to start
                  without it): Cortex can run code and read files
   --no-open      Do not open a browser on start (or set CORTEX_NO_OPEN=1)
+  --data-dir <dir>  Data directory (or env REACTIVE_AGENTS_CORTEX_DIR;
+                 default ~/.reactive-agents/cortex, or a legacy ./.cortex)
+  --migrate      Copy a legacy ./.cortex into the per-user data directory
+                 first; never deletes it (or REACTIVE_AGENTS_CORTEX_MIGRATE=1)
   -h, --help     Show this help
+
+${section("Example")}
+  rax cortex --migrate --no-open
 
 ${section("Install")}
   rax cortex requires @reactive-agents/cortex:
@@ -38,6 +50,8 @@ ${section("Environment")}
   CORTEX_TOKEN      Access token; required when --host is not loopback
   CORTEX_NO_OPEN    Set to 1 to skip opening the browser
   CORTEX_URL        Base URL agents use to reach ingest
+  REACTIVE_AGENTS_CORTEX_DIR      Data directory (like --data-dir)
+  REACTIVE_AGENTS_CORTEX_MIGRATE  Set to 1 to migrate (like --migrate)
 `.trimEnd());
 }
 
@@ -48,6 +62,8 @@ export function parseCortexArgv(
   let host: string | undefined;
   let noOpen = false;
   let showHelp = false;
+  let dataDir: string | undefined;
+  let migrate = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -81,12 +97,31 @@ export function parseCortexArgv(
         i += 1;
         break;
       }
+      case "--data-dir": {
+        const next = argv[i + 1];
+        if (next === undefined || next.startsWith("-")) {
+          throw new Error("--data-dir requires a value (e.g. --data-dir ~/cortex-data)");
+        }
+        dataDir = resolve(next);
+        i += 1;
+        break;
+      }
+      case "--migrate":
+        migrate = true;
+        break;
       default:
         throw new Error(`Unknown option: ${arg}. Run 'rax cortex --help' for usage.`);
     }
   }
 
-  return { port, host, noOpen, showHelp };
+  return {
+    port,
+    host,
+    noOpen,
+    showHelp,
+    ...(dataDir !== undefined ? { dataDir } : {}),
+    ...(migrate ? { migrate } : {}),
+  };
 }
 
 export async function runCortexCli(argv: readonly string[]): Promise<void> {
@@ -120,6 +155,8 @@ export async function runCortexCli(argv: readonly string[]): Promise<void> {
       hostname?: string;
       openBrowser: boolean;
       dbPath?: string;
+      dataDir?: string;
+      migrateLegacyData?: boolean;
       staticAssetsPath?: string;
     }) => Promise<unknown>;
   };
@@ -162,6 +199,9 @@ export async function runCortexCli(argv: readonly string[]): Promise<void> {
     port,
     ...(parsed.host !== undefined ? { hostname: parsed.host } : {}),
     openBrowser: !noOpen,
+    // Unset: Cortex reads REACTIVE_AGENTS_CORTEX_DIR / REACTIVE_AGENTS_CORTEX_MIGRATE itself.
+    ...(parsed.dataDir !== undefined ? { dataDir: parsed.dataDir } : {}),
+    ...(parsed.migrate === true ? { migrateLegacyData: true } : {}),
     // staticAssetsPath auto-resolves inside startCortexServer to ../ui/build
     // relative to the bundled module — both source layout and npm-installed layout work.
   });

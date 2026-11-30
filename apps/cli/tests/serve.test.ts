@@ -56,6 +56,9 @@ describe("rax serve: builder", () => {
       withReasoning: false,
       enableMemory: true,
       memoryEnhanced: true,
+      trustFile: false,
+      allowFileEndpoint: false,
+      exposeTools: false,
     });
   });
 
