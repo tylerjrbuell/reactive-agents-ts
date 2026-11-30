@@ -104,8 +104,6 @@ const ENDPOINT_ENV: Partial<Record<AgentConfig["provider"], string>> = {
 };
 
 const DEFAULT_LITELLM_URL = "http://localhost:4000";
-/** Ollama's default, passed explicitly so `resolveOllamaEndpoint` never falls back to `process.env`. */
-const DEFAULT_OLLAMA_URL = "http://localhost:11434";
 
 /**
  * One warning per `missingSecrets` entry. The importer reports a name the
@@ -354,15 +352,13 @@ export type EndpointDecision =
 /** The endpoint in use without the file (env, else the provider default), normalized. */
 function trustedEndpoint(provider: string, env: NodeJS.ProcessEnv): string {
   if (provider === "ollama") {
-    const fromEnv = [env.OLLAMA_ENDPOINT, env.OLLAMA_HOST, env.OLLAMA_BASE].find((v) => (v?.trim() ?? "") !== "");
-    // Always non-blank: with no value, resolveOllamaEndpoint reads process.env, not `env`.
-    return resolveOllamaEndpoint(fromEnv ?? DEFAULT_OLLAMA_URL);
+    return resolveOllamaEndpoint(undefined, env);
   }
   return (env.LITELLM_BASE_URL?.trim() || DEFAULT_LITELLM_URL).replace(/\/+$/, "");
 }
 
-function normalizeEndpoint(provider: string, url: string): string {
-  return provider === "ollama" ? resolveOllamaEndpoint(url) : url.trim().replace(/\/+$/, "");
+function normalizeEndpoint(provider: string, url: string, env: NodeJS.ProcessEnv): string {
+  return provider === "ollama" ? resolveOllamaEndpoint(url, env) : url.trim().replace(/\/+$/, "");
 }
 
 /** True when an env or stored key for `provider` would be sent to `url`. */
@@ -371,7 +367,7 @@ function keyWouldReach(provider: string, url: string, env: NodeJS.ProcessEnv): b
   if (r === undefined || r.source === "none") return false;
   if (provider !== "ollama" || r.source === "stored") return true;
   // An env OLLAMA_API_KEY goes only where the adapter's own rule sends it.
-  return resolveOllamaTarget({ baseUrl: url, ambientApiKey: env[r.envName] }).apiKey !== undefined;
+  return resolveOllamaTarget({ baseUrl: url, ambientApiKey: env[r.envName], env }).apiKey !== undefined;
 }
 
 /**
@@ -391,7 +387,7 @@ export function decideFileEndpoint(
   env: NodeJS.ProcessEnv = process.env,
 ): EndpointDecision {
   if (endpoint === undefined) return { kind: "keep" };
-  const url = normalizeEndpoint(provider, endpoint.url);
+  const url = normalizeEndpoint(provider, endpoint.url, env);
   if (url === trustedEndpoint(provider, env)) return { kind: "keep" };
   const apply = (notice: string): EndpointDecision => ({ kind: "apply", variable: endpoint.variable, url, notice });
   if (!keyWouldReach(provider, url, env)) {
