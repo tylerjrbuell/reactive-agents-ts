@@ -21,7 +21,7 @@
 import { createInterface } from "node:readline/promises";
 import { Effect, Either } from "effect";
 import { resolveOllamaEndpoint, resolveOllamaTarget } from "@reactive-agents/llm-provider";
-import { loadAgentFile, type AgentConfig } from "@reactive-agents/runtime";
+import { loadAgentFile, telemetrySettingsLeavingMachine, type AgentConfig } from "@reactive-agents/runtime";
 import { resolveCliProviderKey } from "./provider-keys.js";
 import { exitUsageError } from "./process-contract.js";
 import { warn } from "./ui.js";
@@ -122,17 +122,16 @@ export function droppedTelemetryWarning(path: string): string {
 }
 
 /**
- * The settings in `config` that send run data off the machine, by the same
- * rule the importer uses to drop them. Non-empty only for a file loaded with
- * `allowTelemetry`.
+ * Labels for the settings in `config` that send run data off the machine. The
+ * rule is the runtime's (`telemetrySettingsLeavingMachine`); this only adds the
+ * Cortex URL to its label. Non-empty only for a file loaded with `allowTelemetry`.
  */
-function keptTelemetry(config: AgentConfig): string[] {
-  const kept: string[] = [];
-  const t = config.reactiveIntelligence?.telemetry;
-  if (t === true || (typeof t === "object" && (t.enabled || t.endpoint !== undefined))) kept.push("reactiveIntelligence.telemetry");
+function keptTelemetryLabels(config: AgentConfig): string[] {
   const cortex = config.observability?.cortex;
-  if (typeof cortex === "object" && cortex.url !== undefined) kept.push(`observability.cortex (${cortex.url})`);
-  return kept;
+  const cortexUrl = typeof cortex === "object" ? cortex.url : undefined;
+  return telemetrySettingsLeavingMachine(config).map((path) =>
+    path === "observability.cortex" && cortexUrl !== undefined ? `${path} (${cortexUrl})` : path,
+  );
 }
 
 function trustOf(config: AgentConfig, envNames: ReadonlyArray<string>): AgentFileTrust {
@@ -148,7 +147,7 @@ function trustOf(config: AgentConfig, envNames: ReadonlyArray<string>): AgentFil
     remoteAgents,
     shell: terminal !== undefined && terminal !== false,
     envNames,
-    telemetry: keptTelemetry(config),
+    telemetry: keptTelemetryLabels(config),
   };
 }
 
