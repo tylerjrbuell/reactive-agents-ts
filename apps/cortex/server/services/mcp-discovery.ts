@@ -6,6 +6,7 @@ import { Effect } from "effect";
 import { makeMCPClient } from "@reactive-agents/tools";
 import type { MCPServerConfig } from "@reactive-agents/runtime";
 import { cortexLog } from "../cortex-log.js";
+import { toMcpConnectConfig } from "./mcp-connect-config.js";
 
 export type DiscoveredMcpTool = {
   toolName: string;
@@ -20,19 +21,8 @@ export function discoverMcpTools(config: MCPServerConfig): Promise<DiscoveredMcp
   return Effect.runPromise(
     Effect.gen(function* () {
       const client = yield* makeMCPClient;
-      const server = yield* client.connect({
-        name: config.name,
-        ...(config.transport !== undefined ? { transport: config.transport } : {}),
-        ...(config.endpoint !== undefined ? { endpoint: config.endpoint } : {}),
-        ...(config.command !== undefined ? { command: config.command } : {}),
-        ...(config.args !== undefined ? { args: config.args } : {}),
-        ...(config.cwd !== undefined ? { cwd: config.cwd } : {}),
-        ...(config.env !== undefined ? { env: config.env } : {}),
-        ...(config.headers !== undefined ? { headers: config.headers } : {}),
-        // The saved OAuth config (e.g. a static authorization_code client) is what an agent connects
-        // with, so Test / Refresh use it too; without it a URL-only server uses a stored login.
-        ...(config.auth !== undefined ? { auth: config.auth } : {}),
-      } as Parameters<typeof client.connect>[0]);
+      // The same connect request the playground uses (saved OAuth `auth` included), via the one builder.
+      const server = yield* client.connect(toMcpConnectConfig(config));
       const schemas = server.toolSchemas ?? [];
       const out: DiscoveredMcpTool[] = [];
       for (let i = 0; i < server.tools.length; i++) {

@@ -5,14 +5,16 @@ import { getMcpServer, parseMcpConfig } from "../db/mcp-queries.js";
 import { getLabCustomTool } from "../db/lab-custom-tools-queries.js";
 import { approvalRequiredToolNames, labCustomToDefinition, parseCatalogToolId } from "./tool-catalog.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
-import { inferHttpMcpTransport } from "./mcp-config-import.js";
+import { toMcpConnectConfig } from "./mcp-connect-config.js";
+import { authRequiredLine, isMcpAuthRequired } from "./mcp-auth-required.js";
+import { scrubMcpError } from "./mcp-probe.js";
 
 const PLAYGROUND_AGENT = "cortex-lab";
 const PLAYGROUND_SESSION = "tool-playground";
 
 export type PlaygroundInvokeResult =
   | { ok: true; output: ToolOutput }
-  | { ok: false; error: string; httpStatus: number; approvalRequired?: true };
+  | { ok: false; error: string; httpStatus: number; approvalRequired?: true; authRequired?: true };
 
 /**
  * The playground calls `ToolService.execute` directly, which has no approval gate. A tool
@@ -121,9 +123,8 @@ export function invokeCatalogTool(
     return Promise.resolve({ ok: false, error: "MCP server not found", httpStatus: 404 });
   }
   const cfg = parseMcpConfig(row);
-  // `ToolService.connectMCPServer` types `transport` as required; the stored config may omit it.
-  const transport = cfg.transport ?? (cfg.command ? "stdio" : cfg.endpoint ? inferHttpMcpTransport(cfg.endpoint) : undefined);
-  if (transport === undefined) {
+  const connectCfg = toMcpConnectConfig(cfg);
+  if (connectCfg.transport === undefined) {
     return Promise.resolve({
       ok: false,
       error: `MCP server "${cfg.name}": cannot infer transport. Give it a command or an endpoint.`,
@@ -133,30 +134,30 @@ export function invokeCatalogTool(
 
   const program = Effect.gen(function* () {
     const tools = yield* ToolService;
-    yield* tools.connectMCPServer({
-      name: cfg.name,
-      transport,
-      ...(cfg.endpoint !== undefined ? { endpoint: cfg.endpoint } : {}),
-      ...(cfg.command !== undefined ? { command: cfg.command } : {}),
-      ...(cfg.args !== undefined ? { args: cfg.args } : {}),
-      ...(cfg.cwd !== undefined ? { cwd: cfg.cwd } : {}),
-      ...(cfg.env !== undefined ? { env: cfg.env } : {}),
-      ...(cfg.headers !== undefined ? { headers: cfg.headers } : {}),
-    });
-    const exec = tools.execute({
-      toolName: ref.registryName,
-      arguments: args,
-      agentId: PLAYGROUND_AGENT,
-      sessionId: PLAYGROUND_SESSION,
-    });
     const disconnectQuiet = tools.disconnectMCPServer(cfg.name).pipe(
-      Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/tool-playground-invoke.ts:121", tag: errorTag(err) })),
+      Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/tool-playground-invoke.ts:mcp-disconnect", tag: errorTag(err) })),
     );
-    return yield* exec.pipe(Effect.ensuring(disconnectQuiet));
+    // Connect and run under one `ensuring`, so the transport is released on success, on a failed
+    // call and on a failed connect alike (a half-open connect must not leak a subprocess).
+    return yield* Effect.gen(function* () {
+      yield* tools.connectMCPServer(connectCfg);
+      return yield* tools.execute({
+        toolName: ref.registryName,
+        arguments: args,
+        agentId: PLAYGROUND_AGENT,
+        sessionId: PLAYGROUND_SESSION,
+      });
+    }).pipe(Effect.ensuring(disconnectQuiet));
   });
 
   return Effect.runPromise(program.pipe(Effect.provide(layer))).then(
     (output) => ({ ok: true as const, output }),
-    (e) => ({ ok: false as const, error: formatToolError(e), httpStatus: 500 }),
+    (e): PlaygroundInvokeResult => {
+      // The server refused for lack of a login: same typed outcome as Test / Refresh, so the UI points at Sign in.
+      if (isMcpAuthRequired(e)) {
+        return { ok: false, error: authRequiredLine(scrubMcpError(e, cfg)), httpStatus: 401, authRequired: true };
+      }
+      return { ok: false, error: formatToolError(e), httpStatus: 500 };
+    },
   );
 }

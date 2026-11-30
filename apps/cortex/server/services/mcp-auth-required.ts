@@ -4,7 +4,7 @@
  *
  * The framework's `MCPConnectionError` keeps the SDK error on `cause` (`UnauthorizedError`, or a
  * `StreamableHTTPError` / `SseError` with `code: 401`) but its message drops the status, and a
- * non-interactive authorization_code provider fails with a `rax mcp login <name>` hint. So the rule
+ * non-interactive authorization_code provider tags its failure `reason: "auth-required"`. So the rule
  * walks the error chain (through Effect's FiberFailure) for any of those. The stored `last_error`
  * line starts with {@link AUTH_REQUIRED_PREFIX} when it held, so the list can show the chip after a
  * reload without a schema change ({@link isAuthRequiredText}).
@@ -29,9 +29,9 @@ const unwrapFiberFailure = (err: unknown): unknown => {
 const linkSaysUnauthorized = (link: object): boolean => {
   const name = fieldOf(link, "name");
   if (name === "UnauthorizedError") return true;
-  if (fieldOf(link, "code") === 401 || fieldOf(link, "status") === 401) return true;
-  const message = fieldOf(link, "message");
-  return typeof message === "string" && /\brax mcp login\b/.test(message);
+  // The framework's typed failure (`connection-failure.ts`): `reason: "auth-required"` / `status: 401`.
+  if (fieldOf(link, "reason") === "auth-required") return true;
+  return fieldOf(link, "code") === 401 || fieldOf(link, "status") === 401;
 };
 
 /** True when `err` (a connect failure, any depth of `cause`) means the server needs a sign-in. */

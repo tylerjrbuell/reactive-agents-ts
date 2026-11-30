@@ -148,6 +148,8 @@ export interface InvokeReply {
   readonly status: number;
   readonly error?: string;
   readonly approvalRequired?: boolean;
+  /** 401: the MCP server wants a login; sign in from its page under Tools. */
+  readonly authRequired?: boolean;
   readonly success?: boolean;
   readonly result?: unknown;
   readonly executionTimeMs?: number;
@@ -164,6 +166,7 @@ export async function invokeTool(ctx: ApiCtx, toolId: string, args: Record<strin
         status: res.status,
         ...(typeof j.error === "string" ? { error: j.error } : {}),
         ...(j.approvalRequired === true ? { approvalRequired: true } : {}),
+        ...(j.authRequired === true ? { authRequired: true } : {}),
         ...(typeof j.success === "boolean" ? { success: j.success } : {}),
         ...("result" in j ? { result: j.result } : {}),
         ...(typeof j.executionTimeMs === "number" ? { executionTimeMs: j.executionTimeMs } : {}),

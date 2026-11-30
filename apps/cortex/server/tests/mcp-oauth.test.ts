@@ -235,7 +235,9 @@ describe("isMcpAuthRequired", () => {
     const wrap = (cause: unknown) => ({ _tag: "MCPConnectionError", message: "Streamable HTTP error: Error POSTing to endpoint:", cause });
     expect(isMcpAuthRequired(wrap(Object.assign(new Error("x"), { name: "UnauthorizedError" })))).toBe(true);
     expect(isMcpAuthRequired(wrap(Object.assign(new Error("x"), { code: 401 })))).toBe(true);
-    expect(isMcpAuthRequired(new Error('MCP server "docs" needs a login: run `rax mcp login docs`'))).toBe(true);
+    expect(isMcpAuthRequired(wrap(Object.assign(new Error("x"), { reason: "auth-required" })))).toBe(true);
+    // The hint's wording is not a signal: only the typed `reason` / `status` are.
+    expect(isMcpAuthRequired(new Error('MCP server "docs" needs a login: run `rax mcp login docs`'))).toBe(false);
     expect(isMcpAuthRequired(wrap(Object.assign(new Error("x"), { code: 500 })))).toBe(false);
     expect(isMcpAuthRequired(new Error("connect ECONNREFUSED"))).toBe(false);
     expect(isAuthRequiredText(authRequiredLine("detail"))).toBe(true);

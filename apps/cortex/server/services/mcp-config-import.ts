@@ -1,6 +1,10 @@
 import type { MCPServerConfig } from "@reactive-agents/runtime";
 
+import { parseMcpAuthBody } from "./mcp-auth-config.js";
+
 const TRANSPORTS = new Set(["stdio", "sse", "websocket", "streamable-http"]);
+
+const isEmptyObject = (v: unknown): boolean => v !== null && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 0;
 
 /**
  * When `transport` is omitted and only an HTTP(S) endpoint is given, pick the MCP wire mode.
@@ -91,9 +95,14 @@ export function parseConfigBody(body: Record<string, unknown>): MCPServerConfig 
     if (names.length > 0) cfg.readOnly = names;
   }
   if (typeof b.trustAnnotations === "boolean") cfg.trustAnnotations = b.trustAnnotations;
-  if (b.auth && typeof b.auth === "object" && !Array.isArray(b.auth)) {
+  // `auth`: an OAuth object, or `false` (never reuse a stored login); only for HTTP transports. An
+  // empty object is "no auth" (a cleared form field); anything else invalid refuses the config.
+  const emptyAuth = isEmptyObject(b.auth);
+  const auth = emptyAuth || b.auth === null ? undefined : parseMcpAuthBody(b.auth);
+  if (auth === null) return null;
+  if (auth !== undefined) {
     if (transport === "stdio") return null;
-    cfg.auth = b.auth as NonNullable<MCPServerConfig["auth"]>;
+    cfg.auth = auth;
   }
 
   return normalizeMcpHttpTransport(cfg);

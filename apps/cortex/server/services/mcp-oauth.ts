@@ -11,7 +11,8 @@
  * - {@link makeMcpSignIns}: the sign-in flows, single-flight per server. `start` answers as soon as
  *   the framework hands over the authorization URL (`onAuthorizationUrl`); the loopback redirect
  *   finishes the login in the background and the page polls the status. Loopback only: Cortex has no
- *   callback route.
+ *   callback route, so the browser that signs in must run on the machine hosting Cortex. A remote
+ *   Cortex signs in through `rax mcp login <name>` on that host; the stored login is shared (above).
  *
  * Nothing here returns a token value: every wire shape is built from the framework's derived facts.
  */

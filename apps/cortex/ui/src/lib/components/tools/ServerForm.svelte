@@ -64,7 +64,7 @@
       {/if}
     {/if}
     {#if draft.transport !== "stdio"}
-      <Field id="sf-auth" label="Auth JSON (OAuth 2.1)" hint="Optional. For the interactive authorization-code flow run rax mcp login." class="wide">
+      <Field id="sf-auth" label="Auth JSON (OAuth 2.1)" hint="Optional. client_credentials, private_key_jwt or authorization_code (static client id/secret, redirectPort); false never reuses a stored login. Leave empty to use a login from Sign in or rax mcp login. Sign in opens a browser on the machine running Cortex." class="wide">
         <Textarea id="sf-auth" bind:value={draft.auth} rows={3} mono placeholder={'{ "type": "client_credentials", "clientId": "...", "clientSecret": "..." }'} describedBy="sf-auth-hint" />
       </Field>
     {/if}

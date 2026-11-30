@@ -148,6 +148,11 @@ describe("MCP form", () => {
     expect(row({ readOnly: true, trustAnnotations: true })).toMatchObject({ readOnlyMode: "all", trustAnnotations: true });
     expect(row({ readOnly: ["a", "b"] })).toMatchObject({ readOnlyMode: "tools", readOnlyTools: "a, b" });
   });
+  test("`auth: false` (never reuse a stored login) survives edit and save", () => {
+    const d = mcpDraftFromRow({ serverId: "s", name: "u", tools: [], config: { transport: "sse", endpoint: "http://h/sse", auth: false } });
+    expect(d.auth).toBe("false");
+    expect(buildMcpPayload(d).auth).toBe(false);
+  });
   test("draft from a saved row round-trips the config", () => {
     const d = mcpDraftFromRow({ serverId: "s", name: "row", tools: [], config: { transport: "stdio", command: "docker", args: ["run", "-i"], env: { K: "v" } } });
     expect(d).toMatchObject({ name: "row", transport: "stdio", command: "docker", args: "run, -i" });

@@ -59,7 +59,8 @@
       responseJson = JSON.stringify({ error: reply.error }, null, 2);
     } else if (reply.value.status >= 400 || reply.value.error) {
       responseOk = false;
-      responseJson = JSON.stringify({ error: reply.value.error ?? `HTTP ${reply.value.status}` }, null, 2);
+      const base = reply.value.error ?? `HTTP ${reply.value.status}`;
+      responseJson = JSON.stringify({ error: reply.value.authRequired ? `${base}. Open this server under Tools and choose Sign in.` : base }, null, 2);
     } else {
       responseOk = reply.value.success !== false;
       responseMs = reply.value.executionTimeMs ?? null;

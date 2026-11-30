@@ -206,7 +206,7 @@ export function mcpDraftFromRow(row: McpListRow): McpDraft {
     endpoint: typeof c.endpoint === "string" ? c.endpoint : "",
     headers: c.headers && typeof c.headers === "object" ? JSON.stringify(c.headers, null, 2) : "",
     env: c.env && typeof c.env === "object" ? JSON.stringify(c.env, null, 2) : "",
-    auth: auth && typeof auth === "object" ? JSON.stringify(auth, null, 2) : "",
+    auth: auth === false ? "false" : auth && typeof auth === "object" ? JSON.stringify(auth, null, 2) : "",
     readOnlyMode: c.readOnly === true ? "all" : Array.isArray(c.readOnly) && c.readOnly.length > 0 ? "tools" : "off",
     readOnlyTools: Array.isArray(c.readOnly) ? (c.readOnly as string[]).join(", ") : "",
     trustAnnotations: c.trustAnnotations === true,
