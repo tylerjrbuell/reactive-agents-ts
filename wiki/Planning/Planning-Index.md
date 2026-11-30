@@ -174,4 +174,5 @@ The skill defaults to `docs/superpowers/plans/`. **OVERRIDE to `wiki/Planning/Im
 - [[Implementation-Plans/2026-11-17-docs-adoption-readiness|2026-11-17 docs and adoption readiness]] — funnel fixes, unified pitch, Cortex refresh, then launch (draft)
 - [[Implementation-Plans/2026-11-18-measurement-overhaul|2026-11-18 measurement overhaul]] — truthful gate v2, sound scorers, fast tiered loop; audits 01-03 (draft)
 - [[Implementation-Plans/2026-11-19-suite-v2-and-headline-measurement|2026-11-19 suite v2 and headline measurement]] — additive calc-lever tasks, plain-loop counterfactual, pre-registered with/without design, cost and go/no-go (draft)
+- [[Implementation-Plans/2026-11-30-v0.20-milestone-release|2026-11-30 v0.20 milestone release]] — shared key store, per-user state, start-up budget, CTA, screenshots, What's New, launch audit, measured proof, campaign drafts (active)
 - [[Implementation-Plans/2026-11-20-portable-agent-file|2026-11-20 portable agent file]] — one Open Agent Spec file runs the same agent in code, `rax run --agent` and Cortex; RA-only settings in `metadata` (active)
