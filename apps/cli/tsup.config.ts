@@ -26,8 +26,6 @@ export default defineConfig({
     "@reactive-agents/cortex",
     "@reactive-agents/diagnose",
     "@reactive-agents/memory",
-    "@reactive-agents/mcp-server",
-    "@modelcontextprotocol/sdk",
     "bun:sqlite",
     "chalk",
     "ora",

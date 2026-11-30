@@ -3,15 +3,16 @@
 // `rax serve --protocol mcp`: serve one agent to MCP hosts (Claude Code,
 // Claude Desktop, Cursor, Codex) as a single `run_agent` tool.
 //
-// - HTTP: `agent.serveMCP()` (streamable HTTP through `secureServe`).
-// - stdio: `createAgentMcpServer` + `StdioServerTransport`. stdout is the
-//   protocol channel, so everything else this process prints goes to stderr.
+// Both transports go through `agent.serveMCP()`, so the tool executor, the
+// decline message and the default tool description live in the runtime only.
+// - HTTP: streamable HTTP through `secureServe`.
+// - stdio: stdout is the protocol channel, so everything else this process
+//   prints goes to stderr.
 
 import { Writable } from "node:stream";
 import { resolve } from "node:path";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createAgentMcpServer, type AgentExecutor } from "@reactive-agents/mcp-server";
-import type { AgentResult, ReactiveAgent } from "@reactive-agents/runtime";
+import type { ReactiveAgent, ServeMcpHandle, ServeMcpStdioHandle } from "@reactive-agents/runtime";
+import { exitUsageError } from "../process-contract.js";
 import { fail, info, kv, muted, success } from "../ui.js";
 
 /** How `rax serve --protocol mcp` was started, for the banner and the host config snippet. */
@@ -24,34 +25,17 @@ export interface ServeMcpTarget {
   readonly argv: readonly string[];
 }
 
-/**
- * Same wording as `agent.serveMCP()`'s default tool description
- * (`defaultMcpDescription` in the runtime's serve facade, not exported).
- */
-const toolDescription = (name: string): string =>
-  `Runs the ${name} agent on a task and returns its answer. Pass the task in plain language as \`input\`.`;
+/** Wildcard bind addresses: they have no hostname clients use, so `Host` checks need an explicit list. */
+const WILDCARD_HOSTS = new Set(["0.0.0.0", "::"]);
 
 /**
- * Same message as the runtime's `declineMessage` (not exported), so a stdio
- * host and an HTTP host see the same text for a `success: false` run.
+ * Parse `RA_MCP_ALLOWED_HOSTS` (comma-separated hostnames accepted in the
+ * `Host` header). Blank entries are dropped; an unset or empty value is
+ * `undefined`, so the runtime's default (from the bind address) applies.
  */
-function declineText(result: RunOutcome): string {
-  if (result.error) return result.error;
-  if (result.abstention) return `Agent declined to complete the task: ${result.abstention.reason}`;
-  return result.output.length > 0 ? result.output : "Agent declined to complete the task";
-}
-
-/** The fields of a run result the MCP executor reads. */
-export type RunOutcome = Pick<AgentResult, "success" | "output" | "error" | "abstention">;
-
-/** The `run_agent` executor for the stdio server: input text only, no transport data. */
-export function agentExecutor(agent: { readonly run: (input: string) => Promise<RunOutcome> }): AgentExecutor {
-  return async (input) => {
-    const result = await agent.run(input);
-    return result.success
-      ? { output: result.output, success: true }
-      : { output: declineText(result), success: false };
-  };
+export function parseAllowedHosts(raw: string | undefined): string[] | undefined {
+  const hosts = (raw ?? "").split(",").map((h) => h.trim()).filter((h) => h.length > 0);
+  return hosts.length > 0 ? hosts : undefined;
 }
 
 /**
@@ -104,15 +88,26 @@ function onShutdown(fn: () => Promise<void>, watchStdin: boolean): void {
 
 /**
  * Serve over streamable HTTP via `agent.serveMCP()`. `RA_MCP_HOST` sets the
- * bind address and `RA_MCP_TOKEN` a static bearer token (required for a
- * non-loopback bind). OAuth needs the programmatic `agent.serveMCP()` API.
+ * bind address, `RA_MCP_TOKEN` a static bearer token (required for a
+ * non-loopback bind) and `RA_MCP_ALLOWED_HOSTS` the hostnames accepted in the
+ * `Host` header (required for a wildcard bind such as `0.0.0.0`; a missing
+ * list exits 2). OAuth resource-server mode is not built yet: for remote
+ * access, use `RA_MCP_TOKEN` behind a TLS-terminating proxy.
  */
 export async function serveMcpHttp(agent: ReactiveAgent, target: ServeMcpTarget): Promise<void> {
   const hostname = process.env.RA_MCP_HOST;
   const token = process.env.RA_MCP_TOKEN;
-  let handle: Awaited<ReturnType<ReactiveAgent["serveMCP"]>>;
+  const allowedHosts = parseAllowedHosts(process.env.RA_MCP_ALLOWED_HOSTS);
+  if (hostname !== undefined && WILDCARD_HOSTS.has(hostname) && allowedHosts === undefined) {
+    await agent.dispose();
+    exitUsageError(
+      `RA_MCP_HOST=${hostname} needs RA_MCP_ALLOWED_HOSTS: the comma-separated hostnames clients use to reach this server (DNS-rebinding protection).`,
+      "Example: RA_MCP_ALLOWED_HOSTS=agents.example.com,10.0.0.5",
+    );
+  }
+  let handle: ServeMcpHandle;
   try {
-    handle = await agent.serveMCP({ port: target.port, hostname, token, name: target.name });
+    handle = await agent.serveMCP({ port: target.port, hostname, token, name: target.name, allowedHosts });
   } catch (err) {
     console.error(fail(`Failed to start MCP server: ${err}`));
     process.exit(1);
@@ -141,13 +136,9 @@ export async function serveMcpHttp(agent: ReactiveAgent, target: ServeMcpTarget)
  * before building the agent and pass its stream here.
  */
 export async function serveMcpStdio(agent: ReactiveAgent, target: ServeMcpTarget, protocolOut: Writable): Promise<void> {
-  const handle = createAgentMcpServer({
-    name: target.name,
-    description: toolDescription(target.name),
-    executor: agentExecutor(agent),
-  });
+  let handle: ServeMcpStdioHandle;
   try {
-    await handle.connect(new StdioServerTransport(process.stdin, protocolOut));
+    handle = await agent.serveMCP({ transport: "stdio", name: target.name, stdout: protocolOut });
   } catch (err) {
     console.error(fail(`Failed to start MCP stdio server: ${err}`));
     process.exit(1);
@@ -158,7 +149,7 @@ export async function serveMcpStdio(agent: ReactiveAgent, target: ServeMcpTarget
   console.error(kv("Host config", JSON.stringify(snippet)));
 
   onShutdown(async () => {
-    await handle.close();
+    await handle.stop();
     await agent.dispose();
   }, true);
 }

@@ -11,7 +11,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { EXIT_CODES } from "../src/process-contract.js";
 import { parseServeArgs } from "../src/commands/serve.js";
-import { agentExecutor, stdioHostArgs } from "../src/commands/serve-mcp.js";
+import { parseAllowedHosts, stdioHostArgs } from "../src/commands/serve-mcp.js";
 
 const CLI_ENTRY = resolve(import.meta.dir, "../src/index.ts");
 const AGENT_SPEC = join(resolve(import.meta.dir, "fixtures/agents"), "test-helper.agent.json");
@@ -35,8 +35,8 @@ afterEach(async () => {
   for (const child of children.splice(0)) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
 });
 
-function spawnServe(args: readonly string[]): ChildProcess {
-  const child = spawn("bun", [CLI_ENTRY, "serve", ...args], { env: ENV, stdio: ["pipe", "pipe", "pipe"] });
+function spawnServe(args: readonly string[], env: Record<string, string> = {}): ChildProcess {
+  const child = spawn("bun", [CLI_ENTRY, "serve", ...args], { env: { ...ENV, ...env }, stdio: ["pipe", "pipe", "pipe"] });
   children.push(child);
   return child;
 }
@@ -82,9 +82,10 @@ describe("rax serve --protocol mcp: flags", () => {
     ]);
   });
 
-  it("a declined run is a tool error with the decline reason", async () => {
-    const exec = agentExecutor({ run: async () => ({ success: false, output: "", abstention: { reason: "out of scope", missing: [] } }) });
-    expect(await exec("x", {})).toEqual({ success: false, output: "Agent declined to complete the task: out of scope" });
+  it("RA_MCP_ALLOWED_HOSTS is a comma list; blank means the runtime default", () => {
+    expect(parseAllowedHosts(" a.example.com, 10.0.0.5 ,,")).toEqual(["a.example.com", "10.0.0.5"]);
+    expect(parseAllowedHosts(undefined)).toBeUndefined();
+    expect(parseAllowedHosts(" , ")).toBeUndefined();
   });
 
   it.each([
@@ -128,6 +129,34 @@ describe("rax serve --protocol mcp --transport http", () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(url)));
     const result = (await client.callTool({ name: "run_agent", arguments: { input: "hi" } })) as CallToolResult;
     expect(textOf(result)).toBe(TEST_ANSWER);
+  }, TEST_TIMEOUT_MS);
+
+  it("a wildcard RA_MCP_HOST serves with RA_MCP_ALLOWED_HOSTS", async () => {
+    const token = "test-token";
+    const child = spawnServe(["--protocol", "mcp", "--port", "0"], {
+      RA_MCP_HOST: "0.0.0.0",
+      RA_MCP_TOKEN: token,
+      RA_MCP_ALLOWED_HOSTS: "127.0.0.1",
+    });
+    const [, port] = await waitForStdout(child, /MCP server listening on http:\/\/0\.0\.0\.0:(\d+)\/mcp\s[\s\S]*mcpServers[^\n]*\n/);
+    const client = new Client({ name: "rax-serve-test", version: "0.0.0" });
+    clients.push(client);
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      }),
+    );
+    const result = (await client.callTool({ name: "run_agent", arguments: { input: "hi" } })) as CallToolResult;
+    expect(textOf(result)).toBe(TEST_ANSWER);
+  }, TEST_TIMEOUT_MS);
+
+  it("a wildcard RA_MCP_HOST without RA_MCP_ALLOWED_HOSTS exits 2 naming the variable", async () => {
+    const child = spawnServe(["--protocol", "mcp", "--port", "0"], { RA_MCP_HOST: "0.0.0.0", RA_MCP_TOKEN: "test-token" });
+    let err = "";
+    child.stderr?.on("data", (d: Buffer) => (err += d.toString()));
+    expect(await exited(child)).toBe(EXIT_CODES.usage);
+    expect(err).toContain("RA_MCP_ALLOWED_HOSTS");
+    expect(err).not.toContain("    at ");
   }, TEST_TIMEOUT_MS);
 });
 

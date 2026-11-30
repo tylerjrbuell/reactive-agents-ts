@@ -30,8 +30,11 @@ const HELP = `
   Environment:
     RA_A2A_HOST, RA_A2A_TOKEN   A2A bind address and static bearer token
     RA_MCP_HOST, RA_MCP_TOKEN   MCP over HTTP bind address and static bearer token
-                                (a non-loopback host requires the token; OAuth needs
-                                the programmatic agent.serveMCP() API)
+                                (a non-loopback host requires the token)
+    RA_MCP_ALLOWED_HOSTS        Comma-separated hostnames accepted in the Host header;
+                                required when RA_MCP_HOST is 0.0.0.0 or ::
+                                OAuth is not built yet: for remote access, use
+                                RA_MCP_TOKEN behind a TLS-terminating proxy
 
   Exit codes:
     0 stopped by SIGINT/SIGTERM (stdio: or the host closed stdin)
@@ -40,6 +43,8 @@ const HELP = `
   Examples:
     rax serve --agent helper.agent.json --port 4000
     rax serve --agent helper.agent.json --protocol mcp --transport stdio
+    RA_MCP_HOST=0.0.0.0 RA_MCP_TOKEN=... RA_MCP_ALLOWED_HOSTS=agents.example.com \\
+      rax serve --agent helper.agent.json --protocol mcp
 `.trimEnd();
 
 /** Wire protocol `rax serve` speaks. */
