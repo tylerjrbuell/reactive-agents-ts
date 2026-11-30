@@ -5,14 +5,14 @@
 // caller (it goes to `onError`), the call's abort signal reaches `run()`, and
 // `maxConcurrentRuns` / `onError` are forwarded to @reactive-agents/mcp-server
 // on both transports.
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { PassThrough } from "node:stream";
 import { mcpExecutor, serveMcpFacade, type ServeDeps, type ServeMcpHandle } from "../src/agent/serve-facade.js";
-import { RUN_FAILED_MESSAGE as MCP_RUN_FAILED_MESSAGE, declineMessage } from "../src/agent/decline-message.js";
+import { RUN_FAILED_MESSAGE as MCP_RUN_FAILED_MESSAGE, declineMessage, serveRunErrorLogger } from "../src/agent/decline-message.js";
 import type { AgentResult } from "../src/builder/types.js";
 import { ReactiveAgents, type ReactiveAgent } from "../src/index.js";
 
@@ -95,6 +95,30 @@ describe("mcpExecutor: failed runs", () => {
     expect(declineMessage(result)).toBe("partial answer");
     const out = await mcpExecutor(async () => result, () => undefined)("task", {});
     expect(out.output).toBe("partial answer");
+  });
+
+  it("RED-ON-CUT: with no onError, the detail goes to one stderr line, never stdout or the caller", async () => {
+    const stderr = spyOn(console, "error").mockImplementation(() => undefined);
+    const stdout = spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const out = await mcpExecutor(async () => failed())("task", {});
+      expect(out).toEqual({ output: MCP_RUN_FAILED_MESSAGE, success: false });
+      expect(stderr.mock.calls).toEqual([[`[serveMCP] agent run failed: ${SECRET_ERROR}`]]);
+      expect(stdout).not.toHaveBeenCalled();
+    } finally {
+      stderr.mockRestore();
+      stdout.mockRestore();
+    }
+  });
+
+  it("serveRunErrorLogger labels the line with the server and reads a rejection's message", () => {
+    const stderr = spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      serveRunErrorLogger("serveA2A")(new RangeError("pool exhausted"));
+      expect(stderr.mock.calls).toEqual([["[serveA2A] agent run failed: pool exhausted"]]);
+    } finally {
+      stderr.mockRestore();
+    }
   });
 
   it("a throwing onError does not replace the decline text", async () => {

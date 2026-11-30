@@ -8,7 +8,6 @@
  * to the server's `onError`. The class shell only delegates here.
  */
 import { Effect, Layer } from 'effect'
-import { errorMessage } from '@reactive-agents/core'
 import {
     generateAgentCard,
     createA2AServer,
@@ -23,7 +22,7 @@ import type { Readable, Writable } from 'node:stream'
 import type { AgentExecutor, McpOAuthOptions } from '@reactive-agents/mcp-server'
 import type { AgentResult } from '../builder/types.js'
 import { a2aResultToEffect } from './a2a-executor.js'
-import { RUN_FAILED_MESSAGE, declineMessage, reportRunError } from './decline-message.js'
+import { RUN_FAILED_MESSAGE, declineMessage, reportRunError, serveRunErrorLogger } from './decline-message.js'
 
 /** What the serve facade needs from the agent: its `run()` and its build-time defaults. */
 export interface ServeDeps {
@@ -167,15 +166,11 @@ export interface ServeMcpStdioHandle {
 export const defaultMcpDescription = (name: string): string =>
     `Runs the ${name} agent on a task and returns its answer. Pass the task in plain language as \`input\`.`
 
-/** Default {@link ServeMcpRunOptions.onError}: one line on stderr, the shape `@reactive-agents/mcp-server` uses. */
-export const defaultMcpOnError = (error: unknown): void => {
-    console.error(`[serveMCP] agent run failed: ${errorMessage(error)}`)
-}
+/** Default {@link ServeMcpRunOptions.onError}: one stderr line via {@link serveRunErrorLogger}, the shape `@reactive-agents/mcp-server` uses. */
+export const defaultMcpOnError = serveRunErrorLogger('serveMCP')
 
-/** Default {@link ServeA2AOptions.onError}: one line on stderr. */
-export const defaultA2AOnError = (error: unknown): void => {
-    console.error(`[serveA2A] agent run failed: ${errorMessage(error)}`)
-}
+/** Default {@link ServeA2AOptions.onError}: one stderr line via {@link serveRunErrorLogger}. */
+export const defaultA2AOnError = serveRunErrorLogger('serveA2A')
 
 /**
  * The one `run_agent` executor both MCP transports use. `run()` gets the input

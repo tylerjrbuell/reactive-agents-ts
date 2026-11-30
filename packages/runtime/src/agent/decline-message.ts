@@ -3,8 +3,11 @@
  * Shared by `agent.serveA2A()` (`a2a-executor.ts`) and `agent.serveMCP()`
  * (`serve-facade.ts`): both report {@link declineMessage}, which never carries
  * the run's `error` text, and both hand the detail to the server's `onError`
- * through {@link reportRunError}.
+ * through {@link reportRunError}. When the caller passes no `onError`, both
+ * servers use {@link serveRunErrorLogger}.
  */
+import { Effect, Logger } from 'effect'
+import { errorMessage } from '@reactive-agents/core'
 import type { AgentResult } from '../builder/types.js'
 
 /**
@@ -41,3 +44,33 @@ export const reportRunError = (onError: (error: unknown) => void, error: unknown
         // A throwing reporter must not replace the caller's decline text.
     }
 }
+
+/**
+ * Renders each log record as its message text on stderr (Effect's
+ * `Logger.withConsoleError`). Effect's default logger writes logfmt to stdout,
+ * which would corrupt an MCP stdio protocol stream.
+ */
+const serveErrorLayer = Logger.replace(
+    Logger.defaultLogger,
+    Logger.withConsoleError(
+        Logger.make(({ message }) =>
+            (Array.isArray(message) ? message : [message]).map((part) => (typeof part === 'string' ? part : String(part))).join(' '),
+        ),
+    ),
+)
+
+/**
+ * The default `onError` of `agent.serveMCP()` and `agent.serveA2A()`: an
+ * `Effect.logError` record, printed as one stderr line
+ * (`[<server>] agent run failed: <detail>`), never on stdout.
+ *
+ * @param server - Label that opens the line (`serveMCP` or `serveA2A`).
+ * @returns The reporter both servers call with a failed run's detail.
+ */
+export const serveRunErrorLogger =
+    (server: 'serveMCP' | 'serveA2A') =>
+    (error: unknown): void => {
+        Effect.runSync(
+            Effect.logError(`[${server}] agent run failed: ${errorMessage(error)}`).pipe(Effect.provide(serveErrorLayer)),
+        )
+    }

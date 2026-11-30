@@ -5,7 +5,7 @@
 // `run()` rejection's message, to a remote A2A caller. The caller gets a
 // failed task with the generic "Agent run failed"; the detail goes to
 // `serveA2A({ onError })`.
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { Effect, Either } from "effect";
 import { a2aExecutor, serveA2AFacade, type ServeA2AHandle, type ServeDeps } from "../src/agent/serve-facade.js";
 import { RUN_FAILED_MESSAGE } from "../src/agent/decline-message.js";
@@ -32,6 +32,20 @@ describe("a2aExecutor: failed runs", () => {
     const text = await failureText(a2aExecutor(async () => failed(), (e) => reported.push(e)));
     expect(text).toBe(RUN_FAILED_MESSAGE);
     expect(reported).toEqual([SECRET_ERROR]);
+  });
+
+  it("RED-ON-CUT: with no onError, the detail goes to one stderr line, never stdout or the caller", async () => {
+    const stderr = spyOn(console, "error").mockImplementation(() => undefined);
+    const stdout = spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      const text = await failureText(a2aExecutor(async () => failed()));
+      expect(text).toBe(RUN_FAILED_MESSAGE);
+      expect(stderr.mock.calls).toEqual([[`[serveA2A] agent run failed: ${SECRET_ERROR}`]]);
+      expect(stdout).not.toHaveBeenCalled();
+    } finally {
+      stderr.mockRestore();
+      stdout.mockRestore();
+    }
   });
 
   it("RED-ON-CUT: a run() rejection's message never reaches the caller; onError gets the rejection", async () => {
