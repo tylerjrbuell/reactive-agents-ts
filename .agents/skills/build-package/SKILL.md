@@ -138,6 +138,8 @@ Add to root `package.json` workspaces array if using explicit list:
 - `tools/repo/ownership.json`: one row for the new dir (`check --only ownership-coverage` names the gap)
 - `tools/repo/catalog.json` / `tools/repo/placement.json`: only if the package adds scripts or a new file kind
 - `.agents/skills/architecture-reference/SKILL.md`, `AGENTS.md` (package count + tree), `README.md` (packages table), `.agents/MEMORY.md` (package count)
+- `apps/docs/src/data/stability.json`: a tier for the package (matching its README stability line), then `bun run --cwd apps/docs facts` and `bun run --cwd apps/docs metrics && bun run --cwd apps/docs metrics:sync-readme`
+- `bun run repo check --only package-registry` confirms the AGENTS.md tree, facts and stability tier (it otherwise fails at commit)
 
 ## Step 12: Tests, build, gates
 
