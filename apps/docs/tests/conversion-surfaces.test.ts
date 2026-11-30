@@ -88,6 +88,16 @@ describe("conversion surfaces", () => {
     expect(shouldShowTryIt("guides/memory")).toBe(false);
   });
 
+  it("PageTitle renders a first-screen Quickstart link on every page but the Quickstart", () => {
+    const p = read("src/components/PageTitle.astro");
+    expect(p).toMatch(/showQuickstart = pageId !== "guides\/quickstart"/);
+    const tag = p.match(/<a\b[^>]*class="ra-title-quickstart"[^>]*>/)?.[0] ?? "";
+    expect(tag).toContain('href="/guides/quickstart/"');
+    expect(tag).toContain('data-ra-placement="title"');
+    // quickstart_click matches any link to the Quickstart path; no self-tracking opt-out needed
+    expect(read("public/umami-deep.js")).toMatch(/\/\^\\\/guides\\\/quickstart\\\/\?\$\/\.test\(path\)/);
+  });
+
   it("PageTitle uses the shared rule, not a local list", () => {
     const p = read("src/components/PageTitle.astro");
     expect(p).toContain("shouldShowTryIt");

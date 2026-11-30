@@ -2476,6 +2476,30 @@ summary:hover .sl-badge.ra-rollup {
 .ra-title-meta .ra-last-updated {
     margin: 0;
 }
+/* First-screen Quickstart CTA (PageTitle.astro), every page but the Quickstart. */
+.ra-title-meta .ra-title-quickstart {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-inline-start: auto;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--sl-color-accent);
+    border-radius: 999px;
+    color: var(--sl-color-text-accent);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    text-decoration: none;
+}
+.ra-title-meta .ra-title-quickstart:hover {
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+}
+.ra-title-meta .ra-title-quickstart:focus-visible {
+    outline: 2px solid var(--sl-color-text-accent);
+    outline-offset: 2px;
+}
 .ra-ind-stable {
     opacity: 0.65;
 }

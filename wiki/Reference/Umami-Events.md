@@ -167,7 +167,7 @@ Fires on any link to `/guides/quickstart/`, wherever it sits.
 | Field | Type | Notes |
 |-------|------|-------|
 | `from` | string | Page path |
-| `placement` | string | `header`, `hero`, `tryit`, `endcap`, `nav`, `content` |
+| `placement` | string | `header`, `hero`, `title` (first-screen link in the page title row, since 2026-11-30), `tryit`, `endcap`, `nav`, `content` |
 
 ### `install_copy`
 

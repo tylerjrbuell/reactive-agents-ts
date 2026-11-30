@@ -38,6 +38,10 @@ const id = route?.entry?.id ?? "";
 // frontmatter `tryIt` override).
 const pageId = id.replace(/\.(mdx?|md)$/, "").replace(/\/index$/, "");
 const showTryIt = shouldShowTryIt(pageId, (data as { tryIt?: boolean }).tryIt);
+// First-screen Quickstart link on every page except the Quickstart itself
+// (adoption plan Phase 1: Quickstart visible without scrolling at 390 and
+// 1440 px). The header stays Star-only; umami-deep.js fires quickstart_click.
+const showQuickstart = pageId !== "guides/quickstart" && pageId !== "404";
 const { sections: changed } = tocMarks(
   (route?.toc?.items ?? []) as TocNode[],
   extractHeadings((route?.entry as { body?: string } | undefined)?.body ?? ""),
@@ -63,6 +67,11 @@ const { sections: changed } = tocMarks(
     </span>
   )}
   <WhatsNewToggle />
+  {showQuickstart && (
+    <a class="ra-title-quickstart" href="/guides/quickstart/" data-ra-placement="title">
+      Quickstart <span aria-hidden="true">→</span>
+    </a>
+  )}
 </div>
 
 <WhatChanged sections={changed} />
