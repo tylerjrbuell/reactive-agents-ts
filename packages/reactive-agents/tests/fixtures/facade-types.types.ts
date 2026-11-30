@@ -17,6 +17,9 @@ import type {
   PricedUsage,
   PriceSource,
   ProviderName,
+  RunSignalOption,
+  ServeMcpRunOptions,
+  WithProviderOptions,
 } from "../../src/index.js";
 import { addCost, EMPTY_COST_SUM, priceFor, priceUsage, sumCosts } from "../../src/index.js";
 
@@ -59,3 +62,8 @@ export const verifier: OAuthTokenVerifier = {
   }),
 };
 export const oauth: McpOAuthOptions = { resource, authorizationServers: ["https://idp.example.com"], verifier };
+
+// v0.20 option types are nameable from the facade alone.
+export const storedKey: WithProviderOptions = { useStoredKey: true };
+export const mcpRun: ServeMcpRunOptions = { maxConcurrentRuns: 2, onError: () => undefined };
+export const runSignal: RunSignalOption = { signal: new AbortController().signal };

@@ -138,6 +138,8 @@ export type {
   ReactiveAgentsConfig,
   /** Provider names accepted by `.withProvider()`. */
   ProviderName,
+  /** Second argument of `.withProvider()` (`{ useStoredKey }`). */
+  WithProviderOptions,
   // Streaming types
   AgentStreamEvent,
   StreamDensity,
@@ -195,6 +197,8 @@ export type {
   ServeMcpHandle,
   ServeMcpStdioOptions,
   ServeMcpStdioHandle,
+  ServeMcpRunOptions,
+  RunSignalOption,
   McpOAuthOptions,
   OAuthTokenVerifier,
   AuthInfo,

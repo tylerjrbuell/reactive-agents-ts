@@ -7,14 +7,18 @@
 import { Effect } from 'effect'
 import { A2AError } from '@reactive-agents/a2a'
 import type { AgentResult } from '../builder/types.js'
-import { declineMessage } from './decline-message.js'
+import { declineMessage, reportRunError } from './decline-message.js'
 
 /**
  * A graceful `success: false` decline (abstention, fabrication-guard rejection,
  * empty-output-no-deliverable) must surface to an A2A caller as a failed task,
- * not `state: "completed"`.
+ * not `state: "completed"`. The run's `error` goes to `onError`; the caller
+ * gets {@link declineMessage}, which never carries it.
  */
-export const a2aResultToEffect = (result: AgentResult): Effect.Effect<string, A2AError> => {
+export const a2aResultToEffect = (
+    result: AgentResult,
+    onError: (error: unknown) => void,
+): Effect.Effect<string, A2AError> => {
     // `run()`'s documented contract (see agent/run-contract.ts): abstention, fabrication-guard rejection, and
     // empty-output-no-deliverable all resolve with `success: false`
     // WITHOUT throwing — the agent completed and was graded, not a
@@ -36,10 +40,16 @@ export const a2aResultToEffect = (result: AgentResult): Effect.Effect<string, A2
     // genuine execution failures, and what `A2AError.parse`
     // defaults to — reusing it keeps the code space unchanged;
     // `message` carries the distinguishing content.
-    return Effect.fail(
-        new A2AError({
-            code: 'INTERNAL_ERROR',
-            message,
-        }),
+    return Effect.sync(() => {
+        if (result.error !== undefined) reportRunError(onError, result.error)
+    }).pipe(
+        Effect.zipRight(
+            Effect.fail(
+                new A2AError({
+                    code: 'INTERNAL_ERROR',
+                    message,
+                }),
+            ),
+        ),
     )
 }

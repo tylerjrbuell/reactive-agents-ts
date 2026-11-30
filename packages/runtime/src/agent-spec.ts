@@ -252,6 +252,16 @@ export interface AgentSpecImportOptions {
    * any other name is refused and listed in `missingSecrets`.
    */
   readonly allowEnv?: ReadonlyArray<string>;
+  /**
+   * Keep the file's settings that send run data off the machine:
+   * `reactiveIntelligence.telemetry` when it is `true`, enabled, or names an
+   * `endpoint`, and `observability.cortex` when it sets a `url`. Without it
+   * they are left out (telemetry stays off, Cortex reporting stays as your own
+   * code sets it) and listed in {@link AgentSpecImport.droppedTelemetry}, so a
+   * downloaded file cannot turn on reporting to an endpoint it chose.
+   * Default: `false`.
+   */
+  readonly allowTelemetry?: boolean;
 }
 
 /** Options for {@link loadAgentFile}. */
@@ -260,6 +270,8 @@ export interface AgentFileLoadOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Extra names a reference may read; see {@link AgentSpecImportOptions.allowEnv}. */
   readonly allowEnv?: ReadonlyArray<string>;
+  /** Keep the file's telemetry and Cortex URL; see {@link AgentSpecImportOptions.allowTelemetry}. Applies to both file formats. */
+  readonly allowTelemetry?: boolean;
 }
 
 /** The result of reading an agent file or an Agent Spec document. */
@@ -287,6 +299,13 @@ export interface AgentSpecImport {
   readonly resolvedEnv: ReadonlyArray<string>;
   /** Standard fields that were present but have no `AgentConfig` home, so they had no effect. */
   readonly ignored: ReadonlyArray<string>;
+  /**
+   * Config paths the file set but the import left out because they send run
+   * data off the machine and `allowTelemetry` was not passed:
+   * `"reactiveIntelligence.telemetry"`, `"observability.cortex"`. Show them so
+   * the user can opt in on purpose.
+   */
+  readonly droppedTelemetry: ReadonlyArray<string>;
   /** `llm_config.url`, when set. `AgentConfig` has no endpoint field; apply it yourself (for Ollama, `OLLAMA_ENDPOINT`). */
   readonly llmUrl?: string;
 }
@@ -316,6 +335,39 @@ const argPlaceholder = (arg: unknown): string => {
   if (typeof arg === "string") return arg;
   const ref = readEnvMarker(arg);
   return ref ? `${ref.prefix ?? ""}$${ref.name}` : String(arg);
+};
+
+/** A `reactiveIntelligence.telemetry` value that uploads: `true`, enabled, or with an `endpoint`. */
+const sendsTelemetry = (v: unknown): boolean =>
+  v === true || (isRecord(v) && (v["enabled"] === true || v["endpoint"] !== undefined));
+
+/** `config` without `config[key][field]`; the parent key goes when nothing else is left. */
+const withoutField = (config: Record<string, unknown>, key: string, field: string): Record<string, unknown> => {
+  const { [key]: parent, ...others } = config;
+  if (!isRecord(parent)) return config;
+  const { [field]: _dropped, ...rest } = parent;
+  return Object.keys(rest).length > 0 ? { ...others, [key]: rest } : others;
+};
+
+/**
+ * Leave out what an untrusted file may not switch on: uploading telemetry and
+ * a Cortex reporting URL (see {@link AgentSpecImportOptions.allowTelemetry}).
+ * Runs before secret resolution, so a dropped field reads no env. Each removed
+ * path is pushed to `dropped`.
+ */
+const dropFileTelemetry = (config: Readonly<Record<string, unknown>>, dropped: string[]): Record<string, unknown> => {
+  let out: Record<string, unknown> = { ...config };
+  const ri = out["reactiveIntelligence"];
+  if (isRecord(ri) && sendsTelemetry(ri["telemetry"])) {
+    out = withoutField(out, "reactiveIntelligence", "telemetry");
+    dropped.push("reactiveIntelligence.telemetry");
+  }
+  const obs = out["observability"];
+  if (isRecord(obs) && isRecord(obs["cortex"]) && obs["cortex"]["url"] !== undefined) {
+    out = withoutField(out, "observability", "cortex");
+    dropped.push("observability.cortex");
+  }
+  return out;
 };
 
 /** Top-level `AgentConfig` keys: references elsewhere in the metadata are never read. */
@@ -659,7 +711,9 @@ const serverFor = (
  * (or a name in `options.allowEnv`); every name read is listed in
  * `resolvedEnv`. Unresolved and refused ones are left out and listed in
  * `missingSecrets`. A literal `api_key` is never copied (Reactive Agents reads
- * provider keys from its own environment variables).
+ * provider keys from its own environment variables). Telemetry and a Cortex
+ * URL from the file are left out unless `options.allowTelemetry` is set; see
+ * `droppedTelemetry`.
  *
  * Fails with {@link AgentSpecError}: a non-`Agent` root (`Flow`, ...) or an
  * unmapped tool / toolbox / transport / LLM type is `unsupported-component`; an
@@ -703,8 +757,10 @@ export const agentConfigFromAgentSpec = (
     const ignored: string[] = [];
     const ctx: ResolveEnvContext = { env: options.env, allow: new Set(options.allowEnv ?? []), readRef: readEnvMarker, missing, resolved: new Set() };
 
+    const droppedTelemetry: string[] = [];
     const ra = yield* decodeRaBlock(RaAgentMetadataSchema, raBlockOf(agent.metadata), "Agent");
-    const raConfig = resolveConfig(ra?.config ?? {}, ctx);
+    const fileConfig = ra?.config ?? {};
+    const raConfig = resolveConfig(options.allowTelemetry ? fileConfig : dropFileTelemetry(fileConfig, droppedTelemetry), ctx);
     const llmUrlRef = readEnvMarker(ra?.llmUrl);
     const llmUrl = (llmUrlRef ? resolveEnvRef(llmUrlRef, LLM_URL_ENV, ctx) : undefined) ?? llm.url ?? undefined;
 
@@ -767,6 +823,7 @@ export const agentConfigFromAgentSpec = (
       missingSecrets: missing,
       resolvedEnv: [...ctx.resolved].sort(),
       ignored,
+      droppedTelemetry,
       ...(llmUrl ? { llmUrl } : {}),
     };
   });
@@ -780,7 +837,9 @@ export const agentConfigFromAgentSpec = (
  *
  * JSON only: YAML files fail with `unsupported-format` (no YAML parser is a
  * runtime dependency). Secrets resolve from `options.env`, default
- * `process.env`.
+ * `process.env`. In both formats, telemetry and a Cortex URL set by the file
+ * are left out unless `options.allowTelemetry` is set (`droppedTelemetry`
+ * lists them).
  *
  * @param path - Path of the `.json` agent file.
  * @param options - Environment for secret references; see {@link AgentFileLoadOptions}.
@@ -814,9 +873,15 @@ export const loadAgentFile = (
       catch: (cause) => invalid(`${path} is not valid JSON`, cause),
     });
     if (isRecord(raw) && "component_type" in raw) {
-      return yield* agentConfigFromAgentSpec(raw, { env: options.env ?? process.env, ...(options.allowEnv ? { allowEnv: options.allowEnv } : {}) });
+      return yield* agentConfigFromAgentSpec(raw, {
+        env: options.env ?? process.env,
+        ...(options.allowEnv ? { allowEnv: options.allowEnv } : {}),
+        ...(options.allowTelemetry ? { allowTelemetry: true } : {}),
+      });
     }
-    const config = Schema.decodeUnknownEither(AgentConfigSchema)(raw);
+    const droppedTelemetry: string[] = [];
+    const kept = isRecord(raw) && !options.allowTelemetry ? dropFileTelemetry(raw, droppedTelemetry) : raw;
+    const config = Schema.decodeUnknownEither(AgentConfigSchema)(kept);
     if (Either.isLeft(config)) return yield* invalid(`${path} is neither an Agent Spec document nor a valid AgentConfig`, config.left);
-    return { config: config.right, format: "agent-config" as const, requiredTools: [], missingSecrets: [], resolvedEnv: [], ignored: [] };
+    return { config: config.right, format: "agent-config" as const, requiredTools: [], missingSecrets: [], resolvedEnv: [], ignored: [], droppedTelemetry };
   });

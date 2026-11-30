@@ -12,7 +12,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { PassThrough } from "node:stream";
 import { mcpExecutor, serveMcpFacade, type ServeDeps, type ServeMcpHandle } from "../src/agent/serve-facade.js";
-import { MCP_RUN_FAILED_MESSAGE, declineMessage, mcpDeclineMessage } from "../src/agent/decline-message.js";
+import { RUN_FAILED_MESSAGE as MCP_RUN_FAILED_MESSAGE, declineMessage } from "../src/agent/decline-message.js";
 import type { AgentResult } from "../src/builder/types.js";
 import { ReactiveAgents, type ReactiveAgent } from "../src/index.js";
 
@@ -92,7 +92,7 @@ describe("mcpExecutor: failed runs", () => {
 
   it("a decline without an error is worded as declineMessage words it", async () => {
     const result = { success: false, output: "partial answer" } as AgentResult;
-    expect(mcpDeclineMessage(result)).toBe(declineMessage(result));
+    expect(declineMessage(result)).toBe("partial answer");
     const out = await mcpExecutor(async () => result, () => undefined)("task", {});
     expect(out.output).toBe("partial answer");
   });

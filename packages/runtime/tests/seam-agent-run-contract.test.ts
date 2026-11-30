@@ -3,6 +3,7 @@ import { Effect, Either } from "effect";
 import type { AgentResult } from "../src/builder/types.js";
 import { bareBuilderFailure, driveApprovals, mapRunBoundaryError } from "../src/agent/run-contract.js";
 import { a2aResultToEffect } from "../src/agent/a2a-executor.js";
+import { RUN_FAILED_MESSAGE } from "../src/agent/decline-message.js";
 
 const result = (over: Partial<AgentResult>): AgentResult =>
   ({ success: true, output: "ok", taskId: "t", ...over }) as AgentResult;
@@ -30,15 +31,18 @@ describe("bareBuilderFailure (run() bare-builder contract)", () => {
 
 describe("a2aResultToEffect", () => {
   it("passes a successful output through", async () => {
-    expect(await Effect.runPromise(a2aResultToEffect(result({ output: "answer" })))).toBe("answer");
+    expect(await Effect.runPromise(a2aResultToEffect(result({ output: "answer" }), () => undefined))).toBe("answer");
   });
 
-  it("fails a graceful decline so the A2A task is 'failed', preferring error > abstention > output", async () => {
+  it("fails a graceful decline so the A2A task is 'failed', preferring abstention > generic error text > output", async () => {
+    const reported: unknown[] = [];
     const msg = async (r: AgentResult) => {
-      const e = await Effect.runPromise(Effect.either(a2aResultToEffect(r)));
+      const e = await Effect.runPromise(Effect.either(a2aResultToEffect(r, (err) => reported.push(err))));
       return Either.isLeft(e) ? e.left.message : "<ok>";
     };
-    expect(await msg(result({ success: false, error: "bad" }))).toBe("bad");
+    // The run's error text goes to onError, never to the A2A caller.
+    expect(await msg(result({ success: false, error: "bad" }))).toBe(RUN_FAILED_MESSAGE);
+    expect(reported).toEqual(["bad"]);
     expect(await msg(result({ success: false, abstention: { reason: "no evidence", missing: [] } }))).toBe(
       "Agent declined to complete the task: no evidence",
     );

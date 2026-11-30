@@ -4,7 +4,8 @@
  * Both expose one agent over a network protocol and both route every call
  * through the agent's own `run()`. A graceful `success: false` decline is
  * worded by the shared {@link declineMessage}, so an A2A caller and an MCP
- * host see the same text. The class shell only delegates here.
+ * host see the same text, and neither sees a run's error detail: that goes
+ * to the server's `onError`. The class shell only delegates here.
  */
 import { Effect, Layer } from 'effect'
 import { errorMessage } from '@reactive-agents/core'
@@ -22,7 +23,7 @@ import type { Readable, Writable } from 'node:stream'
 import type { AgentExecutor, McpOAuthOptions } from '@reactive-agents/mcp-server'
 import type { AgentResult } from '../builder/types.js'
 import { a2aResultToEffect } from './a2a-executor.js'
-import { mcpDeclineMessage } from './decline-message.js'
+import { RUN_FAILED_MESSAGE, declineMessage, reportRunError } from './decline-message.js'
 
 /** What the serve facade needs from the agent: its `run()` and its build-time defaults. */
 export interface ServeDeps {
@@ -53,6 +54,13 @@ export interface ServeA2AOptions {
     readonly name?: string
     /** Prefixes all A2A routes; defaults to the base path set via `.withA2A({basePath})`. */
     readonly basePath?: string
+    /**
+     * Receives the detail of a failed run: the error a `run()` rejection carries,
+     * or the `error` string of a `success: false` result. The A2A caller only sees
+     * a failed task with the generic "Agent run failed" (or the abstention reason
+     * when the agent abstained). Defaults to writing one line to stderr.
+     */
+    readonly onError?: (error: unknown) => void
 }
 
 /** A running A2A server. */
@@ -164,11 +172,16 @@ export const defaultMcpOnError = (error: unknown): void => {
     console.error(`[serveMCP] agent run failed: ${errorMessage(error)}`)
 }
 
+/** Default {@link ServeA2AOptions.onError}: one line on stderr. */
+export const defaultA2AOnError = (error: unknown): void => {
+    console.error(`[serveA2A] agent run failed: ${errorMessage(error)}`)
+}
+
 /**
  * The one `run_agent` executor both MCP transports use. `run()` gets the input
  * text and the call's abort signal only (no transport or auth data), so a host
  * cancel or a closed connection stops the run. `success: false` is reported
- * with {@link mcpDeclineMessage}: a run `error` goes to `onError`, never to the
+ * with {@link declineMessage}: a run `error` goes to `onError`, never to the
  * caller.
  */
 export const mcpExecutor =
@@ -176,15 +189,28 @@ export const mcpExecutor =
     async (input, context) => {
         const result = await run(input, context?.signal ? { signal: context.signal } : undefined)
         if (result.success) return { output: result.output, success: true }
-        if (result.error !== undefined) {
-            try {
-                onError(result.error)
-            } catch {
-                // A throwing reporter must not replace the caller's decline text.
-            }
-        }
-        return { output: mcpDeclineMessage(result), success: false }
+        if (result.error !== undefined) reportRunError(onError, result.error)
+        return { output: declineMessage(result), success: false }
     }
+
+/**
+ * The A2A executor: `(input, taskId) => Effect<string, A2AError>`. Threads
+ * A2A's taskId into `run()` so `cancel()` correlation holds. A `run()`
+ * rejection becomes an `A2AError` with {@link RUN_FAILED_MESSAGE}, and a
+ * `success: false` result one with {@link declineMessage}; the detail of
+ * either goes to `onError`, never to the caller.
+ */
+export const a2aExecutor =
+    (run: ServeDeps['run'], onError: (error: unknown) => void = defaultA2AOnError) =>
+    (input: string, taskId: string): Effect.Effect<string, A2AError> =>
+        Effect.tryPromise({
+            try: () => run(input, { taskId }),
+            catch: (e) => e,
+        }).pipe(
+            Effect.tapError((e) => Effect.sync(() => reportRunError(onError, e))),
+            Effect.mapError(() => new A2AError({ code: 'INTERNAL_ERROR', message: RUN_FAILED_MESSAGE })),
+            Effect.flatMap((result) => a2aResultToEffect(result, onError)),
+        )
 
 /**
  * Serve the agent over A2A (body of `ReactiveAgent.serveA2A()`, moved verbatim).
@@ -198,21 +224,9 @@ export async function serveA2AFacade(deps: ServeDeps, options?: ServeA2AOptions)
     const name = options?.name ?? deps.name
     const basePath = options?.basePath ?? deps.a2aDefaultBasePath
 
-    // Executor seam: (input, taskId) => Effect<string, A2AError>. Threads
-    // A2A's taskId into run() so cancel() correlation holds (see doc
-    // comment above) and surfaces run() failures as A2AError instead of
-    // letting them escape as raw Error/unknown.
-    const executor = (input: string, taskId: string): Effect.Effect<string, A2AError> =>
-        Effect.tryPromise({
-            try: () => deps.run(input, { taskId }),
-            catch: (e) =>
-                new A2AError({
-                    code: 'INTERNAL_ERROR',
-                    message: errorMessage(e),
-                }),
-        }).pipe(
-            Effect.flatMap(a2aResultToEffect),
-        )
+    // Executor seam (see a2aExecutor): run() failures surface as A2AError
+    // with generic text; their detail goes to onError.
+    const executor = a2aExecutor(deps.run, options?.onError ?? defaultA2AOnError)
 
     const agentCard = generateAgentCard({
         name,
