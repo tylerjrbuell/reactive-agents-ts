@@ -151,6 +151,14 @@
       "docs": []
     },
     {
+      "glob": "packages/mcp-server/**",
+      "owner": "gateway-warden",
+      "checks": [],
+      "docs": [
+        "wiki/Planning/Implementation-Plans/2026-09-16-agent-as-mcp-server.md"
+      ]
+    },
+    {
       "glob": "packages/a2a/**",
       "owner": "gateway-warden",
       "checks": [],
