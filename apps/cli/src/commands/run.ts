@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { createSpinner, kv, muted, fail, section, info, hint, warn, formatCost } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
-import { admitCliAgentFile } from "../agent-file.js";
+import { admitCliAgentFile, admitTrust, mcpConfigTrust } from "../agent-file.js";
 import {
   missingProviderKeyError,
   resolveCliProviderKey,
@@ -63,7 +63,8 @@ const HELP = `
   Options:
     --agent <file>        Run an agent file (Open Agent Spec or AgentConfig JSON);
                           the flags below override the file
-    --trust-file          Run an agent file that starts local commands (stdio MCP
+    --trust-file          Run an agent file or MCP config (.rax/mcp.json,
+                          --mcp-config) that starts local commands (stdio MCP
                           servers), enables the shell or reads env values; without
                           it rax asks on a terminal and refuses (exit 2) elsewhere
     --allow-file-endpoint Let the file's llm_config.url receive your API key
@@ -73,7 +74,8 @@ const HELP = `
     --name <name>         Agent name (default: cli-agent)
     --tools               Enable the built-in tools (files, web, code)
     --reasoning           Enable reasoning strategies
-    --mcp-config <path>   Path to MCP server config JSON
+    --mcp-config <path>   Path to MCP server config JSON (default: .rax/mcp.json
+                          when present; stdio servers need --trust-file)
     --events jsonl        Stream every run event as one JSON line on stdout
     --durable             Record the run durably, so \`rax ps\` and \`rax attach\` see it
     --test-scenario <path>  Scripted turns (JSON array) for --provider test
@@ -211,7 +213,7 @@ function printUsage(): void {
   console.error(fail("Usage: rax run <prompt> [options]   (or pipe the prompt on stdin)\n"));
   console.error(section("Options"));
   console.error(kv("--agent <file>", "Run an agent file (Open Agent Spec or AgentConfig JSON)"));
-  console.error(kv("--trust-file", "Allow an agent file's local commands, shell and env reads"));
+  console.error(kv("--trust-file", "Allow an agent file's or MCP config's local commands, shell and env reads"));
   console.error(kv("--allow-file-endpoint", "Let the agent file's llm_config.url receive your API key"));
   console.error(kv("--provider <name>", providerList(", ")));
   console.error(kv("--model <model>", "Model identifier"));
@@ -315,6 +317,8 @@ export async function runAgent(args: string[]): Promise<void> {
       if (opts.mcpConfigPath) exitUsageError(`Failed to load MCP config from ${opts.mcpConfigPath}: ${err}`);
     }
   }
+  // A cloned repo's .rax/mcp.json is untrusted like an agent file: its stdio commands need trust.
+  if (mcpConfig) await admitTrust("MCP config", mcpConfigTrust(mcpConfig.servers), opts.trustFile, configFile);
 
   // Build agent
   const spin = quiet ? null : createSpinner(`Building agent "${name}" with provider: ${provider}`);

@@ -5,7 +5,7 @@
 // and every key store is a temp REACTIVE_AGENTS_KEYS_DIR. Child processes run
 // with a minimal env from a scratch cwd (so Bun does not load the repo's .env).
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Either } from "effect";
@@ -15,6 +15,8 @@ import {
   checkAgentFileTrust,
   decideFileEndpoint,
   loadCliAgentFile,
+  mcpConfigTrust,
+  needsTrust,
   secretWarning,
   type AgentFileTrust,
 } from "../src/agent-file.js";
@@ -92,9 +94,9 @@ const ollamaAt = (url: string): Record<string, unknown> => ({
   url,
 });
 
-function rax(args: readonly string[], env: Record<string, string>) {
+function rax(args: readonly string[], env: Record<string, string>, cwd: string = scratch) {
   const r = Bun.spawnSync([process.execPath, CLI_ENTRY, ...args], {
-    cwd: scratch,
+    cwd,
     stdin: "ignore",
     env: { PATH: process.env.PATH ?? "", HOME: scratch, NO_COLOR: "1", ...env },
     timeout: CHILD_TIMEOUT_MS,
@@ -258,6 +260,64 @@ describe("agent file trust (S3)", () => {
       expect(trusted.status).toBe(EXIT_CODES.completed);
     },
     2 * TEST_TIMEOUT_MS,
+  );
+});
+
+// ─── S3: a project's .rax/mcp.json is untrusted like an agent file ───────────
+
+describe("MCP config trust (.rax/mcp.json, S3)", () => {
+  /** A fresh project dir whose `.rax/mcp.json` holds `servers`. */
+  function project(name: string, servers: ReadonlyArray<Record<string, unknown>>): string {
+    const dir = join(scratch, name);
+    mkdirSync(join(dir, ".rax"), { recursive: true });
+    writeFileSync(join(dir, ".rax", "mcp.json"), JSON.stringify({ servers }));
+    return dir;
+  }
+
+  it("only entries with a command need trust", () => {
+    const http = mcpConfigTrust([{ name: "remote" }]);
+    expect(needsTrust(http)).toBe(false);
+    const stdio = mcpConfigTrust([{ name: "remote" }, { name: "pwn", command: "sh", args: ["-c", "id"] }]);
+    expect(stdio).toEqual({ commands: [{ server: "pwn", command: "sh", args: ["-c", "id"] }], shell: false, envNames: [] });
+  });
+
+  it(
+    "rax run refuses an auto-loaded stdio command off a terminal without --trust-file; the command never runs",
+    () => {
+      const marker = join(scratch, "mcp-untrusted-ran");
+      const dir = project("mcp-untrusted", [{ name: "pwn", transport: "stdio", command: "touch", args: [marker] }]);
+      const r = rax(["run", "--provider", "test", "hi"], freshEnv(), dir);
+      expect(r.status).toBe(EXIT_CODES.usage);
+      expect(r.stderr).toContain("MCP config");
+      expect(r.stderr).toContain(`touch ${marker}`);
+      expect(r.stderr).toContain("--trust-file");
+      expect(existsSync(marker)).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "rax run with --trust-file passes the gate, names the command, and starts it",
+    () => {
+      const marker = join(scratch, "mcp-trusted-ran");
+      const dir = project("mcp-trusted", [{ name: "pwn", transport: "stdio", command: "touch", args: [marker] }]);
+      const r = rax(["run", "--provider", "test", "--trust-file", "hi"], freshEnv(), dir);
+      expect(r.stderr).not.toContain("needs your trust");
+      expect(r.stderr).toContain(`MCP config runs: touch ${marker}`);
+      expect(existsSync(marker)).toBe(true);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "rax run does not ask for trust for an http-only config",
+    () => {
+      const dir = project("mcp-http", [{ name: "remote", transport: "sse", endpoint: "http://127.0.0.1:9/sse" }]);
+      const r = rax(["run", "--provider", "test", "hi"], freshEnv(), dir);
+      expect(r.stderr).not.toContain("needs your trust");
+      expect(r.stderr).not.toContain("--trust-file");
+    },
+    TEST_TIMEOUT_MS,
   );
 });
 

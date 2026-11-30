@@ -6,7 +6,8 @@
 // carry over. Every failure here is a configuration error (exit 2).
 //
 // An agent file is untrusted input (it may come from a download or a cloned
-// repo), so admitting one has two gates before anything is built:
+// repo), so admitting one has two gates before anything is built. Gate 1 also
+// covers an MCP config file (`.rax/mcp.json`, `--mcp-config`) for `rax run`:
 //   1. Trust: a file that runs local commands (stdio MCP servers, shell access)
 //      or reads values from your environment needs `--trust-file` or a "yes"
 //      at an interactive prompt. Off a terminal, without the flag, it exits 2.
@@ -209,9 +210,11 @@ const terminalPrompt = (): TrustPrompt => ({
  * Gate 1. Passes when the file needs no trust, `--trust-file` was given, or a
  * person answers "y" at the terminal. Off a terminal without the flag, fails
  * with the list of what the file would do.
+ *
+ * @param subject - The file as the user sees it, e.g. `agent file ./x.json` or `MCP config ./.rax/mcp.json`.
  */
 export async function checkAgentFileTrust(
-  path: string,
+  subject: string,
   trust: AgentFileTrust,
   trustFlag: boolean,
   prompt: TrustPrompt = terminalPrompt(),
@@ -219,14 +222,51 @@ export async function checkAgentFileTrust(
   if (!needsTrust(trust) || trustFlag) return Either.right(undefined);
   const lines = trustLines(trust).map((l) => `  - ${l}`).join("\n");
   if (prompt.interactive) {
-    const answer = await prompt.ask(`agent file ${path}:\n${lines}\nRun it? [y/N] `);
+    const answer = await prompt.ask(`${subject}:\n${lines}\nRun it? [y/N] `);
     if (/^y(es)?$/i.test(answer.trim())) return Either.right(undefined);
-    return Either.left({ message: `agent file ${path} was not trusted; nothing was run.` });
+    return Either.left({ message: `${subject} was not trusted; nothing was run.` });
   }
   return Either.left({
-    message: `agent file ${path} needs your trust before it runs:\n${lines}`,
+    message: `${subject} needs your trust before it runs:\n${lines}`,
     detail: "Read the file, then pass --trust-file to run it (or run on a terminal to confirm interactively).",
   });
+}
+
+/**
+ * Gate 1 for the CLI: exit 2 when the file is not trusted; when trusted by
+ * `--trust-file`, print what it will run before anything connects.
+ *
+ * @param kind - `"agent file"` or `"MCP config"`: prefixes every line.
+ * @param path - The file, as given or auto-detected.
+ */
+export async function admitTrust(
+  kind: string,
+  trust: AgentFileTrust,
+  trustFlag: boolean,
+  path: string,
+): Promise<void> {
+  const trusted = await checkAgentFileTrust(`${kind} ${path}`, trust, trustFlag);
+  if (Either.isLeft(trusted)) exitUsageError(trusted.left.message, trusted.left.detail);
+  if (trustFlag) for (const line of trustLines(trust)) console.error(warn(`${kind} ${line}`));
+}
+
+/** An MCP server entry from `.rax/mcp.json` or `--mcp-config`, as far as trust needs it. */
+export interface McpConfigEntry {
+  readonly name: string;
+  readonly command?: string;
+  readonly args?: ReadonlyArray<string>;
+}
+
+/**
+ * What an MCP config file (`.rax/mcp.json`, `--mcp-config`) would run: each
+ * entry with a `command` starts a local process. A cloned repo's
+ * `.rax/mcp.json` is as untrusted as a downloaded agent file.
+ */
+export function mcpConfigTrust(servers: ReadonlyArray<McpConfigEntry>): AgentFileTrust {
+  const commands = servers.flatMap((s): FileCommand[] =>
+    s.command !== undefined ? [{ server: s.name, command: s.command, args: s.args ?? [] }] : [],
+  );
+  return { commands, shell: false, envNames: [] };
 }
 
 // ─── Gate 2: endpoint ─────────────────────────────────────────────────────────
@@ -318,10 +358,8 @@ export async function admitCliAgentFile(path: string, flags: AgentFileFlags): Pr
   const file = loaded.right;
   for (const line of file.warnings) console.error(warn(line));
 
-  const trusted = await checkAgentFileTrust(path, file.trust, flags.trustFile);
-  if (Either.isLeft(trusted)) exitUsageError(trusted.left.message, trusted.left.detail);
-  // Trusted by flag: still say what will run and which env values leave the process, before connecting.
-  if (flags.trustFile) for (const line of trustLines(file.trust)) console.error(warn(`agent file ${line}`));
+  // Trusted by flag: still says what will run and which env values leave the process, before connecting.
+  await admitTrust("agent file", file.trust, flags.trustFile, path);
 
   const decision = decideFileEndpoint(file.config.provider, file.endpoint, flags.allowFileEndpoint);
   if (decision.kind === "refuse") exitUsageError(decision.problem.message, decision.problem.detail);
