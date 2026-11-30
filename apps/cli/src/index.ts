@@ -35,7 +35,7 @@ const HELP = `
     create agent <name> [--recipe basic|...]          Generate an agent file
     run <prompt> [--agent <file>] [options]           Run an agent as a process (signals, exit codes; see rax run --help)
     cortex [--port <n>] [--no-open] [--help]          Cortex companion studio (requires @reactive-agents/cortex)
-    serve [--agent <file>] [--port <n>]               Start agent as A2A server
+    serve [--agent <file>] [--protocol a2a|mcp]       Serve an agent over A2A or MCP (http|stdio)
     discover <url>                                    Fetch and display remote agent card
     dev [--entry <path>] [--no-watch]                Run agent entrypoint in dev mode
     eval run --suite <name>                           Run evaluation suite

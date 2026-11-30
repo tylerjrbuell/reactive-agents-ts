@@ -40,6 +40,8 @@
     "@reactive-agents/tools": "0.19.1",
     "@reactive-agents/memory": "0.19.1",
     "@reactive-agents/diagnose": "0.19.1",
+    "@reactive-agents/mcp-server": "0.19.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "create-reactive-agent": "0.19.1",
     "chalk": "^5.4.0",
     "ora": "^8.2.0",

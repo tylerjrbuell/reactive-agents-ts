@@ -48,6 +48,8 @@ describe("rax serve: usage errors exit 2", () => {
 describe("rax serve: builder", () => {
   it("parses the flags", () => {
     expect(parseServeArgs(["--port", "4000", "--provider", "test", "--with-tools", "--with-memory", "enhanced"])).toEqual({
+      protocol: "a2a",
+      transport: "http",
       port: 4000,
       provider: "test",
       withTools: true,

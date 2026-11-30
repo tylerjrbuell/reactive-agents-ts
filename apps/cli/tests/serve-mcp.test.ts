@@ -1,0 +1,189 @@
+// `rax serve --protocol mcp` (plan 2026-09-16-agent-as-mcp-server, Task 7):
+// a real child `rax` on the keyless test provider, driven by real MCP SDK
+// clients over streamable HTTP and over stdio. The stdio tests also prove
+// stdout carries nothing but JSON-RPC. Every child is killed in teardown.
+import { afterEach, describe, expect, it } from "bun:test";
+import { spawn, type ChildProcess } from "node:child_process";
+import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { EXIT_CODES } from "../src/process-contract.js";
+import { parseServeArgs } from "../src/commands/serve.js";
+import { agentExecutor, stdioHostArgs } from "../src/commands/serve-mcp.js";
+
+const CLI_ENTRY = resolve(import.meta.dir, "../src/index.ts");
+const AGENT_SPEC = join(resolve(import.meta.dir, "fixtures/agents"), "test-helper.agent.json");
+// Each child cold-starts `bun src/index.ts`: seconds under full-suite load.
+const CHILD_TIMEOUT_MS = 60_000;
+const TEST_TIMEOUT_MS = CHILD_TIMEOUT_MS + 30_000;
+/** The keyless test provider's answer when no scenario is set. */
+const TEST_ANSWER = "Test response.";
+// String-only env (StdioClientTransport's type) without RA_MCP_* from the outer shell.
+const ENV: Record<string, string> = Object.fromEntries(
+  Object.entries({ ...process.env, NO_COLOR: "1" }).filter(
+    (e): e is [string, string] => e[1] !== undefined && !e[0].startsWith("RA_MCP_"),
+  ),
+);
+
+const children: ChildProcess[] = [];
+const clients: Client[] = [];
+
+afterEach(async () => {
+  for (const c of clients.splice(0)) await c.close().catch(() => undefined);
+  for (const child of children.splice(0)) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+});
+
+function spawnServe(args: readonly string[]): ChildProcess {
+  const child = spawn("bun", [CLI_ENTRY, "serve", ...args], { env: ENV, stdio: ["pipe", "pipe", "pipe"] });
+  children.push(child);
+  return child;
+}
+
+function exited(child: ChildProcess): Promise<number | null> {
+  if (child.exitCode !== null) return Promise.resolve(child.exitCode);
+  return new Promise((done) => child.once("exit", (code) => done(code)));
+}
+
+function textOf(result: CallToolResult): string {
+  return result.content.map((c) => (c.type === "text" ? c.text : "")).join("");
+}
+
+/** Resolve with the first stdout match of `pattern`, or reject on timeout or exit. */
+function waitForStdout(child: ChildProcess, pattern: RegExp): Promise<RegExpMatchArray> {
+  return new Promise((done, reject) => {
+    let out = "";
+    let err = "";
+    const timer = setTimeout(() => reject(new Error(`timed out; stdout: ${out}\nstderr: ${err}`)), CHILD_TIMEOUT_MS);
+    child.stderr?.on("data", (d: Buffer) => (err += d.toString()));
+    child.stdout?.on("data", (d: Buffer) => {
+      out += d.toString();
+      const m = out.match(pattern);
+      if (m) {
+        clearTimeout(timer);
+        done(m);
+      }
+    });
+    child.once("exit", (code) => reject(new Error(`exited ${code}; stdout: ${out}\nstderr: ${err}`)));
+  });
+}
+
+describe("rax serve --protocol mcp: flags", () => {
+  it("defaults to a2a over http on 3000; mcp defaults to port 3001", () => {
+    expect(parseServeArgs([])).toMatchObject({ protocol: "a2a", transport: "http", port: 3000 });
+    expect(parseServeArgs(["--protocol", "mcp"])).toMatchObject({ protocol: "mcp", transport: "http", port: 3001 });
+    expect(parseServeArgs(["--protocol", "mcp", "--transport", "stdio"])).toMatchObject({ transport: "stdio" });
+  });
+
+  it("stdio host args replay the flags with an absolute --agent path", () => {
+    expect(stdioHostArgs(["--agent", "a.json", "--protocol", "mcp", "--transport", "stdio"], "/work")).toEqual([
+      "serve", "--agent", "/work/a.json", "--protocol", "mcp", "--transport", "stdio",
+    ]);
+  });
+
+  it("a declined run is a tool error with the decline reason", async () => {
+    const exec = agentExecutor({ run: async () => ({ success: false, output: "", abstention: { reason: "out of scope", missing: [] } }) });
+    expect(await exec("x", {})).toEqual({ success: false, output: "Agent declined to complete the task: out of scope" });
+  });
+
+  it.each([
+    [["--protocol", "grpc"], 'Unknown --protocol: "grpc". Valid: a2a, mcp'],
+    [["--transport", "ws"], 'Unknown --transport: "ws". Valid: http, stdio'],
+    [["--transport", "stdio"], "--transport stdio needs --protocol mcp"],
+    [["--protocol", "mcp", "--transport", "stdio", "--port", "0"], "--port has no effect with --transport stdio"],
+  ])("%p exits 2", async (args, message) => {
+    const child = spawnServe(args);
+    let err = "";
+    child.stderr?.on("data", (d: Buffer) => (err += d.toString()));
+    expect(await exited(child)).toBe(EXIT_CODES.usage);
+    expect(err).toContain(message);
+  }, TEST_TIMEOUT_MS);
+});
+
+describe("rax serve --protocol mcp --transport http", () => {
+  it("prints the URL and host config, answers run_agent, stops on SIGTERM", async () => {
+    const child = spawnServe(["--protocol", "mcp", "--port", "0", "--name", "helper"]);
+    const [, url] = await waitForStdout(child, /MCP server listening on (http:\/\/127\.0\.0\.1:\d+\/mcp)\s[\s\S]*mcpServers[^\n]*\n/);
+    const client = new Client({ name: "rax-serve-test", version: "0.0.0" });
+    clients.push(client);
+    await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).toEqual(["run_agent"]);
+    const result = (await client.callTool({ name: "run_agent", arguments: { input: "What is 2+2?" } })) as CallToolResult;
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe(TEST_ANSWER);
+
+    child.kill("SIGTERM");
+    expect(await exited(child)).toBe(0);
+  }, TEST_TIMEOUT_MS);
+
+  it("serves an --agent file under its own name", async () => {
+    const child = spawnServe(["--agent", AGENT_SPEC, "--protocol", "mcp", "--port", "0"]);
+    const [line, url] = await waitForStdout(child, /MCP server listening on (http:\/\/127\.0\.0\.1:\d+\/mcp)\s[\s\S]*mcpServers[^\n]*\n/);
+    expect(line).toContain(`"rax-test-helper":{"url":"${url}"}`);
+    const client = new Client({ name: "rax-serve-test", version: "0.0.0" });
+    clients.push(client);
+    await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+    const result = (await client.callTool({ name: "run_agent", arguments: { input: "hi" } })) as CallToolResult;
+    expect(textOf(result)).toBe(TEST_ANSWER);
+  }, TEST_TIMEOUT_MS);
+});
+
+describe("rax serve --protocol mcp --transport stdio", () => {
+  it("stdout carries only JSON-RPC; closing stdin exits 0", async () => {
+    const child = spawnServe(["--protocol", "mcp", "--transport", "stdio"]);
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.on("data", (d: Buffer) => (stdout += d.toString()));
+    child.stderr?.on("data", (d: Buffer) => (stderr += d.toString()));
+    const send = (msg: object) => child.stdin?.write(`${JSON.stringify(msg)}\n`);
+    const responseCount = () => stdout.split("\n").filter((l) => l.includes('"id"')).length;
+    const until = async (n: number) => {
+      const end = Date.now() + CHILD_TIMEOUT_MS;
+      while (responseCount() < n) {
+        if (Date.now() > end) throw new Error(`no response ${n}; stdout: ${stdout}\nstderr: ${stderr}`);
+        await Bun.sleep(50);
+      }
+    };
+
+    send({
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "raw", version: "0" } },
+    });
+    await until(1);
+    send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "run_agent", arguments: { input: "What is 2+2?" } } });
+    await until(2);
+    child.stdin?.end();
+    expect(await exited(child)).toBe(0);
+
+    const lines = stdout.split("\n").filter((l) => l.length > 0);
+    for (const line of lines) expect(JSON.parse(line)).toMatchObject({ jsonrpc: "2.0" });
+    const call = lines.map((l) => JSON.parse(l) as { id?: number; result?: CallToolResult }).find((m) => m.id === 2);
+    expect(call?.result && textOf(call.result)).toBe(TEST_ANSWER);
+    // The banner and the host config went to stderr.
+    expect(stderr).toContain('"args":["serve","--protocol","mcp","--transport","stdio"]');
+  }, TEST_TIMEOUT_MS);
+
+  it("an SDK stdio client runs an --agent file with no stray stdout", async () => {
+    const transport = new StdioClientTransport({
+      command: "bun",
+      args: [CLI_ENTRY, "serve", "--agent", AGENT_SPEC, "--protocol", "mcp", "--transport", "stdio"],
+      env: ENV,
+      stderr: "pipe",
+    });
+    const stdoutErrors: Error[] = [];
+    transport.onerror = (e) => stdoutErrors.push(e);
+    const client = new Client({ name: "rax-serve-test", version: "0.0.0" });
+    clients.push(client);
+    await client.connect(transport);
+
+    expect(client.getServerVersion()?.name).toBe("rax-test-helper");
+    const result = (await client.callTool({ name: "run_agent", arguments: { input: "hi" } })) as CallToolResult;
+    expect(textOf(result)).toBe(TEST_ANSWER);
+    // A non-JSON-RPC stdout line surfaces as a transport parse error.
+    expect(stdoutErrors).toEqual([]);
+  }, TEST_TIMEOUT_MS);
+});

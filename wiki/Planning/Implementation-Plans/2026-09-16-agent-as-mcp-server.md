@@ -335,9 +335,12 @@ Defaults match `serveA2A()`: `name = options.name ?? this._name ?? this.agentId`
 
 **Files:**
 - Modify: `apps/cli/src/commands/serve.ts`
+- Create: `apps/cli/src/commands/serve-mcp.ts`, `apps/cli/tests/serve-mcp.test.ts` (amended 2026-11-30, dx-warden)
 
-- [ ] **Step 1: Flags.** `--protocol a2a|mcp` (default `a2a`) and `--transport http|stdio` (default `http`; `stdio` only valid with `mcp`). Reject invalid values with a message naming the valid options.
-- [ ] **Step 2: HTTP path.** Call `agent.serveMCP({ port, hostname, token })` with env vars `RA_MCP_HOST` / `RA_MCP_TOKEN` (no deprecated fallbacks — these are new). OAuth from the CLI is out of scope for this task: document that OAuth requires the programmatic API. Print the bound URL and the host config block:
+**Done 2026-11-30 (dx-warden).** Also: `--port` with `--transport stdio` exits 2; MCP's default port is 3001 (as `agent.serveMCP()`); the stdio snippet replays the actual `rax serve` arguments with `--agent` made absolute; closing stdin exits 0. stdio reserves stdout by sending `process.stdout.write` and `console.log/info/debug` to stderr and handing the transport a stream on the real stdout. The stdio executor and tool description are local copies of the runtime's `declineMessage` and `defaultMcpDescription` (neither exported); follow-up for runtime-warden.
+
+- [x] **Step 1: Flags.** `--protocol a2a|mcp` (default `a2a`) and `--transport http|stdio` (default `http`; `stdio` only valid with `mcp`). Reject invalid values with a message naming the valid options.
+- [x] **Step 2: HTTP path.** Call `agent.serveMCP({ port, hostname, token })` with env vars `RA_MCP_HOST` / `RA_MCP_TOKEN` (no deprecated fallbacks — these are new). OAuth from the CLI is out of scope for this task: document that OAuth requires the programmatic API. Print the bound URL and the host config block:
 
 ```
 MCP server listening on http://127.0.0.1:<port>/mcp
@@ -346,15 +349,15 @@ Add to your MCP host config:
   { "mcpServers": { "<name>": { "url": "http://127.0.0.1:<port>/mcp" } } }
 ```
 
-- [ ] **Step 3: stdio path.** Build the agent, `createAgentMcpServer(...)`, connect a `StdioServerTransport`. **stdout is the protocol channel:** every banner, log line, and warning goes to stderr. Verify the agent's own console output (status renderer, logging) does not write to stdout in this mode — if it does, disable it for stdio and record how. Print the stdio host config block to stderr:
+- [x] **Step 3: stdio path.** Build the agent, `createAgentMcpServer(...)`, connect a `StdioServerTransport`. **stdout is the protocol channel:** every banner, log line, and warning goes to stderr. Verify the agent's own console output (status renderer, logging) does not write to stdout in this mode — if it does, disable it for stdio and record how. Print the stdio host config block to stderr:
 
 ```
 { "mcpServers": { "<name>": { "command": "rax", "args": ["serve", "--protocol", "mcp", "--transport", "stdio"] } } }
 ```
 
-- [ ] **Step 4: Help text** documents both flags and both env vars.
-- [ ] **Step 5: Manual verification.** HTTP: start with `--port 0`, connect a programmatic `StreamableHTTPClientTransport`, call the tool. stdio: spawn the command with the SDK's `StdioClientTransport`, call the tool, and confirm nothing non-JSON-RPC appeared on stdout. State plainly whether a real host (Claude Desktop/Cursor) was tested or only programmatic clients.
-- [ ] **Step 6: Commit** `feat(cli): rax serve --protocol mcp over HTTP and stdio`
+- [x] **Step 4: Help text** documents both flags and both env vars.
+- [x] **Step 5: Manual verification.** *(2026-11-30: automated in `apps/cli/tests/serve-mcp.test.ts` with SDK clients only; no real host (Claude Desktop/Cursor) was tested. A mutation that leaves `console.log` on stdout turns both stdio tests red.)* HTTP: start with `--port 0`, connect a programmatic `StreamableHTTPClientTransport`, call the tool. stdio: spawn the command with the SDK's `StdioClientTransport`, call the tool, and confirm nothing non-JSON-RPC appeared on stdout. State plainly whether a real host (Claude Desktop/Cursor) was tested or only programmatic clients.
+- [ ] **Step 6: Commit** `feat(cli): rax serve --protocol mcp over HTTP and stdio` *(parent commits)*
 
 ---
 

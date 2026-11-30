@@ -37,11 +37,13 @@
         "reactive-agents": "dist/index.js",
       },
       "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "@reactive-agents/a2a": "0.19.1",
         "@reactive-agents/core": "0.19.1",
         "@reactive-agents/diagnose": "0.19.1",
         "@reactive-agents/eval": "0.19.1",
         "@reactive-agents/llm-provider": "0.19.1",
+        "@reactive-agents/mcp-server": "0.19.1",
         "@reactive-agents/memory": "0.19.1",
         "@reactive-agents/runtime": "0.19.1",
         "@reactive-agents/tools": "0.19.1",
