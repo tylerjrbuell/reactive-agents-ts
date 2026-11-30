@@ -180,7 +180,7 @@
       "id": "packages/docs-mcp/scripts/build-content.ts",
       "path": "packages/docs-mcp/scripts/build-content.ts",
       "kind": "build",
-      "summary": "Bundle docs pages, consumer skills and examples into the docs MCP server's content index (runs in the package build)",
+      "summary": "Bundle docs, skills and examples into the docs MCP server's content index",
       "invoke": "bun run --cwd packages/docs-mcp build"
     },
     {
