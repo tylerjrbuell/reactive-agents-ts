@@ -74,7 +74,7 @@ The headline cost and model changes are on [What's New](/guides/whats-new/). Als
 - **Canonical `ChannelAdapter` contract** with native Signal and Telegram bot adapters. See [Messaging Channels](/guides/messaging-channels/).
 - **Channel routing.** `.withChannels({ adapters, routes, agents })` opens each channel once and routes conversations to any agent by `RouteSpec` rules, fail-closed per route. Non-owner senders get a read-only tool surface (`senderTools`, a tool list, not a prompt). Routes can acknowledge slow turns (fixed text or model-written), owners can send `/new` or `/reset`, and an opt-in SQLite inbox and outbox keep dedupe, turn caps and pending replies across a restart. See [Routes](/guides/messaging-channels/routes/) and [Reliability](/guides/messaging-channels/reliability/).
 - **GitHub webhook replay dedupe and A2A params validation.** The GitHub adapter rejects a replayed `x-github-delivery` id, and the A2A server answers malformed `message/send`, `message/stream`, `tasks/get` and `tasks/cancel` params with JSON-RPC `-32602`. See [A2A Protocol](/features/a2a-protocol/).
-- **Deploy hardening.** Validated agent names, always-on daemon settings per target, and Cloud Run IAM authentication by default (see the breaking changes on [What's New](/guides/whats-new/)). See [`rax deploy`](/reference/cli/#rax-deploy).
+- **Deploy hardening.** Validated agent names, always-on daemon settings per target, and Cloud Run IAM authentication by default (see the breaking changes on [What's New](/guides/whats-new/)). See [`rax deploy`](/reference/cli/deploy/).
 
 ## Security hardening
 

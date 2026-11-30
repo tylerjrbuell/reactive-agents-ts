@@ -57,7 +57,7 @@ rax init <name> [--template minimal|with-tools|streaming|with-structured-output|
 
 Generated `src/index.ts` imports from `"reactive-agents"` and is runnable after you install dependencies (`bun install` or `npm install`) and copy `.env.example` to `.env`.
 
-Every template also writes an `AGENTS.md` for coding agents (Claude Code, Cursor, Codex): it points them at the current docs (`llms.txt`, `.md` pages, `npx skills add https://docs.reactiveagents.dev`) instead of training data. See [What gets scaffolded](/features/create-reactive-agent/#what-gets-scaffolded).
+Every template also writes an `AGENTS.md` for coding agents (Claude Code, Cursor, Codex): it points them at the current docs (`llms.txt`, `.md` pages, `npx skills add https://docs.reactiveagents.dev`) instead of training data. A `.mcp.json` registers the `reactive-agents-docs` [docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server) (`npx -y @reactive-agents/docs-mcp@<range>`, pinned to the project's `reactive-agents` range), so the agent can search the docs, skills and examples for that version without network calls. See [What gets scaffolded](/features/create-reactive-agent/#what-gets-scaffolded).
 
 ### `rax create agent`
 
@@ -150,9 +150,10 @@ echo "List the files in this folder" | rax run --tools
 | Code | Meaning |
 | --- | --- |
 | `0` | The run completed with an answer. |
-| `1` | The run failed, was cancelled, or ended without a result. Also: the agent failed to build (for example an [MCP server that cannot connect](/guides/tools/mcp-tools/#connection-failures)), and a `--durable` run that paused (awaiting approval or a question); stderr names the run id to continue with `rax attach`. |
+| `1` | The run failed, was cancelled, or ended without a result. Also: the agent failed to build (for example an [MCP server that cannot connect](/guides/tools/mcp-tools/#connection-failures)). |
 | `2` | Usage or configuration error, before the run starts: an unknown flag or value, a missing value, `--stream` with `--events`, a missing provider API key, no prompt, an unreadable `--mcp-config` or `--test-scenario`, or any `--agent` file problem. |
 | `3` | The agent abstained: it declined to answer instead of guessing. The reason is printed on stderr. |
+| `4` | A `--durable` run paused, awaiting approval or an answer to a question. It is not a failure: the run is checkpointed, and stderr prints the command to continue it, `rax attach <runId>`. |
 | `130` | Terminated by `SIGINT`. |
 | `143` | Terminated by a second `SIGTERM`. |
 
@@ -269,7 +270,7 @@ rax serve [--agent <file>] [--port <number>] [--name <name>] [--provider <provid
 | `--name` | `"agent"` | Agent name (used in Agent Card) |
 | `--provider` | `"test"` | LLM provider |
 | `--model` | — | Model name |
-| `--with-tools` | off | Enable built-in tools on the A2A server agent (file-write, web-search, etc.) |
+| `--with-tools` | off | Enable the built-in tools (files, web, code) on the served agent, equivalent to `.withTools({ builtins: true })` |
 | `--with-reasoning` | off | Enable reasoning strategies |
 | `--with-memory` | off | Enable memory. With no extra token: default tier (`.withMemory()`). Pass `enhanced` or `2` immediately after the flag for full four-layer memory with embeddings (`.withMemory({ tier: "enhanced" })`). Optional `basic` or `1` after the flag keeps the default tier and consumes that token (same behavior as omitting it). |
 
@@ -286,7 +287,7 @@ rax serve --name researcher --provider anthropic --model claude-sonnet-4-6 --wit
 rax serve --agent helper.agent.json --port 4000
 ```
 
-`rax serve` keeps running until `SIGINT` or `SIGTERM`, then stops the server and exits `0`. The [`rax run` process contract](#rax-run) (pause, inspect, outcome exit codes) does not apply to it.
+`rax serve` shares the usage exits of `rax run`: an unknown option, a missing option value, an unknown `--provider`, a `--port` outside 0-65535 or an agent file problem prints the error on stderr and exits `2`. If the agent fails to build or the server cannot start (for example the port is in use), it exits `1`. Once started, it keeps running until `SIGINT` or `SIGTERM`, then stops the server and exits `0`. The rest of the [`rax run` process contract](#rax-run) (pause, inspect, outcome exit codes) does not apply to it.
 
 ### `rax discover`
 
@@ -317,58 +318,11 @@ Agent Card: researcher
 Deploy an agent using a provider adapter (local Docker, Fly.io, Railway, Render, Cloud Run, DigitalOcean).
 
 ```bash
-rax deploy up [--target local|fly|railway|render|cloudrun|digitalocean]
-              [--mode daemon|sdk]
-              [--dry-run]
-              [--scaffold-only]
-              [--name <agent-name>]
-              [--allow-unauthenticated]   # cloudrun only
-
-rax deploy down [--target <target>]
-rax deploy status [--target <target>]
-rax deploy logs [-f] [--target <target>]
-rax deploy init   # legacy alias for `deploy up --scaffold-only`
+rax deploy up [--target local|fly|railway|render|cloudrun|digitalocean] [--mode daemon|sdk] [--dry-run]
+rax deploy down|status|logs [--target <target>]
 ```
 
-**Options:**
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--target` | `local` (auto-detected if config exists) | Deploy provider adapter |
-| `--mode` | `daemon` | `daemon` for full agent loop, `sdk` for HTTP API mode |
-| `--dry-run` | off | Run provider `preflight()` checks and print execution plan |
-| `--scaffold-only` | off | Generate config files only, do not deploy |
-| `--name` | auto-detected from `package.json` (slugified) | Agent/app identifier. Must match `/^[a-z0-9][a-z0-9-]{0,40}$/`; anything else is rejected. Provider commands run as argument arrays, never through a shell |
-| `--allow-unauthenticated` | off | Cloud Run only. By default the service requires IAM auth (`--no-allow-unauthenticated`); this makes it public. The agent API has no auth of its own |
-| `--follow`, `-f` | off | Follow logs for `deploy logs` |
-
-**Provider CLI Contracts:**
-
-These commands and flags are validated by `apps/cli/tests/cli-contracts.test.ts` to detect upstream CLI breaking changes early.
-
-| Provider | CLI | Contract Baseline |
-|----------|-----|-------------------|
-| local | Docker + Compose | Docker `>= 20`, Compose `>= 2`, supports `compose build/up/down/ps/logs`, `up -d`, `logs --tail/--follow`, `ps --format` |
-| fly | `flyctl` / `fly` | supports `auth whoami`, `launch --copy-config --name --no-deploy`, `deploy`, `status`, `logs`, `apps destroy --yes` |
-| railway | `railway` | supports `whoami`, `link`, `up`, `down --yes`, `status`, `logs`, `variables` |
-| render | `render` | supports `blueprints validate`, `services list`, `logs`. There is no CLI command that creates services from a blueprint: connect the Git repo at `dashboard.render.com/blueprints` |
-| cloudrun | `gcloud` | SDK `>= 380`, supports `config get-value project`, `auth list --filter --format`, `run deploy --source --region --port --memory --timeout --no-allow-unauthenticated\|--allow-unauthenticated --min-instances --no-cpu-throttling`, `run services describe/delete/update` |
-| digitalocean | `doctl` | `>= 1.72`, supports `account get --format --no-header`, `apps create/list/update/delete/logs`, `--spec`, `--format` |
-
-**Always-on daemon settings.** `--mode daemon` runs cron, heartbeat and channels, so the scaffolds keep an instance running: Fly sets `auto_stop_machines = "off"` with one health check; Cloud Run deploys with `--min-instances=1 --no-cpu-throttling`; Render needs a paid (non-free) plan, which the scaffold uses. `--mode sdk` is request-driven and may scale to zero.
-
-**Containerized CLI fallback:**
-
-For `flyctl`, `gcloud`, and `doctl`, `rax deploy` resolves local binaries first and can fall back to a Docker-wrapped CLI when Docker is available.
-
-**Contract test commands:**
-
-```bash
-bun test apps/cli/tests/cli-contracts.test.ts
-RUN_SLOW_TESTS=1 bun test apps/cli/tests/cli-contracts.test.ts
-```
-
-`RUN_SLOW_TESTS=1` enables container image availability checks for the fallback images.
+Options, provider CLI contracts, the always-on daemon settings and the Cloud Run auth default are on [rax deploy](/reference/cli/deploy/).
 
 ### `rax dev`
 
@@ -440,7 +394,7 @@ Forensic CLI for recorded JSONL traces: `list`, `replay`, `replay-run`, `grep`, 
 
 ### `rax ps`
 
-List durable runs (see [Durable execution](/guides/durable-execution/) and the [process model](/features/process-model/#cli-rax-ps-and-rax-attach)) across every `~/.reactive-agents/*/runs.db`, newest first.
+List durable runs (see [Durable execution](/guides/durable-execution/) and the [process model](/features/process-model/#cli-rax-ps-and-rax-attach)) across every `~/.reactive-agents/*/runs.db`, plus every `$REACTIVE_AGENTS_RUNS_DIR/*/runs.db` when that variable is set, newest first. A database found under both is listed once.
 
 ```bash
 rax ps [--db <path>] [--all]
@@ -459,7 +413,7 @@ Watch one durable run until it ends.
 rax attach <runId> [--db <path>]
 ```
 
-It polls the RunStore once a second and prints a `status:` line and an `iteration:` line (the latest checkpoint) each time either changes. It exits when the run reaches `completed` or `failed`. `Ctrl-C` detaches and leaves the run going. If the run id is not found in any database after 10 polls (about 10 seconds) it exits with code 1; find ids with `rax ps --all`. This is a poll loop, not a push stream.
+Without `--db` it looks for the run in the same databases as [`rax ps`](#rax-ps): `~/.reactive-agents/*/runs.db` and, when set, `$REACTIVE_AGENTS_RUNS_DIR/*/runs.db`. It polls the RunStore once a second and prints a `status:` line and an `iteration:` line (the latest checkpoint) each time either changes. It exits when the run reaches `completed` or `failed`. `Ctrl-C` detaches and leaves the run going. If the run id is not found in any database after 10 polls (about 10 seconds) it exits with code 1; find ids with `rax ps --all`. This is a poll loop, not a push stream.
 
 ### `rax trace`
 

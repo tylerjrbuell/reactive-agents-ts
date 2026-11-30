@@ -33,6 +33,52 @@ This docs site publishes Developer Skills so coding agents can discover reusable
 - Open the live skills index: [/.well-known/agent-skills/index.json](/.well-known/agent-skills/index.json)
 - Install with the skills CLI: `npx skills add https://docs.reactiveagents.dev`
 
+## Use the docs MCP server
+
+[`@reactive-agents/docs-mcp`](https://www.npmjs.com/package/@reactive-agents/docs-mcp) is an MCP server that gives your coding agent these docs, the Developer Skills and the runnable examples as tools. Use it with the skills or in place of them: the agent searches the current API instead of guessing from training data.
+
+Projects created with `npm create reactive-agent` or `rax init` already register it in `.mcp.json` ([what gets scaffolded](/features/create-reactive-agent/#what-gets-scaffolded)). For an existing project, add it to your client.
+
+Claude Code:
+
+```bash
+claude mcp add reactive-agents-docs -- npx -y @reactive-agents/docs-mcp
+```
+
+Cursor (`.cursor/mcp.json`) and other clients configured with JSON. For VS Code (`.vscode/mcp.json`), use `"servers"` instead of `"mcpServers"`:
+
+```json
+{
+  "mcpServers": {
+    "reactive-agents-docs": { "command": "npx", "args": ["-y", "@reactive-agents/docs-mcp"] }
+  }
+}
+```
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.reactive-agents-docs]
+command = "npx"
+args = ["-y", "@reactive-agents/docs-mcp"]
+```
+
+The server has 7 read-only tools:
+
+| Tool | Use it when |
+|---|---|
+| `search_docs(query, limit?, kind?)` | You need the right page, skill or example. Keyword search with snippets and the id to fetch. |
+| `get_doc(path, section?)` | You want a docs page as markdown, or one section of it. |
+| `list_skills()` / `get_skill(name)` | You want a Developer Skill, for example `tool-creation`. |
+| `list_examples(query?)` / `get_example(path)` | You want runnable code. |
+| `version()` | You want the framework version the content is pinned to. |
+
+**Pin the version.** The docs, skills and examples are bundled into the package when it is built, so each release serves the content of that framework version. Match your `reactive-agents` dependency: `npx -y @reactive-agents/docs-mcp@<version>`. Scaffolded projects pin it to the project's `reactive-agents` range.
+
+**Offline.** The server makes no network calls. `npx` downloads the package once; after that it answers from the bundled content. Search is keyword search (BM25), not semantic search, so API names and specific words work best.
+
+The package is unstable: tool names and output formats can change between minor versions. Full reference, including embedding the server in your own process: the [package README on npm](https://www.npmjs.com/package/@reactive-agents/docs-mcp).
+
 ## What gets published
 
 At build time, the docs generate:

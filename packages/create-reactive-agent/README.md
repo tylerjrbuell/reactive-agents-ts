@@ -42,6 +42,15 @@ cp .env.example .env   # then set the provider key (for example ANTHROPIC_API_KE
 
 The stub holds a `your-key-here` placeholder. The generated project treats that placeholder as a missing key: it prints one line and exits 1 instead of sending it to the provider. Ollama needs no key.
 
+### Coding agents
+
+Every project includes two files for coding agents (Claude Code, Cursor, Codex):
+
+- `AGENTS.md` tells the agent to trust the current docs over its training data, lists the project's scripts and the builder rules, and names the docs MCP server.
+- `.mcp.json` registers the `reactive-agents-docs` MCP server, which runs [`@reactive-agents/docs-mcp`](https://www.npmjs.com/package/@reactive-agents/docs-mcp) with `npx -y @reactive-agents/docs-mcp@<range>`. The range is the project's `reactive-agents` range, so the docs, skills and examples it serves match the installed framework. The content is bundled in the package, so the server makes no network calls (`npx` downloads the package once).
+
+Claude Code reads `.mcp.json` from the project root. Setup for other clients: [Use the docs MCP server](https://docs.reactiveagents.dev/guides/agent-skills/#use-the-docs-mcp-server).
+
 ### Templates
 
 | Name | Description |

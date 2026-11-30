@@ -369,7 +369,6 @@ Cortex folds these into the per-turn strip and the Inspector's Context tab. Esti
 ## Pitfalls
 
 - **Handle `StreamError`** — Always check for `StreamError` events. If you only listen for `TextDelta`, errors will be silently swallowed.
-- **`TextDelta` requires reasoning** — `TextDelta` events come from the LLM's streaming output, which flows through the react-kernel. Without `.withReasoning()`, you'll get `StreamCompleted` but no intermediate tokens.
 - **Output screens hold `TextDelta` until the run ends** — with `.withGuardrails()` or `.withBehavioralContracts()` the final output is screened after the model finishes, so the stream cannot show tokens it may still have to block. The deltas arrive together just before `StreamCompleted`; a blocked run ends with `StreamError` and its deltas are never delivered. The same rule holds for the `FinalAnswerProduced` EventBus event: it is published only after the screen passes.
 - **Call `dispose()`** — After you're done streaming, call `agent.dispose()` to release the ManagedRuntime and any MCP subprocesses. Or use `await using` for automatic cleanup.
 - **Streams are single-use** — Each `runStream()` call creates a new stream. You cannot replay or fork a stream — call `runStream()` again for a new execution.

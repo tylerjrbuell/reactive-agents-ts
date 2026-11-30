@@ -73,7 +73,7 @@ A gateway with no `accessControl` now denies every inbound channel sender (Teleg
 <Aside type="caution" title="Breaking: namespaced sender keys">
 `allowedSenders` and `blockedSenders` entries must now carry the platform prefix. A bare `+1555...` no longer matches a platform-tagged sender, so an unmigrated allowlist silently blocks everyone. Migrate each entry: `+15551234567` becomes `signal:+15551234567`, and a Telegram user id `123456789` becomes `telegram:123456789`. See [Messaging Channels](/guides/messaging-channels/) and [Gateway](/features/gateway/).
 
-`rax deploy --target cloudrun` now requires IAM authentication by default. Pass `--allow-unauthenticated` to make the service public; the agent API has no auth of its own. See [`rax deploy`](/reference/cli/#rax-deploy).
+`rax deploy --target cloudrun` now requires IAM authentication by default. Pass `--allow-unauthenticated` to make the service public; the agent API has no auth of its own. See [`rax deploy`](/reference/cli/deploy/).
 </Aside>
 
 Other changes you may notice with no code change:

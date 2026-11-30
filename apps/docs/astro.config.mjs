@@ -602,6 +602,7 @@ export default defineConfig({
                             items: [
                                 { label: 'Meet Rax CLI', link: 'guides/cli-artisan/' },
                                 { label: 'Command Reference', link: 'reference/cli/' },
+                                { label: 'rax deploy', link: 'reference/cli/deploy/' },
                             ],
                         },
                     ],

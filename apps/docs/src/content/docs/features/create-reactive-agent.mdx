@@ -61,7 +61,7 @@ The CLI detects your package manager automatically. Running without a project na
 ◆  Package manager?
 │  ● bun · npm · pnpm · yarn
 │
-└  Created 7 files in /path/to/my-agent
+└  Created 8 files in /path/to/my-agent
 
 Next steps
   cd my-agent
@@ -70,7 +70,7 @@ Next steps
   bun start
 
 • Docs: https://docs.reactiveagents.dev
-• Using a coding agent? AGENTS.md points it at the current docs and skills.
+• Using a coding agent? AGENTS.md and .mcp.json point it at the current docs and skills.
 ```
 
 ## Templates
@@ -193,10 +193,24 @@ my-agent/
 ├── .env.example        ← provider API key hint
 ├── .gitignore
 ├── README.md
-└── AGENTS.md           ← for coding agents (Claude Code, Cursor, Codex)
+├── AGENTS.md           ← for coding agents (Claude Code, Cursor, Codex)
+└── .mcp.json           ← registers the docs MCP server for coding agents
 ```
 
-`AGENTS.md` tells a coding agent to read the current docs instead of its training data: the [`llms.txt`](https://docs.reactiveagents.dev/llms.txt) index, the `.md` version of any page, and `npx skills add https://docs.reactiveagents.dev` for the framework's agent skills. It also lists the project's real scripts, the builder rules, and (except for `cloudflare-worker`) how to explain a failed run with `npx rax diagnose cause latest`.
+`AGENTS.md` tells a coding agent to read the current docs instead of its training data: the docs MCP server, the [`llms.txt`](https://docs.reactiveagents.dev/llms.txt) index, the `.md` version of any page, and `npx skills add https://docs.reactiveagents.dev` for the framework's agent skills. It also lists the project's real scripts, the builder rules, and (except for `cloudflare-worker`) how to explain a failed run with `npx rax diagnose cause latest`.
+
+`.mcp.json` registers the `reactive-agents-docs` server, which runs [`@reactive-agents/docs-mcp`](/guides/agent-skills/#use-the-docs-mcp-server) through `npx`. The version is pinned to the project's `reactive-agents` range, so the docs, skills and examples it serves match the framework you installed. Claude Code reads `.mcp.json` from the project root; for other clients, see [Use the docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server).
+
+```json
+{
+  "mcpServers": {
+    "reactive-agents-docs": {
+      "command": "npx",
+      "args": ["-y", "@reactive-agents/docs-mcp@<your reactive-agents range>"]
+    }
+  }
+}
+```
 
 ## Stability
 

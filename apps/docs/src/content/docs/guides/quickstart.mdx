@@ -99,6 +99,7 @@ npm install
   - .gitignore (ignores `.env`)
   - README.md
   - AGENTS.md For coding agents (Claude Code, Cursor, Codex): points them at the current docs, `llms.txt` and skills
+  - .mcp.json Registers the docs MCP server for coding agents
 </FileTree>
 
 Or manually:
@@ -366,6 +367,7 @@ This section is for coding agents (Claude Code, Cursor, Codex and similar) setti
 
 - Read [`/llms.txt`](https://docs.reactiveagents.dev/llms.txt). It indexes every page as markdown: add `.md` to any page path, for example `https://docs.reactiveagents.dev/reference/builder-api.md`.
 - Install the agent skills: `npx skills add https://docs.reactiveagents.dev`
+- Or register the docs MCP server, which serves these docs, the skills and the examples as tools: `claude mcp add reactive-agents-docs -- npx -y @reactive-agents/docs-mcp` (Claude Code; other clients in [Use the docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server)).
 - Runtime: Bun 1.1+ (recommended) or Node.js 22.5+.
 
 **Scaffold a project** (non-interactive; `--provider` is one of `anthropic`, `openai`, `google`, `groq`, `xai`, `ollama`):
@@ -378,7 +380,7 @@ cp .env.example .env   # then set ANTHROPIC_API_KEY in .env (skip for ollama)
 npm run start
 ```
 
-The scaffold writes an `AGENTS.md` in the project root: read it first. It lists the project's scripts, the builder rules and how to debug a failed run (`npx rax diagnose cause latest` after `.withTracing()`).
+The scaffold writes an `AGENTS.md` in the project root: read it first. The scaffold also writes a `.mcp.json` that registers the docs MCP server, pinned to the project's `reactive-agents` range. `AGENTS.md` lists the project's scripts, the builder rules and how to debug a failed run (`npx rax diagnose cause latest` after `.withTracing()`).
 
 Other templates: `with-tools`, `streaming`, `with-structured-output`, `with-approval-gates`, `with-memory`, `cloudflare-worker`. To add the framework to an existing project instead: `npm install reactive-agents` (or `bun add reactive-agents`).
 

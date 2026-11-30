@@ -76,7 +76,7 @@ Declarative `durableRuns` / builder `withDurableRuns` options:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `dir` | `~/.reactive-agents/<agentId>` | Directory for the SQLite run store (`runs.db`). |
+| `dir` | `~/.reactive-agents/<agentId>` (`$REACTIVE_AGENTS_RUNS_DIR/<agentId>` when that variable is set) | Directory for the SQLite run store (`runs.db`). |
 | `checkpointEvery` | `1` | Persist a snapshot every N iterations. |
 | `retention.keepCompleted` | `50` | Keep the newest N `completed` runs and delete older ones. `0` removes the count limit. |
 | `retention.maxAgeDays` | `30` | Delete `completed` runs older than N days. `0` removes the age limit. |

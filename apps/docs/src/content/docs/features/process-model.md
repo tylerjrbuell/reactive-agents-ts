@@ -25,7 +25,6 @@ Runnable end-to-end demo: [`apps/examples/src/advanced/process-model-demo.ts`](h
 const agent = await ReactiveAgents.create()
   .withProvider("ollama").withModel("qwen3:4b")
   .withTools({ tools: [calculatorTool] })
-  .withReasoning()
   .withDurableRuns({ dir })   // checkpoints + fork/resume need this
   .build();
 
@@ -57,7 +56,7 @@ const snap = handle.inspect();
 // }
 ```
 
-It returns `undefined` before the first iteration boundary and on non-kernel paths (`inspect()` requires `.withReasoning()` — the kernel notes a checkpoint at every iteration boundary). It never throws, and a run that never calls `inspect()` pays zero serialization cost: the snapshot is a lazy thunk, only invoked when you ask.
+It returns `undefined` before the first iteration boundary: the kernel notes a checkpoint at every iteration boundary. Every run goes through the kernel, so `inspect()` works with or without `.withReasoning()`. It never throws, and a run that never calls `inspect()` pays zero serialization cost: the snapshot is a lazy thunk, only invoked when you ask.
 
 ### `fork()` — counterfactual restart from a checkpoint
 
@@ -73,7 +72,7 @@ const runs = await agent.listRuns();
 
 Options: `at` (checkpoint iteration, defaults to the latest), `task` (override the re-run input), `model` (override the model for this run only).
 
-**Honest scoping — this is a counterfactual restart, not time-travel.** The forked run replays *nothing*: it restores the recorded kernel state at the fork point and then continues with **live, fresh LLM calls** against the current provider. Same state, new future. Fork requires `.withDurableRuns()` and the kernel path (`.withReasoning()`); v1 forks under the same agent instance (same tools and system prompt). Two known caveats:
+**Honest scoping — this is a counterfactual restart, not time-travel.** The forked run replays *nothing*: it restores the recorded kernel state at the fork point and then continues with **live, fresh LLM calls** against the current provider. Same state, new future. Fork requires `.withDurableRuns()` (`.withReasoning()` is not needed); v1 forks under the same agent instance (same tools and system prompt). Two known caveats:
 
 - A run currently paused awaiting approval/interaction may not have flushed its latest checkpoint — forking it can see a stale or absent checkpoint row.
 - The `model` override has no effect when `.withModelRouting()` is enabled (the routing phase recomputes the model independently — known v1 gap). Don't combine them.
@@ -154,7 +153,7 @@ The signature certifies **provenance**: *this receipt, for this run, untampered*
 
 ## The evidence ledger
 
-The receipt, the deliverable check, the terminal gate, and the `rax diagnose replay` view are all **projections of one substrate**: the run's append-only evidence ledger. It is the second node of the reasoning [meta-loop DAG](/concepts/architecture/#the-meta-loop) (`Contract → Ledger → Assessment → Control → Actuators → Projector`) and the single source of run history — populated on every kernel run (`.withReasoning()`), no opt-in required.
+The receipt, the deliverable check, the terminal gate, and the `rax diagnose replay` view are all **projections of one substrate**: the run's append-only evidence ledger. It is the second node of the reasoning [meta-loop DAG](/concepts/architecture/#the-meta-loop) (`Contract → Ledger → Assessment → Control → Actuators → Projector`) and the single source of run history — populated on every run (every run goes through the kernel, with or without `.withReasoning()`), no opt-in required.
 
 Each entry is a typed, plain-data **fact** with a dense, monotonic, append-assigned `seq` (its stable address) and the `iteration` it was recorded at. There are twelve fact families:
 
@@ -195,10 +194,10 @@ Assessment is **default-on**: it runs on every kernel run that compiled a contra
 
 ## CLI: `rax ps` and `rax attach`
 
-Durable runs live in `~/.reactive-agents/<agentId>/runs.db` (or the `.withDurableRuns({ dir })` you configured). The CLI reads the same substrate:
+Durable runs live in `~/.reactive-agents/<agentId>/runs.db`, under `$REACTIVE_AGENTS_RUNS_DIR/<agentId>/runs.db` when that variable is set, or in the `.withDurableRuns({ dir })` you configured. The CLI reads the same substrate, and `rax ps` and `rax attach` scan both default bases:
 
 ```bash
-rax ps                 # active (non-terminal) runs across ~/.reactive-agents/*/runs.db
+rax ps                 # active (non-terminal) runs across ~/.reactive-agents/*/runs.db and $REACTIVE_AGENTS_RUNS_DIR/*/runs.db
 rax ps --all           # include completed / failed
 rax ps --db ./runs.db  # scan one specific RunStore db
 ```
