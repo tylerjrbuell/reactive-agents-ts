@@ -136,7 +136,7 @@ It returns `{ port, url, stop() }`. `port` is the bound port, the real one when 
 | `allowedHosts` | `localhost`, `127.0.0.1`, `[::1]` for a loopback bind, else the bound hostname | Host names accepted in the `Host` header. Required for a wildcard bind (`0.0.0.0`, `::`). `rax serve` reads it from `RA_MCP_ALLOWED_HOSTS` |
 | `allowedOrigins` | none | Exact `Origin` values accepted from browser clients |
 
-These options configure the streamable HTTP server. For stdio, use `rax serve --protocol mcp --transport stdio`, or connect `createAgentMcpServer` from `@reactive-agents/mcp-server` to a stdio transport yourself (see the [package README](https://www.npmjs.com/package/@reactive-agents/mcp-server)).
+These options configure the streamable HTTP server. For stdio, call `agent.serveMCP({ transport: "stdio" })` (options: `name`, `description`, `toolName`, and optional `stdin`/`stdout` streams; it returns `{ stop() }`), or use `rax serve --protocol mcp --transport stdio`. Over stdio, stdout carries the protocol, so keep your own logging on stderr.
 
 ## What the host gets back
 
@@ -212,7 +212,7 @@ const server = await agent.serveMCP({
 | `requiredScopes` | none | Scopes every call needs, read from the token's `scope` string or `scp` array. Advertised as `scopes_supported` and in the `401` challenge |
 | `algorithms` | `["RS256", "ES256", "EdDSA"]` | Accepted JWS algorithms. `HS*` and `none` are dropped even if listed |
 
-A `verifier` implements `verifyAccessToken(token)` and returns the MCP SDK's `AuthInfo` (both types are exported from `@reactive-agents/mcp-server`). Its `resource` must equal `oauth.resource` (fragment ignored) and an `expiresAt` in the past is rejected; otherwise the request gets `401`. Required scopes are still enforced.
+A `verifier` implements `verifyAccessToken(token)` and returns the MCP SDK's `AuthInfo` (`import type { McpOAuthOptions, OAuthTokenVerifier, AuthInfo } from "reactive-agents"`). Its `resource` must equal `oauth.resource` (fragment ignored) and an `expiresAt` in the past is rejected; otherwise the request gets `401`. Required scopes are still enforced.
 
 ### Discovery metadata
 
