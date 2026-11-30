@@ -233,7 +233,9 @@ for (const r of results) {
 }
 
 const manifestPath = join(outDir, "manifest.json");
-type Entry = { id: string; file: string | null; status: string; route: string; caption: string; alt: string; width: number; height: number; bytes: number | null; sha256: string | null; note?: string; variantOf?: string; crop?: CropBox };
+/** `capturedOn`: the day this entry's image was last written (a run keeps the date of shots it did not capture). */
+type Entry = { id: string; file: string | null; status: string; route: string; caption: string; alt: string; width: number; height: number; bytes: number | null; sha256: string | null; capturedOn: string | null; note?: string; variantOf?: string; crop?: CropBox };
+const today = new Date().toISOString().slice(0, 10);
 const prior: Entry[] = existsSync(manifestPath) ? (JSON.parse(readFileSync(manifestPath, "utf8")) as { shots: Entry[] }).shots : [];
 const byId = new Map(prior.map((e) => [e.id, e] as const));
 // Workspace package.json files stay at a baseline version; the repo VERSION file is the real one (what /api/health reports).
@@ -255,6 +257,7 @@ for (const shot of SHOTS) {
     height: shot.height ?? VIEWPORT.height,
     bytes: r ? r.bytes : cur?.bytes ?? null,
     sha256: r ? createHash("sha256").update(r.png).digest("hex") : cur?.sha256 ?? null,
+    capturedOn: r ? today : cur?.capturedOn ?? null,
     ...(shot.note ? { note: shot.note } : {}),
   });
   if (shot.crop) {
@@ -272,6 +275,7 @@ for (const shot of SHOTS) {
       height: shot.crop.height,
       bytes: rc ? rc.bytes : curc?.bytes ?? null,
       sha256: rc ? createHash("sha256").update(rc.png).digest("hex") : curc?.sha256 ?? null,
+      capturedOn: rc ? today : curc?.capturedOn ?? null,
       variantOf: shot.id,
       crop: shot.crop,
       note: `Readability crop of ${shot.id}: ${shot.crop.width}x${shot.crop.height} CSS px from (${shot.crop.x}, ${shot.crop.y}) of the full capture, for display at 480 to 820 px wide.`,
@@ -281,7 +285,7 @@ for (const shot of SHOTS) {
 const manifest = {
   generatedBy: "bun run --cwd apps/cortex screenshots:docs",
   cortexVersion,
-  capturedOn: new Date().toISOString().slice(0, 10),
+  capturedOn: today,
   viewport: `${VIEWPORT.width}x${VIEWPORT.height} @2x, downscaled to ${VIEWPORT.width} wide`,
   data: "seeded demo data, scripted `test` provider, no keys, no network, HOME and data dir under a temp folder",
   shots: SHOTS.flatMap((s) => [byId.get(s.id)!, ...(s.crop ? [byId.get(`${s.id}--crop`)!] : [])]),

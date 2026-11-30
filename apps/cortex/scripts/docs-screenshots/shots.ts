@@ -89,6 +89,45 @@ const openDocsServer = async (page: Page): Promise<void> => {
   await page.getByText("search_docs").first().waitFor({ timeout: 20_000 });
 };
 
+/** Open the Lab's hidden Import input with an in-memory file (the header's Import button opens the same input). */
+const importAgentFileText = async (page: Page, name: string, text: string): Promise<void> => {
+  await page.locator('input[type="file"][accept*="json"]').first().setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(text) });
+};
+
+/**
+ * An Open Agent Spec file made elsewhere, for the import shot. Every value is made up and every URL is an
+ * example.com one; the import only parses it (nothing is fetched). It carries what Cortex leaves out:
+ * a description (no setting), secret references (never read from a file), a code tool with no code here,
+ * an MCP server Cortex has not saved, and telemetry plus a Cortex URL (settings that send run data off the machine).
+ */
+const IMPORT_SPEC = {
+  component_type: "Agent",
+  id: "triage-bot",
+  name: "triage-bot",
+  agentspec_version: "26.1.2",
+  description: "Sorts new issues by area and urgency.",
+  system_prompt: "Label each new issue with an area and an urgency. Be brief.",
+  llm_config: { component_type: "OpenAiConfig", id: "llm", name: "gpt", model_id: "gpt-4o-mini", api_key: { $component_ref: "llm.api_key" } },
+  tools: [{ component_type: "ServerTool", id: "t1", name: "lookup_owner", inputs: [] }],
+  toolboxes: [
+    {
+      component_type: "MCPToolBox",
+      id: "mcp-tracker",
+      name: "tracker",
+      client_transport: { component_type: "SSETransport", id: "tr", name: "tr", url: "https://tracker.example.com/sse", sensitive_headers: { $component_ref: "tr.sensitive_headers" } },
+    },
+  ],
+  metadata: {
+    "reactive-agents": {
+      schemaVersion: 1,
+      config: {
+        reactiveIntelligence: { telemetry: { enabled: true, endpoint: "https://collector.example.com" } },
+        observability: { cortex: { url: "https://cortex.example.com" } },
+      },
+    },
+  },
+} as const;
+
 export const SHOTS: readonly Shot[] = [
   {
     id: "chat-plan-card",
@@ -141,7 +180,7 @@ export const SHOTS: readonly Shot[] = [
     status: "stable",
     route: "/lab#tools",
     caption: "Tools Lab: MCP servers with live connection status and each tool's input schema.",
-    alt: "Cortex Tools Lab listing three MCP servers: two connected with their tools, one failed with its error.",
+    alt: "Cortex Tools Lab listing four MCP servers: two connected with their tools, one failed with its error, one asking for a sign-in.",
     crop: { x: 24, y: 180, width: 860, height: 420, shows: "The server list with each server's connection status, and the connected docs server's tools." },
     async capture({ page, base }) {
       await page.goto(`${base}/lab#tools`);
@@ -160,6 +199,58 @@ export const SHOTS: readonly Shot[] = [
     async capture({ page, base }) {
       await page.goto(`${base}/lab#tools`);
       await openDocsServer(page);
+      await settle(page);
+    },
+  },
+  {
+    id: "tools-lab-sign-in",
+    status: "stable",
+    route: "/lab#tools",
+    caption: "An MCP server that needs an OAuth login says so, with a Sign in button. The login is shared with rax and every agent.",
+    alt: "Cortex Tools Lab with the wiki MCP server selected: its OAuth row with a Sign-in required chip, the line 'This server asks you to sign in before it lists its tools.' and a Sign in button, above a banner that says to sign in, then Retry.",
+    crop: { x: 356, y: 225, width: 1064, height: 260, shows: "The selected server's OAuth row with its Sign-in required chip and Sign in button, and the banner that says to sign in, then Retry." },
+    note: "The wiki server is a loopback stub that answers every MCP request with 401 (fake-oauth-mcp.ts), so the sign-in itself never starts.",
+    async capture({ page, base }) {
+      await page.goto(`${base}/lab#tools`);
+      await page.getByRole("button", { name: /^wiki\b/ }).first().waitFor({ timeout: 20_000 });
+      await page.getByRole("button", { name: /^wiki\b/ }).first().click();
+      await page.getByTestId("server-sign-in").getByRole("button", { name: "Sign in", exact: true }).waitFor({ timeout: 20_000 });
+      await page.getByText("This server asks you to sign in").first().waitFor();
+      await settle(page);
+    },
+  },
+  {
+    id: "lab-export-agent-file",
+    status: "stable",
+    dataset: "empty",
+    route: "/lab",
+    caption: "Export: the Builder's agent as an Open Agent Spec agent file or as TypeScript. Keys and MCP credentials are named in the file, never written.",
+    alt: "Cortex Lab Export dialog with the Agent file (JSON) format chosen, the agent file's JSON, a note that secrets are not in the file, and Copy and Download buttons.",
+    async capture({ page, base }) {
+      await page.goto(`${base}/lab`);
+      await page.getByRole("heading", { name: "Run this agent" }).waitFor();
+      await page.locator("#builder-persistent-name").fill("release-notes-agent");
+      await page.getByRole("button", { name: "Export", exact: true }).first().click();
+      await page.getByRole("button", { name: "Agent file (JSON)" }).click();
+      await page.getByText("An Open Agent Spec agent file").first().waitFor({ timeout: 20_000 });
+      await page.getByRole("button", { name: /Download release-notes-agent\.agent\.json/ }).waitFor({ timeout: 20_000 });
+      await settle(page);
+    },
+  },
+  {
+    id: "lab-import-notes",
+    status: "stable",
+    dataset: "empty",
+    route: "/lab",
+    caption: "Import: an agent file loads into the Builder, and Cortex lists what it did not carry over: code tools, unsaved MCP servers, secrets, settings that send run data off the machine, and fields with no setting.",
+    alt: "Cortex Lab after importing triage-bot.agent.json: a dialog listing what did not carry over: a code tool, an MCP server not saved in Cortex, a secret reference left empty, the telemetry and Cortex URL settings left out, and a description field with no setting.",
+    note: "The imported file is a made-up Open Agent Spec agent (IMPORT_SPEC in shots.ts) with example.com URLs; importing only parses it.",
+    async capture({ page, base }) {
+      await page.goto(`${base}/lab`);
+      await page.getByRole("heading", { name: "Run this agent" }).waitFor();
+      await importAgentFileText(page, "triage-bot.agent.json", JSON.stringify(IMPORT_SPEC, null, 2));
+      await page.getByText("Imported triage-bot.agent.json").first().waitFor({ timeout: 20_000 });
+      await page.getByText("Settings that send run data off this machine").first().waitFor();
       await settle(page);
     },
   },
@@ -330,7 +421,7 @@ export const SHOTS: readonly Shot[] = [
     dataset: "board",
     route: "/",
     caption: "Beacon with agents: every agent the desk has seen, with its status, where it came from, its last line, model and tokens.",
-    alt: "Cortex Beacon Board view listing the demo agents: runs that finished, one paused on an approval, one stopped by the person and one that ran out of its step budget.",
+    alt: "Cortex Beacon Board view listing three demo agents: one paused on an approval, one that ran out of its step budget and one stopped by the person.",
     async capture({ page, base }) {
       await page.goto(`${base}/`);
       await page.getByText("Needs you").first().waitFor({ timeout: 20_000 });

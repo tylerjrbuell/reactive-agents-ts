@@ -1,7 +1,7 @@
 {
   "generatedBy": "bun run --cwd apps/cortex screenshots:docs",
-  "cortexVersion": "0.18.0",
-  "capturedOn": "2026-11-18",
+  "cortexVersion": "0.19.1",
+  "capturedOn": "2026-11-30",
   "viewport": "1440x900 @2x, downscaled to 1440 wide",
   "data": "seeded demo data, scripted `test` provider, no keys, no network, HOME and data dir under a temp folder",
   "shots": [
@@ -14,8 +14,9 @@
       "alt": "Cortex chat in Plan mode showing an editable three-step plan with tool chips for file-read, before it is executed.",
       "width": 1440,
       "height": 900,
-      "bytes": 41980,
-      "sha256": "325d742ce4fa0d946522f9c09a627a9db94774f4f80e77dc9285ac58a2beb12b"
+      "bytes": 42120,
+      "sha256": "38a2b6c20524fd60ccc588437cd14191bc5b3a3159d2c317a544904858a78f60",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "chat-plan-card--crop",
@@ -26,8 +27,9 @@
       "alt": "Cortex chat in Plan mode showing an editable three-step plan with tool chips for file-read, before it is executed. Cropped to show: The editable plan card with its three steps, tool chips and the Execute button.",
       "width": 960,
       "height": 600,
-      "bytes": 20986,
-      "sha256": "9617bbf6da4e9ee5eb8a696bf5757a87e19c568cd1f171ccc661f6e3a06755e5",
+      "bytes": 20470,
+      "sha256": "d982f9c9a2b533c5e669051d8e49454f07a3a4cb2138bba297679568555ce555",
+      "capturedOn": "2026-11-30",
       "variantOf": "chat-plan-card",
       "crop": {
         "x": 380,
@@ -47,8 +49,9 @@
       "alt": "Cortex chat after a plan was executed: the agent's reply above and the to-do list below showing all three steps checked off.",
       "width": 1440,
       "height": 900,
-      "bytes": 37340,
-      "sha256": "fb587a55503f6d3b2e7ea34021123900a4dca20a921a707194e42fd7cc10b39e"
+      "bytes": 37444,
+      "sha256": "55b3bd9e8bd449e82cf4c05cde0f559186a9ce11e7a1f1b13a641317dc899bee",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "chat-stopped-continue",
@@ -59,8 +62,9 @@
       "alt": "Cortex chat showing 'Stopped by you' with the tool already done, an optional note for the agent, and a Continue button.",
       "width": 1440,
       "height": 900,
-      "bytes": 40578,
-      "sha256": "bf94efc18964d31ab67de3a76aa3b502154d98d261080447dba9f2ca38a93947"
+      "bytes": 40560,
+      "sha256": "bee0da9aadf2a5fe42c0a4abaac991dfc66a9238b61b161736aa596deada6672",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "chat-stopped-continue--crop",
@@ -71,8 +75,9 @@
       "alt": "Cortex chat showing 'Stopped by you' with the tool already done, an optional note for the agent, and a Continue button. Cropped to show: The Stopped by you card with the finished tool, the note field and the Continue button.",
       "width": 960,
       "height": 600,
-      "bytes": 19312,
-      "sha256": "4ad13e716452ba623c2a31df51249e32044d38e8de1c60d06952164eb0b2d2d6",
+      "bytes": 19852,
+      "sha256": "c0001af34fa58f97723c9816dd4702910b95818dff21b423622173f1bb276acd",
+      "capturedOn": "2026-11-30",
       "variantOf": "chat-stopped-continue",
       "crop": {
         "x": 380,
@@ -89,11 +94,12 @@
       "status": "stable",
       "route": "/lab#tools",
       "caption": "Tools Lab: MCP servers with live connection status and each tool's input schema.",
-      "alt": "Cortex Tools Lab listing three MCP servers: two connected with their tools, one failed with its error.",
+      "alt": "Cortex Tools Lab listing four MCP servers: two connected with their tools, one failed with its error, one asking for a sign-in.",
       "width": 1440,
       "height": 900,
-      "bytes": 34028,
-      "sha256": "76ddb26519fe29e5c7bdc18c452640f38c7cf666f839fd930239f80be7792af5"
+      "bytes": 35876,
+      "sha256": "1a650fcd9c206bf58bb5ff7464294b80ecf94be53ae9387baa8995f963967547",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "tools-lab--crop",
@@ -101,11 +107,12 @@
       "status": "stable",
       "route": "/lab#tools",
       "caption": "Tools Lab: MCP servers with live connection status and each tool's input schema. The server list with each server's connection status, and the connected docs server's tools.",
-      "alt": "Cortex Tools Lab listing three MCP servers: two connected with their tools, one failed with its error. Cropped to show: The server list with each server's connection status, and the connected docs server's tools.",
+      "alt": "Cortex Tools Lab listing four MCP servers: two connected with their tools, one failed with its error, one asking for a sign-in. Cropped to show: The server list with each server's connection status, and the connected docs server's tools.",
       "width": 860,
       "height": 420,
-      "bytes": 19298,
-      "sha256": "6cc8e668995863abb0cdf7632e36e69375eb24d1a1cb517e3f09b949e77aeb3a",
+      "bytes": 21160,
+      "sha256": "19ff2c9ff731321673ba8e2aeddad54005da208f473f3fa5d868a476a0c448f4",
+      "capturedOn": "2026-11-30",
       "variantOf": "tools-lab",
       "crop": {
         "x": 24,
@@ -125,8 +132,72 @@
       "alt": "Cortex Tools Lab at 600 pixels wide, MCP servers stacked in one column.",
       "width": 600,
       "height": 900,
-      "bytes": 26760,
-      "sha256": "d1da311bac272308f0cb908138e638efee1ea1c4dd51c5927b149cda3c11c335"
+      "bytes": 26004,
+      "sha256": "38aaf4b4a2f92c36ef01fd8187e66da9513161e21bad948729b61bb6c9815740",
+      "capturedOn": "2026-11-30"
+    },
+    {
+      "id": "tools-lab-sign-in",
+      "file": "tools-lab-sign-in.webp",
+      "status": "stable",
+      "route": "/lab#tools",
+      "caption": "An MCP server that needs an OAuth login says so, with a Sign in button. The login is shared with rax and every agent.",
+      "alt": "Cortex Tools Lab with the wiki MCP server selected: its OAuth row with a Sign-in required chip, the line 'This server asks you to sign in before it lists its tools.' and a Sign in button, above a banner that says to sign in, then Retry.",
+      "width": 1440,
+      "height": 900,
+      "bytes": 37106,
+      "sha256": "cce8d1d7bcb3717dd85a87a5acd538bd79986a4b99540b5aad3e237a16ba65f1",
+      "capturedOn": "2026-11-30",
+      "note": "The wiki server is a loopback stub that answers every MCP request with 401 (fake-oauth-mcp.ts), so the sign-in itself never starts."
+    },
+    {
+      "id": "tools-lab-sign-in--crop",
+      "file": "tools-lab-sign-in--crop.webp",
+      "status": "stable",
+      "route": "/lab#tools",
+      "caption": "An MCP server that needs an OAuth login says so, with a Sign in button. The login is shared with rax and every agent. The selected server's OAuth row with its Sign-in required chip and Sign in button, and the banner that says to sign in, then Retry.",
+      "alt": "Cortex Tools Lab with the wiki MCP server selected: its OAuth row with a Sign-in required chip, the line 'This server asks you to sign in before it lists its tools.' and a Sign in button, above a banner that says to sign in, then Retry. Cropped to show: The selected server's OAuth row with its Sign-in required chip and Sign in button, and the banner that says to sign in, then Retry.",
+      "width": 1064,
+      "height": 260,
+      "bytes": 15366,
+      "sha256": "3983125633420961025b0334f8ee74b5cb457d51cfaefde7b70087758933f12f",
+      "capturedOn": "2026-11-30",
+      "variantOf": "tools-lab-sign-in",
+      "crop": {
+        "x": 356,
+        "y": 225,
+        "width": 1064,
+        "height": 260,
+        "shows": "The selected server's OAuth row with its Sign-in required chip and Sign in button, and the banner that says to sign in, then Retry."
+      },
+      "note": "Readability crop of tools-lab-sign-in: 1064x260 CSS px from (356, 225) of the full capture, for display at 480 to 820 px wide."
+    },
+    {
+      "id": "lab-export-agent-file",
+      "file": "lab-export-agent-file.webp",
+      "status": "stable",
+      "route": "/lab",
+      "caption": "Export: the Builder's agent as an Open Agent Spec agent file or as TypeScript. Keys and MCP credentials are named in the file, never written.",
+      "alt": "Cortex Lab Export dialog with the Agent file (JSON) format chosen, the agent file's JSON, a note that secrets are not in the file, and Copy and Download buttons.",
+      "width": 1440,
+      "height": 900,
+      "bytes": 30632,
+      "sha256": "7c813f222aa0660ecda4b8d67a3abd96c3a9fe92a3b3baa0879e9b0164a1c705",
+      "capturedOn": "2026-11-30"
+    },
+    {
+      "id": "lab-import-notes",
+      "file": "lab-import-notes.webp",
+      "status": "stable",
+      "route": "/lab",
+      "caption": "Import: an agent file loads into the Builder, and Cortex lists what it did not carry over: code tools, unsaved MCP servers, secrets, settings that send run data off the machine, and fields with no setting.",
+      "alt": "Cortex Lab after importing triage-bot.agent.json: a dialog listing what did not carry over: a code tool, an MCP server not saved in Cortex, a secret reference left empty, the telemetry and Cortex URL settings left out, and a description field with no setting.",
+      "width": 1440,
+      "height": 900,
+      "bytes": 31264,
+      "sha256": "3a36d226137b31c8f6d234e2a61275ef56b7a4dec6d8c874b5e1a3e0bf03e27a",
+      "capturedOn": "2026-11-30",
+      "note": "The imported file is a made-up Open Agent Spec agent (IMPORT_SPEC in shots.ts) with example.com URLs; importing only parses it."
     },
     {
       "id": "channels-hub",
@@ -138,7 +209,8 @@
       "width": 1440,
       "height": 1500,
       "bytes": 83906,
-      "sha256": "22b95144acdc3d89c783c5fcc14ac25f515759dae8c5eb152c67a40d1b3b8e98"
+      "sha256": "22b95144acdc3d89c783c5fcc14ac25f515759dae8c5eb152c67a40d1b3b8e98",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "channels-hub--crop",
@@ -151,6 +223,7 @@
       "height": 600,
       "bytes": 27076,
       "sha256": "24c1bec7686f8de69675f899064f25d62bae22b352a5e44432f2d77c519687f2",
+      "capturedOn": "2026-11-30",
       "variantOf": "channels-hub",
       "crop": {
         "x": 20,
@@ -172,6 +245,7 @@
       "height": 900,
       "bytes": 22320,
       "sha256": "cc0171a40e741e90f1fee502e2ed9b418fc98c7af435bc9af7df3390580ee675",
+      "capturedOn": "2026-11-30",
       "note": "Motion on; every CSS animation is paused at 2.0 s so the frame is the same on every run. beacon-still is the reduced-motion version."
     },
     {
@@ -185,6 +259,7 @@
       "height": 900,
       "bytes": 23692,
       "sha256": "82fc9d139359dd18aea19b49afad9a829e1b1e62975cde60a385477d80e0a0a3",
+      "capturedOn": "2026-11-30",
       "note": "prefers-reduced-motion emulation; animations disabled at capture."
     },
     {
@@ -196,8 +271,9 @@
       "alt": "Cortex Lab builder with the Model section open and the Run this agent panel showing the name, task, a summary, and the Save and run and Save buttons fully visible.",
       "width": 1440,
       "height": 900,
-      "bytes": 59614,
-      "sha256": "4c94cbe31218bff1d4e77f57ca2d81296bb0e1211c2b3db1705563d48b7adf47"
+      "bytes": 60658,
+      "sha256": "eb781643c04e02e4315a5f2a1ed7c4654871057a465420319fb95e786b7082dd",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "lab-calibration",
@@ -209,7 +285,8 @@
       "width": 1440,
       "height": 900,
       "bytes": 47528,
-      "sha256": "9808b86553116f876d1cb6308e200dc8dfcf5bfa1cab69da946d49046a83ae62"
+      "sha256": "9808b86553116f876d1cb6308e200dc8dfcf5bfa1cab69da946d49046a83ae62",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "lab-durable-runs",
@@ -221,7 +298,8 @@
       "width": 1440,
       "height": 900,
       "bytes": 58062,
-      "sha256": "0091bd5c0c9e8b2dc7d617d4fe3e18540235ec0583930fe2312b42281da014bd"
+      "sha256": "0091bd5c0c9e8b2dc7d617d4fe3e18540235ec0583930fe2312b42281da014bd",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "model-calibration",
@@ -232,8 +310,9 @@
       "alt": "Cortex model page for qwen3:14b showing capabilities and the Calibration section, where values learned from recorded runs are labelled as applied only when learned calibration is on, next to the shipped values.",
       "width": 1440,
       "height": 1500,
-      "bytes": 63476,
-      "sha256": "f3d99ce07692ce81571956106863567108e7487e402e062eeb63fb58fd80aba4",
+      "bytes": 61230,
+      "sha256": "1aafd3350998a644b07080a1d268f07a91a4fbce0ee4379975b3d8fef4895072",
+      "capturedOn": "2026-11-30",
       "note": "Synthetic calibration data seeded into the demo home: a shipped calibration plus 8 recorded run observations (seed.ts)."
     },
     {
@@ -245,8 +324,9 @@
       "alt": "Cortex model page for qwen3:14b showing capabilities and the Calibration section, where values learned from recorded runs are labelled as applied only when learned calibration is on, next to the shipped values. Cropped to show: The Calibration section, each setting marked Shipped or Learned, with the note that learned values apply only when learned calibration is on.",
       "width": 960,
       "height": 600,
-      "bytes": 38700,
-      "sha256": "eed1a304767e1e38ae166eb897384f3e0acdef40235d826b00d8341216596e59",
+      "bytes": 35570,
+      "sha256": "2d7b3c74f27af42483286758596cd79c87fab0d333eccce599a4ac99d0d2f283",
+      "capturedOn": "2026-11-30",
       "variantOf": "model-calibration",
       "crop": {
         "x": 240,
@@ -266,8 +346,9 @@
       "alt": "Cortex chat with a Waiting on you card for a file-write call showing its path and content parameters, with Approve, Deny and Dismiss buttons.",
       "width": 1440,
       "height": 900,
-      "bytes": 37266,
-      "sha256": "e59bcb8fa6e373d2bc186d87722afbe90b6096ce208cfc73049135057583b578"
+      "bytes": 36246,
+      "sha256": "e0ea1b36f008c9556cc3cfe11da76594c8fa57c446f87c42385839322f338fd5",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "chat-stop-cause",
@@ -278,8 +359,9 @@
       "alt": "Cortex chat showing a run that stopped at its step limit: a 'Ran out of budget' card with the work already done, a note field, a More steps field and a Continue button.",
       "width": 1440,
       "height": 900,
-      "bytes": 39752,
-      "sha256": "514f4de8d1a752f772cb53d9b9126c13717c024b145f5c524c118b0ec819d7ab"
+      "bytes": 40994,
+      "sha256": "39d739e6faa92f97ce04ca0b8dbc9898edf55bb66590a279607616281a74b0a5",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "run-cause",
@@ -290,8 +372,9 @@
       "alt": "Cortex run view for a run that hit its iteration limit, with the Why it ended card open: cause, what to try, decisive steps, and the trace below.",
       "width": 1440,
       "height": 900,
-      "bytes": 66110,
-      "sha256": "78bf40758d230bbc4b900e6309ee32eb92790956469093e88625ffed6080ab55",
+      "bytes": 66376,
+      "sha256": "4d2c0464496501c19f01d4da4f588626745c0585be8a6751d1054d5b322d27ae",
+      "capturedOn": "2026-11-30",
       "note": "Diagnosis is the framework's (same engine as rax-diagnose cause) on a scripted run that was cut at its step limit. The per-loop speed readout (tok/s, first-token time) appears only when timing resolved, so it is hidden in the trace rows to keep the layout identical between runs."
     },
     {
@@ -303,8 +386,9 @@
       "alt": "Cortex run view for a run that hit its iteration limit, with the Why it ended card open: cause, what to try, decisive steps, and the trace below. Cropped to show: The Why it ended card: the cause, what to try and the decisive steps.",
       "width": 984,
       "height": 540,
-      "bytes": 27894,
-      "sha256": "2e82dd8c6d11cc7558dc166b5dab99eb196760ae73dea470c2cfee21c3031da2",
+      "bytes": 27898,
+      "sha256": "94f6de9a0ef94beef6a11214ff73362f46da270ac0d1cd807ba4f295ac0a210e",
+      "capturedOn": "2026-11-30",
       "variantOf": "run-cause",
       "crop": {
         "x": 16,
@@ -321,11 +405,12 @@
       "status": "stable",
       "route": "/",
       "caption": "Beacon with agents: every agent the desk has seen, with its status, where it came from, its last line, model and tokens.",
-      "alt": "Cortex Beacon Board view listing the demo agents: runs that finished, one paused on an approval, one stopped by the person and one that ran out of its step budget.",
+      "alt": "Cortex Beacon Board view listing three demo agents: one paused on an approval, one that ran out of its step budget and one stopped by the person.",
       "width": 1440,
       "height": 900,
-      "bytes": 22740,
-      "sha256": "c7df187eff62e4ae6c73805da82a08b03bf4d3d24221c6edf7603f5ff8eb62b4"
+      "bytes": 22756,
+      "sha256": "8021fd67d2dc77fa89332b4027e0a2c3bf5a795d2a7207769d24de2dced4968c",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "beacon-field",
@@ -336,8 +421,9 @@
       "alt": "Cortex Beacon Field view: a filter bar with status chips and a search box, three agent nodes on a dot grid showing status, run time, tokens and model, and a status legend underneath.",
       "width": 1440,
       "height": 900,
-      "bytes": 29438,
-      "sha256": "111e957f6d15706646eaf05bb5cad759a35f581fb1af4836d380d8da60252922"
+      "bytes": 29444,
+      "sha256": "a3b193aae8f161a9491dea481ced29cdec61acae6fd84ffadf423af53553d217",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "chat-session",
@@ -348,8 +434,9 @@
       "alt": "Cortex chat with one finished turn: the user's question, the file-read tool call, the assistant's markdown answer and the row of actions under it.",
       "width": 1440,
       "height": 900,
-      "bytes": 31718,
-      "sha256": "7075e7617688704e88448d8e962aac086384ff36636dedaf36a472bf60cd89ab"
+      "bytes": 33024,
+      "sha256": "639af94ac1ad78cd0e2c3716ee46d0132ddac051c8ac1df2eca6d64395fee38b",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "chat-composer",
@@ -360,8 +447,9 @@
       "alt": "Cortex chat composer in a new chat: quick-bar chips, the message box with its keyboard hints, the Plan and Execute switch, and the attach, dictate, voice mode and prompt library buttons.",
       "width": 1440,
       "height": 900,
-      "bytes": 30876,
-      "sha256": "9ccf90cf4d1b61c906043faa6ded6a70a77eaf28023eb443ab802c7804c0cf1f"
+      "bytes": 30440,
+      "sha256": "db59d156a8b5280569d858ee4a0809948b9dd171f0fe1a5f37332833846825fa",
+      "capturedOn": "2026-11-30"
     },
     {
       "id": "chat-composer--crop",
@@ -374,6 +462,7 @@
       "height": 250,
       "bytes": 6708,
       "sha256": "03404a47fd62b42c39c6db8772ee151b9f9d6d646ca1c15e32617aca9768ae4c",
+      "capturedOn": "2026-11-30",
       "variantOf": "chat-composer",
       "crop": {
         "x": 370,
@@ -395,6 +484,7 @@
       "height": 900,
       "bytes": 41338,
       "sha256": "c33f5e23e363f81e286087a60712ff6e5385877775f971d5bed56b5d4faaf0ef",
+      "capturedOn": "2026-11-30",
       "note": "Config opens the composer's slash-command list (the same one typing / opens); the older grouped popover no longer exists."
     },
     {
@@ -408,6 +498,7 @@
       "height": 550,
       "bytes": 25576,
       "sha256": "83b10743a38011ca1a5a4e9e571ef3d2862964a1f0fb4d81a5aa7f1394598208",
+      "capturedOn": "2026-11-30",
       "variantOf": "chat-config-popover",
       "crop": {
         "x": 370,
@@ -428,7 +519,8 @@
       "width": 1440,
       "height": 900,
       "bytes": 55776,
-      "sha256": "2567e046499d9e2169103f9fba0dc2527b967a39c0fa2767806bf9e31242f039"
+      "sha256": "2567e046499d9e2169103f9fba0dc2527b967a39c0fa2767806bf9e31242f039",
+      "capturedOn": "2026-11-30"
     }
   ]
 }

@@ -39,6 +39,10 @@ for (const k of Object.keys(process.env)) {
 }
 delete process.env.CORTEX_TOKEN;
 
+// The OAuth-protected MCP server of the sign-in shot: a loopback stub that answers 401 (fake-oauth-mcp.ts).
+const { startFakeOAuthMcp } = await import("./fake-oauth-mcp.js");
+await startFakeOAuthMcp();
+
 const { startCortexServer } = await import("../../server/index.js");
 const started = await startCortexServer({
   port,

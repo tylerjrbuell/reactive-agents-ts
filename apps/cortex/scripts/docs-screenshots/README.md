@@ -15,9 +15,12 @@ bun run --cwd apps/cortex screenshots:docs --out /tmp/a   # write somewhere else
 bun run --cwd apps/cortex screenshots:docs --out /tmp/b --compare /tmp/a   # determinism check
 ```
 
+`--out` and `--compare` take absolute paths: `bun run --cwd` starts the script in `apps/cortex`, so a relative path
+resolves there (a relative `--compare apps/docs/...` finds no files and reports every image as changed).
+
 Output: `apps/docs/public/screens/cortex/<id>.webp` and `manifest.json` (file, status, caption, alt text,
-route, size, sha256, note; Cortex version from `VERSION`, capture date). A run only rewrites the shots it
-captured; other manifest entries keep their last values.
+route, size, sha256, `capturedOn`, note; Cortex version from `VERSION`, the run's date). A run only rewrites the shots it
+captured; other manifest entries keep their last values, their own `capturedOn` included, so a stale image shows by its date.
 
 ## What it does
 
@@ -30,7 +33,9 @@ captured; other manifest entries keep their last values.
    other chat shots' sidebar does not change).
 3. For `demo` and `board`: `seed.ts` writes chat states BEFORE the server starts (a pending approval is restored from the durable
    store when the server boots), then `demo-server.ts` starts Cortex on port 4399 (`DEMO_PORT`), then `seed-http.ts` adds
-   what needs the API: two MCP servers that connect (`fake-mcp.ts` over stdio) and one that fails, a webhook channel that
+   what needs the API: two MCP servers that connect (`fake-mcp.ts` over stdio), one that fails and one HTTP server that wants
+   an OAuth sign-in (`fake-oauth-mcp.ts`, a loopback stub on port 4402, `DEMO_OAUTH_PORT`, started by `demo-server.ts`, that
+   answers every MCP request with 401, so Refresh records "Sign-in required" and no sign-in can start), a webhook channel that
    runs plus Telegram and Signal channels saved switched off.
 4. `run.ts` drives the built UI with Playwright at 1440x900 @2x, dark theme, UTC, a frozen browser clock, then writes
    WebP downscaled to 1440 wide (sharp, quality 82, budget 200 KB).

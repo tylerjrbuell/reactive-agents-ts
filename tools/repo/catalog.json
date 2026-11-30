@@ -618,6 +618,13 @@
       "invoke": "bun run --cwd apps/cortex screenshots:docs"
     },
     {
+      "id": "apps/cortex/scripts/docs-screenshots/fake-oauth-mcp.ts",
+      "path": "apps/cortex/scripts/docs-screenshots/fake-oauth-mcp.ts",
+      "kind": "test-support",
+      "summary": "Loopback MCP stub answering 401 OAuth challenges for the sign-in shot",
+      "invoke": "bun run --cwd apps/cortex screenshots:docs"
+    },
+    {
       "id": "apps/cortex/scripts/docs-screenshots/shots.ts",
       "path": "apps/cortex/scripts/docs-screenshots/shots.ts",
       "kind": "test-support",
