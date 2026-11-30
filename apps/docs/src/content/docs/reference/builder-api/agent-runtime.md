@@ -110,7 +110,7 @@ try {
 
 Run a task with the given input. Returns the result with output and metadata.
 
-Options: `{ taskId?, history?, onApproval?, workspace?, skills?, signal? }`. `signal: AbortSignal` interrupts this run when aborted, the way `terminate()` does: `run()` rejects with an `AgentRunError` whose `cause` is `KillSwitchTriggeredError`. `agent.serveMCP()` passes each MCP call's signal here, so a host cancel stops the run. Durable runs (`.withDurableRuns()`) and `run(input, { plan })` do not honor `signal` yet. `skills: { activate: [...] }` pins skills for this run only (needs `.withSkills()`; see [Agent Skills](/guides/agent-skills/)). `workspace` sets the
+Options: `{ taskId?, history?, onApproval?, workspace?, skills?, signal? }`. `signal: AbortSignal` interrupts this run when aborted, the way `terminate()` does: `run()` rejects with an `AgentRunError` whose `cause` is `KillSwitchTriggeredError`. `agent.serveMCP()` passes each MCP call's signal here, so a host cancel stops the run. Durable runs (`.withDurableRuns()`) and `run(input, { plan })` do not honor `signal` yet. `reactive-agents` exports the type of this option as `RunSignalOption`. `skills: { activate: [...] }` pins skills for this run only (needs `.withSkills()`; see [Agent Skills](/guides/agent-skills/)). `workspace` sets the
 working directory for this run only (overrides `.withTools({ workspace })`; see
 [Working directory](/guides/tools/scoping-and-policy/#working-directory-workspace)); a path that is
 not an existing directory rejects the run before anything executes. With

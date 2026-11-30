@@ -49,7 +49,7 @@ const agent = await ReactiveAgents.create()
 - The key is never logged and never appears in `toConfig()` output. A store that cannot be read prints one builder notice naming the reason, and the agent continues without the stored key. A provider with no stored key (for example `test`) ignores the option with a notice.
 - A stored Ollama key is sent only to an https, non-loopback endpoint.
 
-`@reactive-agents/runtime` exports the options type as `WithProviderOptions`.
+`reactive-agents` (and `@reactive-agents/runtime`) exports the options type as `WithProviderOptions`.
 
 ### ModelParams
 

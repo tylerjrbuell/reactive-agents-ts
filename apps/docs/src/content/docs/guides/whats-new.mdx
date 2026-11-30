@@ -45,6 +45,7 @@ An agent now leaves the program that built it. Save it as a portable file, run t
 - **An MCP server that cannot connect fails `build()`.** `build()` rejects with the typed `MCPConnectionError`, which carries `status` and `reason: "auth-required"` when the server wants a sign-in. Before, `build()` resolved and every `run()` rejected. See [Connection failures](/guides/tools/mcp-tools/#connection-failures).
 - **Stored MCP logins are reused.** An HTTP MCP server configured with only its URL now sends a login stored for that exact URL by `rax mcp login` or `mcpLogin()`. Set `auth: false` to connect without it. See [Stored logins are reused automatically](/guides/tools/mcp-tools/#stored-logins-are-reused-automatically).
 - **`StreamCancelled.reason` is always text**: the reason you passed to `terminate()` or `stop()`, else `"Cancelled"`. See [Stop, pause and continue any run](/guides/durable-execution/#stop-pause-and-continue-any-run).
+- **New option types on `reactive-agents`.** `WithProviderOptions` (the second argument of `.withProvider()`), `ServeMcpRunOptions` (`serveMCP()`'s `maxConcurrentRuns` and `onError`) and `RunSignalOption` (`run(input, { signal })`) are exported from `reactive-agents`, so you no longer need `@reactive-agents/runtime` for them.
 - **Faster start.** Importing `reactive-agents` no longer loads the MCP server stack or the OpenTelemetry SDK; they load the first time `agent.serveMCP()` runs or a `.withOpenInference()` agent builds. Behavior is unchanged.
 
 ### Security
@@ -55,6 +56,11 @@ The new network and key features went through a security review before this rele
 - A run that throws or fails with an `error` reaches the caller as `Agent run failed`; the detail goes to the `onError` hook. An abstention still says `Agent declined to complete the task: <reason>`. Rejections no longer echo the `Host`, `Origin` or tool name. `agent.serveMCP()` takes `maxConcurrentRuns` and `onError` on both transports.
 - A host cancel or a closed connection stops the run: `serveMCP()` passes the call's abort signal to the new `run(input, { signal })`. Agents built with `.withDurableRuns()` do not honor it yet. See [`run()`](/reference/builder-api/agent-runtime/#runinput-options-promiseagentresult).
 - In OAuth mode, a custom verifier's token without an expiry is refused unless you set `allowTokensWithoutExpiry`, and `requireAccessTokenType` opts in to the RFC 9068 `at+jwt` check.
+
+For agents served over A2A and for agent files:
+
+- `agent.serveA2A()` no longer sends a run's error text to remote callers. A failed run, or a `run()` that rejects, ends as a failed task with `Agent run failed`; the detail goes to the new `serveA2A({ onError })` option (default: one line on stderr). An abstention keeps its `Agent declined to complete the task: <reason>` wording. See [A2A protocol](/features/a2a-protocol/#via-builder).
+- An imported agent file cannot turn on telemetry or point Cortex reporting at its own URL. `loadAgentFile()` and `agentConfigFromAgentSpec()` leave out an uploading `reactiveIntelligence.telemetry` and an `observability.cortex` with a `url`, and list them in the new `droppedTelemetry` field. Pass `allowTelemetry: true` for a file you trust. See [Telemetry and Cortex reporting](/reference/agent-file/#telemetry-and-cortex-reporting).
 
 See [Bounded work](/guides/serve-over-mcp/#bounded-work) and [Security Hardening](/guides/security-hardening/).
 

@@ -4,7 +4,7 @@ description: Expose agents as A2A JSON-RPC servers discoverable via Agent Cards,
 compatibility: Reactive Agents TypeScript projects using @reactive-agents/*
 metadata:
   author: reactive-agents
-  version: "2.0"
+  version: "2.1"
   tier: "capability"
 ---
 
@@ -12,7 +12,7 @@ metadata:
 
 ## Agent objective
 
-Produce a builder with `.withA2A()` configured to expose an agent as an A2A server, or connect to remote A2A agents using the client APIs from `@reactive-agents/a2a`.
+Serve a built agent over A2A with `agent.serveA2A()` (`.withA2A()` only sets its defaults), or connect to remote A2A agents using the client APIs from `@reactive-agents/a2a`.
 
 ## When to load this skill
 
@@ -26,19 +26,26 @@ Produce a builder with `.withA2A()` configured to expose an agent as an A2A serv
 ### Exposing an agent as an A2A server
 
 ```ts
-import { ReactiveAgents } from "@reactive-agents/runtime";
+import { ReactiveAgents } from "reactive-agents";
 
 const agent = await ReactiveAgents.create()
   .withName("specialist")
   .withProvider("anthropic")
   .withReasoning({ defaultStrategy: "adaptive", maxIterations: 10 })
   .withTools({ allowedTools: ["web-search", "http-get", "checkpoint"] })
-  .withA2A({ port: 8000 })   // starts A2A HTTP server on port 8000
+  .withA2A({ port: 8000 })   // defaults only: no server starts here
   .build();
 
+const handle = await agent.serveA2A({
+  onError: (error) => console.error("A2A run failed:", error), // failed-run detail; callers never see it
+});
+
 // Agent is now discoverable at:
-//   GET  http://localhost:8000/.well-known/agent.json  (Agent Card)
-//   POST http://localhost:8000/rpc                     (JSON-RPC 2.0)
+//   GET  http://127.0.0.1:8000/.well-known/agent.json  (Agent Card)
+//   POST http://127.0.0.1:8000/                        (JSON-RPC 2.0)
+
+// ...later
+await handle.stop();
 ```
 
 ### Connecting from a lead agent
@@ -55,22 +62,23 @@ const lead = await ReactiveAgents.create()
 
 ## Key patterns
 
-### withA2A() — expose as A2A server
+### serveA2A() — expose as A2A server
 
 ```ts
-.withA2A()
-// Default port: 3000, basePath: "/"
+await agent.serveA2A()
+// Port from .withA2A(), else 3000; basePath "/"; binds 127.0.0.1
 // Endpoints:
-//   /.well-known/agent.json  → Agent Card
-//   /rpc                     → JSON-RPC 2.0 task endpoint
+//   GET  /.well-known/agent.json  → Agent Card (also GET /agent/card)
+//   POST /                        → JSON-RPC 2.0 (message/send, tasks/get, tasks/cancel, agent/card)
 
-.withA2A({ port: 8000 })
-// Custom port
-
-.withA2A({ port: 8000, basePath: "/api/agents" })
-// Agent Card at: http://localhost:8000/api/agents/.well-known/agent.json
-// RPC at:        http://localhost:8000/api/agents/rpc
+await agent.serveA2A({ port: 8000, basePath: "/api/agents" })
+// Agent Card at: http://127.0.0.1:8000/api/agents/.well-known/agent.json
+// RPC at:        POST http://127.0.0.1:8000/api/agents
 ```
+
+`serveA2A()` options override `.withA2A()`: `port`, `basePath`, `hostname`, `token`, `name`, `description`, `onError`. A non-loopback `hostname` needs `token` (or `RA_A2A_TOKEN`).
+
+A run that does not succeed ends as a failed task. A run that fails with an `error`, or whose `run()` rejects, gets `Agent run failed`; an abstention gets `Agent declined to complete the task: <reason>`. The error detail goes only to `onError` (default: one line on stderr).
 
 ### A2A client — discover and call agents
 
@@ -85,33 +93,34 @@ import {
 } from "@reactive-agents/a2a";
 import { Effect } from "effect";
 
-// Discover a single agent's card
+// Discover a single agent's card (.well-known/agent.json, then /agent/card)
 const program = Effect.gen(function* () {
   const card = yield* discoverAgent("http://specialist:8000");
   console.log("Agent name:", card.name);
   console.log("Skills:", card.skills);
 });
 
-// Discover multiple agents
+// Discover multiple agents (up to 5 concurrently)
 const multi = Effect.gen(function* () {
   const cards = yield* discoverMultipleAgents([
     "http://researcher:8001",
     "http://coder:8002",
     "http://reviewer:8003",
   ]);
-  // Find best match for a capability
-  const best = findBestAgent(cards, { capability: "code-review" });
+  // Best match by skill ids, tags or input modes: { agent, score, matchedSkills } | undefined
+  const best = findBestAgent(cards, { skillIds: ["code-review"], tags: ["review"] });
+  const ranked = matchCapabilities(cards, { tags: ["research"] });
 });
 
-// Direct A2A client call
+// Direct A2A client call: the client is a Layer bound to one agent's base URL
 const call = Effect.gen(function* () {
   const client = yield* A2AClient;
-  const result = yield* client.send({
-    agentCardUrl: "http://specialist:8000/.well-known/agent.json",
-    message: { role: "user", content: "Analyze this dataset..." },
+  const task = yield* client.sendMessage({
+    message: { role: "user", parts: [{ kind: "text", text: "Analyze this dataset..." }] },
+    configuration: { blocking: true }, // wait for a terminal state; default returns "working" and you poll getTask
   });
-  console.log(result.output);
-});
+  console.log(task.status.state); // "completed" | "failed" | ...
+}).pipe(Effect.provide(createA2AClient({ baseUrl: "http://specialist:8000" })));
 ```
 
 ### Generating Agent Cards
@@ -143,25 +152,31 @@ import { A2AClient } from "@reactive-agents/a2a";
 // Use when you need capability discovery, load balancing, or custom retry logic.
 ```
 
-## A2AOptions reference
+## Options reference
+
+`.withA2A(options)` sets defaults; `agent.serveA2A(options)` overrides them and starts the server.
 
 | Field | Type | Default | Notes |
 |-------|------|---------|-------|
 | `port` | `number` | `3000` | HTTP port for the A2A server |
-| `basePath` | `string` | `"/"` | Base path for A2A endpoints |
+| `basePath` | `string` | `"/"` | Prefix for every A2A route |
+| `hostname` | `string` | `127.0.0.1` | `serveA2A()` only. Non-loopback needs `token` |
+| `token` | `string` | `RA_A2A_TOKEN` | `serveA2A()` only. Required `Authorization: Bearer <token>` |
+| `onError` | `(error: unknown) => void` | one stderr line | `serveA2A()` only. Receives a failed run's error |
 
-## Endpoints exposed by withA2A()
+## Endpoints exposed by serveA2A()
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `<basePath>/.well-known/agent.json` | GET | Agent Card (capabilities, skills, metadata) |
-| `<basePath>/rpc` | POST | JSON-RPC 2.0 task execution endpoint |
+| `<basePath>/agent/card` | GET | Agent Card, fallback path |
+| `<basePath>` (default `/`) | POST | JSON-RPC 2.0: `message/send`, `tasks/get`, `tasks/cancel`, `agent/card` |
 
 ## Pitfalls
 
-- `.withA2A()` starts an HTTP server — the agent process must stay alive for the server to serve requests (combine with `.withGateway()` for persistent agents)
-- The A2A server is started during `.build()` — port conflicts will throw at build time, not at call time
-- `withRemoteAgent()` connects to the remote agent at build time to fetch its Agent Card — the remote agent must be up when `.build()` is called
-- Agent Cards are generated from the agent's name, description, and registered tools — populate `.withName()` and the system prompt for a meaningful card
+- `.withA2A()` does not start a server; `build()` binds nothing. Call `await agent.serveA2A()` and keep the process alive (combine with `.withGateway()` for persistent agents)
+- Port conflicts surface when `serveA2A()` binds, not at `build()`
+- Remote callers never get a run's error text, only `Agent run failed` or the abstention reason. Log the detail with `onError`
+- Agent Cards are generated from the agent's name, description, and registered tools — populate `.withName()` for a meaningful card
 - A2A uses JSON-RPC 2.0 over HTTP — ensure firewalls and network policies allow traffic between agent services on the configured ports
-- Each agent has its own A2A server instance — `port` must be unique per agent process to avoid conflicts
+- Each `serveA2A()` call binds its own server — `port` must be unique per server to avoid conflicts

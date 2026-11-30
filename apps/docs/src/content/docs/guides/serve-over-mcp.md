@@ -138,7 +138,7 @@ It returns `{ port, url, stop() }`. `port` is the bound port, the real one when 
 | `maxConcurrentRuns` | `4` | Most agent runs in flight at once, across all requests. See [Bounded work](#bounded-work) |
 | `onError` | one line on stderr | Receives the detail of a failed run. The caller sees only `Agent run failed`. See [What the host gets back](#what-the-host-gets-back) |
 
-These options configure the streamable HTTP server. For stdio, call `agent.serveMCP({ transport: "stdio" })` (options: `name`, `description`, `toolName`, `maxConcurrentRuns`, `onError`, and optional `stdin`/`stdout` streams; it returns `{ stop() }`), or use `rax serve --protocol mcp --transport stdio`. Over stdio, stdout carries the protocol, so keep your own logging on stderr. `@reactive-agents/runtime` exports the type of the two options both transports share as `ServeMcpRunOptions`.
+These options configure the streamable HTTP server. For stdio, call `agent.serveMCP({ transport: "stdio" })` (options: `name`, `description`, `toolName`, `maxConcurrentRuns`, `onError`, and optional `stdin`/`stdout` streams; it returns `{ stop() }`), or use `rax serve --protocol mcp --transport stdio`. Over stdio, stdout carries the protocol, so keep your own logging on stderr. `reactive-agents` (and `@reactive-agents/runtime`) exports the type of the two options both transports share as `ServeMcpRunOptions`.
 
 ## What the host gets back
 
@@ -148,7 +148,7 @@ These options configure the streamable HTTP server. For stdio, call `agent.serve
   - A run that failed with an `error` says only `Agent run failed`. The `error` text goes to the `onError` hook (default: one line on stderr), never to the caller.
   - Any other decline returns the partial output, else `Agent declined to complete the task`.
 - A run that throws (a `run()` rejection, including a run stopped because the caller cancelled) also returns `Agent run failed`, with the error passed to `onError`. The server keeps running.
-- `agent.serveA2A()` is unchanged: its callers still get the run's `error` text.
+- `agent.serveA2A()` words failures the same way and takes its own `onError`. See [A2A protocol](/features/a2a-protocol/#via-builder).
 - A call made while every run slot is taken returns the tool error `Server busy: too many agent runs in progress. Retry later.` and the agent does not run. See [Bounded work](#bounded-work).
 - A missing or empty `input` is an MCP `InvalidParams` error; the agent does not run. An unknown tool name is refused without echoing the name back.
 

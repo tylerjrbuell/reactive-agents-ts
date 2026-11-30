@@ -113,10 +113,24 @@ await handle.stop();
 ```
 
 `serveA2A()` also accepts its own options — `port`, `basePath`, `hostname`,
-`description`, `name`, and `token` — which override whatever `.withA2A()` set:
+`description`, `name`, `token` and `onError` — which override whatever `.withA2A()` set:
 
 ```typescript
 const handle = await agent.serveA2A({ port: 4000, basePath: "/api/agents" });
+```
+
+A run that does not succeed ends as a failed A2A task. The caller never sees the run's error text:
+
+- A run that fails with an `error`, or whose `run()` rejects, gets the status message `Agent run failed`.
+- An abstention says `Agent declined to complete the task: <reason>`.
+- Any other decline returns the partial output, else `Agent declined to complete the task`.
+
+The error detail goes to the `onError` option, which defaults to one line on stderr (`[serveA2A] agent run failed: ...`). `agent.serveMCP()` words failures the same way.
+
+```typescript
+const handle = await agent.serveA2A({
+  onError: (error) => console.error("A2A run failed:", error),
+});
 ```
 
 ### Programmatic Server

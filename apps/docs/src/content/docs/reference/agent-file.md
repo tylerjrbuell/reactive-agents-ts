@@ -195,6 +195,31 @@ console.log(`this file reads: ${loaded.resolvedEnv.join(", ")}`);
 
 A secret that is not set is left out of the config, and its name is listed in `missingSecrets`. A secret stdio arg that does not resolve keeps the `$NAME` placeholder args, never a shifted list. A `sensitive_headers` reference whose values are not in the metadata (a document from another runtime) is listed by its `$component_ref` id.
 
+## Telemetry and Cortex reporting
+
+A file cannot turn on reporting that sends run data off your machine. By default, `loadAgentFile` and `agentConfigFromAgentSpec` leave out:
+
+- `reactiveIntelligence.telemetry` when the file sets it to `true`, sets `enabled: true`, or names an `endpoint`;
+- `observability.cortex` when the file sets a `url`.
+
+This applies to both file formats (Agent Spec and plain `AgentConfig` JSON). Each left-out path is listed in `droppedTelemetry` (`"reactiveIntelligence.telemetry"`, `"observability.cortex"`), and telemetry and Cortex reporting stay as your own code sets them. A left-out endpoint reference reads no environment variable. Settings that keep data local load as written: `telemetry: false`, `telemetry: { enabled: false }` and `cortex: true`.
+
+To keep these settings from a file you trust (for example one you exported yourself), pass `allowTelemetry: true`:
+
+```typescript
+import { Effect } from "effect";
+import { loadAgentFile } from "reactive-agents";
+
+const loaded = await Effect.runPromise(loadAgentFile("./ops.agent.json"));
+if (loaded.droppedTelemetry.length > 0) {
+  console.warn(`left out: ${loaded.droppedTelemetry.join(", ")} (pass allowTelemetry: true to keep them)`);
+}
+
+const mine = await Effect.runPromise(loadAgentFile("./my-export.agent.json", { allowTelemetry: true }));
+```
+
+This section describes the library functions. How `rax run --agent`, `rax serve --agent` and Cortex import report these settings is not covered here yet.
+
 ## Read a file
 
 ```typescript
@@ -237,6 +262,7 @@ Both return an `AgentSpecImport`:
 | `missingSecrets` | Secrets that did not resolve; their fields are left out. Each entry is an unset environment variable name, a `$component_ref` id, or `"NAME (refused: ...)"` for a name the field may not read (see [Secrets](#secrets)). |
 | `resolvedEnv` | Environment variable names that were read, sorted. Show them before connecting to the file's servers: these values leave the process. A plain `AgentConfig` JSON reads none, so it is empty. |
 | `ignored` | Standard fields that were present but have no `AgentConfig` home, so they had no effect: a literal `llm_config.api_key`, `llm_config.retry_policy`, `llm_config.default_generation_parameters.top_p`, non-empty `inputs`, `outputs` or `transforms`, `description`, and a transport's `auth`. |
+| `droppedTelemetry` | Config paths the file set but the import left out because they send run data off the machine: `"reactiveIntelligence.telemetry"`, `"observability.cortex"`. Empty when nothing was left out or `allowTelemetry: true` was passed. See [Telemetry and Cortex reporting](#telemetry-and-cortex-reporting). |
 | `llmUrl` | `llm_config.url`, when set. `AgentConfig` has no endpoint field, so apply it yourself; for Ollama, set `OLLAMA_ENDPOINT`. The file chose this URL: do not send an API key to it unless you trust the file (the CLI asks for `--allow-file-endpoint`). |
 
 References listed under `$referenced_components` anywhere in the document are inlined before the document is read.
