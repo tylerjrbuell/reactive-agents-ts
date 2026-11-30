@@ -7,9 +7,11 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { PassThrough } from "node:stream";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { ReactiveAgents, type ReactiveAgent } from "../src/index.js";
+import { ReactiveAgents, type McpOAuthOptions, type ReactiveAgent } from "../src/index.js";
 import { declineMessage } from "../src/agent/decline-message.js";
 import type { AgentResult } from "../src/builder/types.js";
 
@@ -154,6 +156,72 @@ describe("agent.serveMCP()", () => {
     const customList = await (await connect(custom.url)).listTools();
     expect(customList.tools[0]?.name).toBe("research");
     expect(customList.tools[0]?.title).toBe("Researcher");
+  }, 20000);
+});
+
+/** A JWKS endpoint on 127.0.0.1 with no keys; an unauthenticated request never reaches it. */
+async function emptyJwksServer(): Promise<{ uri: string; stop(): Promise<void> }> {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ keys: [] }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  return {
+    uri: `http://127.0.0.1:${port}/jwks`,
+    stop: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+describe("agent.serveMCP({ oauth })", () => {
+  const RESOURCE = "https://agents.example.com/mcp";
+  const ISSUER = "https://auth.example.com";
+
+  it("oauth and token together reject with McpServerConfigError", async () => {
+    const agent = await ReactiveAgents.create().withName("mcp-oauth-conflict").withProvider("test").build();
+    agents.push(agent);
+    const jwks = await emptyJwksServer();
+    handles.push(jwks);
+    const oauth: McpOAuthOptions = { resource: RESOURCE, authorizationServers: [ISSUER], jwksUri: jwks.uri };
+
+    const outcome = await agent.serveMCP({ port: 0, token: "t", oauth }).then(
+      (handle) => {
+        handles.push(handle);
+        return undefined;
+      },
+      (error: unknown) => error,
+    );
+    expect(outcome).toMatchObject({ _tag: "McpServerConfigError" });
+  }, 20000);
+
+  it("RED-ON-CUT: an unauthenticated POST gets 401 with the resource_metadata challenge", async () => {
+    const agent = await ReactiveAgents.create()
+      .withName("mcp-oauth-agent")
+      .withProvider("test")
+      .withTestScenario([{ text: "should never run" }])
+      .build();
+    agents.push(agent);
+    const jwks = await emptyJwksServer();
+    handles.push(jwks);
+    const handle = await agent.serveMCP({
+      port: 0,
+      oauth: { resource: RESOURCE, authorizationServers: [ISSUER], jwksUri: jwks.uri },
+    });
+    handles.push(handle);
+
+    const res = await fetch(handle.url, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    // Dropping the oauth forwarding leaves the loopback server open, so this goes red.
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toContain(
+      'resource_metadata="https://agents.example.com/.well-known/oauth-protected-resource/mcp"',
+    );
   }, 20000);
 });
 

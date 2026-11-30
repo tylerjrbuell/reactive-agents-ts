@@ -17,7 +17,12 @@ import {
 } from '@reactive-agents/a2a'
 import type { Readable, Writable } from 'node:stream'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { createAgentMcpServer, serveAgentMcpHttp, type AgentExecutor } from '@reactive-agents/mcp-server'
+import {
+    createAgentMcpServer,
+    serveAgentMcpHttp,
+    type AgentExecutor,
+    type McpOAuthOptions,
+} from '@reactive-agents/mcp-server'
 import type { AgentResult } from '../builder/types.js'
 import { a2aResultToEffect } from './a2a-executor.js'
 import { declineMessage } from './decline-message.js'
@@ -66,13 +71,22 @@ export interface ServeMcpOptions {
     readonly port?: number
     /** Tool description the MCP host's model reads. Defaults to `Runs the <name> agent on a task ...`. */
     readonly description?: string
-    /** Interface to bind. Defaults to `127.0.0.1`. A non-loopback bind requires `token`. */
+    /** Interface to bind. Defaults to `127.0.0.1`. A non-loopback bind requires `token` or `oauth`. */
     readonly hostname?: string
     /**
      * Static bearer token required on every request (`Authorization: Bearer <token>`).
      * It authenticates the HTTP request only: it never reaches the agent, its tools or its trace.
+     * Exclusive with `oauth`: passing both rejects with `McpServerConfigError`.
      */
     readonly token?: string
+    /**
+     * OAuth 2.1 resource-server mode: every request needs an access token minted by an
+     * external authorization server for `oauth.resource` (JWT checked against `jwksUri`,
+     * or a custom `verifier`). Unauthenticated requests get 401 with an RFC 9728
+     * `resource_metadata` challenge. Like `token`, the access token never reaches the agent.
+     * Exclusive with `token`.
+     */
+    readonly oauth?: McpOAuthOptions
     /** Server name and tool title. Defaults to the name set via `.withName()`, else the agent id. */
     readonly name?: string
     /** Tool name. Defaults to `run_agent`. */
@@ -239,6 +253,7 @@ export async function serveMcpFacade(
         port: options?.port,
         hostname: options?.hostname,
         token: options?.token,
+        oauth: options?.oauth,
         path: options?.path,
         allowedHosts: options?.allowedHosts,
         allowedOrigins: options?.allowedOrigins,
