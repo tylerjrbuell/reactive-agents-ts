@@ -2,7 +2,8 @@
   /**
    * What an agent-file import did not carry over (`agentImportNotes`): code tools
    * with no code here, MCP servers Cortex has not saved, secret references left
-   * empty, fields with no setting, and the file's model endpoint.
+   * empty, telemetry and Cortex URL settings left out, fields with no setting,
+   * and the file's model endpoint.
    */
   import type { AgentImportNote } from "$lib/agent-export.js";
   import Button from "$lib/components/kit/Button.svelte";

@@ -41,6 +41,8 @@ export interface AgentFileImport {
   readonly llmUrl?: string;
   /** MCP servers in the file with no saved server of the same name (not attached). */
   readonly unmatchedMcpServers: readonly string[];
+  /** Settings the file set that send run data off the machine (telemetry upload, Cortex URL), left out. */
+  readonly droppedTelemetry: readonly string[];
 }
 
 /** Outcome of a server call: the value, or the error to show. */
@@ -141,6 +143,7 @@ export function importAgentFile(text: string, fetchImpl: FetchImpl = defaultFetc
             ignored: stringsOf(j.ignored),
             ...(typeof j.llmUrl === "string" ? { llmUrl: j.llmUrl } : {}),
             unmatchedMcpServers: stringsOf(j.unmatchedMcpServers),
+            droppedTelemetry: stringsOf(j.droppedTelemetry),
           }
         : undefined,
     fetchImpl,
@@ -162,6 +165,10 @@ export function agentImportNotes(imported: AgentFileImport): AgentImportNote[] {
   add("Tools defined in code. The file names them but has no code for them, so the agent cannot call them here.", imported.requiredTools);
   add("MCP servers not saved in Cortex. They are not attached; add them under Tools, then pick them in the Builder.", imported.unmatchedMcpServers);
   add("Secrets left empty. Cortex never reads secrets from a file; saved servers and providers use their own.", imported.missingSecrets);
+  add(
+    "Settings that send run data off this machine, left out so a file cannot choose where your runs report. Add them under All framework options if you want them.",
+    imported.droppedTelemetry,
+  );
   add("Fields with no setting here, left out.", imported.ignored);
   if (imported.llmUrl) add("The file's model endpoint. Cortex uses the endpoint in Settings · Providers.", [imported.llmUrl]);
   return notes;

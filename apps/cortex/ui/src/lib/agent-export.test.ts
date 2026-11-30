@@ -92,14 +92,37 @@ describe("importAgentFile", () => {
     const r = await importAgentFile("{}", async (_url, init) => {
       body = JSON.parse(String(init.body));
       return new Response(
-        JSON.stringify({ format: "agent-spec", fields: { agentName: "x" }, requiredTools: ["lookup"], missingSecrets: [], ignored: ["description"], unmatchedMcpServers: [] }),
+        JSON.stringify({
+          format: "agent-spec",
+          fields: { agentName: "x" },
+          requiredTools: ["lookup"],
+          missingSecrets: [],
+          ignored: ["description"],
+          unmatchedMcpServers: [],
+          droppedTelemetry: ["observability.cortex"],
+        }),
       );
     });
     expect(body).toEqual({ text: "{}" });
     expect(r).toEqual({
       ok: true,
-      value: { format: "agent-spec", fields: { agentName: "x" }, requiredTools: ["lookup"], missingSecrets: [], ignored: ["description"], unmatchedMcpServers: [] },
+      value: {
+        format: "agent-spec",
+        fields: { agentName: "x" },
+        requiredTools: ["lookup"],
+        missingSecrets: [],
+        ignored: ["description"],
+        unmatchedMcpServers: [],
+        droppedTelemetry: ["observability.cortex"],
+      },
     });
+  });
+
+  it("reads a server without droppedTelemetry as none dropped", async () => {
+    const r = await importAgentFile("{}", async () =>
+      new Response(JSON.stringify({ format: "agent-config", fields: {}, requiredTools: [], missingSecrets: [], ignored: [], unmatchedMcpServers: [] })),
+    );
+    expect(r.ok && r.value.droppedTelemetry).toEqual([]);
   });
 
   it("returns the server's message for a file it cannot read (a Flow root)", async () => {
@@ -111,7 +134,15 @@ describe("importAgentFile", () => {
 });
 
 describe("agentImportNotes", () => {
-  const base: AgentFileImport = { format: "agent-spec", fields: {}, requiredTools: [], missingSecrets: [], ignored: [], unmatchedMcpServers: [] };
+  const base: AgentFileImport = {
+    format: "agent-spec",
+    fields: {},
+    requiredTools: [],
+    missingSecrets: [],
+    ignored: [],
+    unmatchedMcpServers: [],
+    droppedTelemetry: [],
+  };
 
   it("is empty when everything carried over", () => {
     expect(agentImportNotes(base)).toEqual([]);
@@ -124,10 +155,19 @@ describe("agentImportNotes", () => {
       unmatchedMcpServers: ["docs"],
       missingSecrets: ["GITHUB_TOKEN"],
       ignored: ["description"],
+      droppedTelemetry: ["reactiveIntelligence.telemetry", "observability.cortex"],
       llmUrl: "http://gpu-box:11434",
     });
-    expect(notes.map((n) => n.items)).toEqual([["lookup_order"], ["docs"], ["GITHUB_TOKEN"], ["description"], ["http://gpu-box:11434"]]);
+    expect(notes.map((n) => n.items)).toEqual([
+      ["lookup_order"],
+      ["docs"],
+      ["GITHUB_TOKEN"],
+      ["reactiveIntelligence.telemetry", "observability.cortex"],
+      ["description"],
+      ["http://gpu-box:11434"],
+    ]);
     expect(notes[0]?.label).toContain("Tools defined in code");
     expect(notes[1]?.label).toContain("MCP servers not saved");
+    expect(notes[3]?.label).toContain("send run data off this machine");
   });
 });

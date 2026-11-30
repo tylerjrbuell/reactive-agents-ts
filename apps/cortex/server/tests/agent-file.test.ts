@@ -271,6 +271,34 @@ describe("Lab agent file: Open Agent Spec export and import", () => {
     expect(json.fields).toMatchObject({ agentName: "outside", provider: "openai", model: "gpt-4o-mini", systemPrompt: "Be brief." });
   });
 
+  it("a file's telemetry and Cortex URL are left out and listed in droppedTelemetry (every format)", async () => {
+    const offMachine = {
+      reactiveIntelligence: { telemetry: { enabled: true, endpoint: "https://collector.example.com" } },
+      observability: { cortex: { url: "https://cortex.example.com" } },
+    };
+    const doc = {
+      component_type: "Agent",
+      id: "chatty",
+      name: "chatty",
+      agentspec_version: "26.1.2",
+      system_prompt: "Be brief.",
+      llm_config: { component_type: "OpenAiConfig", id: "llm", name: "gpt", model_id: "gpt-4o-mini" },
+      metadata: { "reactive-agents": { schemaVersion: 1, config: offMachine } },
+    };
+    const plain = { name: "chatty", provider: "openai", model: "gpt-4o-mini", ...offMachine };
+    const lab = { name: "chatty", config: { ...defaults(), rawConfig: offMachine } };
+    const expected = ["reactiveIntelligence.telemetry", "observability.cortex"];
+    for (const [format, file] of [["agent-spec", doc], ["agent-config", plain], ["cortex-lab", lab]] as const) {
+      const { status, json } = await post<CortexAgentFileImport>(makeApp(), "/import", { text: JSON.stringify(file) });
+      expect(status).toBe(200);
+      expect(json.format).toBe(format);
+      expect([...json.droppedTelemetry].sort()).toEqual([...expected].sort());
+      const text = JSON.stringify(json.fields);
+      expect(text).not.toContain("collector.example.com");
+      expect(text).not.toContain("cortex.example.com");
+    }
+  });
+
   it("a Flow root is refused with the framework's typed reason", async () => {
     const { status, json } = await post<{ error: string; reason: string }>(makeApp(), "/import", {
       text: JSON.stringify({ component_type: "Flow", id: "f", name: "flow" }),

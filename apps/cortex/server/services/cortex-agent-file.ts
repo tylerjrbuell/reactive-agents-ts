@@ -16,7 +16,9 @@
  * redaction; a saved provider key is a Cortex overlay and never in the
  * AgentConfig). Import resolves no secret reference: the environment passed to
  * the framework is empty, so a reference is reported in `missingSecrets` and
- * no server-side secret can reach the browser. MCP servers attach to saved
+ * no server-side secret can reach the browser. Telemetry: a file's telemetry
+ * upload and Cortex URL are left out in every format and listed in
+ * `droppedTelemetry` (Cortex never passes `allowTelemetry`). MCP servers attach to saved
  * Cortex servers by name, whose credentials stay in Cortex's own store.
  */
 import { Data, Effect, Either, Schema } from "effect";
@@ -60,6 +62,12 @@ export interface CortexAgentFileImport {
   readonly llmUrl?: string;
   /** MCP servers in the file with no saved Cortex server of the same name (not attached). */
   readonly unmatchedMcpServers: readonly string[];
+  /**
+   * Settings the file set that send run data off the machine, left out (the framework's
+   * `droppedTelemetry` names: `reactiveIntelligence.telemetry`, `observability.cortex`).
+   * Cortex never opts in with `allowTelemetry`; the user sets these in the Lab on purpose.
+   */
+  readonly droppedTelemetry: readonly string[];
 }
 
 /** An agent file the Lab cannot import. `reason` is the framework's `AgentSpecError` reason, or `invalid-json`. */
@@ -113,20 +121,37 @@ const isLabEnvelope = (v: Record<string, unknown>): boolean =>
 
 // Both import paths sanitise `rawConfig` (raw-config-trust.ts): a file cannot add MCP servers,
 // gateway settings or remote A2A agents through the generic overrides; dropped keys are listed in `ignored`.
+// They also drop a file's telemetry upload and Cortex URL (`droppedTelemetry`); an Agent Spec
+// document arrives already stripped by the framework, so the lists are merged without repeats.
 function labImport(fields: Record<string, unknown>): CortexAgentFileImport {
   const safe = sanitizeImportedFields(fields);
-  return { format: "cortex-lab", fields: safe.fields, requiredTools: [], missingSecrets: [], ignored: [...safe.dropped], unmatchedMcpServers: [] };
+  return {
+    format: "cortex-lab",
+    fields: safe.fields,
+    requiredTools: [],
+    missingSecrets: [],
+    ignored: [...safe.dropped],
+    unmatchedMcpServers: [],
+    droppedTelemetry: [...safe.droppedTelemetry],
+  };
 }
 
 function configImport(
   format: "agent-spec" | "agent-config",
   config: AgentConfig,
   savedMcp: readonly SavedMcpServerRef[],
-  extra: Pick<CortexAgentFileImport, "requiredTools" | "missingSecrets" | "ignored" | "llmUrl">,
+  extra: Pick<CortexAgentFileImport, "requiredTools" | "missingSecrets" | "ignored" | "llmUrl" | "droppedTelemetry">,
 ): CortexAgentFileImport {
   const mapped = agentConfigToCortexFields(config, savedMcp);
   const safe = sanitizeImportedFields(mapped.fields);
-  return { format, fields: safe.fields, ...extra, ignored: [...extra.ignored, ...safe.dropped], unmatchedMcpServers: mapped.unmatchedMcpServers };
+  return {
+    format,
+    fields: safe.fields,
+    ...extra,
+    ignored: [...extra.ignored, ...safe.dropped],
+    unmatchedMcpServers: mapped.unmatchedMcpServers,
+    droppedTelemetry: [...new Set([...extra.droppedTelemetry, ...safe.droppedTelemetry])],
+  };
 }
 
 /**
@@ -165,6 +190,7 @@ export const importCortexAgentFile = (
         requiredTools: loaded.requiredTools,
         missingSecrets: loaded.missingSecrets,
         ignored: loaded.ignored,
+        droppedTelemetry: loaded.droppedTelemetry,
         ...(loaded.llmUrl !== undefined ? { llmUrl: loaded.llmUrl } : {}),
       });
     }
@@ -175,7 +201,7 @@ export const importCortexAgentFile = (
     }
     const decoded = Schema.decodeUnknownEither(AgentConfigSchema)(parsed);
     if (Either.isRight(decoded)) {
-      return configImport("agent-config", decoded.right, savedMcp, { requiredTools: [], missingSecrets: [], ignored: [] });
+      return configImport("agent-config", decoded.right, savedMcp, { requiredTools: [], missingSecrets: [], ignored: [], droppedTelemetry: [] });
     }
     return labImport(parsed);
   });
