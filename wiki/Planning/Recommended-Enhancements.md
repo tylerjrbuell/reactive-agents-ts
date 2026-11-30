@@ -685,3 +685,42 @@ Sprints:
 - **Sprint 3 — see every run:** E grounded first, then Cortex opens local durable runs and trace files.
 
 No GH issues filed this pass (pending owner go-ahead).
+
+## 2026-11-30 sweep — ecosystem standards and adoption leverage
+
+Focus (owner): what to support to stay current (WebMCP, a docs MCP server for coding agents, others), favouring gaps that unlock users, help adoption and carve the Reactive Agents niche.
+
+**Sources:**
+- Web searches, 2026-11-30: WebMCP status, docs MCP servers, MCP spec 2026-07-28, AG-UI/A2UI, Mastra 2026, Agent Skills governance, agent pain-point studies. These are secondary sources unless the source is named, and they were not checked against primary specs.
+- Repo grep for each standard.
+- `npm view @modelcontextprotocol/sdk`.
+
+DISCOVER was not run. Score = blast × frequency × inverse cost (1–3 each).
+
+**What Reactive Agents already has:**
+- `llms.txt` / `llms-full.txt` plus a markdown twin per page (`starlight-llms-txt`, `apps/docs/src/agent-docs/llms-entry.ts`).
+- 24 consumer skills under `/.well-known/agent-skills/`.
+- An `AGENTS.md` template in `create-reactive-agent`.
+- An MCP client with OAuth.
+- `serveA2A()`.
+- A skill registry that reads `SKILL.md` (`packages/reactive-intelligence/src/skills/`).
+- `rax eval gate` (`apps/cli/src/commands/eval-gate.ts`).
+
+| # | Gap | Evidence | Score | State |
+|---|---|---|---|---|
+| F | **Docs MCP server for coding agents.** Claude Code, Cursor and Codex users build with Reactive Agents through their agent, and today it learns the framework only from training data or a pasted `llms.txt`. Peers ship this: Mastra's docs MCP server (changelog 2026-03-23), Microsoft Learn MCP; Context7 is the generic option with a cut free tier. We already own the content (md twins, skills, examples); missing are an MCP server over it (search docs, get page, list/get skill, get example, builder API lookup) pinned to the installed version, and `create-reactive-agent` wiring it into `.mcp.json` / `AGENTS.md` | VERIFIED (no server in repo) | 27 | open |
+| G | **Agent as an MCP server.** Every Reactive Agents agent callable from Claude Desktop, Cursor, Codex and any MCP host. A full plan exists (`wiki/Planning/Implementation-Plans/2026-09-16-agent-as-mcp-server.md`: `@reactive-agents/mcp-server`, stdio + streamable HTTP, OAuth resource-server tier), but no package or `serveMCP` exists. Pairs with #299: `rax serve --agent x.agent.json --protocol mcp` | VERIFIED (plan unbuilt) | 18 | open |
+| H | **MCP spec 2026-07-28** (stateless core, Tasks and MCP Apps extensions, multi-round-trip elicitation). The official TS SDK latest is 1.32.2 (2026-10-23) and its newest protocol is `2025-11-25`, so it is blocked upstream. Upgrade as soon as the SDK ships it. MCP Apps would later let a run view or receipt render inside Claude/ChatGPT | VERIFIED (SDK) | watch | blocked upstream |
+| I | **AG-UI adapter** over `RunHandle` stream events, so CopilotKit and other AG-UI frontends (and A2UI, which rides on AG-UI) drive Reactive Agents agents. Oracle Agent Spec pairs with AG-UI/A2UI, which fits #299. 08 rates UI bindings as commodity, so this is an adapter, not a product bet | UNVERIFIED (event mapping not checked) | 8 | open |
+| J | **WebMCP** (`document.modelContext`, formerly `navigator.modelContext`). A W3C Community Group draft; Chrome origin trial only; the API was renamed mid-2026. Reactive Agents agents run server-side, so consuming WebMCP needs a browser. Low leverage now | sources disagree on dates | 2 | watch |
+| K | **Adoption story for evals.** Community studies name evaluation as the top gap (27-company survey: 70% test as a side task), then production blindness, cost overruns and governance. Reactive Agents already has `rax eval gate`, budgets, receipts and Cortex; the docs funnel does not lead with them | VERIFIED (features exist) | — | docs/positioning, not a feature |
+
+**Needs go/no-go:**
+- G was planned and deliberately sequenced on 2026-09-17, so restarting it is an owner call.
+- J is a watch item, not a build item.
+
+**Sprints:**
+- **Sprint A — coding agents build with Reactive Agents:** F (docs MCP server, version-pinned, offline-capable; scaffold wiring; listed in MCP registries).
+- **Sprint B — Reactive Agents agents inside every MCP host:** G, after #299 lands, so an agent file serves over MCP.
+- **Watch:** H (upgrade the day the SDK ships 2026-07-28), J.
+- **Later:** I (AG-UI adapter); MCP Apps once H lands.
