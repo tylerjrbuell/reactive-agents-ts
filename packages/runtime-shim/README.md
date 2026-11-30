@@ -41,7 +41,7 @@ The runtime is detected once at import. Bun uses `Bun.*` and `bun:sqlite`; Node 
 | `spawn` | You run a child process. |
 | `writeFile`, `readFile` | You read or write files. |
 | `hash` | You need a 64-bit content hash (`bigint`). Values differ between Bun and Node. |
-| `serve`, `secureServe` | You start an HTTP server. `serve` returns a `Promise`. |
+| `serve`, `secureServe` | You start an HTTP server. `serve` returns a `Promise`. `secureServe` binds loopback by default and authenticates with a `token` or an `authenticate(req)` hook (one or the other). |
 | `glob` | You match files by pattern. |
 | `isMain`, `isBun`, `isNode` | You branch on entry script or runtime. |
 | `assertPublicUrl`, `resolvePublicUrl`, `fetchPinned`, `PublicUrlError` | You fetch user-supplied URLs with SSRF protection. |

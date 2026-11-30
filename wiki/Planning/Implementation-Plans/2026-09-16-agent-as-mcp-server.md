@@ -231,15 +231,17 @@ export interface SecureServeOptions<TAuth = undefined> extends Omit<ServeOptions
 
 Adjust names/generics to what compiles cleanly against the existing `ServeOptions` in `packages/runtime-shim/src/types.ts` and the 5 existing callers (`a2a`, `health`, `judge-server`, `cli serve`, tests). Existing callers pass a one-argument `fetch` — confirm that still type-checks without edits.
 
-- [ ] **Step 1: Write failing tests:**
+**Done 2026-11-30 (core-warden).** Shipped as a discriminated union, not the single interface sketched above: `SecureServeOptions<TAuth = never> = SecureServeTokenOptions | SecureServeAuthenticatorOptions<TAuth>`. In authenticator mode `fetch(req, auth: TAuth)` gets a defined `auth`. Passing both `token` and `authenticate` is a type error and also rejects at runtime with `SecureServeConfigError` (tagged). The 5 callers compile unchanged. Test 6 passed before the change too, because the cap already ran first; it pins that order.
+
+- [x] **Step 1: Write failing tests:**
   1. `token` and `authenticate` both set → rejects at startup.
   2. Non-loopback bind with `authenticate` and no `token` → allowed to bind.
   3. `authenticate` returning `{ ok: false, response }` → that response is returned; `fetch` never called.
   4. `authenticate` throwing → 401, `fetch` never called (fail closed), and the thrown message is not in the body.
   5. `authenticate` success → `fetch` receives the `auth` value.
   6. Body-size cap still runs **before** `authenticate` (oversized request → 413, `authenticate` never called — prevents spending JWKS/crypto work on junk).
-- [ ] **Step 2:** Run, confirm FAIL. **Step 3:** Implement. **Step 4:** `bun test packages/runtime-shim` plus the existing A2A/health/judge-server suites green.
-- [ ] **Step 5: Commit** `feat(runtime-shim): pluggable fail-closed authenticator for secureServe`
+- [x] **Step 2:** Run, confirm FAIL. **Step 3:** Implement. **Step 4:** `bun test packages/runtime-shim` plus the existing A2A/health/judge-server suites green.
+- [ ] **Step 5: Commit** `feat(runtime-shim): pluggable fail-closed authenticator for secureServe` *(the parent commits)*
 
 ---
 

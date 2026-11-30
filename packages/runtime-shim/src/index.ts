@@ -15,7 +15,14 @@ export { spawn } from "./spawn.js";
 export { writeFile, readFile } from "./fs.js";
 export { hash } from "./hash.js";
 export { serve } from "./serve.js";
-export { secureServe, type SecureServeOptions } from "./secure-serve.js";
+export {
+  secureServe,
+  SecureServeConfigError,
+  type SecureServeOptions,
+  type SecureServeTokenOptions,
+  type SecureServeAuthenticatorOptions,
+  type AuthenticateResult,
+} from "./secure-serve.js";
 export {
   assertPublicUrl,
   resolvePublicUrl,
