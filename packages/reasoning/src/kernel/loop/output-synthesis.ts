@@ -238,7 +238,12 @@ export function buildSynthesisPrompt(
   };
 
   const lines = format === null
-    ? [`The user asked: "${task}"`, "", "Instruction: Use the format and structure the request asks for."]
+    ? [
+        `The user asked: "${task}"`,
+        "",
+        "Instruction: Use the format and structure the request asks for.",
+        "Unless the request names a specific format (table, markdown, JSON, CSV, code, list), answer in clear natural language. Do not return raw tool output or JSON.",
+      ]
     : [
         `The user asked: "${task}"`,
         "",

@@ -268,6 +268,13 @@ describe("buildSynthesisPrompt", () => {
     expect(prompt).toContain("[web-search] trends...");
   });
 
+  it("tells the model to answer in natural language, not echo JSON, when the format is unknown", () => {
+    const prompt = buildSynthesisPrompt('{"temp":21,"city":"Oslo"}', null, "what's the weather in Oslo?");
+    expect(prompt).toContain("answer in clear natural language");
+    expect(prompt).toContain("Do not return raw tool output or JSON");
+    expect(prompt).toContain("Unless the request names a specific format");
+  });
+
   it("states the format and its instruction when the format is known", () => {
     const prompt = buildSynthesisPrompt("[crypto] BTC=77000", "markdown", "Write a markdown report on BTC");
     expect(prompt).toContain("They requested the output as: markdown");
