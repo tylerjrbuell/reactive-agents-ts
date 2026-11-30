@@ -715,8 +715,15 @@ DISCOVER was not run. Score = blast × frequency × inverse cost (1–3 each).
 | J | **WebMCP** (`document.modelContext`, formerly `navigator.modelContext`). A W3C Community Group draft; Chrome origin trial only; the API was renamed mid-2026. Reactive Agents agents run server-side, so consuming WebMCP needs a browser. Low leverage now | sources disagree on dates | 2 | watch |
 | K | **Adoption story for evals.** Community studies name evaluation as the top gap (27-company survey: 70% test as a side task), then production blindness, cost overruns and governance. Reactive Agents already has `rax eval gate`, budgets, receipts and Cortex; the docs funnel does not lead with them | VERIFIED (features exist) | — | docs/positioning, not a feature |
 
+| L | **Reactive Agents in `ollama launch`.** Ollama 0.40's launcher lists coding agents (Claude Code, OpenCode, Codex, Copilot CLI, "More..."), each started with an Ollama model (`ollama launch <integration> --model X`, `--config` to configure only). Ollama users run small local models, which is exactly where the Reactive Agents harness claims its edge (reliability on any model). Prerequisites: (1) a polished interactive harness, since `rax playground` is a REPL, not a product-grade TUI; (2) one-command install (npm global, or the `rax build` single binary from #299 step E3); (3) a stable launch contract (`rax <interactive> --provider ollama --model X`, config written to a known place); (4) a measured local-model reliability claim to pitch; (5) an upstream PR to ollama/ollama adding the integration, which is an outreach ask. How Ollama adds integrations is not documented in the sources found | VERIFIED (launcher exists; our side missing) | goal | owner goal 2026-11-30 |
+
+**Owner rulings 2026-11-30:**
+- F: start now. dx-warden owns `packages/docs-mcp/**` (`70e3aff72`).
+- G: restart after #299. Existing infrastructure is only the plan (`2026-09-16-agent-as-mcp-server.md`, revised 2026-09-17), the `serveA2A()` precedent it builds on, stdio test MCP servers in `packages/runtime/tests/fixtures/` and the OAuth test fixtures under `packages/tools/tests/mcp/oauth/`. No package, `serveMCP`, `McpServer` use or `--protocol mcp` exists in source (searched 2026-11-30).
+- L: long-term goal.
+
 **Needs go/no-go:**
-- G was planned and deliberately sequenced on 2026-09-17, so restarting it is an owner call.
+- G was planned and deliberately sequenced on 2026-09-17; restart approved 2026-11-30, after #299.
 - J is a watch item, not a build item.
 
 **Sprints:**
