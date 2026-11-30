@@ -38,8 +38,11 @@ if [[ -n "$staged_files" ]]; then
 fi
 
 # ── 3. Fast registered checks for the staged files (repo tool) ──────────────
-# Fails open: a crash of the tool itself never blocks a commit (only a real
-# check failure, exit 1, does). Escape: `git commit --no-verify`.
+# Exit 1 blocks the commit. That includes invalid repo input such as a bad
+# catalog.json entry or a malformed checks.json: `repo check` reports those as
+# failed checks, not internal errors. Any other non-zero exit is a crash of the
+# tool itself; it fails open (hooks fail open), prints the error and is logged
+# to .repo-logs/precommit-skips.jsonl. Escape: `git commit --no-verify`.
 if [[ $fail -eq 0 ]] && command -v bun >/dev/null 2>&1 && [[ -f tools/repo/src/cli.ts ]]; then
   rc=0
   out=$(bun tools/repo/src/cli.ts check --staged --stage pre-commit 2>&1) || rc=$?
@@ -47,7 +50,13 @@ if [[ $fail -eq 0 ]] && command -v bun >/dev/null 2>&1 && [[ -f tools/repo/src/c
     printf '%s\n' "$out" >&2   # show output only when a check failed
     fail=1
   elif [[ $rc -ne 0 ]]; then
-    echo "pre-commit: repo check errored (exit $rc), skipping; commit allowed" >&2
+    printf '%s\n' "$out" | tail -n 3 >&2
+    logs=${PRECOMMIT_LOG_DIR:-.repo-logs}   # tests point this at a temp dir
+    echo "pre-commit: repo check crashed (exit $rc), checks NOT run; commit allowed (logged to $logs/precommit-skips.jsonl)" >&2
+    echo "next: bun run repo check --staged --stage pre-commit" >&2
+    mkdir -p "$logs" 2>/dev/null &&
+      printf '{"ts":"%s","rc":%s,"head":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$rc" \
+        "$(git rev-parse --short HEAD 2>/dev/null || echo none)" >> "$logs/precommit-skips.jsonl" 2>/dev/null || true
   fi
 fi
 

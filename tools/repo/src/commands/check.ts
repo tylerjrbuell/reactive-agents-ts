@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 import type { Command } from "../cli.ts"
 import { flagValue, rejectUnknown } from "../lib/args.ts"
-import { builtins, fixers, type BuiltinCtx } from "../lib/builtins.ts"
+import { builtins, fixers, type BuiltinCtx, type BuiltinResult } from "../lib/builtins.ts"
 import { changedFiles, stagedFiles } from "../lib/changed-files.ts"
 import { expiry, loadChecks, registryProblems, selectChecks, type CheckEntry, type Stage } from "../lib/manifest.ts"
 import { resolveRoot } from "../lib/root.ts"
@@ -12,11 +12,28 @@ interface Outcome {
   next?: string
 }
 
+/** Message of a thrown value. */
+const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+/**
+ * Run a builtin. A throw is a failed check, not a tool crash: builtins throw on invalid repo
+ * input (an over-long catalog.json summary, a malformed manifest), which the commit must not
+ * slip past. Gates fail closed; `repo check` exits 1 and pre-commit blocks.
+ */
+function runBuiltin(root: string, c: CheckEntry, ctx: BuiltinCtx): BuiltinResult {
+  const fn = builtins[c.script.slice("builtin:".length)]
+  if (!fn) return { ok: false, output: `unknown builtin ${c.script}` }
+  try {
+    return fn(root, c, ctx)
+  } catch (e) {
+    return { ok: false, output: `${c.id} errored: ${message(e)}`, next: `fix the input named above, then bun run repo check --only ${c.id}` }
+  }
+}
+
 /** Run one check, forwarding output line by line as it arrives. */
 function run(root: string, c: CheckEntry, ctx: BuiltinCtx, emit: (line: string) => void): Promise<{ ok: boolean; next?: string }> {
   if (c.script.startsWith("builtin:")) {
-    const fn = builtins[c.script.slice("builtin:".length)]
-    const r = fn ? fn(root, c, ctx) : { ok: false, output: `unknown builtin ${c.script}` }
+    const r = runBuiltin(root, c, ctx)
     for (const l of r.output.split("\n")) if (l.length > 0) emit(l)
     return Promise.resolve({ ok: r.ok, ...(r.next === undefined ? {} : { next: r.next }) })
   }
@@ -60,7 +77,13 @@ export function makeCheck(list: () => readonly Command[]): Command {
       const root = resolveRoot(flagValue(args, "--root"))
       const only = flagValue(args, "--only")
 
-      const checks = loadChecks(root)
+      // An invalid checks.json is a repo problem (fixable by editing it), not a tool crash: fail, exit 1.
+      let checks: readonly CheckEntry[]
+      try {
+        checks = loadChecks(root)
+      } catch (e) {
+        return io.fail(`tools/repo/checks.json is invalid: ${message(e)}`, "fix tools/repo/checks.json, then bun run repo check --all")
+      }
       const problems = registryProblems(root, checks)
       if (problems.unregistered.length > 0) {
         const names = problems.unregistered.map((s) => s.replace(/^scripts\//, ""))

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { spawnSync } from "node:child_process"
@@ -41,14 +41,31 @@ function root(checks: string, files: Record<string, string> = {}): string {
   return r
 }
 
-describe("internal errors exit 3", () => {
-  test("malformed checks.json: exit 3, last line is next:", async () => {
+describe("invalid repo input fails the check (exit 1), never exit 3", () => {
+  test("malformed checks.json: exit 1, last line is next:", async () => {
     const r = root("{ not json")
     const c = capture()
-    expect(await main(["check", "--all", "--root", r], c.s)).toBe(3)
+    expect(await main(["check", "--all", "--root", r], c.s)).toBe(1)
     const lines = c.err().trim().split("\n")
-    expect(lines[0]).toStartWith("internal error:")
-    expect(lines[lines.length - 1]).toBe("next: bun run repo check --help")
+    expect(lines[0]).toStartWith("tools/repo/checks.json is invalid:")
+    expect(lines[lines.length - 1]).toBe("next: fix tools/repo/checks.json, then bun run repo check --all")
+  })
+  test("6ec74ba62: a catalog.json summary over 80 chars fails catalog-coverage (exit 1), naming the entry", async () => {
+    const r = root(
+      checksJson([entry({ id: "catalog-coverage", script: "builtin:catalog-coverage", stages: ["ci", "pre-commit"] })]),
+      {
+        "tools/repo/catalog.json": JSON.stringify({
+          schemaVersion: 1,
+          entries: [{ id: "long", script: "x", kind: "build", summary: "s".repeat(81), invoke: "bun run x" }],
+        }),
+        "package.json": JSON.stringify({ scripts: { x: "echo" } }),
+      },
+    )
+    const c = capture()
+    expect(await main(["check", "--all", "--stage", "pre-commit", "--root", r], c.s)).toBe(1)
+    expect(c.out()).toContain("catalog-coverage errored: catalog.json: long.summary exceeds 80 chars")
+    expect(c.err()).toContain("failed: catalog-coverage")
+    expect(c.err().trim().split("\n").at(-1)).toBe("next: fix the input named above, then bun run repo check --only catalog-coverage")
   })
   test("a real check failure stays exit 1", async () => {
     const r = root(checksJson([entry({ id: "c", script: "scripts/check-c.sh" })]), { "scripts/check-c.sh": "exit 1\n" })
@@ -160,9 +177,40 @@ describe("pre-commit hook against the real repo", () => {
     const fake = tmp("repo-fakebun-")
     writeFileSync(join(fake, "bun"), "#!/bin/bash\nexit 7\n")
     chmodSync(join(fake, "bun"), 0o755)
-    const open = sh("bash", [".githooks/pre-commit"], { PATH: `${fake}:${process.env.PATH ?? ""}` })
+    const logs = tmp("repo-precommit-logs-")
+    const open = sh("bash", [".githooks/pre-commit"], { PATH: `${fake}:${process.env.PATH ?? ""}`, PRECOMMIT_LOG_DIR: logs })
     expect(open.status).toBe(0)
-    expect(open.out).toContain("commit allowed")
+    expect(open.out).toContain("checks NOT run; commit allowed")
+    expect(open.out.trim().split("\n").at(-1)).toBe("next: bun run repo check --staged --stage pre-commit")
+    expect(readFileSync(join(logs, "precommit-skips.jsonl"), "utf8")).toContain('"rc":7')
+  })
+})
+
+describe("pre-commit hook blocks the 6ec74ba62 case", () => {
+  test("staged catalog.json with an 81-char summary: hook exits 1 with next:, no skip", () => {
+    const r = tmp("repo-precommit-fixture-")
+    cpSync(join(REPO_ROOT, "tools", "repo", "src"), join(r, "tools", "repo", "src"), { recursive: true })
+    mkdirSync(join(r, ".githooks"))
+    cpSync(join(REPO_ROOT, ".githooks", "pre-commit"), join(r, ".githooks", "pre-commit"))
+    symlinkSync(join(REPO_ROOT, "node_modules"), join(r, "node_modules"))
+    writeFileSync(
+      join(r, "tools", "repo", "checks.json"),
+      checksJson([entry({ id: "catalog-coverage", script: "builtin:catalog-coverage", scope: ["tools/repo/catalog.json"], stages: ["ci", "pre-commit"] })]),
+    )
+    writeFileSync(
+      join(r, "tools", "repo", "catalog.json"),
+      JSON.stringify({ schemaVersion: 1, entries: [{ id: "docs-mcp", path: "x", kind: "build", summary: "s".repeat(81), invoke: "x" }] }),
+    )
+    const git = (...a: string[]): void => void spawnSync("git", ["-C", r, ...a], { encoding: "utf8" })
+    git("init", "-q")
+    git("add", "tools/repo/catalog.json", "tools/repo/checks.json")
+    const env: Record<string, string | undefined> = { ...process.env, PRECOMMIT_LOG_DIR: join(r, "logs"), GIT_INDEX_FILE: undefined }
+    const h = spawnSync("bash", [".githooks/pre-commit"], { cwd: r, env, encoding: "utf8" })
+    const out = `${h.stdout}${h.stderr}`
+    expect(h.status).toBe(1)
+    expect(out).toContain("catalog-coverage errored: catalog.json: docs-mcp.summary exceeds 80 chars")
+    expect(out).not.toContain("commit allowed")
+    expect(out.trim().split("\n").at(-1)).toBe("next: fix the input named above, then bun run repo check --only catalog-coverage")
   })
 })
 
