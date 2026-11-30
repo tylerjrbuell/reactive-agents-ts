@@ -2,15 +2,21 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { secureServe } from "@reactive-agents/runtime-shim";
 import { createAgentMcpServer, type AgentMcpServerOptions } from "./agent-mcp-server.js";
 import { McpServerConfigError } from "./errors.js";
+import { createOAuthGate, type McpOAuthOptions } from "./oauth.js";
 
 /** Options for {@link serveAgentMcpHttp}. */
 export interface ServeAgentMcpHttpOptions extends AgentMcpServerOptions {
   /** Port to bind. `0` picks a free port (read it from the result). Defaults to `3001`. */
   readonly port?: number;
-  /** Interface to bind. Defaults to `127.0.0.1`. A non-loopback bind requires `token`. */
+  /** Interface to bind. Defaults to `127.0.0.1`. A non-loopback bind requires `token` or `oauth`. */
   readonly hostname?: string;
-  /** Static bearer token required on every request (`Authorization: Bearer <token>`). */
+  /** Static bearer token required on every request (`Authorization: Bearer <token>`). Exclusive with `oauth`. */
   readonly token?: string;
+  /**
+   * OAuth 2.1 resource-server mode: validate access tokens from an external
+   * authorization server and serve RFC 9728 metadata. Exclusive with `token`.
+   */
+  readonly oauth?: McpOAuthOptions;
   /** Endpoint path. Defaults to `/mcp`. Every other path gets 404. */
   readonly path?: string;
   /**
@@ -76,7 +82,9 @@ function hostnameOf(hostHeader: string): string | undefined {
  *   IDs to hijack. If a stateful mode is ever added, session IDs MUST come from
  *   `crypto.randomUUID()` and be bound to the authenticated principal.
  * - **All HTTP goes through `secureServe`:** loopback by default, non-loopback bind
- *   refused without `token`, bearer check in constant time, 1 MiB body cap.
+ *   refused without `token` or `oauth`, bearer check in constant time, 1 MiB body cap.
+ * - **OAuth 2.1 resource server** (`oauth`): JWT/JWKS or custom verification through
+ *   `secureServe`'s `authenticate` hook, RFC 9728 metadata, RFC 8707 audience binding.
  * - **DNS-rebinding protection** (MCP streamable HTTP transport: servers MUST validate
  *   `Origin`): `Host` must name an allowed hostname and any `Origin` must be allowed,
  *   else 403. Done here rather than through the SDK transport's `allowedHosts` /
@@ -99,6 +107,9 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
   const hostname = options.hostname ?? "127.0.0.1";
   const path = options.path ?? DEFAULT_PATH;
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
+  if (options.token !== undefined && options.oauth !== undefined) {
+    throw new McpServerConfigError("serveAgentMcpHttp: `token` and `oauth` are mutually exclusive. Pass one auth mode.");
+  }
 
   let allowedHosts: ReadonlySet<string>;
   if (options.allowedHosts !== undefined) {
@@ -157,7 +168,17 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
     }
   };
 
-  const server = await secureServe({ port: options.port ?? DEFAULT_PORT, hostname, token: options.token, fetch: handle });
+  const bind = { port: options.port ?? DEFAULT_PORT, hostname };
+  const gate = options.oauth === undefined ? undefined : createOAuthGate(options.oauth);
+  const server =
+    gate === undefined
+      ? await secureServe({ ...bind, token: options.token, fetch: handle })
+      : await secureServe({
+          ...bind,
+          authenticate: gate.authenticate,
+          // Only the access decision crosses here; the token and its claims never reach the executor.
+          fetch: (req, access) => (access === "metadata" ? gate.metadata(req) : handle(req)),
+        });
   return {
     port: server.port,
     url: `http://${urlHost(hostname)}:${server.port}${path}`,

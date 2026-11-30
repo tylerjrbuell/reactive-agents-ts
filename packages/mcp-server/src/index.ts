@@ -15,3 +15,4 @@ export {
 } from "./agent-mcp-server.js";
 export { McpServerConfigError } from "./errors.js";
 export { serveAgentMcpHttp, type AgentMcpHttpServer, type ServeAgentMcpHttpOptions } from "./http.js";
+export type { AuthInfo, McpOAuthOptions, OAuthTokenVerifier } from "./oauth.js";

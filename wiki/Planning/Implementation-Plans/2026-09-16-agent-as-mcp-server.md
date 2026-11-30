@@ -275,7 +275,9 @@ export interface McpOAuthOptions {
 
 `ServeAgentMcpHttpOptions` gains `oauth?: McpOAuthOptions`, mutually exclusive with `token`.
 
-- [ ] **Step 1: Write the failing tests.** Generate an asymmetric key pair with `jose` in the test; serve its JWKS from a real ephemeral local HTTP server. Mint tokens with `jose.SignJWT`. Cases:
+*(Built 2026-11-30 by gateway-warden in `src/oauth.ts` (`createOAuthGate`), 21 tests in `tests/oauth.test.ts`; package 41/41. Rulings: (a) `AuthInfo` is **not** passed to `transport.handleRequest`. Nothing reads it, and keeping it out leaves no path from the token to the executor. `secureServe`'s `fetch` receives only an access decision (`"metadata" | "authorized"`). (b) Metadata is served at both `/.well-known/oauth-protected-resource` and the RFC 9728 §3.1 path-suffixed form (`…/mcp`). `resource_metadata` points at the suffixed form on `resource`'s origin. (c) Exactly one of `jwksUri` and `verifier` is required; both or neither is refused at startup. `jwksUri` and `authorizationServers` follow the same https-unless-loopback rule as `resource`. (d) `exp` is required (`requiredClaims: ["exp"]`). `scope` (space-delimited) is read first, then an `scp` array, because Okta and Entra ID use `scp`. (e) A query-string `access_token` gets 400 `invalid_request`, even when a valid header is present. (f) `offline_access` is filtered out of the challenge `scope`. (g) Scope tokens are validated against RFC 6749 §3.3 at startup, so a scope cannot break the quoted header. (h) The custom-verifier path also rejects a past `expiresAt` (60 s leeway). RED-ON-CUT by mutation: removing `audience` made the confused-deputy test fail (20/21). Disabling the scope check made the `insufficient_scope` test fail (20/21). Disabling the custom-verifier resource check made both resource tests fail (19/21). All were restored: 21/21. `agent.serveMCP` forwarding of `oauth` is runtime-warden's (reported).)*
+
+- [x] **Step 1: Write the failing tests.** Generate an asymmetric key pair with `jose` in the test; serve its JWKS from a real ephemeral local HTTP server. Mint tokens with `jose.SignJWT`. Cases:
   1. **Metadata:** `GET /.well-known/oauth-protected-resource` (and the path-suffixed form for `/mcp` per RFC 9728 §3.1 — confirm which the spec requires) returns JSON that parses with `OAuthProtectedResourceMetadataSchema`, with `resource`, `authorization_servers`, `scopes_supported`, `bearer_methods_supported: ["header"]`. Served without auth.
   2. No token → 401 with `WWW-Authenticate: Bearer resource_metadata="<metadata url>"`.
   3. Valid token (correct `iss`, `aud` = resource, scopes, unexpired) → tool call succeeds, executor runs.
@@ -289,8 +291,8 @@ export interface McpOAuthOptions {
   11. `token` + `oauth` both set → startup throws.
   12. `resource` with `http://` scheme and a non-loopback hostname → startup throws (OAuth 2.1 requires HTTPS; loopback `http` allowed for dev).
   13. **RED-ON-CUT:** removing the `aud` check makes test 4 go green-for-the-attacker — verify by mutation, restore, record both runs in the report.
-- [ ] **Step 2:** Run, confirm FAIL.
-- [ ] **Step 3: Implement** as an `authenticate` function passed to `secureServe` (Task 4):
+- [x] **Step 2:** Run, confirm FAIL.
+- [x] **Step 3: Implement** as an `authenticate` function passed to `secureServe` (Task 4):
   - Extract bearer from the `Authorization` header only (never query string).
   - Built-in path: `jose.createRemoteJWKSet(new URL(jwksUri))` + `jose.jwtVerify(token, jwks, { issuer, audience: resource, algorithms, clockTolerance: 60 })`. Build `AuthInfo` from claims (`client_id`/`azp`, space-delimited `scope`, `exp`, `resource`).
   - Custom verifier path: call it, then enforce `AuthInfo.resource` equals `resource` (ignoring hash fragment) — reject when missing.
@@ -298,7 +300,7 @@ export interface McpOAuthOptions {
   - Pass `AuthInfo` into `transport.handleRequest(req, { authInfo })`. It must not flow into the executor.
   - Serve the metadata route before authentication.
   - Filter `algorithms` to asymmetric algorithms at startup; throw if the result is empty.
-- [ ] **Step 4:** `bun test packages/mcp-server` PASS. `tsc --noEmit` clean.
+- [x] **Step 4:** `bun test packages/mcp-server` PASS. `tsc --noEmit` clean.
 - [ ] **Step 5: Commit** `feat(mcp-server): OAuth 2.1 resource-server mode (RFC 9728, RFC 8707)`
 
 ---
