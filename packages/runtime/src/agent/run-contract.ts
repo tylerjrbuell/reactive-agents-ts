@@ -84,6 +84,27 @@ export interface AbortTerminal {
     readonly disarm: () => void
 }
 
+/** `run()`'s per-call abort option. */
+export interface RunSignalOption {
+    /**
+     * Aborting it interrupts the run the way `terminate()` does: `run()` rejects
+     * with an `AgentRunError` whose `cause` is `KillSwitchTriggeredError`. `agent.serveMCP()` passes the MCP call's
+     * signal here, so a host cancel or a closed connection stops the run.
+     * Not honored yet by durable runs (`.withDurableRuns()`) or `run(input, { plan })`.
+     */
+    readonly signal?: AbortSignal
+}
+
+/**
+ * The one signal a run fiber watches: the kill-switch signal (`terminate()`),
+ * the caller's `run(input, { signal })`, or both combined.
+ */
+export const runAbortSignal = (
+    killSwitch: AbortSignal | undefined,
+    caller: AbortSignal | undefined,
+): AbortSignal | undefined =>
+    caller === undefined ? killSwitch : killSwitch === undefined ? caller : AbortSignal.any([killSwitch, caller])
+
 /**
  * Publish AgentTerminated the moment terminate() aborts the run signal, while
  * terminate() itself is still running. A caller that does

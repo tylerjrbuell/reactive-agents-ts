@@ -67,7 +67,7 @@ import {
     applyWithA2A,
     applyWithGateway,
     applyWithChannels,
-    applyWithProvider,
+    applyWithProvider, type WithProviderOptions,
     applyWithAgentTool,
     applyWithDynamicSubAgents,
     applyWithRemoteAgent,
@@ -882,7 +882,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
      * Delegates to `applyWithProvider` in `builder/withers/identity-surface.ts` (#218 decomp) —
      * full public-contract JSDoc moved verbatim there.
      */
-    withProvider(provider: ProviderName, config?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string> }): this {
+    withProvider(provider: ProviderName, config?: WithProviderOptions): this {
         applyWithProvider(asBuilderState(this), provider, config)
         return this
     }

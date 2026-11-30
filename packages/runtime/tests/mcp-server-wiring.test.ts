@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import { PassThrough } from "node:stream";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { ReactiveAgents, type McpOAuthOptions, type ReactiveAgent } from "../src/index.js";
-import { declineMessage } from "../src/agent/decline-message.js";
+import { mcpDeclineMessage } from "../src/agent/decline-message.js";
 import type { AgentResult } from "../src/builder/types.js";
 
 const handles: { stop(): Promise<void> }[] = [];
@@ -78,7 +78,7 @@ describe("agent.serveMCP()", () => {
   }, 20000);
 
   // Same abstention trigger as a2a-wiring.test.ts: a required tool that does not exist.
-  it("a declining run is isError: true with the same message serveA2A() reports", async () => {
+  it("a declining run is isError: true with the MCP decline wording", async () => {
     const agent = await ReactiveAgents.create()
       .withName("mcp-abstain-agent")
       .withProvider("test")
@@ -95,7 +95,8 @@ describe("agent.serveMCP()", () => {
     agents.push(agent);
 
     const task = "What is the population of the fictional city of Aetheria?";
-    // The direct run is the reference: serveA2A() fails its task with declineMessage(result).
+    // The direct run is the reference: serveMCP() words it with mcpDeclineMessage(result)
+    // (serveA2A()'s declineMessage minus any run `error` text).
     const direct: AgentResult = await agent.run(task);
     expect(direct.success).toBe(false);
 
@@ -105,7 +106,7 @@ describe("agent.serveMCP()", () => {
     const result = await callAgent(client, task);
 
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toBe(declineMessage(direct));
+    expect(textOf(result)).toBe(mcpDeclineMessage(direct));
   }, 20000);
 
   it("no token passthrough: the bearer token authenticates HTTP and never reaches the run", async () => {
@@ -274,7 +275,7 @@ describe("agent.serveMCP({ transport: 'stdio' })", () => {
 
     expect(overStdio.isError).toBe(true);
     expect(overHttp.isError).toBe(true);
-    expect(textOf(overStdio)).toBe(declineMessage(direct));
+    expect(textOf(overStdio)).toBe(mcpDeclineMessage(direct));
     expect(textOf(overStdio)).toBe(textOf(overHttp));
   }, 20000);
 });

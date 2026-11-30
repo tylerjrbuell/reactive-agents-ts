@@ -13,6 +13,8 @@ import type { BuilderState } from './_state.js'
 import { invalidMaxCallsPerTool } from './tools.js'
 import { compileSubAgentInputCheck } from '../build-effect/sub-agent-parameters.js'
 import type { JsonSchemaObject } from '../../engine/finalize/json-schema-contract.js'
+import { isKeyedProvider, resolveProviderKey } from '@reactive-agents/llm-provider'
+import { emitBuilderNotice } from '../builder-notice.js'
 
 /**
  * Set the agent's name — used for identification and logging.
@@ -155,6 +157,7 @@ export const applyWithChannels = (state: BuilderState, config: ChannelsConfig) =
  * @param config.baseUrl - Base URL for the OpenAI-compatible endpoint (e.g. `"http://localhost:8080/v1"`)
  * @param config.apiKey - API key for the endpoint
  * @param config.headers - Additional HTTP headers to send with requests
+ * @param config.useStoredKey - Read the provider's key from the per-user key store (see {@link WithProviderOptions.useStoredKey})
  * @returns `this` for chaining
  *
  * @example
@@ -165,11 +168,62 @@ export const applyWithChannels = (state: BuilderState, config: ChannelsConfig) =
  *   headers: { "X-Custom": "value" },
  * })
  * ```
+ * @example
+ * ```typescript
+ * // Use the key saved with `rax keys set anthropic` (or in Cortex) when ANTHROPIC_API_KEY is unset.
+ * agent.withProvider("anthropic", { useStoredKey: true })
+ * ```
  */
-export const applyWithProvider = (state: BuilderState, provider: ProviderName, config?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string> }) => {
+export const applyWithProvider = (state: BuilderState, provider: ProviderName, config?: WithProviderOptions) => {
     state._provider = provider
     state._providerExplicit = true
-    state._providerConfig = config
+    if (config === undefined) {
+        state._providerConfig = undefined
+        return
+    }
+    const { useStoredKey, ...connection } = config
+    state._providerConfig =
+        useStoredKey === true && connection.apiKey === undefined ? withStoredKey(provider, connection) : connection
+}
+
+/** The second argument of `.withProvider()`. */
+export interface WithProviderOptions {
+    /** Base URL for an OpenAI-compatible endpoint (openai, groq, xai, litellm). */
+    baseUrl?: string
+    /** API key. Set it and the environment and key store are not consulted. */
+    apiKey?: string
+    /** Additional HTTP headers to send with requests. */
+    headers?: Record<string, string>
+    /**
+     * Opt in to the per-user key store (`~/.reactive-agents/keys`, shared with
+     * `rax keys` and Cortex). Default off: without it the builder never reads the
+     * store. Precedence: `apiKey` > the provider's env variable (for example
+     * `ANTHROPIC_API_KEY`) > stored key, read once when `.withProvider()` runs.
+     * The key is never logged and never included in `toConfig()` output. A stored
+     * Ollama key is sent only to an https, non-loopback endpoint.
+     */
+    useStoredKey?: boolean
+}
+
+type ProviderConnection = Omit<WithProviderOptions, 'useStoredKey'>
+
+/**
+ * `connection` with the stored key for `provider` when the env has none
+ * (`resolveProviderKey`: env wins without touching the store). A store that
+ * cannot be read prints one builder notice naming the reason, never the key.
+ */
+const withStoredKey = (provider: ProviderName, connection: ProviderConnection): ProviderConnection => {
+    if (!isKeyedProvider(provider)) {
+        emitBuilderNotice(`withProvider("${provider}", { useStoredKey: true }): this provider has no stored key; option ignored.`)
+        return connection
+    }
+    const resolved = resolveProviderKey(provider)
+    if (resolved.source === 'stored') return { ...connection, apiKey: resolved.apiKey }
+    if (resolved.source === 'none' && resolved.reason !== 'no-key') {
+        const detail = resolved.message === undefined ? '' : `: ${resolved.message}`
+        emitBuilderNotice(`withProvider("${provider}", { useStoredKey: true }): stored key not used (${resolved.reason}${detail}).`)
+    }
+    return connection
 }
 
 

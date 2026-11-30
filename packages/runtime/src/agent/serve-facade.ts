@@ -22,12 +22,15 @@ import type { Readable, Writable } from 'node:stream'
 import type { AgentExecutor, McpOAuthOptions } from '@reactive-agents/mcp-server'
 import type { AgentResult } from '../builder/types.js'
 import { a2aResultToEffect } from './a2a-executor.js'
-import { declineMessage } from './decline-message.js'
+import { mcpDeclineMessage } from './decline-message.js'
 
 /** What the serve facade needs from the agent: its `run()` and its build-time defaults. */
 export interface ServeDeps {
     /** The agent's `run()`, narrowed to the options the servers pass. */
-    readonly run: (input: string, options?: { readonly taskId?: string }) => Promise<AgentResult>
+    readonly run: (
+        input: string,
+        options?: { readonly taskId?: string; readonly signal?: AbortSignal },
+    ) => Promise<AgentResult>
     /** Display name: `.withName()` value, else the agent id. */
     readonly name: string
     /** Default A2A port from `.withA2A({port})`. */
@@ -61,7 +64,7 @@ export interface ServeA2AHandle {
 }
 
 /** Options for `agent.serveMCP()` over streamable HTTP (the default transport). */
-export interface ServeMcpOptions {
+export interface ServeMcpOptions extends ServeMcpRunOptions {
     /** Transport. Omit or `'http'` for streamable HTTP; see {@link ServeMcpStdioOptions} for stdio. */
     readonly transport?: 'http'
     /** Port to bind; `0` picks a free port. Defaults to `3001` (A2A uses `3000`, so both can run). */
@@ -96,6 +99,23 @@ export interface ServeMcpOptions {
     readonly allowedOrigins?: readonly string[]
 }
 
+/** Run limits and failure reporting shared by both `serveMCP()` transports. */
+export interface ServeMcpRunOptions {
+    /**
+     * Most agent runs in flight at once. A call past the limit gets the tool error
+     * "Server busy" and does not start a run. A positive integer; defaults to `4`.
+     * Over HTTP the limit spans all requests.
+     */
+    readonly maxConcurrentRuns?: number
+    /**
+     * Receives the detail of a failed run: the error a `run()` rejection carries,
+     * or the `error` string of a `success: false` result. The MCP caller only sees
+     * the generic "Agent run failed" (or the abstention reason when the agent
+     * abstained). Defaults to writing one line to stderr (off the stdio protocol stream).
+     */
+    readonly onError?: (error: unknown) => void
+}
+
 /** A running MCP server. */
 export interface ServeMcpHandle {
     /** The bound port (the real one when `port: 0` was passed). */
@@ -114,7 +134,7 @@ export interface ServeMcpHandle {
  * there (logs, status output) corrupts the stream, so route it to stderr or
  * pass a dedicated `stdout` stream.
  */
-export interface ServeMcpStdioOptions {
+export interface ServeMcpStdioOptions extends ServeMcpRunOptions {
     /** Selects the stdio transport. */
     readonly transport: 'stdio'
     /** Tool description the MCP host's model reads. Defaults to `Runs the <name> agent on a task ...`. */
@@ -131,7 +151,7 @@ export interface ServeMcpStdioOptions {
 
 /** A running MCP stdio server. */
 export interface ServeMcpStdioHandle {
-    /** Close the transport. In-flight tool calls see their abort signal fire; the runs themselves finish. */
+    /** Close the transport. In-flight tool calls see their abort signal fire, which stops their runs. */
     stop(): Promise<void>
 }
 
@@ -139,17 +159,32 @@ export interface ServeMcpStdioHandle {
 export const defaultMcpDescription = (name: string): string =>
     `Runs the ${name} agent on a task and returns its answer. Pass the task in plain language as \`input\`.`
 
-/**
- * The one `run_agent` executor both MCP transports use: `run()` gets the input
- * text only (no transport or auth data), and `success: false` is reported with
- * {@link declineMessage}, the same text `serveA2A()` reports.
- */
-export const mcpExecutor = (run: ServeDeps['run']): AgentExecutor => async (input) => {
-    const result = await run(input)
-    return result.success
-        ? { output: result.output, success: true }
-        : { output: declineMessage(result), success: false }
+/** Default {@link ServeMcpRunOptions.onError}: one line on stderr, the shape `@reactive-agents/mcp-server` uses. */
+export const defaultMcpOnError = (error: unknown): void => {
+    console.error(`[serveMCP] agent run failed: ${errorMessage(error)}`)
 }
+
+/**
+ * The one `run_agent` executor both MCP transports use. `run()` gets the input
+ * text and the call's abort signal only (no transport or auth data), so a host
+ * cancel or a closed connection stops the run. `success: false` is reported
+ * with {@link mcpDeclineMessage}: a run `error` goes to `onError`, never to the
+ * caller.
+ */
+export const mcpExecutor =
+    (run: ServeDeps['run'], onError: (error: unknown) => void = defaultMcpOnError): AgentExecutor =>
+    async (input, context) => {
+        const result = await run(input, context?.signal ? { signal: context.signal } : undefined)
+        if (result.success) return { output: result.output, success: true }
+        if (result.error !== undefined) {
+            try {
+                onError(result.error)
+            } catch {
+                // A throwing reporter must not replace the caller's decline text.
+            }
+        }
+        return { output: mcpDeclineMessage(result), success: false }
+    }
 
 /**
  * Serve the agent over A2A (body of `ReactiveAgent.serveA2A()`, moved verbatim).
@@ -224,10 +259,12 @@ export async function serveA2AFacade(deps: ServeDeps, options?: ServeA2AOptions)
  * so a host sees the same tool and the same decline text either way. The HTTP
  * bearer token stays in the HTTP layer (`secureServe`), so it never reaches
  * the agent (MCP security best practices: no token passthrough). A `run()`
- * rejection becomes `isError: true` with its message.
+ * rejection or a run `error` becomes `isError: true` with the generic
+ * "Agent run failed"; the detail goes to `onError`.
  *
- * Cancellation limit: `run()` takes no abort signal, so the host closing the
- * call stops the exchange but not the run, which finishes in the background.
+ * Cancellation: the call's abort signal (host cancel, closed connection,
+ * `stop()`) is passed to `run()`, which interrupts the run. Durable agents
+ * (`.withDurableRuns()`) and plan runs do not honor it yet.
  */
 export async function serveMcpFacade(
     deps: ServeDeps,
@@ -235,11 +272,13 @@ export async function serveMcpFacade(
 ): Promise<ServeMcpHandle | ServeMcpStdioHandle> {
     const name = options?.name ?? deps.name
     const description = options?.description ?? defaultMcpDescription(name)
-    const executor = mcpExecutor(deps.run)
+    const onError = options?.onError ?? defaultMcpOnError
+    const executor = mcpExecutor(deps.run, onError)
+    const maxConcurrentRuns = options?.maxConcurrentRuns
     const { createAgentMcpServer, serveAgentMcpHttp } = await import('@reactive-agents/mcp-server')
     if (options?.transport === 'stdio') {
         const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
-        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName })
+        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName, maxConcurrentRuns, onError })
         await server.connect(new StdioServerTransport(options.stdin, options.stdout))
         return { stop: () => server.close() }
     }
@@ -256,5 +295,7 @@ export async function serveMcpFacade(
         path: options?.path,
         allowedHosts: options?.allowedHosts,
         allowedOrigins: options?.allowedOrigins,
+        maxConcurrentRuns,
+        onError,
     })
 }

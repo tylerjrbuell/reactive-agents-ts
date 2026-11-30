@@ -34,7 +34,7 @@ import { makeDurableFacade, type PendingInteraction, type ResumeRunOptions, type
 import { buildRunTaskEffect, type RunTaskDeps, type RunTaskEffectOptions } from './agent/run-task-effect.js'
 import { makeSessionHistoryStore } from './agent/session-store.js'
 import { startStreamPump } from './agent/stream-pump.js'
-import { armAbortTerminal, bareBuilderFailure, driveApprovals, mapRunBoundaryError, publishAgentTerminated } from './agent/run-contract.js'
+import { armAbortTerminal, bareBuilderFailure, driveApprovals, mapRunBoundaryError, publishAgentTerminated, runAbortSignal, type RunSignalOption } from './agent/run-contract.js'
 import { serveA2AFacade, serveMcpFacade, type ServeA2AHandle, type ServeA2AOptions, type ServeDeps, type ServeMcpHandle, type ServeMcpOptions, type ServeMcpStdioHandle, type ServeMcpStdioOptions } from './agent/serve-facade.js'
 import type { ExecutionContext } from './types.js'
 import type { RuntimeErrors } from './errors.js'
@@ -719,7 +719,7 @@ export class ReactiveAgent<TOut = unknown> {
                 readonly toolName: string
                 readonly args: unknown
             }) => boolean | { approve: boolean; reason?: string } | Promise<boolean | { approve: boolean; reason?: string }>
-        } & EnvironmentUpdateOption & PostureOption & OriginOption & WorkspaceOption & SkillsRunOption & TodoSeedOption & PlanRunOption
+        } & EnvironmentUpdateOption & PostureOption & OriginOption & WorkspaceOption & SkillsRunOption & TodoSeedOption & PlanRunOption & RunSignalOption
     ): Promise<AgentResult & { object?: TOut }> {
         if (options?.plan && !isPlanEmpty(options.plan)) { const { plan, ...rest } = options; return executeFacade(this, input, plan, rest) }
         // Run the task on ManagedRuntime only — do not wrap in Effect.runPromise(Effect.promise(...)),
@@ -739,8 +739,8 @@ export class ReactiveAgent<TOut = unknown> {
         // lets terminate() interrupt the fiber (and thus any in-flight provider
         // HTTP request that forwards the signal, e.g. Ollama) rather than only
         // halting at the next phase boundary. undefined without .withKillSwitch()
-        // (the service is Layer.empty, so acquisition swallows to undefined).
-        const runSignal = await this.acquireRunSignal()
+        // (the service is Layer.empty, so acquisition swallows to undefined); run(input, { signal }) joins it.
+        const runSignal = runAbortSignal(await this.acquireRunSignal(), options?.signal)
         const terminal = armAbortTerminal({ signal: runSignal, taskId: taskIdOpt.taskId, publish: (tid) => publishAgentTerminated(this.runtime, this.agentId, tid, 'terminate() called') })
 
         const execute = async (): Promise<AgentResult> => {
@@ -808,7 +808,7 @@ export class ReactiveAgent<TOut = unknown> {
      * `{ input: string }`). Default: streamable HTTP, resolving once bound (`127.0.0.1:3001/mcp`);
      * `{ transport: 'stdio' }` speaks JSON-RPC on stdin/stdout. Name from `.withName()`. On both, a
      * decline (`success: false`) is a tool error worded as `serveA2A()` words it. `token` guards HTTP
-     * only, never reaching the run. `run()` takes no abort signal: a host cancel does not stop the run.
+     * only, never reaching the run. A host cancel or closed connection aborts the run via `run(input, { signal })`.
      * @example `(await agent.serveMCP({ port: 3001 })).url` or `await agent.serveMCP({ transport: 'stdio' })`
      */
     serveMCP(options: ServeMcpStdioOptions): Promise<ServeMcpStdioHandle>
