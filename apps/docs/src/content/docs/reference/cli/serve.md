@@ -47,7 +47,7 @@ rax serve [--agent <file>] [--protocol a2a|mcp] [--transport http|stdio] [--port
 
 `RA_SERVE_HOST` and `RA_SERVE_TOKEN` still work for A2A, with a deprecation warning on stderr.
 
-MCP over HTTP has no OAuth: neither `rax serve` nor `agent.serveMCP()` can act as an OAuth resource server yet. For a remote deployment, set `RA_MCP_TOKEN` and put the server behind a TLS proxy.
+`rax serve` has no OAuth flags: for a remote deployment, set `RA_MCP_TOKEN` and put the server behind a TLS proxy. OAuth 2.1 resource-server mode is available from code with `agent.serveMCP({ oauth })`; see [OAuth 2.1 resource server](/guides/serve-over-mcp/#oauth-21-resource-server).
 
 ## A2A endpoints
 

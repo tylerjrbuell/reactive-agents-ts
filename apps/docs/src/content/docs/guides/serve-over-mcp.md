@@ -2,7 +2,8 @@
 title: Serve an agent over MCP
 description: >-
   Put a Reactive Agents agent inside Claude Code, Cursor or Codex: agent.serveMCP() and rax serve --protocol mcp
-  expose it as one run_agent tool over streamable HTTP or stdio, with loopback, token and Origin defaults.
+  expose it as one run_agent tool over streamable HTTP or stdio, with loopback, Origin, bearer-token and OAuth 2.1
+  resource-server protection.
 stability: experimental
 topic: mcp
 related:
@@ -22,7 +23,7 @@ Three ways to serve:
 |-----|-----------|-------------|
 | `rax serve --protocol mcp --transport stdio` | stdio | The host should start the agent itself. Simplest for a local coding tool |
 | `rax serve --protocol mcp` | streamable HTTP | The agent runs as its own process and hosts connect to a URL |
-| `agent.serveMCP()` | streamable HTTP | You build the agent in code, or need the host and origin allowlists |
+| `agent.serveMCP()` | streamable HTTP | You build the agent in code, or need the host and origin allowlists or [OAuth](#oauth-21-resource-server) |
 
 The serving API is experimental: option names and HTTP defaults can change between minors.
 
@@ -125,8 +126,9 @@ It returns `{ port, url, stop() }`. `port` is the bound port, the real one when 
 | Option | Default | Description |
 |--------|---------|-------------|
 | `port` | `3001` | Port to bind; `0` picks a free port. A2A defaults to `3000`, so both can run |
-| `hostname` | `127.0.0.1` | Interface to bind. A non-loopback bind requires `token` |
-| `token` | none | Static bearer token required on every request |
+| `hostname` | `127.0.0.1` | Interface to bind. A non-loopback bind requires `token` or `oauth` |
+| `token` | none | Static bearer token required on every request. Exclusive with `oauth` |
+| `oauth` | none | OAuth 2.1 resource-server mode: accept access tokens from your authorization server. Exclusive with `token`. See [OAuth 2.1 resource server](#oauth-21-resource-server) |
 | `name` | `.withName()` value, else the agent id | Server name and tool title |
 | `description` | `Runs the <name> agent on a task and returns its answer. ...` | Tool description the host's model reads. Say what the agent is good at |
 | `toolName` | `run_agent` | Tool name |
@@ -147,12 +149,12 @@ Each call is a separate `run()`. The host's conversation does not carry over bet
 
 ## Security
 
-- **Loopback by default.** The server binds `127.0.0.1`. Binding any other interface without a token fails at start.
+- **Loopback by default.** The server binds `127.0.0.1`. Binding any other interface without `token` or `oauth` fails at start.
 - **Bearer token.** With `token` (or `RA_MCP_TOKEN`), every request needs `Authorization: Bearer <token>`. The token authenticates the HTTP request only: it never reaches the agent, its tools or its trace.
 - **Host and Origin checks.** A request whose `Host` header is not an allowed host name gets `403`, which blocks DNS rebinding. A request with any `Origin` header gets `403` unless the origin is in `allowedOrigins`. Desktop hosts and CLIs send no `Origin`.
 - **Stateless.** There are no session IDs. The endpoint accepts `POST` only (`GET` and `DELETE` get `405`), and request bodies are capped at 1 MiB.
 
-For a remote deployment, bind a specific address or use `allowedHosts`, set a long random token, and put the server behind a TLS proxy:
+For a remote deployment, bind a specific address or use `allowedHosts`, set a long random token (or use [OAuth](#oauth-21-resource-server)), and put the server behind a TLS proxy:
 
 ```ts
 import { ReactiveAgents } from "reactive-agents";
@@ -168,9 +170,82 @@ const server = await agent.serveMCP({
 
 From the CLI, the same deployment is `RA_MCP_HOST=0.0.0.0 RA_MCP_TOKEN=... RA_MCP_ALLOWED_HOSTS=agents.example.com rax serve --agent researcher.agent.json --protocol mcp`. A wildcard `RA_MCP_HOST` without `RA_MCP_ALLOWED_HOSTS` exits with code `2`; see [rax serve](/reference/cli/serve/#mcp-over-http).
 
+## OAuth 2.1 resource server
+
+Instead of one shared token, the server can accept access tokens issued by your own OAuth 2.1 authorization server, following the MCP authorization spec. Pass `oauth` to `agent.serveMCP()`, or to `serveAgentMcpHttp()` from `@reactive-agents/mcp-server`. The server only checks tokens: it never issues them or registers clients.
+
+OAuth is available from code only. `rax serve` has no OAuth flags, and stdio has no OAuth: the MCP spec defines authorization for HTTP transports, and a stdio server takes its credentials from the environment the host passes it.
+
+### Set up the authorization server
+
+1. Register an API or resource whose identifier (often called the audience) is the public URL of the MCP endpoint, for example `https://agents.example.com/mcp`. Tokens must carry exactly this value in `aud`.
+2. Define the scope callers need, for example `agents:run`.
+3. Note the issuer URL (the token's `iss`, including any trailing slash) and the JWKS URL.
+
+### Serve with OAuth
+
+```ts
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create().withName("researcher").withProvider("anthropic").build();
+
+const server = await agent.serveMCP({
+  hostname: "0.0.0.0",
+  allowedHosts: ["agents.example.com"],
+  oauth: {
+    resource: "https://agents.example.com/mcp",
+    authorizationServers: ["https://auth.example.com/"],
+    jwksUri: "https://auth.example.com/.well-known/jwks.json",
+    requiredScopes: ["agents:run"],
+  },
+});
+```
+
+`oauth` satisfies the non-loopback rule, so this binds every interface without a static token. Put it behind a TLS proxy that forwards both `/mcp` and `/.well-known/oauth-protected-resource*` to the server.
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `resource` | required | Canonical URL of this MCP server. Tokens must carry it as their audience (RFC 8707). `https` unless the host is loopback; no `#fragment` |
+| `authorizationServers` | required | Issuer URLs, listed in the metadata. A JWT's `iss` must equal one exactly. At least one; `https` unless loopback |
+| `jwksUri` | none | JWKS endpoint for the built-in JWT check (signature, `iss`, `aud`, `exp`, `nbf`). `https` unless loopback |
+| `verifier` | none | Custom verifier for opaque tokens, for example RFC 7662 introspection. Pass exactly one of `jwksUri` and `verifier` |
+| `requiredScopes` | none | Scopes every call needs, read from the token's `scope` string or `scp` array. Advertised as `scopes_supported` and in the `401` challenge |
+| `algorithms` | `["RS256", "ES256", "EdDSA"]` | Accepted JWS algorithms. `HS*` and `none` are dropped even if listed |
+
+A `verifier` implements `verifyAccessToken(token)` and returns the MCP SDK's `AuthInfo` (both types are exported from `@reactive-agents/mcp-server`). Its `resource` must equal `oauth.resource` (fragment ignored) and an `expiresAt` in the past is rejected; otherwise the request gets `401`. Required scopes are still enforced.
+
+### Discovery metadata
+
+The server publishes RFC 9728 protected-resource metadata without authentication, at the path-suffixed URL and at the root:
+
+- `https://agents.example.com/.well-known/oauth-protected-resource/mcp` (the suffix is the path of `resource`)
+- `https://agents.example.com/.well-known/oauth-protected-resource`
+
+The JSON lists `resource`, `authorization_servers`, `scopes_supported` (when `requiredScopes` is set) and `bearer_methods_supported: ["header"]`. MCP hosts read it from the `401` challenge to find your authorization server.
+
+### Responses
+
+| Request | Status | `WWW-Authenticate` |
+|---------|--------|--------------------|
+| No `Authorization: Bearer` header | `401` | `Bearer resource_metadata="<metadata URL>", scope="<required scopes>"` |
+| Token fails verification | `401` | Same, with `error="invalid_token"` |
+| Valid token without a required scope | `403` | `Bearer error="insufficient_scope", scope="...", resource_metadata="..."` |
+| `access_token` in the query string, even a valid one | `400` | `Bearer error="invalid_request", resource_metadata="..."` |
+
+`scope` in a challenge never includes `offline_access`. The `Authorization` header is the only accepted token carrier.
+
+### Fails closed
+
+A token fails verification when its signature, key, `iss` or `aud` does not match, when it is expired, not yet valid or has no `exp` (60 seconds of clock leeway), when its algorithm is not allowed, when the JWKS endpoint cannot be reached, or when a custom verifier throws. Error responses never echo the token or a verifier's error text.
+
+Unsafe configuration is refused at start: `serveMCP()` rejects with `McpServerConfigError` when both `token` and `oauth` are set, a URL uses `http` on a non-loopback host, `resource` has a fragment, `authorizationServers` is empty, there is not exactly one of `jwksUri` and `verifier`, no asymmetric algorithm is left, or a required scope has invalid characters.
+
+### The token stays at the HTTP layer
+
+Only the allow-or-deny decision crosses into the MCP handler. The agent, its tools and its trace never see the access token or its claims, so a run cannot tell which caller sent it.
+
 ## Limits
 
-- **No OAuth yet.** The server cannot act as an OAuth 2.1 resource server. Remote access uses a static bearer token.
 - **Cancelling does not stop the run.** When the host cancels the call or drops the connection, the HTTP exchange ends, but the agent run continues in the background until it finishes. Bound long runs with the agent's own limits (iterations, timeout, budget).
 - **No progress notifications.** The result arrives as one response when the run ends.
 - **One tool.** The host sees `run_agent` only, not the agent's own tools.

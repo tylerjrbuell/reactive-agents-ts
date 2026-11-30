@@ -30,7 +30,7 @@ Methods on the built agent (not the builder). Both bind loopback by default and 
 | Method | Signature | Description |
 | ------ | --------- | ----------- |
 | `serveA2A` | `(options?: ServeA2AOptions) => Promise<{ port, stop() }>` | Serve over [A2A](/features/a2a-protocol/). Options `port` (default from `.withA2A()`, else `3000`), `basePath`, `hostname`, `token`, `name`, `description` |
-| `serveMCP` | `(options?: ServeMcpOptions) => Promise<{ port, url, stop() }>` | Serve to MCP hosts as one tool (`run_agent`, input `{ input: string }`) over streamable HTTP, default `http://127.0.0.1:3001/mcp`. Options `port`, `hostname`, `token`, `name` (default from `.withName()`), `description`, `toolName`, `path`, `allowedHosts`, `allowedOrigins`. Experimental. See [Serve an agent over MCP](/guides/serve-over-mcp/) |
+| `serveMCP` | `(options?: ServeMcpOptions) => Promise<{ port, url, stop() }>` | Serve to MCP hosts as one tool (`run_agent`, input `{ input: string }`) over streamable HTTP, default `http://127.0.0.1:3001/mcp`. Options `port`, `hostname`, `token`, `oauth` (OAuth 2.1 resource server: `resource`, `authorizationServers`, `jwksUri` or `verifier`, `requiredScopes`, `algorithms`; exclusive with `token`), `name` (default from `.withName()`), `description`, `toolName`, `path`, `allowedHosts`, `allowedOrigins`. Experimental. See [Serve an agent over MCP](/guides/serve-over-mcp/) |
 
 ## MCP
 
