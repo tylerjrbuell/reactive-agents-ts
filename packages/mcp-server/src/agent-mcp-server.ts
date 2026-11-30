@@ -15,6 +15,7 @@ import {
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { messageOf } from "./errors.js";
+import { PACKAGE_VERSION } from "./version.js";
 
 /**
  * Runs the agent on one task. The package never imports the runtime: the host
@@ -39,7 +40,10 @@ export interface AgentMcpServerOptions {
   readonly name: string;
   /** What the agent does. Becomes the tool description the host's model reads. */
   readonly description: string;
-  /** Server version advertised in the handshake. Defaults to `"0.0.0"`. */
+  /**
+   * Server version advertised in the handshake. Defaults to this package's version
+   * ({@link PACKAGE_VERSION}), which tracks the lockstep framework release.
+   */
   readonly version?: string;
   /** Runs the agent. See {@link AgentExecutor}. */
   readonly executor: AgentExecutor;
@@ -109,7 +113,7 @@ export function createAgentMcpServer(options: AgentMcpServerOptions): AgentMcpSe
     },
   };
 
-  const server = new Server({ name: options.name, version: options.version ?? "0.0.0" }, { capabilities: { tools: {} } });
+  const server = new Server({ name: options.name, version: options.version ?? PACKAGE_VERSION }, { capabilities: { tools: {} } });
 
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [tool] }));
   server.setRequestHandler(CallToolRequestSchema, async (request, extra): Promise<CallToolResult> => {

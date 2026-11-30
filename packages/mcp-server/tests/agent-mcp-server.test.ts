@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -48,6 +49,22 @@ describe("createAgentMcpServer", () => {
     expect(tools[0]?.description).toContain("Answers test questions");
     expect(tools[0]?.title).toBe("test-agent");
     expect(tools[0]?.inputSchema.required).toEqual(["input"]);
+  });
+
+  // RED-ON-CUT: the handshake default must be the package version, never a hand-typed literal
+  // (live 2026-11-30: `rax serve --protocol mcp` advertised serverInfo.version "0.0.0").
+  test("serverInfo.version defaults to the package.json version; an explicit version wins", async () => {
+    const pkg: unknown = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    const expected = typeof pkg === "object" && pkg !== null && "version" in pkg ? pkg.version : undefined;
+    expect(typeof expected).toBe("string");
+    expect(expected).not.toBe("0.0.0");
+
+    const executor: AgentExecutor = async () => ({ output: "", success: true });
+    const { client: byDefault } = await connect({ executor });
+    expect(byDefault.getServerVersion()).toEqual({ name: "test-agent", version: expected as string });
+
+    const { client: explicit } = await connect({ executor, version: "9.8.7" });
+    expect(explicit.getServerVersion()?.version).toBe("9.8.7");
   });
 
   // RED-ON-CUT: the tool callback must call the executor with the caller's input and return its output.
