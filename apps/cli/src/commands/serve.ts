@@ -33,8 +33,9 @@ const HELP = `
                                 (a non-loopback host requires the token)
     RA_MCP_ALLOWED_HOSTS        Comma-separated hostnames accepted in the Host header;
                                 required when RA_MCP_HOST is 0.0.0.0 or ::
-                                OAuth is not built yet: for remote access, use
-                                RA_MCP_TOKEN behind a TLS-terminating proxy
+                                rax serve has no OAuth flags: for remote access, use
+                                RA_MCP_TOKEN behind a TLS-terminating proxy, or
+                                OAuth from code via agent.serveMCP({ oauth })
 
   Exit codes:
     0 stopped by SIGINT/SIGTERM (stdio: or the host closed stdin)

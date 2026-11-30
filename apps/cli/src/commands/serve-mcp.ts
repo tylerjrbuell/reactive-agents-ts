@@ -91,8 +91,9 @@ function onShutdown(fn: () => Promise<void>, watchStdin: boolean): void {
  * bind address, `RA_MCP_TOKEN` a static bearer token (required for a
  * non-loopback bind) and `RA_MCP_ALLOWED_HOSTS` the hostnames accepted in the
  * `Host` header (required for a wildcard bind such as `0.0.0.0`; a missing
- * list exits 2). OAuth resource-server mode is not built yet: for remote
- * access, use `RA_MCP_TOKEN` behind a TLS-terminating proxy.
+ * list exits 2). `rax serve` has no OAuth flags: for remote access, use
+ * `RA_MCP_TOKEN` behind a TLS-terminating proxy, or OAuth resource-server mode
+ * from code via `agent.serveMCP({ oauth })`.
  */
 export async function serveMcpHttp(agent: ReactiveAgent, target: ServeMcpTarget): Promise<void> {
   const hostname = process.env.RA_MCP_HOST;
