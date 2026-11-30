@@ -5,7 +5,7 @@ import {
   builderConfigFromAgent,
   builderDefaults,
   exampleBuilderConfig,
-  importBuilderConfig,
+  builderConfigFromImport,
   launchSummaryOf,
   prefillFromSnapshot,
   relativeTime,
@@ -102,13 +102,22 @@ describe("Lab header: Load example and Import", () => {
     expect(ex).toMatchObject({ provider: "ollama", model: "qwen3:14b", strategy: "plan-execute-reflect", tools: ["web-search", "file-write"] });
     expect(ex.memory.episodic).toBe(true);
   });
-  test("import merges a JSON object over the defaults; anything else is refused", () => {
-    const imported = importBuilderConfig(defaults(), JSON.stringify({ strategy: "reflexion", memory: { semantic: true } }));
-    expect(imported?.strategy).toBe("reflexion");
-    expect(imported?.memory.semantic).toBe(true);
-    expect(imported?.memory.working).toBe(defaults().memory.working);
-    expect(importBuilderConfig(defaults(), "not json")).toBeNull();
-    expect(importBuilderConfig(defaults(), "[1,2]")).toBeNull();
-    expect(importBuilderConfig(defaults(), "null")).toBeNull();
+  test("a Lab config import merges over the defaults, nested blocks included", () => {
+    const imported = builderConfigFromImport(defaults(), { format: "cortex-lab", fields: { strategy: "reflexion", memory: { semantic: true } } });
+    expect(imported.strategy).toBe("reflexion");
+    expect(imported.memory.semantic).toBe(true);
+    expect(imported.memory.working).toBe(defaults().memory.working);
+    expect(imported.provider).toBe("ollama"); // the Settings default, not the static one
+  });
+
+  test("mapped fields (Agent Spec, AgentConfig) are hydrated: JSON values become the panel's text", () => {
+    const imported = builderConfigFromImport(defaults(), {
+      format: "agent-spec",
+      fields: { provider: "openai", outputSchema: { type: "object" }, harness: { planRecon: true }, documents: [{ source: "a.md" }], skills: { paths: [], global: true } },
+    });
+    expect(JSON.parse(imported.outputSchema)).toEqual({ type: "object" });
+    expect(JSON.parse(imported.harness)).toEqual({ planRecon: true });
+    expect(JSON.parse(imported.documents)).toEqual([{ source: "a.md" }]);
+    expect(imported.skills.global).toBe(true);
   });
 });

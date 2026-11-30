@@ -2,7 +2,7 @@
  * Lab Builder rules: the builder's config shape, the ad-hoc launch action menu,
  * Edit & Rerun prefill from a run snapshot, and loading a saved agent's config.
  */
-import { type AgentConfig, type CortexAgentToolConfig, defaultConfig } from "./types/agent-config.js";
+import { type AgentConfig, type CortexAgentToolConfig, defaultConfig, hydrateAgentConfig } from "./types/agent-config.js";
 import { formatRelativeTime } from "@reactive-agents/ui-core";
 import { approvalPolicyFrom, asksBeforeRiskyToolsFrom } from "./approval-policy.js";
 
@@ -76,19 +76,22 @@ export function exampleBuilderConfig(defaults: BuilderAgentConfig): BuilderAgent
   };
 }
 
+/** The part of a server import (`POST /api/agent-config/import`) the Builder loads. */
+export interface BuilderImportSource {
+  /** `agent-spec` / `agent-config` fields come from the server's mapping; `cortex-lab` is the file's own builder config. */
+  readonly format: "agent-spec" | "agent-config" | "cortex-lab";
+  readonly fields: Record<string, unknown>;
+}
+
 /**
- * An imported agent config JSON (the panel's or Lab's Export) loaded over the
- * defaults, nested blocks merged; null when the text is not a JSON object.
+ * An imported agent file loaded into the Builder, nested blocks merged over the
+ * defaults. Mapped fields (Agent Spec, plain AgentConfig) are in the stored shape
+ * (`outputSchema`, `harness`, `documents` as JSON values), so they are hydrated
+ * first; a Lab builder config (old envelope, panel export) loads as it always did.
  */
-export function importBuilderConfig(defaults: BuilderAgentConfig, text: string): BuilderAgentConfig | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  return builderConfigFromAgent(defaults, parsed as BuilderAgentConfig);
+export function builderConfigFromImport(defaults: BuilderAgentConfig, imported: BuilderImportSource): BuilderAgentConfig {
+  const source = imported.format === "cortex-lab" ? imported.fields : hydrateAgentConfig({ ...imported.fields });
+  return builderConfigFromAgent(defaults, source as BuilderAgentConfig);
 }
 
 /** Inputs the ad-hoc primary button reads. */
@@ -194,6 +197,7 @@ export function builderConfigFromAgent(defaults: BuilderAgentConfig, sourceConfi
       ...(sourceConfig.skills?.activate?.length
         ? { activate: [...sourceConfig.skills.activate] }
         : {}),
+      ...(sourceConfig.skills?.global === true ? { global: true } : {}),
     },
   };
 }

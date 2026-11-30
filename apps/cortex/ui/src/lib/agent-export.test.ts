@@ -1,5 +1,13 @@
 import { describe, it, expect } from "bun:test";
-import { agentExportFilename, agentSourceBody, fetchAgentSource, generateAgentJson } from "./agent-export.js";
+import {
+  agentExportFilename,
+  agentImportNotes,
+  agentSourceBody,
+  fetchAgentFile,
+  fetchAgentSource,
+  importAgentFile,
+  type AgentFileImport,
+} from "./agent-export.js";
 import { cortexRunsPostBody } from "./cortex-runs-post-body.js";
 import { defaultConfig, type AgentConfig } from "./types/agent-config.js";
 
@@ -54,16 +62,72 @@ describe("fetchAgentSource", () => {
 describe("agentExportFilename", () => {
   it("slugs the name", () => {
     expect(agentExportFilename("Research Bot!", "ts")).toBe("research-bot.ts");
-    expect(agentExportFilename("  ", "json")).toBe("agent.json");
+    expect(agentExportFilename("Research Bot!", "agent.json")).toBe("research-bot.agent.json");
+    expect(agentExportFilename("  ", "agent.json")).toBe("agent.agent.json");
   });
 });
 
-describe("generateAgentJson", () => {
-  it("serializes the config as pretty JSON", () => {
-    const cfg = { ...defaultConfig(), model: "claude-sonnet-4-6" };
-    const json = generateAgentJson(cfg, "Bot");
-    const parsed = JSON.parse(json) as { name: string; config: { model: string } };
-    expect(parsed.name).toBe("Bot");
-    expect(parsed.config.model).toBe("claude-sonnet-4-6");
+describe("fetchAgentFile", () => {
+  it("posts the export body and returns the Agent Spec document + notInFile", async () => {
+    let seen: { url: string; body: unknown } | undefined;
+    const doc = { component_type: "Agent", name: "Bot" };
+    const r = await fetchAgentFile(defaultConfig(), "Bot", async (url, init) => {
+      seen = { url, body: JSON.parse(String(init.body)) };
+      return new Response(JSON.stringify({ document: doc, notInFile: [{ setting: "Judgment backend", call: "withJudgment" }] }));
+    });
+    expect(seen?.url).toEndWith("/api/agent-config/file");
+    expect(seen?.body).toEqual(agentSourceBody(defaultConfig(), "Bot"));
+    expect(r).toEqual({ ok: true, value: { document: doc, notInFile: [{ setting: "Judgment backend", call: "withJudgment" }] } });
+  });
+
+  it("returns the server's error on a failed export", async () => {
+    const r = await fetchAgentFile(defaultConfig(), "Bot", async () => new Response(JSON.stringify({ error: "bad config" }), { status: 400 }));
+    expect(r).toEqual({ ok: false, error: "bad config" });
+  });
+});
+
+describe("importAgentFile", () => {
+  it("sends the file text and reads the import", async () => {
+    let body: unknown;
+    const r = await importAgentFile("{}", async (_url, init) => {
+      body = JSON.parse(String(init.body));
+      return new Response(
+        JSON.stringify({ format: "agent-spec", fields: { agentName: "x" }, requiredTools: ["lookup"], missingSecrets: [], ignored: ["description"], unmatchedMcpServers: [] }),
+      );
+    });
+    expect(body).toEqual({ text: "{}" });
+    expect(r).toEqual({
+      ok: true,
+      value: { format: "agent-spec", fields: { agentName: "x" }, requiredTools: ["lookup"], missingSecrets: [], ignored: ["description"], unmatchedMcpServers: [] },
+    });
+  });
+
+  it("returns the server's message for a file it cannot read (a Flow root)", async () => {
+    const r = await importAgentFile("{}", async () =>
+      new Response(JSON.stringify({ error: 'Agent Spec root component_type "Flow" is not supported yet', reason: "unsupported-component" }), { status: 422 }),
+    );
+    expect(r).toEqual({ ok: false, error: 'Agent Spec root component_type "Flow" is not supported yet' });
+  });
+});
+
+describe("agentImportNotes", () => {
+  const base: AgentFileImport = { format: "agent-spec", fields: {}, requiredTools: [], missingSecrets: [], ignored: [], unmatchedMcpServers: [] };
+
+  it("is empty when everything carried over", () => {
+    expect(agentImportNotes(base)).toEqual([]);
+  });
+
+  it("names each kind of loss", () => {
+    const notes = agentImportNotes({
+      ...base,
+      requiredTools: ["lookup_order"],
+      unmatchedMcpServers: ["docs"],
+      missingSecrets: ["GITHUB_TOKEN"],
+      ignored: ["description"],
+      llmUrl: "http://gpu-box:11434",
+    });
+    expect(notes.map((n) => n.items)).toEqual([["lookup_order"], ["docs"], ["GITHUB_TOKEN"], ["description"], ["http://gpu-box:11434"]]);
+    expect(notes[0]?.label).toContain("Tools defined in code");
+    expect(notes[1]?.label).toContain("MCP servers not saved");
   });
 });

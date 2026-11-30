@@ -3,6 +3,8 @@
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import PromptManager from "$lib/components/PromptManager.svelte";
   import AgentExportModal from "$lib/components/AgentExportModal.svelte";
+  import AgentImportNotes from "$lib/components/lab/AgentImportNotes.svelte";
+  import { agentImportNotes, importAgentFile, type AgentImportNote } from "$lib/agent-export.js";
   import type { AgentConfig } from "$lib/types/agent-config.js";
   import { settings } from "$lib/stores/settings.js";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
@@ -30,7 +32,7 @@
     builderConfigFromAgent,
     builderDefaults,
     exampleBuilderConfig,
-    importBuilderConfig,
+    builderConfigFromImport,
     prefillFromSnapshot,
     type BuilderAdHocAction,
     type BuilderAgentConfig,
@@ -82,17 +84,24 @@
   let strategyLabels = $state<ReadonlyMap<string, string>>(new Map());
   const builderStrategyLabel = $derived(strategyLabels.get(builderConfig.strategy));
 
+  // Agent file import (Open Agent Spec, plain AgentConfig or a Lab config): read on the server.
+  let importNotes = $state<{ fileName: string; notes: AgentImportNote[] } | null>(null);
+
   function importBuilderFile(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
-    void file.text().then((text) => {
-      const next = importBuilderConfig(builderDefaultsFromSettings(), text);
-      if (next) {
-        builderConfig = next;
-        selectTab("builder");
-        toast.success("Agent imported", file.name);
-      } else toast.error("Not an agent config", `${file.name} is not a JSON object.`);
+    void file.text().then(async (text) => {
+      const r = await importAgentFile(text);
+      if (!r.ok) {
+        toast.error("Could not import", `${file.name}: ${r.error}`);
+        return;
+      }
+      builderConfig = builderConfigFromImport(builderDefaultsFromSettings(), r.value);
+      selectTab("builder");
+      const notes = agentImportNotes(r.value);
+      if (notes.length > 0) importNotes = { fileName: file.name, notes };
+      else toast.success("Agent imported", file.name);
     });
     input.value = "";
   }
@@ -485,6 +494,10 @@
     name={exportTarget.name}
     onClose={() => (exportTarget = null)}
   />
+{/if}
+
+{#if importNotes}
+  <AgentImportNotes fileName={importNotes.fileName} notes={importNotes.notes} onClose={() => (importNotes = null)} />
 {/if}
 
 {#if deleteConfirmAgent}

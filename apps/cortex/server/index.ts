@@ -65,6 +65,7 @@ import { cortexBanner, cortexLog } from "./cortex-log.js";
 import { applyCortexProcessDefaults, cortexEnv } from "./env-config.js";
 import { CortexStartRefusedError } from "./errors.js";
 import { closeOrphanedChatRuns } from "./db/queries.js";
+import { listMcpServers } from "./db/mcp-queries.js";
 import { isLoopbackHost, resolveCortexHostname } from "./listen-host.js";
 import { bindRefusal, guardConfigFromEnv, guardRequest } from "./request-guard.js";
 
@@ -201,7 +202,11 @@ export async function startCortexServer(
     // One `.use` for two routers: this chain is at the compiler's type-depth limit.
     .use(new Elysia().use(capabilitiesRouter).use(strategyConflictRouter))
     .use(runsRouter(runtime.storeLayer, runtime.runnerLayer))
-    .use(agentConfigSourceRouter(runtime.storeLayer))
+    .use(
+      agentConfigSourceRouter(runtime.storeLayer, {
+        savedMcpServers: () => listMcpServers(runtime.rawDb).map((r) => ({ id: r.server_id, name: r.name })),
+      }),
+    )
     .use(messagesRouter(runtime.rawDb))
     .use(agentsRouter(runtime.rawDb, runtime.gateway))
     .use(gatewayRouter(runtime.rawDb, runtime.gateway, new ChannelCredentials(providerKeys), { hub: runtime.hub }))

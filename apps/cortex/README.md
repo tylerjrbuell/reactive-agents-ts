@@ -49,7 +49,7 @@ The connection is best-effort: if Cortex is not running, the agent still runs an
 - **Beacon**: a live board of running agents, with a prompt bar to start a new run.
 - **Runs and run view**: run history, the full trace, "Why it ended", and an inspector with Context (skills and recalled memories), Memory, Safety and Judgments tabs. Compare two runs.
 - **Chat**: a multimodal composer (pictures, audio, files, `@` file tags), slash commands, live approvals and questions before risky tools, and voice (dictation, read aloud, voice mode).
-- **Lab**: an agent builder with TypeScript export, saved agents, memory and skills studios, tools and prompts. Connect a saved gateway agent to Telegram, Signal or a signed webhook, and watch its channels and schedules in the Gateway tab.
+- **Lab**: an agent builder with TypeScript and agent-file export (Open Agent Spec JSON that code, `rax` and the Lab's Import read), saved agents, memory and skills studios, tools and prompts. Connect a saved gateway agent to Telegram, Signal or a signed webhook, and watch its channels and schedules in the Gateway tab.
 - **Settings**: provider keys (including Ollama Cloud), judgment backends, voice engines.
 
 Everything is stored in a local SQLite file (`.cortex/cortex.db` under the directory you start Cortex in), so you can reopen any run later.

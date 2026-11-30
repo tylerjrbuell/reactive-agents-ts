@@ -2,7 +2,7 @@ import { CORTEX_SERVER_URL } from "$lib/constants.js";
 import { cortexRunsPostBody } from "$lib/cortex-runs-post-body.js";
 import { hydrateAgentConfig, type AgentConfig } from "$lib/types/agent-config.js";
 
-/** A setting the agent runs with in Cortex that the exported code does not contain. */
+/** A setting the agent runs with in Cortex that the exported code or file does not contain. */
 export interface CortexOnlySetting {
   readonly setting: string;
   /** The builder call Cortex applies for it. */
@@ -18,11 +18,42 @@ export interface AgentSource {
   readonly notInCode: readonly CortexOnlySetting[];
 }
 
+/** `POST /api/agent-config/file` result. */
+export interface AgentFile {
+  /** Open Agent Spec `Agent` document from the framework's `agentConfigToAgentSpec`. */
+  readonly document: Record<string, unknown>;
+  /** Cortex overlay settings the file leaves out. */
+  readonly notInFile: readonly CortexOnlySetting[];
+}
+
+/** `POST /api/agent-config/import` result: the Builder fields and what did not carry over. */
+export interface AgentFileImport {
+  /** `agent-spec` (Open Agent Spec), `agent-config` (plain AgentConfig JSON) or `cortex-lab` (a Lab config, old envelope included). */
+  readonly format: "agent-spec" | "agent-config" | "cortex-lab";
+  readonly fields: Record<string, unknown>;
+  /** Code tools the file declares; their code is not in the file. */
+  readonly requiredTools: readonly string[];
+  /** Secret references left empty (Cortex never reads secrets from a file). */
+  readonly missingSecrets: readonly string[];
+  /** Fields in the file with no setting here. */
+  readonly ignored: readonly string[];
+  /** The file's model endpoint, when it sets one. */
+  readonly llmUrl?: string;
+  /** MCP servers in the file with no saved server of the same name (not attached). */
+  readonly unmatchedMcpServers: readonly string[];
+}
+
+/** Outcome of a server call: the value, or the error to show. */
+export type ServerResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
+
 /** Outcome of {@link fetchAgentSource}. */
-export type AgentSourceResult = { readonly ok: true; readonly value: AgentSource } | { readonly ok: false; readonly error: string };
+export type AgentSourceResult = ServerResult<AgentSource>;
+
+type FetchImpl = (url: string, init: RequestInit) => Promise<Response>;
+const defaultFetch: FetchImpl = (u, i) => fetch(u, i);
 
 /**
- * Body for `POST /api/agent-config/source`: the desk-run body (`cortexRunsPostBody`)
+ * Body for `POST /api/agent-config/source` and `/file`: the desk-run body (`cortexRunsPostBody`)
  * without the prompt, named `name` (else the config's own agent name). Stored or
  * legacy configs are hydrated first, so a sparse saved agent never crashes.
  */
@@ -33,40 +64,111 @@ export function agentSourceBody(config: AgentConfig, name: string): Record<strin
   return agentName ? { ...body, agentName } : body;
 }
 
-/**
- * Ask the server for the agent's TypeScript: the framework's own emitter over the
- * AgentConfig Cortex builds from, plus the Cortex-only settings it leaves out.
- */
-export async function fetchAgentSource(
-  config: AgentConfig,
-  name: string,
-  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
-): Promise<AgentSourceResult> {
+/** POST `body` as JSON; the parsed reply when `accept` takes it, else the server's `error`. */
+async function postJson<T>(
+  path: string,
+  body: unknown,
+  accept: (json: Record<string, unknown>) => T | undefined,
+  fetchImpl: FetchImpl,
+): Promise<ServerResult<T>> {
   try {
-    const res = await fetchImpl(`${CORTEX_SERVER_URL}/api/agent-config/source`, {
+    const res = await fetchImpl(`${CORTEX_SERVER_URL}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(agentSourceBody(config, name)),
+      body: JSON.stringify(body),
     });
     const json: unknown = await res.json();
-    if (!res.ok || typeof json !== "object" || json === null || typeof (json as { source?: unknown }).source !== "string") {
-      const error = typeof json === "object" && json !== null ? (json as { error?: unknown }).error : undefined;
-      return { ok: false, error: typeof error === "string" ? error : `Export failed (${res.status})` };
-    }
-    const value = json as AgentSource;
-    return { ok: true, value: { source: value.source, notInCode: Array.isArray(value.notInCode) ? value.notInCode : [] } };
+    const obj = typeof json === "object" && json !== null && !Array.isArray(json) ? (json as Record<string, unknown>) : undefined;
+    const value = res.ok && obj ? accept(obj) : undefined;
+    if (value !== undefined) return { ok: true, value };
+    const error = obj?.error;
+    return { ok: false, error: typeof error === "string" ? error : `Request failed (${res.status})` };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
 
-/** Download file name for an export: `research-bot.ts`, `agent.json`. */
-export function agentExportFilename(name: string, ext: "ts" | "json"): string {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agent";
-  return `${slug}.${ext}`;
+const settingsOf = (v: unknown): readonly CortexOnlySetting[] => (Array.isArray(v) ? (v as CortexOnlySetting[]) : []);
+const stringsOf = (v: unknown): readonly string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/**
+ * Ask the server for the agent's TypeScript: the framework's own emitter over the
+ * AgentConfig Cortex builds from, plus the Cortex-only settings it leaves out.
+ */
+export function fetchAgentSource(config: AgentConfig, name: string, fetchImpl: FetchImpl = defaultFetch): Promise<AgentSourceResult> {
+  return postJson(
+    "/api/agent-config/source",
+    agentSourceBody(config, name),
+    (j) => (typeof j.source === "string" ? { source: j.source, notInCode: settingsOf(j.notInCode) } : undefined),
+    fetchImpl,
+  );
 }
 
-/** Serialize the agent as a portable JSON config envelope (read by the Lab's Import). */
-export function generateAgentJson(config: AgentConfig, name: string): string {
-  return JSON.stringify({ name, config }, null, 2);
+/**
+ * Ask the server for the agent file: an Open Agent Spec document from the framework's
+ * `agentConfigToAgentSpec` over the AgentConfig Cortex builds from, plus the
+ * Cortex-only settings it leaves out.
+ */
+export function fetchAgentFile(config: AgentConfig, name: string, fetchImpl: FetchImpl = defaultFetch): Promise<ServerResult<AgentFile>> {
+  return postJson(
+    "/api/agent-config/file",
+    agentSourceBody(config, name),
+    (j) =>
+      typeof j.document === "object" && j.document !== null && !Array.isArray(j.document)
+        ? { document: j.document as Record<string, unknown>, notInFile: settingsOf(j.notInFile) }
+        : undefined,
+    fetchImpl,
+  );
+}
+
+const FORMATS: ReadonlySet<string> = new Set(["agent-spec", "agent-config", "cortex-lab"]);
+
+/**
+ * Read an agent file on the server: an Open Agent Spec document, a plain AgentConfig
+ * JSON, or a Lab config (the old `{ name, config }` envelope included).
+ */
+export function importAgentFile(text: string, fetchImpl: FetchImpl = defaultFetch): Promise<ServerResult<AgentFileImport>> {
+  return postJson(
+    "/api/agent-config/import",
+    { text },
+    (j) =>
+      typeof j.format === "string" && FORMATS.has(j.format) && typeof j.fields === "object" && j.fields !== null
+        ? {
+            format: j.format as AgentFileImport["format"],
+            fields: j.fields as Record<string, unknown>,
+            requiredTools: stringsOf(j.requiredTools),
+            missingSecrets: stringsOf(j.missingSecrets),
+            ignored: stringsOf(j.ignored),
+            ...(typeof j.llmUrl === "string" ? { llmUrl: j.llmUrl } : {}),
+            unmatchedMcpServers: stringsOf(j.unmatchedMcpServers),
+          }
+        : undefined,
+    fetchImpl,
+  );
+}
+
+/** One group of import notes: a plain sentence and the names it is about. */
+export interface AgentImportNote {
+  readonly label: string;
+  readonly items: readonly string[];
+}
+
+/** What an import did not carry over, in plain words; empty when everything did. */
+export function agentImportNotes(imported: AgentFileImport): AgentImportNote[] {
+  const notes: AgentImportNote[] = [];
+  const add = (label: string, items: readonly string[]): void => {
+    if (items.length > 0) notes.push({ label, items });
+  };
+  add("Tools defined in code. The file names them but has no code for them, so the agent cannot call them here.", imported.requiredTools);
+  add("MCP servers not saved in Cortex. They are not attached; add them under Tools, then pick them in the Builder.", imported.unmatchedMcpServers);
+  add("Secrets left empty. Cortex never reads secrets from a file; saved servers and providers use their own.", imported.missingSecrets);
+  add("Fields with no setting here, left out.", imported.ignored);
+  if (imported.llmUrl) add("The file's model endpoint. Cortex uses the endpoint in Settings · Providers.", [imported.llmUrl]);
+  return notes;
+}
+
+/** Download file name for an export: `research-bot.ts`, `research-bot.agent.json`. */
+export function agentExportFilename(name: string, ext: "ts" | "agent.json"): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "agent";
+  return `${slug}.${ext}`;
 }
