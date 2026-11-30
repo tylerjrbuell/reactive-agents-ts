@@ -27,7 +27,7 @@ export type {
 
 export type { JudgeInput } from "./reactive-agent.js";
 export type { ServeA2AOptions, ServeA2AHandle, ServeMcpOptions, ServeMcpHandle, ServeMcpStdioOptions, ServeMcpStdioHandle } from "./agent/serve-facade.js";
-export type { McpOAuthOptions } from "@reactive-agents/mcp-server";
+export type { AuthInfo, McpOAuthOptions, OAuthTokenVerifier } from "@reactive-agents/mcp-server";
 export type { JudgmentModel } from "@reactive-agents/judgment";
 export type {
   JudgeRankCandidate,

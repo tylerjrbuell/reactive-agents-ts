@@ -5,11 +5,14 @@
  * redeclare them (the examples redeclared `ProviderName` before 2026-11-17).
  */
 import type {
+  AuthInfo,
   BillableUsage,
   CodeActionApprovalConflict,
   CodeActionApprovalConflictInput,
   CostSum,
   JudgmentShadowOptions,
+  McpOAuthOptions,
+  OAuthTokenVerifier,
   PriceEntry,
   PricedUsage,
   PriceSource,
@@ -44,3 +47,15 @@ export const shadow: JudgmentShadowOptions = { shadow: true, model: "nimble", ba
 
 // @ts-expect-error `shadow` is the literal `true`: auto-shadow is opt-in, never `false`
 export const shadowOff: JudgmentShadowOptions = { shadow: false };
+
+// `serveMCP({ oauth })` with a custom verifier needs only the facade import.
+const resource = "https://agents.example.com/mcp";
+export const verifier: OAuthTokenVerifier = {
+  verifyAccessToken: async (token: string): Promise<AuthInfo> => ({
+    token,
+    clientId: "client",
+    scopes: ["agent:run"],
+    resource: new URL(resource),
+  }),
+};
+export const oauth: McpOAuthOptions = { resource, authorizationServers: ["https://idp.example.com"], verifier };

@@ -196,6 +196,8 @@ export type {
   ServeMcpStdioOptions,
   ServeMcpStdioHandle,
   McpOAuthOptions,
+  OAuthTokenVerifier,
+  AuthInfo,
 
   // Memory inspection (`agent.memory()`)
   AgentMemoryHandle,
