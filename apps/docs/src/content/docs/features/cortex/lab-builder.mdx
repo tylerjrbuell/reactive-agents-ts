@@ -17,7 +17,11 @@ The TypeScript export is the framework's own `agentConfigToSource` over the same
 
 **Export > Agent file (JSON)** writes an [Open Agent Spec agent file](/reference/agent-file/) with the framework's `agentConfigToAgentSpec`, from the same config Cortex runs, and downloads it as `<name>.agent.json`. The same file loads in code (`loadAgentFile`), in [`rax run --agent`](/reference/cli/#run-an-agent-file) and back in the Lab. Like the TypeScript export, it lists the Cortex-only settings it leaves out under **Not in this file**. No secret is written: a saved provider key stays out, and MCP credentials are references. Host tools are declared by name and inputs, without code. For Ollama the file carries the endpoint Cortex uses.
 
+<CortexShot id="lab-export-agent-file" />
+
 **Import** reads an Open Agent Spec document, a plain `AgentConfig` JSON, or a Lab config (the old `{ name, config }` export and the panel's own export). Settings with a Builder control land in that control; the rest stay under **All framework options**, so the imported agent builds the same as the file. MCP servers attach to saved Cortex servers with the same name. After an import the Lab lists what did not carry over: tools defined in code, MCP servers Cortex has not saved, secret references (Cortex never reads secrets from a file), settings that send run data off your machine (a telemetry upload or a Cortex URL, always left out; see [Telemetry and Cortex reporting](/reference/agent-file/#telemetry-and-cortex-reporting)), fields with no setting, and the file's model endpoint (Cortex uses the one in Settings). A file it cannot read is refused with the reason; a `Flow` document is refused as `unsupported-component`.
+
+<CortexShot id="lab-import-notes" />
 
 | Tab (URL hash)               | Purpose                                                                                                                            |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,6 +65,8 @@ Attaching an MCP server makes all of its tools available; click a tool chip to l
 ### MCP sign-in (OAuth)
 
 An enabled HTTP server (`streamable-http` or `sse`) with an endpoint can sign in from its detail pane in **Tools > Servers**, when it has no `Authorization` header and its auth is empty or `authorization_code`. Cortex runs the framework's own sign-in (`mcpLogin`, see [OAuth 2.1](/guides/tools/mcp-tools/#oauth-21-auth)) and stores the login in the same place as [`rax mcp login`](/reference/cli/#rax-mcp) (`~/.reactive-agents/mcp-auth/`), so one login serves Cortex, `rax` and every agent that connects to that URL. No page or API response carries a token.
+
+<CortexShot id="tools-lab-sign-in" variant="crop" />
 
 - **Status chip** (in the list and the detail pane): **Signed in**, **Sign-in expired**, **Sign-in required** (the last Test or Refresh failed because the server wants a login) or **Waiting for sign-in**. A line under it says when the token renews and which scopes it has.
 - **Sign in** opens the server's sign-in page in a new tab; the **Open the sign-in page** link stays on the page in case a pop-up blocker stopped it. The pane updates on its own when the sign-in finishes, fails or times out (5 minutes unless the auth JSON sets `timeoutMs`). **Cancel** stops a pending sign-in; **Sign out** revokes the login where the server supports it and deletes it locally. An expired login offers **Sign in again**.
