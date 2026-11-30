@@ -49,7 +49,7 @@ Without an agent file, flags define the agent. `--provider` defaults to `test`, 
 rax serve --name researcher --provider anthropic --with-tools --protocol mcp
 ```
 
-All flags, `RA_MCP_HOST` and `RA_MCP_TOKEN`, and exit codes: [rax serve](/reference/cli/serve/).
+All flags, `RA_MCP_HOST`, `RA_MCP_TOKEN` and `RA_MCP_ALLOWED_HOSTS`, and exit codes: [rax serve](/reference/cli/serve/).
 
 ### From the Cortex Lab
 
@@ -131,7 +131,7 @@ It returns `{ port, url, stop() }`. `port` is the bound port, the real one when 
 | `description` | `Runs the <name> agent on a task and returns its answer. ...` | Tool description the host's model reads. Say what the agent is good at |
 | `toolName` | `run_agent` | Tool name |
 | `path` | `/mcp` | Endpoint path; every other path gets `404` |
-| `allowedHosts` | `localhost`, `127.0.0.1`, `[::1]` for a loopback bind, else the bound hostname | Host names accepted in the `Host` header. Required for a wildcard bind (`0.0.0.0`, `::`) |
+| `allowedHosts` | `localhost`, `127.0.0.1`, `[::1]` for a loopback bind, else the bound hostname | Host names accepted in the `Host` header. Required for a wildcard bind (`0.0.0.0`, `::`). `rax serve` reads it from `RA_MCP_ALLOWED_HOSTS` |
 | `allowedOrigins` | none | Exact `Origin` values accepted from browser clients |
 
 These options configure the streamable HTTP server. For stdio, use `rax serve --protocol mcp --transport stdio`, or connect `createAgentMcpServer` from `@reactive-agents/mcp-server` to a stdio transport yourself (see the [package README](https://www.npmjs.com/package/@reactive-agents/mcp-server)).
@@ -165,6 +165,8 @@ const server = await agent.serveMCP({
   token: process.env.RA_MCP_TOKEN,
 });
 ```
+
+From the CLI, the same deployment is `RA_MCP_HOST=0.0.0.0 RA_MCP_TOKEN=... RA_MCP_ALLOWED_HOSTS=agents.example.com rax serve --agent researcher.agent.json --protocol mcp`. A wildcard `RA_MCP_HOST` without `RA_MCP_ALLOWED_HOSTS` exits with code `2`; see [rax serve](/reference/cli/serve/#mcp-over-http).
 
 ## Limits
 

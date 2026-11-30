@@ -43,6 +43,7 @@ rax serve [--agent <file>] [--protocol a2a|mcp] [--transport http|stdio] [--port
 | `RA_A2A_TOKEN` | A2A | Static bearer token required on every request |
 | `RA_MCP_HOST` | MCP over HTTP | Interface to bind. Default `127.0.0.1`. A non-loopback address requires `RA_MCP_TOKEN` |
 | `RA_MCP_TOKEN` | MCP over HTTP | Static bearer token: every request needs `Authorization: Bearer <token>`. The token authenticates the HTTP request only and never reaches the agent |
+| `RA_MCP_ALLOWED_HOSTS` | MCP over HTTP | Comma-separated host names accepted in the `Host` header, for example `agents.example.com,10.0.0.5`. Required when `RA_MCP_HOST` is `0.0.0.0` or `::`. Unset or empty: the defaults from the bind address apply |
 
 `RA_SERVE_HOST` and `RA_SERVE_TOKEN` still work for A2A, with a deprecation warning on stderr.
 
@@ -67,9 +68,16 @@ rax serve --agent researcher.agent.json --protocol mcp
 
 The server listens on `http://127.0.0.1:3001/mcp` and prints the line to add to your MCP host config, for example `{"mcpServers":{"researcher":{"url":"http://127.0.0.1:3001/mcp"}}}`. With `RA_MCP_TOKEN` set, the printed config adds `"headers": {"Authorization": "Bearer <RA_MCP_TOKEN>"}`, a placeholder: `rax` never prints the token.
 
-The endpoint accepts `POST` only (`GET` and `DELETE` get `405`), and every other path gets `404`. A request gets `403` when its `Host` header names a host other than the bind address (`localhost`, `127.0.0.1` or `[::1]` for the loopback default), or when it carries an `Origin` header. Desktop hosts and CLIs send no `Origin`.
+The endpoint accepts `POST` only (`GET` and `DELETE` get `405`), and every other path gets `404`. A request gets `403` when its `Host` header names a host other than an accepted one, or when it carries an `Origin` header. The accepted hosts are `RA_MCP_ALLOWED_HOSTS` when set, else the bind address (`localhost`, `127.0.0.1` or `[::1]` for the loopback default). Desktop hosts and CLIs send no `Origin`.
 
-`rax serve` cannot set the accepted host names, so a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) fails to start: bind a specific address. To bind a wildcard, accept browser clients or accept other host names, use [`agent.serveMCP()`](/guides/serve-over-mcp/#serve-from-code) with `allowedHosts` and `allowedOrigins`.
+To bind every interface, set `RA_MCP_HOST` to `0.0.0.0` or `::` together with `RA_MCP_TOKEN` and `RA_MCP_ALLOWED_HOSTS`, the host names clients use to reach the server:
+
+```bash
+RA_MCP_HOST=0.0.0.0 RA_MCP_TOKEN=... RA_MCP_ALLOWED_HOSTS=agents.example.com \
+  rax serve --agent researcher.agent.json --protocol mcp
+```
+
+A wildcard `RA_MCP_HOST` without `RA_MCP_ALLOWED_HOSTS` exits with code `2` and names the missing variable. With the list but without `RA_MCP_TOKEN`, the server does not start and `rax` exits with code `1`. To accept browser clients, use [`agent.serveMCP()`](/guides/serve-over-mcp/#serve-from-code) with `allowedOrigins`: `rax serve` has no setting for it.
 
 ## MCP over stdio
 
@@ -97,7 +105,7 @@ The MCP host starts this command and exchanges JSON-RPC on stdin and stdout. std
 | Code | When |
 |------|------|
 | `0` | Stopped by `SIGINT` or `SIGTERM`. With `--transport stdio`, also when the host closes stdin |
-| `1` | The agent failed to build or the server could not start (for example the port is in use, a non-loopback `RA_MCP_HOST` without `RA_MCP_TOKEN`, or a wildcard `RA_MCP_HOST`) |
-| `2` | Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, `--port` with `--transport stdio`, or an agent file problem |
+| `1` | The agent failed to build or the server could not start (for example the port is in use, or a non-loopback `RA_MCP_HOST` without `RA_MCP_TOKEN`) |
+| `2` | Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, `--port` with `--transport stdio`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, or an agent file problem |
 
 The rest of the [`rax run` process contract](/reference/cli/#rax-run) (pause, inspect, outcome exit codes) does not apply to `rax serve`.
