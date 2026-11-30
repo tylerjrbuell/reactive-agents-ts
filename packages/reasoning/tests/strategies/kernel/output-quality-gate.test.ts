@@ -851,6 +851,33 @@ describe("Drift S11 — synthesis-gate provenance", () => {
     expect(state.output).toBe(synthTable);
   });
 
+  it("a harness-assembled raw JSON answer with NO detected format still goes through synthesis (never ships as raw JSON)", async () => {
+    const prose = "It is 21 degrees in Oslo right now.";
+    const synthLayer = TestLLMServiceLayer([{ text: prose }]);
+    const stall = makeStallAfterToolKernel('{"city":"Oslo","temp":21,"unit":"C"}');
+    const kernel: ThoughtKernel = (state, ctx) =>
+      state.iteration === 0
+        ? stall(state, ctx)
+        : Effect.succeed(
+            transitionState(state, {
+              status: "done",
+              iteration: state.iteration + 1,
+              meta: { ...state.meta, terminatedBy: "end_turn" },
+            }),
+          );
+    const state = await Effect.runPromise(
+      runKernel(
+        kernel,
+        { task: "what's the weather in Oslo?" },
+        { ...defaultOptions, maxIterations: 5 },
+      ).pipe(Effect.provide(synthLayer)),
+    );
+    expect(state.status).toBe("done");
+    expect(state.meta.terminatedBy).toBe("harness_deliverable");
+    expect(state.meta.outputSynthesized).toBe(true);
+    expect(state.output).toBe(prose);
+  });
+
   // Golden `terse-tool-loop` (packages/benchmarks/golden): the terminal verify
   // gate labels a harness_deliverable terminal `harnessAuthoredOutput`, then
   // this gate replaces the harness text with an LLM-written synthesis. The
