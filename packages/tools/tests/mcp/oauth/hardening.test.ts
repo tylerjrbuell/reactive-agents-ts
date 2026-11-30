@@ -12,8 +12,11 @@
 // that file's header comment for why).
 import { Effect } from "effect";
 import { describe, it, expect, afterEach } from "bun:test";
+import { inspect } from "node:util";
 import { makeMCPClient } from "../../../src/mcp/mcp-client.js";
 import { createMemoryTokenStore } from "../../../src/mcp/auth/token-store.js";
+import { createAuthProvider } from "../../../src/mcp/auth/create-provider.js";
+import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
 import { startOAuthMcpFixture, type OAuthMcpFixture } from "../../fixtures/oauth-mcp/fixture.js";
 
 let fixtures: OAuthMcpFixture[] = [];
@@ -174,9 +177,11 @@ describe("MCP client OAuth hardening — gap 3: HTTPS downgrade on discovered en
     // server and issuer) still goes over the real loopback network
     // unmodified.
     const realFetch = globalThis.fetch;
+    const invalidHostHits: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes("oauth-authz.fixture.invalid")) {
+        invalidHostHits.push(url);
         return new Response("Not Found", { status: 404 });
       }
       return realFetch(input, init);
@@ -199,7 +204,48 @@ describe("MCP client OAuth hardening — gap 3: HTTPS downgrade on discovered en
       );
 
       expect(error._tag).toBe("MCPConnectionError");
-      expect(error.message).toMatch(/authorization-server url|plaintext/i);
+      // Since the guarded discovery fetch (F6, 2026-11-30) the plaintext
+      // authorization server is refused before even its metadata GET is sent.
+      expect(error.message).toMatch(/not HTTPS/i);
+      expect(invalidHostHits).toEqual([]);
+      expect(f.requests.some((r) => r.path === "/token")).toBe(false);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("final-review I3, provider layer: without the guarded fetch, saveDiscoveryState still refuses the plaintext authorization-server URL", async () => {
+    // Same scenario driven through `auth()` with the global fetch (no guard),
+    // so the provider-level check stays pinned on its own.
+    const f = await fixture({
+      clients: [{ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, redirectUris: [] }],
+    });
+    f.configure({ authorizationServerUrlWithNoMetadata: true });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("oauth-authz.fixture.invalid")) return new Response("Not Found", { status: 404 });
+      return realFetch(input, init);
+    }) as typeof fetch;
+    try {
+      const provider = createAuthProvider(
+        {
+          name: "no-as-metadata",
+          version: "1.0.0",
+          transport: "streamable-http",
+          endpoint: f.resourceUrl,
+          tools: [],
+          status: "disconnected",
+          auth: { type: "client_credentials", clientId: CLIENT_ID, clientSecret: CLIENT_SECRET },
+        },
+        createMemoryTokenStore(),
+      );
+      if (!provider) throw new TypeError("expected a provider");
+      const failure = await auth(provider, { serverUrl: f.resourceUrl }).then(
+        () => "no error",
+        (e: unknown) => String((e as { message?: unknown }).message),
+      );
+      expect(failure).toMatch(/authorization-server url|plaintext/i);
       expect(f.requests.some((r) => r.path === "/token")).toBe(false);
     } finally {
       globalThis.fetch = realFetch;
@@ -288,6 +334,11 @@ describe("MCP client OAuth hardening — gap 4: error-body secret redaction", ()
     expect(tokenRequest).toBeDefined();
     expect(error.message).not.toContain(wrongSecret);
     expect(error.message).not.toContain(CLIENT_SECRET);
+    // F9 (2026-11-30): the cause chain (messages and stacks) is redacted too,
+    // not only the top-level message. Loggers print it via inspect.
+    const serialized = `${inspect(error, { depth: 20 })}\n${JSON.stringify(error)}`;
+    expect(serialized).not.toContain(wrongSecret);
+    expect(serialized).not.toContain(CLIENT_SECRET);
   });
   // RED-ON-CUT proof (recorded in task-5-report.md): removing
   // `hardened-provider.ts`'s secret-capturing wrappers (`clientInformation`/

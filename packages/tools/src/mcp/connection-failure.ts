@@ -60,10 +60,40 @@ export function connectionFailureSignal(e: unknown): MCPConnectionFailureSignal 
   };
 }
 
+/** Sets `link[field]` to `value`; a frozen or accessor-only field is left as it is. */
+const trySet = (link: Record<PropertyKey, unknown>, field: string, value: string): void => {
+  try {
+    link[field] = value;
+  } catch {
+    /* read-only: nothing more can be done for this field */
+  }
+};
+
+/**
+ * Redacts `e` and every link of its `cause` chain in place: each `message`,
+ * each `stack` (a stack string repeats the message it was created with) and a
+ * string `cause`. The connect error keeps `e` as its `cause`, and an SDK
+ * error often wraps the raw OAuth response body (which can echo a token or
+ * client secret) one or more links down; redacting only the top message left
+ * those in the chain that loggers and `util.inspect` print.
+ */
+export function redactErrorChain(e: unknown, redact: (text: string) => string): void {
+  let link: unknown = e;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && isRecord(link); depth++) {
+    for (const field of ["message", "stack"]) {
+      const value = link[field];
+      if (typeof value === "string") trySet(link, field, redact(value));
+    }
+    if (typeof link.cause === "string") trySet(link, "cause", redact(link.cause));
+    link = link.cause;
+  }
+}
+
 /**
  * The `MCPConnectionError` for a failed connect of `serverName` over
  * `transport`. `message` is the thrown value's message as-is: callers
- * redact it before it reaches here (`connectHttpLike` sanitizes in place).
+ * redact it, and its whole `cause` chain, before it reaches here
+ * (`connectHttpLike` runs {@link redactErrorChain}).
  */
 export function toMCPConnectionError(
   e: unknown,

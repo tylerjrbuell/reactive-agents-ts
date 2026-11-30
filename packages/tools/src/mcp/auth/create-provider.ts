@@ -167,6 +167,7 @@ export function createAuthProvider(
       // Not applied to `type: "provider"` (see that case's own comment).
       return hardenProvider(withPersistence(inner, store, requireEndpoint(server)), {
         serverName: server.name,
+        expectedIssuer: config.expectedIssuer,
       });
     }
 
@@ -180,12 +181,14 @@ export function createAuthProvider(
       });
       return hardenProvider(withPersistence(inner, store, requireEndpoint(server)), {
         serverName: server.name,
+        expectedIssuer: config.expectedIssuer,
       });
     }
 
     case "authorization_code":
       return hardenProvider(createAuthorizationCodeProvider(server, config, store), {
         serverName: server.name,
+        expectedIssuer: config.expectedIssuer,
       });
 
     default: {

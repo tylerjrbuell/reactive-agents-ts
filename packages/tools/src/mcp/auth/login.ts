@@ -30,7 +30,9 @@ import type { MCPServer } from "../../types.js";
 import { validateAuthEndpointIsHttps } from "../mcp-client.js";
 import type { AuthorizationCodeProviderExtra } from "./authorization-code-provider.js";
 import { createAuthProvider } from "./create-provider.js";
+import { createGuardedAuthFetch } from "./guarded-fetch.js";
 import { hasRedactor, isHttpsOrLoopback, redactBearerTokens } from "./hardened-provider.js";
+import { issuersMatch, storedIssuerStamp } from "./issuer-binding.js";
 import { openBrowser as defaultOpenBrowser } from "./open-browser.js";
 import { canonicalResourceKey, createFileTokenStore } from "./token-store.js";
 import type { McpLoginMetadata, MCPTokenStore, StoredMcpCredentials } from "./types.js";
@@ -67,6 +69,12 @@ export interface McpLoginOptions extends McpAuthStoreOptions {
   readonly clientId?: string;
   /** Client secret, for confidential-client authorization servers. */
   readonly clientSecret?: string;
+  /**
+   * Issuer URL of the authorization server to sign in with. When set, the code,
+   * PKCE verifier and client secret are sent only there, whatever the MCP server
+   * advertises. Omitted: the first discovery of this login binds it.
+   */
+  readonly expectedIssuer?: string;
   /** Scopes to request (sent space-separated). */
   readonly scopes?: readonly string[];
   /** Fixed loopback callback port. Default: ephemeral. Register `http://127.0.0.1:<port>/callback` with the server. */
@@ -134,8 +142,17 @@ export interface McpLogoutOptions extends McpAuthStoreOptions {
  * `none`: nothing to revoke (no record, no refresh token, or `revoke: false`).
  * `unsupported`: the server advertises no revocation endpoint.
  * `insecure-endpoint`: refused to send the token over plaintext to a non-loopback host.
+ * `issuer-mismatch`: the MCP server now names a different authorization server than the
+ * one the stored login was made with (or the record carries no issuer stamp), so the
+ * refresh token and client secret are not sent anywhere.
  */
-export type McpRevocation = "revoked" | "none" | "unsupported" | "insecure-endpoint" | "failed";
+export type McpRevocation =
+  | "revoked"
+  | "none"
+  | "unsupported"
+  | "insecure-endpoint"
+  | "issuer-mismatch"
+  | "failed";
 
 /** Result of {@link mcpLogout}. */
 export interface McpLogoutResult {
@@ -263,6 +280,7 @@ export const mcpLogin = (
         type: "authorization_code",
         clientId: options.clientId,
         clientSecret: options.clientSecret,
+        expectedIssuer: options.expectedIssuer,
         scope,
         interactive: true,
         timeoutMs: options.timeoutMs,
@@ -281,12 +299,15 @@ export const mcpLogin = (
     const redact = (message: string): string =>
       hasRedactor(provider) ? provider.redactSecrets(message) : redactBearerTokens(message);
 
+    // Discovery and token requests go through the guard (`./guarded-fetch.ts`):
+    // no private/link-local targets, no followed cross-origin redirects.
+    const fetchFn = createGuardedAuthFetch(endpoint);
     yield* Effect.tryPromise({
       try: async () => {
-        let result = await auth(provider, { serverUrl: endpoint, scope });
+        let result = await auth(provider, { serverUrl: endpoint, scope, fetchFn });
         if (result === "REDIRECT") {
           const authorizationCode = await provider.waitForAuthorizationCode();
-          result = await auth(provider, { serverUrl: endpoint, authorizationCode, scope });
+          result = await auth(provider, { serverUrl: endpoint, authorizationCode, scope, fetchFn });
         }
         return result;
       },
@@ -402,9 +423,11 @@ interface RevocationOutcome {
 /**
  * Best-effort RFC 7009 revocation. Never fails: an outage, a missing endpoint
  * or a plaintext non-loopback endpoint all return an outcome, and the caller
- * deletes local credentials regardless. Both the authorization-server URL and
- * the revocation endpoint are checked BEFORE any request carries the refresh
- * token or client secret.
+ * deletes local credentials regardless. Before any request carries the refresh
+ * token or client secret: the authorization server discovered now must be the
+ * one the stored login is stamped with (and its metadata must claim that
+ * issuer), and both its URL and the revocation endpoint must be HTTPS or
+ * loopback. The POST refuses redirects, so a 3xx cannot forward the token.
  */
 async function revokeRefreshToken(endpoint: string, stored: StoredMcpCredentials): Promise<RevocationOutcome> {
   const refreshToken = stored.tokens?.refresh_token;
@@ -415,16 +438,24 @@ async function revokeRefreshToken(endpoint: string, stored: StoredMcpCredentials
     if (clientSecret) out = out.split(clientSecret).join("[REDACTED]");
     return redactBearerTokens(out);
   };
+  // The issuer the SDK stamped at login. Without one there is no way to tell
+  // the original authorization server from one the MCP server names now.
+  const boundIssuer = storedIssuerStamp(stored);
+  if (boundIssuer === undefined) return { revocation: "issuer-mismatch" };
+  const fetchFn = createGuardedAuthFetch(endpoint);
 
   let serverInfo;
   try {
-    serverInfo = await discoverOAuthServerInfo(endpoint);
+    serverInfo = await discoverOAuthServerInfo(endpoint, { fetchFn });
   } catch (cause) {
     return { revocation: "failed", detail: redact(`discovery failed: ${messageOf(cause)}`) };
   }
-  if (!isHttpsOrLoopback(serverInfo.authorizationServerUrl)) return { revocation: "insecure-endpoint" };
+  const authorizationServerUrl = String(serverInfo.authorizationServerUrl);
+  if (!issuersMatch(boundIssuer, authorizationServerUrl)) return { revocation: "issuer-mismatch" };
+  if (!isHttpsOrLoopback(authorizationServerUrl)) return { revocation: "insecure-endpoint" };
 
   const metadata = serverInfo.authorizationServerMetadata;
+  if (metadata && !issuersMatch(boundIssuer, metadata.issuer)) return { revocation: "issuer-mismatch" };
   const revocationEndpoint = metadata && "revocation_endpoint" in metadata ? metadata.revocation_endpoint : undefined;
   if (!revocationEndpoint) return { revocation: "unsupported" };
   if (!isHttpsOrLoopback(revocationEndpoint)) return { revocation: "insecure-endpoint" };
@@ -435,10 +466,11 @@ async function revokeRefreshToken(endpoint: string, stored: StoredMcpCredentials
   if (clientSecret) body.set("client_secret", clientSecret);
 
   try {
-    const res = await fetch(revocationEndpoint, {
+    const res = await fetchFn(revocationEndpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body,
+      redirect: "error",
     });
     return res.ok ? { revocation: "revoked" } : { revocation: "failed", detail: `HTTP ${res.status}` };
   } catch (cause) {

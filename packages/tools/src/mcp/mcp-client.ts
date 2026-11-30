@@ -35,8 +35,9 @@ import { UnauthorizedError, type OAuthClientProvider } from "@modelcontextprotoc
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { MCPServer } from "../types.js";
 import { MCPConnectionError, ToolExecutionError } from "../errors.js";
-import { toMCPConnectionError } from "./connection-failure.js";
+import { redactErrorChain, toMCPConnectionError } from "./connection-failure.js";
 import { createAuthProvider } from "./auth/create-provider.js";
+import { guardedAuthFetchFor } from "./auth/guarded-fetch.js";
 import { resolveConnectAuthProvider } from "./auth/stored-login.js";
 import { mapMcpToolResult } from "./mcp-result.js";
 import { toMCPToolSchemaEntry } from "./read-only-classification.js";
@@ -549,7 +550,7 @@ function createTransport(
       );
       const authProvider =
         authProviderOverride ?? createAuthProvider(toMCPServerLike(config), config.tokenStore ?? getDefaultTokenStore());
-      return new StreamableHTTPClientTransport(new URL(config.endpoint), { requestInit: { headers }, authProvider });
+      return new StreamableHTTPClientTransport(new URL(config.endpoint), { requestInit: { headers }, authProvider, fetch: guardedAuthFetchFor(config.endpoint, authProvider) });
     }
     case "sse": {
       if (!config.endpoint) throw new Error(
@@ -557,7 +558,7 @@ function createTransport(
       );
       const authProvider =
         authProviderOverride ?? createAuthProvider(toMCPServerLike(config), config.tokenStore ?? getDefaultTokenStore());
-      return new SSEClientTransport(new URL(config.endpoint), { requestInit: { headers }, authProvider });
+      return new SSEClientTransport(new URL(config.endpoint), { requestInit: { headers }, authProvider, fetch: guardedAuthFetchFor(config.endpoint, authProvider) });
     }
     case "websocket":
       throw new Error(
@@ -723,8 +724,8 @@ async function reconnectViaHttp(
   for (const candidate of candidates) {
     const httpTransport: Transport =
       candidate.type === "streamable-http"
-        ? new StreamableHTTPClientTransport(new URL(candidate.url), { requestInit: { headers: config.headers ?? {} }, authProvider })
-        : new SSEClientTransport(new URL(candidate.url), { requestInit: { headers: config.headers ?? {} }, authProvider });
+        ? new StreamableHTTPClientTransport(new URL(candidate.url), { requestInit: { headers: config.headers ?? {} }, authProvider, fetch: guardedAuthFetchFor(candidate.url, authProvider) })
+        : new SSEClientTransport(new URL(candidate.url), { requestInit: { headers: config.headers ?? {} }, authProvider, fetch: guardedAuthFetchFor(candidate.url, authProvider) });
 
     const sdkClient = new Client({ name: "reactive-agents", version: "1.0.0" }, { capabilities: {} });
     try {
@@ -977,13 +978,12 @@ async function connectHttpLike(
         /* best-effort cleanup; the original error wins */
       });
     }
-    // Sanitize in place (rather than constructing a new Error) so any
-    // `instanceof` check a caller might still run against `err` (there are
-    // none left at this point in this file, but this is the last point that
-    // still has `authProvider` in scope) keeps working — only `.message`
-    // changes, which is all `connect`'s `Effect.tryPromise` catch reads.
+    // Sanitize in place (rather than constructing a new error object) so a
+    // caller's identity check against `err` keeps working; this is the last point
+    // with `authProvider` in scope. The whole cause chain (messages + stacks) is
+    // redacted, since `MCPConnectionError` keeps `err` as its `cause`.
     if (err instanceof Error) {
-      err.message = sanitizeErrorMessage(err.message, authProvider);
+      redactErrorChain(err, (text) => sanitizeErrorMessage(text, authProvider));
     }
     throw err;
   }

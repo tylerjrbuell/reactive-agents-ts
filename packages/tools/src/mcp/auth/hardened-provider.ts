@@ -6,7 +6,10 @@
  * Wraps every `OAuthClientProvider` RA constructs from its OWN `MCPAuthConfig`
  * (client_credentials, private_key_jwt, authorization_code — see
  * `create-provider.ts`) to close three gaps Task 0 confirmed the installed
- * `@modelcontextprotocol/sdk@1.29.0` does not cover, plus expose a redactor
+ * `@modelcontextprotocol/sdk@1.29.0` does not cover (re-checked against 1.32.2: the
+ * SDK now binds stored credentials to the discovered authorization-server URL, but
+ * still never compares `metadata.issuer` with it, and still accepts plaintext
+ * endpoints; this wrapper adds the per-instance issuer binding on top), plus expose a redactor
  * used at the `mcp-client.ts` error boundary. NEVER applied to a caller-
  * supplied `type: "provider"` config — that caller owns its own security
  * properties (see `create-provider.ts`'s `createAuthProvider`).
@@ -83,6 +86,7 @@ import type {
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { AuthorizationCodeProviderExtra } from "./authorization-code-provider.js";
+import { createIssuerBinding } from "./issuer-binding.js";
 
 /**
  * Loopback hostnames exempt from the HTTPS requirement (dev/test convention shared
@@ -92,7 +96,9 @@ import type { AuthorizationCodeProviderExtra } from "./authorization-code-provid
  * independent copy is a different package with its own reasons to stay separate and is
  * intentionally not consolidated here.
  */
-export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "[::1]", "localhost"]);
+// WHATWG `URL.hostname` keeps the brackets on an IPv6 literal (`new URL("http://[::1]/").hostname === "[::1]"`),
+// so the bracketed form is what every `URL`-based check here actually compares against.
 
 /** Secrets shorter than this are not registered for redaction — avoids clobbering incidental short substrings. */
 const MIN_SECRET_LENGTH = 8;
@@ -133,16 +139,15 @@ export function redactBearerTokens(message: string): string {
  * True when `urlString` is `https:`, or its hostname is a loopback address. Exported
  * (final-review C2) so `apps/cli`'s `mcp.ts` can apply the identical check to a
  * discovered `revocation_endpoint` / authorization-server URL before ever POSTing a
- * refresh token or client secret to it.
+ * refresh token or client secret to it. A string that does not parse as a URL is
+ * not secure (fails closed): callers use this as a gate before sending credentials.
  */
 export function isHttpsOrLoopback(urlString: string): boolean {
   let url: URL;
   try {
     url = new URL(urlString);
   } catch {
-    // Malformed URL — not this wrapper's concern to diagnose; downstream SDK
-    // URL parsing will fail on its own with a clearer error.
-    return true;
+    return false;
   }
   if (url.protocol === "https:") return true;
   return LOOPBACK_HOSTS.has(url.hostname.toLowerCase());
@@ -250,9 +255,12 @@ function hasAuthorizationCodeShape(
  */
 export function hardenProvider<P extends OAuthClientProvider>(
   inner: P,
-  ctx: { readonly serverName: string },
+  ctx: { readonly serverName: string; readonly expectedIssuer?: string },
 ): P & HardenedProviderExtras {
   const secrets = new Set<string>();
+  // Issuer binding (see `./issuer-binding.ts`): the configured `expectedIssuer`, or
+  // else the first discovery, fixes the authorization server for this instance.
+  const issuer = createIssuerBinding(ctx.serverName, ctx.expectedIssuer);
   const remember = (value: string | undefined | null): void => {
     if (typeof value === "string" && value.length >= MIN_SECRET_LENGTH) secrets.add(value);
   };
@@ -323,6 +331,10 @@ export function hardenProvider<P extends OAuthClientProvider>(
       validateAuthorizationServerUrlIsSecure(state, ctx.serverName);
       validateIssuerMatch(state, ctx.serverName);
       validateHttpsEndpoints(state, ctx.serverName);
+      // A later discovery (e.g. `auth()` re-discovering for the code exchange)
+      // naming a different authorization server fails here, before the SDK
+      // sends the code, PKCE verifier, refresh token or client secret to it.
+      issuer.bind(state.authorizationServerUrl);
       await inner.saveDiscoveryState?.(state);
     },
     discoveryState: inner.discoveryState ? () => inner.discoveryState!() : undefined,

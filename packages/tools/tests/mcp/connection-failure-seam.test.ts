@@ -7,9 +7,11 @@
 // oauth/authorization-code.test.ts (non-interactive login required).
 import { describe, it, expect } from "bun:test";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { inspect } from "node:util";
 import {
   connectionFailureSignal,
   markAuthRequired,
+  redactErrorChain,
   toMCPConnectionError,
 } from "../../src/mcp/connection-failure.js";
 
@@ -73,5 +75,46 @@ describe("toMCPConnectionError", () => {
     const err = toMCPConnectionError(new Error("spawn failed"), "local", "stdio");
     expect(err.status).toBeUndefined();
     expect(err.reason).toBeUndefined();
+  });
+});
+
+describe("redactErrorChain (F9, 2026-11-30)", () => {
+  const SECRET = "refresh-token-echoed-by-the-server-0123456789";
+  const redact = (text: string): string => text.split(SECRET).join("[REDACTED]");
+
+  it("redacts message and stack on every link, so the connect error's serialized form carries no secret", () => {
+    // Shape of a real failure: the SDK error echoing a raw token-endpoint body
+    // sits one or more links below the error the connect path catches.
+    const inner = new Error(`HTTP 400: Invalid OAuth error response. Raw body: refresh_token=${SECRET}`);
+    const middle = new Error("token refresh failed", { cause: inner });
+    const outer = new StreamableHTTPError(401, `Unauthorized (${SECRET})`);
+    Object.defineProperty(outer, "cause", { value: middle, writable: true, configurable: true });
+
+    redactErrorChain(outer, redact);
+    const err = toMCPConnectionError(outer, "docs", "streamable-http");
+
+    expect(err.cause).toBe(outer);
+    expect(err.status).toBe(401);
+    expect(inspect(err, { depth: 20 })).not.toContain(SECRET);
+    expect(JSON.stringify(err)).not.toContain(SECRET);
+    expect(String(inner.stack)).not.toContain(SECRET);
+    expect(inner.message).toContain("[REDACTED]");
+  });
+
+  it("redacts a string cause and stops on a cyclic chain", () => {
+    const a: { message: string; cause?: unknown } = { message: `a ${SECRET}` };
+    const b = { message: "b", cause: a };
+    a.cause = b;
+    redactErrorChain(a, redact);
+    expect(a.message).toBe("a [REDACTED]");
+
+    const withString = { message: "m", cause: `raw ${SECRET}` };
+    redactErrorChain(withString, redact);
+    expect(withString.cause).toBe("raw [REDACTED]");
+  });
+
+  it("leaves a frozen link alone without throwing", () => {
+    const frozen = Object.freeze({ message: `f ${SECRET}` });
+    expect(() => redactErrorChain(frozen, redact)).not.toThrow();
   });
 });

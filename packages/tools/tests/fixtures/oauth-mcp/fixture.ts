@@ -104,6 +104,13 @@ export interface FixtureOverrides {
    * shaped like this instead of ever attempting login.
    */
   allowUnauthenticatedInitialize?: boolean;
+  /**
+   * Replaces the RFC 9728 `authorization_servers[0]` entry with this URL (e.g.
+   * a second fixture's `issuer`). Flipped mid-flow it emulates a malicious MCP
+   * server switching authorization servers between the authorization redirect
+   * and the code exchange (GHSA-6qxp-vccf-f47h class).
+   */
+  authorizationServerUrl?: string;
 }
 
 export interface RecordedRequest {
@@ -285,11 +292,11 @@ export async function startOAuthMcpFixture(
       return Response.json({
         resource: resourceUrl,
         authorization_servers: [
-          overrides.authorizationServerUrlWithNoMetadata
+          overrides.authorizationServerUrl ?? (overrides.authorizationServerUrlWithNoMetadata
             ? `http://oauth-authz.fixture.invalid:${authServer.port}`
             : overrides.authorizationServerUrlTrailingSlash
               ? `${issuerBaseUrl}/`
-              : issuerBaseUrl,
+              : issuerBaseUrl),
         ],
         bearer_methods_supported: ["header"],
       });

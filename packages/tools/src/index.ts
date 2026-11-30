@@ -115,6 +115,9 @@ export {
   isHttpsOrLoopback,
   type HardenedProviderExtras,
 } from "./mcp/auth/hardened-provider.js";
+// Tagged refusals an MCP OAuth connect/login can carry in its `cause` chain.
+export { McpIssuerMismatchError } from "./mcp/auth/issuer-binding.js";
+export { McpAuthFetchRefusedError } from "./mcp/auth/guarded-fetch.js";
 
 // ─── MCP Toolkit Registry (2026-09-19) ───
 // Resolves a public catalog entry name (Docker Hub's `mcp/*` first) into a

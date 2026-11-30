@@ -77,6 +77,13 @@ export type MCPAuthConfig =
       /** Omitted ⇒ dynamic client registration. */
       readonly clientId?: string;
       readonly clientSecret?: string;
+      /**
+       * Issuer URL of the authorization server this client belongs to. When set, the
+       * code, PKCE verifier and client secret are sent only there, whatever the MCP
+       * server advertises. Omitted: the first discovery of each connect binds it, and a
+       * static client is also bound to the issuer its stored login was made with.
+       */
+      readonly expectedIssuer?: string;
       /** Client ID metadata document URL (MCP client-ID metadata extension). */
       readonly clientMetadataUrl?: string;
       readonly scope?: string;

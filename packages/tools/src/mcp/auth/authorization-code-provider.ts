@@ -48,6 +48,7 @@ import type {
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { MCPServer } from "../../types.js";
 import { canonicalResourceKey } from "./token-store.js";
+import { storedIssuerStamp } from "./issuer-binding.js";
 import { markAuthRequired } from "../connection-failure.js";
 import type { MCPAuthConfig, MCPTokenStore } from "./types.js";
 import { openBrowser } from "./open-browser.js";
@@ -120,6 +121,7 @@ export function createAuthorizationCodeProvider(
   const csrfState = randomUUID();
 
   let expectedIssuer: string | undefined;
+  let firstDiscoveredIssuer: string | undefined;
   let issParameterRequired = false;
   let listener: LoopbackListener | undefined;
   let redirectUrlValue = NON_INTERACTIVE_PLACEHOLDER_REDIRECT_URL;
@@ -161,7 +163,18 @@ export function createAuthorizationCodeProvider(
 
     clientInformation: async (): Promise<OAuthClientInformationMixed | undefined> => {
       if (config.clientId) {
-        return { client_id: config.clientId, client_secret: config.clientSecret };
+        // Issuer-stamped so the SDK presents the static secret only to that
+        // authorization server: the configured `expectedIssuer`, else the
+        // issuer the stored login was made with, else this attempt's first
+        // discovery. An unstamped static client would go wherever the MCP
+        // server points (GHSA-6qxp-vccf-f47h).
+        const issuer =
+          config.expectedIssuer ?? storedIssuerStamp(await store.get(key)) ?? firstDiscoveredIssuer;
+        return {
+          client_id: config.clientId,
+          client_secret: config.clientSecret,
+          ...(issuer !== undefined ? { issuer } : {}),
+        };
       }
       const stored = await store.get(key);
       return stored?.clientInformation;
@@ -239,6 +252,8 @@ export function createAuthorizationCodeProvider(
     },
 
     saveDiscoveryState: async (discoveryState): Promise<void> => {
+      // First discovery only: a later one never re-stamps the static client.
+      firstDiscoveredIssuer ??= discoveryState.authorizationServerUrl;
       const metadata = discoveryState.authorizationServerMetadata;
       expectedIssuer = metadata?.issuer;
       // `authorization_response_iss_parameter_supported` (RFC 9207) is not a
