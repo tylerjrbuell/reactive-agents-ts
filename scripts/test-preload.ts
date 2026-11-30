@@ -35,7 +35,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installDnsGuard } from "../tools/repo/src/lib/dns-guard.ts";
-import { installMcpAuthIsolation, testHomeEnv } from "../tools/repo/src/lib/test-home.ts";
+import { installKeysDirIsolation, installMcpAuthIsolation, testHomeEnv } from "../tools/repo/src/lib/test-home.ts";
 import { pidAlive } from "../tools/repo/src/lib/test-slots.ts";
 import { makeTestRoot, realFs, sweep, TEST_ROOT_ENV, testTmpBase } from "../tools/repo/src/lib/tmp-janitor.ts";
 
@@ -113,6 +113,17 @@ if (!process.env.REACTIVE_AGENTS_RUNS_DIR) {
  */
 try {
   installMcpAuthIsolation();
+} catch {
+  // preloads fail open
+}
+
+/**
+ * Provider-key store isolation (2026-11-30): resolveProviderKey() defaults to the real
+ * ~/.reactive-agents/keys via os.homedir() (cached by Bun, so the HOME swap misses it).
+ * installKeysDirIsolation points REACTIVE_AGENTS_KEYS_DIR at a temp dir; an outer value wins.
+ */
+try {
+  installKeysDirIsolation();
 } catch {
   // preloads fail open
 }

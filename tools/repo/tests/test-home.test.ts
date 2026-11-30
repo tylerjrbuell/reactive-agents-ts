@@ -6,7 +6,12 @@ import { basename, dirname, join, resolve } from "node:path"
 import { parseWorktreeList } from "../src/commands/janitor.ts"
 import { testRootEnv } from "../src/commands/test.ts"
 import { BUN_CACHE_REPORT_BYTES, cacheHogs, testMemoryLeftovers, TURBO_REPORT_BYTES } from "../src/lib/dev-hogs.ts"
-import { installMcpAuthIsolation, makeTestHome, MCP_AUTH_DIR_ENV, REAL_HOME_ENV, realHome } from "../src/lib/test-home.ts"
+import { installKeysDirIsolation, installMcpAuthIsolation, makeTestHome, MCP_AUTH_DIR_ENV, PROVIDER_KEYS_DIR_ENV, REAL_HOME_ENV, realHome } from "../src/lib/test-home.ts"
+import {
+  defaultProviderKeysDir,
+  PROVIDER_KEYS_DIR_ENV as STORE_KEYS_DIR_ENV,
+  resolveProviderKeysDir,
+} from "../../../packages/llm-provider/src/provider-key-store.ts"
 import { realFs, rootPid, staleWorktrees, sweep, TEST_ROOT_ENV } from "../src/lib/tmp-janitor.ts"
 
 const ROOT = resolve(import.meta.dir, "../../..")
@@ -82,6 +87,36 @@ describe("installMcpAuthIsolation", () => {
     const dir = process.env[MCP_AUTH_DIR_ENV]
     expect(dir === undefined || dir.length === 0).toBe(false)
     expect(dir!.startsWith(join(realHome(), ".reactive-agents"))).toBe(false)
+  })
+})
+
+describe("installKeysDirIsolation", () => {
+  test("sets REACTIVE_AGENTS_KEYS_DIR to a fresh dir in the runner root and removes it on exit", () => {
+    const root = mkdtempSync(join(scratch, "runner-root-"))
+    const env: Record<string, string | undefined> = { [TEST_ROOT_ENV]: root }
+    const exits: Array<() => void> = []
+    const dir = installKeysDirIsolation(env, (cleanup) => exits.push(cleanup))
+    expect(env[PROVIDER_KEYS_DIR_ENV]).toBe(dir)
+    expect(dirname(dir!)).toBe(root)
+    exits[0]!()
+    expect(existsSync(dir!)).toBe(false)
+    expect(existsSync(root)).toBe(true)
+  })
+  test("an outer value wins; a blank one does not", () => {
+    const outer: Record<string, string | undefined> = { [PROVIDER_KEYS_DIR_ENV]: "/outer/keys" }
+    expect(installKeysDirIsolation(outer, () => undefined)).toBeUndefined()
+    expect(outer[PROVIDER_KEYS_DIR_ENV]).toBe("/outer/keys")
+    const base = mkdtempSync(join(scratch, "base-"))
+    const blank: Record<string, string | undefined> = { [PROVIDER_KEYS_DIR_ENV]: "  ", REPO_TEST_TMPDIR: base }
+    expect(installKeysDirIsolation(blank, () => undefined)).toBeDefined()
+  })
+  test("names the same env var the key store reads", () => {
+    expect(PROVIDER_KEYS_DIR_ENV).toBe(STORE_KEYS_DIR_ENV)
+  })
+  test("the preload already set it for this process: the store's default dir is outside the real ~/.reactive-agents", () => {
+    const dir = resolveProviderKeysDir()
+    expect(dir).not.toBe(defaultProviderKeysDir())
+    expect(dir.startsWith(join(realHome(), ".reactive-agents"))).toBe(false)
   })
 })
 

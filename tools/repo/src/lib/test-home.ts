@@ -77,12 +77,44 @@ export function installMcpAuthIsolation(
   onExit: (cleanup: () => void) => void = (cleanup) => process.on("exit", cleanup),
   pid: number = process.pid,
 ): string | undefined {
-  const outer = env[MCP_AUTH_DIR_ENV]
-  if (outer !== undefined && outer.length > 0) return undefined
+  return installStoreDirIsolation(MCP_AUTH_DIR_ENV, "mcp-auth-", env, onExit, pid)
+}
+
+/** The llm-provider key-store dir override (`PROVIDER_KEYS_DIR_ENV` in packages/llm-provider provider-key-store.ts). */
+export const PROVIDER_KEYS_DIR_ENV = "REACTIVE_AGENTS_KEYS_DIR"
+
+/**
+ * Provider-key store isolation (2026-11-30): the per-user key store defaults to `~/.reactive-agents/keys`
+ * via `os.homedir()`, so under raw `bun test` any suite calling `resolveProviderKey()` without an explicit
+ * store would read or write the developer's real keys. Same shape as {@link installMcpAuthIsolation}:
+ * point `REACTIVE_AGENTS_KEYS_DIR` (read at call time) at a fresh dir in a per-PID test root. An outer
+ * value wins. Returns the dir it created, or undefined when one was already set.
+ */
+export function installKeysDirIsolation(
+  env: Record<string, string | undefined> = process.env,
+  onExit: (cleanup: () => void) => void = (cleanup) => process.on("exit", cleanup),
+  pid: number = process.pid,
+): string | undefined {
+  return installStoreDirIsolation(PROVIDER_KEYS_DIR_ENV, "keys-", env, onExit, pid)
+}
+
+/**
+ * Point the dir override `envName` at a fresh `<prefix>*` dir inside the runner's test root (or a per-PID
+ * root made here) and remove it on exit. An outer non-empty value wins and nothing is created.
+ */
+function installStoreDirIsolation(
+  envName: string,
+  prefix: string,
+  env: Record<string, string | undefined>,
+  onExit: (cleanup: () => void) => void,
+  pid: number,
+): string | undefined {
+  const outer = env[envName]
+  if (outer !== undefined && outer.trim().length > 0) return undefined
   const runnerRoot = env[TEST_ROOT_ENV]
   const ownRoot = runnerRoot !== undefined && runnerRoot.length > 0 && existsSync(runnerRoot) ? undefined : makeTestRoot(testTmpBase(env), pid)
-  const dir = mkdtempSync(join(ownRoot ?? runnerRoot ?? testTmpBase(env), "mcp-auth-"))
-  env[MCP_AUTH_DIR_ENV] = dir
+  const dir = mkdtempSync(join(ownRoot ?? runnerRoot ?? testTmpBase(env), prefix))
+  env[envName] = dir
   onExit(() => {
     try {
       rmSync(ownRoot ?? dir, { recursive: true, force: true })
