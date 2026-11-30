@@ -221,6 +221,7 @@ import { agentConfigFromAgentSpec, createAgent } from "reactive-agents";
 
 const doc: unknown = JSON.parse(await readFile("./release-assistant.agent.json", "utf8"));
 const { config, llmUrl } = await Effect.runPromise(agentConfigFromAgentSpec(doc, { env: process.env }));
+// Only for a file you trust: an Ollama API key, if set, may be sent to this URL.
 if (llmUrl && config.provider === "ollama") process.env.OLLAMA_ENDPOINT = llmUrl;
 
 const agent = await createAgent(config);
@@ -236,7 +237,7 @@ Both return an `AgentSpecImport`:
 | `missingSecrets` | Secrets that did not resolve; their fields are left out. Each entry is an unset environment variable name, a `$component_ref` id, or `"NAME (refused: ...)"` for a name the field may not read (see [Secrets](#secrets)). |
 | `resolvedEnv` | Environment variable names that were read, sorted. Show them before connecting to the file's servers: these values leave the process. A plain `AgentConfig` JSON reads none, so it is empty. |
 | `ignored` | Standard fields that were present but have no `AgentConfig` home, so they had no effect: a literal `llm_config.api_key`, `llm_config.retry_policy`, `llm_config.default_generation_parameters.top_p`, non-empty `inputs`, `outputs` or `transforms`, `description`, and a transport's `auth`. |
-| `llmUrl` | `llm_config.url`, when set. `AgentConfig` has no endpoint field, so apply it yourself; for Ollama, set `OLLAMA_ENDPOINT`. |
+| `llmUrl` | `llm_config.url`, when set. `AgentConfig` has no endpoint field, so apply it yourself; for Ollama, set `OLLAMA_ENDPOINT`. The file chose this URL: do not send an API key to it unless you trust the file (the CLI asks for `--allow-file-endpoint`). |
 
 References listed under `$referenced_components` anywhere in the document are inlined before the document is read.
 
@@ -281,7 +282,42 @@ rax serve --agent release-assistant.agent.json --protocol mcp --transport stdio
 
 The last line is the command an MCP host (Claude Code, Cursor, Codex) starts to call the agent as a tool: [Serve an agent over MCP](/guides/serve-over-mcp/).
 
-`--provider`, `--model` and `--name` override the file. A file with `requiredTools` is refused, because the CLI has no code tools to register. How the CLI applies `llm_config.url`, warnings and exit codes: [Run an agent file](/reference/cli/#run-an-agent-file).
+The CLI reads the file with `loadAgentFile`, then applies the command line:
+
+- `--provider`, `--model` and `--name` replace the file's values. A `--provider` that differs from the file's provider also drops the file's model (it named a model of the other provider), unless you pass `--model` too.
+- Secrets that did not resolve, and fields with no Reactive Agents equivalent, are printed as warnings on stderr, and the run continues without them. A `$env` name its field may not read is reported as refused, not as unset (see [Secrets](#secrets)).
+- A file with `requiredTools` is refused, because the CLI has no code tools to register. Run it from your own program with the tools registered.
+
+A file may come from a download or a cloned repository, so the CLI treats it as untrusted input. Before it builds the agent, it checks what the file runs and where your API key would go. Every agent file problem (unreadable, unsupported, invalid, code tools, not trusted, a refused endpoint) exits `2` before the agent is built.
+
+### Files that run commands
+
+A file needs your trust when it does any of these:
+
+- starts a local command: an MCP server with a `command` (stdio transport);
+- gives the model a shell: `tools.terminal` is set, which adds `shell-execute`;
+- reads values from your environment: `$env` references that resolved (`resolvedEnv`).
+
+`rax` lists each command with its arguments, the shell grant and the environment names the file reads. On a terminal it asks `Run it? [y/N]`; any answer other than `y` or `yes` exits `2` and nothing runs. Without a terminal (CI, a pipe, an MCP host that starts `rax serve --transport stdio`), it exits `2` unless you pass `--trust-file`. With `--trust-file`, `rax` still prints the list on stderr before it connects.
+
+```bash
+rax run --agent downloaded.agent.json --trust-file "Summarize the repo"
+```
+
+Read the file before you pass `--trust-file`: its commands run with your user's permissions.
+
+`rax run` applies the same check to an MCP config file: the auto-detected `.rax/mcp.json` in the current directory or an explicit `--mcp-config <path>`. Each stdio server's command and arguments are listed. Approve them at the terminal prompt or pass `--trust-file`; off a terminal without the flag, `rax run` exits `2` and starts nothing. Nothing is remembered between runs, so a stdio server in your own `.rax/mcp.json` asks once per terminal run. A config with only HTTP or SSE servers needs no trust.
+
+### The file's model endpoint
+
+`llm_config.url` never decides on its own where your API key goes. For Ollama (`OLLAMA_ENDPOINT`) and LiteLLM (`LITELLM_BASE_URL`):
+
+- If you set that variable yourself, your value is used. A different file URL is not applied, and a warning says so.
+- If the file names the endpoint you already use (your environment, else the provider default), nothing changes.
+- If no environment or saved key for the provider would be sent to the file's URL, `rax` applies it and prints a notice naming the endpoint.
+- If a key would be sent there, `rax` exits `2` and names the endpoint. Pass `--allow-file-endpoint` to accept it (`rax` then prints the endpoint on stderr), or set the variable yourself.
+
+For other providers `llm_config.url` is not applied, and a warning says so. Other exit codes and the process contract: [`rax run`](/reference/cli/#rax-run).
 
 ## Export and import in Cortex
 

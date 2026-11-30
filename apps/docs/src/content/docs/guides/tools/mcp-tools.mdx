@@ -289,7 +289,7 @@ const agent = await ReactiveAgents.create()
 Run once, ahead of time, for any server using `authorization_code`:
 
 ```bash
-rax mcp login <name|--url <endpoint>> [--client-id <id>] [--client-secret <secret>] [--scope <scope>] [--redirect-port <port>] [--no-browser] [--timeout <ms>] [--mcp-config <path>]
+rax mcp login <name|--url <endpoint>> [--client-id <id>] [--client-secret-stdin] [--scope <scope>] [--redirect-port <port>] [--no-browser] [--timeout <ms>] [--mcp-config <path>]
 rax mcp logout <name|--url <endpoint>> [--mcp-config <path>]
 rax mcp status
 ```
@@ -298,14 +298,19 @@ rax mcp status
   against `.rax/mcp.json` (or `--mcp-config <path>`); use `--url <endpoint>` for an ad-hoc server with no
   config file. `--no-browser` still prints the authorization URL (for headless/SSH sessions) but doesn't
   try to launch one. `--client-id` skips dynamic client registration when the server needs a statically
-  registered client. `--client-secret` is for a confidential OAuth client — some authorization servers
-  (e.g. Google's "Web application" client type) issue a secret alongside the client ID rather than a
-  public/native client. `--redirect-port` pins the loopback callback to a fixed port instead of an
+  registered client. A confidential OAuth client also needs a secret: some authorization servers
+  (e.g. Google's "Web application" client type) issue one alongside the client ID rather than a
+  public/native client. Set `RA_MCP_CLIENT_SECRET`, or pass `--client-secret-stdin` and pipe the secret
+  in or type it at a hidden prompt. The secret is never an argument (shell history, `ps`):
+  `--client-secret <value>` exits `2` without echoing the value. `--redirect-port` pins the loopback callback to a fixed port instead of an
   ephemeral one; required by any authorization server that validates `redirect_uri` by exact
   pre-registered match rather than accepting any loopback port — register
   `http://127.0.0.1:<port>/callback` as that server's authorized redirect URI.
 - `logout` — deletes the stored credentials for a server, attempting revocation first (best-effort; local
-  deletion always happens even if the revocation endpoint is unreachable).
+  deletion always happens even if the revocation endpoint is unreachable). Revocation goes only to the
+  authorization server the login was made with. A login stored before v0.20, or one whose server now
+  names a different authorization server, is signed out locally without revoking, and `rax` says so;
+  revoke it at the provider if needed.
 - `status` — lists every stored credential (resource, scope, expiry, whether a refresh token is present).
   **Never prints access or refresh tokens.**
 

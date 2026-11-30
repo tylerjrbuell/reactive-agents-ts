@@ -113,14 +113,15 @@ CLI commands for the `authorization_code` grant's one-time interactive login, ru
 connects:
 
 ```bash
-rax mcp login <name|--url <endpoint>> [--client-id <id>] [--client-secret <secret>] [--scope <scope>] [--redirect-port <port>] [--no-browser] [--timeout <ms>] [--mcp-config <path>]
+rax mcp login <name|--url <endpoint>> [--client-id <id>] [--client-secret-stdin] [--scope <scope>] [--redirect-port <port>] [--no-browser] [--timeout <ms>] [--mcp-config <path>]
 rax mcp logout <name|--url <endpoint>> [--mcp-config <path>]
 rax mcp status
 ```
 
 `<name>` resolves against `.rax/mcp.json` (or `--mcp-config <path>`); `--url <endpoint>` logs in ad-hoc
-with no config file. `--client-secret` is for a confidential OAuth client (a server that issues a secret
-alongside the client ID). `--redirect-port` pins the loopback callback to a fixed port — needed for a
+with no config file. A confidential OAuth client (a server that issues a secret alongside the client ID)
+takes its secret from `RA_MCP_CLIENT_SECRET` or from `--client-secret-stdin` (piped, or a hidden prompt),
+never from an argument: `--client-secret <value>` exits `2`. `--redirect-port` pins the loopback callback to a fixed port — needed for a
 server that validates `redirect_uri` by exact pre-registered match rather than any loopback port.
 `status` lists stored credentials (resource, scope, expiry, whether a refresh token is present) and
 never prints a token.

@@ -21,7 +21,7 @@ Produce a builder with MCP servers correctly configured — right transport, Doc
 - Debugging MCP connection or tool discovery failures
 - Building agents that use context7, GitHub MCP, or custom MCP servers
 
-Not for the other direction. To let an MCP host (Claude Code, Cursor, Codex) call the agent as a tool, use `agent.serveMCP()` (streamable HTTP, default `http://127.0.0.1:3001/mcp`, one tool `run_agent` with `{ input: string }`) or `rax serve --agent <file> --protocol mcp --transport stdio`. Experimental. Remote auth: a static `token`, or OAuth 2.1 resource-server mode from code with `agent.serveMCP({ oauth: { resource, authorizationServers, jwksUri } })` (not in `rax serve`, not on stdio). See https://docs.reactiveagents.dev/guides/serve-over-mcp/.
+Not for the other direction. To let an MCP host (Claude Code, Cursor, Codex) call the agent as a tool, use `agent.serveMCP()` (streamable HTTP, default `http://127.0.0.1:3001/mcp`, one tool `run_agent` with `{ input: string }`) or `rax serve --agent <file> --protocol mcp --transport stdio` (add `--trust-file` when the file starts stdio MCP servers, sets `tools.terminal` or reads env values: the host gives `rax` no terminal to confirm, so it exits 2 otherwise). Experimental. Remote auth: a static `token`, or OAuth 2.1 resource-server mode from code with `agent.serveMCP({ oauth: { resource, authorizationServers, jwksUri } })` (not in `rax serve`, not on stdio). See https://docs.reactiveagents.dev/guides/serve-over-mcp/.
 
 ## Implementation baseline
 

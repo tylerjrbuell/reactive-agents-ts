@@ -103,8 +103,8 @@ Create Agent (Interactive)
 Run an agent with a one-shot prompt. The process follows the agent process contract: the answer goes to stdout, logs go to stderr, signals control the run, and the exit code says how it ended.
 
 ```bash
-rax run [prompt] [--agent <file>] [--provider anthropic|openai|gemini|groq|xai|ollama|litellm|test]
-          [--model <model>] [--name <name>] [--tools] [--reasoning] [--mcp-config <path>]
+rax run [prompt] [--agent <file> [--trust-file] [--allow-file-endpoint]]
+          [--provider anthropic|openai|gemini|groq|xai|ollama|litellm|test] [--model <model>] [--name <name>] [--tools] [--reasoning] [--mcp-config <path>]
           [--events jsonl] [--durable] [--test-scenario <path>]
           [--stream] [--cortex] [--verbose|-v] [--quiet|-q]
 ```
@@ -118,12 +118,14 @@ echo "List the files in this folder" | rax run --tools
 | Flag | Behavior |
 | --- | --- |
 | `--agent <file>` | Runs an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file. See [Run an agent file](#run-an-agent-file). |
+| `--trust-file` | Runs an agent file or MCP config (`.rax/mcp.json`, `--mcp-config`) that starts local commands (stdio MCP servers), gives the model a shell (`tools.terminal`) or reads values from your environment. Without it, `rax` asks on a terminal and exits `2` elsewhere. See [Files that run commands](/reference/agent-file/#files-that-run-commands). |
+| `--allow-file-endpoint` | Lets the agent file's `llm_config.url` receive your API key. Without it, `rax` exits `2` when a key would be sent there. See [The file's model endpoint](/reference/agent-file/#the-files-model-endpoint). |
 | `--provider <name>` | LLM provider. Default `anthropic`. |
 | `--model <model>` | Model identifier. |
 | `--name <name>` | Agent name. Default `cli-agent`. |
 | `--tools` | Enables the built-in tools (files, web, code), equivalent to `.withTools({ builtins: true })`. |
 | `--reasoning` | Enables reasoning strategies (`.withReasoning()`). |
-| `--mcp-config <path>` | MCP server config JSON. Without it, `rax run` loads `.rax/mcp.json` from the current directory when that file exists. |
+| `--mcp-config <path>` | MCP server config JSON. Without it, `rax run` loads `.rax/mcp.json` from the current directory when that file exists. Either file's stdio servers need `--trust-file` or a `y` at the terminal prompt; off a terminal without the flag, `rax run` exits `2` and starts nothing. Nothing is remembered between runs. HTTP and SSE servers need no trust. See [Files that run commands](/reference/agent-file/#files-that-run-commands). |
 | `--events jsonl` | Writes every run event to stdout as one JSON line, ending with the terminal event (`StreamCompleted`, `StreamError` or `StreamCancelled`). Implies `--quiet`. `jsonl` is the only format. Cannot be combined with `--stream`. |
 | `--durable` | Records the run durably (`.withDurableRuns()`), so [`rax ps`](#rax-ps) and [`rax attach`](#rax-attach) see it. The run id is printed on stderr. |
 | `--test-scenario <path>` | A JSON array of scripted turns (`{ "text" }`, `{ "json" }`, `{ "toolCall" }`, `{ "toolCalls" }` or `{ "error" }`) for `--provider test`. With any other provider it is a usage error. |
@@ -151,7 +153,7 @@ echo "List the files in this folder" | rax run --tools
 | --- | --- |
 | `0` | The run completed with an answer. |
 | `1` | The run failed, was cancelled, or ended without a result. Also: the agent failed to build (for example an [MCP server that cannot connect](/guides/tools/mcp-tools/#connection-failures)). |
-| `2` | Usage or configuration error, before the run starts: an unknown flag or value, a missing value, `--stream` with `--events`, a missing provider API key, no prompt, an unreadable `--mcp-config` or `--test-scenario`, or any `--agent` file problem. |
+| `2` | Usage or configuration error, before the run starts: an unknown flag or value, a missing value, `--stream` with `--events`, a missing provider API key, no prompt, an unreadable `--mcp-config` or `--test-scenario`, or any `--agent` file problem (including a file that needs `--trust-file` off a terminal, and a file endpoint that would receive your key without `--allow-file-endpoint`). |
 | `3` | The agent abstained: it declined to answer instead of guessing. The reason is printed on stderr. |
 | `4` | A `--durable` run paused, awaiting approval or an answer to a question. It is not a failure: the run is checkpointed, and stderr prints the command to continue it, `rax attach <runId>`. |
 | `130` | Terminated by `SIGINT`. |
@@ -168,14 +170,7 @@ rax run --agent helper.agent.json "Plan a trip"
 rax run --agent helper.agent.json "Plan a trip" --model gpt-4o-mini
 ```
 
-`--agent` reads the file with the framework's [`loadAgentFile`](/reference/agent-file/#read-a-file), then applies the command line:
-
-- `--provider`, `--model` and `--name` replace the file's values. A `--provider` that differs from the file's provider also drops the file's model (it named a model of the other provider), unless you pass `--model` too.
-- `llm_config.url` sets `OLLAMA_ENDPOINT` (Ollama) or `LITELLM_BASE_URL` (LiteLLM) when that variable is unset. For other providers, or when the variable already holds a different URL, the URL is not applied and a warning says so.
-- Secrets that did not resolve from the environment, and fields with no Reactive Agents equivalent, are printed as warnings on stderr. The run continues without them.
-- A file that declares code tools (`ServerTool` or `ClientTool` entries) is refused: `rax` has no implementation to register for them. Run it from your own program with the tools registered.
-
-Every agent file problem (unreadable, unsupported, invalid, code tools) exits `2`.
+An agent file is untrusted input. Before the agent is built, `rax` checks what the file runs ([`--trust-file`](/reference/agent-file/#files-that-run-commands)) and where your API key would go ([`--allow-file-endpoint`](/reference/agent-file/#the-files-model-endpoint)). Every agent file problem exits `2` before the agent is built. Overrides, warnings and both checks: [Run a file from the CLI](/reference/agent-file/#run-a-file-from-the-cli).
 
 **`--cortex`:** Enables `.withCortex()` on the builder so run lifecycle events are sent to a local **Cortex** companion studio (WebSocket ingest). Cortex is available as a public npm package (`@reactive-agents/cortex`). For npm-installed CLI: `bun add @reactive-agents/cortex && rax cortex`. For repo contributors: `bun cortex` (runs from source with hot reload). Set `CORTEX_URL` to the HTTP base (default `http://127.0.0.1:4321`).
 
@@ -245,6 +240,12 @@ Then in another terminal:
 rax run "Research topic" --cortex --provider anthropic
 ```
 
+```bash
+rax cortex [--port <n>] [--host <addr>] [--no-open] [--data-dir <dir>] [--migrate]
+```
+
+Each option matches a variable below: `--port` is `CORTEX_PORT`, `--host` is `CORTEX_HOST`, `--no-open` is `CORTEX_NO_OPEN=1`, `--data-dir <dir>` is `REACTIVE_AGENTS_CORTEX_DIR` and `--migrate` is `REACTIVE_AGENTS_CORTEX_MIGRATE=1`.
+
 | Variable | Purpose |
 |----------|---------|
 | `CORTEX_PORT` | API listen port (default `4321`) |
@@ -266,7 +267,7 @@ rax serve --agent researcher.agent.json --protocol mcp                         #
 rax serve --agent researcher.agent.json --protocol mcp --transport stdio       # MCP over stdio (the host starts it)
 ```
 
-The provider key comes from its environment variable, else from [`rax keys`](/reference/cli/keys/). Options, `RA_A2A_*` and `RA_MCP_*` environment variables, endpoints, host config and exit codes are on [rax serve](/reference/cli/serve/). Host setup: [Serve an agent over MCP](/guides/serve-over-mcp/).
+The provider key comes from its environment variable, else from [`rax keys`](/reference/cli/keys/). `--agent` files follow the same [trust and endpoint rules](/reference/agent-file/#run-a-file-from-the-cli) as `rax run`, with `--trust-file` and `--allow-file-endpoint`. When tools are on and the bind address is not loopback, `rax serve` prints a warning naming the tools every token holder can use; `--expose-tools` silences it. Options, `RA_A2A_*` and `RA_MCP_*` environment variables, endpoints, host config and exit codes are on [rax serve](/reference/cli/serve/). Host setup: [Serve an agent over MCP](/guides/serve-over-mcp/).
 
 ### `rax discover`
 
@@ -422,11 +423,19 @@ rax skills list --agent <id>
 
 ### `rax keys`
 
-`rax keys set|list|remove <provider>` manages saved provider API keys in the per-user key store (`~/.reactive-agents/keys`), shared with Cortex. `rax run`, `rax serve` and `rax playground` use a saved key when the provider's environment variable is not set. Details and exit codes: [rax keys](/reference/cli/keys/).
+`rax keys set|list|remove <provider>` manages saved provider API keys in the per-user key store (`~/.reactive-agents/keys`), shared with Cortex. `rax run`, `rax serve` and `rax playground` use a saved key when the provider's environment variable is not set. `rax keys` never echoes an argument that looks like a key, for example a key pasted where the provider name goes. Details and exit codes: [rax keys](/reference/cli/keys/).
 
 ### `rax mcp`
 
-Manage OAuth credentials for remote MCP servers: `rax mcp login <name|--url <endpoint>>`, `rax mcp logout <name|--url <endpoint>>` and `rax mcp status`. `<name>` resolves against `.rax/mcp.json` in the current directory (or `--mcp-config <path>`). `status` never prints tokens. Flags, the grant types and where tokens are stored are in the [MCP tools guide](/guides/tools/mcp-tools/#rax-mcp-login--logout--status).
+Manage OAuth credentials for remote MCP servers: `rax mcp login <name|--url <endpoint>>`, `rax mcp logout <name|--url <endpoint>>` and `rax mcp status`. `<name>` resolves against `.rax/mcp.json` in the current directory (or `--mcp-config <path>`). `status` never prints tokens.
+
+`rax mcp login` never takes a client secret as an argument, because arguments stay in shell history and are visible in `ps`. For a confidential OAuth client, set `RA_MCP_CLIENT_SECRET`, or pass `--client-secret-stdin` and pipe the secret in or type it at a hidden prompt. `--client-secret <value>` exits `2` without echoing the value.
+
+```bash
+printf '%s' "$SECRET" | rax mcp login my-calendar --client-id my-app --client-secret-stdin
+```
+
+Flags, the grant types and where tokens are stored are in the [MCP tools guide](/guides/tools/mcp-tools/#rax-mcp-login--logout--status).
 
 `rax mcp status` lists each stored login:
 

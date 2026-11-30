@@ -15,16 +15,19 @@ Serve one agent to other programs. Part of the [CLI reference](/reference/cli/).
 - `--protocol mcp` serves the agent to MCP hosts (Claude Code, Cursor, Codex) as one tool, `run_agent`. Walkthrough with host setup: [Serve an agent over MCP](/guides/serve-over-mcp/).
 
 ```bash
-rax serve [--agent <file>] [--protocol a2a|mcp] [--transport http|stdio] [--port <number>]
+rax serve [--agent <file> [--trust-file] [--allow-file-endpoint]]
+          [--protocol a2a|mcp] [--transport http|stdio] [--port <number>]
           [--name <name>] [--provider <provider>] [--model <model>]
-          [--with-tools] [--with-reasoning] [--with-memory [enhanced]]
+          [--with-tools] [--with-reasoning] [--with-memory [enhanced]] [--expose-tools]
 ```
 
 ## Options
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--agent <file>` | none | Serve an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file, with the same rules as [`rax run --agent`](/reference/cli/#run-an-agent-file); `--with-*` flags add to it. An agent file problem exits with code `2`. |
+| `--agent <file>` | none | Serve an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file, with the same rules as [`rax run --agent`](/reference/agent-file/#run-a-file-from-the-cli); `--with-*` flags add to it. An agent file problem exits with code `2`. |
+| `--trust-file` | off | Serve an agent file that starts local commands (stdio MCP servers), gives the model a shell (`tools.terminal`) or reads values from your environment. Without it, `rax` asks on a terminal and exits `2` elsewhere, including when an MCP host starts it over stdio. See [Files that run commands](/reference/agent-file/#files-that-run-commands) |
+| `--allow-file-endpoint` | off | Let the agent file's `llm_config.url` receive your API key. Without it, `rax` exits `2` when a key would be sent there. See [The file's model endpoint](/reference/agent-file/#the-files-model-endpoint) |
 | `--protocol` | `a2a` | `a2a` or `mcp` |
 | `--transport` | `http` | `http` or `stdio`. `stdio` needs `--protocol mcp`: the MCP host starts `rax` itself and talks to it over stdin and stdout |
 | `--port` | `3000` for A2A, `3001` for MCP | HTTP port. Not accepted with `--transport stdio` |
@@ -34,6 +37,11 @@ rax serve [--agent <file>] [--protocol a2a|mcp] [--transport http|stdio] [--port
 | `--with-tools` | off | Enable the built-in tools (files, web, code), equivalent to `.withTools({ builtins: true })` |
 | `--with-reasoning` | off | Enable reasoning strategies |
 | `--with-memory` | off | Enable memory. With no extra token: default tier (`.withMemory()`). Pass `enhanced` or `2` immediately after the flag for full four-layer memory with embeddings (`.withMemory({ tier: "enhanced" })`). `basic` or `1` after the flag keeps the default tier. |
+| `--expose-tools` | off | Silence the [tools warning](#tools-on-a-non-loopback-bind) for a non-loopback bind |
+
+## Tools on a non-loopback bind
+
+When the agent has tools (built-ins, `shell-execute` or MCP servers) and the bind address is not loopback (`RA_A2A_HOST`, or `RA_MCP_HOST` for MCP over HTTP), `rax serve` prints a warning on stderr. It names the tools and the variable, because every caller with the token can then use those tools on this machine: read and write files, run code. Pass `--expose-tools` if that is what you want, or bind to `127.0.0.1`. The server starts either way. stdio has no bind address and never warns.
 
 ## Environment variables
 
@@ -78,6 +86,10 @@ RA_MCP_HOST=0.0.0.0 RA_MCP_TOKEN=... RA_MCP_ALLOWED_HOSTS=agents.example.com \
   rax serve --agent researcher.agent.json --protocol mcp
 ```
 
+A wildcard bind has no address clients can use, so the banner and the printed host config show the first `RA_MCP_ALLOWED_HOSTS` entry instead, for example `http://agents.example.com:3001/mcp`.
+
+`RA_MCP_ALLOWED_HOSTS` entries are host names only. An entry with a port (`agents.example.com:8080`, `[::1]:80`) exits with code `2` before the server starts and says to drop the port. Write IPv6 addresses bracketed or bare (`[::1]` or `::1`).
+
 A wildcard `RA_MCP_HOST` without `RA_MCP_ALLOWED_HOSTS` exits with code `2` and names the missing variable. With the list but without `RA_MCP_TOKEN`, the server does not start and `rax` exits with code `1`. To accept browser clients, use [`agent.serveMCP()`](/guides/serve-over-mcp/#serve-from-code) with `allowedOrigins`: `rax serve` has no setting for it.
 
 ## MCP over stdio
@@ -99,7 +111,7 @@ The MCP host starts this command and exchanges JSON-RPC on stdin and stdout. std
 }
 ```
 
-`rax` must be on the host's `PATH`. Provider API keys come from the environment the host passes to the command (the `env` block in most host configs), else from the key saved with [`rax keys set <provider>`](/reference/cli/keys/), so a saved key keeps it out of the host config. Host-specific setup: [Connect a host](/guides/serve-over-mcp/#connect-a-host).
+The host starts `rax` without a terminal, so an agent file that starts local commands, enables the shell or reads environment values needs `--trust-file` in those `args`; without it, `rax` exits `2`. `rax` must be on the host's `PATH`. Provider API keys come from the environment the host passes to the command (the `env` block in most host configs), else from the key saved with [`rax keys set <provider>`](/reference/cli/keys/), so a saved key keeps it out of the host config. Host-specific setup: [Connect a host](/guides/serve-over-mcp/#connect-a-host).
 
 ## Exit codes
 
@@ -107,6 +119,6 @@ The MCP host starts this command and exchanges JSON-RPC on stdin and stdout. std
 |------|------|
 | `0` | Stopped by `SIGINT` or `SIGTERM`. With `--transport stdio`, also when the host closes stdin |
 | `1` | The agent failed to build or the server could not start (for example the port is in use, or a non-loopback `RA_MCP_HOST` without `RA_MCP_TOKEN`) |
-| `2` | Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, `--port` with `--transport stdio`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, or an agent file problem |
+| `2` | Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, `--port` with `--transport stdio`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, an `RA_MCP_ALLOWED_HOSTS` entry with a port, or an agent file problem (including a file that needs `--trust-file` off a terminal, or a file endpoint that would receive your key without `--allow-file-endpoint`) |
 
 The rest of the [`rax run` process contract](/reference/cli/#rax-run) (pause, inspect, outcome exit codes) does not apply to `rax serve`.
