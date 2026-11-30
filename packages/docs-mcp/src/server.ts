@@ -1,0 +1,409 @@
+// The low-level `Server` (JSDoc-deprecated in favour of `McpServer`, still supported in SDK 1.x)
+// keeps tool inputs as plain JSON Schema. `McpServer` needs zod schemas: a second dependency
+// that must be the SDK's own zod copy to typecheck.
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import {
+  CallToolRequestSchema,
+  ErrorCode,
+  ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
+  ListToolsRequestSchema,
+  McpError,
+  ReadResourceRequestSchema,
+  type CallToolResult,
+  type Tool,
+} from "@modelcontextprotocol/sdk/types.js";
+import { headingText } from "./build/markdown.js";
+import type { ContentBundle, DocPage, ExampleEntry, Heading, SkillEntry } from "./content.js";
+import { buildSearchIndex, search, type ContentKind, type SearchHit, type SearchIndex } from "./search.js";
+
+/** Server name advertised in the MCP handshake. */
+export const SERVER_NAME = "reactive-agents-docs";
+
+/** URI scheme of the docs and skills resources: `reactive-agents-docs://docs/<path>`, `reactive-agents-docs://skills/<name>`. */
+export const RESOURCE_SCHEME = "reactive-agents-docs";
+
+/** Tool names, in the order `tools/list` returns them. */
+export const TOOL_NAMES = ["search_docs", "get_doc", "list_skills", "get_skill", "list_examples", "get_example", "version"] as const;
+type ToolName = (typeof TOOL_NAMES)[number];
+
+const KIND_TOOL: Readonly<Record<ContentKind, ToolName>> = { docs: "get_doc", skills: "get_skill", examples: "get_example" };
+
+/** Route path for a docs reference: a route, a docs URL, a content file path, with or without `#anchor`. */
+export function normalizeDocPath(input: string): { path: string; anchor: string | undefined } {
+  const noOrigin = input.trim().replace(/^https?:\/\/[^/]+/i, "");
+  const [beforeHash = "", anchor] = noOrigin.split("#", 2);
+  const p = (beforeHash.split("?")[0] ?? "")
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/^(apps\/docs\/)?src\/content\/docs\//, "")
+    .replace(/\.mdx?$/, "")
+    .replace(/(^|\/)index$/, "")
+    .toLowerCase();
+  return { path: p === "" ? "index" : p, anchor: anchor !== undefined && anchor !== "" ? anchor : undefined };
+}
+
+/** Example path relative to `apps/examples/src`, accepting repo-relative paths and a missing extension. */
+export function normalizeExamplePath(input: string): string {
+  return input
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "")
+    .replace(/^(apps\/examples\/)?src\//, "");
+}
+
+/** The markdown of one section: from the heading matching `ref` (text or anchor) to the next heading of the same or higher level. */
+export function sectionOf(body: string, headings: readonly Heading[], ref: string): string | undefined {
+  const want = ref.trim().replace(/^#/, "").toLowerCase();
+  const target = headings.find((h) => h.anchor === want || h.text.toLowerCase() === want);
+  if (target === undefined) return undefined;
+  const lines = body.split("\n");
+  let fence: string | null = null;
+  let start = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const f = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (f && fence === null) fence = f[1] ?? "```";
+    else if (fence !== null && line.trim().startsWith(fence)) fence = null;
+    if (fence !== null) continue;
+    const h = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (h === null) continue;
+    const depth = (h[1] ?? "").length;
+    if (start < 0) {
+      if (depth === target.depth && headingText(h[2] ?? "") === target.text) start = i;
+    } else if (depth <= target.depth) return lines.slice(start, i).join("\n").trim();
+  }
+  return start < 0 ? undefined : lines.slice(start).join("\n").trim();
+}
+
+const text = (body: string): CallToolResult => ({ content: [{ type: "text", text: body }] });
+
+/** A tool-level error the calling model can read and recover from: an `isError` result with a typed `code`. */
+function toolError(code: "not_found" | "invalid_params", message: string, details: Record<string, unknown> = {}): CallToolResult {
+  return { content: [{ type: "text", text: `${code}: ${message}` }], structuredContent: { error: { code, ...details } }, isError: true };
+}
+
+function notFound(kind: ContentKind, id: string, suggestions: readonly SearchHit[], hint: string): CallToolResult {
+  const label = kind === "docs" ? "docs page" : kind === "skills" ? "skill" : "example";
+  const lines = [`no ${label} "${id}".`];
+  if (suggestions.length > 0) lines.push("Closest matches:", ...suggestions.map((s) => `- ${KIND_TOOL[kind]}("${s.id}") ${s.title}`));
+  lines.push(hint);
+  return toolError("not_found", lines.join("\n"), { kind, id, suggestions: suggestions.map((s) => s.id) });
+}
+
+function formatHits(query: string, hits: readonly SearchHit[], version: string): string {
+  if (hits.length === 0)
+    return `No results for "${query}" in the Reactive Agents v${version} docs. Try fewer or different words, or browse with list_skills / list_examples.`;
+  const out = [`${hits.length} result(s) for "${query}" (Reactive Agents v${version}):`, ""];
+  hits.forEach((h, i) => {
+    out.push(`${i + 1}. [${h.kind}] ${h.title} -> ${KIND_TOOL[h.kind]}("${h.id}")`);
+    if (h.url !== undefined) out.push(`   ${h.url}`);
+    out.push(`   ${h.section !== undefined ? `${h.section}: ` : ""}${h.snippet}`);
+  });
+  return out.join("\n");
+}
+
+const docMarkdown = (d: DocPage, version: string, body: string = d.body): string =>
+  [`# ${d.title}`, "", ...(d.description !== "" ? [`> ${d.description}`, ""] : []), `Source: ${d.url} (Reactive Agents v${version})`, "", body].join(
+    "\n",
+  );
+
+const skillMarkdown = (s: SkillEntry, version: string): string =>
+  [`<!-- skill: ${s.name} (Reactive Agents v${version}) -->`, `<!-- ${s.description} -->`, "", s.body].join("\n");
+
+const exampleMarkdown = (e: ExampleEntry, version: string): string => {
+  // A fence longer than any backtick run in the source, so markdown examples nest safely.
+  const longest = Math.max(2, ...[...e.source.matchAll(/`+/g)].map((m) => m[0].length));
+  const fence = "`".repeat(longest + 1);
+  return [
+    `# ${e.title}`,
+    "",
+    `apps/examples/src/${e.path} (Reactive Agents v${version})`,
+    "",
+    `${fence}${e.language === "typescript" ? "ts" : "md"}`,
+    e.source.trimEnd(),
+    fence,
+  ].join("\n");
+};
+
+type Args = Readonly<Record<string, unknown>>;
+type Parsed<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: CallToolResult };
+
+const bad = (message: string): { ok: false; error: CallToolResult } => ({ ok: false, error: toolError("invalid_params", message) });
+
+function requiredString(args: Args, key: string): Parsed<string> {
+  const v = args[key];
+  return typeof v === "string" && v.trim() !== "" ? { ok: true, value: v } : bad(`\`${key}\` must be a non-empty string`);
+}
+
+function optionalString(args: Args, key: string): Parsed<string | undefined> {
+  const v = args[key];
+  return v === undefined || typeof v === "string" ? { ok: true, value: v } : bad(`\`${key}\` must be a string`);
+}
+
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+const NO_ARGS: Tool["inputSchema"] = { type: "object", properties: {}, additionalProperties: false };
+
+/** `tools/list` entries: names, descriptions, JSON Schema inputs. */
+export const TOOLS: readonly Tool[] = [
+  {
+    name: "search_docs",
+    title: "Search Reactive Agents docs",
+    description:
+      "Ranked keyword search over the Reactive Agents docs pages, consumer skills and examples for this framework version. " +
+      "Returns titles, ids to pass to get_doc / get_skill / get_example, docs URLs and a short snippet. " +
+      'Use API names or plain words, e.g. "withMCP", "durable runs resume", "custom tool defineTool".',
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", minLength: 1, description: "Words or API names to search for" },
+        limit: { type: "integer", minimum: 1, maximum: 20, description: "Max results (default 5)" },
+        kind: { type: "string", enum: ["all", "docs", "skills", "examples"], description: "Restrict to one kind (default all)" },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "get_doc",
+    title: "Get a docs page",
+    description:
+      "Full markdown of one Reactive Agents docs page. `path` is the route from search_docs (e.g. guides/tools/mcp-tools); " +
+      "a docs URL also works. Pass `section` (heading text or anchor) to get only that section of a long page.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", minLength: 1, description: "Docs route, e.g. guides/quickstart, or a docs.reactiveagents.dev URL" },
+        section: { type: "string", description: "Optional heading text or #anchor to return one section" },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "list_skills",
+    title: "List Reactive Agents skills",
+    description: "Names and one-line descriptions of the Reactive Agents consumer skills (task recipes for coding agents). Read one with get_skill.",
+    inputSchema: NO_ARGS,
+    annotations: READ_ONLY,
+  },
+  {
+    name: "get_skill",
+    title: "Get a skill",
+    description: "Full SKILL.md body of one Reactive Agents consumer skill, by name from list_skills (e.g. mcp-tool-integration).",
+    inputSchema: {
+      type: "object",
+      properties: { name: { type: "string", minLength: 1, description: "Skill name, e.g. tool-creation" } },
+      required: ["name"],
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "list_examples",
+    title: "List runnable examples",
+    description:
+      "Runnable Reactive Agents examples (apps/examples/src). Without `query`: every path and title. With `query`: the best matches with summaries. Read one with get_example.",
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string", description: "Optional words to rank examples by, e.g. streaming" } },
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "get_example",
+    title: "Get an example",
+    description: "Source of one runnable example, by path from list_examples or search_docs (e.g. tools/06-mcp-filesystem.ts).",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string", minLength: 1, description: "Example path relative to apps/examples/src" } },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "version",
+    title: "Bundled framework version",
+    description: "The Reactive Agents version these docs are pinned to, with content counts. Compare it with the project's installed reactive-agents version.",
+    inputSchema: NO_ARGS,
+    annotations: READ_ONLY,
+  },
+];
+
+const isToolName = (name: string): name is ToolName => (TOOL_NAMES as readonly string[]).includes(name);
+
+/**
+ * Create the Reactive Agents docs MCP server over a content bundle. Read-only, no network access.
+ *
+ * Tools: `search_docs`, `get_doc`, `list_skills`, `get_skill`, `list_examples`, `get_example`, `version`.
+ * Resources: every docs page (`reactive-agents-docs://docs/<path>`) and skill (`reactive-agents-docs://skills/<name>`).
+ * A missing page, skill, example or section, or a bad argument, is an `isError` tool result whose
+ * `structuredContent.error.code` is `not_found` or `invalid_params`; an unknown tool or resource URI is
+ * an MCP `InvalidParams` protocol error.
+ *
+ * @example
+ * ```ts
+ * import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+ * import { createDocsServer, loadBundledContent } from "@reactive-agents/docs-mcp";
+ *
+ * const loaded = await loadBundledContent();
+ * if (loaded._tag === "Ok") await createDocsServer(loaded.bundle).connect(new StdioServerTransport());
+ * ```
+ */
+export function createDocsServer(bundle: ContentBundle): Server {
+  const { version } = bundle;
+  const docs = new Map(bundle.docs.map((d) => [d.path, d]));
+  const skills = new Map(bundle.skills.map((s) => [s.name, s]));
+  const examples = new Map(bundle.examples.map((e) => [e.path, e]));
+  let index: SearchIndex | undefined;
+  const idx = (): SearchIndex => (index ??= buildSearchIndex(bundle));
+  const suggest = (q: string, kind: ContentKind): SearchHit[] => search(idx(), q.replace(/[/_.-]+/g, " "), { limit: 3, kinds: [kind] });
+
+  const handlers: Readonly<Record<ToolName, (args: Args) => CallToolResult>> = {
+    search_docs: (args) => {
+      const query = requiredString(args, "query");
+      if (!query.ok) return query.error;
+      const limit = args["limit"];
+      if (limit !== undefined && (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 20))
+        return toolError("invalid_params", "`limit` must be an integer from 1 to 20");
+      const kind = args["kind"];
+      if (kind !== undefined && kind !== "all" && kind !== "docs" && kind !== "skills" && kind !== "examples")
+        return toolError("invalid_params", "`kind` must be one of all, docs, skills, examples");
+      const kinds: readonly ContentKind[] | undefined = kind === undefined || kind === "all" ? undefined : [kind];
+      const hits = search(idx(), query.value, { limit: limit ?? 5, ...(kinds !== undefined ? { kinds } : {}) });
+      return { ...text(formatHits(query.value, hits, version)), structuredContent: { version, results: hits } };
+    },
+
+    get_doc: (args) => {
+      const path = requiredString(args, "path");
+      if (!path.ok) return path.error;
+      const section = optionalString(args, "section");
+      if (!section.ok) return section.error;
+      const ref = normalizeDocPath(path.value);
+      const doc = docs.get(ref.path);
+      if (doc === undefined) return notFound("docs", path.value, suggest(ref.path, "docs"), "Use search_docs to find a page path.");
+      const wanted = section.value ?? ref.anchor;
+      if (wanted === undefined) return text(docMarkdown(doc, version));
+      const body = sectionOf(doc.body, doc.headings, wanted);
+      if (body !== undefined) return text(docMarkdown(doc, version, body));
+      return toolError("not_found", `no section "${wanted}" in ${doc.path}. Sections: ${doc.headings.map((h) => h.text).join(" | ")}`, {
+        kind: "section",
+        id: wanted,
+        page: doc.path,
+      });
+    },
+
+    list_skills: () => {
+      const list = bundle.skills.map((s) => ({ name: s.name, description: s.description }));
+      return {
+        ...text([`${list.length} skills (Reactive Agents v${version}):`, ...list.map((s) => `- ${s.name}: ${s.description}`)].join("\n")),
+        structuredContent: { version, skills: list },
+      };
+    },
+
+    get_skill: (args) => {
+      const name = requiredString(args, "name");
+      if (!name.ok) return name.error;
+      const skill = skills.get(name.value.trim().toLowerCase());
+      if (skill === undefined) return notFound("skills", name.value, suggest(name.value, "skills"), "Use list_skills for every name.");
+      return text(skillMarkdown(skill, version));
+    },
+
+    list_examples: (args) => {
+      const query = optionalString(args, "query");
+      if (!query.ok) return query.error;
+      const q = query.value?.trim() ?? "";
+      if (q !== "") {
+        const rows = search(idx(), q, { limit: 10, kinds: ["examples"] }).map((h) => ({
+          path: h.id,
+          title: h.title,
+          summary: examples.get(h.id)?.summary ?? "",
+        }));
+        const lines = rows.map((r) => `- ${r.path}: ${r.title}${r.summary !== "" ? `\n  ${r.summary}` : ""}`);
+        return {
+          ...text(rows.length === 0 ? `No examples match "${q}".` : [`${rows.length} example(s) for "${q}":`, ...lines].join("\n")),
+          structuredContent: { version, examples: rows },
+        };
+      }
+      const rows = bundle.examples.map((e) => ({ path: e.path, title: e.title }));
+      return {
+        ...text([`${rows.length} examples (Reactive Agents v${version}):`, ...rows.map((r) => `- ${r.path}: ${r.title}`)].join("\n")),
+        structuredContent: { version, examples: rows },
+      };
+    },
+
+    get_example: (args) => {
+      const path = requiredString(args, "path");
+      if (!path.ok) return path.error;
+      const p = normalizeExamplePath(path.value);
+      const example = examples.get(p) ?? examples.get(`${p}.ts`) ?? examples.get(`${p}.md`);
+      if (example === undefined) return notFound("examples", path.value, suggest(p, "examples"), "Use list_examples for every path.");
+      return text(exampleMarkdown(example, version));
+    },
+
+    version: () => {
+      const info = { version, docsBaseUrl: bundle.docsBaseUrl, docs: bundle.docs.length, skills: bundle.skills.length, examples: bundle.examples.length };
+      return {
+        ...text(
+          `Reactive Agents docs v${version}: ${info.docs} docs pages, ${info.skills} skills, ${info.examples} examples. ` +
+            `Bundled offline; matches reactive-agents@${version}. For another version, run @reactive-agents/docs-mcp@<that version>.`,
+        ),
+        structuredContent: info,
+      };
+    },
+  };
+
+  const server = new Server(
+    { name: SERVER_NAME, version },
+    {
+      capabilities: { tools: {}, resources: {} },
+      instructions:
+        `Documentation for the Reactive Agents TypeScript framework, pinned to v${version}. ` +
+        "Use it before writing or changing code that imports reactive-agents or @reactive-agents/*: search_docs to find a page, " +
+        "get_doc for a page or one section, get_skill for task recipes, get_example for runnable code. Prefer it over memory: the API changes between versions.",
+    },
+  );
+
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [...TOOLS] }));
+  server.setRequestHandler(CallToolRequestSchema, (request) => {
+    const { name, arguments: args } = request.params;
+    // Unknown tool is a protocol error (the client asked for something the server never listed).
+    if (!isToolName(name)) throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`);
+    return handlers[name](args ?? {});
+  });
+
+  const docUri = (path: string): string => `${RESOURCE_SCHEME}://docs/${path}`;
+  const skillUri = (name: string): string => `${RESOURCE_SCHEME}://skills/${name}`;
+
+  server.setRequestHandler(ListResourcesRequestSchema, () => ({
+    resources: [
+      ...bundle.docs.map((d) => ({ uri: docUri(d.path), name: d.path, title: d.title, description: d.description, mimeType: "text/markdown" })),
+      ...bundle.skills.map((s) => ({ uri: skillUri(s.name), name: s.name, description: s.description, mimeType: "text/markdown" })),
+    ],
+  }));
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, () => ({
+    resourceTemplates: [
+      { uriTemplate: `${RESOURCE_SCHEME}://docs/{+path}`, name: "docs", title: `Reactive Agents v${version} docs page`, mimeType: "text/markdown" },
+      { uriTemplate: `${RESOURCE_SCHEME}://skills/{name}`, name: "skills", title: `Reactive Agents v${version} skill`, mimeType: "text/markdown" },
+    ],
+  }));
+  server.setRequestHandler(ReadResourceRequestSchema, (request) => {
+    const { uri } = request.params;
+    const docPrefix = `${RESOURCE_SCHEME}://docs/`;
+    const skillPrefix = `${RESOURCE_SCHEME}://skills/`;
+    if (uri.startsWith(docPrefix)) {
+      const doc = docs.get(normalizeDocPath(decodeURI(uri.slice(docPrefix.length))).path);
+      if (doc !== undefined) return { contents: [{ uri, mimeType: "text/markdown", text: docMarkdown(doc, version) }] };
+    } else if (uri.startsWith(skillPrefix)) {
+      const skill = skills.get(decodeURIComponent(uri.slice(skillPrefix.length)));
+      if (skill !== undefined) return { contents: [{ uri, mimeType: "text/markdown", text: skillMarkdown(skill, version) }] };
+    }
+    // Unknown URI: the MCP spec's resource-not-found is a protocol error, not a result.
+    throw new McpError(ErrorCode.InvalidParams, `Resource not found: ${uri}`);
+  });
+
+  return server;
+}

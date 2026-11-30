@@ -8,6 +8,7 @@
     "cost": "unstable",
     "create-reactive-agent": "unstable",
     "diagnose": "unstable",
+    "docs-mcp": "unstable",
     "eval": "unstable",
     "gateway": "unstable",
     "guardrails": "unstable",

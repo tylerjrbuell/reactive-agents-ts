@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/docs/src/content/docs/**",
+        "$TURBO_ROOT$/apps/docs/skills/**",
+        "$TURBO_ROOT$/apps/examples/src/**"
+      ],
+      "outputs": ["dist/**", "generated/**"]
+    }
+  }
+}

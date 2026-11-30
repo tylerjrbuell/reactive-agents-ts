@@ -1,0 +1,2 @@
+# Built by scripts/build-content.ts from apps/docs and apps/examples; tsup ships it as dist/content.js.
+generated/

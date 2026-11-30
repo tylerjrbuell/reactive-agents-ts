@@ -177,6 +177,13 @@
       "invoke": "bun packages/benchmarks/scripts/capture-golden-run.ts"
     },
     {
+      "id": "packages/docs-mcp/scripts/build-content.ts",
+      "path": "packages/docs-mcp/scripts/build-content.ts",
+      "kind": "build",
+      "summary": "Bundle docs pages, consumer skills and examples into the docs MCP server's content index (runs in the package build)",
+      "invoke": "bun run --cwd packages/docs-mcp build"
+    },
+    {
       "id": "apps/docs/scripts/generate-metrics.ts",
       "path": "apps/docs/scripts/generate-metrics.ts",
       "kind": "docs",

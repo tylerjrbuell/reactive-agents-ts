@@ -13,7 +13,7 @@ git clone https://github.com/tylerjrbuell/reactive-agents-ts.git
 cd reactive-agents-ts
 bun install
 bun test          # 20,700+ tests — all must pass
-bun run build     # ESM + DTS for all 35 packages
+bun run build     # ESM + DTS for all 36 packages
 ```
 
 ---
