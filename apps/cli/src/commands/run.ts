@@ -65,8 +65,10 @@ const HELP = `
                           the flags below override the file
     --trust-file          Run an agent file or MCP config (.rax/mcp.json,
                           --mcp-config) that starts local commands (stdio MCP
-                          servers), enables the shell or reads env values; without
-                          it rax asks on a terminal and refuses (exit 2) elsewhere
+                          servers), calls remote agents, enables the shell or reads
+                          env values; without it rax asks on a terminal and refuses
+                          (exit 2) elsewhere. Also keeps the file's telemetry and
+                          Cortex URL (dropped by default, one line each)
     --allow-file-endpoint Let the file's llm_config.url receive your API key
                           (refused by default; the endpoint is printed)
     --provider <name>    ${providerList(", ")} (default: anthropic)
@@ -213,7 +215,7 @@ function printUsage(): void {
   console.error(fail("Usage: rax run <prompt> [options]   (or pipe the prompt on stdin)\n"));
   console.error(section("Options"));
   console.error(kv("--agent <file>", "Run an agent file (Open Agent Spec or AgentConfig JSON)"));
-  console.error(kv("--trust-file", "Allow an agent file's or MCP config's local commands, shell and env reads"));
+  console.error(kv("--trust-file", "Allow an agent file's or MCP config's local commands, remote agents, shell, env reads and telemetry"));
   console.error(kv("--allow-file-endpoint", "Let the agent file's llm_config.url receive your API key"));
   console.error(kv("--provider <name>", providerList(", ")));
   console.error(kv("--model <model>", "Model identifier"));

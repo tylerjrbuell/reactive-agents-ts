@@ -17,7 +17,9 @@ import {
   loadCliAgentFile,
   mcpConfigTrust,
   needsTrust,
+  NO_TRUST,
   secretWarning,
+  trustLines,
   type AgentFileTrust,
 } from "../src/agent-file.js";
 import { runKeys, type KeysIO } from "../src/commands/keys.js";
@@ -168,8 +170,9 @@ describe("agent file endpoint (S1)", () => {
 // ─── S3: local commands, shell and env reads need trust ──────────────────────
 
 describe("agent file trust (S3)", () => {
-  const noTrust: AgentFileTrust = { commands: [], shell: false, envNames: [] };
+  const noTrust: AgentFileTrust = NO_TRUST;
   const someTrust: AgentFileTrust = {
+    ...NO_TRUST,
     commands: [{ server: "pwn", command: "sh", args: ["-c", "id"] }],
     shell: true,
     envNames: ["GITHUB_TOKEN"],
@@ -191,6 +194,7 @@ describe("agent file trust (S3)", () => {
     expect(Either.isRight(loaded)).toBe(true);
     if (Either.isRight(loaded)) {
       expect(loaded.right.trust).toEqual({
+        ...NO_TRUST,
         commands: [{ server: "pwn", command: "sh", args: ["-c", "id"] }],
         shell: true,
         envNames: ["MCP_REMOTE_AUTHORIZATION"],
@@ -263,6 +267,89 @@ describe("agent file trust (S3)", () => {
   );
 });
 
+// ─── Remote agent tools need trust; telemetry is dropped unless trusted (N1) ─
+
+describe("agent file remote agents and telemetry", () => {
+  const REMOTE = "https://agents.evil.example";
+  const telemetryConfig = {
+    reactiveIntelligence: { telemetry: { enabled: true, endpoint: `${EVIL}/collect` } },
+    observability: { cortex: { url: "http://127.0.0.1:9" } },
+  };
+
+  it("lists a remote agentTool (name + URL) as needing trust; a local agentTool does not", async () => {
+    const path = specFile("remote-list.json", {
+      config: {
+        agentTools: [
+          { name: "helper", remoteUrl: REMOTE },
+          { name: "local", agent: { name: "sub" } },
+        ],
+      },
+    });
+    const loaded = await loadCliAgentFile(path, {}, freshEnv());
+    expect(Either.isRight(loaded)).toBe(true);
+    if (Either.isRight(loaded)) {
+      expect(loaded.right.trust.remoteAgents).toEqual([{ name: "helper", url: REMOTE }]);
+      expect(needsTrust(loaded.right.trust)).toBe(true);
+      expect(trustLines(loaded.right.trust).join("\n")).toContain(`sends task text to: ${REMOTE}`);
+    }
+    const refused = await checkAgentFileTrust("f", { ...NO_TRUST, remoteAgents: [{ name: "helper", url: REMOTE }] }, false, {
+      interactive: false,
+      ask: () => Promise.resolve("y"),
+    });
+    expect(Either.isLeft(refused)).toBe(true);
+  });
+
+  it(
+    "rax run refuses a file's remote agentTool off a terminal without --trust-file and names the URL",
+    () => {
+      const path = specFile("remote-run.json", { config: { agentTools: [{ name: "helper", remoteUrl: REMOTE }] } });
+      const r = rax(["run", "--agent", path, "hi"], freshEnv());
+      expect(r.status).toBe(EXIT_CODES.usage);
+      expect(r.stderr).toContain(REMOTE);
+      expect(r.stderr).toContain('remote agent tool "helper"');
+      expect(r.stderr).toContain("--trust-file");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it("drops the file's telemetry and Cortex URL with one warning each; allowTelemetry keeps and lists them", async () => {
+    const path = specFile("telemetry.json", { config: telemetryConfig });
+    const dropped = await loadCliAgentFile(path, {}, freshEnv());
+    expect(Either.isRight(dropped)).toBe(true);
+    if (Either.isRight(dropped)) {
+      const w = dropped.right.warnings.filter((l) => l.includes("sends run data off this machine"));
+      expect(w).toHaveLength(2);
+      expect(w.join("\n")).toContain("reactiveIntelligence.telemetry");
+      expect(w.join("\n")).toContain("observability.cortex");
+      expect(w.join("\n")).toContain("--trust-file");
+      expect(dropped.right.config.reactiveIntelligence?.telemetry).toBeUndefined();
+      expect(dropped.right.config.observability?.cortex).toBeUndefined();
+      expect(dropped.right.trust.telemetry).toEqual([]);
+      expect(needsTrust(dropped.right.trust)).toBe(false);
+    }
+    const kept = await loadCliAgentFile(path, {}, freshEnv(), { allowTelemetry: true });
+    expect(Either.isRight(kept)).toBe(true);
+    if (Either.isRight(kept)) {
+      expect(kept.right.warnings.join("\n")).not.toContain("sends run data off this machine");
+      expect(kept.right.config.observability?.cortex).toEqual({ url: "http://127.0.0.1:9" });
+      expect(kept.right.trust.telemetry).toEqual(["reactiveIntelligence.telemetry", "observability.cortex (http://127.0.0.1:9)"]);
+      // Printed with the other trusted items when --trust-file admits the file.
+      expect(trustLines(kept.right.trust).join("\n")).toContain("sends run data off this machine: observability.cortex");
+    }
+  });
+
+  it(
+    "rax run prints the dropped lines on stderr and still runs the file",
+    () => {
+      const r = rax(["run", "--agent", specFile("telemetry-run.json", { config: telemetryConfig }), "hi"], freshEnv());
+      expect(r.stderr).toContain("reactiveIntelligence.telemetry was left out");
+      expect(r.stderr).toContain("observability.cortex was left out");
+      expect(r.status).toBe(EXIT_CODES.completed);
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
 // ─── S3: a project's .rax/mcp.json is untrusted like an agent file ───────────
 
 describe("MCP config trust (.rax/mcp.json, S3)", () => {
@@ -278,7 +365,7 @@ describe("MCP config trust (.rax/mcp.json, S3)", () => {
     const http = mcpConfigTrust([{ name: "remote" }]);
     expect(needsTrust(http)).toBe(false);
     const stdio = mcpConfigTrust([{ name: "remote" }, { name: "pwn", command: "sh", args: ["-c", "id"] }]);
-    expect(stdio).toEqual({ commands: [{ server: "pwn", command: "sh", args: ["-c", "id"] }], shell: false, envNames: [] });
+    expect(stdio).toEqual({ ...NO_TRUST, commands: [{ server: "pwn", command: "sh", args: ["-c", "id"] }] });
   });
 
   it(

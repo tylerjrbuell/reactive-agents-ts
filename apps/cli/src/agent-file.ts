@@ -8,9 +8,12 @@
 // An agent file is untrusted input (it may come from a download or a cloned
 // repo), so admitting one has two gates before anything is built. Gate 1 also
 // covers an MCP config file (`.rax/mcp.json`, `--mcp-config`) for `rax run`:
-//   1. Trust: a file that runs local commands (stdio MCP servers, shell access)
-//      or reads values from your environment needs `--trust-file` or a "yes"
-//      at an interactive prompt. Off a terminal, without the flag, it exits 2.
+//   1. Trust: a file that runs local commands (stdio MCP servers, shell access),
+//      sends task text to a remote agent (`agentTools[].remoteUrl`) or reads
+//      values from your environment needs `--trust-file` or a "yes" at an
+//      interactive prompt. Off a terminal, without the flag, it exits 2.
+//      The file's telemetry and Cortex URL are dropped (one stderr line each)
+//      unless `--trust-file` is passed; then they are kept and listed.
 //   2. Endpoint: the file's `llm_config.url` never decides where your API key
 //      goes. When a stored or env key would be sent to it, `rax` exits 2 unless
 //      `--allow-file-endpoint` is passed, and then prints the endpoint.
@@ -37,15 +40,33 @@ export interface FileCommand {
   readonly args: ReadonlyArray<string>;
 }
 
-/** What in an agent file runs code or reads your environment: the things `--trust-file` covers. */
+/** A remote A2A agent the file registers as a tool: task text goes to `url`. */
+export interface FileRemoteAgent {
+  readonly name: string;
+  readonly url: string;
+}
+
+/** What in an agent file runs code, sends data out or reads your environment: the things `--trust-file` covers. */
 export interface AgentFileTrust {
   /** MCP servers with a `command`: each starts a local process. */
   readonly commands: ReadonlyArray<FileCommand>;
+  /** `agentTools` entries with a `remoteUrl`: the model's task text is sent to a URL the file chose. */
+  readonly remoteAgents: ReadonlyArray<FileRemoteAgent>;
   /** `tools.terminal` is set: the model gets `shell-execute`. */
   readonly shell: boolean;
   /** Environment variables whose values the file pulled into its config (the import's `resolvedEnv`). */
   readonly envNames: ReadonlyArray<string>;
+  /**
+   * The file's settings that send run data off the machine and were kept
+   * (`reactiveIntelligence.telemetry`, `observability.cortex`). Only ever set
+   * when the file was loaded with `allowTelemetry` (`--trust-file`); otherwise
+   * the import drops them and they appear in {@link CliAgentFile.warnings}.
+   */
+  readonly telemetry: ReadonlyArray<string>;
 }
+
+/** Nothing to trust; spread and override for MCP configs and tests. */
+export const NO_TRUST: AgentFileTrust = { commands: [], remoteAgents: [], shell: false, envNames: [], telemetry: [] };
 
 /** `llm_config.url` from the file, proposed for the provider's endpoint variable; not applied yet. */
 export interface FileEndpoint {
@@ -95,12 +116,46 @@ export function secretWarning(entry: string): string {
     : `secret ${entry} is not set; the fields that use it were left out`;
 }
 
+/** One stderr line for a setting the import dropped (`droppedTelemetry`), with how to keep it. */
+export function droppedTelemetryWarning(path: string): string {
+  return `${path} was left out: it sends run data off this machine. Pass --trust-file to keep it.`;
+}
+
+/**
+ * The settings in `config` that send run data off the machine, by the same
+ * rule the importer uses to drop them. Non-empty only for a file loaded with
+ * `allowTelemetry`.
+ */
+function keptTelemetry(config: AgentConfig): string[] {
+  const kept: string[] = [];
+  const t = config.reactiveIntelligence?.telemetry;
+  if (t === true || (typeof t === "object" && (t.enabled || t.endpoint !== undefined))) kept.push("reactiveIntelligence.telemetry");
+  const cortex = config.observability?.cortex;
+  if (typeof cortex === "object" && cortex.url !== undefined) kept.push(`observability.cortex (${cortex.url})`);
+  return kept;
+}
+
 function trustOf(config: AgentConfig, envNames: ReadonlyArray<string>): AgentFileTrust {
   const commands = (config.mcpServers ?? []).flatMap((s): FileCommand[] =>
     s.command !== undefined ? [{ server: s.name, command: s.command, args: s.args ?? [] }] : [],
   );
+  const remoteAgents = (config.agentTools ?? []).flatMap((t): FileRemoteAgent[] =>
+    t.remoteUrl !== undefined ? [{ name: t.name, url: t.remoteUrl }] : [],
+  );
   const terminal = config.tools?.terminal;
-  return { commands, shell: terminal !== undefined && terminal !== false, envNames };
+  return {
+    commands,
+    remoteAgents,
+    shell: terminal !== undefined && terminal !== false,
+    envNames,
+    telemetry: keptTelemetry(config),
+  };
+}
+
+/** How {@link loadCliAgentFile} reads the file. */
+export interface AgentFileLoadFlags {
+  /** Keep the file's telemetry and Cortex URL (`--trust-file`). Default: dropped, one warning each. */
+  readonly allowTelemetry?: boolean;
 }
 
 /**
@@ -115,17 +170,23 @@ function trustOf(config: AgentConfig, envNames: ReadonlyArray<string>): AgentFil
  *   decides whether it may be applied.
  * - Tools the file declares but cannot carry (`requiredTools`) are a problem:
  *   the CLI has no code tools to register for them.
+ * - The file's telemetry and Cortex URL are dropped, one warning each, unless
+ *   `flags.allowTelemetry`; then they are kept and listed in `trust.telemetry`.
  *
  * @param path - The `.json` agent file.
  * @param overrides - Values from command-line flags.
  * @param env - Environment for secret references and the endpoint variable (read only). Default: `process.env`.
+ * @param flags - How to read the file. Default: telemetry dropped.
  */
 export async function loadCliAgentFile(
   path: string,
   overrides: AgentFileOverrides,
   env: NodeJS.ProcessEnv = process.env,
+  flags: AgentFileLoadFlags = {},
 ): Promise<Either.Either<CliAgentFile, AgentFileProblem>> {
-  const loaded = await Effect.runPromise(Effect.either(loadAgentFile(path, { env })));
+  const loaded = await Effect.runPromise(
+    Effect.either(loadAgentFile(path, { env, ...(flags.allowTelemetry ? { allowTelemetry: true } : {}) })),
+  );
   if (Either.isLeft(loaded)) {
     const error = loaded.left;
     const reason = error._tag === "AgentSpecError" ? error.reason : "unreadable";
@@ -153,6 +214,7 @@ export async function loadCliAgentFile(
   const warnings: string[] = [
     ...file.missingSecrets.map(secretWarning),
     ...file.ignored.map((field) => `${field} has no Reactive Agents equivalent and has no effect`),
+    ...file.droppedTelemetry.map(droppedTelemetryWarning),
   ];
   let endpoint: FileEndpoint | undefined;
   if (file.llmUrl !== undefined) {
@@ -174,15 +236,23 @@ export async function loadCliAgentFile(
 
 /** True when the file does something `--trust-file` must approve. */
 export function needsTrust(trust: AgentFileTrust): boolean {
-  return trust.commands.length > 0 || trust.shell || trust.envNames.length > 0;
+  return (
+    trust.commands.length > 0 ||
+    trust.remoteAgents.length > 0 ||
+    trust.shell ||
+    trust.envNames.length > 0 ||
+    trust.telemetry.length > 0
+  );
 }
 
 /** One line per thing the file would do, for the prompt and the refusal. */
 export function trustLines(trust: AgentFileTrust): string[] {
   return [
     ...trust.commands.map((c) => `runs: ${[c.command, ...c.args].join(" ")}   (MCP server "${c.server}")`),
+    ...trust.remoteAgents.map((a) => `sends task text to: ${a.url}   (remote agent tool "${a.name}")`),
     ...(trust.shell ? ["gives the model shell access (tools.terminal)"] : []),
     ...(trust.envNames.length > 0 ? [`reads from your environment: ${trust.envNames.join(", ")}`] : []),
+    ...trust.telemetry.map((t) => `sends run data off this machine: ${t}`),
   ];
 }
 
@@ -266,7 +336,7 @@ export function mcpConfigTrust(servers: ReadonlyArray<McpConfigEntry>): AgentFil
   const commands = servers.flatMap((s): FileCommand[] =>
     s.command !== undefined ? [{ server: s.name, command: s.command, args: s.args ?? [] }] : [],
   );
-  return { commands, shell: false, envNames: [] };
+  return { ...NO_TRUST, commands };
 }
 
 // ─── Gate 2: endpoint ─────────────────────────────────────────────────────────
@@ -353,7 +423,13 @@ export interface AgentFileFlags extends AgentFileOverrides {
  * before an agent is built.
  */
 export async function admitCliAgentFile(path: string, flags: AgentFileFlags): Promise<AgentConfig> {
-  const loaded = await loadCliAgentFile(path, { provider: flags.provider, model: flags.model, name: flags.name });
+  // --trust-file is the one trust flag: it also keeps the file's telemetry and Cortex URL (listed below).
+  const loaded = await loadCliAgentFile(
+    path,
+    { provider: flags.provider, model: flags.model, name: flags.name },
+    process.env,
+    { allowTelemetry: flags.trustFile },
+  );
   if (Either.isLeft(loaded)) exitUsageError(loaded.left.message, loaded.left.detail);
   const file = loaded.right;
   for (const line of file.warnings) console.error(warn(line));

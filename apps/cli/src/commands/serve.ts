@@ -37,8 +37,10 @@ const HELP = `
     --with-reasoning    Enable reasoning strategies
     --with-memory [enhanced]   Enable memory (basic by default; pass "enhanced" for tier 2)
     --trust-file        Serve an agent file that starts local commands (stdio MCP
-                        servers), enables the shell or reads env values; without it
-                        rax asks on a terminal and refuses (exit 2) elsewhere
+                        servers), calls remote agents, enables the shell or reads
+                        env values; without it rax asks on a terminal and refuses
+                        (exit 2) elsewhere. Also keeps the file's telemetry and
+                        Cortex URL (dropped by default, one line each)
     --allow-file-endpoint  Let the file's llm_config.url receive your API key
     --expose-tools      Silence the warning for tools on a non-loopback bind
                         (every caller with the token can use them)
@@ -91,7 +93,7 @@ export interface ServeOptions {
   readonly withReasoning: boolean;
   readonly enableMemory: boolean;
   readonly memoryEnhanced: boolean;
-  /** `--trust-file`: the agent file's commands, shell and env reads are approved. */
+  /** `--trust-file`: the agent file's commands, remote agents, shell, env reads and telemetry are approved. */
   readonly trustFile: boolean;
   /** `--allow-file-endpoint`: the file's `llm_config.url` may receive the API key. */
   readonly allowFileEndpoint: boolean;
