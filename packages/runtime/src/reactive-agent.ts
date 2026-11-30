@@ -1176,9 +1176,9 @@ export class ReactiveAgent<TOut = unknown> {
         const userSignal = options?.signal;
         if (userSignal) {
             if (userSignal.aborted) {
-                internalAbort.abort();
+                internalAbort.abort(userSignal.reason);
             } else {
-                userSignal.addEventListener('abort', () => internalAbort.abort(), { once: true });
+                userSignal.addEventListener('abort', () => internalAbort.abort(userSignal.reason), { once: true });
             }
         }
         const controller = new RunController(internalAbort);
@@ -1186,8 +1186,8 @@ export class ReactiveAgent<TOut = unknown> {
         return Object.assign(gen, {
             pause: () => controller.pause(),
             resume: () => controller.resume(),
-            stop: (_opts?: { reason?: string }) => controller.stop(),
-            terminate: (_opts?: { reason?: string }) => controller.terminate(),
+            stop: (opts?: { reason?: string }) => controller.stop('user-stopped', opts?.reason),
+            terminate: (opts?: { reason?: string }) => controller.terminate(opts?.reason),
             status: () => controller.status(),
             inspect: () => controller.inspect(),
         }) as RunHandle;
@@ -1330,7 +1330,7 @@ export class ReactiveAgent<TOut = unknown> {
                 if (signal?.aborted) {
                     yield {
                         _tag: 'StreamCancelled',
-                        reason: signal.reason ?? 'Cancelled',
+                        reason: controller.cancelReason(),
                         iterationsCompleted,
                     } satisfies AgentStreamEvent
                     return
@@ -1342,7 +1342,7 @@ export class ReactiveAgent<TOut = unknown> {
             if (signal?.aborted) {
                 yield {
                     _tag: 'StreamCancelled',
-                    reason: signal.reason ?? 'Cancelled',
+                    reason: controller.cancelReason(),
                     iterationsCompleted,
                 } satisfies AgentStreamEvent
             }

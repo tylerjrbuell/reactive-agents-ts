@@ -84,8 +84,13 @@ describe("durable checkpoint hardening", () => {
   });
 });
 
-describe("inert durable-config warning", () => {
-  test("warns once when .withDurableRuns() is set without .withReasoning()", async () => {
+describe("no inert durable-config warning", () => {
+  // #299 follow-up (08 §5.2b config truthfulness): every run goes through the
+  // kernel (runtime.ts "Move 1"), so `.withDurableRuns()` without
+  // `.withReasoning()` checkpoints (durable-runs-write.test.ts pins the
+  // write). The old "run will NOT checkpoint" warning was false; it must not
+  // come back.
+  test("does not warn when .withDurableRuns() is set without .withReasoning()", async () => {
     const { ReactiveAgents } = await import("../src/builder.js");
     const dir = `/tmp/claude-1000/hardening-warn-${Date.now()}`;
     const calls: unknown[][] = [];
@@ -95,22 +100,17 @@ describe("inert durable-config warning", () => {
     };
     try {
       const agent = await ReactiveAgents.create()
-        .withName("inert-durable")
+        .withName("bare-durable")
         .withDurableRuns({ dir })
         .build();
       await agent.dispose();
     } finally {
       console.warn = original;
     }
-    // Filter to the durable-run warning: builds without an explicit provider
-    // also emit the W0.3 implicit-test-provider warning (a different message),
-    // so exact-count assertions on all console.warn calls are too brittle here.
-    const inertWarnings = calls.filter((args) =>
-      String(args[0]).includes(".withDurableRuns() is configured but the run will NOT checkpoint"),
-    );
-    expect(inertWarnings.length).toBe(1);
-    expect(String(inertWarnings[0]?.[0])).toContain(".withDurableRuns() is configured but the run will NOT checkpoint");
-    expect(String(inertWarnings[0]?.[0])).toContain(".withReasoning()");
+    // Builds without an explicit provider also emit the implicit-test-provider
+    // warning, so look for any durable-run warning, not a zero total.
+    const durableWarning = calls.find((args) => String(args[0]).includes(".withDurableRuns()"));
+    expect(durableWarning).toBeUndefined();
   });
 
   test("does not warn when .withDurableRuns() is paired with .withReasoning()", async () => {

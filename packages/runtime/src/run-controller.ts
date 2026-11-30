@@ -265,6 +265,9 @@ export interface DurableCheckpointing {
     readonly settle: (result: EndedRun) => Promise<RunStopSummary | undefined>;
 }
 
+/** `StreamCancelled.reason` when a run is cancelled without a text reason. */
+export const DEFAULT_CANCEL_REASON = "Cancelled";
+
 /**
  * Return type of agent.runStream(). Extends AsyncGenerator<AgentStreamEvent>
  * so existing for-await and .next() call sites work without changes.
@@ -272,7 +275,9 @@ export interface DurableCheckpointing {
 export type RunHandle = AsyncGenerator<AgentStreamEvent> & {
     pause(): void;
     resume(): void;
+    /** Graceful stop. `opts.reason` becomes `StreamCancelled.reason` if a later bare `terminate()` cancels the run. */
     stop(opts?: { reason?: string }): void;
+    /** Hard abort. `opts.reason` becomes `StreamCancelled.reason` (default {@link DEFAULT_CANCEL_REASON}). */
     terminate(opts?: { reason?: string }): void;
     status(): RunStatus;
     /**
@@ -399,14 +404,33 @@ export class RunController implements RunControllerLike { // RunControllerLike f
     }
 
     private _stopKind: UserStopKind = "user-stopped";
+    private _reason: string | undefined;
 
-    stop(kind: UserStopKind = "user-stopped"): void {
+    /**
+     * Why the run was cancelled, as text: the `reason` given to `terminate()`,
+     * else the one given to an earlier `stop()`, else the abort signal's reason
+     * when it is a string (a caller's `AbortController.abort("…")`), else
+     * {@link DEFAULT_CANCEL_REASON}. Never the AbortError object itself.
+     * `runStream()` puts it in `StreamCancelled.reason`.
+     */
+    cancelReason(): string {
+        const signalReason: unknown = this._abortController.signal.reason;
+        return this._reason ?? (typeof signalReason === "string" ? signalReason : DEFAULT_CANCEL_REASON);
+    }
+
+    /**
+     * Graceful stop at the next iteration boundary.
+     * @param kind - The stop kind recorded for a durable run's end.
+     * @param reason - Free text kept for {@link cancelReason} (e.g. `"SIGTERM"`).
+     */
+    stop(kind: UserStopKind = "user-stopped", reason?: string): void {
         if (
             this._status === "terminated" ||
             this._status === "completed" ||
             this._status === "stopped"
         )
             return;
+        if (reason !== undefined) this._reason = reason;
         this._stopKind = kind;
         this._stopRequested = true;
         this._status = "stopped";
@@ -430,7 +454,12 @@ export class RunController implements RunControllerLike { // RunControllerLike f
         };
     }
 
-    terminate(): void {
+    /**
+     * Hard abort: the stream ends with `StreamCancelled`.
+     * @param reason - Free text for `StreamCancelled.reason` (overrides an earlier stop's reason).
+     */
+    terminate(reason?: string): void {
+        if (reason !== undefined) this._reason = reason;
         this._status = "terminated";
         this._abortController.abort();
         this._releaseAnyPause();

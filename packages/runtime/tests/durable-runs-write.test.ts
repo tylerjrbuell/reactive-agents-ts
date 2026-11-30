@@ -140,4 +140,38 @@ describe("durable runs — checkpoint writes", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30000);
+
+  // #299 follow-up: every run goes through the kernel (runtime.ts "Move 1"),
+  // so a durable run built WITHOUT `.withReasoning()` checkpoints too. The
+  // build-time warning that said otherwise was stale and is gone.
+  it("writes checkpoints without .withReasoning() (bare builder runs the kernel)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ra-durable-bare-"));
+    try {
+      await runToolTask(
+        ReactiveAgents.create()
+          .withName("durable-bare")
+          .withTestScenario([
+            { toolCall: { name: "echo-tool", args: { input: "hello" } } },
+            { text: "FINAL ANSWER: done" },
+          ])
+          .withTools({
+            tools: [
+              {
+                definition: makeToolDef("echo-tool"),
+                handler: (args) => Effect.succeed(`echoed: ${args.input}`),
+              },
+            ],
+          })
+          .withMaxIterations(4)
+          .withDurableRuns({ dir, checkpointEvery: 1 }),
+      );
+
+      const checkpoints = readAllCheckpoints(join(dir, "runs.db"));
+      expect(checkpoints.length).toBeGreaterThanOrEqual(1);
+      const envelope = JSON.parse(checkpoints[0]!.state_json) as { codecVersion: number };
+      expect(envelope.codecVersion).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
 });

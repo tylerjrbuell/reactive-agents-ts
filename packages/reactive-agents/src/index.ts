@@ -59,9 +59,13 @@ export {
   agentConfigToAgentSpec,
   agentConfigFromAgentSpec,
   loadAgentFile,
+  AgentSpecAgentSchema,
   AgentSpecError,
   AgentFileReadError,
   AGENT_SPEC_VERSION,
+  AGENT_SPEC_MAX_READ_VERSION,
+  AGENT_SPEC_METADATA_KEY,
+  AGENT_SPEC_METADATA_VERSION,
 
   // Declarative front door (dual API) — createAgent(config)
   createAgent,

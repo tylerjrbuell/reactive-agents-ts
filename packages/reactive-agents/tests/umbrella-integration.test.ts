@@ -63,6 +63,21 @@ describe("Umbrella re-exports", () => {
     expect(mod.priceUsage({ inputUncached: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, inputAudio: 0, output: 1, outputAudio: 0, promptTokensForTier: 1, webSearchRequests: 0 }, undefined)).toEqual({ priceSource: "unknown" });
   });
 
+  test("portable agent file (Open Agent Spec) values are the runtime's values", async () => {
+    const mod = await import("../src/index.js");
+    const runtime = await import("@reactive-agents/runtime");
+    expect(mod.agentConfigToAgentSpec).toBe(runtime.agentConfigToAgentSpec);
+    expect(mod.agentConfigFromAgentSpec).toBe(runtime.agentConfigFromAgentSpec);
+    expect(mod.loadAgentFile).toBe(runtime.loadAgentFile);
+    expect(mod.AgentSpecAgentSchema).toBe(runtime.AgentSpecAgentSchema);
+    expect(mod.AgentSpecError).toBe(runtime.AgentSpecError);
+    expect(mod.AgentFileReadError).toBe(runtime.AgentFileReadError);
+    expect(mod.AGENT_SPEC_VERSION).toBe(runtime.AGENT_SPEC_VERSION);
+    expect(mod.AGENT_SPEC_MAX_READ_VERSION).toBe(runtime.AGENT_SPEC_MAX_READ_VERSION);
+    expect(mod.AGENT_SPEC_METADATA_KEY).toBe(runtime.AGENT_SPEC_METADATA_KEY);
+    expect(mod.AGENT_SPEC_METADATA_VERSION).toBe(runtime.AGENT_SPEC_METADATA_VERSION);
+  });
+
   test("layer-factory and tool re-exports are functions", async () => {
     const mod = await import("../src/index.js");
 

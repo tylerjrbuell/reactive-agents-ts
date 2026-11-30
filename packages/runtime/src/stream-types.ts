@@ -135,6 +135,12 @@ export type AgentStreamEvent =
   | {
       /** Emitted when the stream is cancelled via AbortSignal. Last event when cancelled. */
       readonly _tag: "StreamCancelled";
+      /**
+       * Why, as text: the `reason` passed to `RunHandle.terminate()` (or an
+       * earlier `stop()`), a string the caller's AbortSignal was aborted with,
+       * or `"Cancelled"`. Before start / during setup: `"Aborted before start"`
+       * / `"Aborted during setup"`.
+       */
       readonly reason: string;
       readonly iterationsCompleted: number;
     }

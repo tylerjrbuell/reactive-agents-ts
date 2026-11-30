@@ -92,21 +92,9 @@ export const buildAgent = async <TOut>(
         // without one a request_user_input question waits live on the same
         // human gate (run-envelope-config.ts `askWaitsLive`).
 
-        // Durable checkpoint hardening (Arc 1 Task 4): `.withDurableRuns()`
-        // writes a run row unconditionally, but per-iteration checkpointing
-        // only fires through the kernel path — installDurableCheckpointing's
-        // onCheckpoint seam is wired by the reasoning kernel, so without
-        // `.withReasoning()` the run row exists but is never checkpointed and
-        // crash-resume silently can't rehydrate. Warn once, don't throw: the
-        // run row + approval rails still work without the kernel path.
-        // Category-A sync fallback (see packages/core/src/errors/index.ts): sync build() config validation, no hydrated Effect runtime yet.
-        if (state._durableRuns && !state._enableReasoning) {
-            console.warn(
-                "[reactive-agents] .withDurableRuns() is configured but the run will NOT checkpoint: " +
-                "crash-resume checkpoints require the kernel path — add .withReasoning(). " +
-                "(The run row and approval rails still work.)",
-            )
-        }
+        // `.withDurableRuns()` needs no `.withReasoning()`: every run goes
+        // through the kernel (runtime.ts "Move 1"), so a bare builder
+        // checkpoints too (durable-runs-write.test.ts pins it).
 
         // Implicit-test-provider warning lives in `warnIfImplicitTestProvider()`,
         // invoked from `buildEffect()`'s Effect.gen. `build()` is covered
