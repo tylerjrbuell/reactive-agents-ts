@@ -11,6 +11,7 @@
     "test:watch": "bun test --watch"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@reactive-agents/a2a": "0.19.1",
     "@reactive-agents/channels": "0.19.1",
     "@reactive-agents/compose": "0.19.1",
@@ -36,7 +37,6 @@
     "@standard-schema/spec": "^1.0.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/sdk-trace-base": "^1.30.1",
     "@reactive-agents/ui-core": "0.19.1",

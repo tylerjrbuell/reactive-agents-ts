@@ -35,7 +35,7 @@ import { buildRunTaskEffect, type RunTaskDeps, type RunTaskEffectOptions } from 
 import { makeSessionHistoryStore } from './agent/session-store.js'
 import { startStreamPump } from './agent/stream-pump.js'
 import { armAbortTerminal, bareBuilderFailure, driveApprovals, mapRunBoundaryError, publishAgentTerminated } from './agent/run-contract.js'
-import { serveA2AFacade, serveMcpFacade, type ServeA2AHandle, type ServeA2AOptions, type ServeDeps, type ServeMcpHandle, type ServeMcpOptions } from './agent/serve-facade.js'
+import { serveA2AFacade, serveMcpFacade, type ServeA2AHandle, type ServeA2AOptions, type ServeDeps, type ServeMcpHandle, type ServeMcpOptions, type ServeMcpStdioHandle, type ServeMcpStdioOptions } from './agent/serve-facade.js'
 import type { ExecutionContext } from './types.js'
 import type { RuntimeErrors } from './errors.js'
 import type { ToolDefinition } from '@reactive-agents/tools'
@@ -804,19 +804,16 @@ export class ReactiveAgent<TOut = unknown> {
     serveA2A(options?: ServeA2AOptions): Promise<ServeA2AHandle> { return serveA2AFacade(this.serveDeps(), options) }
 
     /**
-     * Serve this agent to MCP hosts (Claude Desktop, Cursor, Codex) as one tool
-     * (`run_agent`, input `{ input: string }`) over streamable HTTP. Returns once
-     * the port is bound; defaults: `127.0.0.1:3001/mcp`, name from `.withName()`.
-     * A decline (`success: false`) is a tool error worded as `serveA2A()` words it.
-     * `token` guards the HTTP request and never reaches the run. `run()` takes no
-     * abort signal, so a host cancelling the call does not stop the run.
-     * @example
-     * ```ts
-     * const server = await agent.serveMCP({ port: 3001 })
-     * console.log(server.url) // http://127.0.0.1:3001/mcp
-     * ```
+     * Serve this agent to MCP hosts (Claude Desktop, Cursor, Codex) as one tool (`run_agent`, input
+     * `{ input: string }`). Default: streamable HTTP, resolving once bound (`127.0.0.1:3001/mcp`);
+     * `{ transport: 'stdio' }` speaks JSON-RPC on stdin/stdout. Name from `.withName()`. On both, a
+     * decline (`success: false`) is a tool error worded as `serveA2A()` words it. `token` guards HTTP
+     * only, never reaching the run. `run()` takes no abort signal: a host cancel does not stop the run.
+     * @example `(await agent.serveMCP({ port: 3001 })).url` or `await agent.serveMCP({ transport: 'stdio' })`
      */
-    serveMCP(options?: ServeMcpOptions): Promise<ServeMcpHandle> { return serveMcpFacade(this.serveDeps(), options) }
+    serveMCP(options: ServeMcpStdioOptions): Promise<ServeMcpStdioHandle>
+    serveMCP(options?: ServeMcpOptions): Promise<ServeMcpHandle>
+    serveMCP(options?: ServeMcpOptions | ServeMcpStdioOptions): Promise<ServeMcpHandle | ServeMcpStdioHandle> { return serveMcpFacade(this.serveDeps(), options) }
 
     private serveDeps(): ServeDeps {
         return { run: (input, options) => this.run(input, options), name: this._name ?? this.agentId, a2aDefaultPort: this._a2aDefaultPort, a2aDefaultBasePath: this._a2aDefaultBasePath }

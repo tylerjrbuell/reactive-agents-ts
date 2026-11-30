@@ -227,8 +227,9 @@ GIANT_BAR=1000
 # 2026-11-18 audit G3/G4: reflexion.ts 987->975 (bespoke empty-generate synthesis replaced by finalize.ts enforceQualityGate force; superseded-pass cap moved to substrate standingEnvelopes).
 # 2026-11-19 QA N4: reflexion.ts 975->849 (completed-actions list, critique evidence and side-effect block list moved to strategies/reflexion/completed-actions.ts; one toolCallId pairing, refused calls read as not run).
 # 2026-11-30 agent.serveMCP(): reactive-agent.ts 1901->1847 (serveA2A body moved verbatim to agent/serve-facade.ts, which also carries serveMCP; decline wording shared via agent/decline-message.ts).
+# 2026-11-30 serveMCP stdio transport: reactive-agent.ts 1847->1844 (serveMCP overloads added for { transport: 'stdio' }, paid for by a condensed JSDoc; executor shared via agent/serve-facade.ts mcpExecutor).
 SIZE_BASELINE=(
-  "runtime/src/reactive-agent.ts:1847"
+  "runtime/src/reactive-agent.ts:1844"
   "runtime/src/chat/engine.ts:654"
   "runtime/src/builder.ts:2194"
   "runtime/src/execution-engine.ts:944"

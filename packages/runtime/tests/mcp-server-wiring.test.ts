@@ -6,6 +6,8 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { PassThrough } from "node:stream";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { ReactiveAgents, type ReactiveAgent } from "../src/index.js";
 import { declineMessage } from "../src/agent/decline-message.js";
@@ -18,6 +20,22 @@ const agents: ReactiveAgent[] = [];
 async function connect(url: string, headers?: Record<string, string>): Promise<Client> {
   const client = new Client({ name: "serve-mcp-wiring-test", version: "0.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }));
+  clients.push(client);
+  return client;
+}
+
+/**
+ * Serve `agent` over stdio on a pair of in-memory pipes and connect a client
+ * to the other ends. Newline-delimited JSON-RPC framing is symmetric, so the
+ * client side reuses the SDK's stdio transport with the streams swapped.
+ */
+async function connectStdio(agent: ReactiveAgent): Promise<Client> {
+  const hostToServer = new PassThrough();
+  const serverToHost = new PassThrough();
+  const handle = await agent.serveMCP({ transport: "stdio", stdin: hostToServer, stdout: serverToHost });
+  handles.push(handle);
+  const client = new Client({ name: "serve-mcp-stdio-test", version: "0.0.0" });
+  await client.connect(new StdioServerTransport(serverToHost, hostToServer));
   clients.push(client);
   return client;
 }
@@ -136,5 +154,59 @@ describe("agent.serveMCP()", () => {
     const customList = await (await connect(custom.url)).listTools();
     expect(customList.tools[0]?.name).toBe("research");
     expect(customList.tools[0]?.title).toBe("Researcher");
+  }, 20000);
+});
+
+describe("agent.serveMCP({ transport: 'stdio' })", () => {
+  it("RED-ON-CUT: an MCP tools/call over stdio runs the real agent and returns its answer", async () => {
+    const agent = await ReactiveAgents.create()
+      .withName("mcp-stdio-agent")
+      .withProvider("test")
+      .withTestScenario([{ text: "the answer is 42" }])
+      .build();
+    agents.push(agent);
+    const client = await connectStdio(agent);
+
+    const listed = await client.listTools();
+    expect(listed.tools[0]?.name).toBe("run_agent");
+    expect(listed.tools[0]?.title).toBe("mcp-stdio-agent");
+    // Same default description as HTTP: one home, defaultMcpDescription.
+    expect(listed.tools[0]?.description).toBe(
+      "Runs the mcp-stdio-agent agent on a task and returns its answer. Pass the task in plain language as `input`.",
+    );
+
+    const result = await callAgent(client, "what is the answer?");
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toContain("the answer is 42");
+  }, 20000);
+
+  it("a declining run gives the same isError text over stdio and HTTP (one shared executor)", async () => {
+    const agent = await ReactiveAgents.create()
+      .withName("mcp-stdio-abstain-agent")
+      .withProvider("test")
+      .withModel("test")
+      .withTestScenario([
+        { text: "I cannot ground this without the required tool." },
+        { text: "I cannot ground this without the required tool." },
+      ] as never)
+      .withTools({ builtins: [], adaptive: false } as never)
+      .withRequiredTools({ tools: ["tool-that-does-not-exist"] })
+      .withReasoning({ defaultStrategy: "reactive" })
+      .withMaxIterations(2)
+      .build();
+    agents.push(agent);
+    const task = "What is the population of the fictional city of Aetheria?";
+    const direct: AgentResult = await agent.run(task);
+    expect(direct.success).toBe(false);
+
+    const overStdio = await callAgent(await connectStdio(agent), task);
+    const httpHandle = await agent.serveMCP({ port: 0 });
+    handles.push(httpHandle);
+    const overHttp = await callAgent(await connect(httpHandle.url), task);
+
+    expect(overStdio.isError).toBe(true);
+    expect(overHttp.isError).toBe(true);
+    expect(textOf(overStdio)).toBe(declineMessage(direct));
+    expect(textOf(overStdio)).toBe(textOf(overHttp));
   }, 20000);
 });

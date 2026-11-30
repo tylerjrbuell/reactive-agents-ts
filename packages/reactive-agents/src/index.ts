@@ -193,6 +193,8 @@ export type {
   ServeA2AHandle,
   ServeMcpOptions,
   ServeMcpHandle,
+  ServeMcpStdioOptions,
+  ServeMcpStdioHandle,
 
   // Memory inspection (`agent.memory()`)
   AgentMemoryHandle,

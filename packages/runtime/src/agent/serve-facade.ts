@@ -15,7 +15,9 @@ import {
     A2AHttpServer,
     A2AError,
 } from '@reactive-agents/a2a'
-import { serveAgentMcpHttp } from '@reactive-agents/mcp-server'
+import type { Readable, Writable } from 'node:stream'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { createAgentMcpServer, serveAgentMcpHttp, type AgentExecutor } from '@reactive-agents/mcp-server'
 import type { AgentResult } from '../builder/types.js'
 import { a2aResultToEffect } from './a2a-executor.js'
 import { declineMessage } from './decline-message.js'
@@ -56,8 +58,10 @@ export interface ServeA2AHandle {
     stop(): Promise<void>
 }
 
-/** Options for `agent.serveMCP()`. */
+/** Options for `agent.serveMCP()` over streamable HTTP (the default transport). */
 export interface ServeMcpOptions {
+    /** Transport. Omit or `'http'` for streamable HTTP; see {@link ServeMcpStdioOptions} for stdio. */
+    readonly transport?: 'http'
     /** Port to bind; `0` picks a free port. Defaults to `3001` (A2A uses `3000`, so both can run). */
     readonly port?: number
     /** Tool description the MCP host's model reads. Defaults to `Runs the <name> agent on a task ...`. */
@@ -91,9 +95,50 @@ export interface ServeMcpHandle {
     stop(): Promise<void>
 }
 
+/**
+ * Options for `agent.serveMCP({ transport: 'stdio' })`: the MCP host spawns
+ * this process and speaks JSON-RPC over its stdin and stdout.
+ *
+ * stdout carries protocol messages only. Anything else the process prints
+ * there (logs, status output) corrupts the stream, so route it to stderr or
+ * pass a dedicated `stdout` stream.
+ */
+export interface ServeMcpStdioOptions {
+    /** Selects the stdio transport. */
+    readonly transport: 'stdio'
+    /** Tool description the MCP host's model reads. Defaults to `Runs the <name> agent on a task ...`. */
+    readonly description?: string
+    /** Server name and tool title. Defaults to the name set via `.withName()`, else the agent id. */
+    readonly name?: string
+    /** Tool name. Defaults to `run_agent`. */
+    readonly toolName?: string
+    /** Stream the host writes requests to. Defaults to `process.stdin`. */
+    readonly stdin?: Readable
+    /** Stream the server writes responses to. Defaults to `process.stdout`. */
+    readonly stdout?: Writable
+}
+
+/** A running MCP stdio server. */
+export interface ServeMcpStdioHandle {
+    /** Close the transport. In-flight tool calls see their abort signal fire; the runs themselves finish. */
+    stop(): Promise<void>
+}
+
 /** Default MCP tool description for an agent called `name`. */
 export const defaultMcpDescription = (name: string): string =>
     `Runs the ${name} agent on a task and returns its answer. Pass the task in plain language as \`input\`.`
+
+/**
+ * The one `run_agent` executor both MCP transports use: `run()` gets the input
+ * text only (no transport or auth data), and `success: false` is reported with
+ * {@link declineMessage}, the same text `serveA2A()` reports.
+ */
+export const mcpExecutor = (run: ServeDeps['run']): AgentExecutor => async (input) => {
+    const result = await run(input)
+    return result.success
+        ? { output: result.output, success: true }
+        : { output: declineMessage(result), success: false }
+}
 
 /**
  * Serve the agent over A2A (body of `ReactiveAgent.serveA2A()`, moved verbatim).
@@ -161,28 +206,34 @@ export async function serveA2AFacade(deps: ServeDeps, options?: ServeA2AOptions)
 }
 
 /**
- * Serve the agent as one MCP tool over streamable HTTP (`@reactive-agents/mcp-server`).
+ * Serve the agent as one MCP tool (`@reactive-agents/mcp-server`) over
+ * streamable HTTP, or over stdio with `{ transport: 'stdio' }`.
  *
- * The executor hands `run()` the input text only. The bearer token stays in
- * the HTTP layer (`secureServe`), so it never reaches the agent (MCP security
- * best practices: no token passthrough). `success: false` becomes
- * `isError: true` with {@link declineMessage}; a `run()` rejection becomes
- * `isError: true` with its message.
+ * Both transports use {@link mcpExecutor} and {@link defaultMcpDescription},
+ * so a host sees the same tool and the same decline text either way. The HTTP
+ * bearer token stays in the HTTP layer (`secureServe`), so it never reaches
+ * the agent (MCP security best practices: no token passthrough). A `run()`
+ * rejection becomes `isError: true` with its message.
  *
  * Cancellation limit: `run()` takes no abort signal, so the host closing the
- * call stops the HTTP exchange but not the run, which finishes in the background.
+ * call stops the exchange but not the run, which finishes in the background.
  */
-export async function serveMcpFacade(deps: ServeDeps, options?: ServeMcpOptions): Promise<ServeMcpHandle> {
+export async function serveMcpFacade(
+    deps: ServeDeps,
+    options?: ServeMcpOptions | ServeMcpStdioOptions,
+): Promise<ServeMcpHandle | ServeMcpStdioHandle> {
     const name = options?.name ?? deps.name
+    const description = options?.description ?? defaultMcpDescription(name)
+    const executor = mcpExecutor(deps.run)
+    if (options?.transport === 'stdio') {
+        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName })
+        await server.connect(new StdioServerTransport(options.stdin, options.stdout))
+        return { stop: () => server.close() }
+    }
     return serveAgentMcpHttp({
         name,
-        description: options?.description ?? defaultMcpDescription(name),
-        executor: async (input) => {
-            const result = await deps.run(input)
-            return result.success
-                ? { output: result.output, success: true }
-                : { output: declineMessage(result), success: false }
-        },
+        description,
+        executor,
         // Unset options stay undefined, so serveAgentMcpHttp applies its own defaults.
         toolName: options?.toolName,
         port: options?.port,
