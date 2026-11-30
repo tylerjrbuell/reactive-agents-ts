@@ -51,7 +51,7 @@ rax inspect researcher
 -   `rax create agent`: scaffold role-specific agent starters.
 -   `rax run`: execute prompts with provider/model/capability flags. Pair with `--cortex` to stream events to a locally-running Cortex studio (public package — see below).
 -   `rax playground`: interactive loop with tool and thought streaming.
--   `rax serve`: expose an A2A-compatible server.
+-   `rax serve`: expose an agent over A2A, or to MCP hosts (Claude Code, Cursor, Codex) with `--protocol mcp`.
 -   `rax discover`: inspect remote A2A agent cards.
 -   `rax deploy`: deploy through local or cloud adapters.
 -   `rax inspect`: debug runtime signals and logs.

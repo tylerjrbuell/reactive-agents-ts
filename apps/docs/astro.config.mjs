@@ -458,6 +458,7 @@ export default defineConfig({
                             label: 'A2A Protocol',
                             link: 'features/a2a-protocol/',
                         },
+                        { label: 'Serve over MCP', link: 'guides/serve-over-mcp/' },
                         { label: 'Gateway', link: 'features/gateway/' },
                         {
                             label: 'Messaging Channels',
@@ -602,6 +603,7 @@ export default defineConfig({
                             items: [
                                 { label: 'Meet Rax CLI', link: 'guides/cli-artisan/' },
                                 { label: 'Command Reference', link: 'reference/cli/' },
+                                { label: 'rax serve', link: 'reference/cli/serve/' },
                                 { label: 'rax deploy', link: 'reference/cli/deploy/' },
                             ],
                         },

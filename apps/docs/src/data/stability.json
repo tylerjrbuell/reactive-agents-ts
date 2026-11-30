@@ -54,7 +54,8 @@
     "features/snapshot-replay": "replay",
     "features/verification": "verification",
     "guides/channel-adapters": "channels",
-    "guides/messaging-channels": "channels"
+    "guides/messaging-channels": "channels",
+    "guides/serve-over-mcp": "mcp-server"
   },
   "pageTiers": {
     "features/code-action": "experimental",

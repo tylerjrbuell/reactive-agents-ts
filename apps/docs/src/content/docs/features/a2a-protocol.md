@@ -126,6 +126,10 @@ mounting A2A routes inside an existing `Bun.serve` app), use
 `createA2AHttpServer` from `@reactive-agents/a2a` directly — it's the same
 server implementation `serveA2A()` and `rax serve` both use under the hood.
 
+To serve the same agent to MCP hosts (Claude Code, Cursor, Codex) instead of
+other agents, use `agent.serveMCP()` or `rax serve --protocol mcp`: see
+[Serve an agent over MCP](/guides/serve-over-mcp/).
+
 ## Client: Discovering and Calling Agents
 
 ### Discovery

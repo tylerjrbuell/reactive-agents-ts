@@ -14,7 +14,7 @@ related:
 `Rax` stands for **Reactive Agents Executable**.
 Think of it as the Reactive Agents equivalent of Laravel's Artisan CLI.
 
-Use it to scaffold projects, generate agents, run and stream tasks, inspect runtime state, serve A2A endpoints, and deploy across local and cloud targets.
+Use it to scaffold projects, generate agents, run and stream tasks, inspect runtime state, serve agents over A2A or MCP, and deploy across local and cloud targets.
 
 For workflow-first onboarding, start with [Rax CLI](/guides/cli-artisan/).
 
@@ -254,40 +254,15 @@ rax run "Research topic" --cortex --provider anthropic
 
 ### `rax serve`
 
-Start an agent as an A2A server. `--provider` takes any built-in provider or `test`, including `groq` and `xai`.
+Serve an agent over A2A (default) or MCP. With `--protocol mcp`, MCP hosts such as Claude Code, Cursor and Codex call the agent as one tool, `run_agent`, over streamable HTTP (default `http://127.0.0.1:3001/mcp`) or stdio.
 
 ```bash
-rax serve [--agent <file>] [--port <number>] [--name <name>] [--provider <provider>] [--model <model>]
-          [--with-tools] [--with-reasoning] [--with-memory]
+rax serve --name researcher --provider anthropic --with-tools --port 4000      # A2A on port 4000
+rax serve --agent researcher.agent.json --protocol mcp                         # MCP over HTTP
+rax serve --agent researcher.agent.json --protocol mcp --transport stdio       # MCP over stdio (the host starts it)
 ```
 
-**Options:**
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--agent <file>` | — | Serve an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file, with the same rules as [`rax run --agent`](#run-an-agent-file); `--with-*` flags add to it. An agent file problem exits with code `2`. |
-| `--port` | `3000` | HTTP port for the A2A server |
-| `--name` | `"agent"` | Agent name (used in Agent Card) |
-| `--provider` | `"test"` | LLM provider |
-| `--model` | — | Model name |
-| `--with-tools` | off | Enable the built-in tools (files, web, code) on the served agent, equivalent to `.withTools({ builtins: true })` |
-| `--with-reasoning` | off | Enable reasoning strategies |
-| `--with-memory` | off | Enable memory. With no extra token: default tier (`.withMemory()`). Pass `enhanced` or `2` immediately after the flag for full four-layer memory with embeddings (`.withMemory({ tier: "enhanced" })`). Optional `basic` or `1` after the flag keeps the default tier and consumes that token (same behavior as omitting it). |
-
-**Endpoints served:**
-
-- `GET /.well-known/agent.json` — Agent Card (A2A discovery)
-- `GET /agent/card` — Agent Card (fallback)
-- `POST /` — JSON-RPC 2.0 (`message/send`, `tasks/get`, `tasks/cancel`, `agent/card`)
-
-**Example:**
-
-```bash
-rax serve --name researcher --provider anthropic --model claude-sonnet-4-6 --with-tools --port 4000
-rax serve --agent helper.agent.json --port 4000
-```
-
-`rax serve` shares the usage exits of `rax run`: an unknown option, a missing option value, an unknown `--provider`, a `--port` outside 0-65535 or an agent file problem prints the error on stderr and exits `2`. If the agent fails to build or the server cannot start (for example the port is in use), it exits `1`. Once started, it keeps running until `SIGINT` or `SIGTERM`, then stops the server and exits `0`. The rest of the [`rax run` process contract](#rax-run) (pause, inspect, outcome exit codes) does not apply to it.
+Options, `RA_A2A_*` and `RA_MCP_*` environment variables, endpoints, host config and exit codes are on [rax serve](/reference/cli/serve/). Host setup: [Serve an agent over MCP](/guides/serve-over-mcp/).
 
 ### `rax discover`
 

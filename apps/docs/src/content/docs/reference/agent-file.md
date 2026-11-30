@@ -253,13 +253,16 @@ Two versions are in every file:
 
 ## Run a file from the CLI
 
-`rax run --agent` runs a file once and `rax serve --agent` serves it over A2A:
+`rax run --agent` runs a file once and `rax serve --agent` serves it over A2A, or to MCP hosts with `--protocol mcp`:
 
 ```bash
 rax run --agent release-assistant.agent.json "Draft the notes for v1.2"
 rax run --agent release-assistant.agent.json "Draft the notes for v1.2" --provider ollama --model qwen3:8b
 rax serve --agent release-assistant.agent.json --port 4000
+rax serve --agent release-assistant.agent.json --protocol mcp --transport stdio
 ```
+
+The last line is the command an MCP host (Claude Code, Cursor, Codex) starts to call the agent as a tool: [Serve an agent over MCP](/guides/serve-over-mcp/).
 
 `--provider`, `--model` and `--name` override the file. A file with `requiredTools` is refused, because the CLI has no code tools to register. How the CLI applies `llm_config.url`, warnings and exit codes: [Run an agent file](/reference/cli/#run-an-agent-file).
 

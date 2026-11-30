@@ -79,6 +79,7 @@ Use at your own risk. Will change.
 - **`@reactive-agents/judgment`** — opt-in via `.withJudgment()`, added in v0.17
 - **`@reactive-agents/reactive-intelligence`** — default-on, but the last ablation is from 2026-05-23; the package stays experimental until it is re-verified
 - **A2A protocol surface** (`packages/a2a`) — serving is shipped (`.withA2A()`, `rax serve`) and hardened (request-size cap, bounded task store, egress-guarded discovery), but the wire format and JSON-RPC method names may change as the spec evolves
+- **MCP serving** *(new in 0.20)* (`packages/mcp-server`) — `agent.serveMCP()` and `rax serve --protocol mcp` expose an agent to MCP hosts as one `run_agent` tool. Option names and HTTP defaults may change, and there is no OAuth resource-server mode yet (see [Serve an agent over MCP](/guides/serve-over-mcp/))
 - **Cortex channel hub** (`apps/cortex`) — one channel router for all messaging channels, with channels and routes stored in the Cortex database, `/api/channels` endpoints and `CORTEX_CHANNEL_HUB=off` to restore per-agent hosting. The storage schema and endpoints are not frozen.
 - **Sub-agent delegation API** — the delegation surface (`.withAgentTool()`, `.withRemoteAgent()`, `.withDynamicSubAgents()`) is functional but its shape is still under iteration
 - **Reactive observer / entropy scoring tunables** — thresholds, scoring functions

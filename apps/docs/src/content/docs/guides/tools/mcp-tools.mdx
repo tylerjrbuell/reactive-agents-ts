@@ -16,6 +16,8 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Connect to [Model Context Protocol](https://modelcontextprotocol.io/docs/getting-started/intro) servers for external tool discovery and execution. MCP tools are automatically prefixed with `{serverName}/` (e.g. `filesystem/read_file`) and injected into the agent's reasoning loop alongside built-in tools.
 
+This page covers your agent calling MCP servers. For the other direction, an MCP host such as Claude Code, Cursor or Codex calling your agent as a tool, see [Serve an agent over MCP](/guides/serve-over-mcp/).
+
 ## Transports
 
 Four transports are supported, covering every MCP server deployment pattern:

@@ -1,0 +1,103 @@
+---
+title: rax serve
+description: Serve an agent with rax serve over A2A or MCP (streamable HTTP or stdio) - options, environment variables, endpoints, host config and exit codes.
+topic: cli
+related:
+  - reference/cli
+  - guides/serve-over-mcp
+  - features/a2a-protocol
+  - reference/agent-file
+---
+
+Serve one agent to other programs. Part of the [CLI reference](/reference/cli/).
+
+- `--protocol a2a` (default) serves the agent over the [A2A protocol](/features/a2a-protocol/), so other agents can discover and call it.
+- `--protocol mcp` serves the agent to MCP hosts (Claude Code, Cursor, Codex) as one tool, `run_agent`. Walkthrough with host setup: [Serve an agent over MCP](/guides/serve-over-mcp/).
+
+```bash
+rax serve [--agent <file>] [--protocol a2a|mcp] [--transport http|stdio] [--port <number>]
+          [--name <name>] [--provider <provider>] [--model <model>]
+          [--with-tools] [--with-reasoning] [--with-memory [enhanced]]
+```
+
+## Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--agent <file>` | none | Serve an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file, with the same rules as [`rax run --agent`](/reference/cli/#run-an-agent-file); `--with-*` flags add to it. An agent file problem exits with code `2`. |
+| `--protocol` | `a2a` | `a2a` or `mcp` |
+| `--transport` | `http` | `http` or `stdio`. `stdio` needs `--protocol mcp`: the MCP host starts `rax` itself and talks to it over stdin and stdout |
+| `--port` | `3000` for A2A, `3001` for MCP | HTTP port. Not accepted with `--transport stdio` |
+| `--name` | `"agent"` | Agent name: the A2A Agent Card name, or the MCP server name and the key in the printed host config |
+| `--provider` | `"test"` | LLM provider: any built-in provider, including `groq` and `xai`, or `test`. Without `--provider` or an agent file, the served agent answers with the test provider |
+| `--model` | none | Model name |
+| `--with-tools` | off | Enable the built-in tools (files, web, code), equivalent to `.withTools({ builtins: true })` |
+| `--with-reasoning` | off | Enable reasoning strategies |
+| `--with-memory` | off | Enable memory. With no extra token: default tier (`.withMemory()`). Pass `enhanced` or `2` immediately after the flag for full four-layer memory with embeddings (`.withMemory({ tier: "enhanced" })`). `basic` or `1` after the flag keeps the default tier. |
+
+## Environment variables
+
+| Variable | Applies to | Description |
+|----------|------------|-------------|
+| `RA_A2A_HOST` | A2A | Interface to bind. Default: loopback |
+| `RA_A2A_TOKEN` | A2A | Static bearer token required on every request |
+| `RA_MCP_HOST` | MCP over HTTP | Interface to bind. Default `127.0.0.1`. A non-loopback address requires `RA_MCP_TOKEN` |
+| `RA_MCP_TOKEN` | MCP over HTTP | Static bearer token: every request needs `Authorization: Bearer <token>`. The token authenticates the HTTP request only and never reaches the agent |
+
+`RA_SERVE_HOST` and `RA_SERVE_TOKEN` still work for A2A, with a deprecation warning on stderr.
+
+MCP over HTTP has no OAuth: neither `rax serve` nor `agent.serveMCP()` can act as an OAuth resource server yet. For a remote deployment, set `RA_MCP_TOKEN` and put the server behind a TLS proxy.
+
+## A2A endpoints
+
+- `GET /.well-known/agent.json`: Agent Card (A2A discovery)
+- `GET /agent/card`: Agent Card (fallback)
+- `POST /`: JSON-RPC 2.0 (`message/send`, `tasks/get`, `tasks/cancel`, `agent/card`)
+
+```bash
+rax serve --name researcher --provider anthropic --model claude-sonnet-4-6 --with-tools --port 4000
+rax serve --agent helper.agent.json --port 4000
+```
+
+## MCP over HTTP
+
+```bash
+rax serve --agent researcher.agent.json --protocol mcp
+```
+
+The server listens on `http://127.0.0.1:3001/mcp` and prints the line to add to your MCP host config, for example `{"mcpServers":{"researcher":{"url":"http://127.0.0.1:3001/mcp"}}}`. With `RA_MCP_TOKEN` set, the printed config adds `"headers": {"Authorization": "Bearer <RA_MCP_TOKEN>"}`, a placeholder: `rax` never prints the token.
+
+The endpoint accepts `POST` only (`GET` and `DELETE` get `405`), and every other path gets `404`. A request gets `403` when its `Host` header names a host other than the bind address (`localhost`, `127.0.0.1` or `[::1]` for the loopback default), or when it carries an `Origin` header. Desktop hosts and CLIs send no `Origin`.
+
+`rax serve` cannot set the accepted host names, so a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) fails to start: bind a specific address. To bind a wildcard, accept browser clients or accept other host names, use [`agent.serveMCP()`](/guides/serve-over-mcp/#serve-from-code) with `allowedHosts` and `allowedOrigins`.
+
+## MCP over stdio
+
+```bash
+rax serve --agent researcher.agent.json --protocol mcp --transport stdio
+```
+
+The MCP host starts this command and exchanges JSON-RPC on stdin and stdout. stdout carries MCP messages only: the banner, the agent's own output and logs go to stderr. On start, `rax` prints the host config on stderr, with the agent file path made absolute because hosts start the command from their own working directory:
+
+```json
+{
+  "mcpServers": {
+    "researcher": {
+      "command": "rax",
+      "args": ["serve", "--agent", "/home/me/agents/researcher.agent.json", "--protocol", "mcp", "--transport", "stdio"]
+    }
+  }
+}
+```
+
+`rax` must be on the host's `PATH`. Provider API keys come from the environment the host passes to the command (the `env` block in most host configs). Host-specific setup: [Connect a host](/guides/serve-over-mcp/#connect-a-host).
+
+## Exit codes
+
+| Code | When |
+|------|------|
+| `0` | Stopped by `SIGINT` or `SIGTERM`. With `--transport stdio`, also when the host closes stdin |
+| `1` | The agent failed to build or the server could not start (for example the port is in use, a non-loopback `RA_MCP_HOST` without `RA_MCP_TOKEN`, or a wildcard `RA_MCP_HOST`) |
+| `2` | Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, `--port` with `--transport stdio`, or an agent file problem |
+
+The rest of the [`rax run` process contract](/reference/cli/#rax-run) (pause, inspect, outcome exit codes) does not apply to `rax serve`.

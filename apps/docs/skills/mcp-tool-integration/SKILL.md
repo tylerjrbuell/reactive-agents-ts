@@ -21,6 +21,8 @@ Produce a builder with MCP servers correctly configured — right transport, Doc
 - Debugging MCP connection or tool discovery failures
 - Building agents that use context7, GitHub MCP, or custom MCP servers
 
+Not for the other direction. To let an MCP host (Claude Code, Cursor, Codex) call the agent as a tool, use `agent.serveMCP()` (streamable HTTP, default `http://127.0.0.1:3001/mcp`, one tool `run_agent` with `{ input: string }`) or `rax serve --agent <file> --protocol mcp --transport stdio`. Experimental; no OAuth yet. See https://docs.reactiveagents.dev/guides/serve-over-mcp/.
+
 ## Implementation baseline
 
 ```ts

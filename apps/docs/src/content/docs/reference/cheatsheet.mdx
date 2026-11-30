@@ -301,6 +301,7 @@ bunx reactive-agents init my-app --template with-tools   # Scaffold a project (s
 rax create agent researcher --recipe researcher  # Generate from recipe
 rax run "Explain X" --provider anthropic         # Run an agent
 rax serve --port 4111                            # Expose as A2A HTTP server
+rax serve --agent a.agent.json --protocol mcp    # Expose to MCP hosts as one run_agent tool
 rax cortex                                       # Launch Cortex Studio
 rax playground                                   # Interactive REPL
 rax eval run --suite ./eval-suite.yaml           # Run an evaluation

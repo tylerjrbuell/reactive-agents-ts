@@ -23,6 +23,15 @@ Methods that connect the agent to other agents and external systems: A2A and sub
 | `withDynamicSubAgents` | `(options?: { maxIterations?: number }) => this`                                                                                                                                                    | `spawn-agent` for runtime sub-agents                                    |
 | `withRemoteAgent`      | `(name: string, remoteUrl: string) => this`                                                                                                                                                         | Remote A2A agent as a tool                                              |
 
+## Serving the agent
+
+Methods on the built agent (not the builder). Both bind loopback by default and return once the port is bound.
+
+| Method | Signature | Description |
+| ------ | --------- | ----------- |
+| `serveA2A` | `(options?: ServeA2AOptions) => Promise<{ port, stop() }>` | Serve over [A2A](/features/a2a-protocol/). Options `port` (default from `.withA2A()`, else `3000`), `basePath`, `hostname`, `token`, `name`, `description` |
+| `serveMCP` | `(options?: ServeMcpOptions) => Promise<{ port, url, stop() }>` | Serve to MCP hosts as one tool (`run_agent`, input `{ input: string }`) over streamable HTTP, default `http://127.0.0.1:3001/mcp`. Options `port`, `hostname`, `token`, `name` (default from `.withName()`), `description`, `toolName`, `path`, `allowedHosts`, `allowedOrigins`. Experimental. See [Serve an agent over MCP](/guides/serve-over-mcp/) |
+
 ## MCP
 
 | Method    | Signature                                                | Description                                                                                     |

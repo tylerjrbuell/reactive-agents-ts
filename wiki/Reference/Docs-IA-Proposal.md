@@ -332,6 +332,8 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/reference/builder-api/safety-and-quality/` | new | self | Reference > Builder API | guardrails, contracts, verification, judgment, approval, durable runs |
 | `/reference/cheatsheet/` | keep | self | Reference |  |
 | `/reference/cli/` | split (DONE 2026-11-17) | self | Rax CLI | 1.9k words; `rax diagnose` moved to a child, heading kept as a pointer; listed once, in the Rax CLI group |
+| `/guides/serve-over-mcp/` | new | self | Build > Connect | serve an agent to MCP hosts: agent.serveMCP(), rax serve --protocol mcp, host config, security, limits |
+| `/reference/cli/serve/` | new | self | Rax CLI | rax serve options, RA_A2A_*/RA_MCP_* env, A2A endpoints, MCP HTTP and stdio, exit codes; split from reference/cli 2026-11-30 to keep it under 3,500 words |
 | `/reference/cli/deploy/` | new | self | Rax CLI | rax deploy options, provider CLI contracts, daemon settings; split from reference/cli 2026-11-30 when the page passed 3,500 words |
 | `/reference/cli/diagnose/` | new | self | Rax CLI | rax diagnose subcommands, cause, attribute, trace retention |
 | `/reference/compose-api/` | keep | self | Reference | fix 2 slashless links |
