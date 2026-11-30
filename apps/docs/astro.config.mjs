@@ -558,6 +558,7 @@ export default defineConfig({
                             collapsed: true,
                             items: [
                                 { label: 'Latest', link: 'guides/whats-new/' },
+                                { label: 'v0.19', link: 'guides/whats-new/v0-19/' },
                                 { label: 'v0.19 release details', link: 'guides/whats-new/v0-19-details/' },
                                 { label: 'v0.18', link: 'guides/whats-new/v0-18/' },
                                 { label: 'v0.17', link: 'guides/whats-new/v0-17/' },

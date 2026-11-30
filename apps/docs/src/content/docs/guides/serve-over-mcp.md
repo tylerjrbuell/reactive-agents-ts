@@ -142,8 +142,9 @@ These options configure the streamable HTTP server. For stdio, call `agent.serve
 
 - A run with `success: true` returns its output as the tool result text.
 - A run with `success: false` (an abstention or other decline) returns a tool error (`isError: true`) whose text is the run's `error`, else `Agent declined to complete the task: <reason>`, else the partial output. A2A callers see the same text.
-- A run that throws returns a tool error with the error message. The server keeps running.
-- A missing or empty `input` is an MCP `InvalidParams` error; the agent does not run.
+- A run that throws returns a tool error with the generic text `Agent run failed`. The error itself goes to the server's `onError` hook (default: one line on stderr), never to the caller. The server keeps running.
+- A call made while every run slot is taken returns the tool error `Server busy: too many agent runs in progress. Retry later.` and the agent does not run. See [Bounded work](#bounded-work).
+- A missing or empty `input` is an MCP `InvalidParams` error; the agent does not run. An unknown tool name is refused without echoing the name back.
 
 Each call is a separate `run()`. The host's conversation does not carry over between calls unless the agent has [memory](/guides/memory/).
 
@@ -151,8 +152,41 @@ Each call is a separate `run()`. The host's conversation does not carry over bet
 
 - **Loopback by default.** The server binds `127.0.0.1`. Binding any other interface without `token` or `oauth` fails at start.
 - **Bearer token.** With `token` (or `RA_MCP_TOKEN`), every request needs `Authorization: Bearer <token>`. The token authenticates the HTTP request only: it never reaches the agent, its tools or its trace.
-- **Host and Origin checks.** A request whose `Host` header is not an allowed host name gets `403`, which blocks DNS rebinding. A request with any `Origin` header gets `403` unless the origin is in `allowedOrigins`. Desktop hosts and CLIs send no `Origin`.
+- **Host and Origin checks.** A request whose `Host` header is not an allowed host name gets `403`, which blocks DNS rebinding. A request with any `Origin` header gets `403` unless the origin is in `allowedOrigins`. Desktop hosts and CLIs send no `Origin`. The `403` body does not repeat the rejected value. `allowedHosts` entries are lowercased and a bare IPv6 address gets brackets, so `"LocalHost"` and `"::1"` match; an entry with a port is refused at start.
 - **Stateless.** There are no session IDs. The endpoint accepts `POST` only (`GET` and `DELETE` get `405`), and request bodies are capped at 1 MiB.
+- **No error echo.** A run that throws reaches the caller only as `Agent run failed`; the detail goes to `onError`.
+
+### Bounded work
+
+One request starts at most one run, and the whole server runs a fixed number of agents at once:
+
+- **One `tools/call` per request.** A JSON-RPC batch that carries more than one `tools/call` gets `400` (`Invalid Request: at most one tools/call per request`) before any agent run starts. A batch with one call, or calls to other methods, is served as usual. This applies to the HTTP transport.
+- **`maxConcurrentRuns` (default `4`).** Caps agent runs in flight across all requests. A call past the limit gets the tool error `Server busy: too many agent runs in progress. Retry later.` and does not run. A run holds its slot until it settles, even when the caller has disconnected (see [Limits](#limits)).
+
+`agent.serveMCP()` uses the defaults: 4 concurrent runs, and errors from a thrown run written to stderr. To change them, build the server with `@reactive-agents/mcp-server` and pass the options:
+
+```ts
+import { serveAgentMcpHttp } from "@reactive-agents/mcp-server";
+
+// `agent` is built as in "Serve from code" above.
+const server = await serveAgentMcpHttp({
+  name: "researcher",
+  description: "Researches a topic and returns a sourced summary.",
+  executor: async (input) => {
+    const result = await agent.run(input);
+    return { output: result.output, success: result.success };
+  },
+  maxConcurrentRuns: 2,
+  onError: (error) => console.error("[researcher] run failed:", error),
+});
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `maxConcurrentRuns` | `4` | Most agent runs in flight at once, across all requests. A positive integer; anything else is refused at start with `McpServerConfigError` |
+| `onError` | one line on stderr | Receives the error when the executor throws. The caller sees only `Agent run failed` |
+
+`createAgentMcpServer()`, the transport-neutral builder for stdio or your own HTTP layer, takes the same two options. The concurrency cap applies to every transport; the one-call-per-request rule is enforced by the HTTP server.
 
 For a remote deployment, bind a specific address or use `allowedHosts`, set a long random token (or use [OAuth](#oauth-21-resource-server)), and put the server behind a TLS proxy:
 
@@ -211,8 +245,23 @@ const server = await agent.serveMCP({
 | `verifier` | none | Custom verifier for opaque tokens, for example RFC 7662 introspection. Pass exactly one of `jwksUri` and `verifier` |
 | `requiredScopes` | none | Scopes every call needs, read from the token's `scope` string or `scp` array. Advertised as `scopes_supported` and in the `401` challenge |
 | `algorithms` | `["RS256", "ES256", "EdDSA"]` | Accepted JWS algorithms. `HS*` and `none` are dropped even if listed |
+| `requireAccessTokenType` | `false` | With `jwksUri`: require the RFC 9068 JWT header `typ: "at+jwt"` (`application/at+jwt` also matches), else `401`. Stops an ID token or another JWT from the same issuer and audience from passing as an access token. Off by default because some authorization servers mint access tokens with `typ: "JWT"`. Refused at start together with `verifier` |
+| `allowTokensWithoutExpiry` | `false` | With `verifier`: accept a result that has no `expiresAt`. Set it only when your verifier already rejects expired tokens. The JWT path always requires `exp` |
 
-A `verifier` implements `verifyAccessToken(token)` and returns the MCP SDK's `AuthInfo` (`import type { McpOAuthOptions, OAuthTokenVerifier, AuthInfo } from "reactive-agents"`). Its `resource` must equal `oauth.resource` (fragment ignored) and an `expiresAt` in the past is rejected; otherwise the request gets `401`. Required scopes are still enforced.
+A `verifier` implements `verifyAccessToken(token)` and returns the MCP SDK's `AuthInfo` (`import type { McpOAuthOptions, OAuthTokenVerifier, AuthInfo } from "reactive-agents"`). Its `resource` must equal `oauth.resource` (fragment ignored) and it must carry an `expiresAt` in the future; otherwise the request gets `401`. A result with no `expiresAt` also gets `401` unless you set `allowTokensWithoutExpiry: true`. Required scopes are still enforced.
+
+If your authorization server stamps `typ: "at+jwt"` on access tokens, turn on the type check:
+
+```ts
+import type { McpOAuthOptions } from "reactive-agents";
+
+const oauth: McpOAuthOptions = {
+  resource: "https://agents.example.com/mcp",
+  authorizationServers: ["https://auth.example.com/"],
+  jwksUri: "https://auth.example.com/.well-known/jwks.json",
+  requireAccessTokenType: true,
+};
+```
 
 ### Discovery metadata
 
@@ -236,9 +285,9 @@ The JSON lists `resource`, `authorization_servers`, `scopes_supported` (when `re
 
 ### Fails closed
 
-A token fails verification when its signature, key, `iss` or `aud` does not match, when it is expired, not yet valid or has no `exp` (60 seconds of clock leeway), when its algorithm is not allowed, when the JWKS endpoint cannot be reached, or when a custom verifier throws. Error responses never echo the token or a verifier's error text.
+A token fails verification when its signature, key, `iss` or `aud` does not match, when it is expired, not yet valid or has no `exp` (60 seconds of clock leeway), when its algorithm is not allowed, when `requireAccessTokenType` is on and its `typ` is not `at+jwt`, when a custom verifier's result has no `expiresAt` (unless `allowTokensWithoutExpiry` is set), when the JWKS endpoint cannot be reached, or when a custom verifier throws. Error responses never echo the token or a verifier's error text.
 
-Unsafe configuration is refused at start: `serveMCP()` rejects with `McpServerConfigError` when both `token` and `oauth` are set, a URL uses `http` on a non-loopback host, `resource` has a fragment, `authorizationServers` is empty, there is not exactly one of `jwksUri` and `verifier`, no asymmetric algorithm is left, or a required scope has invalid characters.
+Unsafe configuration is refused at start: `serveMCP()` rejects with `McpServerConfigError` when both `token` and `oauth` are set, a URL uses `http` on a non-loopback host, `resource` has a fragment, `authorizationServers` is empty, there is not exactly one of `jwksUri` and `verifier`, `requireAccessTokenType` is set with a `verifier`, no asymmetric algorithm is left, a required scope has invalid characters, or an `allowedHosts` entry carries a port.
 
 ### The token stays at the HTTP layer
 
@@ -246,6 +295,7 @@ Only the allow-or-deny decision crosses into the MCP handler. The agent, its too
 
 ## Limits
 
-- **Cancelling does not stop the run.** When the host cancels the call or drops the connection, the HTTP exchange ends, but the agent run continues in the background until it finishes. Bound long runs with the agent's own limits (iterations, timeout, budget).
+- **Cancelling does not stop the run.** When the host cancels the call or drops the connection, the HTTP exchange ends, but the agent run continues in the background until it finishes, and it keeps its [run slot](#bounded-work) until then. Bound long runs with the agent's own limits (iterations, timeout, budget).
+- **Four runs at a time by default.** Calls past `maxConcurrentRuns` get `Server busy` instead of queuing; the host or its model has to retry.
 - **No progress notifications.** The result arrives as one response when the run ends.
 - **One tool.** The host sees `run_agent` only, not the agent's own tools.
