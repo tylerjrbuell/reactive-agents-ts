@@ -251,7 +251,7 @@ Fires on any action in the "Copy page" control in the page title row (`CopyPage.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `action` | string | `copy` (markdown twin copied), `view` (twin opened), `claude` (Open in Claude), `chatgpt` (Open in ChatGPT) |
+| `action` | string | `copy` (markdown twin copied), `view` (twin opened), `claude` (Open in Claude), `chatgpt` (Open in ChatGPT). Added 2026-11-30: `agent_prompt` (copy prompt for your coding agent), `mcp_claude_code` (copy `claude mcp add` command), `mcp_cursor` (Add to Cursor deeplink), `mcp_vscode` (Add to VS Code link), `mcp_config` (copy MCP config JSON), `mcp_guide` (link to the docs-MCP install section for Codex and other clients) |
 | `path` | string | Page path |
 
 ### `agent_prompt_open`

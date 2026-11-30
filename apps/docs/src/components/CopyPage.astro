@@ -1,19 +1,32 @@
 ---
 // "Copy page" control in the page title row: copy this page's markdown twin
 // (<page>.md, src/pages/[...slug].md.ts) to the clipboard, view it, or open it
-// in Claude or ChatGPT. One split button; the menu is keyboard operable
-// (Enter/Space/ArrowDown open, arrows move, Escape closes). Every action fires
-// the Umami `copy_page` event with an `action` property; `data-ra-self-tracked`
-// keeps umami-deep.js from also counting the Claude/ChatGPT links as outbound_click.
-import { DOCS_ORIGIN, markdownPathForSlug, slugForId } from "../agent-docs/page-markdown";
+// in Claude or ChatGPT, copy a prompt for a coding agent, or connect the docs
+// MCP server (@reactive-agents/docs-mcp) to Claude Code, Cursor or VS Code.
+// One split button; the menu is keyboard operable (Enter/Space/ArrowDown open,
+// arrows move, Escape closes). Every action fires the Umami `copy_page` event
+// with an `action` property; `data-ra-self-tracked` keeps umami-deep.js from
+// also counting the Claude/ChatGPT links as outbound_click. Items with
+// `data-ra-copy-text` copy that build-time text instead of the page.
+import { DOCS_ORIGIN, htmlPathForSlug, markdownPathForSlug, slugForId } from "../agent-docs/page-markdown";
+import {
+  DOCS_MCP_CLAUDE_CODE_COMMAND,
+  DOCS_MCP_CONFIG_JSON,
+  DOCS_MCP_CURSOR_URL,
+  DOCS_MCP_GUIDE_PATH,
+  DOCS_MCP_VSCODE_URL,
+  docsMcpAgentPrompt,
+} from "../agent-docs/docs-mcp";
 
 interface Props {
   /** Docs collection id of the current page. */
   id: string;
 }
 
-const mdPath = markdownPathForSlug(slugForId(Astro.props.id));
+const slug = slugForId(Astro.props.id);
+const mdPath = markdownPathForSlug(slug);
 const mdUrl = `${DOCS_ORIGIN}${mdPath}`;
+const agentPrompt = docsMcpAgentPrompt(`${DOCS_ORIGIN}${htmlPathForSlug(slug)}`, mdUrl);
 const ask = encodeURIComponent(`Read ${mdUrl} and help me with Reactive Agents.`);
 const claudeUrl = `https://claude.ai/new?q=${ask}`;
 const chatgptUrl = `https://chatgpt.com/?q=${ask}`;
@@ -44,6 +57,10 @@ const menuId = "ra-copy-page-menu";
       <span class="ra-copy-page-item-title">View as Markdown</span>
       <span class="ra-copy-page-item-hint">This page as plain text</span>
     </a>
+    <button type="button" role="menuitem" tabindex="-1" data-ra-action="agent_prompt" data-ra-copy-text={agentPrompt}>
+      <span class="ra-copy-page-item-title">Copy prompt for your coding agent</span>
+      <span class="ra-copy-page-item-hint">Build from this page with the docs MCP</span>
+    </button>
     <a role="menuitem" tabindex="-1" href={claudeUrl} target="_blank" rel="noopener noreferrer" data-ra-action="claude">
       <span class="ra-copy-page-item-title">Open in Claude</span>
       <span class="ra-copy-page-item-hint">Ask about this page</span>
@@ -52,6 +69,30 @@ const menuId = "ra-copy-page-menu";
       <span class="ra-copy-page-item-title">Open in ChatGPT</span>
       <span class="ra-copy-page-item-hint">Ask about this page</span>
     </a>
+    <div role="separator" class="ra-copy-page-separator"></div>
+    <div role="group" aria-label="Connect docs MCP" data-ra-docs-mcp>
+      <div class="ra-copy-page-group-label" aria-hidden="true">Connect docs MCP</div>
+      <button type="button" role="menuitem" tabindex="-1" data-ra-action="mcp_claude_code" data-ra-copy-text={DOCS_MCP_CLAUDE_CODE_COMMAND}>
+        <span class="ra-copy-page-item-title">Copy Claude Code command</span>
+        <span class="ra-copy-page-item-hint">claude mcp add reactive-agents-docs</span>
+      </button>
+      <a role="menuitem" tabindex="-1" href={DOCS_MCP_CURSOR_URL} data-ra-action="mcp_cursor">
+        <span class="ra-copy-page-item-title">Add to Cursor</span>
+        <span class="ra-copy-page-item-hint">Opens Cursor's MCP install prompt</span>
+      </a>
+      <a role="menuitem" tabindex="-1" href={DOCS_MCP_VSCODE_URL} data-ra-action="mcp_vscode">
+        <span class="ra-copy-page-item-title">Add to VS Code</span>
+        <span class="ra-copy-page-item-hint">Opens VS Code's MCP install prompt</span>
+      </a>
+      <button type="button" role="menuitem" tabindex="-1" data-ra-action="mcp_config" data-ra-copy-text={DOCS_MCP_CONFIG_JSON}>
+        <span class="ra-copy-page-item-title">Copy MCP config (JSON)</span>
+        <span class="ra-copy-page-item-hint">mcpServers entry for other clients</span>
+      </button>
+      <a role="menuitem" tabindex="-1" href={DOCS_MCP_GUIDE_PATH} data-ra-action="mcp_guide">
+        <span class="ra-copy-page-item-title">Codex and other clients</span>
+        <span class="ra-copy-page-item-hint">Setup guide and the server's tools</span>
+      </a>
+    </div>
   </div>
 </div>
 
@@ -107,13 +148,16 @@ const menuId = "ra-copy-page-menu";
       if (!target) return;
       const action = target.dataset.raAction ?? "";
       track(action);
-      if (action === "copy") {
-        copyMarkdown(mdPath).then(
+      const copyText = target.dataset.raCopyText;
+      if (action === "copy" || copyText !== undefined) {
+        const done = copyText !== undefined ? navigator.clipboard.writeText(copyText) : copyMarkdown(mdPath);
+        done.then(
           () => flash("Copied"),
           () => flash("Copy failed"),
         );
       }
-      if (!menu.hidden) setOpen(false, action === "copy" ? "toggle" : "none");
+      const copied = action === "copy" || copyText !== undefined;
+      if (!menu.hidden) setOpen(false, copied ? "toggle" : "none");
     });
 
     toggle.addEventListener("click", () => setOpen(menu.hidden, menu.hidden ? "first" : "none"));
@@ -201,6 +245,8 @@ const menuId = "ra-copy-page-menu";
     display: flex;
     flex-direction: column;
     min-width: 15rem;
+    max-height: min(40rem, 75vh);
+    overflow-y: auto;
     padding: 0.3rem;
     border: 1px solid var(--sl-color-gray-5);
     border-radius: 0.6rem;
@@ -241,5 +287,22 @@ const menuId = "ra-copy-page-menu";
   }
   .ra-copy-page-item-hint {
     color: var(--sl-color-gray-3);
+  }
+  .ra-copy-page-separator {
+    height: 1px;
+    margin: 0.3rem 0.2rem;
+    background: var(--sl-color-gray-5);
+  }
+  [data-ra-docs-mcp] {
+    display: flex;
+    flex-direction: column;
+  }
+  .ra-copy-page-group-label {
+    padding: 0.35rem 0.6rem 0.2rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-2xs, 0.7rem);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
 </style>
