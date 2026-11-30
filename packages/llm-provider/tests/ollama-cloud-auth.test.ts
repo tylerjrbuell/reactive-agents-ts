@@ -14,7 +14,7 @@ import path from "node:path";
 import { Effect } from "effect";
 import { LLMService } from "../src/llm-service.js";
 import { createLLMProviderLayer } from "../src/runtime.js";
-import { checkOllamaConnection, resolveOllamaTarget } from "../src/ollama-endpoint.js";
+import { ambientKeyAllowed, checkOllamaConnection, resolveOllamaTarget } from "../src/ollama-endpoint.js";
 import { primeCapability } from "../src/capability-prime.js";
 import { clearModelDiscoveryCache, listProviderModels } from "../src/model-discovery.js";
 import { _resetProbeCacheForTesting } from "../src/providers/local-probe.js";
@@ -152,6 +152,27 @@ describe("resolveOllamaTarget", () => {
   it("ambientApiKey follows the same https-only rule", () => {
     expect(resolveOllamaTarget({ baseUrl: "http://10.0.0.5:1", ambientApiKey: "amb" }).headers).toEqual({});
     expect(resolveOllamaTarget({ baseUrl: "https://h.example", ambientApiKey: "amb" }).headers).toEqual({ Authorization: "Bearer amb" });
+  });
+
+  it("every local form (unspecified, IPv4-mapped, trailing dot, *.localhost) withholds the ambient key (S11)", () => {
+    const local = [
+      "https://0.0.0.0:11434",
+      "https://0:11434",
+      "https://[::]:11434",
+      "https://[::ffff:127.0.0.1]:11434",
+      "https://[::ffff:0.0.0.0]:11434",
+      "https://localhost.:11434",
+      "https://ollama.localhost:11434",
+      "https://OLLAMA.LOCALHOST.:11434",
+      "https://127.1:11434",
+    ];
+    for (const u of local) {
+      expect({ u, allowed: ambientKeyAllowed(u) }).toEqual({ u, allowed: false });
+      expect(resolveOllamaTarget({ baseUrl: u, ambientApiKey: "amb" }).headers).toEqual({});
+    }
+    for (const u of ["https://ollama.com", "https://localhost-gpu.example", "https://[::ffff:8.8.8.8]:1", "https://10.0.0.5"]) {
+      expect({ u, allowed: ambientKeyAllowed(u) }).toEqual({ u, allowed: true });
+    }
   });
 
   it("explicit baseUrl wins over env endpoint", () => {

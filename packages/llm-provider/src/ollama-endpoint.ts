@@ -66,9 +66,32 @@ export interface OllamaTarget {
 
 const OLLAMA_CLOUD_ORIGIN = "https://ollama.com";
 
+/** True for 127.0.0.0/8 (loopback) and 0.0.0.0/8 ("this host"; 0.0.0.0 reaches local services). */
+function isLocalIPv4(h: string): boolean {
+  const m = /^(\d{1,3})\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.exec(h);
+  return m !== null && (m[1] === "127" || Number(m[1]) === 0);
+}
+
+/**
+ * True when `hostname` (a WHATWG `URL.hostname`, which already folds `127.1`, `0x7f.1` and
+ * `0` to dotted IPv4 and compresses IPv6) reaches this machine: `localhost` and `*.localhost`
+ * (with or without a trailing dot), IPv4 loopback/unspecified, IPv6 `::1` and `::`, and
+ * IPv4-mapped or IPv4-compatible IPv6 forms of those (`::ffff:127.0.0.1` arrives as
+ * `::ffff:7f00:1`).
+ */
 function isLoopbackHost(hostname: string): boolean {
-  const h = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  return h === "localhost" || h === "::1" || /^127\.\d+\.\d+\.\d+$/.test(h);
+  const h = hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.+$/, "");
+  if (h === "localhost" || h.endsWith(".localhost")) return true;
+  if (isLocalIPv4(h)) return true;
+  if (h === "::1" || h === "::") return true;
+  const dotted = /^::(?:ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/.exec(h);
+  if (dotted) return isLocalIPv4(dotted[1]!);
+  const hex = /^::(?:ffff:)?([0-9a-f]{1,4}):[0-9a-f]{1,4}$/.exec(h);
+  if (hex) {
+    const firstOctet = parseInt(hex[1]!, 16) >> 8;
+    return firstOctet === 127 || firstOctet === 0;
+  }
+  return false;
 }
 
 /**

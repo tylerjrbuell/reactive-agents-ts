@@ -8,7 +8,20 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
@@ -23,6 +36,7 @@ import {
   redactKey,
   type ProviderKeyStore,
 } from "../src/provider-key-store.js";
+import { LOCK_FILE, LOCK_STALE_MS } from "../src/provider-key-store-io.js";
 import { resolveApiKey, resolveProviderKey, isKeyedProvider } from "../src/provider-key-resolve.js";
 import * as pkg from "../src/index.js";
 
@@ -209,6 +223,183 @@ describe("resolveProviderKey precedence: env > stored", () => {
     expect(resolveApiKey("websearch-tavily", ["TAVILY_API_KEY"], { env: { TAVILY_API_KEY: "e" }, store }).source).toBe("env");
     expect(isKeyedProvider("anthropic")).toBe(true);
     expect(isKeyedProvider("test")).toBe(false);
+  });
+});
+
+describe("file-system hardening (S8)", () => {
+  const posix = process.platform !== "win32";
+
+  it("refuses a symlinked secret.key or keys file instead of following it", () => {
+    if (!posix) return;
+    store.set("openai", KEY);
+    const outside = join(dir, "..", "elsewhere.key");
+    writeFileSync(outside, randomBytes(32), { mode: 0o600 });
+    rmSync(join(dir, SECRET_KEY_FILE));
+    symlinkSync(outside, join(dir, SECRET_KEY_FILE));
+    const viaSecret = store.set("anthropic", KEY);
+    expect(Either.isLeft(viaSecret) && viaSecret.left.reason).toBe("io");
+    expect(Either.isLeft(viaSecret) && viaSecret.left.message).toContain("not a regular file");
+
+    rmSync(join(dir, SECRET_KEY_FILE));
+    const realKeys = join(dir, "..", "real-keys.json");
+    writeFileSync(realKeys, readFileSync(keysPath()), { mode: 0o644 });
+    rmSync(keysPath());
+    symlinkSync(realKeys, keysPath());
+    const list = store.list();
+    expect(Either.isLeft(list) && list.left.message).toContain("not a regular file");
+    // not followed: the target keeps its mode
+    expect(mode(realKeys)).toBe(0o644);
+  });
+
+  it("refuses a non-regular keys file (a directory in its place)", () => {
+    store.set("openai", KEY);
+    rmSync(keysPath());
+    mkdirSync(keysPath());
+    const st = store.status("openai");
+    expect(Either.isLeft(st) && st.left.message).toContain("not a regular file");
+  });
+
+  it("refuses a FIFO in place of the keys file without hanging", () => {
+    if (!posix) return;
+    store.set("openai", KEY);
+    rmSync(keysPath());
+    execFileSync("mkfifo", [keysPath()]);
+    const st = store.status("openai");
+    expect(Either.isLeft(st) && st.left.message).toContain("not a regular file");
+  });
+
+  it("refuses a symlinked store dir", () => {
+    if (!posix) return;
+    const real = join(dir, "..", "real-dir");
+    mkdirSync(real, { mode: 0o700 });
+    symlinkSync(real, dir);
+    const set = store.set("openai", KEY);
+    expect(Either.isLeft(set) && set.left.message).toContain("not a directory");
+    expect(existsSync(join(real, SECRET_KEY_FILE))).toBe(false);
+  });
+
+  it("forces an existing 0755 store dir to 0700", () => {
+    if (!posix) return;
+    mkdirSync(dir, { mode: 0o755 });
+    chmodSync(dir, 0o755);
+    expect(Either.isRight(store.set("openai", KEY))).toBe(true);
+    expect(mode(dir)).toBe(0o700);
+    chmodSync(dir, 0o755);
+    store.list();
+    expect(mode(dir)).toBe(0o700);
+  });
+
+  it("leaves no temp files behind and fsyncs before rename", () => {
+    store.set("openai", KEY);
+    store.set("anthropic", OTHER);
+    expect(readdirSync(dir).sort()).toEqual([PROVIDER_KEYS_FILE, SECRET_KEY_FILE].sort());
+    const io = readFileSync(new URL("../src/provider-key-store-io.ts", import.meta.url), "utf8");
+    const write = io.slice(io.indexOf("function writeNewFile"), io.indexOf("function syncDir"));
+    expect(write).toContain("fsyncSync(fd)");
+    expect(write).toContain("O_EXCL");
+  });
+});
+
+describe("GCM parameter sizes (S9)", () => {
+  it("a truncated auth tag is unreadable, not accepted against fewer bytes", () => {
+    store.set("openai", KEY);
+    const file = readJson();
+    file.keys.openai!.tag = Buffer.from(String(file.keys.openai!.tag), "base64").subarray(0, 8).toString("base64");
+    writeFileSync(keysPath(), JSON.stringify(file));
+    expect(resolveProviderKey("openai", { env: {}, store })).toMatchObject({ source: "none", reason: "unreadable" });
+  });
+
+  it("an entry sealed with a non-12-byte IV is unreadable", () => {
+    store.set("openai", OTHER); // creates the secret key
+    const secret = readFileSync(join(dir, SECRET_KEY_FILE));
+    const iv = randomBytes(16);
+    const cipher = createCipheriv("aes-256-gcm", secret, iv);
+    cipher.setAAD(Buffer.from("anthropic", "utf8"));
+    const data = Buffer.concat([cipher.update(KEY, "utf8"), cipher.final()]);
+    const file = readJson();
+    file.keys.anthropic = {
+      iv: iv.toString("base64"),
+      tag: cipher.getAuthTag().toString("base64"),
+      data: data.toString("base64"),
+      kid: createHash("sha256").update(secret).digest("hex").slice(0, 8),
+      updatedAt: 1,
+      preferStored: false,
+    };
+    writeFileSync(keysPath(), JSON.stringify(file));
+    expect(resolveProviderKey("anthropic", { env: {}, store })).toMatchObject({ source: "none", reason: "unreadable" });
+  });
+});
+
+describe("write lock (S10)", () => {
+  it("two processes writing at once both persist every key; a concurrent reader never fails", async () => {
+    const script = join(dir, "..", "writer.ts");
+    const src = new URL("../src/provider-key-store.ts", import.meta.url).pathname;
+    writeFileSync(
+      script,
+      [
+        `import { openProviderKeyStore } from ${JSON.stringify(src)};`,
+        `const [dir, prefix, startAt] = process.argv.slice(2);`,
+        `const store = openProviderKeyStore({ dir });`,
+        `while (Date.now() < Number(startAt)) {}`,
+        `if (prefix === "reader") {`,
+        `  for (let i = 0; i < 300; i++) {`,
+        `    const r = store.list();`,
+        `    if (r._tag === "Left") { console.error(r.left.message); process.exit(2); }`,
+        `  }`,
+        `  process.exit(0);`,
+        `}`,
+        `for (let i = 0; i < 40; i++) {`,
+        `  const r = store.set(prefix + "-" + i, "value-" + prefix + "-" + i);`,
+        `  if (r._tag === "Left") { console.error(r.left.message); process.exit(1); }`,
+        `}`,
+      ].join("\n"),
+    );
+    const startAt = String(Date.now() + 1_500);
+    const run = (prefix: string): Promise<number | null> =>
+      new Promise((resolve) => {
+        const child = spawn(process.execPath, [script, dir, prefix, startAt], { stdio: "inherit" });
+        child.on("exit", (code) => resolve(code));
+      });
+    // A reader runs alongside: readers take no lock, so a rename under them must never fail a read.
+    const codes = await Promise.all([run("a"), run("b"), run("reader")]);
+    expect(codes).toEqual([0, 0, 0]);
+    const ids = Object.keys(readJson().keys);
+    expect(ids.length).toBe(80);
+    expect(existsSync(join(dir, LOCK_FILE))).toBe(false);
+  }, 20_000);
+
+  it("a held lock makes a writer fail after its timeout; a stale lock is broken", () => {
+    store.set("openai", KEY);
+    const lock = join(dir, LOCK_FILE);
+    writeFileSync(lock, "someone-else");
+    const quick = openProviderKeyStore({ dir, lockTimeoutMs: 100 });
+    const blocked = quick.set("anthropic", OTHER);
+    expect(Either.isLeft(blocked) && blocked.left.message).toContain("locked");
+    expect(Object.keys(readJson().keys)).toEqual(["openai"]);
+    const old = (Date.now() - LOCK_STALE_MS - 5_000) / 1000;
+    utimesSync(lock, old, old);
+    expect(Either.isRight(quick.set("anthropic", OTHER))).toBe(true);
+    expect(Object.keys(readJson().keys).sort()).toEqual(["anthropic", "openai"]);
+    expect(existsSync(lock)).toBe(false);
+  });
+});
+
+describe("invalid ids are not echoed when they look like a key (S12)", () => {
+  it("a key typed in the id slot is refused and never echoed, even when it matches the id pattern", () => {
+    for (const keyLike of [KEY, "sk-ant-api03-AbCdEfGhIjKlMnOpQrSt", "AIzaSyAbCdEfGhIjKlMnOpQrStUvWx", "x".repeat(10) + "Q9w8E7r6T5y4U3i2O1p0Aa1Bb"]) {
+      const r = store.set(keyLike, OTHER);
+      expect(Either.isLeft(r) && r.left.reason).toBe("invalid-id");
+      const shown = Either.isLeft(r) ? `${r.left.message} ${JSON.stringify(r.left)}` : "";
+      expect(shown).not.toContain(keyLike.slice(0, 12));
+      expect(shown).not.toContain(keyLike.slice(-8));
+    }
+    expect(existsSync(keysPath())).toBe(false);
+  });
+
+  it("a harmless invalid id is still echoed for the user", () => {
+    const r = store.set("../etc/passwd", KEY);
+    expect(Either.isLeft(r) && r.left.message).toContain("../etc/passwd");
+    expect(Either.isRight(store.set("websearch-tavily", KEY))).toBe(true);
   });
 });
 

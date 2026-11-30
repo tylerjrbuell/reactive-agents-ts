@@ -10,7 +10,11 @@
  *   (replacing it would make every stored key unreadable).
  * - `provider-keys.json`: one sealed entry per id (iv, auth tag, ciphertext, and the id as
  *   AAD, so an entry moved to another id fails to open), mode 0600, written atomically
- *   (temp file + rename).
+ *   (fsynced temp file + rename) under a lock file, so concurrent writers do not lose a key.
+ *
+ * File-system hardening (symlink/non-regular refusal, owner check, 0700 dir, fsync, lock)
+ * lives in `provider-key-store-io.ts`. Entries with any IV other than 12 bytes or any auth
+ * tag other than 16 bytes are refused as unreadable.
  *
  * The store API never returns a key: only a mask (`••••last4`). Decryption is reachable only
  * through {@link revealStoredKey}, which the package does not export; `resolveProviderKey`
@@ -21,22 +25,22 @@
  * never contains a key.
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import {
-  chmodSync,
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-  writeSync,
-} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Data, Either } from "effect";
+import { Either } from "effect";
+import {
+  LOCK_TIMEOUT_MS,
+  ProviderKeyStoreError,
+  createStoreFileExclusive,
+  ensureStoreDir,
+  fail,
+  readStoreFile,
+  withStoreLock,
+  writeStoreFileAtomic,
+  type Result,
+} from "./provider-key-store-io.js";
+
+export { ProviderKeyStoreError } from "./provider-key-store-io.js";
 
 /** File holding the 32-byte AES key. */
 export const SECRET_KEY_FILE = "secret.key";
@@ -45,9 +49,17 @@ export const PROVIDER_KEYS_FILE = "provider-keys.json";
 /** Env var that overrides {@link defaultProviderKeysDir}. */
 export const PROVIDER_KEYS_DIR_ENV = "REACTIVE_AGENTS_KEYS_DIR";
 
-const FILE_MODE = 0o600;
-const DIR_MODE = 0o700;
 const ID_PATTERN = /^[a-z0-9][a-z0-9:._-]{0,127}$/i;
+/** GCM sizes the store seals with; an entry with any other IV or tag length is refused. */
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+/**
+ * Shapes of an API key typed where an id belongs (`rax keys set sk-ant-...`): a known key
+ * prefix followed by a long body, or a long unbroken alphanumeric run. Such an id is refused
+ * and never echoed, so the key is neither stored in clear as an id nor printed in an error.
+ */
+const SECRET_SHAPED_ID =
+  /^(?:sk|pk|rk|gsk|xai|ghp|gho|ghs|github_pat|tvly|hf|r8|nvapi|AIza)[-_]?[A-Za-z0-9_-]{16,}|[A-Za-z0-9]{24,}/;
 
 /** `~/.reactive-agents/keys`, from `os.homedir()` at call time. */
 export function defaultProviderKeysDir(): string {
@@ -76,12 +88,6 @@ export function redactKey(text: string, secret: string | undefined): string {
   return text.split(secret).join(maskKey(secret));
 }
 
-/** A failed store operation. `message` never contains a key. */
-export class ProviderKeyStoreError extends Data.TaggedError("ProviderKeyStoreError")<{
-  readonly reason: "invalid-id" | "empty-key" | "io" | "corrupt" | "not-found";
-  readonly message: string;
-}> {}
-
 /** One stored entry as the store reports it. Never carries a key. */
 export interface StoredKeyStatus {
   /** Entry id: a provider name (`anthropic`) or a namespaced id (`websearch-tavily`). */
@@ -105,6 +111,8 @@ export interface ProviderKeyStoreOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Clock for `updatedAt` (tests). */
   readonly now?: () => number;
+  /** How long a write waits for another writer's lock before failing (default 5000 ms). */
+  readonly lockTimeoutMs?: number;
 }
 
 /** File-backed, encrypted per-user key store. No method returns a key. */
@@ -138,24 +146,18 @@ interface KeysFile {
   readonly keys: Readonly<Record<string, SealedEntry>>;
 }
 
-type Result<A> = Either.Either<A, ProviderKeyStoreError>;
-
-const fail = <A>(reason: ProviderKeyStoreError["reason"], message: string): Result<A> =>
-  Either.left(new ProviderKeyStoreError({ reason, message }));
-
 const messageOf = (e: unknown): string =>
   typeof e === "object" && e !== null && "message" in e && typeof e.message === "string" ? e.message : String(e);
 
 const kidOf = (key: Buffer): string => createHash("sha256").update(key).digest("hex").slice(0, 8);
 
-const checkId = (id: string): Result<string> =>
-  ID_PATTERN.test(id) ? Either.right(id) : fail("invalid-id", `invalid key id "${id.slice(0, 64)}"`);
-
-/** Drop group/other permission bits a file may have picked up (e.g. copied by hand). */
-function tighten(path: string): void {
-  if (process.platform === "win32") return;
-  if ((statSync(path).mode & 0o077) !== 0) chmodSync(path, FILE_MODE);
-}
+/** Validate an id. A secret-shaped id is refused even when it matches the pattern, and is never echoed. */
+const checkId = (id: string): Result<string> => {
+  if (SECRET_SHAPED_ID.test(id)) {
+    return fail("invalid-id", `invalid key id: it looks like an API key (not echoed); ids are names such as "anthropic"`);
+  }
+  return ID_PATTERN.test(id) ? Either.right(id) : fail("invalid-id", `invalid key id ${JSON.stringify(id.slice(0, 40))}`);
+};
 
 function isKeysFile(v: unknown): v is KeysFile {
   if (typeof v !== "object" || v === null || !("v" in v) || !("keys" in v)) return false;
@@ -174,63 +176,62 @@ function isKeysFile(v: unknown): v is KeysFile {
   });
 }
 
-/** Read the AES key; with `create`, make it (0600, exclusive) when absent. */
+/**
+ * Read the AES key; with `create`, make it (0600, exclusive, fsynced) when absent.
+ * The caller has checked the dir ({@link ensureStoreDir}).
+ */
 function secretKey(dir: string, create: boolean): Result<Buffer> {
-  const path = join(dir, SECRET_KEY_FILE);
-  try {
-    if (!existsSync(path)) {
-      if (!create) return fail("not-found", "no secret key yet");
-      mkdirSync(dir, { recursive: true, mode: DIR_MODE });
-      const fd = openSync(path, "wx", FILE_MODE);
-      try {
-        writeSync(fd, randomBytes(32));
-      } finally {
-        closeSync(fd);
-      }
+  return Either.gen(function* () {
+    let key = yield* readStoreFile(join(dir, SECRET_KEY_FILE));
+    if (key === undefined) {
+      if (!create) return yield* fail<never>("not-found", "no secret key yet");
+      // false: another writer created it first; read theirs.
+      yield* createStoreFileExclusive(dir, SECRET_KEY_FILE, randomBytes(32));
+      key = yield* readStoreFile(join(dir, SECRET_KEY_FILE));
+      if (key === undefined) return yield* fail<never>("io", `${SECRET_KEY_FILE} vanished after it was created`);
     }
-    tighten(path);
-    const key = readFileSync(path);
-    if (key.length !== 32) return fail("corrupt", `${SECRET_KEY_FILE} is not a 32-byte key; stored keys cannot be read`);
-    return Either.right(key);
-  } catch (e) {
-    return fail("io", `cannot read ${SECRET_KEY_FILE}: ${messageOf(e)}`);
-  }
+    if (key.length !== 32) {
+      return yield* fail<never>("corrupt", `${SECRET_KEY_FILE} is not a 32-byte key; stored keys cannot be read`);
+    }
+    return key;
+  });
 }
 
 function readKeys(dir: string): Result<KeysFile> {
-  const path = join(dir, PROVIDER_KEYS_FILE);
-  if (!existsSync(path)) return Either.right({ v: 1, keys: {} });
-  try {
-    tighten(path);
-    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (!isKeysFile(parsed)) return fail("corrupt", `${PROVIDER_KEYS_FILE} is not a provider keys file`);
-    return Either.right(parsed);
-  } catch (e) {
-    return fail("corrupt", `cannot read ${PROVIDER_KEYS_FILE}: ${messageOf(e)}`);
-  }
+  return Either.gen(function* () {
+    const empty: KeysFile = { v: 1, keys: {} };
+    if (!(yield* ensureStoreDir(dir, false))) return empty;
+    const raw = yield* readStoreFile(join(dir, PROVIDER_KEYS_FILE));
+    if (raw === undefined) return empty;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw.toString("utf8"));
+    } catch (e) {
+      return yield* fail<never>("corrupt", `cannot read ${PROVIDER_KEYS_FILE}: ${messageOf(e)}`);
+    }
+    if (!isKeysFile(parsed)) return yield* fail<never>("corrupt", `${PROVIDER_KEYS_FILE} is not a provider keys file`);
+    return parsed;
+  });
 }
 
 function writeKeys(dir: string, file: KeysFile): Result<void> {
-  const target = join(dir, PROVIDER_KEYS_FILE);
-  const tmp = `${target}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  try {
-    mkdirSync(dir, { recursive: true, mode: DIR_MODE });
-    writeFileSync(tmp, JSON.stringify(file, null, 2), { mode: FILE_MODE, flag: "wx" });
-    renameSync(tmp, target);
-    tighten(target);
-    return Either.right(undefined);
-  } catch (e) {
-    try {
-      if (existsSync(tmp)) unlinkSync(tmp);
-    } catch {
-      // best effort
-    }
-    return fail("io", `cannot write ${PROVIDER_KEYS_FILE}: ${messageOf(e)}`);
-  }
+  return writeStoreFileAtomic(dir, PROVIDER_KEYS_FILE, JSON.stringify(file, null, 2));
+}
+
+/**
+ * Read-modify-write of the keys file under the store lock: `body` gets a fresh read taken
+ * while the lock is held, so a concurrent writer's entry is never overwritten. With `create`
+ * the dir is made when absent; without it an absent dir means "nothing stored" and `body`
+ * runs on an empty file with no lock (there is nothing to write over).
+ */
+function mutate<A>(dir: string, create: boolean, lockTimeoutMs: number, body: (file: KeysFile) => Result<A>): Result<A> {
+  return Either.flatMap(ensureStoreDir(dir, create), (exists) =>
+    exists ? withStoreLock(dir, lockTimeoutMs, () => Either.flatMap(readKeys(dir), body)) : body({ v: 1, keys: {} }),
+  );
 }
 
 function seal(id: string, plain: string, secret: Buffer, preferStored: boolean, now: number): SealedEntry {
-  const iv = randomBytes(12);
+  const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv("aes-256-gcm", secret, iv);
   cipher.setAAD(Buffer.from(id, "utf8"));
   const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
@@ -247,10 +248,14 @@ function seal(id: string, plain: string, secret: Buffer, preferStored: boolean, 
 function open(dir: string, id: string, entry: SealedEntry): string | undefined {
   const secret = secretKey(dir, false);
   if (Either.isLeft(secret) || entry.kid !== kidOf(secret.right)) return undefined;
+  const iv = Buffer.from(entry.iv, "base64");
+  const tag = Buffer.from(entry.tag, "base64");
+  // A short tag would let GCM accept a forgery checked against fewer bytes; refuse any other size.
+  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) return undefined;
   try {
-    const decipher = createDecipheriv("aes-256-gcm", secret.right, Buffer.from(entry.iv, "base64"));
+    const decipher = createDecipheriv("aes-256-gcm", secret.right, iv, { authTagLength: TAG_BYTES });
     decipher.setAAD(Buffer.from(id, "utf8"));
-    decipher.setAuthTag(Buffer.from(entry.tag, "base64"));
+    decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(Buffer.from(entry.data, "base64")), decipher.final()]).toString("utf8");
   } catch {
     return undefined;
@@ -281,6 +286,7 @@ function statusOf(dir: string, id: string, file: KeysFile): StoredKeyStatus {
 export function openProviderKeyStore(opts: ProviderKeyStoreOptions = {}): ProviderKeyStore {
   const dir = opts.dir ?? resolveProviderKeysDir(opts.env);
   const now = opts.now ?? Date.now;
+  const lockTimeoutMs = opts.lockTimeoutMs ?? LOCK_TIMEOUT_MS;
   const status = (id: string): Result<StoredKeyStatus> =>
     Either.flatMap(checkId(id), () => Either.map(readKeys(dir), (file) => statusOf(dir, id, file)));
   return {
@@ -292,29 +298,33 @@ export function openProviderKeyStore(opts: ProviderKeyStoreOptions = {}): Provid
         yield* checkId(id);
         const key = apiKey.trim();
         if (!key) return yield* fail<never>("empty-key", "API key is empty");
-        const secret = yield* secretKey(dir, true);
-        const file = yield* readKeys(dir);
-        const entry = seal(id, key, secret, preferStored ?? file.keys[id]?.preferStored ?? false, now());
-        yield* writeKeys(dir, { v: 1, keys: { ...file.keys, [id]: entry } });
+        yield* mutate(dir, true, lockTimeoutMs, (file) =>
+          Either.gen(function* () {
+            const secret = yield* secretKey(dir, true);
+            const entry = seal(id, key, secret, preferStored ?? file.keys[id]?.preferStored ?? false, now());
+            yield* writeKeys(dir, { v: 1, keys: { ...file.keys, [id]: entry } });
+          }),
+        );
         return yield* status(id);
       }),
     setPreferStored: (id, preferStored) =>
       Either.gen(function* () {
         yield* checkId(id);
-        const file = yield* readKeys(dir);
-        const entry = file.keys[id];
-        if (!entry) return yield* fail<never>("not-found", `no stored key for "${id}"`);
-        yield* writeKeys(dir, { v: 1, keys: { ...file.keys, [id]: { ...entry, preferStored } } });
+        yield* mutate(dir, false, lockTimeoutMs, (file) => {
+          const entry = file.keys[id];
+          if (!entry) return fail<void>("not-found", `no stored key for "${id}"`);
+          return writeKeys(dir, { v: 1, keys: { ...file.keys, [id]: { ...entry, preferStored } } });
+        });
         return yield* status(id);
       }),
     remove: (id) =>
       Either.gen(function* () {
         yield* checkId(id);
-        const file = yield* readKeys(dir);
-        if (file.keys[id]) {
+        yield* mutate(dir, false, lockTimeoutMs, (file) => {
+          if (!file.keys[id]) return Either.right(undefined);
           const { [id]: _removed, ...rest } = file.keys;
-          yield* writeKeys(dir, { v: 1, keys: rest });
-        }
+          return writeKeys(dir, { v: 1, keys: rest });
+        });
         return yield* status(id);
       }),
   };
