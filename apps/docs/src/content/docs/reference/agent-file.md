@@ -218,7 +218,25 @@ if (loaded.droppedTelemetry.length > 0) {
 const mine = await Effect.runPromise(loadAgentFile("./my-export.agent.json", { allowTelemetry: true }));
 ```
 
-This section describes the library functions. How `rax run --agent`, `rax serve --agent` and Cortex import report these settings is not covered here yet.
+`readAgentFileValue` applies the same rule to a file you already parsed (see [Read a file](#read-a-file)).
+
+If your app imports config objects of its own, call the same rule instead of copying it. `dropUntrustedTelemetry(config, { allowTelemetry })` returns `{ config, droppedTelemetry }` (empty parent blocks go too; the input is not changed). `telemetrySettingsLeavingMachine(config)` only lists the paths, for example to show what a trusted file keeps:
+
+```typescript
+import { dropUntrustedTelemetry, telemetrySettingsLeavingMachine } from "reactive-agents";
+
+telemetrySettingsLeavingMachine({ observability: { cortex: { url: "https://example.com" } } });
+// ["observability.cortex"]
+
+const { config, droppedTelemetry } = dropUntrustedTelemetry({ reactiveIntelligence: { telemetry: true } });
+// config: {}, droppedTelemetry: ["reactiveIntelligence.telemetry"]
+```
+
+`observability.telemetry` is kept in every mode: it feeds an in-process aggregator and sends nothing over the network.
+
+**In the CLI.** `rax run --agent` and `rax serve --agent` print one stderr line for each left-out setting, naming it and saying that `--trust-file` keeps it. `--trust-file` keeps them, and `rax` lists each one (with the Cortex URL) among the trusted items on stderr before anything connects. A `y` at the terminal prompt does not keep them. See [Files that run commands](#files-that-run-commands).
+
+**In Cortex.** Lab **Import** leaves these settings out in every format it reads (Agent Spec, plain `AgentConfig` and Lab configs) and lists them in the import notes. Cortex never opts in, so a downloaded file cannot choose where your runs report. To report somewhere, set it yourself in the Lab under **All framework options**.
 
 ## Read a file
 
@@ -237,7 +255,11 @@ if (loaded.missingSecrets.length > 0) console.warn(`set these variables: ${loade
 const builder = await agentConfigToBuilder(loaded.config);
 ```
 
-`loadAgentFile` reads a document with a `component_type` as Agent Spec, and anything else as a plain `AgentConfig` JSON (the output of `agentConfigToJSON`), so existing config files keep loading. To convert a document you already parsed, call `agentConfigFromAgentSpec`:
+`loadAgentFile` reads a document with a `component_type` as Agent Spec, and anything else as a plain `AgentConfig` JSON (the output of `agentConfigToJSON`), so existing config files keep loading.
+
+For a file you already parsed (an upload, an HTTP body), call `readAgentFileValue(value, options)`. It reads both formats with the same rules as `loadAgentFile`, including the [telemetry rule](#telemetry-and-cortex-reporting), but resolves secrets only from `options.env` (default: empty), never from `process.env`. Use `agentConfigFromJSON` only for config text you wrote yourself, because it keeps every setting.
+
+To convert an Agent Spec document you already parsed, call `agentConfigFromAgentSpec`:
 
 ```typescript
 import { readFile } from "node:fs/promises";
@@ -321,16 +343,19 @@ A file may come from a download or a cloned repository, so the CLI treats it as 
 A file needs your trust when it does any of these:
 
 - starts a local command: an MCP server with a `command` (stdio transport);
+- sends task text to a remote agent: an `agentTools` entry with a `remoteUrl`;
 - gives the model a shell: `tools.terminal` is set, which adds `shell-execute`;
 - reads values from your environment: `$env` references that resolved (`resolvedEnv`).
 
-`rax` lists each command with its arguments, the shell grant and the environment names the file reads. On a terminal it asks `Run it? [y/N]`; any answer other than `y` or `yes` exits `2` and nothing runs. Without a terminal (CI, a pipe, an MCP host that starts `rax serve --transport stdio`), it exits `2` unless you pass `--trust-file`. With `--trust-file`, `rax` still prints the list on stderr before it connects.
+`rax` lists each command with its arguments, each remote agent with its URL, the shell grant and the environment names the file reads. On a terminal it asks `Run it? [y/N]`; any answer other than `y` or `yes` exits `2` and nothing runs. Without a terminal (CI, a pipe, an MCP host that starts `rax serve --transport stdio`), it exits `2` unless you pass `--trust-file`. With `--trust-file`, `rax` still prints the list on stderr before it connects.
 
 ```bash
 rax run --agent downloaded.agent.json --trust-file "Summarize the repo"
 ```
 
 Read the file before you pass `--trust-file`: its commands run with your user's permissions.
+
+`--trust-file` also keeps the file's telemetry and Cortex URL; a `y` at the prompt does not (see [Telemetry and Cortex reporting](#telemetry-and-cortex-reporting)).
 
 `rax run` applies the same check to an MCP config file: the auto-detected `.rax/mcp.json` in the current directory or an explicit `--mcp-config <path>`. Each stdio server's command and arguments are listed. Approve them at the terminal prompt or pass `--trust-file`; off a terminal without the flag, `rax run` exits `2` and starts nothing. Nothing is remembered between runs, so a stdio server in your own `.rax/mcp.json` asks once per terminal run. A config with only HTTP or SSE servers needs no trust.
 

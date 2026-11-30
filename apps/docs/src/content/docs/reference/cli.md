@@ -118,7 +118,7 @@ echo "List the files in this folder" | rax run --tools
 | Flag | Behavior |
 | --- | --- |
 | `--agent <file>` | Runs an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file. See [Run an agent file](#run-an-agent-file). |
-| `--trust-file` | Runs an agent file or MCP config (`.rax/mcp.json`, `--mcp-config`) that starts local commands (stdio MCP servers), gives the model a shell (`tools.terminal`) or reads values from your environment. Without it, `rax` asks on a terminal and exits `2` elsewhere. See [Files that run commands](/reference/agent-file/#files-that-run-commands). |
+| `--trust-file` | Runs an agent file or MCP config (`.rax/mcp.json`, `--mcp-config`) that starts local commands (stdio MCP servers), calls remote agents (`agentTools[].remoteUrl`), gives the model a shell (`tools.terminal`) or reads values from your environment. Without it, `rax` asks on a terminal and exits `2` elsewhere. It also keeps the file's telemetry and Cortex URL, which are dropped otherwise (a `y` at the prompt does not keep them). See [Files that run commands](/reference/agent-file/#files-that-run-commands). |
 | `--allow-file-endpoint` | Lets the agent file's `llm_config.url` receive your API key. Without it, `rax` exits `2` when a key would be sent there. See [The file's model endpoint](/reference/agent-file/#the-files-model-endpoint). |
 | `--provider <name>` | LLM provider. Default `anthropic`. |
 | `--model <model>` | Model identifier. |

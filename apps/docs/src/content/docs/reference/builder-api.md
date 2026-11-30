@@ -209,11 +209,14 @@ An agent saved as an [Open Agent Spec](https://github.com/oracle/agent-spec) `Ag
 | `agentConfigToAgentSpec` | `(config: AgentConfig, options?: { tools?, llmUrl? }) => AgentSpecAgent` | Pure. `tools` declares code tools as `ServerTool` entries; `llmUrl` is written to `llm_config.url`. |
 | `agentConfigFromAgentSpec` | `(doc: unknown, options?: { env?, allowEnv?, allowTelemetry? }) => Effect<AgentSpecImport, AgentSpecError>` | `env` resolves secret references (default: empty). A reference reads only the name its field allows; `allowEnv` lists extra names it may read. Telemetry and a Cortex URL from the file are left out unless `allowTelemetry: true` (see [Telemetry and Cortex reporting](/reference/agent-file/#telemetry-and-cortex-reporting)). |
 | `loadAgentFile` | `(path: string, options?: { env?, allowEnv?, allowTelemetry? }) => Effect<AgentSpecImport, AgentSpecError \| AgentFileReadError>` | Reads an Agent Spec JSON document or a plain `AgentConfig` JSON. `env` defaults to `process.env`. `allowTelemetry` works the same in both formats. |
+| `readAgentFileValue` | `(value: unknown, options?: { env?, allowEnv?, allowTelemetry? }) => Effect<AgentSpecImport, AgentSpecError>` | Reads an already-parsed agent file (Agent Spec or plain `AgentConfig`) with the same rules as `loadAgentFile`. Secrets resolve only from `env` (default: empty). |
+| `dropUntrustedTelemetry` | `(config, options?: { allowTelemetry? }) => { config, droppedTelemetry }` | Pure. Removes the settings that send run data off the machine from a config you did not write; for apps that import configs of their own. |
+| `telemetrySettingsLeavingMachine` | `(config: unknown) => TelemetrySettingPath[]` | Pure. Lists those settings (`"reactiveIntelligence.telemetry"`, `"observability.cortex"`) without changing anything. |
 | `AgentSpecError` | tagged error with `reason` | `"unsupported-component"`, `"unsupported-version"`, `"unsupported-format"` or `"invalid-document"`. |
 | `AgentFileReadError` | tagged error with `path` | The file could not be read. |
 | `AGENT_SPEC_VERSION` | `"26.1.2"` | The `agentspec_version` the writer writes. |
 
-`AgentSpecImport` carries `config`, `format`, `requiredTools`, `missingSecrets`, `resolvedEnv` (the environment names that were read), `ignored`, `droppedTelemetry` (the telemetry and Cortex settings left out) and `llmUrl`. `AGENT_SPEC_MAX_READ_VERSION`, `AGENT_SPEC_METADATA_KEY`, `AGENT_SPEC_METADATA_VERSION` and `AgentSpecAgentSchema` are exported from `@reactive-agents/runtime` only.
+`AgentSpecImport` carries `config`, `format`, `requiredTools`, `missingSecrets`, `resolvedEnv` (the environment names that were read), `ignored`, `droppedTelemetry` (the telemetry and Cortex settings left out) and `llmUrl`. `AGENT_SPEC_MAX_READ_VERSION`, `AGENT_SPEC_METADATA_KEY`, `AGENT_SPEC_METADATA_VERSION` and `AgentSpecAgentSchema` are exported too. Every name in this table imports from `reactive-agents`.
 
 ### Config as code (`agentConfigToSource`)
 

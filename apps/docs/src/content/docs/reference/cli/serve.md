@@ -26,7 +26,7 @@ rax serve [--agent <file> [--trust-file] [--allow-file-endpoint]]
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--agent <file>` | none | Serve an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file, with the same rules as [`rax run --agent`](/reference/agent-file/#run-a-file-from-the-cli); `--with-*` flags add to it. An agent file problem exits with code `2`. |
-| `--trust-file` | off | Serve an agent file that starts local commands (stdio MCP servers), gives the model a shell (`tools.terminal`) or reads values from your environment. Without it, `rax` asks on a terminal and exits `2` elsewhere, including when an MCP host starts it over stdio. See [Files that run commands](/reference/agent-file/#files-that-run-commands) |
+| `--trust-file` | off | Serve an agent file that starts local commands (stdio MCP servers), calls remote agents (`agentTools[].remoteUrl`), gives the model a shell (`tools.terminal`) or reads values from your environment. Without it, `rax` asks on a terminal and exits `2` elsewhere, including when an MCP host starts it over stdio. It also keeps the file's telemetry and Cortex URL, which are dropped otherwise. See [Files that run commands](/reference/agent-file/#files-that-run-commands) |
 | `--allow-file-endpoint` | off | Let the agent file's `llm_config.url` receive your API key. Without it, `rax` exits `2` when a key would be sent there. See [The file's model endpoint](/reference/agent-file/#the-files-model-endpoint) |
 | `--protocol` | `a2a` | `a2a` or `mcp` |
 | `--transport` | `http` | `http` or `stdio`. `stdio` needs `--protocol mcp`: the MCP host starts `rax` itself and talks to it over stdin and stdout |
@@ -111,7 +111,7 @@ The MCP host starts this command and exchanges JSON-RPC on stdin and stdout. std
 }
 ```
 
-The host starts `rax` without a terminal, so an agent file that starts local commands, enables the shell or reads environment values needs `--trust-file` in those `args`; without it, `rax` exits `2`. `rax` must be on the host's `PATH`. Provider API keys come from the environment the host passes to the command (the `env` block in most host configs), else from the key saved with [`rax keys set <provider>`](/reference/cli/keys/), so a saved key keeps it out of the host config. Host-specific setup: [Connect a host](/guides/serve-over-mcp/#connect-a-host).
+The host starts `rax` without a terminal, so an agent file that starts local commands, calls remote agents, enables the shell or reads environment values needs `--trust-file` in those `args`; without it, `rax` exits `2`. `rax` must be on the host's `PATH`. Provider API keys come from the environment the host passes to the command (the `env` block in most host configs), else from the key saved with [`rax keys set <provider>`](/reference/cli/keys/), so a saved key keeps it out of the host config. Host-specific setup: [Connect a host](/guides/serve-over-mcp/#connect-a-host).
 
 ## Exit codes
 
