@@ -69,6 +69,11 @@ export interface ResultVerificationArgs {
    */
   readonly replayed?: boolean;
   /**
+   * The run PAUSED at an approval gate or a pending interaction (set by
+   * `boundaryRunArgs`). A pause has not ended, so there is no answer to judge.
+   */
+  readonly paused?: boolean;
+  /**
    * A prior rejection reason from the kernel's own verification (FM-4 part 2).
    * When present and more specific than the boundary verifier's findings,
    * this takes precedence over generic reasons like "action-success".
@@ -168,6 +173,14 @@ export const verifyResultBoundary = (
     // a model did produce that answer and the lexical checks apply to it. Only
     // a run where nothing executed at all is unverifiable.
     if (args.replayed === true) return undefined;
+
+    // A PAUSE IS NOT AN ANSWER. A run waiting on an approval or a question has
+    // not ended: its output is the pause sentinel and `success` is false only
+    // because nothing has finished yet. Judging it recorded a failing
+    // `action-success` verdict on every pause (Cortex audit 2026-12-01, 42
+    // paused segments), so trace readers counted waiting runs as failures. The
+    // resumed run is verified when it actually ends.
+    if (args.paused === true) return undefined;
 
     const result = defaultVerifier.verify({
       action: "final-answer",

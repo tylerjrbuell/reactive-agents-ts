@@ -13,8 +13,14 @@
 //   P1 — no `AgentCompleted` / `TaskCompleted` for the paused run.
 //   P2 — `AgentResult.status === "awaiting-approval"`, no `error`, no outcome.
 //   P3 — no runtime veto marker is stamped on the paused run.
+//   P4 — no runtime `verifier-verdict` is recorded for the pause (Cortex audit
+//        2026-12-01: 42 paused segments each carried a failing one).
 //
 // Red-on-cut:
+//   - drop the `paused` early return in engine/finalize/result-verification.ts
+//     -> P4 (all three) red.
+//   - drop the `paused` spread in boundaryRunArgs (engine/finalize/run-finalize.ts)
+//     -> P4 (e2e, args) red.
 //   - drop the paused early return in engine/execute-success-invariants.ts
 //     -> P2 (error) and P3 red.
 //   - drop the `!paused` guard on the terminal publishes in
@@ -24,8 +30,10 @@ import { Effect } from "effect";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentEvent } from "@reactive-agents/core";
+import { EventBus, type AgentEvent } from "@reactive-agents/core";
 import { ReactiveAgents } from "../src/builder.js";
+import { boundaryRunArgs } from "../src/engine/finalize/run-finalize.js";
+import { verifyResultBoundary } from "../src/engine/finalize/result-verification.js";
 import { deriveExecutionSuccess } from "../src/engine/execute-success-invariants.js";
 import type { ExecutionContext } from "../src/types.js";
 
@@ -75,7 +83,43 @@ describe("a run paused at an approval gate is not a failed run", () => {
     }
     const terminal = events.filter((e) => e._tag === "AgentCompleted" || e._tag === "TaskCompleted");
     expect(terminal).toEqual([]);
+    // P4: the result-boundary verifier does not judge a pause. Before the fix
+    // every pause recorded a runtime `action-success failed` verdict (Cortex
+    // 01M7MW3Q3T runs 1-5), so trace readers counted waiting runs as failures.
+    const runtimeVerdicts = events.filter((e) => e._tag === "VerifierVerdictEmitted" && e.source === "runtime");
+    expect(runtimeVerdicts).toEqual([]);
   }, 30_000);
+
+  it("P4: the boundary run args mark approval and interaction pauses, and only those", () => {
+    expect(boundaryRunArgs({ awaitingApprovalFor: { gateId: "g", toolName: "t", args: {} } })).toEqual({ paused: true });
+    expect(boundaryRunArgs({ awaitingInteractionFor: { kind: "question" } })).toEqual({ paused: true });
+    expect(boundaryRunArgs({ extensions: { kernelIteration: 3 } })).toEqual({ kernelIteration: 3 });
+    expect(boundaryRunArgs(undefined)).toEqual({});
+  });
+
+  it("P4: the result-boundary verifier declines a paused run (no verdict, no event)", async () => {
+    const published: AgentEvent[] = [];
+    const outcome = await Effect.runPromise(
+      verifyResultBoundary({
+        config: {} as never,
+        taskId: "t-paused",
+        task: "Use the risky tool",
+        output: "Run paused — awaiting human approval.",
+        success: false,
+        steps: [],
+        toolsUsed: new Set(),
+        terminatedBy: "awaiting-approval",
+        iteration: 1,
+        paused: true,
+      }).pipe(
+        Effect.provideService(EventBus, {
+          publish: (e: AgentEvent) => Effect.sync(() => void published.push(e)),
+        } as never),
+      ),
+    );
+    expect(outcome).toBeUndefined();
+    expect(published).toEqual([]);
+  });
 
   it("P3: the success invariants stamp no runtime veto on a paused run", () => {
     const ctx = {

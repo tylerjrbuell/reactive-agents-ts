@@ -63,6 +63,19 @@ export const isPausedResult = (result: CompletionInput | PauseRails): boolean =>
   result.awaitingApprovalFor !== undefined || result.awaitingInteractionFor !== undefined;
 
 /**
+ * The run-shape fields `verifyResultBoundary` reads from a strategy result's
+ * metadata: the kernel's exact final iteration, and `paused` when the run
+ * stopped at an approval gate or a pending interaction (the boundary verifier
+ * declines a pause, see `ResultVerificationArgs.paused`).
+ */
+export const boundaryRunArgs = (
+  metadata: (PauseRails & { readonly extensions?: Readonly<Record<string, unknown>> }) | undefined,
+): { readonly kernelIteration?: number; readonly paused?: true } => ({
+  ...kernelIterationArg(metadata),
+  ...(metadata !== undefined && isPausedResult(metadata) ? { paused: true as const } : {}),
+});
+
+/**
  * The completion log's verb. A run paused at an approval gate or a pending
  * interaction has not failed: it says so (the `success` bit is unchanged).
  */

@@ -8,7 +8,7 @@
 // RED-ON-CUT:
 //  - (errorClass e2e NOT pinned: scripted-provider errors are in-band stream events the kernel stamps no errorClass for; see report.)
 //  - drop readOptionalOutcomeFields spread in engine/finalize/terminal-outcome-read.ts -> (a)(b) red.
-//  - drop `...kernelIterationArg(rr?.metadata)` in execution-engine.ts -> (c) red.
+//  - drop `...boundaryRunArgs(rr?.metadata)` in execution-engine.ts (or its kernelIterationArg spread in run-finalize.ts) -> (c) red.
 //  - drop the `posture` pass in builder/helpers.ts compileRunContract call -> (d) red.
 //  - drop `context` origin in agent/execute-event.ts -> (e) red.
 //  - drop `reason` spread in engine/execute-run-exit.ts -> (f) red.

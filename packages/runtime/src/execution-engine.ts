@@ -60,12 +60,12 @@ import { runBootstrapSkillPostprocess } from "./engine/bootstrap/skill-postproce
 import { resolveRunSkills } from "./engine/bootstrap/skill-resolve.js";
 import { runPreLoopDispatch } from "./engine/phases/agent-loop/setup/pre-loop-dispatch.js";
 import { applyVerificationOutcome } from "./engine/finalize/verification-outcome.js";
-import { verifyResultBoundary, kernelIterationArg } from "./engine/finalize/result-verification.js";
+import { verifyResultBoundary } from "./engine/finalize/result-verification.js";
 import { makeExecuteStream, type ExecuteStreamFn } from "./engine/execute-stream.js";
 import { prepareDebrief, finalizeDebriefBackground } from "./engine/finalize/debrief-synthesis.js";
 import { emitTelemetryRunReport } from "./engine/finalize/telemetry-emit.js";
 import { runLocalLearning } from "./engine/finalize/local-learning.js";
-import { finalizeRun } from "./engine/finalize/run-finalize.js";
+import { finalizeRun, boundaryRunArgs } from "./engine/finalize/run-finalize.js";
 import { mintTraceLinkage } from "./engine/finalize/trace-linkage.js";
 
 // ─── Execution-cluster decomposition (GH #221 W26) ───
@@ -641,7 +641,7 @@ export const ExecutionEngineLive = (config: ReactiveAgentsConfig) =>
                     ? { terminatedBy: String(ctx.metadata.rawTerminatedBy) }
                     : {}),
                   iteration: ctx.iteration,
-                  ...kernelIterationArg(rr?.metadata),
+                  ...boundaryRunArgs(rr?.metadata),
                   replayed: ctx.metadata.cacheHit === true,
                   ...(priorRejectionReason !== undefined ? { priorRejectionReason } : {}),
                 });
