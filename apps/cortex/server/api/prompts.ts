@@ -1,6 +1,7 @@
 import { Elysia, t } from "elysia";
 import type { Database } from "bun:sqlite";
 import { insertPrompt, listPrompts, updatePrompt, deletePrompt, recordPromptUse } from "../db/prompt-queries.js";
+import { promptTransferRouter } from "./prompts-transfer.js";
 
 const promptTypeSchema = t.Optional(
   t.Union([t.Literal("system"), t.Literal("persona"), t.Literal("task"), t.Literal("snippet")]),
@@ -20,6 +21,8 @@ const attachmentsSchema = t.Optional(
 
 export const promptRouter = (db: Database) =>
   new Elysia({ prefix: "/api/prompts" })
+    // Export / import of the library (`prompts-transfer.ts`).
+    .use(promptTransferRouter(db))
     .get("/", () => listPrompts(db))
     .post(
       "/",

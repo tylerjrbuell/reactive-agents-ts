@@ -24,6 +24,15 @@
   import { tagsOf as parseTags } from "$lib/prompt-editor-state.js";
   import { loadQuickbarCatalog } from "$lib/chat-quickbar-data.js";
   import { PROMPT_SORTS, sortPrompts, usageHint, type PromptSort } from "$lib/prompt-usage.js";
+  import PromptImportDrawer from "$lib/components/prompt-transfer/PromptImportDrawer.svelte";
+  import {
+    exportFileName,
+    exportIds,
+    exportPromptFile,
+    importedToast,
+    saveTextFile,
+    type AppliedView,
+  } from "$lib/prompt-transfer.js";
 
   let prompts = $state<StoredPrompt[]>([]);
   let search = $state("");
@@ -87,6 +96,33 @@
     toast.success("Prompt deleted");
   }
 
+  /** Ids ticked for export; an Export press covers them, or every prompt when none is ticked. */
+  let selected = $state(new Set<number>());
+  let importOpen = $state(false);
+  const toggleSelected = (id: number) => {
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    selected = next;
+  };
+
+  /** Download the prompt file for `ids` (one prompt: `single` names the file). */
+  async function exportPrompts(ids: readonly number[], single?: string) {
+    const r = await exportPromptFile(ids);
+    if (!r.ok) {
+      toast.error("Export failed", r.error);
+      return;
+    }
+    saveTextFile(exportFileName(single), r.value);
+    toast.success(ids.length === 1 ? "Prompt exported" : `Exported ${ids.length} prompts`);
+  }
+
+  function importedFromDrawer(result: AppliedView) {
+    importOpen = false;
+    const t = importedToast(result.outcome);
+    toast.success(t.title, t.message);
+    void promptStore.load();
+  }
+
   async function copyBody(p: StoredPrompt) {
     try {
       await navigator.clipboard.writeText(p.body);
@@ -116,6 +152,13 @@
       options={PROMPT_SORTS.map((s) => ({ value: s.value, label: s.label }))}
       onchange={(v) => (sort = PROMPT_SORTS.find((s) => s.value === v)?.value ?? sort)}
     />
+    <Button icon="file" onclick={() => (importOpen = true)} title="Import prompts from a file">Import</Button>
+    <Button
+      icon="download"
+      disabled={prompts.length === 0}
+      onclick={() => void exportPrompts(exportIds(selected, prompts))}
+      title="Download a prompt file to share or back up"
+    >{selected.size > 0 ? `Export ${selected.size} selected` : "Export all"}</Button>
     <Button variant="primary" icon="plus" onclick={() => openCreate(typeFilter === "all" ? "snippet" : typeFilter)}>New prompt</Button>
   </div>
 
@@ -131,6 +174,7 @@
       {#each filtered as p (p.id)}
         <li class="item">
           <div class="item-h">
+            <input type="checkbox" class="accent-accent-fill h-3.5 w-3.5" checked={selected.has(p.id)} onchange={() => toggleSelected(p.id)} aria-label={`Select ${p.name || "prompt"} for export`} />
             <Badge tone={TYPE_TONE[p.type]}>{TYPE_LABEL[p.type]}</Badge>
             <h3>{p.name || "Untitled"}</h3>
             {#each parseTags(p.tags) as tag (tag)}
@@ -141,6 +185,7 @@
             {/if}
             <span class="grow"></span>
             <IconButton icon="copy" size="sm" label={`Copy ${p.name || "prompt"}`} onclick={() => void copyBody(p)} />
+            <IconButton icon="download" size="sm" label={`Export ${p.name || "prompt"}`} onclick={() => void exportPrompts([p.id], p.name || "prompt")} />
             <IconButton icon="edit" size="sm" label={`Edit ${p.name || "prompt"}`} onclick={() => openEdit(p)} />
             <IconButton icon="trash" size="sm" label={`Delete ${p.name || "prompt"}`} onclick={() => (deleteTarget = p)} />
           </div>
@@ -162,6 +207,10 @@
       onclose={() => (editor = null)}
     />
   {/key}
+{/if}
+
+{#if importOpen}
+  <PromptImportDrawer onImported={importedFromDrawer} onclose={() => (importOpen = false)} />
 {/if}
 
 {#if deleteTarget}
