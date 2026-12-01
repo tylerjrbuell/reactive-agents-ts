@@ -38,6 +38,10 @@ Evidence: code-read audit of v0.19.1 + dev (2026-11-30, no tests run). Upstream 
 4. **Coding app composition:** an agent file + default tool set + prompts + verify commands; `rax code` (or an agent-file preset) as the launch command; 64k+ context default for Ollama.
 5. **Bar before upstream:** measured result on the pre-registered follow-up (local-model proof), a recorded demo, clean install of `npm i -g @reactive-agents/cli`. Then the `ollama/ollama` issue, then the PR modeled on `cmd/launch/pi.go`.
 
+## Spike result (2026-11-30, [[../../Research/Harness-Reports/2026-11-30-coding-agent-spike]])
+
+2/30 pass across qwen3:4b, cogito:8b, qwen2.5-coder:7b. Runs hurt by primary cause: **N2** text tool calls never executed on the text-parse driver path (13; a wiring defect, every `supportsToolCalling: false` model, not coding-specific), **N1** false `success` on action tasks with no action (9 hurt, 25 false successes; shared terminal path), **N3** no workspace orientation at run start (4), gap 2 edit-verify (2), gap 5 file ergonomics (2); gaps 3, 4, 6, 8, 9 hurt 0. The build order changes to: N2 fix, then N1 + the verify-command half of gap 2 (ablation before default-on), then N3 with the gap-4 loader. All three are generic harness fixes, not coding features.
+
 ## Open decisions
 
 - Command name and packaging (`rax code` vs an agent-file preset vs a separate `@reactive-agents/code` app).
