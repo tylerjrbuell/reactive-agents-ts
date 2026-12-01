@@ -171,7 +171,7 @@ export function readRecordedCallData(exchanges: readonly unknown[]): (RecordedCa
 // ── purpose ─────────────────────────────────────────────────────────────────
 
 /** Purposes (core `LlmCallPurpose`) that are harness plumbing rather than the agent's own reasoning. */
-const AUX_PURPOSES: ReadonlySet<string> = new Set(["classify", "extract", "verify", "ack"]);
+const AUX_PURPOSES: ReadonlySet<string> = new Set(["classify", "extract", "verify"]);
 const MAIN_PURPOSES: ReadonlySet<string> = new Set(["think", "plan", "synthesize"]);
 
 /**
