@@ -127,7 +127,7 @@ const HOME_GUARD_EXEMPT = /whats-new|CHANGELOG|SKILL\.md$|(?:^|\/)reference\//;
 export const HOME_GUARDS: readonly HomeGuard[] = [
   {
     rule: "tools-mcp-duplicate",
-    home: "guides/tools.mdx hub and its children guides/tools/*.mdx (mcp-tools owns OAuth, execution-and-results owns compression)",
+    home: "guides/tools.mdx hub and its children guides/tools/*.mdx (mcp-oauth owns OAuth, execution-and-results owns compression)",
     homeFile: /guides\/tools(?:\.mdx|\/[a-z-]+\.mdx)$/,
     // result-compression options; MCP OAuth grant config
     patterns: [/\bpreviewItems\s*:/, /\btype:\s*["'](?:client_credentials|authorization_code)["']/],

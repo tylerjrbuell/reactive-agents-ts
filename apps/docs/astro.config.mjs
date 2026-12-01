@@ -284,6 +284,7 @@ export default defineConfig({
                                 { label: 'Built-in Tools', link: 'guides/tools/built-in-tools/' },
                                 { label: 'Custom Tools', link: 'guides/tools/custom-tools/' },
                                 { label: 'MCP Tools', link: 'guides/tools/mcp-tools/' },
+                                { label: 'MCP OAuth', link: 'guides/tools/mcp-oauth/' },
                                 { label: 'Scoping and Policy', link: 'guides/tools/scoping-and-policy/' },
                                 { label: 'Execution and Results', link: 'guides/tools/execution-and-results/' },
                             ],

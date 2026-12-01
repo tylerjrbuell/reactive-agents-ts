@@ -169,7 +169,7 @@ The first use of an unapproved image throws `MCPApprovalRequiredError` rather th
 
 ### streamable-http with OAuth 2.1
 
-`headers` above works for a pre-obtained token you manage yourself. If the server speaks OAuth 2.1 and you want Reactive Agents to handle discovery, token exchange, refresh and storage, pass `auth` to `.withMCP()` instead (`client_credentials` for unattended agents, `authorization_code` plus `rax mcp login <name>` when the agent acts for a specific person). Examples, grant selection, the token-store contract and the `rax mcp login|logout|status` reference are in the [Tools guide's OAuth section](/guides/tools/mcp-tools/#oauth-21-auth).
+`headers` above works for a pre-obtained token you manage yourself. If the server speaks OAuth 2.1 and you want Reactive Agents to handle discovery, token exchange, refresh and storage, pass `auth` to `.withMCP()` instead (`client_credentials` for unattended agents, `authorization_code` plus `rax mcp login <name>` when the agent acts for a specific person). Examples, grant selection, the token-store contract and the `rax mcp login|logout|status` reference are in the [MCP OAuth guide](/guides/tools/mcp-oauth/).
 
 ## Step 4 — Adaptive tool calling on local *and* frontier models
 

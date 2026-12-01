@@ -64,7 +64,7 @@ Attaching an MCP server makes all of its tools available; click a tool chip to l
 
 ### MCP sign-in (OAuth)
 
-An enabled HTTP server (`streamable-http` or `sse`) with an endpoint can sign in from its detail pane in **Tools > Servers**, when it has no `Authorization` header and its auth is empty or `authorization_code`. Cortex runs the framework's own sign-in (`mcpLogin`, see [OAuth 2.1](/guides/tools/mcp-tools/#oauth-21-auth)) and stores the login in the same place as [`rax mcp login`](/reference/cli/#rax-mcp) (`~/.reactive-agents/mcp-auth/`), so one login serves Cortex, `rax` and every agent that connects to that URL. No page or API response carries a token.
+An enabled HTTP server (`streamable-http` or `sse`) with an endpoint can sign in from its detail pane in **Tools > Servers**, when it has no `Authorization` header and its auth is empty or `authorization_code`. Cortex runs the framework's own sign-in (`mcpLogin`, see [MCP OAuth](/guides/tools/mcp-oauth/)) and stores the login in the same place as [`rax mcp login`](/reference/cli/#rax-mcp) (`~/.reactive-agents/mcp-auth/`), so one login serves Cortex, `rax` and every agent that connects to that URL. No page or API response carries a token.
 
 <CortexShot id="tools-lab-sign-in" variant="crop" />
 

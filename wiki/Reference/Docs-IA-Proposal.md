@@ -306,7 +306,8 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/guides/tools/built-in-tools/` | new | self | Build > Foundations > Tools | built-in registry, web search, git/GitHub CLIs, document stores, meta-tools |
 | `/guides/tools/custom-tools/` | new | self | Build > Foundations > Tools | defineTool, ToolBuilder, function adapter, rich results, agent-as-tool |
 | `/guides/tools/execution-and-results/` | new | self | Build > Foundations > Tools | parallel/chain, sandbox, validation, result compression, memory |
-| `/guides/tools/mcp-tools/` | new | self | Build > Foundations > Tools | MCP transports, Docker, OAuth 2.1, multiple servers |
+| `/guides/tools/mcp-tools/` | new | self | Build > Foundations > Tools | MCP transports, Docker, OAuth pointer, multiple servers |
+| `/guides/tools/mcp-oauth/` | new | self | Build > Foundations > Tools | OAuth 2.1 grants, token store, rax mcp login/logout/status, mcpLogin, stored-login reuse, issuer binding (split from mcp-tools 2026-11-30, over 3,500 words) |
 | `/guides/tools/scoping-and-policy/` | new | self | Build > Foundations > Tools | disclosure, allowedTools, risk overrides, call caps, workspace |
 | `/guides/troubleshooting/` | keep | self | Help and releases | also linked from Run in production |
 | `/guides/web-integration/` | keep | self | Build > Connect |  |

@@ -96,7 +96,7 @@ Methods on the built agent (not the builder). Both bind loopback by default and 
 ### MCPAuthConfig
 
 A discriminated union on `type`. Full field-by-field guidance (which grant to pick, where tokens are
-stored, secrets sourcing) is in the [Tools guide's OAuth section](/guides/tools/mcp-tools/#oauth-21-auth).
+stored, secrets sourcing) is in the [MCP OAuth guide](/guides/tools/mcp-oauth/).
 
 | `type`               | Use case                                        | Key fields                                    |
 | --------------------- | ------------------------------------------------ | ---------------------------------------------- |

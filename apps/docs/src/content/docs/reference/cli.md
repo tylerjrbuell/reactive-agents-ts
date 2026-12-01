@@ -5,7 +5,7 @@ topic: cli
 related:
   - guides/cli-artisan
   - reference/cli/diagnose
-  - guides/tools/mcp-tools
+  - guides/tools/mcp-oauth
   - guides/durable-execution
 ---
 
@@ -435,7 +435,7 @@ Manage OAuth credentials for remote MCP servers: `rax mcp login <name|--url <end
 printf '%s' "$SECRET" | rax mcp login my-calendar --client-id my-app --client-secret-stdin
 ```
 
-Flags, the grant types and where tokens are stored are in the [MCP tools guide](/guides/tools/mcp-tools/#rax-mcp-login--logout--status).
+Flags, the grant types and where tokens are stored are in the [MCP OAuth guide](/guides/tools/mcp-oauth/#rax-mcp-login--logout--status).
 
 `rax mcp status` lists each stored login:
 
