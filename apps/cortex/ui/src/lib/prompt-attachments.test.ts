@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   applyPromptAttachments as applyTyped,
   attachmentAvailability,
+  attachmentBrief,
   attachmentCount,
   attachmentSummary,
   attachmentNote,
@@ -126,6 +127,20 @@ describe("attachmentCount / attachmentSummary", () => {
     expect(attachmentCount(att(["a", "b"], ["s"]))).toBe(3);
     expect(attachmentSummary(att(["a"], ["s"]), (id) => `Server ${id}`)).toBe("Brings: a, Server s");
     expect(attachmentSummary(att())).toBe("No tools attached");
+  });
+});
+
+describe("attachmentBrief", () => {
+  test("spells out a few names then says how many more, so a whole server's tools cannot run past the card", () => {
+    const many = att(Array.from({ length: 11 }, (_, i) => `umami/tool_${i}`));
+    expect(attachmentBrief(many)).toBe("Brings: umami/tool_0, umami/tool_1, umami/tool_2 +8 more");
+    expect(attachmentBrief(many).length).toBeLessThan(80);
+    expect(attachmentSummary(many)).toContain("umami/tool_10");
+  });
+  test("a short list is spelled out whole, and nothing attached says so", () => {
+    expect(attachmentBrief(att(["a", "b"]))).toBe("Brings: a, b");
+    expect(attachmentBrief(att())).toBe("No tools attached");
+    expect(attachmentBrief(att(["a", "b", "c"]), undefined, 1)).toBe("Brings: a +2 more");
   });
 });
 

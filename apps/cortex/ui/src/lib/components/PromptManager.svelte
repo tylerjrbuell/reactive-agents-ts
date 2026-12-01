@@ -21,7 +21,7 @@
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import PromptEditorDrawer from "$lib/components/prompt-editor/PromptEditorDrawer.svelte";
-  import { attachmentCount, attachmentSummary } from "$lib/prompt-attachments.js";
+  import { attachmentBrief, attachmentCount, attachmentSummary } from "$lib/prompt-attachments.js";
   import { tagsOf as parseTags } from "$lib/prompt-editor-state.js";
   import { loadQuickbarCatalog } from "$lib/chat-quickbar-data.js";
   import { PROMPT_SORTS, sortPrompts, usageHint, type PromptSort } from "$lib/prompt-usage.js";
@@ -196,7 +196,9 @@
               <Badge data>{tag}</Badge>
             {/each}
             {#if attachmentCount(p.attachments) > 0}
-              <Badge data tone="io">{attachmentSummary(p.attachments, (id) => serverNames.get(id) ?? id)}</Badge>
+              <span class="brings" use:tooltip={attachmentSummary(p.attachments, (id) => serverNames.get(id) ?? id)}>
+                <Badge data tone="io">{attachmentBrief(p.attachments, (id) => serverNames.get(id) ?? id)}</Badge>
+              </span>
             {/if}
             <span class="grow"></span>
             <IconButton icon="copy" size="sm" label={`Copy ${p.name || "prompt"}`} onclick={() => void copyBody(p)} />
@@ -248,7 +250,10 @@
   .bar :global(.sort) { width: 8.5rem; }
   .list { flex: 1; min-height: 0; overflow-y: auto; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-width: 1280px; }
-  .item { padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-panel); background: var(--cortex-surface-1); display: grid; gap: 6px; }
+  /* minmax(0, 1fr): a grid item otherwise grows to its widest child, which let a long badge run past the card. */
+  .item { padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-panel); background: var(--cortex-surface-1); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+  .brings { min-width: 0; max-width: 100%; display: inline-flex; }
+  .brings :global(.cx-badge) { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .item-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
   h3 { margin: 0; font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .body { margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 96ch; }

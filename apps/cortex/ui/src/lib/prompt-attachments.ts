@@ -123,6 +123,21 @@ export function attachmentSummary(a: PromptAttachments, label: (id: string) => s
   return parts.length === 0 ? "No tools attached" : `Brings: ${parts.join(", ")}`;
 }
 
+/** How many names the list-card badge spells out before it says "+N more" (the full list is its tooltip). */
+export const ATTACHMENT_BRIEF_NAMES = 3;
+
+/**
+ * The same line, kept short for a badge: the first few names, then "+N more". A prompt that brings a
+ * whole MCP server's tools (dozens of names) would otherwise run the badge past the card.
+ */
+export function attachmentBrief(a: PromptAttachments, label: (id: string) => string = (id) => id, max: number = ATTACHMENT_BRIEF_NAMES): string {
+  const parts = [...a.tools, ...a.mcpServerIds.map(label), ...runHintWords(a)];
+  if (parts.length === 0) return "No tools attached";
+  const shown = parts.slice(0, Math.max(1, max));
+  const rest = parts.length - shown.length;
+  return `Brings: ${shown.join(", ")}${rest > 0 ? ` +${rest} more` : ""}`;
+}
+
 /**
  * What the catalog says exists, or undefined when it did not load (no built-in tools listed), so a
  * failed fetch never makes every attached name look unavailable.
