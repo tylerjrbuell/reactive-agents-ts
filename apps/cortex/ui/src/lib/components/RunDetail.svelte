@@ -260,6 +260,7 @@
         ...($runStore.vitals.model ? { model: $runStore.vitals.model } : {}),
         launchParams: $runStore.launchParams,
         ...($runStore.chatSessionId ? { chatSessionId: $runStore.chatSessionId } : {}),
+        ...($runStore.savedAgentName ? { savedAgent: { agentId: $runStore.agentId, name: $runStore.savedAgentName } } : {}),
       },
       { provider: s.defaultProvider, model: s.defaultModel },
     );

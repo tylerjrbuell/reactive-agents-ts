@@ -9,6 +9,11 @@
  * (`seedTurns` takes plain `{ role, content }` pairs, so the seeded answer
  * carries no trace; the run view keeps it). Pure: the caller does the fetch and
  * the navigation.
+ *
+ * A run of a saved agent (gateway or Lab) instead binds the chat to that agent:
+ * the body carries its `agentId` and the server builds the session from the
+ * agent's full saved config, so the chat behaves as the agent (the header shows
+ * the binding; Detach makes it a plain chat).
  */
 
 /** One seeded chat turn (`ChatSessionConfigBody.seedTurns`). */
@@ -33,6 +38,11 @@ export interface RunChatSource {
   readonly launchParams?: Readonly<Record<string, unknown>> | null;
   /** The chat session that started the run, when it still exists. */
   readonly chatSessionId?: string;
+  /**
+   * The saved agent (gateway or Lab) that ran this: its id (the run's `agentId`) and name
+   * (`agentRecordName`). The chat is then bound to it and built from its saved config.
+   */
+  readonly savedAgent?: { readonly agentId: string; readonly name: string };
 }
 
 /** Chat defaults (Settings) for a run that recorded neither a snapshot nor a provider. */
@@ -45,6 +55,8 @@ export interface ChatDefaults {
 export type ChatSessionCreateBody = Readonly<Record<string, unknown>> & {
   readonly name: string;
   readonly runId: string;
+  /** Set for a saved agent's run: the server starts the session from that agent's saved config. */
+  readonly agentId?: string;
   readonly seedTurns?: readonly SeedTurn[];
 };
 
@@ -96,14 +108,20 @@ export function runToChatSession(run: RunChatSource, defaults: ChatDefaults = {}
   if (run.chatSessionId) return { kind: "open", sessionId: run.chatSessionId };
 
   const launch = run.launchParams ?? undefined;
-  const config = launch ? chatConfigFromLaunch(launch) : {};
+  // A saved agent's run binds the chat to the agent: the server reads the agent's FULL saved config
+  // (persona, memory, guardrails, MCP servers, skills...), so nothing is projected here and the
+  // run's recorded provider and model never override it.
+  const bound = run.savedAgent !== undefined;
+  const config = launch && !bound ? chatConfigFromLaunch(launch) : {};
   const task = run.task ?? (launch ? str(launch.prompt) : undefined);
   // Provider and model travel as a pair from one source: the snapshot, else what the run reported, else the chat defaults.
-  const pair = str(config.provider)
-    ? { provider: str(config.provider), model: str(config.model) }
-    : str(run.provider)
-      ? { provider: str(run.provider), model: str(run.model) }
-      : { provider: str(defaults.provider), model: str(defaults.model) };
+  const pair = bound
+    ? { provider: undefined, model: undefined }
+    : str(config.provider)
+      ? { provider: str(config.provider), model: str(config.model) }
+      : str(run.provider)
+        ? { provider: str(run.provider), model: str(run.model) }
+        : { provider: str(defaults.provider), model: str(defaults.model) };
   const { provider, model } = pair;
   const seedTurns = seedTurnsOf(task, run.answer);
   const name = run.title.length > NAME_MAX ? `${run.title.slice(0, NAME_MAX - 1).trimEnd()}…` : run.title;
@@ -112,9 +130,10 @@ export function runToChatSession(run: RunChatSource, defaults: ChatDefaults = {}
     ...config,
     name,
     runId: run.runId,
+    ...(run.savedAgent ? { agentId: run.savedAgent.agentId } : {}),
     ...(provider ? { provider } : {}),
     ...(model ? { model } : {}),
     ...(seedTurns.length > 0 ? { seedTurns } : {}),
   };
-  return { kind: "create", body, configRecorded: launch !== undefined };
+  return { kind: "create", body, configRecorded: bound || launch !== undefined };
 }

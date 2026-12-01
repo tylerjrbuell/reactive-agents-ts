@@ -172,6 +172,8 @@ export interface RunState {
   readonly launchParams: Record<string, unknown> | null;
   /** Run label (`display_name`, else the saved agent's name). */
   readonly displayName?: string;
+  /** The saved agent (gateway or Lab) that ran this, when `agentId` names one: "Continue in chat" binds to it. */
+  readonly savedAgentName?: string;
   /** The chat session that started this run (or its root run), when it still exists. */
   readonly chatSessionId?: string;
   readonly chatSessionName?: string;
@@ -491,6 +493,7 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
         errorMessage?: string | null;
         launchParams?: Record<string, unknown>;
         displayName?: string;
+        agentRecordName?: string;
         chatSessionId?: string;
         chatSessionName?: string;
         continuedFrom?: string;
@@ -510,6 +513,7 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
         status: mapped === "live" && s.events.length === 0 ? "loading" : mapped,
         launchParams: run.launchParams ?? s.launchParams,
         ...(run.displayName ? { displayName: run.displayName } : {}),
+        ...(run.agentRecordName ? { savedAgentName: run.agentRecordName } : {}),
         ...(run.chatSessionId ? { chatSessionId: run.chatSessionId, isChat: true } : {}),
         ...(run.chatSessionName ? { chatSessionName: run.chatSessionName } : {}),
         ...(run.continuedFrom ? { continuedFrom: run.continuedFrom } : {}),

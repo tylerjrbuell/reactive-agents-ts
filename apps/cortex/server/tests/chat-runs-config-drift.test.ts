@@ -30,6 +30,9 @@ const CHAT_ONLY = new Set([
   "agentControl",
   "agentControlGroups",
   "agentControlAutoApply",
+  // Saved-agent binding (chat-agent-binding.ts): `agentId` starts a session from a saved agent, `boundAgent: null` detaches.
+  "agentId",
+  "boundAgent",
 ]);
 
 const keysOf = (schema: { properties: Record<string, unknown> }): string[] =>

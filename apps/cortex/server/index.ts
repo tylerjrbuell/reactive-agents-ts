@@ -81,7 +81,7 @@ import { defaultCortexConfig } from "./types.js";
 import { cortexBanner, cortexLog } from "./cortex-log.js";
 import { applyCortexProcessDefaults, cortexEnv } from "./env-config.js";
 import { CortexStartRefusedError } from "./errors.js";
-import { closeOrphanedChatRuns } from "./db/queries.js";
+import { closeOrphanedChatRuns, getGatewayAgent } from "./db/queries.js";
 import { listMcpServers } from "./db/mcp-queries.js";
 import { isLoopbackHost, resolveCortexHostname } from "./listen-host.js";
 import { bindRefusal, guardConfigFromEnv, guardRequest, type RequestGuardConfig } from "./request-guard.js";
@@ -268,7 +268,7 @@ export async function startCortexServer(
     .use(modelThroughputRouter(runtime.rawDb))
     .use(modelInsightsRouter(runtime.rawDb))
     .use(crashedRunsRouter(runtime.rawDb, runtime.runnerLayer))
-    .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns))
+    .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id)))
     .use(loopStoppedRunsRouter(runtime.rawDb, runtime.runnerLayer))
     .use(chatResumeRoute(chatSessionService, detachedTurns))
     .use(chatApprovalStartRoute(chatSessionService, detachedTurns))

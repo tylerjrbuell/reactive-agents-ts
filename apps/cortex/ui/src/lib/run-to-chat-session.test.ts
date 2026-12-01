@@ -89,6 +89,44 @@ describe("runToChatSession", () => {
   });
 });
 
+describe("runToChatSession for a saved agent's run", () => {
+  const savedAgent = { agentId: "agent-tg", name: "Telegram agent" };
+
+  it("binds the chat to the agent: the body names the agent and carries no projected config", () => {
+    const plan = runToChatSession({
+      runId: "r1",
+      title: "Telegram agent",
+      answer: "Done.",
+      provider: "anthropic",
+      model: "claude",
+      launchParams: launch,
+      savedAgent,
+    });
+    if (plan.kind !== "create") throw new Error("expected create");
+    expect(plan.configRecorded).toBe(true);
+    expect(plan.body).toEqual({
+      name: "Telegram agent",
+      runId: "r1",
+      agentId: "agent-tg",
+      seedTurns: [{ role: "user", content: "Summarize the release notes" }, { role: "assistant", content: "Done." }],
+    });
+  });
+
+  it("does not let chat defaults or the run's reported model replace the agent's own provider", () => {
+    const plan = runToChatSession({ runId: "r1", title: "t", provider: "anthropic", savedAgent }, { provider: "ollama", model: "m" });
+    if (plan.kind !== "create") throw new Error("expected create");
+    expect(plan.body.provider).toBeUndefined();
+    expect(plan.body.model).toBeUndefined();
+  });
+
+  it("an ad-hoc run (no saved agent) keeps the recorded launch config path", () => {
+    const plan = runToChatSession({ runId: "r1", title: "t", launchParams: launch });
+    if (plan.kind !== "create") throw new Error("expected create");
+    expect(plan.body.agentId).toBeUndefined();
+    expect(plan.body.provider).toBe("ollama");
+  });
+});
+
 describe("seedTurnsOf", () => {
   it("seeds nothing without an answer", () => {
     expect(seedTurnsOf("Q", "")).toEqual([]);

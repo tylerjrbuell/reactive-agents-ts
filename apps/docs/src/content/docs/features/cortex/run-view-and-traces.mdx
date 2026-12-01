@@ -80,6 +80,8 @@ Beside the trace on wide windows (under it below 1360px), a tab list:
 
 There is no chat inside the run view. **Continue in chat** opens the chat that started the run, or, for any other run, creates a chat session with the run's recorded settings (provider, model, strategy, tools, workspace and the rest of its launch config), the run as context, and the run's task and answer as the first exchange. A run that recorded no settings opens with its model and your chat defaults, and a toast says so.
 
+For a run of a **saved agent** (a gateway agent such as your Telegram agent, or an agent saved from the Lab), the chat is bound to that agent instead. It is built from the agent's full saved configuration (persona, memory, guardrails, MCP servers, skills, reasoning and the rest), so it behaves as the agent does and you do not reconfigure anything. The agent's run prompt and its channel settings do not carry over: you type the conversation, and the channel host keeps running the agent. Secrets stay as stored placeholders. The chat header shows the agent's name; the usual chat controls (approvals, strategy, tools, workspace) still work on top of its configuration, and **Detach** next to the name turns it into a plain chat that keeps the settings it already has.
+
 <Aside type="tip">
 Cortex supports **replay**: close the run, reopen it later, and the trace and signal re-populate from the SQLite event log. Live streaming resumes automatically if the agent is still running. **More → Replay** steps through the stored kernel loops; the trace, signal and inspector show that slice.
 </Aside>

@@ -3,6 +3,7 @@
    * The conversation header: the chat's name, its model, the context meter and
    * session cost, Export and the Trace toggle (spec section 8, Chat).
    */
+  import ChatAgentBinding from "$lib/components/chat/ChatAgentBinding.svelte";
   import ChatContextMeter from "$lib/components/ChatContextMeter.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import ChatExportMenu from "$lib/components/ChatExportMenu.svelte";
@@ -44,6 +45,7 @@
   {#if provider}
     <span class="chip"><ModelLink {provider} />{#if model}&nbsp;/&nbsp;<ModelLink {provider} {model} />{/if}</span>
   {/if}
+  <ChatAgentBinding />
   <div class="ctx">
     <ChatContextMeter {...meter} onOpenPanel={onOpenContext} />
     <IconButton icon="speaker" label={readingAll ? "Stop reading the conversation" : "Read the conversation aloud"} pressed={readingAll} disabled={empty} onclick={() => v.readTranscript(turns)} />

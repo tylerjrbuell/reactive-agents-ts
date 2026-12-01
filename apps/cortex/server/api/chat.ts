@@ -12,7 +12,8 @@ import { buildTurnInput, inputCapabilitiesOf } from "../services/chat-attachment
 import { attachmentsSchema } from "./chat-attachments-schema.js";
 import { readWorkspaceText, searchWorkspaceFiles } from "../services/workspace-files.js";
 import { AgentConfigBodyFields } from "./agent-config-body.js";
-import { parseCortexSkillsConfig } from "../services/cortex-agent-config.js";
+import { startChatSession } from "./chat-session-config.js";
+import type { SavedAgentLookup } from "../services/chat-agent-binding.js";
 import { turnBlockOf } from "../services/chat-turn-block.js";
 
 /**
@@ -43,6 +44,10 @@ export const ChatSessionConfigBody = t.Object({
   agentControlGroups: t.Optional(t.Array(t.String())),
   /** Groups whose TIGHTENING proposals apply without a click. A loosening change always needs Apply. Default none. */
   agentControlAutoApply: t.Optional(t.Array(t.String())),
+  /** Create only: start the session from this saved agent's config (`chat-agent-binding.ts`). */
+  agentId: t.Optional(t.String()),
+  /** Config PATCH only: `null` detaches the session from its saved agent (the config stays as is). */
+  boundAgent: t.Optional(t.Null()),
   ...AgentConfigBodyFields,
 });
 
@@ -87,7 +92,7 @@ function sseResponse(turn: DetachedTurn, fromId: number): Response {
   });
 }
 
-export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns()) => {
+export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup) => {
   return new Elysia({ prefix: "/api/chat" })
     .get("/sessions", () => svc.listSessions())
     .post(
@@ -99,91 +104,16 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
           return { error: checked.error };
         }
         const body = checked.patch;
+        const bound = startChatSession(body, savedAgent);
+        if (!bound.ok) {
+          set.status = bound.status;
+          return { error: bound.error };
+        }
         try {
           const sessionId = await svc.createSession({
             ...(body.name !== undefined ? { name: body.name } : {}),
             ...(body.seedTurns?.length ? { seedTurns: body.seedTurns } : {}),
-            agentConfig: {
-              provider: body.provider ?? "anthropic",
-              ...(body.model ? { model: body.model } : {}),
-              ...(body.systemPrompt ? { systemPrompt: body.systemPrompt } : {}),
-              ...(body.temperature != null ? { temperature: body.temperature } : {}),
-              ...(body.maxTokens ? { maxTokens: body.maxTokens } : {}),
-              ...(body.tools?.length ? { tools: body.tools } : {}),
-              ...(body.runId !== undefined && body.runId !== "" ? { runId: body.runId } : {}),
-              ...(body.enableTools !== undefined ? { enableTools: body.enableTools } : {}),
-              ...(body.streamReasoningSteps === true ? { streamReasoningSteps: true } : {}),
-              ...(body.autoName === false ? { autoName: false } : {}),
-              ...(body.environmentUpdates === false ? { environmentUpdates: false } : {}),
-              ...(body.traceRuns === false ? { traceRuns: false } : {}),
-              ...(body.maxIterations != null && body.maxIterations > 0
-                ? { maxIterations: body.maxIterations }
-                : {}),
-              ...(typeof body.strategy === "string" && body.strategy.trim() !== ""
-                ? { strategy: body.strategy.trim() }
-                : {}),
-              ...(body.strategySwitching != null ? { strategySwitching: body.strategySwitching } : {}),
-              ...(body.runtimeVerification != null ? { runtimeVerification: body.runtimeVerification } : {}),
-              ...(body.budget ? { budget: body.budget } : {}),
-              ...(body.grounding ? { grounding: body.grounding } : {}),
-              ...(body.fabricationGuard ? { fabricationGuard: body.fabricationGuard } : {}),
-              ...(body.judgment ? { judgment: body.judgment } : {}),
-              ...(body.modelRouting ? { modelRouting: body.modelRouting } : {}),
-              ...(body.outputSchema ? { outputSchema: body.outputSchema } : {}),
-              ...(body.outputSchemaOnParseFail ? { outputSchemaOnParseFail: body.outputSchemaOnParseFail } : {}),
-              ...(body.harness ? { harness: body.harness } : {}),
-              ...(body.documents ? { documents: body.documents } : {}),
-              ...(body.auditRationale != null ? { auditRationale: body.auditRationale } : {}),
-              ...(body.verificationStep ? { verificationStep: body.verificationStep } : {}),
-              ...(body.contextSynthesis ? { contextSynthesis: body.contextSynthesis } : {}),
-              ...(body.guardrails ? { guardrails: body.guardrails } : {}),
-              ...(body.persona ? { persona: body.persona } : {}),
-              ...(typeof body.terminalShellAdditionalCommands === "string" &&
-              body.terminalShellAdditionalCommands.trim() !== ""
-                ? { terminalShellAdditionalCommands: body.terminalShellAdditionalCommands.trim() }
-                : {}),
-              ...(typeof body.terminalShellAllowedCommands === "string" &&
-              body.terminalShellAllowedCommands.trim() !== ""
-                ? { terminalShellAllowedCommands: body.terminalShellAllowedCommands.trim() }
-                : {}),
-              ...(body.mcpServerIds?.length ? { mcpServerIds: body.mcpServerIds } : {}),
-              ...(body.agentTools?.length ? { agentTools: body.agentTools } : {}),
-              ...(body.dynamicSubAgents ? { dynamicSubAgents: body.dynamicSubAgents } : {}),
-              ...(body.additionalToolNames ? { additionalToolNames: body.additionalToolNames } : {}),
-              ...(body.terminalTools === true ? { terminalTools: true } : {}),
-              ...(() => {
-                const skills = parseCortexSkillsConfig(body.skills);
-                return skills ? { skills } : {};
-              })(),
-              ...(typeof body.numCtx === "number" && body.numCtx > 0 ? { numCtx: body.numCtx } : {}),
-              ...(typeof body.thinking === "boolean" ? { thinking: body.thinking } : {}),
-              ...(typeof body.minIterations === "number" && body.minIterations > 0
-                ? { minIterations: body.minIterations }
-                : {}),
-              ...(body.memory ? { memory: body.memory } : {}),
-              ...(body.metaTools ? { metaTools: body.metaTools } : {}),
-              ...(body.observability ? { observability: body.observability } : {}),
-              ...(body.fallbacks ? { fallbacks: body.fallbacks } : {}),
-              ...(body.observabilityVerbosity
-                ? { observabilityVerbosity: body.observabilityVerbosity }
-                : {}),
-              ...(body.taskContext && Object.keys(body.taskContext).length > 0
-                ? { taskContext: body.taskContext }
-                : {}),
-              ...(body.agentControl === true ? { agentControl: true } : {}),
-              ...(body.agentControlGroups ? { agentControlGroups: body.agentControlGroups } : {}),
-              ...(body.agentControlAutoApply ? { agentControlAutoApply: body.agentControlAutoApply } : {}),
-              ...(body.healthCheck === true ? { healthCheck: true } : {}),
-              ...(typeof body.timeout === "number" && body.timeout > 0 ? { timeout: body.timeout } : {}),
-              ...(body.retryPolicy?.enabled === true ? { retryPolicy: body.retryPolicy } : {}),
-              ...(body.terminalShellOptions ? { terminalShellOptions: body.terminalShellOptions } : {}),
-              ...(body.workspace ? { workspace: body.workspace } : {}),
-              ...(body.rawConfig && Object.keys(body.rawConfig).length > 0 ? { rawConfig: body.rawConfig } : {}),
-              ...(body.durableRuns?.enabled !== undefined ? { durableRuns: body.durableRuns } : {}),
-              // normalizeCortexAgentConfig moves a legacy durableRuns gate here.
-              ...(body.approvalPolicy ? { approvalPolicy: body.approvalPolicy } : {}),
-              ...(body.askBeforeRiskyTools === false ? { askBeforeRiskyTools: false } : {}),
-            },
+            agentConfig: bound.config,
           });
           return { sessionId };
         } catch (e) {
@@ -582,7 +512,7 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
       async ({ params, body, set }) => {
         // The schema-validated body IS the patch: every config key passes through as sent
         // (normalizeCortexAgentConfig cleans it). `name` / `seedTurns` are create-only.
-        const { name: _name, seedTurns: _seedTurns, ...fields } = body;
+        const { name: _name, seedTurns: _seedTurns, agentId: _agentId, ...fields } = body;
         const checked = withCheckedWorkspace(fields);
         if (!checked.ok) {
           set.status = 400;
