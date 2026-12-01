@@ -1,7 +1,8 @@
 /**
  * Run Finalization block.
  *
- * Owns: AgentCompleted/TaskCompleted event emission, the run's final cost
+ * Owns: AgentCompleted/TaskCompleted event emission (RunPaused instead on a
+ * run paused at an approval or interaction gate), the run's final cost
  * (RunCostFinalized + totalCost(), via run-cost.ts), entropy trace attach,
  * token/cost metrics emission, completion event emission, non-live mode
  * console summary.
@@ -87,6 +88,32 @@ export const completionVerb = (result: CompletionInput): string => {
     return `paused awaiting interaction (${result.awaitingInteractionFor.kind})`;
   }
   return result.success ? "completed" : "failed";
+};
+
+/** The gate fields of a `RunPaused` event. */
+export type RunPausedGate =
+  | { readonly gate: "approval"; readonly toolName: string }
+  | { readonly gate: "interaction"; readonly interactionKind: string };
+
+const stringField = (value: unknown, key: string): string | undefined => {
+  if (typeof value !== "object" || value === null) return undefined;
+  const field: unknown = Reflect.get(value, key);
+  return typeof field === "string" ? field : undefined;
+};
+
+/**
+ * Which human gate paused the run, read from the pause rails: a tool approval
+ * (`awaitingApprovalFor.toolName`) or a pending interaction
+ * (`awaitingInteractionFor.kind`). Undefined on a run that did not pause.
+ */
+export const runPausedGate = (result: CompletionInput | PauseRails): RunPausedGate | undefined => {
+  if (result.awaitingApprovalFor !== undefined) {
+    return { gate: "approval", toolName: stringField(result.awaitingApprovalFor, "toolName") ?? "unknown" };
+  }
+  if (result.awaitingInteractionFor !== undefined) {
+    return { gate: "interaction", interactionKind: stringField(result.awaitingInteractionFor, "kind") ?? "unknown" };
+  }
+  return undefined;
 };
 
 type DeliverableArgs = Parameters<typeof deriveReceiptDeliverables>[0];
@@ -233,6 +260,29 @@ export const finalizeRun = (
         success: executionSucceeded,
         ...(config.defaultModel ? { modelId: String(config.defaultModel) } : {}),
       }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/run-finalize.ts:task-completed-event", tag: errorTag(err) })));
+    }
+
+    // A paused run publishes `RunPaused` instead: the segment's own end
+    // marker, so traces record `run-paused` and readers do not take the
+    // waiting run as incomplete or failed. The resumed segment publishes the
+    // terminal events when the run actually ends.
+    const pausedGate = runPausedGate(result);
+    if (eb && pausedGate !== undefined) {
+      const rc = task.metadata?.context?.["runContext"] as
+        | { rootRunId?: string; parentRunId?: string; depth?: number }
+        | undefined;
+      yield* eb.publish({
+        _tag: "RunPaused",
+        taskId: ctx.taskId,
+        agentId: config.agentId,
+        ...pausedGate,
+        iteration: runLoopCount(ctx.iteration, result.metadata as { extensions?: Readonly<Record<string, unknown>> }),
+        durationMs: Date.now() - executionStartMs,
+        timestamp: Date.now(),
+        ...(rc?.rootRunId ? { rootRunId: rc.rootRunId } : {}),
+        ...(rc?.parentRunId ? { parentRunId: rc.parentRunId } : {}),
+        ...(typeof rc?.depth === "number" ? { depth: rc.depth } : {}),
+      }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/run-finalize.ts:run-paused-event", tag: errorTag(err) })));
     }
 
     // The run's final billed cost: RunCostFinalized (once, after the debrief
