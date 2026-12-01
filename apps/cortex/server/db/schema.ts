@@ -374,6 +374,9 @@ export function applySchema(db: Database): void {
   `);
 
   // Migrations — safe to run on existing DBs (ALTER TABLE IF NOT EXISTS column)
+  // The paused turn's first-leg stream events, replayed when the approval resumes it (chat-paused-leg.ts).
+  const pendingApprovalCols = (db.prepare("PRAGMA table_info(chat_pending_approvals)").all() as Array<{ name: string }>).map((c) => c.name);
+  if (!pendingApprovalCols.includes("leg_events_json")) db.exec("ALTER TABLE chat_pending_approvals ADD COLUMN leg_events_json TEXT");
   const proposalCols = (db.prepare("PRAGMA table_info(chat_proposals)").all() as Array<{ name: string }>).map((c) => c.name);
   // Before -> after diff (JSON), tighten / loosen / neutral, an injection-risk flag, and who applied it.
   if (!proposalCols.includes("diff_json")) db.exec("ALTER TABLE chat_proposals ADD COLUMN diff_json TEXT");

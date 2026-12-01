@@ -5,7 +5,7 @@
 // result and what follows stream as events, the reply (with the tool calls as its trace) lands when
 // the run ends, and a run that holds again on a second gate is held, not looped.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
@@ -106,8 +106,8 @@ describe("startResolve: approve as a live turn", () => {
     const second = await svc.approvals.startResolve(id, runId, "approved");
     if (!second.ok) throw new Error(second.message);
     const secondEvents = await drain(second.events);
-    // The first command is not run again by the second approval.
-    expect(secondEvents.filter((e) => e._tag === "ToolCallStarted")).toHaveLength(1);
+    // The first command is not run again by the second approval: it is only replayed history (once), then the new call.
+    expect(secondEvents.filter((e) => e._tag === "ToolCallStarted").map((e) => (e as { args?: unknown }).args)).toEqual([{ command: "ls" }, { command: "git status" }]);
     expect(secondEvents.at(-1)).toMatchObject({ _tag: "StreamCompleted", output: "all done" });
     expect(svc.getSession(id)!.pendingApprovals).toEqual([]);
   }, 30_000);
@@ -156,5 +156,65 @@ describe("POST .../approvals/:runId/:decision/start", () => {
     expect(seen).toContain("ToolCallStarted");
     expect(seen.at(-1)).toBe("StreamCompleted");
     expect(svc.getSession(id)!.turns.map((t) => t.role)).toEqual(["user", "assistant"]);
+  }, 30_000);
+});
+
+// A paused turn keeps what it did before the pause: the decision's live turn replays the first leg
+// (earlier tool calls) ahead of the resumed run's events, and the stored trace holds both.
+describe("startResolve: the resumed turn continues the paused turn", () => {
+  async function readThenShellSession(tag: string, commands: readonly string[]): Promise<string> {
+    const workspace = mkdtempSync(join(root, `ws-${tag}-`));
+    writeFileSync(join(workspace, "notes.txt"), "hello");
+    return svc.createSession({
+      agentConfig: {
+        provider: "test",
+        strategy: "reactive",
+        maxIterations: 8,
+        tools: ["file-read", "shell-execute"],
+        workspace,
+        durableRuns: { enabled: true, dir: join(root, `durable-${tag}`) },
+        testScenario: [
+          { toolCall: { name: "file-read", args: { path: "notes.txt" } } },
+          ...commands.map((command) => ({ toolCall: { name: "shell-execute", args: { command } } })),
+          { text: "all done" },
+        ],
+      },
+    });
+  }
+  const names = (events: readonly ChatStreamEvent[]): string[] => events.filter((e) => e._tag === "ToolCallStarted").map((e) => (e as { toolName: string }).toolName);
+
+  it("approve: the earlier call streams first, and both calls are in the stored trace", async () => {
+    const id = await readThenShellSession("leg-approve", ["ls"]);
+    const runId = await pause(id);
+    const started = await svc.approvals.startResolve(id, runId, "approved");
+    if (!started.ok) throw new Error(started.message);
+    const events = await drain(started.events);
+    expect(names(events)).toEqual(["file-read", "shell-execute"]);
+    expect(events.filter((e) => e._tag === "StreamCompleted")).toHaveLength(1); // the first leg's terminal event is never replayed
+    const turns = svc.getSession(id)!.turns;
+    expect(turns[1]!.trace?.toolCalls.map((c) => c.name)).toEqual(["file-read", "shell-execute"]);
+  }, 30_000);
+
+  it("deny: the earlier call still shows", async () => {
+    const id = await readThenShellSession("leg-deny", ["ls"]);
+    const runId = await pause(id);
+    const started = await svc.approvals.startResolve(id, runId, "denied", "no");
+    if (!started.ok) throw new Error(started.message);
+    const events = await drain(started.events);
+    expect(names(events)).toEqual(["file-read"]);
+    expect(svc.getSession(id)!.turns[1]!.trace?.toolCalls.map((c) => c.name)).toEqual(["file-read"]);
+  }, 30_000);
+
+  it("re-pause on the same run: the second decision replays the whole history once", async () => {
+    const id = await readThenShellSession("leg-repause", ["ls", "git status"]);
+    const runId = await pause(id);
+    const first = await svc.approvals.startResolve(id, runId, "approved");
+    if (!first.ok) throw new Error(first.message);
+    expect(names(await drain(first.events))).toEqual(["file-read", "shell-execute"]);
+    const second = await svc.approvals.startResolve(id, runId, "approved");
+    if (!second.ok) throw new Error(second.message);
+    const events = await drain(second.events);
+    expect(names(events)).toEqual(["file-read", "shell-execute", "shell-execute"]);
+    expect(svc.getSession(id)!.turns[1]!.trace?.toolCalls.map((c) => c.name)).toEqual(["file-read", "shell-execute", "shell-execute"]);
   }, 30_000);
 });

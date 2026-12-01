@@ -875,7 +875,7 @@ let tokensUsed = 0;
         }
       } finally {
         // A turn paused on an approval gate or a question has no reply yet: hold it (chat-approvals.ts).
-        if (done && this.approvals.holdIfPaused(sessionId, message, done)) {
+        if (done && this.approvals.holdIfPaused(sessionId, message, done, recorder)) {
           // held: nothing lands in the thread until the user decides / answers
         } else if (completed && (replyText.length > 0 || outcome !== undefined || producedFiles)) {
           // Failed / abstained turns (empty output) and file-only answers are kept too.

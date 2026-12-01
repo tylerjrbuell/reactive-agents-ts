@@ -29,6 +29,7 @@ import type { AgentStreamEvent } from "@reactive-agents/runtime";
 import { runEventStream } from "./chat-resume-stream.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import type { StrategyStepLog } from "./strategy-steps.js";
+import { decodePausedLeg, encodePausedLeg } from "./chat-paused-leg.js";
 import { TurnTraceRecorder, turnOutcomeOf, withTurnOutcome, type StoredTurnTrace } from "./chat-turn-trace.js";
 import { durableApprovals, type ApprovalDecision, type PendingGate } from "./durable-approvals.js";
 import { checkInteractionAnswer, questionsOfPending } from "./interaction-answers.js";
@@ -115,6 +116,8 @@ interface Row {
   tool_name: string;
   args_json: string;
   created_at: number;
+  /** The paused turn's first-leg stream events (JSON), absent on rows held without them. */
+  leg_events_json?: string | null;
 }
 
 const rowToPending = (r: Row): ChatPendingApproval => {
@@ -286,9 +289,9 @@ export class ChatApprovals {
    * saving its placeholder output as a reply. Returns true when it held one; the
    * caller then persists nothing for the turn.
    */
-  holdIfPaused(sessionId: string, userMessage: string, done: PauseCarrier): boolean {
+  holdIfPaused(sessionId: string, userMessage: string, done: PauseCarrier, leg?: Pick<TurnTraceRecorder, "replayEvents">): boolean {
     if (done.pendingApproval) {
-      this.onPaused(sessionId, userMessage, done.pendingApproval);
+      this.onPaused(sessionId, userMessage, done.pendingApproval, leg?.replayEvents());
       return true;
     }
     if (done.pendingInteraction) {
@@ -299,14 +302,16 @@ export class ChatApprovals {
   }
 
   /** Record a paused turn and register it for the desk approval list. */
-  onPaused(sessionId: string, userMessage: string, gate: PendingGate & { readonly runId: string }): ChatPendingApproval {
+  onPaused(sessionId: string, userMessage: string, gate: PendingGate & { readonly runId: string }, legEvents?: readonly ChatStreamEvent[]): ChatPendingApproval {
+    // A hold without events (the blocking paths) keeps what an earlier hold of the same run stored.
     this.db
       .prepare(
-        `INSERT INTO chat_pending_approvals (run_id, session_id, user_message, gate_id, tool_name, args_json, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(run_id) DO UPDATE SET gate_id = excluded.gate_id, tool_name = excluded.tool_name, args_json = excluded.args_json`,
+        `INSERT INTO chat_pending_approvals (run_id, session_id, user_message, gate_id, tool_name, args_json, created_at, leg_events_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(run_id) DO UPDATE SET gate_id = excluded.gate_id, tool_name = excluded.tool_name, args_json = excluded.args_json,
+           leg_events_json = COALESCE(excluded.leg_events_json, leg_events_json)`,
       )
-      .run(gate.runId, sessionId, userMessage, gate.gateId, gate.toolName, JSON.stringify(gate.args ?? null), this.now());
+      .run(gate.runId, sessionId, userMessage, gate.gateId, gate.toolName, JSON.stringify(gate.args ?? null), this.now(), legEvents ? (encodePausedLeg(legEvents) ?? null) : null);
     const pending = this.get(sessionId, gate.runId)!;
     this.register(pending);
     return pending;
@@ -413,7 +418,8 @@ export class ChatApprovals {
       decision === "approved"
         ? agent.approveRun(runId, reason ? { reason } : undefined)
         : agent.denyRun(runId, reason?.trim() ? reason : DEFAULT_DENY_REASON);
-    return { ok: true, message: pending.userMessage, events: this.followDecision(agent, start, pending, decision, release, this.host.strategyStepsOf?.(sessionId)) };
+    const row = this.db.prepare(`SELECT leg_events_json FROM chat_pending_approvals WHERE run_id = ?`).get(runId) as { leg_events_json: string | null } | null;
+    return { ok: true, message: pending.userMessage, events: this.followDecision(agent, start, pending, decision, release, this.host.strategyStepsOf?.(sessionId), decodePausedLeg(row?.leg_events_json)) };
   }
 
   /** The events of a decided run, landing its result before the terminal event reaches any client. */
@@ -424,15 +430,20 @@ export class ChatApprovals {
     decision: ApprovalDecision,
     release: () => void,
     steps?: StrategyStepLog,
+    priorLeg: readonly ChatStreamEvent[] = [],
   ): AsyncGenerator<ChatStreamEvent> {
     const recorder = new TurnTraceRecorder();
     let landed = false;
     try {
+      // The turn's first leg (what streamed before the pause) comes first, so the resumed turn
+      // continues it instead of starting over; it is also what the stored trace is folded from.
+      recorder.seed(priorLeg);
+      yield* priorLeg;
       for await (const event of runEventStream(agent, start, async (end) => {
         if (!("result" in end)) return;
         const outcome = end.result.success ? undefined : turnOutcomeOf(end.result);
         const trace = withTurnOutcome(recorder.finish(), outcome);
-        await this.settle(pending.sessionId, pending.runId, pending.userMessage, end.result, decision === "approved" ? [pending.toolName] : [], undefined, trace);
+        await this.settle(pending.sessionId, pending.runId, pending.userMessage, end.result, decision === "approved" ? [pending.toolName] : [], undefined, trace, recorder.replayEvents());
         landed = true;
         // Landed (reply stored, or held on the next gate): a re-pause shows as paused from here.
         this.resolving.delete(pending.runId);
@@ -492,6 +503,7 @@ export class ChatApprovals {
     toolsUsed: readonly string[],
     asked?: { readonly question: string; readonly answer: string },
     trace?: StoredTurnTrace,
+    legEvents?: readonly ChatStreamEvent[],
   ): Promise<ChatApprovalOutcome> {
     this.db.prepare(`DELETE FROM chat_pending_interactions WHERE run_id = ?`).run(runId);
     let said = userMessage;
@@ -501,7 +513,7 @@ export class ChatApprovals {
     }
     let outcome: ChatApprovalOutcome;
     if (result.status === "awaiting-approval" && result.pendingApproval) {
-      outcome = { ok: true, status: "awaiting-approval", pending: this.onPaused(sessionId, said, result.pendingApproval) };
+      outcome = { ok: true, status: "awaiting-approval", pending: this.onPaused(sessionId, said, result.pendingApproval, legEvents) };
     } else {
       this.db.prepare(`DELETE FROM chat_pending_approvals WHERE run_id = ?`).run(runId);
       await durableApprovals.finalize(runId);

@@ -24,6 +24,7 @@ import {
   type UiStreamEvent,
   type UserInterrupt,
 } from "@reactive-agents/ui-core";
+import { isTerminalStreamEvent, MAX_PAUSED_LEG_EVENTS } from "./chat-paused-leg.js";
 import { storedRunError } from "./chat-run-errors.js";
 import { cancelReasonOf } from "./chat-turn-stop.js";
 
@@ -261,8 +262,24 @@ export class TurnTraceRecorder {
   private state = initialTurnTrace();
   private strategy = initialStrategyRun;
   private notes: RunNotes | undefined;
+  /** Every non-terminal event folded, so a turn that pauses can hand its first leg to the resumed turn (`chat-paused-leg.ts`). */
+  private readonly seen: Array<AgentStreamEvent | StepEvent> = [];
+
+  /** The events recorded so far, terminal ones excluded (the leg a paused turn keeps). */
+  replayEvents(): readonly (AgentStreamEvent | StepEvent)[] {
+    return this.seen;
+  }
+
+  /** Fold a paused turn's first leg in, as if this recorder had seen it stream. */
+  seed(events: readonly (AgentStreamEvent | StepEvent)[]): void {
+    for (const e of events) this.record(e);
+  }
 
   record(event: AgentStreamEvent | StepEvent): void {
+    if (!isTerminalStreamEvent(event)) {
+      this.seen.push(event);
+      if (this.seen.length > MAX_PAUSED_LEG_EVENTS) this.seen.splice(0, this.seen.length - MAX_PAUSED_LEG_EVENTS);
+    }
     // The runtime's AgentStreamEvent is the producer of the wire union ui-core consumes.
     const ui = event as UiStreamEvent;
     this.state = foldTurnTrace(this.state, ui);
