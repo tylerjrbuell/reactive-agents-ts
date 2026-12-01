@@ -365,6 +365,38 @@ describe("route ack: source model", () => {
     }
   });
 
+  test("event text is the ack actually sent, per source; fallback carries the canned text, never the inbound message", async () => {
+    const inbound = "please check the weather";
+    const cases: ReadonlyArray<{ name: string; route: RouteSpecInput; agent: Parameters<typeof modelAgent>[0]; at: number; source: string; text: string }> = [
+      { name: "canned", route: route({ ack: { ...canned, text: "Working" } }), agent: { ms: 10_000 }, at: 4000, source: "canned", text: "Working" },
+      { name: "model", route: modelRoute(), agent: { ms: 10_000, acknowledge: () => Effect.succeed("**One** moment.") }, at: 4000, source: "model", text: "One moment." },
+      { name: "model route, narration", route: modelRoute(), agent: { ms: 10_000, narrate: [{ at: 1000, text: "*Looking* it up" }] }, at: 4000, source: "narration", text: "Looking it up" },
+      { name: "narration source", route: route({ ack: {} }), agent: { ms: 10_000, narrate: [{ at: 1000, text: "**Checking** now." }] }, at: 1000, source: "narration", text: "Checking now." },
+      { name: "fallback", route: modelRoute({ text: "Hang on" }), agent: { ms: 10_000, acknowledge: () => Effect.succeed({ text: "", fallbackReason: "thinking_only" as const }) }, at: 4000, source: "canned", text: "Hang on" },
+    ];
+    for (const c of cases) {
+      const t = withTyping();
+      const events: AgentEvent[] = [];
+      await runRouter(
+        {
+          channels: [t.adapter],
+          routes: [c.route],
+          agents: modelAgent(c.agent),
+          eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
+        },
+        Effect.gen(function* () {
+          t.inner.push(env({ text: inbound }));
+          yield* advance(c.at);
+          const [e] = ackEvents(events);
+          expect(e?.source, c.name).toBe(c.source);
+          expect(e?.text, c.name).toBe(c.text);
+          expect(t.texts()[0], c.name).toBe(c.text); // the event names what the sender actually got
+          expect(e?.text, c.name).not.toBe(inbound);
+        }),
+      );
+    }
+  });
+
   test("narration and canned-source routes carry no ackFallbackReason", async () => {
     for (const mode of ["narration", "canned"] as const) {
       const t = withTyping();

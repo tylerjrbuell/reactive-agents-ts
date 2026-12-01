@@ -868,7 +868,8 @@ export class RouterEngine {
     const deliverAck = (chosen: ChosenAck, ackLatencyMs?: number) => Effect.gen(this, function* () {
       if (chosen.source === "narration") sentAck.narration = narration;
       yield* this.reply(adapterId, msg, chosen.text, taskId, route);
-      yield* this.emit({ _tag: "ChannelTurnAcknowledged", routeId: route.id, role, source: chosen.source, ...(ackLatencyMs !== undefined ? { ackLatencyMs } : {}),...(chosen.fallbackReason ? { ackFallbackReason: chosen.fallbackReason } : {}), simulated });
+      // `text` is the outbound ack actually sent (after a fallback: the canned text), never the inbound message.
+      yield* this.emit({ _tag: "ChannelTurnAcknowledged", routeId: route.id, role, source: chosen.source, text: chosen.text, ...(ackLatencyMs !== undefined ? { ackLatencyMs } : {}),...(chosen.fallbackReason ? { ackFallbackReason: chosen.fallbackReason } : {}), simulated });
     }).pipe(
       Effect.catchAll((error) => emitErrorSwallowed({ site: "channels/src/routing/engine.ts:ack", tag: errorTag(error) })),
     );
