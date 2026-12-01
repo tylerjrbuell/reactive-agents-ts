@@ -169,6 +169,8 @@ export {
 export {
   toParameterJsonSchema,
   FILE_CONTENT_JSON_TYPES,
+  FILE_CONTENT_ANY_OF,
+  type FileContentBranch,
   type ParameterJsonSchema,
 } from "./function-calling/parameter-json-schema.js";
 

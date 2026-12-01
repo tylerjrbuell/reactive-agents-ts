@@ -101,7 +101,7 @@ describe("ToolParameter projection drift", () => {
     enum: { carried: "enum" },
     items: { carried: "items" },
     additionalProperties: { carried: "additionalProperties" },
-    // Not a wire key of its own: "file-content" widens `type`.
+    // "file-content" swaps `type` for an `anyOf` (pinned in the file-content case below).
     semantic: { carried: "type" },
     // The parent object schema's `properties` key.
     name: { excluded: "property key in the parent object schema" },
@@ -134,18 +134,53 @@ describe("ToolParameter projection drift", () => {
       if ("carried" in rule) expect(wire[rule.carried]).toBeDefined();
       else expect(wire[key]).toBeUndefined();
     }
-    expect(wire.items).toEqual({ type: "object" });
+    // Shapeless object items get `properties: {}` (no normalizer repair).
+    expect(wire.items).toEqual({ type: "object", properties: {} });
     expect(wire.enum).toEqual(["a", "b"]);
     expect(wire.additionalProperties).toEqual({ type: "string" });
   });
 
-  it("file-content widens the type; arrays get default string items", () => {
-    expect(
-      toParameterJsonSchema({ name: "c", type: "string", description: "", required: true, semantic: "file-content" }).type,
-    ).toEqual(["string", "object", "array", "number", "boolean"]);
+  it("file-content widens to an anyOf over the JSON types; arrays get default string items", () => {
+    const content = toParameterJsonSchema({
+      name: "c",
+      type: "string",
+      description: "",
+      required: true,
+      semantic: "file-content",
+    });
+    expect(content.type).toBeUndefined();
+    expect(content.anyOf).toEqual([
+      { type: "string" },
+      { type: "object", properties: {} },
+      { type: "array", items: {} },
+      { type: "number" },
+      { type: "boolean" },
+    ]);
+    expect(content.anyOf?.map((b) => b.type)).toEqual([...FILE_CONTENT_JSON_TYPES]);
     expect(toParameterJsonSchema({ name: "l", type: "array", description: "", required: false }).items).toEqual({
       type: "string",
     });
+  });
+
+  it("object parameters: open object gets properties {}, open map keeps additionalProperties only", () => {
+    expect(toParameterJsonSchema({ name: "o", type: "object", description: "", required: false })).toEqual({
+      type: "object",
+      description: "",
+      properties: {},
+    });
+    expect(
+      toParameterJsonSchema({
+        name: "m",
+        type: "object",
+        description: "",
+        required: false,
+        additionalProperties: { type: "string" },
+      }),
+    ).toEqual({ type: "object", description: "", additionalProperties: { type: "string" } });
+    const shaped = { type: "object", properties: { id: { type: "string" } }, required: ["id"] };
+    expect(
+      toParameterJsonSchema({ name: "a", type: "array", description: "", required: false, items: shaped }).items,
+    ).toEqual(shaped);
   });
 
   it("built-in enums and the file-write widening reach the function-calling schema", () => {
@@ -155,6 +190,8 @@ describe("ToolParameter projection drift", () => {
     const lang = dockerExecuteTool.parameters.find((p) => p.enum !== undefined);
     expect(lang).toBeDefined();
     if (lang) expect(props(dockerExecuteTool)[lang.name]?.enum).toEqual(lang.enum);
-    expect(props(fileWriteTool).content?.type).toEqual([...FILE_CONTENT_JSON_TYPES]);
+    const content = props(fileWriteTool).content as { type?: unknown; anyOf?: readonly { type: string }[] };
+    expect(content.type).toBeUndefined();
+    expect(content.anyOf?.map((b) => b.type)).toEqual([...FILE_CONTENT_JSON_TYPES]);
   });
 });

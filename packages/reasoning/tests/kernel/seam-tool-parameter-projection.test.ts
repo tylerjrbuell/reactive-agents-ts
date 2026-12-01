@@ -80,7 +80,9 @@ describe("tool parameter projection keeps every ToolParameter field", () => {
 
   it("FC wire schema: semantic widens content, enum survives, compact drops only description", () => {
     const [content, format] = KERNEL_SCHEMA.parameters;
-    expect(buildWireParameterSchema(content!, false).type).toEqual(FILE_CONTENT_JSON_TYPES);
+    const contentWire = buildWireParameterSchema(content!, false);
+    expect(contentWire.type).toBeUndefined();
+    expect(contentWire.anyOf?.map((b) => b.type)).toEqual([...FILE_CONTENT_JSON_TYPES]);
     expect(buildWireParameterSchema(format!, false)).toEqual({
       type: "string",
       description: "Output format",
