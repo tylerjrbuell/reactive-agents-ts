@@ -77,9 +77,9 @@ type ReactiveControllerInstance = {
     /** Mirrors reactive-intelligence/src/types.ts ControllerEvalParams.phase (E2) — the
      *  RunAssessment phase, supplied only under the long-horizon profile. */
     readonly phase?: "orient" | "gather" | "execute" | "synthesize" | "verify";
-    /** Mirrors reactive-intelligence/src/types.ts ControllerEvalParams.progressedThisPass
-     *  (S2a, 2026-11-06) — the latest RunAssessment's `evidenceDelta > 0`. */
-    readonly progressedThisPass?: boolean;
+    /** Mirrors reactive-intelligence/src/types.ts ControllerEvalParams.evidenceProgress
+     *  (S2a 2026-11-06; 2-iteration window 2026-12-01) — guard-adapters `evidenceProgress`. */
+    readonly evidenceProgress?: boolean;
     /** Mirrors reactive-intelligence/src/types.ts ControllerEvalParams.failingArgsKeys —
      *  canonical-argument keys of the failed calls in the streak. */
     readonly failingArgsKeys?: readonly string[];

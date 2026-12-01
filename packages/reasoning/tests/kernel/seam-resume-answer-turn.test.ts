@@ -13,7 +13,9 @@
 //
 // RED-ON-CUT (measured 2026-11-19): make `resetResumedStreaks`
 // (assessment/guard-adapters.ts) return `state` unchanged: the end-to-end case
-// goes red (the resumed tool call never runs). Pass `state.steps` instead of
+// went red (the resumed tool call never ran). Since 2026-12-01 a run that
+// gathers up to its cap carries no streak (evidence progress resets it), so
+// that cut now goes red only in the `resetResumedStreaks` unit case. Pass `state.steps` instead of
 // `gateHistory(...)` in exit-gate.ts `proposeExit`: the end-to-end case goes
 // red (the guard hands off; the last call still carried tools, no answer turn).
 // Read `state.steps` instead of `gateHistory(...)` in exit-gate.ts
@@ -137,7 +139,10 @@ describe("end to end: a run that spent its cap on the budget answer turn resumes
     // The spent run's codec round trip (the durable checkpoint the runtime resumes from).
     const restored = deserializeKernelState(serializeKernelState(firstRun.state));
     expect(restored.steps.some((s) => s.metadata?.exitGate?.answerTurnAt !== undefined)).toBe(true);
-    expect(restored.consecutiveLowDeltaCount ?? 0).toBeGreaterThanOrEqual(2);
+    // Since 2026-12-01 the gathers are evidence progress (`evidenceProgress`,
+    // guard-adapters.ts), so this run stops with no low-delta streak to carry.
+    // Until then it carried >= 2 and the resume reset was load-bearing here.
+    expect(restored.consecutiveLowDeltaCount ?? 0).toBe(0);
 
     // Run 2: resume with a raised cap of 9 (the runtime's resumeRun does this).
     const second = countingTools();

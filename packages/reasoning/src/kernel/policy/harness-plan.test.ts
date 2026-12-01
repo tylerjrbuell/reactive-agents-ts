@@ -34,6 +34,7 @@ const steadyAssessment = (over: Partial<RunAssessment["health"]> & { evidenceDel
   requirements: { satisfied: [], outstanding: [], blocked: [] },
   deliverables: { produced: [], missing: [] },
   evidenceDelta: over.evidenceDelta ?? 0,
+  previousEvidenceDelta: 0,
   phase: "gather",
   pace: { burnRatio: 0.2, band: "green" },
   health: {

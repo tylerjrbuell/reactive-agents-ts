@@ -374,10 +374,14 @@ export type ControllerEvalParams = {
    */
   readonly phase?: "orient" | "gather" | "execute" | "synthesize" | "verify";
   /**
-   * True when the run's latest RunAssessment shows substantive progress
-   * (`evidenceDelta > 0`: a new artifact or a new substantive tool result),
-   * the kernel's one progress measure. Supplied by the kernel
-   * `reactive-observer` on every path.
+   * True when the run is producing evidence: the RunAssessment's
+   * `evidenceDelta > 0` (a new artifact or a new substantive tool result) in
+   * the current OR the previous iteration — the kernel's one progress measure
+   * (`evidenceProgress`, reasoning kernel/assessment/guard-adapters.ts).
+   * Supplied by the kernel `reactive-observer` on every path. The window is two
+   * iterations because the observer can run between think and act, before the
+   * current iteration has acted (forced-finish census 2026-12-01). Renamed from
+   * `progressedThisPass`, which read the current iteration only.
    *
    * The overflow early-stop branch reads it: a run near its iteration cap that
    * is still producing evidence is working, not spinning, whatever its entropy
@@ -386,7 +390,7 @@ export type ControllerEvalParams = {
    * does not read it. Omitted (outer-loop synthetic callers) → prior behavior
    * is byte-identical.
    */
-  readonly progressedThisPass?: boolean;
+  readonly evidenceProgress?: boolean;
 };
 
 export const defaultReactiveIntelligenceConfig: ReactiveIntelligenceConfig = {

@@ -53,6 +53,7 @@ const assessmentWith = (stallCount: number): RunAssessment => ({
   requirements: { satisfied: [], outstanding: ["answer"], blocked: [] },
   deliverables: { produced: [], missing: [] },
   evidenceDelta: 0,
+  previousEvidenceDelta: 0,
   phase: "gather",
   pace: { burnRatio: 0.1, band: "green" },
   health: { recentFailures: 0, consecutiveFailures: 0, stuckSignals: 0, iterationsSinceEvidence: 0, failureArgVariety: 0 },

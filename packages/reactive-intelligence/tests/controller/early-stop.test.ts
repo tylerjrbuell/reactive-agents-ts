@@ -189,7 +189,7 @@ describe("evaluateEarlyStop", () => {
   // ── S2a (spike pack 2026-11-06): progress beats entropy shape near the cap ──
   // Run 01M6Q83PG3QMPENNYM5PBRY6Y5 (cogito h3-todo-heavy) was stopped at
   // iter 13 of 14 on a flat trajectory while writing one new file per pass.
-  describe("overflow reads run progress (progressedThisPass)", () => {
+  describe("overflow reads run progress (evidenceProgress)", () => {
     const nearCapFlat = {
       entropyHistory: [makeEntry(0.6, "flat"), makeEntry(0.6, "flat")],
       iteration: 13,
@@ -200,8 +200,8 @@ describe("evaluateEarlyStop", () => {
     // The stand-down is reported as a trace-only notice (verdict 2026-11-06:
     // a silent stand-down read as INERT). It is never an early-stop decision.
     // RED-ON-CUT: skip the notice branch in early-stop.ts → this case fails.
-    it("does NOT fire on a flat trajectory when the run progressed this pass: returns the withheld notice", () => {
-      expect(evaluateEarlyStop(makeParams({ ...nearCapFlat, progressedThisPass: true }))).toEqual({
+    it("does NOT fire on a flat trajectory when the run is producing evidence: returns the withheld notice", () => {
+      expect(evaluateEarlyStop(makeParams({ ...nearCapFlat, evidenceProgress: true }))).toEqual({
         decision: "early-stop-withheld",
         reason: expect.stringContaining("produced new evidence"),
       });
@@ -210,13 +210,13 @@ describe("evaluateEarlyStop", () => {
     it("no notice when the overflow branch would not have fired anyway (diverging shape)", () => {
       expect(
         evaluateEarlyStop(
-          makeParams({ ...nearCapFlat, entropyHistory: [makeEntry(0.6, "diverging"), makeEntry(0.7, "diverging")], progressedThisPass: true }),
+          makeParams({ ...nearCapFlat, entropyHistory: [makeEntry(0.6, "diverging"), makeEntry(0.7, "diverging")], evidenceProgress: true }),
         ),
       ).toBeNull();
     });
 
     it("still fires on a flat trajectory with no progress (false or omitted)", () => {
-      expect(evaluateEarlyStop(makeParams({ ...nearCapFlat, progressedThisPass: false }))?.reason).toContain(
+      expect(evaluateEarlyStop(makeParams({ ...nearCapFlat, evidenceProgress: false }))?.reason).toContain(
         "Approaching maxIterations",
       );
       expect(evaluateEarlyStop(makeParams(nearCapFlat))?.reason).toContain("Approaching maxIterations");
@@ -228,7 +228,7 @@ describe("evaluateEarlyStop", () => {
           entropyHistory: [makeEntry(0.25, "converging"), makeEntry(0.2, "converging")],
           iteration: 8,
           maxIterations: 10,
-          progressedThisPass: true,
+          evidenceProgress: true,
         }),
       );
       expect(result?.reason).toContain("Entropy converging");

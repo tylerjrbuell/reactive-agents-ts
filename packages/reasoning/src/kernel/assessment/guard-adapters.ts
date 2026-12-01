@@ -17,6 +17,8 @@
 // profile (`horizonActive`). With the profile OFF each returns the neutral value
 // (`false`) so the calling guard falls through to its byte-identical legacy path.
 // The improvement is blessed by the bench gate before it can become default.
+// Exception: `evidenceProgress` and the low_delta step are default on every path
+// (2026-12-01, forced-finish census); the env seam below now gates stall only.
 
 import type { RunAssessment } from "./assess.js";
 import { isMetaTool } from "./progress-arbiter.js";
@@ -47,7 +49,8 @@ function evidenceResetActive(horizonActive: boolean): boolean {
 }
 
 /**
- * Guard 1 (audit 02-#3, low_delta) + Guard 3 (stall-deliverable staleness):
+ * Guard 3 (stall-deliverable staleness; low_delta moved to the default-on
+ * {@link evidenceProgress} 2026-12-01):
  * a successful NEW gather is PROGRESS. When the profile is on and this
  * iteration produced new substantive evidence (`evidenceDelta > 0`), a low
  * token delta / no-new-artifact iteration must NOT accrue toward an exit or
@@ -62,21 +65,31 @@ export function assessmentShowsEvidenceProgress(
 }
 
 /**
- * Guard 1 (audit 02-#3, low_delta) counter step. Returns the NEXT
- * consecutive-low-delta count. Legacy (profile off): `lowDelta ? prev + 1 : 0`.
- * Migrated (profile on): a new gather (`evidenceProgress`) ALSO resets — a terse
- * model that keeps producing new evidence per iteration is progressing, not
- * stalling, so its small token delta must not accrue toward the low-delta exit.
- * OFF → byte-identical to the legacy expression.
+ * The ONE run-progress predicate the soft stops share (forced-finish census
+ * 2026-12-01): the run is producing evidence when the arbiter's
+ * `evidenceDelta` is positive in the current OR the previous iteration. Meta,
+ * harness-authored and repeated-identity results are already excluded by the
+ * arbiter (assess.ts). The 2-iteration window is needed because low_delta and
+ * the RI near-cap early stop run after think and before act, where the
+ * current iteration has not acted yet. Every path; no profile gate. No
+ * assessment (no compiled contract) → `false`.
  */
-export function nextLowDeltaCount(
-  prev: number,
-  lowDelta: boolean,
-  horizonActive: boolean,
-  assessment: RunAssessment | undefined,
-): number {
-  const evidenceProgress = assessmentShowsEvidenceProgress(horizonActive, assessment);
-  return lowDelta && !evidenceProgress ? prev + 1 : 0;
+export function evidenceProgress(state: { readonly meta: { readonly assessment?: RunAssessment } }): boolean {
+  const a = state.meta.assessment;
+  return a !== undefined && (a.evidenceDelta > 0 || a.previousEvidenceDelta > 0);
+}
+
+/**
+ * Guard 1 (audit 02-#3, low_delta) counter step. Returns the NEXT
+ * consecutive-low-delta count: a low-delta pass accrues, unless the run is
+ * making evidence progress (`progressing`, from {@link evidenceProgress}) —
+ * a terse model that keeps producing new evidence is progressing, not
+ * stalling, so its small token delta must not accrue toward the low-delta
+ * exit. Default on every path since 2026-12-01 (census: 8 of 17 fires landed
+ * during progress, 7 harmful).
+ */
+export function nextLowDeltaCount(prev: number, lowDelta: boolean, progressing: boolean): number {
+  return lowDelta && !progressing ? prev + 1 : 0;
 }
 
 /**

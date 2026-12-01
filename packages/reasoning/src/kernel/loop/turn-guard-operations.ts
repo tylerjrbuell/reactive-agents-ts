@@ -38,6 +38,7 @@ import { runStallDeliverableStep } from "./runner-helpers/stall-deliverable.js";
 import {
   assessmentFailuresAreArgVarying,
   assessmentIsGatheringPhase,
+  evidenceProgress,
   isMetaOnlyPass,
   nextLowDeltaCount,
   nextStalledCount,
@@ -239,7 +240,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
 
   "low-delta-guard": (t, cfg) =>
     Effect.gen(function* () {
-      const { tierGuards, horizon, profile } = cfg;
+      const { tierGuards, profile } = cfg;
       // ── Token-delta diminishing-returns guard ────────────────────────────
       // Track consecutive iterations where the model adds fewer than the
       // tier-specific token threshold. After 2 such iterations (starting from
@@ -251,15 +252,13 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
       if (t.state.tokens > 0 || prevTokens > 0) {
         const lowDelta = tokenDelta < tierGuards.tokenDeltaThreshold;
         // E2 (audit 02-#3): a successful NEW gather is progress — token delta
-        // alone is blind to tool successes. Under the long-horizon profile, a
-        // low-delta iteration that produced new substantive evidence
-        // (assessment.evidenceDelta > 0) does NOT accrue toward the exit; the
-        // counter resets. OFF → byte-identical to the legacy expression.
+        // alone is blind to tool successes. A low-delta pass while the run is
+        // producing evidence (current or previous iteration, `evidenceProgress`)
+        // does NOT accrue toward the exit; the counter resets. Every path.
         const newConsecutiveLowDelta = nextLowDeltaCount(
           t.state.consecutiveLowDeltaCount ?? 0,
           lowDelta,
-          horizon !== undefined,
-          t.state.meta.assessment,
+          evidenceProgress(t.state),
         );
         t.state = transitionState(t.state, { consecutiveLowDeltaCount: newConsecutiveLowDelta });
 

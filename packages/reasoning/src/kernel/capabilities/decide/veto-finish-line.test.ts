@@ -81,6 +81,7 @@ function synthAssessment(): RunAssessment {
     requirements: { satisfied: [], outstanding: [], blocked: [] },
     deliverables: { produced: [], missing: [] },
     evidenceDelta: 0,
+    previousEvidenceDelta: 0,
     phase: "synthesize",
     pace: { burnRatio: 0, band: "green" },
     health: {

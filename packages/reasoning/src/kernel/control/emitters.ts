@@ -27,8 +27,9 @@ import type { ControlProposal } from "./control-plane.js";
 // a stall/loop worth killing or switching away from (audit 06 long-gathering
 // false-positive). Mirrors guard-adapters.assessmentShowsEvidenceProgress so the
 // control plane and the guards agree by construction. OFF profile → false → the
-// stuck emitters propose exactly as their legacy site forced.
-function evidenceProgress(
+// stuck emitters propose exactly as their legacy site forced. (Not the default-on
+// soft-stop predicate `evidenceProgress` in guard-adapters.ts.)
+function horizonEvidenceProgress(
   horizonActive: boolean,
   assessment: RunAssessment | undefined,
 ): boolean {
@@ -176,7 +177,7 @@ export function proposeFromLoopDetector(args: {
   readonly assessment: RunAssessment | undefined;
 }): ControlProposal | null {
   if (!args.loopDetected) return null;
-  if (evidenceProgress(args.horizonActive, args.assessment)) return null;
+  if (horizonEvidenceProgress(args.horizonActive, args.assessment)) return null;
   return args.switchingViable
     ? {
         source: "loop-detector",
@@ -210,7 +211,7 @@ export function proposeFromStallGuard(args: {
   readonly assessment: RunAssessment | undefined;
 }): ControlProposal | null {
   if (!args.stallTriggered) return null;
-  if (evidenceProgress(args.horizonActive, args.assessment)) return null;
+  if (horizonEvidenceProgress(args.horizonActive, args.assessment)) return null;
   const named = args.missingRequiredTools;
   return {
     source: "stall-deliverable",

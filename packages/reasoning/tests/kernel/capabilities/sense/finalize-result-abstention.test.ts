@@ -432,6 +432,7 @@ function assessmentWith(outstanding: readonly string[]): RunAssessment {
     requirements: { satisfied: [], outstanding, blocked: [] },
     deliverables: { produced: [], missing: [] },
     evidenceDelta: 0,
+    previousEvidenceDelta: 0,
     phase: "gather",
     pace: { burnRatio: 0.1, band: "green" },
     health: { recentFailures: 0, consecutiveFailures: 0, stuckSignals: 0, iterationsSinceEvidence: 0, failureArgVariety: 0 },

@@ -150,6 +150,12 @@ export interface RunAssessment {
   readonly deliverables: DeliverableAssessment;
   /** NEW substantive evidence THIS iteration (the one progress currency). */
   readonly evidenceDelta: number;
+  /**
+   * NEW substantive evidence in the PREVIOUS iteration (same arbiter, same
+   * identity rule as `evidenceDelta`). With it, `evidenceProgress`
+   * (guard-adapters.ts) reads a 2-iteration window. 0 at iteration 0.
+   */
+  readonly previousEvidenceDelta: number;
   readonly phase: RunPhase;
   readonly pace: PaceAssessment;
   readonly health: RunHealth;
@@ -345,20 +351,28 @@ export function assess(
       r.toolName, r.success, r.preview, r.harnessAuthored === true, stateChangedResults.has(r),
     ).kind === "substantive";
 
-  const priorIdentities = new Set<string>();
-  for (const r of results) {
-    if (r.iteration >= currentIter) continue;
-    if (!substantive(r)) continue;
-    priorIdentities.add(resultIdentity(r.toolName, r.toolCallId, argsByCallId));
-  }
-  const currentNew = new Set<string>();
-  for (const r of results) {
-    if (r.iteration !== currentIter) continue;
-    if (!substantive(r)) continue;
-    const id = resultIdentity(r.toolName, r.toolCallId, argsByCallId);
-    if (!priorIdentities.has(id)) currentNew.add(id);
-  }
-  const evidenceDelta = currentNew.size;
+  // New substantive identities first seen at `iter` (none seen at an earlier one).
+  const newEvidenceAt = (iter: number): number => {
+    const prior = new Set<string>();
+    for (const r of results) {
+      if (r.iteration >= iter) continue;
+      if (!substantive(r)) continue;
+      prior.add(resultIdentity(r.toolName, r.toolCallId, argsByCallId));
+    }
+    const fresh = new Set<string>();
+    for (const r of results) {
+      if (r.iteration !== iter) continue;
+      if (!substantive(r)) continue;
+      const id = resultIdentity(r.toolName, r.toolCallId, argsByCallId);
+      if (!prior.has(id)) fresh.add(id);
+    }
+    return fresh.size;
+  };
+  const evidenceDelta = newEvidenceAt(currentIter);
+  // The same currency one iteration back: the soft stops fire between think and
+  // act, so the act that just landed evidence can sit in the previous iteration
+  // (forced-finish census 2026-12-01). Read through `evidenceProgress`.
+  const previousEvidenceDelta = currentIter > 0 ? newEvidenceAt(currentIter - 1) : 0;
 
   // ── Phase inference (contract progress + recent action mix) ────────────────
   const detRequirements = contract.requirements.filter(
@@ -552,6 +566,7 @@ export function assess(
     requirements: { satisfied, outstanding, blocked },
     deliverables: { produced, missing },
     evidenceDelta,
+    previousEvidenceDelta,
     phase,
     pace: { burnRatio, band },
     health: {

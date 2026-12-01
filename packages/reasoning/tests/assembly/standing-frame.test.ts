@@ -40,6 +40,7 @@ function assessment(phase: RunPhase): RunAssessment {
     requirements: { satisfied: [], outstanding: ["r1", "r2"], blocked: [] },
     deliverables: { produced: [], missing: [] },
     evidenceDelta: 0,
+    previousEvidenceDelta: 0,
     phase,
     pace: { burnRatio: 0.1, band: "green" },
     health: {

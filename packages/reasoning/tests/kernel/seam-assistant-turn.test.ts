@@ -75,8 +75,7 @@ const FILE_WRITE: ToolSchema = {
  * Replay a cogito turn script through the real kernel (resolver auto-wired by
  * the runner). `full` = the faithful run0 shape (file-write still owed after the
  * reads, so the model's clean final turn is reached); otherwise file-read is the
- * only required tool and the run exits through harness synthesis right after
- * the reads (the exact-value run2 seq1383 class).
+ * only required tool and no token padding is applied.
  */
 const replayRun0 = (full = true) => {
   const inner = TestLLMService([
@@ -89,8 +88,9 @@ const replayRun0 = (full = true) => {
   // Instrument fidelity: the scripted provider bills ~len/4 tokens per call, so
   // the low-delta guard (local/mid threshold 300/500) ends the replay before the
   // final turn. Real run0 billed 688-1217 tokens per think; `full` restores that
-  // scale. The un-scaled replay keeps the early low-delta exit on purpose: it
-  // reproduces the harness-synthesis delivery class (exact-value run2 seq1383).
+  // scale. The un-scaled replay used to keep the early low-delta exit on
+  // purpose (exact-value run2 seq1383); since 2026-12-01 the reads count as
+  // evidence progress, so low_delta no longer fires there.
   const pad = full ? 900 : 0
   const llm = LLMService.of({
     ...inner,
@@ -190,18 +190,16 @@ describe("seam-assistant-turn: (b) full run0 shape delivers the clean final sent
     expect(out).toBe(FINAL)
   }, 20000)
 
-  test("harness-synthesis exit right after the reads never delivers the printed call", async () => {
+  test("un-scaled replay: no low-delta exit right after the reads, and the printed call is never delivered", async () => {
     const { result: r, guards } = await replayRun0(false)
-    // Plan 8 item 3: the guard exit right after the reads is a PROPOSAL. The
-    // acting turn's narration ends on a go-on offer ("Would you like me to
-    // proceed with the file reading?"), so it is a continuation and never a
-    // candidate (audit 2026-11-06 item C). The candidate is the iter-0 draft,
-    // written before the reads: the gate denies it once, naming the newer
-    // reads, and the model then writes the answer itself.
-    const denied = guards.find((g) => g.guard === "exit_gate" && g.metadata?.gateDecision === "deny-once")
-    expect(String(denied?.metadata?.outstanding)).toContain(
-      "write the final answer using the results from file-read (they arrived after the current answer text was written)",
-    )
+    // Until 2026-12-01 the un-scaled replay ended on a low_delta_guard exit
+    // right after the reads (the harness-synthesis class, exact-value run2
+    // seq1383). The reads are new evidence, so the shared `evidenceProgress`
+    // window (guard-adapters.ts) now keeps low_delta from accruing there
+    // (forced-finish census 2026-12-01) and the model writes the answer itself.
+    // The gate's "results arrived after the answer text" denial stays pinned in
+    // seam-exit-gate.test.ts.
+    expect(guards.some((g) => g.guard === "low_delta_guard")).toBe(false)
     expect(guards.some((g) => g.guard === "terminal_decision" && g.metadata?.finalStatus === "completed")).toBe(true)
     expect(r.output).toBe(FINAL)
     const out = typeof r.output === "string" ? r.output : JSON.stringify(r.output)

@@ -196,35 +196,41 @@ describe("meta-loop reachability, per configuration", () => {
     for (const kind of CONTROL_PLANE) expect(horizon.kinds.has(kind)).toBe(true);
   }, 60_000);
 
-  it("long-horizon suppresses the low_delta_guard misfire on identical work", async () => {
-    // The same scripted work, the same tool calls, the only difference being
-    // the profile. This is the mechanism-level half of the lift question the
-    // ablation session said to read FIRST — a per-run observable, far better
-    // powered than an accuracy delta, and here it is free and deterministic
-    // instead of a multi-hour tier-dependent sweep.
-    const kernel = await observe("kernel-cmp", kernelScenario(), (b) =>
-      b.withReasoning({ defaultStrategy: "reactive" }).withTools({ allowedTools: ["file-write"] }),
-    );
+  // REWRITTEN (2026-12-01): this cell used to pin "long-horizon suppresses the
+  // low_delta_guard misfire on identical work" — the kernel arm misfired on
+  // progressing work and only the profile's evidence reset kept it alive. The
+  // forced-finish census (wiki/Experiments/2026-12-01-forced-finish-census.md)
+  // made that reset default on every path (`evidenceProgress`,
+  // guard-adapters.ts), so the profile no longer separates the arms. What stays
+  // pinned is reachability of BOTH sides of the guard on the non-horizon path:
+  // it must not end progressing work, and it must still end a true stall.
+  it("evidence-aware low_delta_guard is reached on every path: silent on progress, fires on a stall", async () => {
+    const kernelArm = (b: ReturnType<typeof ReactiveAgents.create>) =>
+      b.withReasoning({ defaultStrategy: "reactive" }).withTools({ allowedTools: ["file-write"] });
+    const kernel = await observe("kernel-cmp", kernelScenario(), kernelArm);
     const horizon = await observe("horizon-cmp", kernelScenario(), (b) =>
       b.withReasoning({ defaultStrategy: "reactive" }).withLongHorizon().withTools({ allowedTools: ["file-write"] }),
     );
+    // A TRUE stall: one write repeated with identical args. Only the first
+    // is new evidence; the testing provider replays the last eligible turn.
+    const stalled = await observe(
+      "kernel-stall",
+      [{ toolCall: { name: "file-write", args: { path: STEP_PATHS[0], content: "alpha payload" } } }],
+      kernelArm,
+    );
 
-    // Control: the long-horizon arm must never do LESS work than the base
-    // kernel arm, or the guard difference would be about one arm doing
-    // nothing rather than about the guard. It may do MORE: kernel's
-    // low_delta_guard fires and ends the run early, while horizon (guard
-    // suppressed) keeps going and completes more of the scripted work
-    // (2026-08-16, after the repetitionGuard distinct-target fix removed an
-    // unrelated throttle that used to coincidentally cap both arms at the
-    // same count).
+    // Control: every arm did real work, so the guard differences below are
+    // about the guard, not about an arm that executed nothing.
     expect(kernel.toolInvocations).toBeGreaterThan(0);
-    expect(horizon.toolInvocations).toBeGreaterThanOrEqual(kernel.toolInvocations);
+    expect(horizon.toolInvocations).toBeGreaterThan(0);
+    expect(stalled.toolInvocations).toBeGreaterThan(0);
 
-    // Without the profile the diminishing-returns guard ends a run that is
-    // still producing artifacts. With it, the evidence-delta reset keeps the
-    // run alive. If the first expectation ever stops holding, this cell has
-    // stopped measuring the defect and must say so rather than stay green.
-    expect(kernel.guards).toContain("low_delta_guard");
+    // Progressing work is not ended by the guard on either path...
+    expect(kernel.guards).not.toContain("low_delta_guard");
     expect(horizon.guards).not.toContain("low_delta_guard");
-  }, 60_000);
+    // ...and the guard is still live: a run with no new evidence for two
+    // iterations running is ended by it. If this stops holding, the cell has
+    // stopped proving reachability and must say so rather than stay green.
+    expect(stalled.guards).toContain("low_delta_guard");
+  }, 120_000);
 });

@@ -64,6 +64,19 @@ const scenario = (): TestTurn[] => [
   { text: "Done." },
 ];
 
+/**
+ * A TRUE stall: one tool call repeated with identical args. Only the first
+ * write is new evidence; the repeats carry the same (tool, args) identity, so
+ * from then on the run makes no evidence progress. The test provider replays
+ * the last eligible turn, so this plays until a guard or maxIterations.
+ */
+const stallScenario = (): TestTurn[] => [
+  {
+    text: `Deriving the plan: I will write ${STEP_PATHS[0]} next.`,
+    toolCall: { name: "file-write", args: { path: STEP_PATHS[0], content: "alpha payload" } },
+  },
+];
+
 interface Observation {
   /** Total prompt bytes sent to the model — moves when context assembly changes. */
   readonly promptChars: number;
@@ -76,6 +89,7 @@ interface Observation {
 async function observe(
   label: string,
   env: Readonly<Record<string, string>>,
+  turns: () => TestTurn[] = scenario,
 ): Promise<Observation> {
   const saved = new Map<string, string | undefined>();
   for (const [k, v] of Object.entries(env)) {
@@ -96,7 +110,7 @@ async function observe(
       .withTools({ allowedTools: ["file-write"] })
       .withReasoning({ defaultStrategy: "reactive" })
       .withObservability({ tracing: { dir } })
-      .withTestScenario(scenario())
+      .withTestScenario(turns())
       .build();
 
     const result = await agent.run(TASK, { taskId: label });
@@ -174,20 +188,21 @@ describe("no inert flags — every gated mechanism still does something", () => 
     expect(on.promptChars).toBeGreaterThan(base.promptChars);
   }, 120_000);
 
-  it("REACTIVE_AGENTS_EVIDENCE_DELTA_RESET=1 stops the low_delta misfire", async () => {
-    const base = await observe("evidence-base", {});
-    const on = await observe("evidence-on", {
-      REACTIVE_AGENTS_EVIDENCE_DELTA_RESET: "1",
-    });
-    // The flag-off arm must never do LESS work than the base arm -- if it
-    // did, the guard difference would be about one arm quitting early for an
-    // unrelated reason. It may do MORE: base's low_delta_guard fires and ends
-    // the run early, while the flag-on arm (guard suppressed) keeps going and
-    // completes more of the scripted work (2026-08-16, after the
-    // repetitionGuard distinct-target fix removed an unrelated throttle that
-    // used to coincidentally cap both arms at the same count).
-    expect(on.toolInvocations).toBeGreaterThanOrEqual(base.toolInvocations);
-    expect(base.guards).toContain("low_delta_guard");
-    expect(on.guards).not.toContain("low_delta_guard");
+  it("evidence-aware low_delta (default since 2026-12-01) fires on a stall, not on progress", async () => {
+    // This cell used to flip REACTIVE_AGENTS_EVIDENCE_DELTA_RESET=1 and watch
+    // the low_delta misfire disappear. The forced-finish census
+    // (wiki/Experiments/2026-12-01-forced-finish-census.md) made the reset
+    // default on every path, so the flag no longer moves low_delta and the
+    // base arm no longer misfires. Liveness is now the guard's two sides on
+    // the default path: the progressing script must NOT trip it, and a true
+    // stall (identical repeats, no new evidence) MUST. Either side failing
+    // means the mechanism went inert: deleted guard, or a reset that
+    // swallows every stall.
+    const progressing = await observe("evidence-progressing", {});
+    const stalled = await observe("evidence-stalled", {}, stallScenario);
+    expect(progressing.toolInvocations).toBeGreaterThan(0);
+    expect(progressing.guards).not.toContain("low_delta_guard");
+    expect(stalled.toolInvocations).toBeGreaterThan(0);
+    expect(stalled.guards).toContain("low_delta_guard");
   }, 120_000);
 });

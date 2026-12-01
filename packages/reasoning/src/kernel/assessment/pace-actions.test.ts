@@ -25,6 +25,7 @@ function assessment(overrides: {
     requirements: { satisfied: [], outstanding: overrides.outstanding ?? [], blocked: [] },
     deliverables: { produced: [], missing: [] },
     evidenceDelta: 0,
+    previousEvidenceDelta: 0,
     phase: "gather",
     pace: {
       burnRatio: overrides.burnRatio ?? 0,

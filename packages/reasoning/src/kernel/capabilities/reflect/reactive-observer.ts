@@ -18,6 +18,7 @@ import type { StrategyServices } from "../../../kernel/utils/service-utils.js";
 import type { EntropyScoreLike } from "../../../kernel/loop/output-assembly.js";
 import type { HarnessPipeline } from "@reactive-agents/core";
 import { toolFailureStreak, toolCallArgsKey } from "./tool-failure-streak.js";
+import { evidenceProgress } from "../../assessment/guard-adapters.js";
 
 /** RI `ControllerNotice` tag: the near-cap early-stop stood down for progress. */
 const EARLY_STOP_WITHHELD = "early-stop-withheld";
@@ -270,13 +271,11 @@ export function runReactiveObserver(
             ? { phase: s.meta.assessment.phase }
             : {}),
           // S2a (spike pack 2026-11-06) — the run's one progress measure, on
-          // every path. This observer runs after the pass's post-act assess
-          // (turn-operations "think" op), so the delta counts evidence landed
-          // in the current iteration, including this pass's act.
+          // every path, through the shared 2-iteration `evidenceProgress`
+          // (forced-finish census 2026-12-01): this observer can run between
+          // think and act, where the current iteration has not acted yet.
           // RI's overflow early-stop stands down while a run is still producing.
-          ...(s.meta.assessment
-            ? { progressedThisPass: s.meta.assessment.evidenceDelta > 0 }
-            : {}),
+          ...(s.meta.assessment ? { evidenceProgress: evidenceProgress(s) } : {}),
         });
 
         for (const decision of outputs) {
@@ -316,7 +315,7 @@ export function runReactiveObserver(
             guard: "ri-early-stop",
             outcome: "block",
             reason: notice.reason,
-            metadata: { branch: "near-cap", standDown: "progressed-this-pass" },
+            metadata: { branch: "near-cap", standDown: "evidence-progress" },
             timestamp: Date.now(),
           }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "reasoning/src/kernel/capabilities/reflect/reactive-observer.ts:early-stop-withheld", tag: errorTag(err) })));
         }

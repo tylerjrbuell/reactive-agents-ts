@@ -4,7 +4,8 @@
 // long-horizon profile: with `horizonActive = false` EVERY predicate returns the
 // neutral `false` (the calling guard keeps its byte-identical legacy path). These
 // tests pin BOTH: (a) flag-off is always neutral, and (b) flag-on reads the
-// correct assessment field.
+// correct assessment field. Exception: `evidenceProgress` and the low_delta
+// step are default on every path (2026-12-01).
 
 import { describe, expect, it } from "bun:test";
 import type { RunAssessment } from "./assess.js";
@@ -13,6 +14,7 @@ import {
   assessmentIsGatheringPhase,
   assessmentIsSynthesizePhase,
   assessmentShowsEvidenceProgress,
+  evidenceProgress,
   isMetaOnlyPass,
   nextLowDeltaCount,
   nextStalledCount,
@@ -20,6 +22,7 @@ import {
 
 function make(overrides: {
   evidenceDelta?: number;
+  previousEvidenceDelta?: number;
   phase?: RunAssessment["phase"];
   failureArgVariety?: number;
 }): RunAssessment {
@@ -27,6 +30,7 @@ function make(overrides: {
     requirements: { satisfied: [], outstanding: [], blocked: [] },
     deliverables: { produced: [], missing: [] },
     evidenceDelta: overrides.evidenceDelta ?? 0,
+    previousEvidenceDelta: overrides.previousEvidenceDelta ?? 0,
     phase: overrides.phase ?? "gather",
     pace: { burnRatio: 0, band: "green" },
     health: {
@@ -92,25 +96,45 @@ describe("guard-adapters — flag ON reads the correct field", () => {
 // A terse model emits few tokens per iteration → tokenDelta < threshold EVERY
 // iteration → the low-delta counter climbs and the guard exits the run early,
 // even though the model keeps calling tools successfully (real gather progress).
-describe("nextLowDeltaCount — terse-model tax", () => {
-  it("OLD (flag off) MISFIRES: low delta climbs even while gathering succeeds", () => {
-    const gathering = make({ evidenceDelta: 3 });
+//
+// Default on every path since 2026-12-01 (forced-finish census: 8 of 17 fires
+// landed during evidence progress, 7 harmful). No profile, no env var.
+describe("nextLowDeltaCount — terse-model tax (default path)", () => {
+  const step = (a: RunAssessment): number => {
     let count = 0;
-    for (let i = 0; i < 3; i++) count = nextLowDeltaCount(count, /*lowDelta*/ true, false, gathering);
-    // Reaches the ≥2 exit threshold despite productive gathering — the misfire.
-    expect(count).toBe(3);
+    for (let i = 0; i < 3; i++) count = nextLowDeltaCount(count, /*lowDelta*/ true, evidenceProgress({ meta: { assessment: a } }));
+    return count;
+  };
+  it("a new gather this iteration (evidenceDelta > 0) resets the counter → no premature exit", () => {
+    expect(step(make({ evidenceDelta: 3 }))).toBe(0);
   });
-  it("NEW (flag on): a new gather (evidenceDelta > 0) resets the counter → no premature exit", () => {
-    const gathering = make({ evidenceDelta: 3 });
-    let count = 0;
-    for (let i = 0; i < 3; i++) count = nextLowDeltaCount(count, /*lowDelta*/ true, true, gathering);
-    expect(count).toBe(0);
+  it("evidence in the PREVIOUS iteration, none yet in this one, still resets (think-before-act window)", () => {
+    expect(step(make({ evidenceDelta: 0, previousEvidenceDelta: 2 }))).toBe(0);
   });
-  it("NEW still exits when low delta AND no evidence (a real stall)", () => {
-    const stalled = make({ evidenceDelta: 0 });
-    let count = 0;
-    for (let i = 0; i < 3; i++) count = nextLowDeltaCount(count, /*lowDelta*/ true, true, stalled);
-    expect(count).toBe(3);
+  it("still exits when low delta AND no evidence in either iteration (a real stall)", () => {
+    expect(step(make({ evidenceDelta: 0, previousEvidenceDelta: 0 }))).toBe(3);
+  });
+  it("a high-delta pass resets whatever the evidence", () => {
+    expect(nextLowDeltaCount(4, false, false)).toBe(0);
+  });
+});
+
+// The shared soft-stop progress predicate (forced-finish census 2026-12-01).
+// RED-ON-CUT: drop `previousEvidenceDelta` from `evidenceProgress` and the
+// previous-iteration case fails.
+describe("evidenceProgress — 2-iteration window over the arbiter's evidenceDelta", () => {
+  const of = (a: RunAssessment | undefined): boolean => evidenceProgress({ meta: a === undefined ? {} : { assessment: a } });
+  it("current-iteration evidence → true", () => {
+    expect(of(make({ evidenceDelta: 1 }))).toBe(true);
+  });
+  it("previous-iteration evidence only → true", () => {
+    expect(of(make({ previousEvidenceDelta: 1 }))).toBe(true);
+  });
+  it("neither → false (a true stall)", () => {
+    expect(of(make({}))).toBe(false);
+  });
+  it("no assessment (no compiled contract) → false", () => {
+    expect(of(undefined)).toBe(false);
   });
 });
 
@@ -191,19 +215,18 @@ describe("isMetaOnlyPass — derived from the pass's own tool calls", () => {
 });
 
 // The ablation seam (2026-07-26). `REACTIVE_AGENTS_EVIDENCE_DELTA_RESET=1` is
-// how the bench builds the candidate arm for the low_delta_guard lift
-// measurement — a HarnessVariant sets it via `config.env` and runSession
-// applies/restores it per arm. It must behave exactly like the long-horizon
-// profile, and must be inert when unset (every production run and every other
-// test depends on that).
-describe("evidence-delta reset — the ablation env seam", () => {
+// how the bench builds a candidate arm — a HarnessVariant sets it via
+// `config.env` and runSession applies/restores it per arm. It must behave
+// exactly like the long-horizon profile, and must be inert when unset. Since
+// 2026-12-01 it gates the STALL reset only (low_delta's reset is default).
+describe("evidence-delta reset — the ablation env seam (stall)", () => {
   const ENV = "REACTIVE_AGENTS_EVIDENCE_DELTA_RESET";
-  const gathering = { evidenceDelta: 2 } as Parameters<typeof nextLowDeltaCount>[3];
+  const gathering = make({ evidenceDelta: 2 });
 
   it("CONTROL: unset → profile-off counts up exactly as before", () => {
     delete process.env[ENV];
     let count = 0;
-    for (let i = 0; i < 3; i++) count = nextLowDeltaCount(count, true, false, gathering);
+    for (let i = 0; i < 3; i++) count = nextStalledCount(count, 0, false, gathering);
     expect(count).toBe(3);
   });
 
@@ -211,7 +234,7 @@ describe("evidence-delta reset — the ablation env seam", () => {
     process.env[ENV] = "1";
     try {
       let count = 0;
-      for (let i = 0; i < 3; i++) count = nextLowDeltaCount(count, true, false, gathering);
+      for (let i = 0; i < 3; i++) count = nextStalledCount(count, 0, false, gathering);
       expect(count).toBe(0);
     } finally {
       delete process.env[ENV];
@@ -221,9 +244,8 @@ describe("evidence-delta reset — the ablation env seam", () => {
   it("set but NO new evidence → still counts up (it is not a blanket disable)", () => {
     process.env[ENV] = "1";
     try {
-      const stalled = { evidenceDelta: 0 } as Parameters<typeof nextLowDeltaCount>[3];
       let count = 0;
-      for (let i = 0; i < 3; i++) count = nextLowDeltaCount(count, true, false, stalled);
+      for (let i = 0; i < 3; i++) count = nextStalledCount(count, 0, false, make({ evidenceDelta: 0 }));
       expect(count).toBe(3);
     } finally {
       delete process.env[ENV];

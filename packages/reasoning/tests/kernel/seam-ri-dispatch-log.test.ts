@@ -204,7 +204,7 @@ describe("(W) the withheld early-stop notice is a guard event, not a decision", 
         guard: "ri-early-stop",
         outcome: "block",
         reason: notice.reason,
-        metadata: { branch: "near-cap", standDown: "progressed-this-pass" },
+        metadata: { branch: "near-cap", standDown: "evidence-progress" },
       }),
     );
     expect(dispatched).toEqual(["tool-failure-redirect"]);

@@ -3,11 +3,11 @@
 // S2a (spike pack 2026-11-06, run 01M6Q83PG3QMPENNYM5PBRY6Y5): RI's overflow
 // early-stop stopped cogito h3-todo-heavy runs at iteration 13 of 14 on flat
 // entropy while they wrote one new file per pass. RI now stands down when
-// `progressedThisPass` is true; this file pins that the kernel observer HANDS
+// `evidenceProgress` is true; this file pins that the kernel observer HANDS
 // it over, on the default path (not gated on the long-horizon profile), from
 // THIS pass's post-act assessment.
 //
-// RED-ON-CUT: delete the `progressedThisPass` spread in reactive-observer.ts's
+// RED-ON-CUT: delete the `evidenceProgress` spread in reactive-observer.ts's
 // controller evaluate params and every "carries" assertion below fails.
 import { Effect, Layer, Context, Option } from "effect";
 import { describe, it, expect } from "bun:test";
@@ -93,12 +93,12 @@ const captureEvalParams = async (assessment: KernelState["meta"]["assessment"]):
   return captured;
 };
 
-describe("S2a: reactive-observer hands progressedThisPass to the controller (seam pin)", () => {
+describe("S2a: reactive-observer hands evidenceProgress to the controller (seam pin)", () => {
   it("carries true when the assessment shows new substantive evidence, without the long-horizon profile", async () => {
     const assessment = at(13, writeAt(13));
     expect(assessment.evidenceDelta).toBeGreaterThan(0);
     const params = await captureEvalParams(assessment);
-    expect(params["progressedThisPass"]).toBe(true);
+    expect(params["evidenceProgress"]).toBe(true);
     // E2's phase stays long-horizon-gated; the progress signal is not.
     expect(params).not.toHaveProperty("phase");
   });
@@ -107,12 +107,41 @@ describe("S2a: reactive-observer hands progressedThisPass to the controller (sea
     const assessment = at(13, probeAt(13));
     expect(assessment.evidenceDelta).toBe(0);
     const params = await captureEvalParams(assessment);
-    expect(params["progressedThisPass"]).toBe(false);
+    expect(params["evidenceProgress"]).toBe(false);
+  });
+
+  // Forced-finish census 2026-12-01: the near-cap stop lands between think and
+  // act, so evidence from the previous iteration must still count.
+  // RED-ON-CUT: drop `previousEvidenceDelta` from `evidenceProgress`
+  // (guard-adapters.ts) and this case fails.
+  it("carries true when the evidence landed in the PREVIOUS iteration and none yet in this one", async () => {
+    const assessment = at(13, writeAt(12));
+    expect(assessment.evidenceDelta).toBe(0);
+    expect(assessment.previousEvidenceDelta).toBeGreaterThan(0);
+    const params = await captureEvalParams(assessment);
+    expect(params["evidenceProgress"]).toBe(true);
+  });
+
+  it("a repeated identity in the previous iteration is not progress (the arbiter's rule)", () => {
+    const sameWrite = (i: number, id: string) => [
+      { kind: "tool-invocation" as const, iteration: i, toolName: "file-write", args: { path: "./same.md", content: "x" }, toolCallId: id },
+      { kind: "tool-result" as const, iteration: i, toolName: "file-write", success: true, preview: "Wrote 1 bytes to ./same.md", toolCallId: id },
+    ];
+    const assessment = at(13, appendEntries([], [...sameWrite(11, "a"), ...sameWrite(12, "b")]));
+    expect(assessment.previousEvidenceDelta).toBe(0);
+  });
+
+  it("carries false on a true stall: the last evidence is two iterations back", async () => {
+    const assessment = at(13, writeAt(11));
+    expect(assessment.evidenceDelta).toBe(0);
+    expect(assessment.previousEvidenceDelta).toBe(0);
+    const params = await captureEvalParams(assessment);
+    expect(params["evidenceProgress"]).toBe(false);
   });
 
   it("omits the field when the state carries no assessment (no compiled contract)", async () => {
     const params = await captureEvalParams(undefined);
-    expect(params).not.toHaveProperty("progressedThisPass");
+    expect(params).not.toHaveProperty("evidenceProgress");
   });
 });
 
@@ -129,14 +158,14 @@ const pad = (): string => {
 const write = (n: number) => ({ text: pad(), toolCall: { name: "file-write", args: { path: `./part-${n}.md`, content: `part ${n}` } } });
 
 describe("S2a: one new file per pass reads as progress on the live kernel path", () => {
-  it("every file-writing pass hands progressedThisPass: true to the controller", async () => {
-    const seen: { iteration: number; progressedThisPass: unknown }[] = [];
+  it("every file-writing pass hands evidenceProgress: true to the controller", async () => {
+    const seen: { iteration: number; evidenceProgress: unknown }[] = [];
     const ControllerTag = Context.GenericTag<{
       readonly evaluate: (params: Record<string, unknown>) => Effect.Effect<readonly { decision: string; reason: string }[]>;
     }>("ReactiveControllerService");
     const controllerLayer = Layer.succeed(ControllerTag, {
       evaluate: (params) => {
-        seen.push({ iteration: params["iteration"] as number, progressedThisPass: params["progressedThisPass"] });
+        seen.push({ iteration: params["iteration"] as number, evidenceProgress: params["evidenceProgress"] });
         return Effect.succeed([]);
       },
     });
@@ -174,7 +203,7 @@ describe("S2a: one new file per pass reads as progress on the live kernel path",
     // the harness ends the run is not under test here (measured: 3).
     const writing = seen.filter((e) => e.iteration >= 1 && e.iteration <= 4);
     expect(new Set(writing.map((e) => e.iteration)).size).toBeGreaterThanOrEqual(3);
-    expect(writing.every((e) => e.progressedThisPass === true)).toBe(true);
-    expect(seen[0]).toEqual({ iteration: 0, progressedThisPass: false });
+    expect(writing.every((e) => e.evidenceProgress === true)).toBe(true);
+    expect(seen[0]).toEqual({ iteration: 0, evidenceProgress: false });
   });
 });

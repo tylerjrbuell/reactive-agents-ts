@@ -61,6 +61,7 @@ const assessment = (over: {
     },
     deliverables: { produced: [], missing: [] },
     evidenceDelta: 0,
+    previousEvidenceDelta: 0,
     phase: "gather",
     pace: { burnRatio: 0.2, band: "green" },
     health: {

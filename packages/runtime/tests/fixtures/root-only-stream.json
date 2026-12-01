@@ -109,6 +109,13 @@
       "iteration": 1
     },
     {
+      "_tag": "IterationProgress",
+      "iteration": 2,
+      "maxIterations": 4,
+      "toolsCalledThisStep": [],
+      "status": "iteration 2/4"
+    },
+    {
       "_tag": "LedgerEntry",
       "entry": {
         "kind": "verdict",
@@ -130,18 +137,6 @@
         "seq": 4
       },
       "seq": 4
-    },
-    {
-      "_tag": "LedgerEntry",
-      "entry": {
-        "kind": "verdict",
-        "iteration": 2,
-        "gate": "terminal",
-        "verified": true,
-        "terminatedBy": "controller_early_stop:dispatcher_early_stop",
-        "seq": 5
-      },
-      "seq": 5
     },
     {
       "_tag": "PhaseCompleted",
@@ -172,10 +167,10 @@
       "_tag": "StreamCompleted",
       "output": "done",
       "success": true,
-      "terminatedBy": "end_turn",
+      "terminatedBy": "final_answer",
       "outcome": "success",
       "evidenceDelta": 1,
-      "goalAchieved": null
+      "goalAchieved": true
     }
   ],
   "tokens": [
@@ -193,6 +188,13 @@
       "text": "FINAL ANSWER: done"
     },
     {
+      "_tag": "IterationProgress",
+      "iteration": 2,
+      "maxIterations": 4,
+      "toolsCalledThisStep": [],
+      "status": "iteration 2/4"
+    },
+    {
       "_tag": "TrustEvent",
       "verdict": "tool-grounded",
       "confidence": 0.9
@@ -201,10 +203,10 @@
       "_tag": "StreamCompleted",
       "output": "done",
       "success": true,
-      "terminatedBy": "end_turn",
+      "terminatedBy": "final_answer",
       "outcome": "success",
       "evidenceDelta": 1,
-      "goalAchieved": null
+      "goalAchieved": true
     }
   ]
 }

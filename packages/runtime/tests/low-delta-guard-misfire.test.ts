@@ -49,6 +49,21 @@
 // floored into the visible tool surface directly via `allowedTools`, which
 // sits above the classifier's "relevant" tier in tool-surface.ts's precedence
 // — the same effect, without depending on an LLM round-trip that may not run.
+//
+// ── The evidence reset is now DEFAULT (2026-12-01)
+//
+// The forced-finish census (wiki/Experiments/2026-12-01-forced-finish-census.md)
+// found 8 of 17 low_delta_guard fires landed during evidence progress, 7 of
+// them harmful. The reset became default on every path: low_delta and the RI
+// near-cap early stop now read one shared `evidenceProgress` predicate (new
+// substantive evidence in the current OR previous iteration). The
+// REACTIVE_AGENTS_EVIDENCE_DELTA_RESET env var no longer moves low_delta, so
+// the "legacy arm" this file used to compare against no longer exists.
+//
+// The CONTROL anchor therefore moved from "the legacy arm misfires" to "a TRUE
+// stall still fires": a run producing no new evidence for two consecutive
+// iterations must still be ended by the guard. Without that cell, the
+// "never misfires" assertion below would also pass if the guard were deleted.
 import { describe, expect, it } from "bun:test";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -96,17 +111,35 @@ function terseWorkScenario(): TestTurn[] {
   ];
 }
 
-async function runArm(evidenceReset: boolean): Promise<{
+/**
+ * The TRUE stall: one SHORT tool call repeated with identical args. The first
+ * write is new evidence; every repeat has the same (tool, args) identity, so
+ * the arbiter counts no new evidence from then on. The test provider repeats
+ * the last eligible turn when nothing else matches, so this one turn plays
+ * until a guard (or maxIterations) ends the run.
+ */
+function stallScenario(): TestTurn[] {
+  return [
+    { toolCall: { name: "file-write", args: { path: STEP_PATHS[0], content: "alpha payload" } } },
+  ];
+}
+
+type Arm = "progressing" | "stalled";
+
+async function runArm(
+  arm: Arm,
+  envReset?: string,
+): Promise<{
   readonly guards: readonly GuardEvent[];
   readonly toolInvocations: number;
 }> {
   const dir = await mkdtemp(join(tmpdir(), "ra-lowdelta-"));
   const prev = process.env[EVIDENCE_RESET_ENV];
-  if (evidenceReset) process.env[EVIDENCE_RESET_ENV] = "1";
+  if (envReset !== undefined) process.env[EVIDENCE_RESET_ENV] = envReset;
   else delete process.env[EVIDENCE_RESET_ENV];
   try {
     const agent = await ReactiveAgents.create()
-      .withName(evidenceReset ? "evidence-arm" : "legacy-arm")
+      .withName(`${arm}-arm`)
       .withProvider("test")
       .withModel("test-model")
       .withReasoning({ defaultStrategy: "reactive" })
@@ -116,10 +149,10 @@ async function runArm(evidenceReset: boolean): Promise<{
       // measurement void. allowedTools floors visibility without enforcement.
       .withTools({ allowedTools: ["file-write"] })
       .withObservability({ tracing: { dir } })
-      .withTestScenario(terseWorkScenario())
+      .withTestScenario(arm === "progressing" ? terseWorkScenario() : stallScenario())
       .build();
 
-    await agent.run(TASK, { taskId: `lowdelta-${evidenceReset ? "evidence" : "legacy"}` });
+    await agent.run(TASK, { taskId: `lowdelta-${arm}` });
     await agent.dispose();
 
     const guards: GuardEvent[] = [];
@@ -158,43 +191,36 @@ const lowDeltaTerminations = (g: readonly GuardEvent[]): readonly GuardEvent[] =
 
 describe("low_delta_guard on a terse-but-progressing run", () => {
   it("CONTROL: the scripted run actually executes tools", async () => {
-    const legacy = await runArm(false);
+    const progressing = await runArm("progressing");
     // Without this the arms below could agree for the trivial reason that no
     // work happened — the malformed-probe trap that cost this project a long
     // stretch twice. A guard comparison over two empty runs proves nothing.
-    expect(legacy.toolInvocations).toBeGreaterThan(0);
+    expect(progressing.toolInvocations).toBeGreaterThan(0);
   }, 60_000);
 
-  it("CONTROL: the legacy arm still REPRODUCES the misfire", async () => {
-    const legacy = await runArm(false);
-    // The anchor that keeps the assertion below from rotting into a vacuous
-    // pass. "No misfires under the reset" proves nothing unless the arm without
-    // the reset actually misfires — if the guard stops firing here for some
-    // unrelated reason, this cell has quietly stopped measuring anything and
-    // must say so rather than stay green.
-    //
-    // Observed shape, which matches the live rw-4 trace almost exactly:
-    //   low_delta_guard terminate { tokenDelta: 0, consecutiveLowDeltaCount: 6,
-    //                               artifactsAvailable: 2 }
-    const misfires = lowDeltaTerminations(legacy.guards).filter(
-      (e) => (e.metadata?.artifactsAvailable ?? 0) > 0,
-    );
-    expect(misfires.length).toBeGreaterThan(0);
+  it("CONTROL: a TRUE stall (no new evidence two iterations running) still fires the guard", async () => {
+    const stalled = await runArm("stalled");
+    // The anchor that keeps the "never misfires" assertion below from rotting
+    // into a vacuous pass. "No terminations while progressing" proves nothing
+    // unless the guard still ends a run that is NOT progressing — if it stops
+    // firing here, the guard is dead (or the evidence reset swallowed every
+    // stall), and this cell must say so rather than stay green.
+    expect(stalled.toolInvocations).toBeGreaterThan(0);
+    expect(lowDeltaTerminations(stalled.guards).length).toBeGreaterThan(0);
   }, 60_000);
 
-  it("the evidence reset does not INCREASE low-delta terminations", async () => {
-    const legacy = await runArm(false);
-    const evidence = await runArm(true);
-    // Deterministic provider, identical script: the reset can only ever remove a
-    // termination, never add one. A violation means the seam is doing something
-    // other than what it claims.
-    expect(lowDeltaTerminations(evidence.guards).length).toBeLessThanOrEqual(
-      lowDeltaTerminations(legacy.guards).length,
-    );
+  it("the env var no longer moves low_delta: off cannot restore the misfire, on cannot hide a stall", async () => {
+    // Before 2026-12-01 REACTIVE_AGENTS_EVIDENCE_DELTA_RESET=1 was the only way
+    // to get the reset outside the long-horizon profile. It now gates the stall
+    // reset only; low_delta reads `evidenceProgress` on every path.
+    const progressingOff = await runArm("progressing", "0");
+    expect(lowDeltaTerminations(progressingOff.guards)).toEqual([]);
+    const stalledOn = await runArm("stalled", "1");
+    expect(lowDeltaTerminations(stalledOn.guards).length).toBeGreaterThan(0);
   }, 60_000);
 
   it("never terminates on low delta while artifacts are still accruing", async () => {
-    const evidence = await runArm(true);
+    const evidence = await runArm("progressing");
     // The defect, stated as a property: a run that produced artifacts this
     // iteration is progressing, and the diminishing-returns guard must not end
     // it. `artifactsAvailable > 0` at a low_delta termination IS the misfire —

@@ -15,7 +15,7 @@ import type { ControllerDecision, ControllerEvalParams, ControllerNotice } from 
 export function evaluateEarlyStop(
   params: ControllerEvalParams,
 ): (ControllerDecision & { decision: "early-stop" }) | ControllerNotice | null {
-  const { entropyHistory, config, calibration, iteration, maxIterations, hasUserOutput, phase, progressedThisPass } =
+  const { entropyHistory, config, calibration, iteration, maxIterations, hasUserOutput, phase, evidenceProgress } =
     params;
   const convergenceCount = config.earlyStopConvergenceCount ?? 2;
 
@@ -75,12 +75,13 @@ export function evaluateEarlyStop(
       latestShape === "flat" || latestShape === "oscillating" || latestShape === "converging";
     if (!spinning) return null;
     // A run still producing evidence is working, whatever its entropy shape
-    // (spike pack 2026-11-06, S2a). Omitted → entropy decides, as before.
+    // (spike pack 2026-11-06, S2a). The kernel's signal covers the current and
+    // previous iteration (2026-12-01). Omitted → entropy decides, as before.
     // The stand-down is reported as a notice (not a decision) so traces show it.
-    if (progressedThisPass === true) {
+    if (evidenceProgress === true) {
       return {
         decision: "early-stop-withheld",
-        reason: `Near maxIterations (iter=${iteration}, max=${maxIterations}) with ${latestShape} trajectory, but the run produced new evidence this pass`,
+        reason: `Near maxIterations (iter=${iteration}, max=${maxIterations}) with ${latestShape} trajectory, but the run produced new evidence in the last two iterations`,
       };
     }
     return {
