@@ -9,22 +9,43 @@ tags: [harness-report, ablation, lift-gate, context, compaction, tools, mcp, not
 # Context, tool-surface and finish-logic changes: live A/B against the lift gate
 
 **Owner:** ablation-warden. **Verdict (coded gate): OPT-IN.** Neither tier shows a lift outside noise.
-On the paid tier the candidate bills **+31.5% tokens**, more than twice the 15% ceiling. The candidate
-does not clear the default-on bar. The release precondition "verified improvement" is **not met**.
+On the paid tier the candidate bills **+81.0% tokens** (net of prompt-cache reads), more than five
+times the 15% ceiling. The candidate does not clear the default-on bar. The release precondition
+"verified improvement" is **not met**.
 
-| Tier | Baseline pass | Candidate pass | Lift | Billed-token overhead | Tier verdict |
-|---|---|---|---|---|---|
-| qwen3:4b (ollama, token-free) | 7/15 (47%, Wilson 25-70%) | 9/15 (60%, 36-80%) | +13.3pp, McNemar +3/-1, p=0.625 | +26.0% (not binding: ollama) | BELOW (within noise) |
-| gpt-4o-mini (openai, paid) | 10/15 (67%, 42-85%) | 9/15 (60%, 36-80%) | -6.7pp, McNemar +0/-1, p=1.0 | **+31.5%** (binding) | BELOW (within noise, cost leg fails) |
-| Aggregate | | | +3.3pp | +28.8% | **DECISION: OPT-IN**, "within the noise floor; no measurable effect (NOT evidence of equivalence)" |
+| Tier | Baseline pass | Candidate pass | Lift | Raw-token overhead | Billed-token overhead (scored) | Tier verdict |
+|---|---|---|---|---|---|---|
+| qwen3:4b (ollama, token-free) | 7/15 (47%, Wilson 25-70%) | 9/15 (60%, 36-80%) | +13.3pp, McNemar +3/-1, p=0.625 | +26.0% | +26.0% (no cache count reported: billed = raw; not binding: ollama) | BELOW (within noise) |
+| gpt-4o-mini (openai, paid) | 10/15 (67%, 42-85%) | 9/15 (60%, 36-80%) | -6.7pp, McNemar +0/-1, p=1.0 | +31.5% | **+81.0%** (binding; input from cache 90.2% off, 86.0% on) | BELOW (within noise, cost leg fails) |
+| Aggregate | | | +3.3pp | +28.8% | **+53.5%** | **DECISION: OPT-IN**, "within the noise floor; no measurable effect (NOT evidence of equivalence)" |
 
 The gate printed `runsNeeded: 1424/cell` (qwen3:4b) and `1187/cell` (gpt-4o-mini) for 80% power at 3pp.
 k=5 cannot resolve a 3pp effect. It resolves only very large effects, and no tier showed one. Neither
 tier shows a regression outside the 1σ band, so the verdict is not `reject`.
 
-**Improvement ledger: not written.** The gate's `--ledger wiki/Research/Harness-Reports/improvement-ledger.json`
-write was classifier-denied. The ledger is owned by harness-warden and was outside this mission's path
-bounds. The exact command is under "To record" below. It needs the parent or owner to run it.
+**Improvement ledger:** entry `aa59224e` (2026-12-01, harness-warden re-gate, billed leg, +53.5%). It
+supersedes `5eac3443`, which recorded +28.8%. The ledger is append-only, so `5eac3443` stays in place;
+read the later entry for this `weaknessRef`.
+
+> **Correction (2026-12-01, harness-warden).** The first version of this report and ledger entry
+> `5eac3443` gave the billed overhead as +31.5% (gpt-4o-mini) and +28.8% (aggregate). Those are the
+> **raw** figures. Two instrument faults made billed equal raw:
+> 1. The bench driver wrote `cacheReadTokens: 0` for every run. The traces did record OpenAI cache reads
+>    (`llm-exchange.response.cacheReadTokensIn`). Fixed in 358f6b284: the `report` command re-reads cache
+>    reads from the traces.
+> 2. `recordGateOutcome` stored the aggregate **raw** overhead in the ledger while the gate scored the
+>    **billed** leg. Fixed in `packages/benchmarks/src/ledger.ts`: the entry stores the scored leg.
+>
+> `session-report.json` was regenerated with the current `report` command, from the same `runs.jsonl`
+> and traces. Only the billed and cache fields changed. Pass counts, lift and the decision (OPT-IN) are
+> unchanged. The billed cost leg is worse than first reported.
+>
+> Billed tokens count cache reads as free. OpenAI bills cached input at a discount, not at zero. At
+> gpt-4o-mini list price (input $0.15/M, cached input $0.075/M, output $0.60/M, assumed and not part of
+> the gate), the per-run dollar cost rises **+36.4%**. The gate's billed-token leg (+81.0%) is the
+> recorded figure; the dollar estimate is context only. Both legs are far above the 15% ceiling.
+> The candidate's uncached input rose +87.6% per run (6.4K to 12.0K). The share of input served from
+> cache fell from 90.2% to 86.0%. This report does not measure why the candidate caches less.
 
 ## What is under test
 
@@ -98,16 +119,20 @@ and gpt-4o-mini run, at least one turn hid a tool for the budget (15/15 per tier
 
 Per cell (k=5). `FS` = false success: run `endStatus` was `success` but the grader failed it.
 
-| Tier | Task | off pass | on pass | off FS | on FS | off / on mean in-tok per turn | off / on billed per run | off / on turns |
-|---|---|---|---|---|---|---|---|---|
-| qwen3:4b | csf-report | 0/5 | 2/5 | 5 | 3 | 2,998 / 4,396 | 16.0K / 22.9K | 3.0 / 3.2 |
-| qwen3:4b | csf-update | 5/5 | 5/5 | 0 | 0 | 3,810 / 5,830 | 26.2K / 33.4K | 4.0 / 3.6 |
-| qwen3:4b | csf-comment | 2/5 | 2/5 | 3 | 3 | 3,917 / 6,266 | 20.8K / 23.2K | 3.2 / 2.6 |
-| qwen3:4b | ALL | 7/15 | 9/15 | **8** | **6** | 3,575 / 5,498 (max 5,157 / 7,561) | 21.0K / 26.5K | 3.4 / 3.1 |
-| gpt-4o-mini | csf-report | 5/5 | 4/5 | 0 | 0 | 21,923 / 24,121 | 71.6K / 104.3K | 3.2 / 4.2 |
-| gpt-4o-mini | csf-update | 5/5 | 5/5 | 0 | 0 | 20,958 / 23,080 | 63.5K / 69.8K | 3.0 / 3.0 |
-| gpt-4o-mini | csf-comment | 0/5 | 0/5 | 5 | 5 | 21,137 / 24,264 | 64.2K / 88.0K | 3.0 / 3.6 |
-| gpt-4o-mini | ALL | 10/15 | 9/15 | **5** | **5** | 21,340 / 23,822 (max 22,887 / 26,418) | 66.4K / 87.4K | 3.1 / 3.6 |
+| Tier | Task | off pass | on pass | off FS | on FS | off / on mean in-tok per turn | off / on raw per run | off / on billed per run | off / on turns |
+|---|---|---|---|---|---|---|---|---|---|
+| qwen3:4b | csf-report | 0/5 | 2/5 | 5 | 3 | 2,998 / 4,396 | 16.0K / 22.9K | = raw | 3.0 / 3.2 |
+| qwen3:4b | csf-update | 5/5 | 5/5 | 0 | 0 | 3,810 / 5,830 | 26.2K / 33.4K | = raw | 4.0 / 3.6 |
+| qwen3:4b | csf-comment | 2/5 | 2/5 | 3 | 3 | 3,917 / 6,266 | 20.8K / 23.2K | = raw | 3.2 / 2.6 |
+| qwen3:4b | ALL | 7/15 | 9/15 | **8** | **6** | 3,575 / 5,498 (max 5,157 / 7,561) | 21.0K / 26.5K | = raw | 3.4 / 3.1 |
+| gpt-4o-mini | csf-report | 5/5 | 4/5 | 0 | 0 | 21,923 / 24,121 | 71.6K / 104.3K | 9.7K / 12.7K | 3.2 / 4.2 |
+| gpt-4o-mini | csf-update | 5/5 | 5/5 | 0 | 0 | 20,958 / 23,080 | 63.5K / 69.8K | 5.8K / 10.5K | 3.0 / 3.0 |
+| gpt-4o-mini | csf-comment | 0/5 | 0/5 | 5 | 5 | 21,137 / 24,264 | 64.2K / 88.0K | 6.5K / 16.7K | 3.0 / 3.6 |
+| gpt-4o-mini | ALL | 10/15 | 9/15 | **5** | **5** | 21,340 / 23,822 (max 22,887 / 26,418) | 66.4K / 87.4K | 7.3K / 13.3K | 3.1 / 3.6 |
+
+Raw = input + output tokens. Billed = (input - prompt-cache reads) + output. Ollama reports no cache
+count, so qwen3:4b billed equals raw (unmeasured, not 0 hits). The "billed per run" column in the first
+version of this table held the raw figures (see the correction note above).
 
 Other metrics:
 - Repeated identical calls: 0 in every qwen3:4b cell. gpt-4o-mini: 0 off, 0.13/run on (2 runs).
@@ -159,8 +184,8 @@ Other metrics:
 
 ## Findings for other wardens (not fixed here)
 
-- **F1 (harness-warden, cost):** on gpt-4o-mini the release delta costs +31.5% billed tokens for no
-  measured lift. The 25% budget fills by tokens, and full MCP schemas (f79093628) are about 1.1-1.7x
+- **F1 (harness-warden, cost):** on gpt-4o-mini the release delta costs +81.0% billed tokens (+31.5%
+  raw; corrected 2026-12-01) for no measured lift. The 25% budget fills by tokens, and full MCP schemas (f79093628) are about 1.1-1.7x
   the old wire depending on tier. Consider budget headroom vs schema fidelity, or schema slimming for
   the budget-ranked tail.
 - **F2 (kernel-warden):** e0504d129's open-work predicate let a run with a requested, never-attempted
@@ -175,18 +200,23 @@ Other metrics:
   `REACTIVE_AGENTS_EVIDENCE_DELTA_RESET`. Since 137eadb8e that variable only affects the stall reset,
   so both benches no longer ablate low_delta.
 
-## To record (needs approval: ledger path is harness-warden's)
+## Recorded
+
+Ledger entry `aa59224e` was written by the command below (harness-warden, 2026-12-01). The hypothesis
+text names the superseded entry `5eac3443`. The ledger has no supersede operation, so both entries
+remain.
 
 ```
 bun run rax -- eval gate --report wiki/Research/Harness-Reports/2026-12-01-context-starvation-ablation/session-report.json \
   --baseline csf-off --candidate csf-on --activations 30 \
   --weakness "context starvation and premature finish with many MCP tools" \
-  --hypothesis "wire-token schema budget, relevance fill, own tools first, compaction digests, recursive description strip, open-work finish predicate and 2-iteration evidence predicate lift task success" \
+  --hypothesis "<as before> (re-gate 2026-12-01 on billed tokens net of provider cache reads; supersedes 5eac3443, ...)" \
   --weakness-ref 2026-12-01-context-starvation-ablation \
   --ledger wiki/Research/Harness-Reports/improvement-ledger.json
 ```
 
 `--activations 30` = on-arm runs where the schema budget hid a tool. That is all 30 counted on-arm runs.
+`--token-leg raw` on the same report prints the raw aggregate (+28.8%). The decision is OPT-IN on both legs.
 
 ## Raw data
 
@@ -198,8 +228,10 @@ In `2026-12-01-context-starvation-ablation/`:
   above it are the void attempt.
 
 Traces are in `~/.cache/ra-ablation-csf/traces/` and are not durable. Reproduce:
-`bun context-starvation-ablation.ts report --in <runs.jsonl> --out <session-report.json>` from either
-arm, then the gate command above.
+`bun context-starvation-ablation.ts report --in <runs.jsonl> --out <session-report.json>` with the
+current driver (it now carries the reporting patch's provider, labels and `--provider` flag, plus the
+cache-read billing), then the gate command above. Billed figures need the traces: without them the
+report falls back to billed = raw.
 
 ---
 

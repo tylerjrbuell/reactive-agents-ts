@@ -11,7 +11,13 @@
 // stays deterministic; load/save are the only fs functions.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { GateDecision, GateVerdict } from "./gate/types.js";
+import {
+  DEFAULT_LIFT_POLICY,
+  scoredTokenOverheadPct,
+  type GateDecision,
+  type GateVerdict,
+  type LiftPolicy,
+} from "./gate/types.js";
 
 export const LEDGER_VERSION = 1;
 
@@ -110,6 +116,13 @@ export interface RecordGateParams {
    * Omitted = unknown (the gate decision stands).
    */
   readonly activations?: number;
+  /**
+   * The token leg the verdict was scored on (`LiftPolicy.tokenLeg`). The entry
+   * records THAT overhead, so it agrees with the rationale. Omitted = the
+   * default policy's leg (billed). Recording raw here while the gate scored
+   * billed hid a +81% paid-tier cost as +31.5% (2026-12-01 re-gate).
+   */
+  readonly tokenLeg?: LiftPolicy["tokenLeg"];
 }
 
 export function emptyLedger(): ImprovementLedger {
@@ -129,6 +142,10 @@ export function recordGateOutcome(
   const isVoid = p.activations === 0;
   // Pin a regression-baseline only for a real positive lift worth protecting.
   const pin = !isVoid && decision !== "reject" && agg.liftPp > 0;
+  const tokenOverheadPct = scoredTokenOverheadPct(agg, {
+    ...DEFAULT_LIFT_POLICY,
+    tokenLeg: p.tokenLeg ?? DEFAULT_LIFT_POLICY.tokenLeg,
+  });
   const entry: ImprovementEntry = {
     id: p.id,
     createdAt: p.createdAt,
@@ -139,7 +156,7 @@ export function recordGateOutcome(
     candidateVariantId: p.verdict.candidateVariantId,
     decision,
     liftPp: agg.liftPp,
-    tokenOverheadPct: agg.tokenOverheadPct,
+    tokenOverheadPct,
     rationale: isVoid
       ? `VOID: the mechanism fired in 0 candidate runs (A/A comparison). Gate said: ${p.verdict.rationale}`
       : p.verdict.rationale,
@@ -150,7 +167,7 @@ export function recordGateOutcome(
             baselineVariantId: p.verdict.baselineVariantId,
             candidateVariantId: p.verdict.candidateVariantId,
             liftPp: agg.liftPp,
-            tokenOverheadPct: agg.tokenOverheadPct,
+            tokenOverheadPct,
             tiersCovered: agg.tiersCovered,
             pinnedAt: p.createdAt,
           },

@@ -9,13 +9,13 @@
 // byte-identical into each checkout and run from there, so each arm imports
 // its own packages/reasoning.
 //
-//   bun context-starvation-ablation.ts run --arm on|off --model <m> --k 5 --out <runs.jsonl> [--budget-s 560] [--trace-root <dir>]
+//   bun context-starvation-ablation.ts run --arm on|off --model <m> [--provider ollama] --k 5 --out <runs.jsonl> [--budget-s 560] [--trace-root <dir>]
 //   bun context-starvation-ablation.ts report --in <runs.jsonl> --out <session-report.json>
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
-import { ReactiveAgents } from "@reactive-agents/runtime";
+import { ProviderNameSchema, ReactiveAgents, type ProviderName } from "@reactive-agents/runtime";
 import { defineTool } from "@reactive-agents/tools";
 import { TASKS, priceReport, searchResults, type LoggedCall } from "./context-starvation/fixture-data.js";
 
@@ -31,6 +31,12 @@ const FIXTURE_TOOLS = (
 /** One measured run, one JSON line in the results file. */
 interface RunRecord {
   readonly arm: "on" | "off";
+  /**
+   * Provider the run used. ABSENT on records from drivers that hard-coded
+   * ollama; the report reads absent as "ollama". The gate treats ollama tiers
+   * as token-free, so a paid tier labelled ollama silently drops the cost leg.
+   */
+  readonly provider?: string;
   readonly model: string;
   readonly taskId: string;
   readonly rep: number;
@@ -144,7 +150,14 @@ function messagesText(e: TraceEvent): string {
   return Array.isArray(msgs) ? JSON.stringify(msgs) : "";
 }
 
-async function runOne(arm: "on" | "off", model: string, taskId: string, rep: number, traceRoot: string): Promise<RunRecord> {
+async function runOne(
+  arm: "on" | "off",
+  provider: ProviderName,
+  model: string,
+  taskId: string,
+  rep: number,
+  traceRoot: string,
+): Promise<RunRecord> {
   const task = TASKS.find((t) => t.id === taskId)!;
   const dir = join(traceRoot, `${arm}-${model.replace(/[^a-z0-9]+/gi, "_")}-${taskId}-${rep}`);
   mkdirSync(dir, { recursive: true });
@@ -158,7 +171,7 @@ async function runOne(arm: "on" | "off", model: string, taskId: string, rep: num
   try {
     const agent = await ReactiveAgents.create()
       .withName(`csf-${arm}-${taskId}`)
-      .withProvider("ollama")
+      .withProvider(provider)
       .withModel(model, { temperature: TEMPERATURE })
       .withReasoning({ defaultStrategy: "reactive" })
       .withTools({ tools: localTools, allowedTools: ["coin-price", "market-search", ...FIXTURE_TOOLS] } as never)
@@ -222,6 +235,7 @@ async function runOne(arm: "on" | "off", model: string, taskId: string, rep: num
 
   return {
     arm,
+    provider,
     model,
     taskId,
     rep,
@@ -262,8 +276,9 @@ async function runCmd(): Promise<void> {
   const arm = arg("--arm");
   const model = arg("--model");
   const out = arg("--out");
-  if ((arm !== "on" && arm !== "off") || !model || !out) {
-    console.error("usage: run --arm on|off --model <m> --out <jsonl>");
+  const provider = arg("--provider") ?? "ollama";
+  if ((arm !== "on" && arm !== "off") || !model || !out || !Schema.is(ProviderNameSchema)(provider)) {
+    console.error("usage: run --arm on|off --model <m> [--provider <ollama|openai|anthropic|...>] --out <jsonl>");
     process.exitCode = 1;
     return;
   }
@@ -279,7 +294,7 @@ async function runCmd(): Promise<void> {
       console.log(`budget reached; next cell ${cell.taskId}#${cell.rep}`);
       return;
     }
-    const r = await runOne(arm, model, cell.taskId, cell.rep, traceRoot);
+    const r = await runOne(arm, provider, model, cell.taskId, cell.rep, traceRoot);
     appendFileSync(out, `${JSON.stringify(r)}\n`);
     console.log(
       `${arm} ${model} ${r.taskId}#${r.rep} ${r.passed ? "PASS" : "fail"} ${r.endStatus} ${(r.durationMs / 1000).toFixed(0)}s ` +
@@ -331,7 +346,8 @@ function reportCmd(): void {
           taskId: t.id,
           modelVariantId: model,
           variantId: arm === "on" ? "csf-on" : "csf-off",
-          variantLabel: arm === "on" ? "87ab67ab3 as committed" : "87ab67ab3 reverted",
+          // Arms of the 2026-12-01 rerun registration (the first, 87ab67ab3-revert registration is void).
+          variantLabel: arm === "on" ? "137eadb8e (local dev)" : "ec3927ee0 (origin/dev)",
           runs: rs.map((r, i) => ({
             runIndex: r.rep,
             dimensions: [{ dimension: "accuracy", score: r.passed ? 1 : 0 }],
@@ -359,8 +375,9 @@ function reportCmd(): void {
     runs: [],
     sessionId: "context-starvation-ablation",
     sessionVersion: "2026-12-01",
-    gitSha: "535b4984e",
-    models: models.map((id) => ({ id, provider: "ollama" })),
+    gitSha: "137eadb8e-vs-ec3927ee0",
+    // From the records: the gate's token-free rule keys on provider === "ollama".
+    models: models.map((id) => ({ id, provider: recs.find((r) => r.model === id)?.provider ?? "ollama" })),
     taskReports,
     reproducibility: {
       judgeModelSha: "unknown-no-judge-configured",

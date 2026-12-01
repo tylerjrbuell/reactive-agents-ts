@@ -16,7 +16,7 @@ function verdict(decision: GateVerdict["decision"], liftPp: number): GateVerdict
   return {
     decision,
     perTier: [],
-    aggregate: { liftPp, tokenOverheadPct: 2, tiersCovered: 2 },
+    aggregate: { liftPp, tokenOverheadPct: 2, billedTokenOverheadPct: 7, tiersCovered: 2 },
     partial: false,
     rationale: `${decision} · ${liftPp}pp`,
     baselineVariantId: "bare-llm",
@@ -67,6 +67,16 @@ describe("recordGateOutcome", () => {
     expect(lift.entries[0]!.regressionBaseline).toBeUndefined();
     const fired = recordGateOutcome(emptyLedger(), { ...params("reject", -3), activations: 4 });
     expect(fired.entries[0]!.status).toBe("rejected");
+  });
+
+  // 2026-12-01 re-gate: the gate scored billed (+53.5%) while the entry stored
+  // raw (+28.8%), so the ledger number disagreed with its own rationale.
+  it("records the overhead of the leg the verdict was scored on (billed by default)", () => {
+    const billed = recordGateOutcome(emptyLedger(), params("opt-in", 3));
+    expect(billed.entries[0]!.tokenOverheadPct).toBe(7);
+    expect(billed.entries[0]!.regressionBaseline!.tokenOverheadPct).toBe(7);
+    const raw = recordGateOutcome(emptyLedger(), { ...params("opt-in", 3), tokenLeg: "raw" });
+    expect(raw.entries[0]!.tokenOverheadPct).toBe(2);
   });
 
   it("does not pin a baseline when lift is not positive even if non-reject", () => {

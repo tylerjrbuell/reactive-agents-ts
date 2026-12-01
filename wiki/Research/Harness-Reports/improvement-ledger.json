@@ -1565,6 +1565,29 @@
         "pinnedAt": "2026-12-01T15:36:28.003Z"
       },
       "status": "opt-in"
+    },
+    {
+      "id": "aa59224e-5c68-4d08-b9e1-9efb01d073b6",
+      "createdAt": "2026-12-01T16:28:34.010Z",
+      "weakness": "context starvation and premature finish with many MCP tools",
+      "weaknessRef": "2026-12-01-context-starvation-ablation",
+      "hypothesis": "wire-token schema budget, relevance fill, own tools first, compaction digests, recursive description strip, open-work finish predicate and 2-iteration evidence predicate lift task success (re-gate 2026-12-01 on billed tokens net of provider cache reads; supersedes 5eac3443, which scored billed = raw because the bench wrote cacheReadTokens 0)",
+      "baselineVariantId": "csf-off",
+      "candidateVariantId": "csf-on",
+      "decision": "opt-in",
+      "liftPp": 3.3333333333333344,
+      "tokenOverheadPct": 53.53840390811222,
+      "rationale": "OPT-IN · 2 tier(s) · 3.3pp lift · 53.5% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "regressionBaseline": {
+        "metric": "accuracy",
+        "baselineVariantId": "csf-off",
+        "candidateVariantId": "csf-on",
+        "liftPp": 3.3333333333333344,
+        "tokenOverheadPct": 53.53840390811222,
+        "tiersCovered": 2,
+        "pinnedAt": "2026-12-01T16:28:34.010Z"
+      },
+      "status": "opt-in"
     }
   ]
 }
