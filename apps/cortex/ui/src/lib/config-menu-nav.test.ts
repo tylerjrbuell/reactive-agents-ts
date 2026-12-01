@@ -25,9 +25,9 @@ describe("one registry: Config rows and slash commands are the same entries", ()
     }
   });
 
-  test("every setting command (one with a panel) has a Config row, bar the one-message /skill", () => {
+  test("every setting command (one with a panel) has a Config row, bar /skill and /prompt (they fill the next message, nothing is saved)", () => {
     const withPanel = CHAT_COMMANDS.filter((c) => c.picker !== undefined).map((c) => c.name);
-    const missing = withPanel.filter((n) => !settings.has(n) && n !== "skill");
+    const missing = withPanel.filter((n) => !settings.has(n) && n !== "skill" && n !== "prompt" && n !== "p");
     expect(missing).toEqual([]);
   });
 

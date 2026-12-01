@@ -1,6 +1,7 @@
 <script lang="ts">
   import { chatStore, type ChatTurn } from "$lib/stores/chat-store.js";
   import { toast } from "$lib/stores/toast-store.js";
+  import { promptStore } from "$lib/stores/prompt-store.js"; import { requestPromptPick } from "$lib/stores/prompt-pick-request.js";
   import ChatDocumentFailures from "$lib/components/ChatDocumentFailures.svelte";
   import ChatTodoDock from "$lib/components/ChatTodoDock.svelte";
   import ChatGoalBar from "$lib/components/ChatGoalBar.svelte";
@@ -63,8 +64,7 @@
   import type { InputCapabilitiesLike } from "@reactive-agents/ui-core";
   let providerList = $state<readonly ProviderOption[]>(PROVIDER_FALLBACK);
   let providerBlockList = $state<ProviderBlocks>({});
-  $effect(() => { void loadProviders().then((l) => (providerList = l)); });
-  $effect(() => { void loadProviderBlocks().then((b) => (providerBlockList = b)); });
+  $effect(() => { void loadProviders().then((l) => (providerList = l)); void loadProviderBlocks().then((b) => (providerBlockList = b)); });
   import {
     parseKeepLast,
     parseExportFormat,
@@ -499,7 +499,7 @@
       get cfg() { return cfg; },
       provider, model, models, thinkingChoice, modelThinking, strategy, workspace, shell, toolNames, catalog, pinned, docs,
       providers: providerList.map((x) => x.id), providerBlocks: providerBlockList,
-      skills: skillList,
+      skills: skillList, prompts: $promptStore, pickPrompt: (p) => { setMenu(closedMenu(menuUi(), "picked")); message = ""; requestPromptPick(p); },
       queuedSkills: draftSkillList,
       toggleQueuedSkill: pickSkillFromMenu,
       apply: applyConfig,
@@ -590,7 +590,7 @@
       case "terminal":
       case "workspace":
       case "iterations":
-      case "approvals": case "durable":
+      case "approvals": case "durable": case "prompt": case "p":
       case "mcp":
         return; // second-level picks are executed from the menu rows
       case "btw":

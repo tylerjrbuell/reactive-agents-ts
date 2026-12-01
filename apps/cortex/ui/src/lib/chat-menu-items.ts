@@ -38,6 +38,8 @@ import {
 import type { QuickbarCatalog } from "./chat-quickbar-data.js";
 import { addDocumentPatch, removeDocumentPatch, toggleSkillPatch, type DiscoveredSkill } from "./chat-config-patch.js";
 import { skillDetail } from "./chat-skills.js";
+import { promptRows } from "./chat-prompt-rows.js";
+import type { StoredPrompt } from "./stores/prompt-store.js";
 import { parseMcpQuickAdd } from "./mcp-quick-add.js";
 import { shellOffDetail, shellOffLabel } from "./shell-from-picks.js";
 import { workspaceLabel, workspaceSourceLabel, workspaceSuggestions } from "./workspace-api.js";
@@ -95,6 +97,10 @@ export interface PickerContext {
   /** Pin or unpin a skill for the next message only. */
   readonly toggleQueuedSkill?: (name: string) => void;
   readonly docs: readonly { source: string }[];
+  /** The saved prompt library (`/prompt`); absent until it loads. */
+  readonly prompts?: readonly StoredPrompt[];
+  /** Hand a chosen prompt to the shared pick path (`prompt-pick.ts`): close the menu, fill placeholders, insert, offer tools. */
+  readonly pickPrompt?: (prompt: StoredPrompt) => void;
   /** Apply a single choice and close the menu. */
   readonly apply: (what: string, patch: Patch) => void | Promise<void>;
   readonly setProvider: (provider: string) => void | Promise<void>;
@@ -269,6 +275,8 @@ export function pickerItems(ctx: PickerContext): MenuItem[] {
       return approvalRows(ctx, q, multiRow);
     case "mcp":
       return mcpRows(ctx, q, multiRow);
+    case "prompt":
+      return promptRows(ctx.prompts ?? [], q, (p) => ctx.pickPrompt?.(p));
     case "skill":
       return (ctx.skills ?? []).filter((s) => has(s.name, s.description)).map((s) =>
         multiRow(s.name, "bolt", s.name, `Pin ${s.name}`, () => toggleSkillPatch(ctx.cfg, s), {

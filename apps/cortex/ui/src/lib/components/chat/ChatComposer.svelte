@@ -169,6 +169,7 @@
         types={["task", "snippet"]}
         defaultSaveType="task"
         fillVariables
+        commandRequests
         onSelect={(body, prompt) => {
           void insertPrompt(body);
           offerPromptToolsToChat(prompt);

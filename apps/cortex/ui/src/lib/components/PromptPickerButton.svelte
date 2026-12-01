@@ -1,10 +1,11 @@
 <script lang="ts">
   import PromptFillDialog from "$lib/components/PromptFillDialog.svelte";
-  import { resolvePickedPrompt } from "$lib/prompt-variables.js";
+  import { pickPrompt } from "$lib/prompt-pick.js";
+  import { promptPickRequest, takePromptPickRequest } from "$lib/stores/prompt-pick-request.js";
   import PromptLibrary from "$lib/components/PromptLibrary.svelte";
   import Tooltip from "$lib/components/Tooltip.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
-  import type { PromptType, StoredPrompt } from "$lib/stores/prompt-store.js";
+  import { promptStore, type PromptType, type StoredPrompt } from "$lib/stores/prompt-store.js";
 
   interface Props {
     /** Called with the chosen prompt body and the prompt itself (its attached tools). The popover closes itself. */
@@ -18,9 +19,12 @@
     title?: string;
     /** Ask for each `{{name}}` in a picked body before `onSelect` runs (cancel selects nothing). */
     fillVariables?: boolean;
+    /** Answer the chat `/prompt` command's picks (`stores/prompt-pick-request.ts`); set on the chat composer's button only. */
+    commandRequests?: boolean;
   }
   let {
     fillVariables = false,
+    commandRequests = false,
     onSelect,
     types = [],
     defaultSaveType = "snippet",
@@ -67,15 +71,26 @@
 
   let fill = $state<{ names: string[]; defaults: Record<string, string>; settle: (v: Record<string, string> | null) => void } | null>(null);
 
-  async function choose(body: string, prompt: StoredPrompt) {
+  // The popover's pick and the chat `/prompt` command share one path (`lib/prompt-pick.ts`).
+  async function choose(_body: string, prompt: StoredPrompt) {
     open = false;
-    if (!fillVariables) return onSelect(body, prompt);
-    const text = await resolvePickedPrompt(body, {
+    await pickPrompt(prompt, {
+      fillVariables,
+      onSelect,
       ask: (names, defaults) => new Promise((settle) => (fill = { names, defaults, settle })),
     });
     fill = null;
-    if (text !== null) onSelect(text, prompt);
   }
+
+  // Only the chat composer's button answers `/prompt`; it also loads the library the command lists.
+  $effect(() => {
+    if (!commandRequests) return;
+    void promptStore.load();
+    return promptPickRequest.subscribe((r) => {
+      const prompt = r === null ? null : takePromptPickRequest();
+      if (prompt !== null) void choose(prompt.body, prompt);
+    });
+  });
 
   // Portal the panel to <body> so it escapes overflow/backdrop-blur clipping.
   function portal(node: HTMLElement) {

@@ -22,6 +22,9 @@ export const LIVE_CONFIG_COMMANDS: ReadonlySet<string> = new Set([
   "skill",
   "skills",
   "docs",
+  // `/prompt` (`/p`) only fills the composer with a saved prompt; it is never sent or queued as text.
+  "prompt",
+  "p",
   "agent",
   // `/mcp` toggles or adds an MCP server (a config PATCH, applied next turn).
   "mcp",

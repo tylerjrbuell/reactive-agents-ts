@@ -6,12 +6,12 @@ import type { IconName } from "./icons.js";
 
 export type ChatCommandName =
   | "clear" | "compact" | "fork" | "rerun" | "rewind" | "copy" | "export" | "rename" | "help"
-  | "model" | "provider" | "thinking" | "skill" | "skills" | "docs"
+  | "model" | "provider" | "thinking" | "skill" | "skills" | "prompt" | "p" | "docs"
   | "strategy" | "tools" | "terminal" | "workspace" | "iterations" | "approvals"
   | "durable" | "goal" | "plan" | "execute" | "go" | "loop" | "schedule" | "agent" | "mcp" | "btw";
 
 /** What `/cmd <partial>` offers as second-level choices. */
-export type ChatPicker = "model" | "thinking" | "skill" | "skill-once" | "doc" | "strategy" | "tools" | "terminal" | "workspace" | "iterations" | "approvals" | "durable" | "mcp" | "agent";
+export type ChatPicker = "model" | "thinking" | "skill" | "skill-once" | "prompt" | "doc" | "strategy" | "tools" | "terminal" | "workspace" | "iterations" | "approvals" | "durable" | "mcp" | "agent";
 
 export interface ChatCommand {
   readonly name: ChatCommandName;
@@ -39,6 +39,8 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
   { name: "thinking", icon: "think", summary: "Turn model thinking on, off or auto", arg: "[on|off|auto]", needsTurns: false, picker: "thinking" },
   { name: "skill", icon: "bolt", summary: "Use a workspace skill for your next message only", arg: "[skill]", needsTurns: false, picker: "skill-once" },
   { name: "skills", icon: "bolt", summary: "Pin workspace skills for every turn of this chat", arg: "[skill]", needsTurns: false, picker: "skill" },
+  { name: "prompt", icon: "book", summary: "Insert a saved prompt into the message (fills {{placeholders}}, offers its tools)", arg: "[prompt]", needsTurns: false, picker: "prompt" },
+  { name: "p", icon: "book", summary: "Alias of /prompt", arg: "[prompt]", needsTurns: false, picker: "prompt" },
   { name: "docs", icon: "book", summary: "Give the agent documents to search (RAG)", arg: "[add <path|url>]", needsTurns: false, picker: "doc" },
   { name: "strategy", icon: "strategy", summary: "Switch the reasoning strategy", arg: "[strategy]", needsTurns: false, picker: "strategy" },
   { name: "tools", icon: "tool", summary: "Choose tools: toolsets, single tools, MCP servers, saved agents, how tools are shown", arg: "[tool]", needsTurns: false, picker: "tools" },

@@ -1,0 +1,52 @@
+import { describe, expect, test } from "bun:test";
+import { pickPrompt } from "./prompt-pick.js";
+import type { StoredPrompt } from "./stores/prompt-store.js";
+
+const prompt = (body: string): StoredPrompt => ({ id: 1, name: "p", body, type: "task", tags: "", attachments: { tools: ["web-search"], mcpServerIds: [] }, createdAt: 1, updatedAt: 1 });
+const memory = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+};
+
+describe("pickPrompt: the one pick path of the prompt button and /prompt", () => {
+  test("a plain prompt is selected once, never asks", async () => {
+    const picked: string[] = [];
+    let asked = 0;
+    const ok = await pickPrompt(prompt("hello"), {
+      fillVariables: true,
+      storage: memory(),
+      ask: async () => (asked++, null),
+      onSelect: (text) => void picked.push(text),
+    });
+    expect(ok).toBe(true);
+    expect(asked).toBe(0);
+    expect(picked).toEqual(["hello"]);
+  });
+
+  test("placeholders are asked once and the filled body is selected once, with the prompt", async () => {
+    const calls: Array<[string, StoredPrompt]> = [];
+    let asked = 0;
+    const p = prompt("Summarise {{topic}}");
+    await pickPrompt(p, {
+      fillVariables: true,
+      storage: memory(),
+      ask: async (names) => (asked++, Object.fromEntries(names.map((n) => [n, "cats"]))),
+      onSelect: (text, picked) => void calls.push([text, picked]),
+    });
+    expect(asked).toBe(1);
+    expect(calls).toEqual([["Summarise cats", p]]);
+  });
+
+  test("cancelling the fill selects nothing", async () => {
+    let selected = 0;
+    const ok = await pickPrompt(prompt("Hi {{who}}"), { fillVariables: true, storage: memory(), ask: async () => null, onSelect: () => void selected++ });
+    expect(ok).toBe(false);
+    expect(selected).toBe(0);
+  });
+
+  test("without fillVariables the body goes through untouched", async () => {
+    const picked: string[] = [];
+    await pickPrompt(prompt("Hi {{who}}"), { fillVariables: false, ask: async () => null, onSelect: (t) => void picked.push(t) });
+    expect(picked).toEqual(["Hi {{who}}"]);
+  });
+});
