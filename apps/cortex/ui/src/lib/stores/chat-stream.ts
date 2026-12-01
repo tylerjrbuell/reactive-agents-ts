@@ -32,6 +32,7 @@ import { CORTEX_SERVER_URL } from "../constants.js";
 import { cancelledEnding, completionEnding, failedBeforeStream } from "../turn-ending.js";
 import { liveApprovalAfter, type LiveApproval } from "../chat-live-approval.js";
 import { liveInteractionAfter, type LiveInteraction } from "../chat-live-interaction.js";
+import { controlFactsOfStreamEvent, onChatControlEvent } from "./chat-control.js";
 
 /**
  * Single SSE → ChatTurn reduction shared by the desk Chat store and the run-view
@@ -613,8 +614,12 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
         if (structured !== undefined) apply((turns) => patchTurn(turns, id, (t) => ({ ...t, structured })));
         return;
       }
-      default:
+      default: {
+        // The framework's run-control events (`RunControlRequested` / `RunControlApplied`): Applied ends a pending Stop / Pause.
+        const control = controlFactsOfStreamEvent(event);
+        if (control !== null) onChatControlEvent(control);
         return;
+      }
     }
   }
 }

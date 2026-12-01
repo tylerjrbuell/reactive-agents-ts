@@ -15,6 +15,7 @@
   import { draftSkills } from "$lib/chat-composer-input.js";
   import { tick } from "svelte";
   import ChatModeToggle from "$lib/components/chat/ChatModeToggle.svelte";
+  import ChatControlNote from "$lib/components/chat/ChatControlNote.svelte";
   import ChatPauseButton from "$lib/components/chat/ChatPauseButton.svelte";
   import { interruptPhase } from "$lib/stores/chat-interrupt.js";
   import { isModeShortcut, modeHint, nextMode, type ChatMode } from "$lib/chat-mode.js";
@@ -158,6 +159,7 @@
     {#if usedSkills.length > 0}
       <p id="composer-skills-note" class="sr-only" aria-live="polite">Skills used with this message: {usedSkills.join(", ")}</p>
     {/if}
+    <ChatControlNote />
     <div class="composer-f">
       <ChatModeToggle {mode} onChange={onModeChange} />
       <span class="hint">

@@ -93,6 +93,21 @@ describe("DetachedTurns", () => {
     expect((await late).map((n) => n.tag)).toEqual(["TextDelta", "StreamCompleted"]);
   });
 
+  it("forwards the framework's run-control events to the client with their facts (the chat Stop / Pause ends on Applied)", async () => {
+    const turns = new DetachedTurns();
+    const src = gatedSource();
+    const turn = turns.start("s", "hi", src);
+    src.emit({ _tag: "RunControlRequested", kind: "stop", requestedAt: 1_000 });
+    src.emit({ _tag: "RunControlApplied", kind: "stop", requestedAt: 1_000, appliedAt: 1_230, latencyMs: 230 });
+    src.emit({ _tag: "StreamCancelled", reason: "user", iterationsCompleted: 0 });
+    src.close();
+    await new Promise((r) => setTimeout(r, 10));
+    const frames: string[] = [];
+    for await (const n of turn.attach(0)) frames.push(sseFrame(n));
+    expect(frames.map((f) => (JSON.parse(f.split("data: ")[1]!) as { _tag: string })._tag)).toEqual(["RunControlRequested", "RunControlApplied", "StreamCancelled"]);
+    expect(JSON.parse(frames[1]!.split("data: ")[1]!)).toMatchObject({ kind: "stop", latencyMs: 230, appliedAt: 1_230 });
+  });
+
   it("a source that throws ends the turn with a StreamError", async () => {
     const turns = new DetachedTurns();
     const turn = turns.start("s", "hi", {

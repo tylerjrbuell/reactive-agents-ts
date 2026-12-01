@@ -88,5 +88,6 @@ export function controlNote(current: PendingControl | null, now: number): string
   if (current === null || now - current.requestedAt < CONTROL_NOTE_AFTER_MS) return null;
   if (current.kind === "terminate") return "Aborting the in-flight call and closing the run.";
   const verb = current.kind === "pause" ? "pause" : "stop";
-  return `Waiting for the current model or tool call to finish before it can ${verb}. Terminate ends it now.`;
+  // The framework cuts an in-flight model call at once, so a wait this long is a running tool; only Terminate cuts that.
+  return `Waiting for the running tool to finish before it can ${verb}. Terminate ends it now.`;
 }
