@@ -266,6 +266,8 @@ export function applySchema(db: Database): void {
       type        TEXT    NOT NULL DEFAULT 'snippet',
       tags        TEXT    NOT NULL DEFAULT '[]',
       attachments_json TEXT NOT NULL DEFAULT '{}',
+      use_count   INTEGER NOT NULL DEFAULT 0,
+      last_used_at INTEGER,
       created_at  INTEGER NOT NULL DEFAULT (unixepoch('now','subsec') * 1000),
       updated_at  INTEGER NOT NULL DEFAULT (unixepoch('now','subsec') * 1000)
     );
@@ -494,6 +496,13 @@ export function applySchema(db: Database): void {
   }
   if (!promptCols.includes("attachments_json")) {
     db.exec("ALTER TABLE cortex_prompts ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '{}'");
+  }
+  // Usage ranking: bumped when a prompt is picked; old rows start at 0 / never used.
+  if (!promptCols.includes("use_count")) {
+    db.exec("ALTER TABLE cortex_prompts ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!promptCols.includes("last_used_at")) {
+    db.exec("ALTER TABLE cortex_prompts ADD COLUMN last_used_at INTEGER");
   }
 
   // Run -> chat session lookup (`chatSessionId` on run summaries): only chat-root events carry a session_id.

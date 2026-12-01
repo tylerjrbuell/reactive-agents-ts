@@ -77,6 +77,7 @@
     await pickPrompt(prompt, {
       fillVariables,
       onSelect,
+      recordUse: (id) => promptStore.recordUse(id),
       ask: (names, defaults) => new Promise((settle) => (fill = { names, defaults, settle })),
     });
     fill = null;

@@ -26,6 +26,7 @@
   import PromptRunSettingsField from "$lib/components/PromptRunSettingsField.svelte";
   import { attachmentCount, attachmentSummary, normalizeAttachments, type PromptAttachments } from "$lib/prompt-attachments.js";
   import { loadQuickbarCatalog } from "$lib/chat-quickbar-data.js";
+  import { PROMPT_SORTS, sortPrompts, usageHint, type PromptSort } from "$lib/prompt-usage.js";
 
   let prompts = $state<StoredPrompt[]>([]);
   let search = $state("");
@@ -54,8 +55,10 @@
     return unsubscribe;
   });
 
+  let sort = $state<PromptSort>("newest");
+
   const filtered = $derived(
-    prompts
+    sortPrompts(prompts, sort)
       .filter((p) => (typeFilter === "all" ? true : p.type === typeFilter))
       .filter(
         (p) =>
@@ -154,6 +157,14 @@
       {/each}
     </div>
     <span class="grow"></span>
+    <Select
+      id="pm-sort"
+      class="sort"
+      aria-label="Sort prompts"
+      value={sort}
+      options={PROMPT_SORTS.map((s) => ({ value: s.value, label: s.label }))}
+      onchange={(v) => (sort = PROMPT_SORTS.find((s) => s.value === v)?.value ?? sort)}
+    />
     <Button variant="primary" icon="plus" onclick={() => openCreate(typeFilter === "all" ? "snippet" : typeFilter)}>New prompt</Button>
   </div>
 
@@ -215,7 +226,7 @@
             <IconButton icon="trash" size="sm" label={`Delete ${p.name || "prompt"}`} onclick={() => (deleteTarget = p)} />
           </div>
           <p class="body">{p.body}</p>
-          <p class="when" use:tooltip={new Date(p.updatedAt).toLocaleString()}>Updated {formatRelativeTime(new Date(p.updatedAt).getTime(), Date.now())}</p>
+          <p class="when" use:tooltip={new Date(p.updatedAt).toLocaleString()}>Updated {formatRelativeTime(new Date(p.updatedAt).getTime(), Date.now())} · {usageHint(p, Date.now())}</p>
         </li>
       {/each}
     </ul>
@@ -239,6 +250,7 @@
   .filters { display: flex; flex-wrap: wrap; gap: 6px; }
   .n { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .grow { flex: 1; }
+  .bar :global(.sort) { width: 8.5rem; }
   :global(.pm-editor) { flex: none; }
   .ed-grid { display: grid; grid-template-columns: 1fr 12rem; gap: 12px 16px; }
   .ed-grid :global(.wide) { grid-column: 1 / -1; }

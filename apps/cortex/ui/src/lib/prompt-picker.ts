@@ -8,9 +8,10 @@
  * field's types made the popover say "No saved prompts yet" while the Prompts
  * tab listed prompts saved as Snippet or Task.
  */
+import { compareByRecentUse } from "./prompt-usage.js";
 import type { PromptType, StoredPrompt } from "./stores/prompt-store.js";
 
-/** The prompts to list: filtered by type chip and search, preferred types first, then store order. */
+/** The prompts to list: filtered by type chip and search, preferred types first, then recently and often used first, then store order. */
 export function pickerPrompts(
   prompts: readonly StoredPrompt[],
   opts: { readonly preferred?: readonly PromptType[]; readonly typeFilter?: PromptType | "all"; readonly search?: string } = {},
@@ -22,7 +23,7 @@ export function pickerPrompts(
     .map((p, at) => ({ p, at }))
     .filter(({ p }) => (opts.typeFilter ?? "all") === "all" || p.type === opts.typeFilter)
     .filter(({ p }) => q === "" || p.name.toLowerCase().includes(q) || p.body.toLowerCase().includes(q))
-    .sort((a, b) => rank(a.p) - rank(b.p) || a.at - b.at)
+    .sort((a, b) => rank(a.p) - rank(b.p) || compareByRecentUse(a.p, b.p) || a.at - b.at)
     .map(({ p }) => p);
 }
 

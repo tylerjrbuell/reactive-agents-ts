@@ -93,6 +93,10 @@ export interface PromptRow {
   tags: string;
   /** Tools and MCP servers the prompt prefills when picked. */
   attachments: PromptAttachments;
+  /** How many times the prompt was picked (0 for a prompt never used). */
+  useCount: number;
+  /** Epoch ms of the latest pick, null when never used. */
+  lastUsedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -112,6 +116,8 @@ type RawRow = {
   type: string;
   tags: string;
   attachments_json: string;
+  use_count: number;
+  last_used_at: number | null;
   created_at: number;
   updated_at: number;
 };
@@ -124,6 +130,8 @@ function mapRow(r: RawRow): PromptRow {
     type: isPromptType(r.type) ? r.type : "snippet",
     tags: r.tags,
     attachments: cleanAttachments(r.attachments_json),
+    useCount: r.use_count ?? 0,
+    lastUsedAt: r.last_used_at ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -145,7 +153,7 @@ export function insertPrompt(db: Database, input: PromptInput): number {
 export function listPrompts(db: Database): PromptRow[] {
   const rows = db
     .prepare(
-      "SELECT id, name, body, type, tags, attachments_json, created_at, updated_at FROM cortex_prompts ORDER BY created_at DESC",
+      "SELECT id, name, body, type, tags, attachments_json, use_count, last_used_at, created_at, updated_at FROM cortex_prompts ORDER BY created_at DESC",
     )
     .all() as RawRow[];
   return rows.map(mapRow);
@@ -156,6 +164,16 @@ export function updatePrompt(db: Database, id: number, input: PromptInput): void
   db.prepare(
     "UPDATE cortex_prompts SET name = ?, body = ?, type = ?, tags = ?, attachments_json = COALESCE(?, attachments_json), updated_at = (unixepoch('now','subsec') * 1000) WHERE id = ?",
   ).run(input.name ?? "", input.body, input.type ?? "snippet", JSON.stringify(input.tags ?? []), attachments, id);
+}
+
+/**
+ * Count one pick of a prompt: one atomic UPDATE bumps `use_count` and stamps `last_used_at`.
+ * Leaves `updated_at` alone (a pick is not an edit); an unknown id changes nothing.
+ */
+export function recordPromptUse(db: Database, id: number): void {
+  db.prepare(
+    "UPDATE cortex_prompts SET use_count = use_count + 1, last_used_at = (unixepoch('now','subsec') * 1000) WHERE id = ?",
+  ).run(id);
 }
 
 export function deletePrompt(db: Database, id: number): void {

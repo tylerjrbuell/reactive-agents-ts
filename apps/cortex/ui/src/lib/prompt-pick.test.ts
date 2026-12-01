@@ -37,6 +37,33 @@ describe("pickPrompt: the one pick path of the prompt button and /prompt", () =>
     expect(calls).toEqual([["Summarise cats", p]]);
   });
 
+  test("a confirmed pick records one use, after onSelect; a plain pick too", async () => {
+    const order: string[] = [];
+    const p = prompt("Summarise {{topic}}");
+    await pickPrompt(p, {
+      fillVariables: true,
+      storage: memory(),
+      ask: async (names) => Object.fromEntries(names.map((n) => [n, "cats"])),
+      onSelect: () => void order.push("select"),
+      recordUse: (id) => void order.push(`use:${id}`),
+    });
+    await pickPrompt(prompt("hi"), { fillVariables: false, ask: async () => null, onSelect: () => void order.push("select"), recordUse: (id) => void order.push(`use:${id}`) });
+    expect(order).toEqual(["select", "use:1", "select", "use:1"]);
+  });
+
+  test("a cancelled fill records no use", async () => {
+    const used: number[] = [];
+    await pickPrompt(prompt("Hi {{who}}"), { fillVariables: true, storage: memory(), ask: async () => null, onSelect: () => undefined, recordUse: (id) => void used.push(id) });
+    expect(used).toEqual([]);
+  });
+
+  test("a recording that throws never blocks the pick", async () => {
+    const picked: string[] = [];
+    const ok = await pickPrompt(prompt("hi"), { fillVariables: false, ask: async () => null, onSelect: (t) => void picked.push(t), recordUse: () => { throw new Error("offline"); } });
+    expect(ok).toBe(true);
+    expect(picked).toEqual(["hi"]);
+  });
+
   test("cancelling the fill selects nothing", async () => {
     let selected = 0;
     const ok = await pickPrompt(prompt("Hi {{who}}"), { fillVariables: true, storage: memory(), ask: async () => null, onSelect: () => void selected++ });

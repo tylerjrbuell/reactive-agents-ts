@@ -19,6 +19,10 @@ export interface StoredPrompt {
   tags: string;
   /** Tools and MCP servers picking this prompt prefills (`lib/prompt-attachments.ts`). */
   attachments: PromptAttachments;
+  /** Times the prompt was picked; absent from an older server (read as 0). */
+  useCount?: number;
+  /** Epoch ms of the latest pick; null or absent when never used. */
+  lastUsedAt?: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -88,6 +92,17 @@ export const promptStore = {
       return res.ok;
     } catch {
       return false;
+    }
+  },
+
+  /** Count one pick: the local row updates at once, the server call is best-effort (a failure never blocks a pick). */
+  async recordUse(id: number): Promise<void> {
+    const now = Date.now();
+    store.update((list) => list.map((p) => (p.id === id ? { ...p, useCount: (p.useCount ?? 0) + 1, lastUsedAt: now } : p)));
+    try {
+      await fetch(`${CORTEX_SERVER_URL}/api/prompts/${id}/use`, { method: "POST" });
+    } catch {
+      // ignore: the next load shows the server's count
     }
   },
 

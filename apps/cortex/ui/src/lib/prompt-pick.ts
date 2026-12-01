@@ -15,16 +15,29 @@ export interface PickPromptDeps {
   readonly storage?: ValueStorage;
   /** Called once with the text to use and the prompt itself (its attached tools). */
   readonly onSelect: (text: string, prompt: StoredPrompt) => void;
+  /** Count the pick (`promptStore.recordUse`); called once after `onSelect`, never on a cancelled fill. A throw never blocks the pick. */
+  readonly recordUse?: (id: number) => void | Promise<void>;
+}
+
+/** Fire-and-forget: a failed recording must not fail or delay the pick. */
+function countUse(prompt: StoredPrompt, deps: PickPromptDeps): void {
+  try {
+    void Promise.resolve(deps.recordUse?.(prompt.id)).catch(() => undefined);
+  } catch {
+    // recording is best-effort
+  }
 }
 
 /** Pick `prompt`: fill its placeholders when asked to, then `onSelect`. False when the user cancelled the fill. */
 export async function pickPrompt(prompt: StoredPrompt, deps: PickPromptDeps): Promise<boolean> {
   if (!deps.fillVariables) {
     deps.onSelect(prompt.body, prompt);
+    countUse(prompt, deps);
     return true;
   }
   const text = await resolvePickedPrompt(prompt.body, { ask: deps.ask, ...(deps.storage ? { storage: deps.storage } : {}) });
   if (text === null) return false;
   deps.onSelect(text, prompt);
+  countUse(prompt, deps);
   return true;
 }
