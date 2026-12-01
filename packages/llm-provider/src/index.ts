@@ -183,6 +183,7 @@ export type {
   CompletionRequest,
   CompletionResponse,
   LlmCallPurpose,
+  LLMTraceContext,
   StreamEvent,
   StructuredCompletionRequest,
   TruncationStrategy,

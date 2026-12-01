@@ -495,6 +495,8 @@ export type TokenLogprob = {
  */
 import type { LlmCallPurpose } from "@reactive-agents/core";
 export type { LlmCallPurpose };
+import type { LLMTraceContext } from "./trace-context.js";
+export type { LLMTraceContext };
 
 /**
  * Request to the LLM for a completion.
@@ -592,20 +594,18 @@ export type CompletionRequest = {
    */
   readonly thinking?: boolean;
   /**
-   * OBSERVABILITY-ONLY run correlation. Carries the kernel's taskId/iteration
-   * so the observable-LLM wrapper can key LLMExchange trace events to the real
-   * run instead of a global `llm-direct` placeholder.
+   * OBSERVABILITY-ONLY run correlation plus per-call context attribution
+   * (callId, contextWindow, toolSchemas, context). The observable-LLM wrapper
+   * copies it onto `LLMExchangeEmitted`.
    *
    * Providers MUST NOT read this field or send it to any API — it is a pure
    * no-op for every adapter (anthropic/openai/gemini/ollama/litellm/test),
    * which construct their API payloads from explicit fields and ignore it.
    * It is snapshotted at request-build time (not read at stream finalization),
-   * so it is immune to FiberRef-inheritance streaming regressions.
+   * so it is immune to FiberRef-inheritance streaming regressions. Shape and
+   * field docs: {@link LLMTraceContext} (`trace-context.ts`).
    */
-  readonly traceContext?: {
-    readonly taskId?: string;
-    readonly iteration?: number;
-  };
+  readonly traceContext?: LLMTraceContext;
 };
 
 // ─── Completion Response ───
