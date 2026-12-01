@@ -79,6 +79,7 @@ agent.withHarness({
 | `numCtxPolicy` | `"fixed" \| "demand"` | `"fixed"` | none — config-only, no `RA_*` flag |
 | `actOrAnswer` | `boolean \| "proactive" \| "auto"` | `false` | `RA_ACT_OR_ANSWER` (`=1`, `=proactive` or `=auto`) |
 | `inputCoverage` | `boolean` | `false` | `RA_INPUT_COVERAGE` (`=1`) |
+| `writeCoverage` | `boolean` | `false` | `RA_WRITE_COVERAGE` (`=1`) |
 | `actionGrounding` | `boolean` | `false` | `RA_ACTION_GROUNDING` (`=1`); see [Action grounding and verify command](#action-grounding-and-verify-command) |
 | `verifyCommand` | `string` (unset = none) | unset | `RA_VERIFY_COMMAND` |
 | `parallelToolHint` | `boolean \| "always"` | `true` (calibration-gated) | `RA_PARALLEL_TOOL_HINT` (`=0` to disable, `=always` to force) |
@@ -140,6 +141,18 @@ finish until each listed input has been read, so reading one listed file no
 longer counts as reading them all. `run-started.config` records it as
 `mechanisms.inputCoverage`. Opt-in and off by default pending an ablation
 measurement.
+
+`writeCoverage: true` is the write-side counterpart. When the task asks for an
+in-place edit ("fix the bugs in `src/a.ts` and `src/b.ts`", "edit each",
+"in place"), each file it lists that already exists at run start and is not a
+test file (`tests/`, `*.test.*`, `*.spec.*`) becomes its own completion
+requirement, met only by a successful write of that path. One write no longer
+counts as fixing every target: the exit gate lists each unwritten target, and
+`actOrAnswer` counts it as outstanding tool work. URLs and paths the task asks
+you to create are never targets. Neither switch applies in a plan posture, in a
+plan step's kernel, or when the run's tools are only harness meta-tools.
+`run-started.config` records it as `mechanisms.writeCoverage`. Opt-in and off
+by default pending an ablation measurement.
 
 ### Action grounding and verify command
 
