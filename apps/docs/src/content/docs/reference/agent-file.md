@@ -21,7 +21,7 @@ Three functions do the work. They are exported from `reactive-agents` and `@reac
 | `agentConfigFromAgentSpec(doc, options?)` | Agent Spec document to `AgentConfig`. Returns an `Effect` that fails with `AgentSpecError`. |
 | `loadAgentFile(path, options?)` | Reads a JSON file: an Agent Spec document or a plain `AgentConfig` JSON. Fails with `AgentSpecError` or `AgentFileReadError`. |
 
-This API is new and [unstable](/reference/stability/#whats-unstable-as-of-v019): the mapping may still change between minor versions. The file format itself is versioned (see [Versions](#versions)).
+This API is new and [unstable](/reference/stability/#whats-unstable): the mapping may still change between minor versions. The file format itself is versioned (see [Versions](#versions)).
 
 ## Write a file
 

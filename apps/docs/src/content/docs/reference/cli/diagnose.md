@@ -28,7 +28,7 @@ rax diagnose cause|attribute <runId|path> --segment=<n|all>  # pick a run when s
 
 ## Try it without a key
 
-From the next release (0.19.0), `@reactive-agents/diagnose` ships one real recorded failed run (qwen2.5-coder:14b via Ollama, an experimental opt-in configuration). You need no API key, no model and no run of your own:
+Since 0.19.0, `@reactive-agents/diagnose` ships one real recorded failed run (qwen2.5-coder:14b via Ollama, an experimental opt-in configuration). You need no API key, no model and no run of your own:
 
 ```bash
 npm install @reactive-agents/diagnose

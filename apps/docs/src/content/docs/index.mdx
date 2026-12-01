@@ -273,29 +273,29 @@ Using Claude Code, Cursor, VS Code or Codex? Give it these docs, the skills and 
 <div class="ra-section-card ra-panel">
   <div class="ra-panel-inner">
 
-## New in v0.19.0
+## New in v0.20.0
 
-v0.19.0 makes an agent quiet and private unless you ask otherwise, makes every finished run say plainly how it ended and what it cost, and lets any durable run be stopped and continued. Several defaults changed: read the upgrade notes first.
+v0.20.0 lets an agent leave the program that built it: save it as a portable file, run that file as a Unix process, or serve it to Claude Code, Cursor or Codex over MCP. The new serving and file APIs are experimental, and a few CLI behaviors changed: read [the changes you may notice](/guides/whats-new/#changes-you-may-notice) first.
 
 <div class="ra-release-cards">
 <CardGrid>
-    <Card title="Honest outcomes" icon="approve-check">
-        Every run carries `result.outcome` (`success`, `partial`, `failed` or `abstained`). A failed run ships an empty `output` and the cause on `result.error`.
+    <Card title="A portable agent file" icon="document">
+        `agentConfigToAgentSpec(config)` saves an agent as an Open Agent Spec file and `loadAgentFile(path)` reads it back. Keys become references, never values. `rax run --agent researcher.agent.json "task"` runs the file as a process: answer on stdout, exit code from the run's outcome.
 
-        [Read AgentResult](/reference/builder-api/agent-result/)
+        [Read Portable Agent File](/reference/agent-file/)
     </Card>
-    <Card title="Costs that match the bill" icon="setting">
-        Calls are priced per model from a bundled price list, an unknown price is reported as unknown, and `await result.totalCost?.()` gives the billed total.
+    <Card title="Serve an agent over MCP" icon="puzzle">
+        `agent.serveMCP()` or `rax serve --protocol mcp` exposes the agent to MCP hosts as one `run_agent` tool, over loopback HTTP with token, Host and Origin checks, or over stdio.
 
-        [Read Cost Tracking](/features/cost-tracking/)
+        [Read Serve over MCP](/guides/serve-over-mcp/)
     </Card>
-    <Card title="Stop, pause and continue" icon="setting">
-        `agent.resumeRun(runId)` continues a durable run that a stop, pause, budget, timeout or crash ended, and `agent.plan()` returns a typed plan to execute.
+    <Card title="Docs for your version" icon="open-book">
+        `@reactive-agents/docs-mcp` gives your coding agent these docs, the skills and the runnable examples for its version, offline. New projects register it in `.mcp.json`.
 
-        [Read Durable Execution](/guides/durable-execution/)
+        [Use the docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server)
     </Card>
-    <Card title="Channels to any agent" icon="approve-check">
-        `.withChannels()` routes Telegram, Signal and webhook conversations to any agent, and unknown senders are rejected by default.
+    <Card title="Save a provider key once" icon="setting">
+        `rax keys set <provider>` stores a key per user. `rax run`, `rax serve` and Cortex use it when the environment variable is unset; builder code opts in with `useStoredKey: true`.
 
         [See the release highlights](/guides/whats-new/)
     </Card>

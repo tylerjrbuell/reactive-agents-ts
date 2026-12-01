@@ -5,7 +5,8 @@
  *   - a Discord invite other than the canonical one (a dead invite shipped to npm),
  *   - "Node.js support is on the roadmap" (Node 22.5+ is supported via runtime-shim),
  *   - "requires Bun" / "Bun ... required" with no Node mention (Bun is recommended, never required),
- *   - "zero any" / "no any" absolutes (falsifiable; the repo has an `as any` ceiling gate, not zero).
+ *   - "zero any" / "no any" absolutes (falsifiable; the repo has an `as any` ceiling gate, not zero),
+ *   - copy that names an older release as the current one ("We're at v0.19.0"; see `findStaleVersionClaims`).
  *
  * Pure functions here so the test can feed strings; `scanRepo` walks the public surface.
  */
@@ -275,8 +276,77 @@ export function findOversizePage(
   return [];
 }
 
-/** Scan one file's text. `file` is only used to label findings. Pass `metrics` to enable the count rule. */
-export function scanText(file: string, text: string, metrics?: MetricCounts): StaleClaim[] {
+/**
+ * `current-version-claim` (v0.20 launch audit N8, 2026-11-30). Copy that names a release as the
+ * current one ("We're at v0.19.0", "early access (v0.19.0)", a "## New in v0.19.0" heading, a
+ * heading "as of v0.19", "next release (0.19.0)") goes stale on the next release, and no gate
+ * caught it: the docs homepage said v0.19 was new after the v0.20 notes were written.
+ * The rule flags such a claim when it names a version older than the current release
+ * (for "next release", one not newer). Prefer wording without a version ("pre-1.0", a link to
+ * What's New). Release notes and generated data are history and are skipped.
+ */
+const VERSION_CLAIM_SKIP = /whats-new|CHANGELOG|src\/data\/|apps\/docs\/scripts\//;
+const V = String.raw`v?(\d+\.\d+(?:\.\d+)?)`;
+const CURRENT_VERSION_PATTERNS: readonly RegExp[] = [
+  new RegExp(String.raw`\bwe(?:'|’)re\s+(?:at|on)\s+\**` + V, "i"),
+  new RegExp(String.raw`\bearly access\s*\(\s*` + V, "i"),
+  new RegExp(String.raw`\b(?:currently|current release is|latest release is)\s+\**` + V, "i"),
+  new RegExp(String.raw`^#{1,6}\s+New in\s+` + V, "i"),
+  new RegExp(String.raw`^#{1,6}\s.*\bas of\s+` + V, "i"),
+];
+const NEXT_RELEASE_PATTERN = new RegExp(String.raw`\bnext release\s*\(\s*` + V + String.raw`\s*\)`, "i");
+
+type Semver = readonly [number, number, number];
+function parseSemver(v: string): { readonly parts: Semver; readonly hasPatch: boolean } {
+  const [a = 0, b = 0, c = 0] = v.split(".").map(Number);
+  return { parts: [a, b, c], hasPatch: v.split(".").length > 2 };
+}
+/** Compare `claim` to `current`; a claim without a patch number compares on major.minor only. */
+function compareVersion(claim: string, current: string): number {
+  const c = parseSemver(claim);
+  const cur = parseSemver(current).parts;
+  const n = c.hasPatch ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    if (c.parts[i] !== cur[i]) return c.parts[i] - cur[i];
+  }
+  return 0;
+}
+
+/** Findings for current-version claims older than `current` (e.g. "0.20.0") in one file. */
+export function findStaleVersionClaims(file: string, text: string, current: string): StaleClaim[] {
+  if (VERSION_CLAIM_SKIP.test(file)) return [];
+  const out: StaleClaim[] = [];
+  text.split("\n").forEach((line, i) => {
+    for (const p of CURRENT_VERSION_PATTERNS) {
+      const m = p.exec(line);
+      if (m?.[1] && compareVersion(m[1], current) < 0) {
+        out.push({ file, line: i + 1, rule: "current-version-claim", text: `${m[0].trim()} (current release: ${current}); drop the version or link What's New` });
+      }
+    }
+    const next = NEXT_RELEASE_PATTERN.exec(line);
+    if (next?.[1] && compareVersion(next[1], current) <= 0) {
+      out.push({ file, line: i + 1, rule: "current-version-claim", text: `${next[0].trim()} has shipped (current release: ${current})` });
+    }
+  });
+  return out;
+}
+
+/**
+ * The current release: the newest `## vX.Y.Z` heading in What's New (notes are written before the
+ * tag) or the repo-root VERSION file (the last published release), whichever is higher.
+ */
+export function currentRelease(whatsNew: string, versionFile: string): string {
+  const notes = /^##\s+v(\d+\.\d+\.\d+)\b/m.exec(whatsNew)?.[1];
+  const published = versionFile.trim();
+  if (!notes) return published;
+  return compareVersion(notes, published) > 0 ? notes : published;
+}
+
+/**
+ * Scan one file's text. `file` is only used to label findings. Pass `metrics` to enable the count
+ * rule and `currentVersion` to enable the current-version rule.
+ */
+export function scanText(file: string, text: string, metrics?: MetricCounts, currentVersion?: string): StaleClaim[] {
   const out: StaleClaim[] = [];
   if (/\.mdx?$/.test(file) && !STRATEGY_TABLE_EXEMPT.test(file)) {
     for (const line of findStrategyTables(text)) {
@@ -290,6 +360,7 @@ export function scanText(file: string, text: string, metrics?: MetricCounts): St
   }
   out.push(...findHomeDuplicates(file, text));
   out.push(...findOversizePage(file, text));
+  if (currentVersion) out.push(...findStaleVersionClaims(file, text, currentVersion));
   const lines = text.split("\n");
   lines.forEach((line, i) => {
     // Shields.io badge URLs percent-encode their text; decode the common escapes.
@@ -341,10 +412,14 @@ export function scanRepo(repoRoot: string): StaleClaim[] {
   const metrics = JSON.parse(
     readFileSync(join(repoRoot, "apps/docs/src/data/metrics.json"), "utf8"),
   ) as MetricCounts;
+  const current = currentRelease(
+    readFileSync(join(repoRoot, "apps/docs/src/content/docs/guides/whats-new.mdx"), "utf8"),
+    readFileSync(join(repoRoot, "VERSION"), "utf8"),
+  );
   const out: StaleClaim[] = [];
   for (const f of files) {
     const text = readFileSync(f, "utf8");
-    out.push(...scanText(relative(repoRoot, f), text, metrics));
+    out.push(...scanText(relative(repoRoot, f), text, metrics, current));
     out.push(...findOversizePage(relative(repoRoot, f), text, true).filter((c) => c.rule === "oversize-exception-stale"));
   }
   return out;

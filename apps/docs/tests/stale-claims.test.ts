@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { resolve } from "node:path";
-import { findOversizePage, OVERSIZE_EXCEPTIONS, scanRepo, scanText } from "../scripts/stale-claims";
+import { currentRelease, findOversizePage, OVERSIZE_EXCEPTIONS, scanRepo, scanText } from "../scripts/stale-claims";
 
 const rules = (t: string) => scanText("x.md", t).map((c) => c.rule);
 
@@ -158,6 +158,36 @@ describe("stale-claims guard", () => {
     });
     it("ignores files outside the content collection", () => {
       expect(scanText("apps/docs/skills/x/SKILL.md", page(9000))).toEqual([]);
+    });
+  });
+
+  describe("current-version-claim (copy that names an old release as current)", () => {
+    const v = (t: string, file = "x.md") => scanText(file, t, undefined, "0.20.0").map((c) => c.rule);
+    it("flags an older release named as current", () => {
+      expect(v("- We're at **v0.19.0** — while the version is 0.x")).toEqual(["current-version-claim"]);
+      expect(v("We’re on v0.19")).toEqual(["current-version-claim"]);
+      expect(v("Reactive Agents is early access (v0.19.0, MIT).")).toEqual(["current-version-claim"]);
+      expect(v("## New in v0.19.0")).toEqual(["current-version-claim"]);
+      expect(v("## What's stable as of v0.19")).toEqual(["current-version-claim"]);
+      expect(v("From the next release (0.19.0), the package ships a run.")).toEqual(["current-version-claim"]);
+      expect(v("From the next release (0.20.0), the package ships a run.")).toEqual(["current-version-claim"]);
+    });
+    it("allows the current release, the next one, history and version-free wording", () => {
+      expect(v("We're at v0.20.0")).toEqual([]);
+      expect(v("## New in v0.20")).toEqual([]);
+      expect(v("From the next release (0.21.0), it ships.")).toEqual([]);
+      expect(v("Since 0.19.0, the package ships a run; as of v0.14 a child forks.")).toEqual([]);
+      expect(v("- **`agent.plan()`** — new in 0.19")).toEqual([]);
+      expect(v("We're pre-1.0; see What's New for the current release.")).toEqual([]);
+      expect(v("## New in v0.19.0", "apps/docs/src/content/docs/guides/whats-new/v0-19.mdx")).toEqual([]);
+    });
+    it("is off without a current version (pure-text callers)", () => {
+      expect(rules("We're at v0.1.0")).toEqual([]);
+    });
+    it("takes the current release from What's New or VERSION, whichever is higher", () => {
+      expect(currentRelease("intro\n\n## v0.20.0 - Agents (December 2026)\n\n## v0.19.1", "0.19.1\n")).toBe("0.20.0");
+      expect(currentRelease("## v0.19.0 - old", "0.19.1\n")).toBe("0.19.1");
+      expect(currentRelease("no headings", "0.19.1\n")).toBe("0.19.1");
     });
   });
 

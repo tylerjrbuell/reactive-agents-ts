@@ -1,8 +1,8 @@
 ---
 title: API Stability & Versioning
 description: >-
-  SemVer commitments, stability tiers, what's stable vs experimental as of
-  v0.19, and the deprecation policy.
+  SemVer commitments, stability tiers, what's stable vs experimental in the
+  current release, and the deprecation policy.
 topic: releases
 related:
   - guides/whats-new
@@ -23,7 +23,9 @@ Every public surface falls into one of three tiers. The tier is recorded on this
 | **Unstable** | API may change between minor versions with a CHANGELOG note. Suitable for production if you pin exactly. | Yes, between minors, with a migration note. |
 | **Experimental** | Active R&D. May change shape between any release. Use at your own risk; expect to update code on each upgrade. | Anytime, including patch. |
 
-## What's stable as of v0.19
+## What's stable
+
+These lists describe the current release, the newest entry in [What's New](/guides/whats-new/). An item marked *(new in 0.N)* reached its tier in that release.
 
 The following surfaces are tier-1 stable: the safest to depend on. We aim to keep them source-compatible across `0.x` minors, with a deprecation cycle where possible; any exception is listed in that release's notes.
 
@@ -41,7 +43,7 @@ The following surfaces are tier-1 stable: the safest to depend on. We aim to kee
 - **AgentResult shape** — `.run()` and `.runStream()` return values
 - **Raw provider clients** — `AnthropicProviderLive`, `OpenAIProviderLive`, `LocalProviderLive`, `GeminiProviderLive`, `GroqProviderLive`, `XAIProviderLive`, `LiteLLMProviderLive` exported as standalone Effect Layers (you can skip the harness entirely)
 
-## What's unstable as of v0.19
+## What's unstable
 
 These work, but the **shape may change** in a later minor. Pin exact versions if you depend on them.
 
@@ -69,7 +71,7 @@ These work, but the **shape may change** in a later minor. Pin exact versions if
 - **Portable agent file** *(new in 0.20)* — `agentConfigToAgentSpec`, `agentConfigFromAgentSpec`, `loadAgentFile` and `AgentSpecError` (see [Portable Agent File](/reference/agent-file/)). The file is versioned (`agentspec_version`, plus `schemaVersion` on the Reactive Agents metadata block), but the mapping may still change between minors.
 - **`create-reactive-agent`** — the scaffolder. Templates and generated project shape change with each minor.
 
-## What's experimental as of v0.19
+## What's experimental
 
 Use at your own risk. Will change.
 
