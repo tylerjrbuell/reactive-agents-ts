@@ -134,6 +134,8 @@ export const MAXIMAL_CONFIG: AgentConfig = {
     // Must name an existing directory (validated by .withTools()); stored absolute.
     workspace: tmpdir(),
     workspaceContext: true,
+    // Absolute, access explicit: stored as given, so the round-trip compares equal.
+    additionalRoots: [{ path: tmpdir(), access: "read-write" }],
     webSearch: { providers: ["tavily", "duckduckgo"] },
   },
   guardrails: {

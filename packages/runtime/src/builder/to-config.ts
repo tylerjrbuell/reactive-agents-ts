@@ -228,6 +228,7 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
     if (to?.maxCallsPerTool !== undefined) t["maxCallsPerTool"] = { ...to.maxCallsPerTool };
     if (to?.workspace !== undefined) t["workspace"] = to.workspace;
     if (to?.workspaceContext !== undefined) t["workspaceContext"] = to.workspaceContext;
+    if (to?.additionalRoots !== undefined) t["additionalRoots"] = to.additionalRoots.map((r) => ({ ...r }));
     if (to?.disclosure !== undefined) t["disclosure"] = to.disclosure;
     if (to?.schemaBudget !== undefined) t["schemaBudget"] = to.schemaBudget;
     // Providers only: API keys are runtime-only and never serialized.

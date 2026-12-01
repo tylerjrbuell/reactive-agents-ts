@@ -21,6 +21,8 @@ import { readPosture } from "../chat/todo-seed.js";
 import { buildRunConfigSnapshot, isLeanHarness, resolveRunOrigin } from "./execute-run-config.js";
 import type { RunSkillsRecord } from "./bootstrap/skill-resolve.js";
 import { workspaceContextEnabled } from "./workspace-context.js";
+import { getRunSlot } from "@reactive-agents/core/internal/run-scope";
+import { additionalRootsSlot } from "@reactive-agents/tools/internal/run-slots";
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
 import type { CalibrationResolution } from "./execute-calibration-record.js";
 
@@ -83,6 +85,8 @@ export const publishAgentStarted = (
     const startedTaskText = extractTaskText(task.input);
     const startedTaskClipped = startedTaskText.length > STARTED_TASK_CAP;
     const workspaceContext = yield* workspaceContextEnabled;
+    // `.withTools({ additionalRoots })` as bound by the run entry (engine/start-run.ts).
+    const additionalRoots = yield* getRunSlot(additionalRootsSlot);
     yield* eb.publish({
       _tag: "AgentStarted",
       taskId: ctx.taskId,
@@ -111,6 +115,7 @@ export const publishAgentStarted = (
           model: String(ctx.selectedModel ?? "unknown"),
           lean: isLeanHarness(config),
           workspaceContext,
+          ...(additionalRoots !== undefined ? { additionalRoots } : {}),
           ...(skills !== undefined ? { skills } : {}),
           ...(calibration !== undefined ? { calibration } : {}),
           ...(calibrationResolution !== undefined ? { calibrationResolution } : {}),

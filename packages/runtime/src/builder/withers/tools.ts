@@ -16,6 +16,7 @@ import {
 } from '@reactive-agents/tools';
 import { Effect, Either } from "effect";
 import { resolveWorkspaceDir } from "../../engine/start-run.js";
+import { resolveAdditionalRoots } from "./additional-roots.js";
 import type { ReactiveAgentBuilder } from "../../builder.js";
 import type { ToolsOptions } from "../../builder.js";
 import type { RequiredToolsOptions } from "../types.js";
@@ -106,6 +107,7 @@ const TOOLS_OPTION_KEYS: Readonly<Record<keyof ToolsOptions, true>> = {
   maxCallsPerTool: true,
   workspace: true,
   workspaceContext: true,
+  additionalRoots: true,
   webSearch: true,
 };
 
@@ -136,6 +138,10 @@ const TOOLS_OPTION_SUGGESTIONS: Readonly<Record<string, keyof ToolsOptions>> = {
   fileRoot: "workspace",
   projectContext: "workspaceContext",
   workspaceInfo: "workspaceContext",
+  allowedDirectories: "additionalRoots",
+  allowedRoots: "additionalRoots",
+  extraRoots: "additionalRoots",
+  roots: "additionalRoots",
   disclosureMode: "disclosure",
   toolDisclosure: "disclosure",
   schemaTokens: "schemaBudget",
@@ -186,7 +192,10 @@ export const unknownToolsOptionKeys = (
  * per tool name). A `maxCallsPerTool` cap that is not a positive integer
  * throws `ToolsOptionError` before any state changes, as does a `workspace`
  * that is not an existing directory; a valid `workspace` is stored absolute
- * (a later call's `workspace` replaces an earlier one). An unknown
+ * (a later call's `workspace` replaces an earlier one). `additionalRoots`
+ * entries are validated the same way (`ToolsOptionError` names the bad
+ * entry) and stored absolute; a later call's list replaces an earlier one.
+ * An unknown
  * `disclosure` mode, a `schemaBudget` that is not an integer >= 500, or a
  * scalar `builtins` name that resolves to no built-in, also throws
  * `ToolsOptionError`; a valid scalar name is stored as `[name]`. The
@@ -214,6 +223,10 @@ export const applyWithTools = (
   const workspace =
     options?.workspace !== undefined ? resolveWorkspaceDir(options.workspace, "withTools({ workspace })") : undefined;
   if (workspace !== undefined && Either.isLeft(workspace)) throw workspace.left;
+  // Stored absolute and normalized (`~` expanded, access defaulted to "read").
+  const additionalRoots =
+    options?.additionalRoots !== undefined ? resolveAdditionalRoots(options.additionalRoots) : undefined;
+  if (additionalRoots !== undefined && Either.isLeft(additionalRoots)) throw additionalRoots.left;
   if (options?.disclosure !== undefined && !isToolDisclosure(options.disclosure)) {
     throw new ToolsOptionError({
       option: "disclosure",
@@ -254,6 +267,7 @@ export const applyWithTools = (
         ? { maxCallsPerTool: { ...previous?.maxCallsPerTool, ...rest.maxCallsPerTool } }
         : {}),
       ...(workspace !== undefined ? { workspace: workspace.right } : {}),
+      ...(additionalRoots !== undefined ? { additionalRoots: additionalRoots.right } : {}),
       ...(rest.builtins !== undefined ? { builtins: builtins.right } : {}),
       // The deprecated alias is stored as what it means, so `toConfig()` and
       // the run record say "auto".

@@ -138,7 +138,7 @@ await agent.run("Add a unit test for parseDate");
 
 The workspace is one root for every tool that touches the file system:
 
-- **File tools** (`file-read`, `file-write`, `file-edit`, `list-directory`, `grep`) resolve relative paths against the workspace and refuse paths outside it.
+- **File tools** (`file-read`, `file-write`, `file-edit`, `list-directory`, `grep`) resolve relative paths against the workspace and refuse paths outside it (unless you grant [extra directories](#extra-directories-additionalroots)).
 - **`shell-execute`** runs with the workspace as its working directory. A file the agent wrote with `file-write` is where the shell's `ls` or `bun test` finds it.
 - **Sub-agents** inherit the workspace.
 
@@ -169,7 +169,39 @@ A relative path resolves against `process.cwd()` and is stored as an absolute pa
 
 The working directory is not a sandbox for shell commands. The command allowlist and blocklist are what limit the shell. `cwd` only decides where relative paths in a command land. The shell never sees your real home directory. With a workspace, each command gets a fresh, private `HOME` and `TMPDIR` outside the workspace, deleted when the command ends, so `~`, dotfiles and tool caches never land in your project (caches do not persist between commands). Without a workspace, the shell's own throwaway sandbox directory is `HOME`.
 
-Every path in a command, including a redirect target, must stay inside the working directory, and writes to system paths such as `/etc/` and `/dev/` are refused. One exception: a redirect whose target is exactly `/dev/null` is allowed, so `cmd 2>/dev/null`, `cmd >/dev/null 2>&1`, `cmd &>/dev/null` and `cmd </dev/null` run. Any other `/dev/` target (`>/dev/sda`, `>/dev/null2`, `>/dev/./sda`) is still refused, and so is anything glued after the null redirect (`2>/dev/null>/etc/x`). The read-only `git` toolset shell also allows redirects to exactly `/dev/null` (`git log 2>/dev/null`) and refuses output redirects to any other file.
+Every path in a command, including a redirect target, must stay inside the working directory or an [additional root](#extra-directories-additionalroots), and writes to system paths such as `/etc/` and `/dev/` are refused. One exception: a redirect whose target is exactly `/dev/null` is allowed, so `cmd 2>/dev/null`, `cmd >/dev/null 2>&1`, `cmd &>/dev/null` and `cmd </dev/null` run. Any other `/dev/` target (`>/dev/sda`, `>/dev/null2`, `>/dev/./sda`) is still refused, and so is anything glued after the null redirect (`2>/dev/null>/etc/x`). The read-only `git` toolset shell also allows redirects to exactly `/dev/null` (`git log 2>/dev/null`) and refuses output redirects to any other file.
+
+### Extra directories (`additionalRoots`)
+
+The workspace is always read-write. To let the agent use other directories too, list them in `additionalRoots`. Each root is read-only by default; set `access: "read-write"` to allow writes.
+
+```typescript
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withTools({
+    builtins: ["file-read", "file-write", "list-directory"],
+    terminal: true,
+    workspace: "/home/me/project",
+    additionalRoots: [
+      { path: "~/docs" },                                // read-only
+      { path: "/data/exports", access: "read-write" },
+    ],
+  })
+  .build();
+```
+
+Nothing is granted by default: an agent without `additionalRoots` uses the workspace only. The rules:
+
+- **Who checks.** File tools (`file-read`, `file-write`, `file-edit`, `list-directory`, `grep`) and `shell-execute` allow a path only inside the workspace or one of these roots. Credential paths (`.env`, `.ssh` and similar) stay refused everywhere.
+- **Nested roots.** When roots nest, the deepest root that contains the path decides its access. A read-write `/data/exports/out` inside a read-only `/data/exports` is writable.
+- **Symlinks.** A write needs read-write access on both the path as written and the path its symlinks really lead to. A symlink from a writable root into a read-only one cannot be written through.
+- **Shell in a read-only root.** A command that names a path in a read-only root runs only `cat`, `ls`, `head`, `tail`, `wc`, `grep`, `diff`, `stat`, `file` or `du`, with no output redirect.
+- **Paths.** `~` and `~/dir` expand to the user's home. `~user` is refused: write the absolute path. A relative path resolves against `process.cwd()` when `.withTools()` runs. Roots are stored as absolute paths.
+- **Errors.** An entry with an empty `path`, or an `access` other than `"read"` or `"read-write"`, makes `.withTools()` throw `ToolsOptionError`. A misspelled key such as `allowedDirectories`, `allowedRoots`, `extraRoots` or `roots` is ignored with a notice that suggests `additionalRoots`.
+- **Refusals.** When a tool call is refused, the tool result lists the allowed roots and their access and names `.withTools({ additionalRoots })`, so the model can tell the user what to change.
+- **Scope.** A later `.withTools()` call's list replaces an earlier one. Sub-agents inherit the roots. There is no per-run override.
+
+Each run records its roots on the `run-started` trace event at `config.builder.tools.additionalRoots`, so a trace shows the run's file and shell scope. In an agent config the option is `tools.additionalRoots`, and it round-trips through `toConfig()`, `agentConfigToBuilder()`, `agentConfigToSource()` and Agent Spec files. An exported config holds the absolute paths, so a config written on one machine names that machine's directories.
 
 ### Describe the workspace to the model (`workspaceContext`)
 

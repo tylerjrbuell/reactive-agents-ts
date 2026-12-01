@@ -157,6 +157,7 @@ export type {
 export type { SchedulesApi, ScheduleRunRequest } from "./agent/schedules-facade.js";
 export { toolBuilderToEntry } from "./builder/withers/tools.js";
 export type { WithProviderOptions } from "./builder/withers/identity-surface.js";
+export type { AdditionalRootInput } from "./builder/withers/additional-roots.js";
 export type { AgentOutcome, StrategySwitchRecord } from "./builder/agent-result.js";
 export type { SkillsOptions, SkillsRunOption } from "./runtime-skills-layer.js";
 export type { SkillRefinementResult } from "./agent/skill-refine.js";

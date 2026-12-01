@@ -19,6 +19,9 @@
  *   SYNCHRONOUSLY when called, so call it where the run entry builds its
  *   effect; a caller that is already on a fiber (a facade) captures the root
  *   at its own synchronous entry and passes it as `spec.fileRoot`.
+ * - Additional roots: `.withTools({ additionalRoots })`, provided as
+ *   `AgentAdditionalRoots` (`builder/withers/additional-roots.ts`), bound into
+ *   the tools path policy's run slot. Sub-agents inherit them.
  * - Document store: the agent's store, provided in its runtime as
  *   {@link AgentDocumentStore} by `.withDocuments()` / any tool surface, or
  *   `spec.documentStore`. With neither, the slot keeps its process default.
@@ -40,8 +43,9 @@ import {
   type RunBinding,
 } from "@reactive-agents/core/internal/run-scope";
 import type { RagMemoryStore } from "@reactive-agents/tools";
-import { capturedFileRoot, documentStoreSlot, fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
+import { additionalRootsSlot, capturedFileRoot, documentStoreSlot, fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
 import { discoveredToolsBinding } from "../chat/discovered-tools-carry.js";
+import { AgentAdditionalRoots } from "../builder/withers/additional-roots.js";
 
 /**
  * The agent's own document store, provided in the agent's runtime. Read by
@@ -180,11 +184,15 @@ export const startRun = (spec: StartRunSpec) => {
           ? Effect.succeed(Option.some(spec.documentStore))
           : Effect.serviceOption(AgentDocumentStore),
         Effect.serviceOption(AgentWorkspace),
+        Effect.serviceOption(AgentAdditionalRoots),
       ]),
-      ([store, agentWorkspace]) => {
+      ([store, agentWorkspace, extraRoots]) => {
         const fileRoot = spec.workspace ?? Option.getOrUndefined(agentWorkspace) ?? ambientRoot;
         const bindings: RunBinding[] = [bindRun(fileRootSlot, fileRoot), ...stateBindings(spec.state)];
         if (Option.isSome(store)) bindings.push(bindRun(documentStoreSlot, store.value));
+        // Unset: the slot stays unbound, so the tools fall back to an ambient
+        // `withAdditionalRoots()` store, then none.
+        if (Option.isSome(extraRoots)) bindings.push(bindRun(additionalRootsSlot, extraRoots.value));
         return withRunScope(spec.context, ...bindings)(effect);
       },
     );

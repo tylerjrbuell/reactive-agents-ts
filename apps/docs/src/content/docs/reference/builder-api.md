@@ -44,7 +44,7 @@ The builder reference is split by concern. Pick the family you are configuring; 
 | I am configuring... | Page | Methods |
 | ------------------- | ---- | ------- |
 | Identity, model, provider, profile | [Core, model and profiles](/reference/builder-api/core-and-model/) | `withName`, `withAgentId`, `withPersona`, `withSystemPrompt`, `withEnvironment`, `withModel`, `withThinking`, `withProvider`, `withProfile`, `withHarness`, `withPrompts` |
-| Reasoning, tools, skills | [Reasoning, tools and skills](/reference/builder-api/reasoning-and-tools/) | `withReasoning`, `withTools`, `withRequiredTools`, `withMetaTools`, `withSkills` |
+| Reasoning, tools, skills, file access | [Reasoning, tools and skills](/reference/builder-api/reasoning-and-tools/) | `withReasoning`, `withTools` (incl. `workspace`, `additionalRoots`), `withRequiredTools`, `withMetaTools`, `withSkills` |
 | Memory, learning, documents | [Memory, learning and context](/reference/builder-api/memory-and-context/) | `withMemory`, `withLearning`, `withExperienceLearning`, `withDebrief`, `withMemoryConsolidation`, `withDocuments`, `withTaskContext` |
 | Guardrails, verification, approval | [Safety, quality and approval](/reference/builder-api/safety-and-quality/) | `withGuardrails`, `withKillSwitch`, `withContract`, `withVerification`, `withJudgment`, `withGrounding`, `withOutputSchema`, `withApprovalPolicy`, `withDurableRuns` |
 | Iteration limits, cost, resilience | [Limits, cost and resilience](/reference/builder-api/limits-cost-resilience/) | `withMaxIterations`, `withTimeout`, `withRetryPolicy`, `withCostTracking`, `withBudget`, `withModelRouting`, `withCircuitBreaker`, `withRateLimiting`, `withFallbacks` |

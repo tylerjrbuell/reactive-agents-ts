@@ -38,7 +38,7 @@ await agent.dispose();
 
 What this gives you:
 
-- **File tools stay inside `workspace`.** Relative paths resolve against it, and paths outside it are refused.
+- **File tools stay inside `workspace`.** Relative paths resolve against it, and paths outside it are refused. To grant another directory, add it with `additionalRoots: [{ path, access? }]` (read-only unless `access: "read-write"`); see [Extra directories](/guides/tools/scoping-and-policy/#extra-directories-additionalroots).
 - **Skills come from the project.** `.withSkills()` with no arguments loads `<workspace>/.agents/skills`, `<workspace>/.<agentId>/skills`, and `<workspace>/.claude/skills`. The agent sees the project's own conventions. User-global skills (`~/.agents/skills`) load only with `.withSkills({ global: true })`.
 - **Caps bound the damage.** `file-edit` runs at most 20 times in the run, however the model splits its calls across turns.
 

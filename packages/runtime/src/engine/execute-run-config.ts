@@ -12,7 +12,8 @@
  *  - Deterministic: fixed key order, sorted env keys, sorted tool names.
  *  - Secret-free: no prompts, no API/signing keys, no env values for keys that
  *    look secret, no `taskContext`/`environmentContext` values. Tool lists are
- *    names/counts only.
+ *    names/counts only. Directory paths appear only for the additional roots
+ *    a developer granted (`builder.tools.additionalRoots`).
  *  - Size-bounded: lists are capped; the whole document is capped at
  *    {@link RUN_CONFIG_MAX_CHARS} (over ⇒ `builder` tool-name lists dropped,
  *    `truncated: true`).
@@ -118,6 +119,13 @@ export function buildRunConfigSnapshot(args: {
   readonly calibrationResolution?: CalibrationResolution;
   /** `.withTools({ workspaceContext: true })` is on (`engine/workspace-context.ts`). Presence only, never the contents. */
   readonly workspaceContext?: boolean;
+  /**
+   * The run's additional roots (`.withTools({ additionalRoots })`, as bound in
+   * the tools run slot), recorded as `builder.tools.additionalRoots` so a trace
+   * reader sees the run's file and shell scope. Kept when the snapshot is
+   * truncated.
+   */
+  readonly additionalRoots?: ReadonlyArray<{ readonly path: string; readonly access: string }>;
 }): RunConfigSnapshot {
   const { config, provider, model, lean } = args;
   const harness = resolveHarnessConfig(disclosureHarness(config), disclosureFloor(config));
@@ -131,6 +139,10 @@ export function buildRunConfigSnapshot(args: {
     actOrAnswerIsDefault(disclosureHarness(config)),
   );
   const disclosure = resolveDisclosure(config, harness, args.env ?? process.env);
+  const additionalRoots =
+    args.additionalRoots === undefined || args.additionalRoots.length === 0
+      ? undefined
+      : args.additionalRoots.slice(0, LIST_CAP).map((r) => ({ path: r.path, access: r.access }));
   // Resolved harness mechanisms (explicit config > env > tier default > default).
   // `satisfies` makes a new `ResolvedHarness` key a compile error until it is
   // recorded here; tests/run-config-harness-drift.test.ts pins the same at runtime.
@@ -260,6 +272,7 @@ export function buildRunConfigSnapshot(args: {
       metaTools: names(metaOn),
       allowedNames: names(config.allowedTools),
       forbiddenNames: names(config.forbiddenTools),
+      additionalRoots,
     }),
   });
   const env = readRaEnv(args.env);
@@ -267,7 +280,9 @@ export function buildRunConfigSnapshot(args: {
   const resolvedCalibration = args.calibrationResolution === undefined ? {} : { calibration: args.calibrationResolution };
   const snap: RunConfigSnapshot = { mechanisms, disclosure, builder, env, ...skills, ...resolvedCalibration };
   if (JSON.stringify(snap).length <= RUN_CONFIG_MAX_CHARS) return snap;
-  const { tools: _tools, harness: _harness, ...slim } = builder;
+  const { tools: _tools, harness: _harness, ...rest } = builder;
+  // The file/shell scope survives truncation: it is the run's write scope.
+  const slim = additionalRoots === undefined ? rest : { ...rest, tools: { additionalRoots } };
   return { mechanisms, disclosure, builder: slim, env, ...skills, ...resolvedCalibration, truncated: true };
 }
 

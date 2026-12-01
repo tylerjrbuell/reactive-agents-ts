@@ -101,6 +101,29 @@ await agent.run("Run the tests", { workspace: "/home/me/other" }); // this run o
 - A custom `shell-execute` handler passed in `tools` is not rebound; only the
   built-in `terminal` tool follows the workspace.
 
+### Paths outside the workspace: `additionalRoots`
+
+Paths in a shell command (and in file tools) must stay inside the workspace,
+which is always read-write, or a root you grant. Roots are read-only unless
+`access: "read-write"`:
+
+```ts
+.withTools({
+  terminal: true,
+  workspace: "/home/me/project",
+  additionalRoots: [{ path: "~/docs" }, { path: "/data/out", access: "read-write" }],
+})
+```
+
+- In a read-only root the shell runs only `cat`, `ls`, `head`, `tail`, `wc`,
+  `grep`, `diff`, `stat`, `file`, `du`, with no output redirect.
+- When roots nest, the deepest one decides. A write needs read-write on both
+  the written path and where its symlinks lead.
+- `~` and `~/x` expand to the user's home; `~user` is refused.
+- Refusals list the allowed roots and name `additionalRoots`. Sub-agents
+  inherit the roots; each run records them on
+  `run-started.config.builder.tools.additionalRoots`.
+
 ### Docker-isolated code execution
 
 When `dockerEscalation` is enabled, inline code (Node `--eval`, Bun `-e`, Python `-c`) automatically routes through a Docker sandbox:
@@ -162,6 +185,7 @@ The tool definition carries `commandPolicy` (`allowedCommands`, `notEnabledComma
 | `.withTools({ tools, allowedTools })` | include `"shell-execute"` | Register custom handler for config |
 | `.withTools()` | no args | Does NOT enable shell-execute; it is available only with `terminal: true` (approval required) |
 | `.withTools({ terminal: true, workspace })` | absolute or relative dir (must exist) | Shell cwd and file-tool root = workspace; `run(task, { workspace })` overrides per run |
+| `.withTools({ additionalRoots })` | `{ path, access?: "read" \| "read-write" }[]` | Extra directories for file tools and the shell; `access` defaults to `"read"`; none by default |
 
 ## Pitfalls
 

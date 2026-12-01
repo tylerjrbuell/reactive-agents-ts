@@ -24,6 +24,8 @@ import { buildToolMcpRegistrations } from '../build-effect/tool-mcp-registration
 import { hasCapabilityTools, mergeContractRequiredTools } from '../contract-tool-set.js'
 import { documentStoreLayer, ingestRagDocuments } from '../build-effect/rag-ingestion.js'
 import { agentWorkspaceLayer } from '../../engine/start-run.js'
+import { agentAdditionalRootsLayer } from '../withers/additional-roots.js'
+import { normalizeRoots } from '@reactive-agents/tools'
 import { agentWorkspaceContextLayer } from '../../engine/workspace-context.js'
 import { HumanGateLive, humanGateLayer } from '../../engine/human-gate.js'
 import { composeHealthLayer } from '../build-effect/health-layer.js'
@@ -276,6 +278,12 @@ export const runBuilderBuildEffect = <TOut>(
         // The agent's working directory (`.withTools({ workspace })`), bound as each run's file root.
         const workspace = state._toolsOptions?.workspace
         if (workspace !== undefined) fullRuntime = Layer.merge(fullRuntime, agentWorkspaceLayer(workspace))
+        // `.withTools({ additionalRoots })` (resolved by the wither), bound into the tools path policy per run.
+        const additionalRoots = state._toolsOptions?.additionalRoots
+        if (additionalRoots !== undefined) {
+            const roots = normalizeRoots(additionalRoots.map((r) => ({ path: r.path, access: r.access ?? 'read' })))
+            fullRuntime = Layer.merge(fullRuntime, agentAdditionalRootsLayer(roots))
+        }
         // `.withTools({ workspaceContext: true })`: render the run's workspace into the Environment block (engine/workspace-context.ts).
         if (state._toolsOptions?.workspaceContext === true) fullRuntime = Layer.merge(fullRuntime, agentWorkspaceContextLayer)
         // The agent's live human gate: a `detach` approval or a

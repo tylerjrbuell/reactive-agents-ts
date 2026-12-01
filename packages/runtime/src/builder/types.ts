@@ -22,11 +22,11 @@ import type { PersonaResponseStyle } from './persona.js'
 import type {
     ToolsConfig,
     MemoryConfig,
-    VerificationConfig,
-    ObservabilityConfig,
+    VerificationConfig, ObservabilityConfig,
     CostTrackingConfig,
     GuardrailsConfig, WebSearchOptionField,
 } from '../agent-config.js'
+import type { AdditionalRootsOptionField } from './withers/additional-roots.js'
 
 // ─── DeepPartial ─────────────────────────────────────────────────────────────
 
@@ -112,7 +112,7 @@ export interface AgentPersona {
  *   })
  * ```
  */
-export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCallsPerTool' | 'workspace' | 'workspaceContext'>, WebSearchOptionField {
+export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCallsPerTool' | 'workspace' | 'workspaceContext'>, WebSearchOptionField, AdditionalRootsOptionField {
     /** Array of custom tool definitions and handlers to register. Each entry includes the tool definition (name, description, parameters) and an async handler function. Default: [] */
     readonly tools?: ReadonlyArray<{
         readonly definition: ToolDefinition

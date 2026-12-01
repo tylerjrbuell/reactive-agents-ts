@@ -303,6 +303,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `temperature` | `number` | no |  |
 | `thinking` | `boolean` \| `object` | no |  |
 | `tools.adaptive` | `boolean` | no |  |
+| `tools.additionalRoots` | `array` | no |  |
 | `tools.allowedTools` | `array` | no |  |
 | `tools.builtins` | `boolean` \| `string` \| `string[]` | no |  |
 | `tools.disclosure` | `auto` \| `all` \| `discover` \| `index` | no |  |

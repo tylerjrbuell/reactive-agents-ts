@@ -15,6 +15,7 @@ import type { ReactiveAgentBuilder } from "./builder.js";
 import type { AuthoredApprovalPolicy } from "@reactive-agents/reasoning";
 import { HarnessConfigSchema } from "./harness-schema.js";
 import { PersonaConfigSchema } from "./builder/persona.js";
+import { AdditionalRootSchema } from "./builder/withers/additional-roots.js";
 import { ReasoningOptionsJsonSchema } from "./reasoning-options-schema.js";
 import { agentConfigToBuilderCalls, applyBuilderCall } from "./builder/config-calls.js";
 
@@ -321,6 +322,8 @@ export const ToolsConfigSchema = Schema.Struct({
   workspace: Schema.optional(Schema.String),
   /** Add the run's working directory, top-level listing, root manifest scripts and AGENTS.md/CLAUDE.md (capped) to the system prompt's Environment block at run start. Default: false. See `engine/workspace-context.ts`. */
   workspaceContext: Schema.optional(Schema.Boolean),
+  /** Directories besides `workspace` that file tools and the shell may use, each `"read"` (default) or `"read-write"`. See `ToolsOptions.additionalRoots`. Default: undefined (none). */
+  additionalRoots: Schema.optional(Schema.Array(AdditionalRootSchema)),
   /**
    * Web-search backend order for the `web-search` built-in: an ordered subset
    * of `tavily`, `brave`, `serper`, `keenable`, `duckduckgo`. A provider left
