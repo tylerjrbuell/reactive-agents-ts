@@ -14,7 +14,7 @@
  */
 import { Effect } from "effect";
 import { parseRationaleBlocks, type ToolCallSpec } from "@reactive-agents/tools";
-import type { AssistantTurn } from "./assistant-turn.js";
+import { resolutionDispatches, type AssistantTurn } from "./assistant-turn.js";
 import type { ProviderAdapter } from "@reactive-agents/llm-provider";
 import type { StopReason } from "@reactive-agents/llm-provider";
 import { sentinelDeliverable } from "@reactive-agents/core";
@@ -282,10 +282,10 @@ export function dispatchThinkResponse(turn: ThinkTurnParams) {
     }
 
     // ── NATIVE FUNCTION CALLING BRANCH ─────────────────────────────────────
-    // The LLM returns structured tool_use blocks instead of text-based ACTION:
-    // directives. We resolve them through the ToolCallResolver.
-    // Resolved ONCE upstream by the assistant-turn boundary (normalize stage).
-    if (turn.assistantTurn.resolution) {
+    // Native tool_use blocks, or calls printed in text (text-parse prose keeps
+    // the oracle path: resolutionDispatches). Resolved ONCE upstream by the
+    // assistant-turn boundary (normalize stage).
+    if (turn.assistantTurn.resolution && resolutionDispatches(turn.assistantTurn, context.toolCallingDriver.mode)) {
       const { result: resolverResult, dialect: dialectObserved } = turn.assistantTurn.resolution;
 
       // Record dialect on state.meta for telemetry

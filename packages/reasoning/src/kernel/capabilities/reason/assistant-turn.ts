@@ -17,7 +17,7 @@
  * reads it — a printed call that was already executed is never delivered.
  */
 import { Effect } from "effect";
-import type { ResolverInput, ResolverToolHint, ToolCallResolver, ToolCallResult } from "@reactive-agents/tools";
+import type { ResolverInput, ResolverToolHint, ToolCallingDriver, ToolCallResolver, ToolCallResult } from "@reactive-agents/tools";
 import type { ReasoningStep, StepMetadata } from "../../../types/index.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
@@ -253,6 +253,20 @@ export function resolveAssistantTurn(params: ResolveAssistantTurnParams): Effect
     return { meta: describeResolution(resolution, params), resolution: { ...resolution, dialect: dialectOfTurn(resolution, nativeCalls.length) } };
   });
 }
+
+/**
+ * Whether the resolver's verdict drives this turn's dispatch. On native FC it
+ * always does. On the text-parse route the resolver is the parser for calls
+ * the model PRINTED in the taught grammar (N2, 2026-11-30 coding spike): a
+ * turn that printed calls (resolved or unresolved) dispatches through it,
+ * while a prose turn keeps the text route's own termination path (the oracle
+ * that threads the run contract into terminal-gate check 2.5).
+ */
+export const resolutionDispatches = (
+  turn: AssistantTurn,
+  driverMode: ToolCallingDriver["mode"],
+): boolean =>
+  turn.resolution !== undefined && (driverMode !== "text-parse" || turn.meta.disposition !== "prose");
 
 /** Tier label from the extracted call ids (`pseudo_…`, `marker_…`, `dialectjson_…`, `shape_…`, `text-tc-…`). */
 const tierOf = (meta: AssistantTurnMeta): string =>

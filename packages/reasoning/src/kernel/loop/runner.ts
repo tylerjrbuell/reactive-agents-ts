@@ -19,7 +19,7 @@ import type { LogEvent } from "@reactive-agents/observability";
 import { LLMService, DEFAULT_CAPABILITIES, loadDialectPriorClaim } from "@reactive-agents/llm-provider";
 import { applyCalibrationProfileOverrides } from "./runner-profile-overrides.js";
 import { sentinelDeliverable } from "@reactive-agents/core";
-import { createToolCallResolver, selectToolCallingDriver } from "@reactive-agents/tools";
+import { NativeFCStrategy, selectToolCallingDriver } from "@reactive-agents/tools";
 import { migrateLegacyTodo } from "../state/checklist-migrate.js";
 import { seedCarriedScratchpad, seedPassState } from "../state/pass-seed.js";
 import { applyPlanBudgetAtStart } from "./plan-budget.js";
@@ -155,14 +155,14 @@ export function runKernel(
     const mergedInput: KernelInput = resolveRunStartHarness(envelope ? mergeRunEnvelopeIntoKernelInput(input, envelope) : input);
 
     // ── Resolve provider capabilities ONCE ───────────────────────────────────
-    // Both the ToolCallResolver injection (below) and the tool-calling driver
-    // selection (step 4) key on `supportsToolCalling` so they cannot diverge.
-    // 482c11e4 keyed the driver on calibration (`toolCallDialect`) while the
-    // resolver stayed keyed on capability — a capable-but-uncalibrated model then
-    // got a NativeFCStrategy resolver AND a text-parse driver, no native tools
-    // were sent, and its `<tool_call>` text was never extracted (loop to
-    // max-iterations). Capability is the single master signal.
-    // See wiki/Architecture/Design-Specs/2026-06-03-tool-calling-driver-redesign.md.
+    // The tool-calling driver (step 4) keys on `supportsToolCalling`: capability
+    // is the single master signal for what is SENT and TAUGHT (482c11e4 keyed it
+    // on calibration and stranded capable models in text-parse). The one
+    // ToolCallResolver is wired for EVERY driver: it resolves native calls first,
+    // then parses the assistant's text against the run's tool surface — the
+    // same assistant-turn boundary on both paths. N2 (2026-11-30 coding spike):
+    // without it a text-parse model's taught `<tool_use>` reply was accepted as
+    // the final answer. Spec: wiki/Architecture/Design-Specs/2026-06-03-tool-calling-driver-redesign.md.
     let effectiveInput = mergedInput;
     let providerSupportsToolCalling = true; // unknown ⇒ assume capable (native + think.ts no-resolver fallback handles it; pre-482c11e4 default)
     {
@@ -176,13 +176,13 @@ export function runKernel(
         // forces the text-parse driver so the taught grammar is exercised on a
         // strong model (house env pattern, cf. REACTIVE_AGENTS_TEXT_PARSE).
         // Single reader; unset/invalid = capability decides (unchanged default).
-        // The resolver keys on the EFFECTIVE value (never native-resolver +
-        // text-parse-driver — the 482c11e4 divergence class).
+        // The driver keys on the EFFECTIVE value; the resolver is wired either
+        // way (it parses the taught text grammar as well as native calls).
         if (process.env.REACTIVE_AGENTS_FORCE_TEXT_PARSE === "1") {
           providerSupportsToolCalling = false;
         }
-        if (providerSupportsToolCalling && !mergedInput.toolCallResolver) {
-          const resolver = createToolCallResolver(caps);
+        if (!mergedInput.toolCallResolver) {
+          const resolver = new NativeFCStrategy();
           effectiveInput = { ...mergedInput, toolCallResolver: resolver };
         }
       }

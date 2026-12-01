@@ -5,8 +5,9 @@
 //
 // VERIFIED SEAM MAP (2026-07-10, this file is the evidence):
 //   • runner.ts:355 compiles + freezes the RunContract onto state.meta.runContract.
-//   • TEXT path (provider WITHOUT native tool-calling → no resolver injected,
-//     runner.ts:185): think.ts's oracle TerminationContext threads
+//   • TEXT path (provider WITHOUT native tool-calling → text-parse driver; a
+//     prose turn bypasses the resolver branch, assistant-turn.ts
+//     resolutionDispatches, N2 2026-11-30): think.ts's oracle TerminationContext threads
 //     state.meta.runContract (think.ts ~:1550, landed 56b56c5a) →
 //     llmEndTurnEvaluator → terminal-gate check 2.5 consumes REQUIREMENT
 //     satisfaction instead of the tool-name diff. Pinned by tests §1 + §3.
@@ -78,8 +79,9 @@ const runKernel = (input: KernelInput, layer: Layer.Layer<LLMService>, maxIterat
 
 // ── §1. TEXT path: think.ts threads the contract into the terminal gate ──────
 
-/** TestLLMService with native tool-calling REPORTED OFF, so runner.ts:185 does
- *  not inject a resolver and think.ts takes the TEXT branch whose termination
+/** TestLLMService with native tool-calling REPORTED OFF, so the run takes the
+ *  text-parse driver and a prose turn takes think.ts's TEXT branch (the
+ *  resolver's verdict drives only printed calls there) whose termination
  *  oracle carries state.meta.runContract. */
 const textOnlyLayer = (scenario: TestTurn[]) => {
   const svc = TestLLMService(scenario);

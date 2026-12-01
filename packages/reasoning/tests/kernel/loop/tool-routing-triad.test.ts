@@ -9,11 +9,16 @@
 //           "collapse the two signals into one at the source").
 //   leg 2 (select-driver):    selectToolCallingDriver — mode from the SAME
 //           claim; the dialect claim rides as provenance, never as a route.
-//   leg 3 (resolver injection): runner.ts's ToolCallResolver injection — the
-//           SAME claim again.
-// `injectResolver ⟺ driverMode === "native-fc" ⟺ attachTools` — the three
-// move together or a capable model strands in text-parse (loop to
-// maxIterations) / an incapable model gets a resolver that can never fire.
+//   leg 3 (resolver injection): runner.ts's ToolCallResolver injection.
+//           N2 (2026-11-30 coding spike) UNKEYED this leg: the one resolver
+//           parses native calls AND the taught text grammar against the run's
+//           tool surface, so it is wired on EVERY route. Keying it on the
+//           claim left text-parse runs with no parser at the assistant-turn
+//           boundary — a taught `<tool_use>` reply was accepted as the final
+//           answer (pinned end-to-end in text-parse-recorded-reply.test.ts).
+// `driverMode === "native-fc" ⟺ attachTools`, and the resolver is present on
+// both routes — a capable model never strands in text-parse (loop to
+// maxIterations) and an incapable model's printed calls still resolve.
 //
 // Every arm below drives the REAL runKernel wiring (runner.ts) with a
 // context-capturing ThoughtKernel; sever any single leg and the matching arm
@@ -208,7 +213,7 @@ describe("W3b triad: one signal routes — derivation floor, driver, resolver ne
     expect(context.toolCallingDriver.dialectClaim).toBe("none");
   });
 
-  it("arm 2: incapable + explicit dialect:native-fc prior ⇒ TEXT-PARSE (capability is master) + NO resolver", async () => {
+  it("arm 2: incapable + explicit dialect:native-fc prior ⇒ TEXT-PARSE (capability is master) + resolver still injected (N2)", async () => {
     withDialectPrior("native-fc", 5);
     const { context } = await captureRunnerContext(
       { task: "Find the BTC price", availableToolSchemas: [WEB_SEARCH_SCHEMA], modelId: MODEL_ID },
@@ -216,9 +221,10 @@ describe("W3b triad: one signal routes — derivation floor, driver, resolver ne
     );
     // Leg 1 sever (caller ignores caps / hardcodes true) lands native-fc here.
     expect(context.toolCallingDriver.mode).toBe("text-parse");
-    // Leg 3 sever keyed on the claim ⇒ resolver present on a model that can
-    // never emit native FC events — the shadowing branch of the 482c11e4 face.
-    expect(context.input.toolCallResolver).toBeUndefined();
+    // N2: the text-parse route needs the resolver too — it is the parser the
+    // assistant-turn boundary runs on the taught `<tool_use>` markup. Re-keying
+    // injection on capability (the pre-N2 wiring) leaves this undefined.
+    expect(context.input.toolCallResolver).toBeDefined();
     expect(context.toolCallingDriver.dialectClaim).toBe("native-fc");
   });
 
@@ -372,7 +378,7 @@ describe("W3 rung-2: REACTIVE_AGENTS_FORCE_TEXT_PARSE forces the text-parse rout
     else process.env[KEY] = prev;
   });
 
-  it("capable provider + flag=1 ⇒ TEXT-PARSE driver + NO native resolver (no 482c11e4 divergence)", async () => {
+  it("capable provider + flag=1 ⇒ TEXT-PARSE driver + resolver (parses the taught markup, N2)", async () => {
     process.env[KEY] = "1";
     withDialectPrior("native-fc", 5);
     const { context } = await captureRunnerContext(
@@ -380,7 +386,7 @@ describe("W3 rung-2: REACTIVE_AGENTS_FORCE_TEXT_PARSE forces the text-parse rout
       true,
     );
     expect(context.toolCallingDriver.mode).toBe("text-parse");
-    expect(context.input.toolCallResolver).toBeUndefined();
+    expect(context.input.toolCallResolver).toBeDefined();
   });
 
   it("capable provider + flag unset ⇒ NATIVE driver + resolver (default unchanged)", async () => {
