@@ -259,3 +259,39 @@ describe("validateToolInput", () => {
     expect(result).toEqual({ data: { key: "value" } });
   });
 });
+
+// Cortex trace 01M8QXTKE96Z6MA4YKZFJ6X9SD (mimo-v2.6): recall({"_tool_result_6":
+// "full: true"}) put the stored key in the argument NAME. No argument matched a
+// parameter, the validator dropped the unknown key, and the tool ran as a bare
+// call (recall listed its index). The model repeated the call.
+describe("validateToolInput: a call whose every argument is unknown", () => {
+  const optionalOnly = makeDef([
+    { name: "key", type: "string", description: "Key", required: false },
+    { name: "full", type: "boolean", description: "Full", required: false, default: false },
+  ]);
+
+  it("fails and names the unknown argument and the valid parameters", async () => {
+    const error = await Effect.runPromise(
+      validateToolInput(optionalOnly, { _tool_result_6: "full: true" }).pipe(Effect.flip),
+    );
+    expect(error._tag).toBe("ToolValidationError");
+    expect(error.message).toContain("_tool_result_6");
+    expect(error.message).toContain("key: string?");
+    expect(error.message).toContain("full: boolean?");
+  });
+
+  it("still drops an unknown extra when a known argument is present", async () => {
+    const result = await Effect.runPromise(validateToolInput(optionalOnly, { key: "k", reason: "x" }));
+    expect(result).toEqual({ key: "k", full: false });
+  });
+
+  it("a tool with no parameters still accepts a stray argument", async () => {
+    const result = await Effect.runPromise(validateToolInput(makeDef([]), { verbose: true }));
+    expect(result).toEqual({});
+  });
+
+  it("an empty call is still a bare call", async () => {
+    const result = await Effect.runPromise(validateToolInput(optionalOnly, {}));
+    expect(result).toEqual({ full: false });
+  });
+});

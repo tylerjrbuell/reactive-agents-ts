@@ -68,6 +68,79 @@ describe("recall segmented params survive validation (execute path: validate, th
   });
 });
 
+// Cortex traces 2026-11-30: 01M8QXTKE96Z6MA4YKZFJ6X9SD (mimo-v2.6, aborted
+// after 14 recall calls) and 01M8QY1A1FV32WYG3PXK4KHGF1 (bonsai-2:27b).
+describe("recall argument shapes seen in Cortex traces", () => {
+  const validateThenRun = (args: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.flatMap(validateToolInput(recallTool, args), (validated) => handler(validated)),
+    ) as Promise<any>;
+  const validateThenFail = (args: Record<string, unknown>) =>
+    Effect.runPromise(
+      Effect.flip(Effect.flatMap(validateToolInput(recallTool, args), (validated) => handler(validated))),
+    ) as Promise<{ _tag: string; message: string }>;
+  const entry = "r".repeat(2159);
+
+  beforeEach(() => Effect.runSync(Ref.set(storeRef, new Map([["_tool_result_2", entry], ["_tool_result_6", entry]]))));
+
+  it("maxChars alone reads the first N chars: a 2159-char entry under maxChars 3000 comes back whole", async () => {
+    // Trace: recall({key:"_tool_result_2", maxChars:3000}) returned a 200-char preview, truncated: true.
+    const r = await validateThenRun({ key: "_tool_result_2", maxChars: 3000 });
+    expect(r.content).toBe(entry);
+    expect(r.truncated).toBe(false);
+    expect(r.preview).toBeUndefined();
+  });
+
+  it("maxChars alone shorter than the entry returns exactly N chars, truncated, with where to continue", async () => {
+    const r = await validateThenRun({ key: "_tool_result_2", maxChars: 1000 });
+    expect(r.content).toBe(entry.slice(0, 1000));
+    expect(r.truncated).toBe(true);
+    expect(r.bytes).toBe(2159);
+    expect(r.nextStart).toBe(1000);
+  });
+
+  it("maxChars alone is still bounded by fullReturnCapChars", async () => {
+    const capped = makeRecallHandler(storeRef, { fullReturnCapChars: 500 });
+    const r = (await Effect.runPromise(capped({ key: "_tool_result_2", maxChars: 3000 }))) as any;
+    expect(r.content.length).toBe(500);
+    expect(r.truncated).toBe(true);
+  });
+
+  it("the stored key used as the argument name is an error naming key and full, not a LIST", async () => {
+    // Trace: recall({"_tool_result_6": "full: true"}) silently returned the entry index.
+    const e = await validateThenFail({ _tool_result_6: "full: true" });
+    expect(e.message).toContain("_tool_result_6");
+    expect(e.message).toContain("key: string?");
+    expect(e.message).toContain("full: boolean?");
+  });
+
+  it("a section argument without a key is an error naming key, not a LIST", async () => {
+    // Trace: recall({"_tool_result_10": "2", maxChars: 2500}) silently returned the entry index.
+    const e = await validateThenFail({ _tool_result_10: "2", maxChars: 2500 });
+    expect(e._tag).toBe("ToolExecutionError");
+    expect(e.message).toContain('"key"');
+    expect(e.message).toContain("maxChars");
+  });
+
+  it("full: true without a key is an error, not a LIST", async () => {
+    const e = await validateThenFail({ full: true });
+    expect(e.message).toContain('"key"');
+    expect(e.message).toContain("full");
+  });
+
+  it("content without a key is an error, not a LIST", async () => {
+    // Trace shape (cogito:14b, 60-day sweep): recall({content}) returned the index.
+    const e = await validateThenFail({ content: "notes" });
+    expect(e.message).toContain('"key"');
+    expect(e.message).toContain("content");
+  });
+
+  it("a bare recall() still lists", async () => {
+    const r = await validateThenRun({});
+    expect(r.totalEntries).toBe(2);
+  });
+});
+
 describe("recall write mode", () => {
   it("stores content and returns preview", async () => {
     const result = await Effect.runPromise(handler({ key: "plan", content: "Step 1\nStep 2" })) as any;

@@ -107,11 +107,31 @@ export const validateToolInput = (
         p.default === undefined &&
         (args[p.name] === undefined || args[p.name] === null),
     );
+    const validSig = definition.parameters
+      .map((p) => `${p.name}: ${p.type}${p.required ? "" : "?"}`)
+      .join(", ");
+    const unknown = unknownKeysPre.join(", ");
+    // Every argument unknown, no required one missing (that case is the
+    // missing-parameter error below): dropping them would run the tool
+    // as a bare call the model never made (Cortex trace 01M8QXTKE96Z6MA4YKZFJ6X9SD:
+    // `recall({"_tool_result_6": "full: true"})` listed the index, and the model
+    // repeated it). A tool with no parameters still ignores a stray argument.
+    const knownProvided = definition.parameters.some((p) => args[p.name] !== undefined && args[p.name] !== null);
+    if (unknownKeysPre.length > 0 && !knownProvided && missingRequiredPre.length === 0 && definition.parameters.length > 0) {
+      return yield* Effect.fail(
+        new ToolValidationError({
+          message:
+            `No argument matches a parameter of "${definition.name}". Unknown parameter(s) passed: ${unknown}. ` +
+            `Valid call: ${definition.name}(${validSig}). Pass each value under its parameter name, ` +
+            `one argument per parameter.`,
+          toolName: definition.name,
+          parameter: unknownKeysPre[0]!,
+          expected: validSig,
+          received: unknown,
+        }),
+      );
+    }
     if (unknownKeysPre.length > 0 && missingRequiredPre.length > 0) {
-      const validSig = definition.parameters
-        .map((p) => `${p.name}: ${p.type}${p.required ? "" : "?"}`)
-        .join(", ");
-      const unknown = unknownKeysPre.join(", ");
       return yield* Effect.fail(
         new ToolValidationError({
           message: `Missing required parameter "${missingRequiredPre[0].name}". Unknown parameter(s) passed: ${unknown}. Valid call: ${definition.name}(${validSig}). To call multiple times in parallel, use one call per item in the same response.`,

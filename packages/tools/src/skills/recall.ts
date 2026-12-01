@@ -64,7 +64,7 @@ export const recallTool: ToolDefinition = {
     // (`start`/`maxChars`, `lineStart`/`lineCount`, `arrayStart`/`arrayCount`)
     // was dead. Advertise only what the handler below honors.
     { name: "start", type: "number", description: "Char offset for a section read.", required: false },
-    { name: "maxChars", type: "number", description: "Chars to read from start.", required: false },
+    { name: "maxChars", type: "number", description: "Chars to read (from start, else from 0).", required: false },
     { name: "lineStart", type: "number", description: "Line offset for a section read.", required: false },
     { name: "lineCount", type: "number", description: "Lines to read (default 40).", required: false },
     { name: "arrayStart", type: "number", description: "Item offset into a stored JSON array.", required: false },
@@ -102,8 +102,9 @@ export const makeRecallHandler =
       const query = args.query as string | undefined;
       const full = args.full as boolean | undefined;
       const start = typeof args.start === "number" ? Math.max(0, Math.floor(args.start)) : undefined;
-      const maxChars =
-        typeof args.maxChars === "number" ? Math.max(1, Math.floor(args.maxChars)) : previewLength;
+      const maxCharsArg =
+        typeof args.maxChars === "number" ? Math.max(1, Math.floor(args.maxChars)) : undefined;
+      const maxChars = maxCharsArg ?? previewLength;
       const lineStart =
         typeof args.lineStart === "number" ? Math.max(0, Math.floor(args.lineStart)) : undefined;
       const lineCount =
@@ -130,6 +131,32 @@ export const makeRecallHandler =
           bytes: content.length,
           preview: content.slice(0, previewLength),
         };
+      }
+
+      // ── Entry arguments without a key. `content`, `full` and the section
+      // arguments apply to one entry; without a key the call would fall through to
+      // LIST, which the model did not ask for (Cortex trace
+      // 01M8QXTKE96Z6MA4YKZFJ6X9SD: `recall({"_tool_result_10": "2", maxChars: 2500})`
+      // returned the index, the stored key having been sent as an argument name).
+      if (key === undefined && query === undefined) {
+        const readArgs = ["start", "maxChars", "lineStart", "lineCount", "arrayStart", "arrayCount"].filter(
+          (name) => args[name] !== undefined && args[name] !== null,
+        );
+        if (full === true) readArgs.unshift("full");
+        if (content !== undefined) readArgs.unshift("content");
+        if (readArgs.length > 0) {
+          return yield* Effect.fail(
+            new ToolExecutionError({
+              message:
+                `recall: ${readArgs.join(", ")} apply to one stored entry, so the call needs "key" (the entry name, ` +
+                `e.g. "_tool_result_6") as its own argument. Read: recall({"key": "<entry name>", "full": true}). ` +
+                `Write: recall({"key": "<name>", "content": "<text>"}). ` +
+                `recall() with no arguments lists the stored entries.`,
+              toolName: "recall",
+              input: args,
+            }),
+          );
+        }
       }
 
       const store = yield* Ref.get(storeRef);
@@ -242,6 +269,18 @@ export const makeRecallHandler =
             totalMatches: matches.length,
             truncated: matches.length > limited.length,
           };
+        }
+
+        // maxChars without start: the first maxChars chars (Cortex trace
+        // 01M8QXTKE96Z6MA4YKZFJ6X9SD: maxChars 3000 on a 2159-char entry
+        // returned a 200-char preview). Still bounded by fullReturnCapChars.
+        if (maxCharsArg !== undefined) {
+          const take = Math.min(maxCharsArg, fullReturnCapChars);
+          const head = value.slice(0, take);
+          const truncated = head.length < value.length;
+          return truncated
+            ? { key, content: head, bytes: value.length, truncated, nextStart: head.length }
+            : { key, content: head, bytes: value.length, truncated };
         }
 
         const returnFull = full || value.length <= autoFullThreshold;
