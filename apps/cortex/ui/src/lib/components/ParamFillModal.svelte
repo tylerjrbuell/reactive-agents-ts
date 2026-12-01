@@ -12,7 +12,11 @@
   import Select from "./kit/Select.svelte";
   import Textarea from "./kit/Textarea.svelte";
   import Button from "./kit/Button.svelte";
+  import Chip from "./kit/Chip.svelte";
+  import { untrack } from "svelte";
+  import { lookupKnownValues } from "../variables-data.js";
   import {
+    askableVariables,
     initialValues,
     paramSeedKey,
     paramValue,
@@ -56,6 +60,41 @@
     }
   });
 
+  // Names a global variable or built-in already satisfies are not asked (the server resolver fills
+  // them at launch); `known` is its answer for this dialog's variables. Keyed like the seeding above
+  // so a fresh `variables` array with the same names does not refetch.
+  let known = $state<Record<string, string>>({});
+  let knownLoaded = $state(false);
+  $effect(() => {
+    const key = paramSeedKey(open, variables);
+    if (key === "" && !open) {
+      known = {};
+      knownLoaded = false;
+      return;
+    }
+    let stale = false;
+    void lookupKnownValues(untrack(() => variables).map((v) => v.name)).then((k) => {
+      if (stale) return;
+      known = k;
+      knownLoaded = true;
+    });
+    return () => (stale = true);
+  });
+  const asked = $derived(askableVariables(variables, known));
+  const fromGlobal = $derived(variables.filter((v) => !asked.includes(v)));
+  // Every variable satisfied globally: nothing to ask, run straight away (once per open).
+  let autoRan = false;
+  $effect(() => {
+    if (!open) {
+      autoRan = false;
+      return;
+    }
+    if (knownLoaded && asked.length === 0 && !autoRan) {
+      autoRan = true;
+      onConfirm({});
+    }
+  });
+
   // Cancel any pending debounced preview when the modal is destroyed so a
   // late fetch cannot fire after close. Reads nothing reactive → runs once.
   $effect(() => () => {
@@ -95,9 +134,9 @@
   }
 
   function submit() {
-    errors = validateParamValues(variables, values);
+    errors = validateParamValues(asked, values);
     if (Object.keys(errors).length > 0) return;
-    onConfirm(toVariableValues(variables, values));
+    onConfirm(toVariableValues(asked, values));
   }
 
   // The fields render before the seeding effect runs, so a value can be unset
@@ -114,7 +153,7 @@
 
 <Overlay {open} title="Fill run variables" onclose={onCancel}>
   <div class="pf-fields">
-    {#each variables as v, i (v.name)}
+    {#each asked as v, i (v.name)}
       <Field id={fieldId(i)} label={labelOf(v)} hint={v.description} error={errors[v.name]}>
         {#if v.type === "enum" && v.enumValues}
           <Select
@@ -146,6 +185,11 @@
         {/if}
       </Field>
     {/each}
+    {#if fromGlobal.length > 0}
+      <div class="pf-global" role="group" aria-label="Filled from global variables">
+        {#each fromGlobal as v (v.name)}<Chip data>{`{{${v.name}}}`} from global</Chip>{/each}
+      </div>
+    {/if}
   </div>
 
   {#if preview}
@@ -166,6 +210,7 @@
 
 <style>
   .pf-fields { display: grid; gap: 14px; }
+  .pf-global { display: flex; flex-wrap: wrap; gap: 6px; }
   .pf-preview { display: grid; gap: 6px; margin-top: 16px; }
   .pf-preview h3 { margin: 0; font-size: var(--cortex-t-xs); font-weight: 500; color: var(--cortex-text-2); }
   .pf-preview pre {

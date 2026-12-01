@@ -25,6 +25,8 @@ import { cortexParamsToAgentConfig } from "./cortex-to-agent-config.js";
 import { KEYED_PROVIDER_ENV, providerKeyForAgent } from "./provider-key-store.js";
 import { parseCortexJudgmentConfig, TYPESAFE_KEY_ID } from "./cortex-judgment.js";
 import { WEB_SEARCH_KEY_PROVIDERS } from "./web-search-keys.js";
+import { globalsSnapshot } from "./global-variables.js";
+import { describeVariableUse, variableRefsOf } from "./variable-usage.js";
 
 /** A setting the agent runs with in Cortex that the exported code does not contain. */
 export interface CortexOnlySetting {
@@ -118,6 +120,17 @@ export function cortexOnlySettings(
       ]
         .filter((x): x is string => x !== undefined)
         .join(" · "),
+    );
+  }
+  // Global variables the export references stay `{{name}}` text; the target needs its own value.
+  for (const use of describeVariableUse(variableRefsOf(config), globalsSnapshot())) {
+    if (use.satisfiedBy !== "global") continue;
+    add(
+      use.secret ? `Secret variable {{secret.${use.name}}}` : `Global variable {{${use.name}}}`,
+      "template",
+      use.secret
+        ? "Needs a value on the target. The secret is never exported; define it there (Lab > Variables) before running."
+        : "Resolved from Lab > Variables here; the export keeps the placeholder. Define a variable with this name on the target.",
     );
   }
   // The output schema is plain JSON Schema in the AgentConfig (runtime 7d4664da2), so it is in the code.

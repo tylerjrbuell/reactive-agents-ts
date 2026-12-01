@@ -31,6 +31,8 @@ import { promptRouter } from "./api/prompts.js";
 import { toolsetRouter } from "./api/toolsets.js";
 import { useToolsetDatabase } from "./services/custom-toolsets.js";
 import { templateResolveRouter } from "./api/template-resolve.js";
+import { variablesRouter } from "./api/variables.js";
+import { useVariableDatabase } from "./services/global-variables.js";
 import { healthRouter } from "./api/health.js";
 import { providerKeysRouter } from "./api/provider-keys.js";
 import { judgmentRouter } from "./api/judgment.js";
@@ -149,6 +151,8 @@ export async function startCortexServer(
   const runtime = createCortexRuntime(resolvedConfig);
   // Custom toolsets expand at the build boundary (services/custom-toolsets.ts).
   useToolsetDatabase(runtime.rawDb);
+  // Global variables resolve at every launch boundary (services/global-variables.ts).
+  useVariableDatabase(runtime.rawDb);
 
   // Provider keys saved in Settings live in the per-user key store shared with `rax`
   // (services/provider-key-store.ts); every build path reads them through `providerKeyForAgent`.
@@ -279,7 +283,7 @@ export async function startCortexServer(
       ),
     )
     // One `.use` for both: the root chain is at the type-instantiation depth limit (TS2589).
-    .use(new Elysia().use(promptRouter(runtime.rawDb)).use(toolsetRouter(runtime.rawDb)))
+    .use(new Elysia().use(promptRouter(runtime.rawDb)).use(toolsetRouter(runtime.rawDb)).use(variablesRouter(runtime.rawDb)))
     .use(templateResolveRouter())
     .use(workspaceRouter(runtime.rawDb))
     .ws("/ws/ingest", {

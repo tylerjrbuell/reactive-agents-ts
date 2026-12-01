@@ -51,6 +51,15 @@ export function paramValue(values: ParamValues, name: string): string {
   return values[name] ?? "";
 }
 
+/**
+ * The variables the run dialog must ask for. One the server already has a value for (a global
+ * variable or built-in, `known`) is skipped, unless the agent gives it its own default: an agent's
+ * definition outranks a global, so its default field stays editable.
+ */
+export function askableVariables(vars: readonly VariableDef[], known: Readonly<Record<string, string>>): VariableDef[] {
+  return vars.filter((v) => v.default !== undefined || !Object.hasOwn(known, v.name));
+}
+
 /** Coerce string inputs to the typed values the run body expects. */
 export function toVariableValues(
   vars: readonly VariableDef[],

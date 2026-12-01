@@ -286,6 +286,22 @@ export function applySchema(db: Database): void {
       updated_at          INTEGER NOT NULL
     );
 
+    -- Global template variables (services/global-variables.ts): {{name}} everywhere templates resolve.
+    -- A secret row (secret = 1) holds NO value here: it is sealed in the key store as variable:<name>.
+    -- scope is reserved for a future workspace scope; only 'global' is accepted today.
+    CREATE TABLE IF NOT EXISTS cortex_variables (
+      id               INTEGER PRIMARY KEY AUTOINCREMENT,
+      name             TEXT    NOT NULL UNIQUE,
+      type             TEXT    NOT NULL DEFAULT 'string',
+      value            TEXT,
+      description      TEXT    NOT NULL DEFAULT '',
+      enum_values_json TEXT    NOT NULL DEFAULT '[]',
+      secret           INTEGER NOT NULL DEFAULT 0,
+      scope            TEXT    NOT NULL DEFAULT 'global',
+      created_at       INTEGER NOT NULL,
+      updated_at       INTEGER NOT NULL
+    );
+
     -- Channel hub (services/channel-hub.ts). Credentials are NOT here: they stay sealed in the key
     -- store under channel:<id>:<field>. migrated_from names the gateway agent whose per-agent
     -- config.channels produced the row (null = created in the hub).

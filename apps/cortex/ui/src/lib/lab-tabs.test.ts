@@ -12,6 +12,7 @@ describe("lab tabs", () => {
       "memory:Memory",
       "tools:Tools",
       "prompts:Prompts",
+      "variables:Variables",
     ]);
   });
   test("hash opens a tab; #gateway is an alias of #agents; anything else keeps the default", () => {

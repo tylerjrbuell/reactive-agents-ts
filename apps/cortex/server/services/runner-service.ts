@@ -21,7 +21,7 @@ import type {
 } from "./cortex-agent-config.js";
 import { buildCortexAgent, type BuildCortexAgentParams, type MCPServerConfig } from "./build-cortex-agent.js";
 import type { CortexJudgmentConfig } from "./cortex-judgment.js";
-import { resolveLaunchPayload, type VariableDef } from "./resolve-template.js";
+import { resolveLaunch, unresolvedMessage, type VariableDef } from "./global-variables.js";
 import type { CortexApprovalPolicy } from "./approval-policy.js";
 import type { ReactiveAgent, ResumeRunOptions } from "@reactive-agents/runtime";
 import { runCostSettled } from "./run-cost-settled.js";
@@ -440,11 +440,11 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
 
       start: (rawParams) =>
         Effect.gen(function* () {
-          const { value: params, unresolved } = resolveLaunchPayload(rawParams);
+          const { value: params, unresolved } = resolveLaunch(rawParams);
           if (unresolved.length > 0) {
             return yield* Effect.fail(
               new CortexError({
-                message: `Unresolved template variable(s): ${unresolved.join(", ")}`,
+                message: unresolvedMessage(unresolved),
               }),
             );
           }

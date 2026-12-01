@@ -1,0 +1,64 @@
+---
+title: Variables
+description: >-
+  Define a value once under Lab > Variables and use it as a {{name}} token in every agent field, saved prompt, run and gateway agent. Keep credentials as write-only secrets for MCP servers, and use the built-in date and workspace variables.
+sidebar:
+  order: 8
+---
+
+A variable is a named value you define once and use as a `{{name}}` token. Global variables live under **Lab > Variables**, so you do not declare them again in each agent's **Variables** section. This page is part of the [Lab builder](/features/cortex/lab-builder/).
+
+## Where a token gets its value
+
+One server-side resolver fills every `{{name}}` token, in this order. The first match wins.
+
+1. A value supplied when the run starts (the **Fill run variables** dialog, or **Trigger now** on a saved agent).
+2. The agent's own variable definition and its default.
+3. A global variable from **Lab > Variables**.
+4. A built-in variable.
+5. Otherwise the token is unresolved, and the run does not start. The error names the token.
+
+Saved agents that already define their own variables behave as before. An agent's own default beats a global of the same name, so you can still override a global for one agent.
+
+## Define a global variable
+
+**Lab > Variables** lists every global variable with its type, whether it is a secret, and how many saved agents and prompts use it. **New variable** opens an editor:
+
+- **Name**: letters, numbers and underscores. A built-in name such as `date` is refused.
+- **Type**: text, long text, number, or one of a list. The value is checked against the type.
+- **Value** and an optional **Description**.
+
+Deleting a variable warns you when saved agents or prompts still use it. They stay unresolved until you define it again.
+
+The agent builder shows a variable that a global satisfies as **using global** and does not ask you to define it. The run dialog skips it too, and runs straight away when every variable is covered. A saved prompt you pick fills a global in without asking, and asks only for the names nothing can supply.
+
+## Secrets
+
+Turn on **Secret** to store a credential as `{{secret.NAME}}`. A secret is write-only:
+
+- It is sealed on this machine with the same key store as your provider keys. It is never kept in the database in plain text.
+- The browser never gets it back, only **set** or **not set**. Leave the value blank when you edit to keep the stored one.
+- It is never exported with an agent or a prompt file. An export keeps the `{{secret.NAME}}` placeholder and notes that the target needs a value.
+- Stored runs and Rerun snapshots keep the placeholder.
+
+A secret is filled in only inside an MCP server's settings: its command, arguments, environment, headers and URL. For example, set a server header to `Bearer {{secret.GITHUB_TOKEN}}`. Using a secret anywhere else, such as a prompt, stops the run with a clear message, because everything a model sees is recorded in the run history.
+
+As a second guard, a secret's value is replaced with `[secret]` in any run event Cortex stores or streams, in case an MCP server echoes it back in a result or error. This covers Cortex's own run history. Files the agent itself writes, such as framework trace files, are outside it, so treat a secret like any credential you hand to a tool.
+
+## Built-in variables
+
+| Token | Value |
+|-------|-------|
+| `{{date}}` | Today, `YYYY-MM-DD`, in the server's timezone |
+| `{{time}}` | The current time, `HH:MM` |
+| `{{datetime}}` | Date and time together |
+| `{{weekday}}` | The day name, such as Thursday |
+| `{{timezone}}` | The IANA timezone name |
+| `{{workspace}}` | The agent's workspace directory, when one is set |
+| `{{agentName}}` | The agent's name, when one is set |
+
+Built-ins have the lowest precedence. A variable you define with the same name in an agent wins.
+
+## Moving agents and prompts
+
+Exporting an agent as code or as a file keeps `{{name}}` tokens as text. The export notes list each global variable it references by name, and a secret one as needing a value on the target. Define a variable with the same name on the other machine.

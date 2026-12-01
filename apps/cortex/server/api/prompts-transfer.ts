@@ -12,6 +12,8 @@ import {
   type PromptImportPlan,
 } from "../services/prompt-import.js";
 import { listProviders } from "./models.js";
+import { globalsSnapshot } from "../services/global-variables.js";
+import { promptVariableNotes } from "../services/variable-usage.js";
 
 const collisionSchema = t.Optional(t.Union([t.Literal("skip"), t.Literal("rename"), t.Literal("overwrite")]));
 
@@ -46,6 +48,16 @@ export const promptTransferRouter = (db: CortexDb) => {
         const rows = listPrompts(db).filter((p) => wanted === undefined || wanted.has(p.id));
         const names = new Map(listMcpServers(db).map((s) => [s.server_id, s.name]));
         return promptsToFile(rows, { serverName: (id) => names.get(id) });
+      },
+      { body: t.Object({ ids: t.Optional(t.Array(t.Number(), { maxItems: 5000 })) }) },
+    )
+    // Beside the file (its format is unchanged): global variables the same selection references.
+    .post(
+      "/export/variables",
+      ({ body }) => {
+        const wanted = body.ids === undefined ? undefined : new Set(body.ids);
+        const rows = listPrompts(db).filter((p) => wanted === undefined || wanted.has(p.id));
+        return { notes: promptVariableNotes(rows, globalsSnapshot(db)) };
       },
       { body: t.Object({ ids: t.Optional(t.Array(t.Number(), { maxItems: 5000 })) }) },
     )

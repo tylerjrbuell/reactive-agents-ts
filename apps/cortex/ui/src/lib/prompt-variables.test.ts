@@ -56,6 +56,24 @@ describe("resolvePickedPrompt", () => {
     expect(await resolvePickedPrompt("{{a}}", { storage, ask: async () => null })).toBeNull();
     expect(storage.data).toEqual({});
   });
+  it("a name the server already has is filled, shown as from global, and not asked", async () => {
+    let seen: { names: string[]; fromGlobal?: string[] } | undefined;
+    const out = await resolvePickedPrompt("{{company}} on {{topic}}", {
+      storage: memory(),
+      known: async () => ({ company: "Acme" }),
+      ask: async (names, _d, fromGlobal) => ((seen = { names, ...(fromGlobal ? { fromGlobal } : {}) }), { topic: "cats" }),
+    });
+    expect(seen).toEqual({ names: ["topic"], fromGlobal: ["company"] });
+    expect(out).toBe("Acme on cats");
+  });
+  it("asks nothing when every name is known, and still asks all when the lookup fails", async () => {
+    let asked = 0;
+    const ask = async () => (asked++, { a: "z" });
+    expect(await resolvePickedPrompt("{{a}}", { storage: memory(), known: async () => ({ a: "G" }), ask })).toBe("G");
+    expect(asked).toBe(0);
+    expect(await resolvePickedPrompt("{{a}}", { storage: memory(), known: async () => { throw new Error("down"); }, ask })).toBe("z");
+    expect(asked).toBe(1);
+  });
   it("survives broken storage", async () => {
     const bad: ValueStorage = { getItem: () => { throw new Error("no"); }, setItem: () => { throw new Error("no"); } };
     expect(await resolvePickedPrompt("{{a}}", { storage: bad, ask: async () => ({ a: "z" }) })).toBe("z");

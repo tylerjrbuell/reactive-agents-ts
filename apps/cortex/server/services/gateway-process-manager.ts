@@ -38,7 +38,8 @@ import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
 import { waitsLive, durableApprovals } from "./durable-approvals.js";
 import { effectiveApprovalPolicy } from "./approval-policy.js";
 import { effectiveDurableRuns } from "./durable-default.js";
-import { resolveTemplate, type VariableDef } from "./resolve-template.js";
+import { resolveTemplate, unresolvedMessage, type VariableDef } from "./resolve-template.js";
+import { runtimeScopes } from "./global-variables.js";
 import { parseCortexGatewayConfig } from "./channel-config.js";
 import { GatewayChannelHost } from "./gateway-channel-host.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
@@ -370,9 +371,16 @@ export class GatewayProcessManager {
     // build with literal tokens.
     const _configVars = (config as { variables?: VariableDef[] }).variables;
     const _vars = Array.isArray(_configVars) ? _configVars : [];
-    const _resolved = resolveTemplate(config, _vars, variableValues);
+    // Layered like a desk run: supplied > the agent's own defaults > global variables > built-ins.
+    // `{{secret.*}}` is never resolved here (the resolved config is snapshotted); see the MCP funnel.
+    const _resolved = resolveTemplate(
+      config,
+      _vars,
+      variableValues,
+      runtimeScopes({ agentName: name, workspace: typeof config.workspace === "string" ? config.workspace : undefined }),
+    );
     if (_resolved.unresolved.length > 0) {
-      const msg = `Unresolved template variable(s): ${_resolved.unresolved.join(", ")}`;
+      const msg = unresolvedMessage(_resolved.unresolved);
       if (proc) proc.running = false;
       // Record the failure the codebase-canonical way (same call ingest-service uses).
       // The run row does not exist yet at this pre-build stage, so create it first.

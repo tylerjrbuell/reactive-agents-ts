@@ -58,22 +58,35 @@ export function saveLastValues(values: Readonly<Record<string, string>>, storage
 /** Injectable seams of the pick flow. */
 export interface PickDeps {
   storage?: ValueStorage;
-  /** Ask the user for each name (defaults pre-filled); resolve to values, or null on cancel. */
-  ask: (names: string[], defaults: Record<string, string>) => Promise<Record<string, string> | null>;
+  /**
+   * Ask the user for each name (defaults pre-filled); resolve to values, or null on cancel.
+   * `fromGlobal` lists the names the server already filled (a global or built-in), for display.
+   */
+  ask: (names: string[], defaults: Record<string, string>, fromGlobal?: string[]) => Promise<Record<string, string> | null>;
+  /**
+   * The values the server already has for these names (`lookupKnownValues`). Those are filled and not
+   * asked for; only the rest is. Absent: everything is asked, as before.
+   */
+  known?: (names: string[]) => Promise<Record<string, string>>;
 }
 
 /**
- * The pick flow: no placeholders inserts the body as-is without asking; otherwise ask, then
- * fill and remember the values. Returns the text to insert, or null when the user cancelled.
+ * The pick flow: no placeholders inserts the body as-is without asking; otherwise ask for the names
+ * the server cannot supply, then fill and remember the values. Returns the text to insert, or null
+ * when the user cancelled.
  */
 export async function resolvePickedPrompt(body: string, deps: PickDeps): Promise<string | null> {
   const names = promptVariables(body);
   if (names.length === 0) return body;
+  const known = (await deps.known?.(names).catch(() => ({}))) ?? {};
+  const fromGlobal = names.filter((n) => Object.hasOwn(known, n));
+  const missing = names.filter((n) => !Object.hasOwn(known, n));
+  if (missing.length === 0) return fillPrompt(body, known);
   const last = loadLastValues(deps.storage);
   const defaults: Record<string, string> = {};
-  for (const n of names) defaults[n] = last[n] ?? "";
-  const values = await deps.ask(names, defaults);
+  for (const n of missing) defaults[n] = last[n] ?? "";
+  const values = await deps.ask(missing, defaults, fromGlobal);
   if (values === null) return null;
   saveLastValues(values, deps.storage);
-  return fillPrompt(body, values);
+  return fillPrompt(body, { ...known, ...values });
 }

@@ -19,7 +19,9 @@ export interface PickPromptDeps {
   /** Ask for each `{{name}}` in the body before `onSelect` runs (cancel selects nothing). */
   readonly fillVariables: boolean;
   /** Ask the user for each name (defaults pre-filled); resolve to values, or null on cancel. */
-  readonly ask: (names: string[], defaults: Record<string, string>) => Promise<Record<string, string> | null>;
+  readonly ask: (names: string[], defaults: Record<string, string>, fromGlobal?: string[]) => Promise<Record<string, string> | null>;
+  /** Names the server already has a value for (a global or built-in): filled, not asked. */
+  readonly known?: (names: string[]) => Promise<Record<string, string>>;
   readonly storage?: ValueStorage;
   /** Called once with the text to use and the prompt itself (its attached tools). */
   readonly onSelect: (text: string, prompt: StoredPrompt) => void;
@@ -45,7 +47,7 @@ export async function pickPrompt(prompt: StoredPrompt, deps: PickPromptDeps): Pr
   // Only an unsaved edit skips the count: usage belongs to the saved prompt, as saved.
   const counts = override === undefined || override.body === prompt.body;
   const text = deps.fillVariables
-    ? await resolvePickedPrompt(body, { ask: deps.ask, ...(deps.storage ? { storage: deps.storage } : {}) })
+    ? await resolvePickedPrompt(body, { ask: deps.ask, ...(deps.known ? { known: deps.known } : {}), ...(deps.storage ? { storage: deps.storage } : {}) })
     : body;
   if (text === null) return false;
   deps.onSelect(text, picked);

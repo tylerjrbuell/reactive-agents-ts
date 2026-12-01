@@ -1,8 +1,16 @@
 import { describe, test, expect } from "bun:test";
-import { validateParamValues, initialValues, paramSeedKey, paramValue } from "./param-fill-validate.js";
+import { askableVariables, validateParamValues, initialValues, paramSeedKey, paramValue } from "./param-fill-validate.js";
 import type { VariableDef } from "../types/agent-config.js";
 
 const v = (o: Partial<VariableDef> & { name: string }): VariableDef => ({ type: "string", required: true, ...o });
+
+describe("askableVariables", () => {
+  test("skips what a global or built-in already satisfies, but not a variable with its own default", () => {
+    const vars = [v({ name: "company" }), v({ name: "tone", default: "formal" }), v({ name: "topic" })];
+    expect(askableVariables(vars, { company: "Acme", tone: "casual" }).map((x) => x.name)).toEqual(["tone", "topic"]);
+    expect(askableVariables(vars, {}).map((x) => x.name)).toEqual(["company", "tone", "topic"]);
+  });
+});
 
 describe("initialValues", () => {
   test("prefills from defaults", () => {

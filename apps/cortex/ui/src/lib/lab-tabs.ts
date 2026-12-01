@@ -1,7 +1,7 @@
 /** Lab page tabs: ids, the tab bar entries, and the URL hash that opens one (Bench spec section 8). */
 
 /** One Lab tab. `agents` is the saved-agents list (gateway and on-demand agents). */
-export type LabTab = "builder" | "agents" | "status" | "channels" | "skills" | "memory" | "tools" | "prompts";
+export type LabTab = "builder" | "agents" | "status" | "channels" | "skills" | "memory" | "tools" | "prompts" | "variables";
 
 /**
  * Tab bar entries in display order. `memory` is the Memory studio (an agent's stored memory);
@@ -17,6 +17,7 @@ export const LAB_TABS: readonly { readonly id: LabTab; readonly label: string }[
   { id: "memory", label: "Memory" },
   { id: "tools", label: "Tools" },
   { id: "prompts", label: "Prompts" },
+  { id: "variables", label: "Variables" },
 ];
 
 /**
@@ -25,7 +26,7 @@ export const LAB_TABS: readonly { readonly id: LabTab; readonly label: string }[
  */
 export function normalizeLabTab(v: unknown): LabTab | null {
   if (v === "gateway") return "agents";
-  return v === "builder" || v === "agents" || v === "status" || v === "channels" || v === "skills" || v === "memory" || v === "tools" || v === "prompts" ? v : null;
+  return v === "builder" || v === "agents" || v === "status" || v === "channels" || v === "skills" || v === "memory" || v === "tools" || v === "prompts" || v === "variables" ? v : null;
 }
 
 /** True for a tab id or its alias (the `cortex:lab-tab` event carries one). */

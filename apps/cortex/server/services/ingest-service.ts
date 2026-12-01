@@ -24,6 +24,7 @@ import { CortexError } from "../errors.js";
 import { completedStatusOf, runEndingOf } from "./run-ending.js";
 import { strategyClaimsOf } from "@reactive-agents/ui-core";
 import { runCostPatchOf, type RunCostPatch } from "./run-cost.js";
+import { scrubSecrets } from "./secret-scrub.js";
 
 /** An `AgentEvent` as the loose record the run-fold helpers and wire payloads read (the one cast, in one place). */
 const eventRecord = (event: AgentEvent): Record<string, unknown> => event as unknown as Record<string, unknown>;
@@ -199,8 +200,10 @@ export const CortexIngestServiceLive = (db: Database) =>
       const bridge = yield* CortexEventBridge;
 
       return {
-        handleEvent: (agentId, runId, msg) =>
+        handleEvent: (agentId, runId, rawMsg) =>
           Effect.gen(function* () {
+            // A global secret an MCP server echoed back must reach neither the event log nor the live stream.
+            const msg = scrubSecrets(rawMsg);
             // Ignore known internal pseudo-task streams that pollute Stage.
             if (shouldIgnoreRunId(runId)) return;
 

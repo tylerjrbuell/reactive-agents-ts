@@ -6,6 +6,7 @@
   import PromptLibrary from "$lib/components/PromptLibrary.svelte";
   import Tooltip from "$lib/components/Tooltip.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
+  import { lookupKnownValues } from "$lib/variables-data.js";
   import { promptStore, type PromptType, type StoredPrompt } from "$lib/stores/prompt-store.js";
 
   interface Props {
@@ -89,7 +90,7 @@
     place();
   }
 
-  let fill = $state<{ names: string[]; defaults: Record<string, string>; settle: (v: Record<string, string> | null) => void } | null>(null);
+  let fill = $state<{ names: string[]; defaults: Record<string, string>; fromGlobal: string[]; settle: (v: Record<string, string> | null) => void } | null>(null);
 
   // The popover's pick and the chat `/prompt` command share one path (`lib/prompt-pick.ts`).
   // A body that differs from the saved one is an inline "Use once": it goes through the same path as an override.
@@ -102,7 +103,8 @@
       ...(body !== prompt.body ? { override: { body } } : {}),
       onSelect,
       recordUse: (id) => promptStore.recordUse(id),
-      ask: (names, defaults) => new Promise((settle) => (fill = { names, defaults, settle })),
+      known: (names) => lookupKnownValues(names),
+      ask: (names, defaults, fromGlobal = []) => new Promise((settle) => (fill = { names, defaults, fromGlobal, settle })),
     });
     fill = null;
   }
@@ -178,5 +180,5 @@
 {/if}
 
 {#if fill}
-  <PromptFillDialog names={fill.names} defaults={fill.defaults} onconfirm={(v) => fill?.settle(v)} oncancel={() => fill?.settle(null)} />
+  <PromptFillDialog names={fill.names} defaults={fill.defaults} fromGlobal={fill.fromGlobal} onconfirm={(v) => fill?.settle(v)} oncancel={() => fill?.settle(null)} />
 {/if}

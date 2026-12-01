@@ -32,6 +32,7 @@ import { cortexParamsToAgentConfig } from "./cortex-to-agent-config.js";
 import type { CortexApprovalPolicy } from "./approval-policy.js";
 import { providerKeyForAgent } from "./provider-key-store.js";
 import { webSearchOptionOf } from "./web-search-keys.js";
+import { revealMcpSecrets } from "./global-variables.js";
 import type { ChannelAdapter } from "@reactive-agents/channels";
 import type { CortexGatewayConfig } from "./channel-config.js";
 import {
@@ -257,7 +258,12 @@ export async function cortexAgentBuilder(
   params: BuildCortexAgentParams,
   agentNameFallback?: string,
 ): Promise<ReactiveAgentBuilder> {
-  const agentConfig = cortexParamsToAgentConfig(params, agentNameFallback);
+  const baseConfig = cortexParamsToAgentConfig(params, agentNameFallback);
+  // `{{secret.NAME}}` in an MCP server's command/args/env/headers/url is substituted here, in memory,
+  // at the one funnel every build path shares. Exports read `cortexParamsToAgentConfig` directly, so a
+  // secret never reaches exported code or a file; stored configs keep the placeholder.
+  const mcpServers = revealMcpSecrets(baseConfig.mcpServers);
+  const agentConfig = mcpServers === undefined ? baseConfig : { ...baseConfig, mcpServers };
 
   let b = await agentConfigToBuilder(agentConfig);
 

@@ -30,6 +30,7 @@ const LAB_TAB_META: Record<LabTab, { icon: IconName; description: string; keywor
   memory: { icon: "server", description: "What an agent remembers", keywords: ["memory", "facts", "workflows", "studio"] },
   tools: { icon: "tool", description: "Tool registry and MCP servers", keywords: ["tools", "mcp", "registry"] },
   prompts: { icon: "book", description: "Reusable prompts", keywords: ["prompts", "library", "templates", "snippets"] },
+  variables: { icon: "code", description: "Global variables and secrets for {{name}} tokens", keywords: ["variables", "globals", "secrets", "tokens", "templates", "placeholders"] },
 };
 
 /** The built-in palette commands: pages, Lab tabs, runs and app actions. */

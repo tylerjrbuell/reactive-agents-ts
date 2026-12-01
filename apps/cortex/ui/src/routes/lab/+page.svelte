@@ -22,6 +22,7 @@
   import BuilderTab from "$lib/components/lab/BuilderTab.svelte";
   import SavedAgentsTab from "$lib/components/lab/SavedAgentsTab.svelte";
   import SkillsTab from "$lib/components/lab/SkillsTab.svelte";
+  import VariablesTab from "$lib/components/lab/VariablesTab.svelte";
   import GatewayOverview from "$lib/components/gateway/GatewayOverview.svelte";
   import ChannelsHub from "$lib/components/channel-hub/ChannelsHub.svelte";
   import MemoryStudio from "$lib/components/memory/MemoryStudio.svelte";
@@ -296,6 +297,9 @@
   const skillsStore = createLabSkillsStore(CORTEX_SERVER_URL);
   let skillsUi = $state(emptySkillsUi());
 
+  /** Global variable count, reported by the Variables tab once it loads. */
+  let variableCount = $state<number | undefined>(undefined);
+
   /** Tab bar with counts (saved agents, skills, prompts; the tool catalog counts itself in its tab). */
   const tabItems = $derived(
     LAB_TABS.map((t) => {
@@ -303,6 +307,7 @@
         t.id === "agents" ? $agentsStore.agents.length
         : t.id === "skills" ? skillCatalogRows($skillsStore.workspaceSkills, $skillsStore.skills, "").filter((r) => r.t !== "hdr").length
         : t.id === "prompts" ? $promptStore.length
+        : t.id === "variables" ? variableCount
         : undefined;
       return count === undefined ? t : { ...t, count };
     }),
@@ -461,6 +466,12 @@
   {:else if activeTab === "prompts"}
     <div class="lab-pad">
       <PromptManager />
+    </div>
+
+  <!-- ── VARIABLES (global {{name}} / {{secret.NAME}} values) ───────────── -->
+  {:else if activeTab === "variables"}
+    <div class="lab-pad">
+      <VariablesTab onCount={(n) => (variableCount = n)} />
     </div>
 
   <!-- ── TOOLS (unified catalog + create tool: custom + MCP) ───────────── -->
