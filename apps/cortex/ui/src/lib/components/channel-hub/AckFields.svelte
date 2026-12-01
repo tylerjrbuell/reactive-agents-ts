@@ -1,12 +1,12 @@
 <script lang="ts">
   /**
    * A route's turn acknowledgement: a typing indicator at once and one short message, then the final
-   * reply. Off by default, except a new Telegram route. Three sources: narration (the agent's own first
-   * line before it uses tools, the recommended one), canned text, or a model-written line (an extra call).
+   * reply. Off by default, except a new Telegram route. Two sources: narration (the agent's own first
+   * line before it uses tools, the recommended one) or canned text. No source makes a model call.
    * The fixed text is config, never agent output.
    * Edits the `ack*` fields of the draft; rules live in `lib/channel-hub.ts`.
    */
-  import { ACK_DEFAULTS, ACK_DEFAULTS_BY_SOURCE, ACK_SOURCE_OPTIONS, ackSourceHint, MODEL_TIMEOUT_RANGE, type RouteDraft } from "$lib/channel-hub.js";
+  import { ACK_DEFAULTS_BY_SOURCE, ACK_SOURCE_OPTIONS, ackSourceHint, type RouteDraft } from "$lib/channel-hub.js";
   import Field from "$lib/components/kit/Field.svelte";
   import Input from "$lib/components/kit/Input.svelte";
   import Select from "$lib/components/kit/Select.svelte";
@@ -33,15 +33,10 @@
           id="ack-source"
           bind:value={draft.ackSource}
           options={[...ACK_SOURCE_OPTIONS]}
-          onchange={(v) => (draft.ackSource = v === "model" || v === "narration" ? v : "canned")}
+          onchange={(v) => (draft.ackSource = v === "narration" ? "narration" : "canned")}
           describedBy="ack-source-hint"
         />
       </Field>
-      {#if draft.ackSource === "model"}
-        <Field id="ack-wait" label="Wait for the model (ms)" hint="{MODEL_TIMEOUT_RANGE.min} to {MODEL_TIMEOUT_RANGE.max}. Default {ACK_DEFAULTS.modelTimeoutMs}; after that the fixed text is sent.">
-          <Input id="ack-wait" mono inputmode="numeric" bind:value={draft.ackModelTimeoutMs} placeholder={String(ACK_DEFAULTS.modelTimeoutMs)} describedBy="ack-wait-hint" />
-        </Field>
-      {/if}
       <Field id="ack-text" label={draft.ackSource === "narration" ? "Fallback text" : "Fixed text"} hint="One per line to rotate. Default: {defaults.text}" class="ack-wide">
         <Textarea id="ack-text" rows={2} bind:value={draft.ackText} placeholder={defaults.text} describedBy="ack-text-hint" />
       </Field>

@@ -6,7 +6,7 @@ import { ACK_SOURCE_OPTIONS, ackSourceHint, newDraft } from "../../channel-hub.j
 
 const text = (html: string): string =>
   html.replace(/<!--[^]*?-->/g, "").replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
-const render = async (source: "canned" | "narration" | "model") =>
+const render = async (source: "canned" | "narration") =>
   text(await renderComponent(join(import.meta.dir, "AckFields.svelte"), { draft: { ...newDraft("ch-1", "gw-1"), ackOn: true, ackSource: source } }));
 
 describe("AckFields", () => {
@@ -19,12 +19,6 @@ describe("AckFields", () => {
     expect(words).not.toContain("Wait for the model");
   });
 
-  test("model: shows the model hint and the wait field", async () => {
-    const words = await render("model");
-    expect(words).toContain("Model-written (extra model call)");
-    expect(words).toContain("Wait for the model");
-  });
-
   test("canned: the fixed text is the only message", async () => {
     const words = await render("canned");
     expect(words).toContain("Canned text");
@@ -32,8 +26,10 @@ describe("AckFields", () => {
     expect(words).not.toContain("Wait for the model");
   });
 
-  test("the select offers all three sources, narration first, each with its own hint", () => {
-    expect(ACK_SOURCE_OPTIONS.map((o) => o.value)).toEqual(["narration", "canned", "model"]);
-    expect(new Set(ACK_SOURCE_OPTIONS.map((o) => ackSourceHint(o.value))).size).toBe(3);
+  test("the select offers two sources, narration first, each with its own hint, and no model-written option", async () => {
+    expect(ACK_SOURCE_OPTIONS.map((o) => o.value)).toEqual(["narration", "canned"]);
+    expect(new Set(ACK_SOURCE_OPTIONS.map((o) => ackSourceHint(o.value))).size).toBe(2);
+    const words = await render("narration");
+    expect(words).not.toContain("Model-written");
   });
 });

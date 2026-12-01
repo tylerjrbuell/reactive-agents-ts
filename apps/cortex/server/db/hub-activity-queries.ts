@@ -20,8 +20,6 @@ interface ActivityRow {
   readonly channel_id: string | null;
   readonly route_id: string | null;
   readonly detail: string;
-  readonly ack_reason: string | null;
-  readonly ack_ms: number | null;
   readonly simulated: number;
 }
 
@@ -36,15 +34,14 @@ interface CounterRow {
 }
 
 const KINDS: readonly HubActivity["kind"][] = ["matched", "denied", "unrouted", "answered", "acknowledged", "failed", "dropped", "conflict", "edited", "reset"];
-const ACK_REASONS = ["timeout", "empty", "thinking_only", "error"] as const;
 
 const kindOf = (v: string): HubActivity["kind"] | undefined => KINDS.find((k) => k === v);
-const ackReasonOf = (v: string | null): (typeof ACK_REASONS)[number] | undefined => ACK_REASONS.find((r) => r === v);
 
+// The `ack_reason` / `ack_ms` columns belonged to the retired model-written ack. They stay in the table
+// (rows from before the retirement keep them, and their old wording lives in `detail`); nothing reads or writes them.
 const toActivity = (r: ActivityRow): HubActivity | null => {
   const kind = kindOf(r.kind);
   if (!kind) return null;
-  const ack = ackReasonOf(r.ack_reason);
   return {
     at: r.at,
     kind,
@@ -52,15 +49,13 @@ const toActivity = (r: ActivityRow): HubActivity | null => {
     simulated: r.simulated === 1,
     ...(r.channel_id ? { channelId: r.channel_id } : {}),
     ...(r.route_id ? { routeId: r.route_id } : {}),
-    ...(ack ? { ackFallbackReason: ack } : {}),
-    ...(r.ack_ms !== null ? { ackLatencyMs: r.ack_ms } : {}),
   };
 };
 
 /** A store over `db`. Reads and writes fail soft: a broken table loses history, never an event. */
 export const makeHubActivityStore = (db: CortexDb): HubActivityStore => {
   const insert = db.prepare(
-    "INSERT INTO cortex_hub_activity (at, kind, channel_id, route_id, detail, ack_reason, ack_ms, simulated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO cortex_hub_activity (at, kind, channel_id, route_id, detail, simulated) VALUES (?, ?, ?, ?, ?, ?)",
   );
   const prune = db.prepare("DELETE FROM cortex_hub_activity WHERE id <= ?");
   const bumpRow = db.prepare(
@@ -72,7 +67,7 @@ export const makeHubActivityStore = (db: CortexDb): HubActivityStore => {
   return {
     append: (a) => {
       try {
-        const r = insert.run(a.at, a.kind, a.channelId ?? null, a.routeId ?? null, a.detail, a.ackFallbackReason ?? null, a.ackLatencyMs ?? null, a.simulated ? 1 : 0);
+        const r = insert.run(a.at, a.kind, a.channelId ?? null, a.routeId ?? null, a.detail, a.simulated ? 1 : 0);
         prune.run(Number(r.lastInsertRowid) - HUB_ACTIVITY_KEEP);
       } catch {
         /* history is best-effort */
@@ -87,7 +82,7 @@ export const makeHubActivityStore = (db: CortexDb): HubActivityStore => {
     },
     loadFeed: (limit) => {
       try {
-        const rows = db.prepare("SELECT at, kind, channel_id, route_id, detail, ack_reason, ack_ms, simulated FROM cortex_hub_activity ORDER BY id DESC LIMIT ?").all(limit) as ActivityRow[];
+        const rows = db.prepare("SELECT at, kind, channel_id, route_id, detail, simulated FROM cortex_hub_activity ORDER BY id DESC LIMIT ?").all(limit) as ActivityRow[];
         return rows.reverse().flatMap((r) => {
           const a = toActivity(r);
           return a ? [a] : [];

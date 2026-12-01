@@ -19,6 +19,7 @@
   import { duplicateAccounts } from "$lib/channel-hub-view.js";
   import HubChannelCard from "./HubChannelCard.svelte";
   import HubRoutes from "./HubRoutes.svelte";
+  import RetiredAckNote from "./RetiredAckNote.svelte";
   import RouteEditor from "./RouteEditor.svelte";
   import RouteTestPanel from "./RouteTestPanel.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
@@ -123,6 +124,7 @@
     {#if !snapshot.hubEnabled}
       <p class="ch-warn" role="status">The channel hub is switched off (CORTEX_CHANNEL_HUB=off). Routes are saved but not served; agents use their own channel settings.</p>
     {/if}
+    <RetiredAckNote {routes} />
     {#if live?.error}<p class="ch-bad" role="alert">{live.error}</p>{/if}
     {#if snapshot.rejected.length > 0}
       <p class="ch-bad" role="alert">{snapshot.rejected.length} saved route{snapshot.rejected.length === 1 ? " was" : "s were"} refused and not served: {snapshot.rejected.map((r) => `${r.id} (${r.reason})`).join("; ")}</p>

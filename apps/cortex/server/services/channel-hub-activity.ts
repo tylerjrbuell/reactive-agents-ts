@@ -19,10 +19,6 @@ export interface HubActivity {
   readonly routeId?: string;
   /** Plain-words detail: the role, the drop reason, the failure reason. */
   readonly detail: string;
-  /** On `acknowledged`: why canned text was sent although the route asked for a model-written ack. */
-  readonly ackFallbackReason?: "timeout" | "empty" | "thinking_only" | "error";
-  /** On `acknowledged`: milliseconds the model ack took (or waited before falling back). */
-  readonly ackLatencyMs?: number;
   /** True for a simulated message (nothing was sent to the platform). */
   readonly simulated: boolean;
 }
@@ -51,7 +47,7 @@ const zero: RouteCounters = { matched: 0, denied: 0, answered: 0, failed: 0, dro
 
 /** Longest ack text kept in a feed line. */
 const ACK_TEXT_MAX = 80;
-/** The framework's canned defaults: the narration source falls back to "Still working on it…", the others to "On it...". */
+/** The framework's canned defaults: the narration source falls back to "Still working on it…", the canned source to "On it...". */
 const CANNED_DEFAULT = { narration: "Still working on it…", other: "On it..." } as const;
 
 const clip = (t: string): string => {
@@ -70,27 +66,12 @@ const ackTextOf = (event: object, source: string, savedAck: unknown): string | u
   if (typeof custom === "string" && custom.trim() !== "") return clip(custom);
   if (Array.isArray(custom) && custom.length > 0) return undefined;
   const routeSource = "source" in savedAck ? savedAck.source : undefined;
-  return routeSource === "canned" || routeSource === "model" ? CANNED_DEFAULT.other : CANNED_DEFAULT.narration;
+  return routeSource === "canned" ? CANNED_DEFAULT.other : CANNED_DEFAULT.narration;
 };
 
-/** Plain-words ack line: source, role, latency (seconds, 1 decimal), why a model ack fell back, then the text sent when known. */
-const ackDetail = (
-  event: {
-    readonly source?: string | undefined;
-    readonly role: string;
-    readonly ackFallbackReason?: string | undefined;
-    readonly ackLatencyMs?: number | undefined;
-  },
-  text?: string,
-): string => {
-  const parts: string[] = [event.source ?? "canned", event.role];
-  const head = parts.join(", ");
-  const latency = event.ackLatencyMs !== undefined ? `${(event.ackLatencyMs / 1000).toFixed(1)}s` : undefined;
-  const tail = event.ackFallbackReason
-    ? `model ack fell back: ${event.ackFallbackReason}${latency ? ` after ${latency}` : ""}`
-    : latency;
-  return `acknowledged (${head}${tail ? `; ${tail}` : ""})${text ? `: "${text}"` : ""}`;
-};
+/** Plain-words ack line: source, role, then the text sent when known. */
+const ackDetail = (event: { readonly source?: string | undefined; readonly role: string }, text?: string): string =>
+  `acknowledged (${event.source ?? "canned"}, ${event.role})${text ? `: "${text}"` : ""}`;
 
 /** Folds router events; one instance per hub run. */
 export class HubActivityTracker {
@@ -176,8 +157,6 @@ export class HubActivityTracker {
           kind: "acknowledged",
           routeId: event.routeId,
           detail: ackDetail(event, ackTextOf(event, event.source ?? "canned", this.savedAckOf(event.routeId))),
-          ...(event.ackFallbackReason ? { ackFallbackReason: event.ackFallbackReason } : {}),
-          ...(event.ackLatencyMs !== undefined ? { ackLatencyMs: event.ackLatencyMs } : {}),
           simulated: event.simulated,
         });
         return;

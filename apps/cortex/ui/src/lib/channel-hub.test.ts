@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import {
   ACK_DEFAULTS_BY_SOURCE,
+  ACK_SOURCE_OPTIONS,
   addSenderChips,
+  normalizeAckSource,
   draftFromRoute,
   draftProblems,
   explainView,
@@ -47,10 +49,9 @@ describe("draft <-> route", () => {
     d.ackOn = true;
     d.ackAfterMs = "2500";
     d.ackText = "Working on it";
-    d.ackSource = "model";
-    d.ackModelTimeoutMs = "2000";
+    d.ackSource = "canned";
     d.ackTyping = false;
-    expect(routeFromDraft(d).ack).toEqual({ afterMs: 2500, text: "Working on it", typing: false, source: "model", modelTimeoutMs: 2000 });
+    expect(routeFromDraft(d).ack).toEqual({ afterMs: 2500, text: "Working on it", typing: false, source: "canned" });
     expect(draftFromRoute(routeFromDraft(d)).ackOn).toBe(true);
   });
   it("ack off is the explicit false, several lines rotate", () => {
@@ -97,12 +98,6 @@ describe("draftProblems", () => {
     expect(draftProblems({ ...ok(), senderTools: "AgentDefault", owners: ["telegram:1"] }, true)).toEqual([]);
   });
   it("sender keys need a platform prefix", () => expect(draftProblems({ ...ok(), allow: ["12345"] }, true)).toHaveLength(1));
-  it("the model wait stays inside 1..30000", () => {
-    const d = { ...ok(), ackOn: true, ackSource: "model" as const };
-    expect(draftProblems({ ...d, ackModelTimeoutMs: "0" }, true)).toHaveLength(1);
-    expect(draftProblems({ ...d, ackModelTimeoutMs: "30001" }, true)).toHaveLength(1);
-    expect(draftProblems({ ...d, ackModelTimeoutMs: "30000" }, true)).toEqual([]);
-  });
   it("an id is needed only when creating", () => {
     expect(draftProblems({ ...ok(), id: "" }, true)).toHaveLength(1);
     expect(draftProblems({ ...ok(), id: "" }, false)).toEqual([]);
@@ -174,29 +169,34 @@ describe("telegram acknowledgement default", () => {
     expect([sig.ackOn, sig.ackSource]).toEqual([false, "canned"]);
   });
 
-  it.each(["canned", "narration", "model"] as const)("the %s source survives draft -> route -> draft", (source) => {
+  it.each(["canned", "narration"] as const)("the %s source survives draft -> route -> draft", (source) => {
     const d = { ...newDraft("ch-1", "gw-1"), id: "r", ackOn: true, ackSource: source };
     const wire = routeFromDraft(d);
     expect(wire.ack).toMatchObject({ source });
     expect(draftFromRoute(wire).ackSource).toBe(source);
   });
 
-  it("a saved route with source model is shown and saved unchanged", () => {
+  it("a saved route with the retired source model loads as narration; saving writes narration and drops the model wait", () => {
     const route: HubRouteWire = { ...saved, ack: { source: "model", afterMs: 3000, modelTimeoutMs: 5000, typing: true } };
     const d = draftFromRoute(route);
-    expect([d.ackOn, d.ackSource, d.ackModelTimeoutMs]).toEqual([true, "model", "5000"]);
-    expect(routeFromDraft(d).ack).toEqual({ source: "model", afterMs: 3000, modelTimeoutMs: 5000, typing: true });
+    expect([d.ackOn, d.ackSource]).toEqual([true, "narration"]);
+    expect(routeFromDraft(d).ack).toEqual({ source: "narration", afterMs: 3000, typing: true });
+  });
+
+  it("normalizeAckSource maps model and an absent source to narration and keeps canned", () => {
+    expect(normalizeAckSource("model")).toBe("narration");
+    expect(normalizeAckSource(undefined)).toBe("narration");
+    expect(normalizeAckSource("narration")).toBe("narration");
+    expect(normalizeAckSource("canned")).toBe("canned");
+  });
+
+  it("the editor offers two sources: narration (recommended) and canned text", () => {
+    expect(ACK_SOURCE_OPTIONS.map((o) => o.value)).toEqual(["narration", "canned"]);
   });
 
   it("per-source defaults: narration waits 20s and says Still working on it", () => {
     expect(ACK_DEFAULTS_BY_SOURCE.narration).toEqual({ afterMs: 20_000, text: "Still working on it…" });
     expect(ACK_DEFAULTS_BY_SOURCE.canned).toEqual({ afterMs: 4000, text: "On it..." });
-    expect(ACK_DEFAULTS_BY_SOURCE.model).toEqual({ afterMs: 4000, text: "On it..." });
-  });
-
-  it("the model wait is only checked and saved on the model source", () => {
-    const d = { ...newDraft("ch-1", "gw-1"), id: "r", ackOn: true, ackSource: "narration" as const, ackModelTimeoutMs: "0" };
-    expect(routeFromDraft(d).ack).not.toHaveProperty("modelTimeoutMs");
   });
 });
 

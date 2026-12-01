@@ -115,7 +115,7 @@ describe("routes", () => {
 
   it("the acknowledgement round-trips, and a null in a patch clears a field a merge could never remove", async () => {
     const id = await makeChannel();
-    const ack = { afterMs: 2500, text: "Working on it", typing: false, source: "model", modelTimeoutMs: 2000 };
+    const ack = { afterMs: 2500, text: "Working on it", typing: false, source: "canned" };
     expect((await call("POST", "/api/channels/routes", { route: route(id, { ack, maxCostPerDayUsd: 2 }) })).status).toBe(201);
     const listed = await call<{ routes: { id: string; ack?: unknown; maxCostPerDayUsd?: number }[] }>("GET", "/api/channels");
     expect(listed.body.routes[0]?.ack).toEqual(ack);

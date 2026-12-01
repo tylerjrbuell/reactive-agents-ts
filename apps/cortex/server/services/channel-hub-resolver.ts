@@ -11,10 +11,10 @@
  * Target kind `session` (a chat session) is the typed extension point for the next slice: it resolves
  * to a clear `resolve_failed` today.
  *
- * Model-written acks (`ack.source: "model"`): a turn the router marked with `onProgress` is streamed and the
- * text the agent wrote before its first tool call is forwarded (`drainWithNarration`); `acknowledge` is one
- * tool-less side completion over the built agent's runtime (`makeAcknowledge`), outside the chat turn gate and
- * never in history. Both fail soft (the router then uses the canned text).
+ * Acks (`ack.source: "narration"`, the default; the retired `"model"` runs as narration): a turn the router
+ * marked with `onProgress` is streamed and the text the agent wrote before its first tool call is forwarded
+ * (`drainWithNarration`). No ack source makes a model call. A failed stream falls soft (the router then
+ * uses the canned text).
  *
  * Owner `/new` (`RoutedSession.reset`): the session is ended (flushing, then dropping its in-memory history) and
  * the persisted copy in the agent's memory db is emptied (`channel-hub-history.ts`), so a reopen starts empty even
@@ -26,7 +26,7 @@ import { Effect } from "effect";
 import type { Layer } from "effect";
 import type { Database } from "bun:sqlite";
 import { RoutingError } from "@reactive-agents/channels";
-import { drainWithNarration, makeAcknowledge, toChannelHandle } from "@reactive-agents/runtime";
+import { drainWithNarration } from "@reactive-agents/runtime";
 import type { AgentConfig } from "@reactive-agents/runtime";
 import type { AgentResolver, OpenSessionRequest, RoutedReply, RoutedSession } from "@reactive-agents/channels";
 import { emitErrorSwallowed, errorTag, type AgentEvent } from "@reactive-agents/core";
@@ -199,14 +199,6 @@ export const makeHubResolver = (deps: HubResolverDeps): HubResolver => {
             },
             catch: turnFailed,
           })) ),
-        acknowledge: (turn) =>
-          agentFor(req).pipe(
-            Effect.flatMap((agent) => {
-              const { complete } = toChannelHandle(agent);
-              return complete ? makeAcknowledge(complete)(turn) : Effect.succeed("");
-            }),
-            Effect.orElseSucceed(() => ""),
-          ),
         // Stateless routes keep no history, so there is nothing to reset (the router skips them too).
         ...(req.stateless
           ? {}
