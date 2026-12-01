@@ -2,6 +2,7 @@ import { CORTEX_SERVER_URL } from "$lib/constants.js";
 import { cortexRunsPostBody } from "$lib/cortex-runs-post-body.js";
 import { hydrateAgentConfig, type AgentConfig } from "$lib/types/agent-config.js";
 import { builderConfigFromAgent, builderDefaults, type BuilderAgentConfig } from "$lib/lab-builder.js";
+import { withDefaultModel, type ModelsLoader } from "$lib/export-model.js";
 import { settings } from "$lib/stores/settings.js";
 import { choicesBody, parsePlanView, type ChoicesView, type VariablesPlanView } from "$lib/variables-transfer.js";
 
@@ -144,15 +145,16 @@ const stringsOf =(v: unknown): readonly string[] => (Array.isArray(v) ? v.filter
  * Ask the server for the agent's TypeScript: the framework's own emitter over the
  * AgentConfig Cortex builds from, plus the Cortex-only settings it leaves out.
  */
-export function fetchAgentSource(
+export async function fetchAgentSource(
   config: AgentConfig,
   name: string,
   fetchImpl: FetchImpl = defaultFetch,
   includeVariables = false,
+  models?: ModelsLoader,
 ): Promise<AgentSourceResult> {
   return postJson(
     "/api/agent-config/source",
-    agentSourceBody(config, name, undefined, includeVariables),
+    agentSourceBody(await withDefaultModel(exportableConfig(config), models), name, undefined, includeVariables),
     (j) => (typeof j.source === "string" ? { source: j.source, notInCode: settingsOf(j.notInCode), referencedGlobals: globalsOf(j.referencedGlobals) } : undefined),
     fetchImpl,
   );
@@ -163,15 +165,16 @@ export function fetchAgentSource(
  * `agentConfigToAgentSpec` over the AgentConfig Cortex builds from, plus the
  * Cortex-only settings it leaves out.
  */
-export function fetchAgentFile(
+export async function fetchAgentFile(
   config: AgentConfig,
   name: string,
   fetchImpl: FetchImpl = defaultFetch,
   includeVariables = false,
+  models?: ModelsLoader,
 ): Promise<ServerResult<AgentFile>> {
   return postJson(
     "/api/agent-config/file",
-    agentSourceBody(config, name, undefined, includeVariables),
+    agentSourceBody(await withDefaultModel(exportableConfig(config), models), name, undefined, includeVariables),
     (j) =>
       typeof j.document === "object" && j.document !== null && !Array.isArray(j.document)
         ? { document: j.document as Record<string, unknown>, notInFile: settingsOf(j.notInFile), referencedGlobals: globalsOf(j.referencedGlobals) }

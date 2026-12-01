@@ -89,7 +89,7 @@ describe("fetchAgentFile", () => {
     const r = await fetchAgentFile(defaultConfig(), "Bot", async (url, init) => {
       seen = { url, body: JSON.parse(String(init.body)) };
       return new Response(JSON.stringify({ document: doc, notInFile: [{ setting: "Judgment backend", call: "withJudgment" }] }));
-    });
+    }, false, async () => ({ options: [] }));
     expect(seen?.url).toEndWith("/api/agent-config/file");
     expect(seen?.body).toEqual(agentSourceBody(defaultConfig(), "Bot"));
     expect(r).toEqual({ ok: true, value: { document: doc, notInFile: [{ setting: "Judgment backend", call: "withJudgment" }], referencedGlobals: { plain: 0, secret: 0 } } });

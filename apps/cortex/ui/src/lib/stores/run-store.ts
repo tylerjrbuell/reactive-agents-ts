@@ -9,6 +9,7 @@ import { throughputSampleOf } from "../llm-throughput.js";
 import { effectiveBound, planBudgetEffective } from "../plan-budget.js";
 import { abortStatusOf } from "../run-live-status.js";
 import { createRunControls } from "./run-control.js";
+import { isTraceOnlyRun, traceOnlyPatch } from "./trace-only-run.js";
 import { eventDedupeKey } from "../event-key.js";
 
 /**
@@ -481,7 +482,13 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
         state.update((s) => ({ ...s, status: "failed" }));
         return;
       }
-      const run = (await res.json()) as {
+      const body = (await res.json()) as { source?: unknown };
+      if (isTraceOnlyRun(body)) {
+        // Trace file only: nothing stored to replay and nothing live to follow.
+        state.update((s) => ({ ...s, ...traceOnlyPatch(body) }));
+        return;
+      }
+      const run = body as {
         agentId: string;
         status: string;
         startedAt?: number;

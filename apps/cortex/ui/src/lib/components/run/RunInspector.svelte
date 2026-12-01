@@ -18,6 +18,7 @@
   import ContextSources from "$lib/components/ContextSources.svelte";
   import { runSkillsFromLive } from "$lib/skill-row.js";
   import { runRecallFromLive } from "$lib/context-sources.js";
+  import { runClaimsFilteredFromLive } from "$lib/memory-claims-filtered.js";
   import MessagesPanel from "$lib/components/MessagesPanel.svelte";
   import RawEventLog from "$lib/components/RawEventLog.svelte";
   import RunSafety from "./RunSafety.svelte";
@@ -113,7 +114,7 @@
       <SignalMonitor data={signal} onselectIteration={onSelectIteration} />
     {:else if tab === "context"}
       <ContextWindowPanel {timeline} window={contextWindow} live={status === "live"} loading={status === "loading"} onInspect={onInspectCall} />
-      <ContextSources skills={runSkillsFromLive(events)} recall={runRecallFromLive(events)} {agentId} {runId} settledKey={status === "live" ? "" : status} />
+      <ContextSources skills={runSkillsFromLive(events)} recall={runRecallFromLive(events)} claimsFiltered={runClaimsFilteredFromLive(events)} {agentId} {runId} settledKey={status === "live" ? "" : status} />
       <ContextGauge {events} />
     {:else if tab === "memory"}
       <MemoryPanel {events} {agentId} {runId} />

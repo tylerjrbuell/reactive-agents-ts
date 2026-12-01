@@ -116,6 +116,8 @@ export interface RunCauseReader {
    * row). Same analyzer and the same size+mtime cache as {@link causeOf}; a missing file
    * is `{ available: false, reason: "no-trace" }`.
    */
+  /** Path of the run's trace file in this reader's directories, or `undefined` (malformed id, or no file). */
+  readonly traceFileOf: (runId: string) => string | undefined;
   readonly causeOfTrace: (file: string) => Effect.Effect<RunCauseReport, CortexError>;
   /**
    * The diagnosis and the run facts (model, strategy, start time, per-tool outcomes) of one
@@ -185,6 +187,7 @@ export function makeRunCauseReader(opts: { readonly dirs?: () => readonly string
       const file = findRunTraceFile(runId, dirs());
       return file === undefined ? Effect.succeed({ available: false, reason: "no-trace" } as const) : diagnoseFile(file, runId);
     },
+    traceFileOf: (runId) => findRunTraceFile(runId, dirs()),
     causeOfTrace: (file) => diagnoseFile(file, file),
     analyzeTrace: (file) => analyzeFile(file, file),
   };

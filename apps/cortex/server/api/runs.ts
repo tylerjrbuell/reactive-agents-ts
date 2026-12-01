@@ -14,6 +14,7 @@ import { parseCortexJudgmentConfig } from "../services/cortex-judgment.js";
 import { parseVariableDefs } from "../services/resolve-template.js";
 import type { RunId } from "../types.js";
 import { readRunTraceFile } from "../services/run-trace-file.js";
+import { readTraceOnlyRun } from "../services/trace-only-run.js";
 import { makeRunCauseReader, type RunCauseReader } from "../services/run-cause.js";
 import { checkWorkspaceDir } from "../services/workspace-dir.js";
 import { checkInteractionAnswer, questionsOfPending } from "../services/interaction-answers.js";
@@ -523,11 +524,13 @@ export const runsRouter = (
         const store = yield* CortexStoreService;
         // Use getRunDetail which includes raw debrief JSON for the UI
         const run = yield* store.getRunDetail(params.runId);
-        if (Option.isNone(run)) {
-          set.status = 404;
-          return { error: "Run not found" };
-        }
-        return run.value;
+        if (Option.isSome(run)) return { source: "store" as const, ...run.value };
+        // No run row: a run that exists only as a trace file answers 200 (`source: "trace"`), so the
+        // run view opens it without a failed request; only an id with neither is a 404.
+        const traced = yield* readTraceOnlyRun(causeReader, params.runId);
+        if (traced) return traced;
+        set.status = 404;
+        return { error: "Run not found" };
       });
       return Effect.runPromise(program.pipe(Effect.provide(storeLayer)));
     });

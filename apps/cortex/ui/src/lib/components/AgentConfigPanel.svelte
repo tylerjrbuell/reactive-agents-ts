@@ -25,6 +25,7 @@
   import { syncVariables, sameVariableNames } from "$lib/template/sync-variables.js";
   import { loadProviders, PROVIDER_FALLBACK, type ProviderOption } from "$lib/providers.js";
   import { fetchModelsForProvider, type UiModelOption } from "$lib/framework-models.js";
+  import { seededModel } from "$lib/export-model.js";
   import { loadCapabilities, type CapabilityManifest } from "$lib/capabilities.js";
   import { customToolsetPicks } from "$lib/custom-toolsets.js";
   import { fetchToolsets } from "$lib/tools-page-data.js";
@@ -157,8 +158,7 @@
     if (options.length > 0 && !snapshotModel.trim()) {
       // Seed the framework's current default (not just options[0] — the default
       // is not always first in the preset list).
-      const seed = def && options.some((o) => o.value === def) ? def : options[0]!.value;
-      config = { ...config, model: seed };
+      config = { ...config, model: seededModel({ options, default: def }) };
     }
   }
 

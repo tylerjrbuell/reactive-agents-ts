@@ -11,19 +11,22 @@
   import Button from "$lib/components/kit/Button.svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import { contextSourcesOf, NO_RECALL, RECALL_NOT_REPORTED, SKILLS_HREF, type RunRecall } from "$lib/context-sources.js";
+  import { claimsFilteredNote, type ClaimsFilteredCounts } from "$lib/memory-claims-filtered.js";
   import { fetchMemory, memoryStudioHref, type MemoryListing } from "$lib/memory-studio.js";
 
   interface Props {
     skills: RunSkillsView | undefined;
     /** Memories the run recalled into its context (its `MemoryRecalled` events). */
     recall?: RunRecall;
+    /** Memories recall ignored because they claimed what the agent can do with tools (`MemoryCapabilityClaimsFiltered`). */
+    claimsFiltered?: ClaimsFilteredCounts | undefined;
     /** The agent whose memory the run wrote to (a chat's stable agent id, a run's agent id). */
     agentId?: string | undefined;
     runId?: string | undefined;
     /** Changes when the run ends: memory is written at the end of a run, so reload then. */
     settledKey?: string;
   }
-  const { skills, recall = NO_RECALL, agentId, runId, settledKey = "" }: Props = $props();
+  const { skills, recall = NO_RECALL, claimsFiltered, agentId, runId, settledKey = "" }: Props = $props();
 
   let listing = $state<MemoryListing | null>(null);
   let loading = $state(false);
@@ -44,7 +47,8 @@
   });
 
   const view = $derived(contextSourcesOf(skills, listing, recall, agentId));
-  const KIND = { fact: "fact", workflow: "workflow", log: "log" } as const;
+  const claimsNote = $derived(claimsFilteredNote(claimsFiltered));
+  const KIND ={ fact: "fact", workflow: "workflow", log: "log" } as const;
 </script>
 
 <section class="ctx" aria-label="Skills and memories for this run" data-testid="context-sources">
@@ -85,6 +89,7 @@
   {:else}
     <p class="hint note">{RECALL_NOT_REPORTED}</p>
   {/if}
+  {#if claimsNote}<p class="hint" data-testid="claims-filtered-note">{claimsNote}</p>{/if}
 
   <h3>Memories written</h3>
   {#if loading && listing === null}
