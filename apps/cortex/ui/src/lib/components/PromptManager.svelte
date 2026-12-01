@@ -23,7 +23,8 @@
   import Panel from "$lib/components/kit/Panel.svelte";
   import Textarea from "$lib/components/kit/Textarea.svelte";
   import PromptToolsField from "$lib/components/PromptToolsField.svelte";
-  import { attachmentCount, attachmentSummary, type PromptAttachments } from "$lib/prompt-attachments.js";
+  import PromptRunSettingsField from "$lib/components/PromptRunSettingsField.svelte";
+  import { attachmentCount, attachmentSummary, normalizeAttachments, type PromptAttachments } from "$lib/prompt-attachments.js";
   import { loadQuickbarCatalog } from "$lib/chat-quickbar-data.js";
 
   let prompts = $state<StoredPrompt[]>([]);
@@ -99,7 +100,7 @@
     editBody = p.body;
     editType = p.type;
     editTags = parseTags(p.tags).join(", ");
-    editAttachments = { tools: [...p.attachments.tools], mcpServerIds: [...p.attachments.mcpServerIds] };
+    editAttachments = normalizeAttachments(p.attachments);
     editorOpen = true;
   }
 
@@ -174,6 +175,7 @@
           <Textarea id="pm-body" bind:value={editBody} rows={6} placeholder="The prompt text" describedBy="pm-body-hint" />
         </Field>
         <div class="wide"><PromptToolsField id="pm-tools" bind:value={editAttachments} /></div>
+        <div class="wide"><PromptRunSettingsField id="pm-run" bind:value={editAttachments} /></div>
         <Field id="pm-tags" label="Tags" hint="Optional, comma separated." class="wide">
           <Input id="pm-tags" bind:value={editTags} placeholder="research, release" describedBy="pm-tags-hint" />
         </Field>

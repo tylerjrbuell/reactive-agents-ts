@@ -10,6 +10,11 @@ const attachmentsSchema = t.Optional(
   t.Object({
     tools: t.Optional(t.Array(t.String())),
     mcpServerIds: t.Optional(t.Array(t.String())),
+    strategy: t.Optional(t.String()),
+    provider: t.Optional(t.String()),
+    model: t.Optional(t.String()),
+    workspace: t.Optional(t.String()),
+    skills: t.Optional(t.Object({ paths: t.Optional(t.Array(t.String())), activate: t.Optional(t.Array(t.String())) })),
   }),
 );
 

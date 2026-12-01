@@ -7,11 +7,27 @@
  *
  * A pick only ever adds (union): a tool the user already selected is never removed. Names the agent
  * could not use right now (a switched-off MCP server) are reported, not added.
+ *
+ * The same blob also carries optional run hints (strategy, model + provider, workspace, skills):
+ * their rules live in `prompt-run-hints.ts`; this module folds them into the one pick, patch, Undo and toast.
  */
 import type { QuickbarCatalog } from "./chat-quickbar-data.js";
+import {
+  applyRunHints,
+  hasRunHints,
+  normalizeRunHints,
+  undoRunHints,
+  type PromptRunHints,
+  type RunHintAvailability,
+  type RunHintFields,
+  type RunHintPatch,
+  type RunHintResult,
+} from "./prompt-run-hints.js";
+
+export type { RunHintAvailability } from "./prompt-run-hints.js";
 
 /** What a prompt brings; the server's `PromptAttachments`. */
-export interface PromptAttachments {
+export interface PromptAttachments extends PromptRunHints {
   tools: string[];
   mcpServerIds: string[];
 }
@@ -27,31 +43,33 @@ export interface AttachmentAvailability {
 }
 
 /** Config fields this rule reads; a desk `AgentConfig` and a chat session's stored config both fit. */
-export interface ToolSelectionFields {
+export interface ToolSelectionFields extends RunHintFields {
   tools?: unknown;
   mcpServerIds?: unknown;
   enableTools?: unknown;
 }
 
-/** The fields a pick changes; the chat panel PATCHes it, the desk spreads it into its config. */
-export interface ToolSelectionPatch {
-  tools: string[];
-  mcpServerIds: string[];
+/** The fields a pick changes; the chat panel PATCHes it, the desk spreads it into its config. Only what changed is present. */
+export interface PromptConfigPatch extends RunHintPatch {
+  tools?: string[];
+  mcpServerIds?: string[];
   /** Present only when tools had been switched off on purpose: the prompt needs them, so they come back on. */
   enableTools?: boolean;
 }
 
 export interface AttachmentResult<C extends ToolSelectionFields> {
-  /** The config with the prompt's tools unioned in (the input itself when nothing was added). */
+  /** The config with the prompt's tools and run settings applied (the input itself when nothing changed). */
   config: C;
-  /** What to change; null when nothing was added. */
-  patch: ToolSelectionPatch | null;
+  /** What to change; null when nothing changed. */
+  patch: PromptConfigPatch | null;
   /** Whether the pick switched tools back on (they had been switched off on purpose). */
   reenabledTools: boolean;
   /** Newly added names (tools, then servers) in prompt order. */
   added: string[];
   /** Names left out because they cannot run now. */
   unavailable: string[];
+  /** The run hints' side of the pick: what changed (for Undo and the toast) and what was skipped. */
+  run: RunHintResult;
 }
 
 const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -60,12 +78,12 @@ const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is s
 export function normalizeAttachments(raw: unknown): PromptAttachments {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const clean = (v: unknown): string[] => [...new Set(names(v).map((s) => s.trim()).filter((s) => s !== ""))];
-  return { tools: clean(o.tools), mcpServerIds: clean(o.mcpServerIds) };
+  return { tools: clean(o.tools), mcpServerIds: clean(o.mcpServerIds), ...normalizeRunHints(o) };
 }
 
-/** True when the prompt brings anything. */
+/** True when the prompt brings anything: tools, servers or run settings. */
 export function hasAttachments(a: PromptAttachments): boolean {
-  return a.tools.length > 0 || a.mcpServerIds.length > 0;
+  return a.tools.length > 0 || a.mcpServerIds.length > 0 || hasRunHints(a);
 }
 
 /**
@@ -82,14 +100,26 @@ export function toggleAttachedServer(a: PromptAttachments, serverId: string): Pr
   return { ...a, mcpServerIds: a.mcpServerIds.includes(serverId) ? a.mcpServerIds.filter((s) => s !== serverId) : [...a.mcpServerIds, serverId] };
 }
 
-/** How many tools and servers the prompt brings (the badge in the library list). */
+/** The run hints in words (`strategy x`, `model m`, `skills a, b`), in the order a pick applies them. */
+function runHintWords(a: PromptRunHints): string[] {
+  const skills = a.skills ? [...a.skills.activate, ...a.skills.paths] : [];
+  return [
+    ...(a.strategy ? [`strategy ${a.strategy}`] : []),
+    ...(a.provider ? [`provider ${a.provider}`] : []),
+    ...(a.model ? [`model ${a.model}`] : []),
+    ...(a.workspace ? [`workspace ${a.workspace}`] : []),
+    ...(skills.length > 0 ? [`skills ${skills.join(", ")}`] : []),
+  ];
+}
+
+/** How many things the prompt brings: tools, servers and run settings (the badge in the library list). */
 export function attachmentCount(a: PromptAttachments): number {
-  return a.tools.length + a.mcpServerIds.length;
+  return a.tools.length + a.mcpServerIds.length + runHintWords(a).length;
 }
 
 /** One line naming what the prompt brings, for a tooltip. `label` words a server (its name, not its id). */
 export function attachmentSummary(a: PromptAttachments, label: (id: string) => string = (id) => id): string {
-  const parts = [...a.tools, ...a.mcpServerIds.map(label)];
+  const parts = [...a.tools, ...a.mcpServerIds.map(label), ...runHintWords(a)];
   return parts.length === 0 ? "No tools attached" : `Brings: ${parts.join(", ")}`;
 }
 
@@ -107,11 +137,15 @@ export function attachmentAvailability(catalog: QuickbarCatalog): AttachmentAvai
   };
 }
 
-/** Union the prompt's tools and servers into `cfg`. Pure; see the module note for the rules. */
+/**
+ * Union the prompt's tools and servers into `cfg` and apply its run hints (`runAvailability` says which
+ * strategies, providers and workspaces can be used). Pure; see the module note for the rules.
+ */
 export function applyPromptAttachments<C extends ToolSelectionFields>(
   cfg: C,
   attachments: PromptAttachments,
   availability?: AttachmentAvailability,
+  runAvailability?: RunHintAvailability,
 ): AttachmentResult<C> {
   const tools = names(cfg.tools);
   const servers = names(cfg.mcpServerIds);
@@ -134,44 +168,52 @@ export function applyPromptAttachments<C extends ToolSelectionFields>(
     }
   }
 
+  const run = applyRunHints(cfg, attachments, runAvailability);
   const added = [...addedTools, ...addedServers];
-  if (added.length === 0) return { config: cfg, patch: null, reenabledTools: false, added, unavailable };
+  if (added.length === 0 && !run.patch) return { config: cfg, patch: null, reenabledTools: false, added, unavailable, run };
 
-  const wasOff = cfg.enableTools === false;
-  const patch: ToolSelectionPatch = {
-    tools: [...tools, ...addedTools],
-    mcpServerIds: [...servers, ...addedServers],
+  const wasOff = added.length > 0 && cfg.enableTools === false;
+  const patch: PromptConfigPatch = {
+    ...(added.length > 0 ? { tools: [...tools, ...addedTools], mcpServerIds: [...servers, ...addedServers] } : {}),
     ...(wasOff ? { enableTools: true } : {}),
+    ...run.patch,
   };
-  return { config: { ...cfg, ...patch }, patch, reenabledTools: wasOff, added, unavailable };
+  return { config: { ...cfg, ...patch }, patch, reenabledTools: wasOff, added, unavailable, run };
 }
 
 /**
  * The patch that takes a pick back: removes exactly what it added from the config as it is NOW
- * (tools the user changed since stay), and switches tools off again when the pick had switched them on.
+ * (tools the user changed since stay), switches tools off again when the pick had switched them on,
+ * and puts back the run settings it changed unless the user changed them since.
  */
 export function undoPromptAttachments(
   cfg: ToolSelectionFields,
-  r: Pick<AttachmentResult<ToolSelectionFields>, "added" | "reenabledTools">,
-): ToolSelectionPatch {
+  r: Pick<AttachmentResult<ToolSelectionFields>, "added" | "reenabledTools"> & { run?: Pick<RunHintResult, "changes" | "addedSkills"> },
+): PromptConfigPatch {
   return {
-    tools: names(cfg.tools).filter((t) => !r.added.includes(t)),
-    mcpServerIds: names(cfg.mcpServerIds).filter((s) => !r.added.includes(s)),
+    ...(r.added.length > 0 || r.reenabledTools
+      ? { tools: names(cfg.tools).filter((t) => !r.added.includes(t)), mcpServerIds: names(cfg.mcpServerIds).filter((s) => !r.added.includes(s)) }
+      : {}),
     ...(r.reenabledTools ? { enableTools: false } : {}),
+    ...(r.run ? undoRunHints(cfg, r.run) : {}),
   };
 }
 
 /**
- * The toast words for a pick: what was added, and what was skipped. Null when there is nothing to say.
- * `label` words a saved server (its name instead of its id).
+ * The toast words for a pick: what was added or set, and what was skipped. Null when there is nothing to
+ * say. `label` words a saved server (its name instead of its id).
  */
 export function attachmentNote(
-  r: Pick<AttachmentResult<ToolSelectionFields>, "added" | "unavailable">,
+  r: Pick<AttachmentResult<ToolSelectionFields>, "added" | "unavailable"> & { run?: Pick<RunHintResult, "summary" | "skipped"> },
   label: (name: string) => string = (n) => n,
 ): { title: string; message?: string } | null {
-  const skipped = r.unavailable.length > 0 ? r.unavailable.map(label).join(", ") : "";
-  if (r.added.length > 0) {
-    return { title: `Added tools: ${r.added.map(label).join(", ")}`, ...(skipped ? { message: `Not available, skipped: ${skipped}` } : {}) };
-  }
-  return skipped ? { title: "Prompt tools not available", message: `Skipped: ${skipped}` } : null;
+  const runSkipped = r.run?.skipped ?? [];
+  const skipped = [...r.unavailable.map(label), ...runSkipped].join(", ");
+  const done = [
+    ...(r.added.length > 0 ? [`Added tools: ${r.added.map(label).join(", ")}`] : []),
+    ...(r.run && r.run.summary.length > 0 ? [`Set ${r.run.summary.join(", ")}`] : []),
+  ];
+  if (done.length > 0) return { title: done.join(". "), ...(skipped ? { message: `Not available, skipped: ${skipped}` } : {}) };
+  if (!skipped) return null;
+  return { title: runSkipped.length > 0 ? "Prompt settings not available" : "Prompt tools not available", message: `Skipped: ${skipped}` };
 }

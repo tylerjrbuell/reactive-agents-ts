@@ -92,3 +92,42 @@ describe("prompt attachments (tools a prompt brings)", () => {
     expect(listPrompts(db)[0]?.attachments).toEqual({ tools: [], mcpServerIds: [] });
   });
 });
+
+describe("prompt run hints (settings a prompt brings)", () => {
+  const hints = {
+    strategy: "plan-execute-reflect",
+    provider: "anthropic",
+    model: "claude-sonnet-5-5",
+    workspace: "/home/me/project",
+    skills: { paths: ["./skills"], activate: ["review"] },
+  };
+
+  it("round-trips strategy, provider, model, workspace and skills through insert, list and update", () => {
+    const db = openDatabase(":memory:");
+    const id = insertPrompt(db, { name: "Recipe", body: "Go", attachments: { tools: ["git"], ...hints } });
+    expect(listPrompts(db)[0]?.attachments).toEqual({ tools: ["git"], mcpServerIds: [], ...hints });
+    updatePrompt(db, id, { name: "Recipe", body: "Go", attachments: { strategy: "reactive" } });
+    expect(listPrompts(db)[0]?.attachments).toEqual({ tools: [], mcpServerIds: [], strategy: "reactive" });
+  });
+
+  it("an unset hint is absent, so old rows and tool-only prompts read exactly as before", () => {
+    expect(cleanAttachments({ tools: ["a"], strategy: "  ", model: 3, workspace: "", skills: { paths: [], activate: [] } })).toEqual({ tools: ["a"], mcpServerIds: [] });
+    expect(cleanAttachments(JSON.stringify({ tools: ["a"], mcpServerIds: [] }))).toEqual({ tools: ["a"], mcpServerIds: [] });
+  });
+
+  it("validates the hints: trims strings, cleans skill lists, drops wrong types, bounds length", () => {
+    const out = cleanAttachments({ strategy: " plan-execute-reflect ", provider: 5, model: " m ", workspace: "x".repeat(5000), skills: { paths: [" a ", "a", 7], activate: "nope" } });
+    expect(out.strategy).toBe("plan-execute-reflect");
+    expect(out.provider).toBeUndefined();
+    expect(out.model).toBe("m");
+    expect(out.workspace).toBeUndefined();
+    expect(out.skills).toEqual({ paths: ["a"], activate: [] });
+  });
+
+  it("an update that omits attachments keeps the stored hints", () => {
+    const db = openDatabase(":memory:");
+    const id = insertPrompt(db, { name: "A", body: "x", attachments: hints });
+    updatePrompt(db, id, { name: "A2", body: "x" });
+    expect(listPrompts(db)[0]?.attachments.strategy).toBe("plan-execute-reflect");
+  });
+});

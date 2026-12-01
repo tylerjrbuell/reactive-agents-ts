@@ -34,6 +34,18 @@ describe("/api/prompts attachments", () => {
     expect((await read())[0]?.attachments).toEqual({ tools: [], mcpServerIds: [] });
   });
 
+  it("round-trips run hints through POST and PATCH", async () => {
+    const app = makeApp();
+    const hints = { strategy: "reactive", provider: "ollama", model: "qwen3:4b", workspace: "/tmp/w", skills: { paths: ["./s"], activate: ["review"] } };
+    const created = await app.handle(send("POST", "", { name: "R", body: "Go", attachments: { tools: ["git"], ...hints } }));
+    expect(created.status).toBe(200);
+    const { id } = (await created.json()) as { id: number };
+    const read = async () => (await (await app.handle(send("GET", ""))).json()) as Listed;
+    expect((await read())[0]?.attachments).toEqual({ tools: ["git"], mcpServerIds: [], ...hints });
+    await app.handle(send("PATCH", `/${id}`, { name: "R", body: "Go", attachments: { strategy: "plan-execute-reflect" } }));
+    expect((await read())[0]?.attachments).toEqual({ tools: [], mcpServerIds: [], strategy: "plan-execute-reflect" });
+  });
+
   it("a prompt created with no attachments reads as none", async () => {
     const app = makeApp();
     await app.handle(send("POST", "", { body: "Plain" }));

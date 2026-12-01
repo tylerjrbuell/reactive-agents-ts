@@ -15,21 +15,47 @@ export function isPromptType(v: unknown): v is PromptType {
 export interface PromptAttachments {
   tools: string[];
   mcpServerIds: string[];
+  /**
+   * Optional run hints: settings picking the prompt applies to the agent config in hand. Each is
+   * absent when unset ("change nothing"). Same names as `AgentConfig` (`strategy`, `provider`,
+   * `model`, `workspace`, `skills.paths` / `skills.activate`); Cortex adds no vocabulary here.
+   */
+  strategy?: string;
+  provider?: string;
+  model?: string;
+  workspace?: string;
+  skills?: { paths: string[]; activate: string[] };
 }
 
 const MAX_ATTACHMENT_ITEMS = 100;
 const MAX_ATTACHMENT_NAME = 200;
+/** Paths (workspace, skill folders) run longer than names. */
+const MAX_ATTACHMENT_PATH = 1000;
 
-function cleanNames(v: unknown): string[] {
+function cleanNames(v: unknown, maxLength: number = MAX_ATTACHMENT_NAME): string[] {
   if (!Array.isArray(v)) return [];
   const out: string[] = [];
   for (const x of v) {
     if (typeof x !== "string") continue;
     const s = x.trim();
-    if (s !== "" && s.length <= MAX_ATTACHMENT_NAME && !out.includes(s)) out.push(s);
+    if (s !== "" && s.length <= maxLength && !out.includes(s)) out.push(s);
     if (out.length >= MAX_ATTACHMENT_ITEMS) break;
   }
   return out;
+}
+
+/** A trimmed, non-empty string within `maxLength`, else undefined (the hint is then unset). */
+function cleanText(v: unknown, maxLength: number): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const s = v.trim();
+  return s !== "" && s.length <= maxLength ? s : undefined;
+}
+
+function cleanSkills(v: unknown): PromptAttachments["skills"] {
+  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const paths = cleanNames(o.paths, MAX_ATTACHMENT_PATH);
+  const activate = cleanNames(o.activate);
+  return paths.length > 0 || activate.length > 0 ? { paths, activate } : undefined;
 }
 
 /** Validate attachments from a request body or a stored JSON string into the canonical shape (never throws). */
@@ -43,7 +69,20 @@ export function cleanAttachments(raw: unknown): PromptAttachments {
     }
   }
   const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-  return { tools: cleanNames(o.tools), mcpServerIds: cleanNames(o.mcpServerIds) };
+  const strategy = cleanText(o.strategy, MAX_ATTACHMENT_NAME);
+  const provider = cleanText(o.provider, MAX_ATTACHMENT_NAME);
+  const model = cleanText(o.model, MAX_ATTACHMENT_NAME);
+  const workspace = cleanText(o.workspace, MAX_ATTACHMENT_PATH);
+  const skills = cleanSkills(o.skills);
+  return {
+    tools: cleanNames(o.tools),
+    mcpServerIds: cleanNames(o.mcpServerIds),
+    ...(strategy ? { strategy } : {}),
+    ...(provider ? { provider } : {}),
+    ...(model ? { model } : {}),
+    ...(workspace ? { workspace } : {}),
+    ...(skills ? { skills } : {}),
+  };
 }
 
 export interface PromptRow {
@@ -64,8 +103,7 @@ export interface PromptInput {
   type?: PromptType | undefined;
   tags?: string[] | undefined;
   /** Omitted on update = keep what is stored. */
-  attachments?: Partial<PromptAttachments> | undefined;
-}
+  attachments?: (Partial<Omit<PromptAttachments, "skills">> & { skills?: { paths?: string[]; activate?: string[] } }) | undefined;}
 
 type RawRow = {
   id: number;

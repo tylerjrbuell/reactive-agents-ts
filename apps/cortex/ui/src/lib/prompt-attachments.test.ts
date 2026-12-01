@@ -165,3 +165,74 @@ describe("attachmentNote", () => {
     expect(attachmentNote(r)).toEqual({ title: "Prompt tools not available", message: "Skipped: x/y" });
   });
 });
+
+describe("run hints beside tools", () => {
+  const cfg = { tools: ["web-search"], mcpServerIds: [] as string[], strategy: "reactive", provider: "ollama", model: "qwen3:4b", workspace: "", skills: { paths: [] as string[] } };
+  const recipe: PromptAttachments = { tools: ["git"], mcpServerIds: [], strategy: "plan-execute-reflect", model: "qwen3:14b", workspace: "/w", skills: { paths: ["./s"], activate: ["review"] } };
+
+  test("normalizeAttachments reads the hints; none stays none", () => {
+    expect(normalizeAttachments({ tools: ["a"], strategy: " plan-execute-reflect ", skills: { paths: ["p"] } })).toEqual({ tools: ["a"], mcpServerIds: [], strategy: "plan-execute-reflect", skills: { paths: ["p"], activate: [] } });
+    expect(normalizeAttachments({ tools: ["a"] })).toEqual({ tools: ["a"], mcpServerIds: [] });
+  });
+
+  test("a prompt with only hints still counts as bringing something, and is summarised", () => {
+    const only: PromptAttachments = { tools: [], mcpServerIds: [], strategy: "reactive", model: "m" };
+    expect(hasAttachments(only)).toBe(true);
+    expect(attachmentCount(only)).toBe(2);
+    expect(attachmentSummary(only)).toBe("Brings: strategy reactive, model m");
+  });
+
+  test("one pick applies tools and run settings together in one patch", () => {
+    const r = applyTyped(cfg, recipe);
+    expect(r.patch).toEqual({
+      tools: ["web-search", "git"],
+      mcpServerIds: [],
+      strategy: "plan-execute-reflect",
+      model: "qwen3:14b",
+      workspace: "/w",
+      skills: { paths: ["./s"], activate: ["review"] },
+    });
+    expect(r.config.strategy).toBe("plan-execute-reflect");
+  });
+
+  test("hints alone make a patch with no tool keys, and unset hints leave the config alone", () => {
+    const r = applyTyped(cfg, { tools: [], mcpServerIds: [], strategy: "plan-execute-reflect" });
+    expect(r.patch).toEqual({ strategy: "plan-execute-reflect" });
+    expect(applyTyped(cfg, { tools: [], mcpServerIds: [] }).patch).toBeNull();
+  });
+
+  test("undo takes back the tools and exactly the settings the pick changed, not ones the user changed since", () => {
+    const r = applyTyped(cfg, recipe);
+    const now = { ...r.config, model: "mine" };
+    const back = { ...now, ...undoPromptAttachments(now, r) };
+    expect(back).toEqual({ ...cfg, model: "mine", skills: { paths: [] } });
+  });
+
+  test("undo of a hints-only pick does not touch the tool lists", () => {
+    const r = applyTyped(cfg, { tools: [], mcpServerIds: [], strategy: "plan-execute-reflect" });
+    expect(undoPromptAttachments(r.config, r)).toEqual({ strategy: "reactive" });
+  });
+
+  test("the toast names tools and settings, and what was skipped", () => {
+    const r = applyTyped(cfg, recipe, undefined, { strategies: new Set(["reactive"]) });
+    expect(attachmentNote(r)).toEqual({
+      title: "Added tools: git. Set model qwen3:14b, workspace /w, skills review, ./s",
+      message: "Not available, skipped: strategy plan-execute-reflect (not a known strategy)",
+    });
+    const hintsOnly = applyTyped(cfg, { tools: [], mcpServerIds: [], strategy: "plan-execute-reflect", model: "qwen3:14b" });
+    expect(attachmentNote(hintsOnly)?.title).toBe("Set strategy plan-execute-reflect, model qwen3:14b");
+  });
+
+  test("only skipped hints still say so", () => {
+    const r = applyTyped(cfg, { tools: [], mcpServerIds: [], provider: "anthropic" }, undefined, { providerBlocks: { anthropic: "no API key configured" } });
+    expect(r.patch).toBeNull();
+    expect(attachmentNote(r)).toEqual({ title: "Prompt settings not available", message: "Skipped: provider anthropic (no API key configured)" });
+  });
+
+  test("picking twice changes nothing the second time", () => {
+    const first = applyTyped(cfg, recipe);
+    const second = applyTyped(first.config, recipe);
+    expect(second.patch).toBeNull();
+    expect(attachmentNote(second)).toBeNull();
+  });
+});
