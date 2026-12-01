@@ -78,6 +78,27 @@ On the full store, the same flips appear, plus 1 synthetic `test-model` run that
 
 **The budget-cap relabel still reads correctly as history.** For the 5 pre-fix runs, the iteration cap (or the early stop near it) ended the run. The veto judged the harness's fallback text, not the model's answer, so `environment:budget-cap` names how the run ended. The defect that made those runs ship as failures was defect 2, and it is now closed. One caveat for new traces: `exit_gate` still records `handoff` after the fix (now with `handoffSynthesis: false`), and the deferral in `ruleVerifierReject` (`packages/trace/src/cause.ts`) keys on any `handoff` plus any `deliverable_decision=block`. The rescan finds 2 post-fix runs where it fires: `01M7RW1F72` and `01M7T88PN6` (both 2026-11-19). Both read `budget-cap/cap-cutoff`, but the gate blocked the model's own answer for `output-not-fabricated-measurement`, not a harness synthesis. The deferral should require the block to be on the harness synthesis (`output-is-model-authored` or `handoff-synthesis`). This attribution change is open; it is left for its own cycle, with a before/after reason table.
 
+## Follow-up: the handoff deferral narrowed (2026-12-01)
+
+The caveat above is now fixed. `ruleVerifierReject` (`packages/trace/src/cause.ts`) defers to `ruleBudgetCap` only when the `deliverable_decision` block names harness-authored text: the reason starts with `output-is-model-authored` or `handoff-synthesis`. A block on the model's own answer stays `verifier-reject`, even when an earlier turn in the same segment recorded an `exit_gate` handoff.
+
+Both post-fix runs are multi-turn segments. Earlier turns ended at `max_iterations` with a handoff. A later turn's model answer then failed `output-not-fabricated-measurement` (`01M7RW1F72`: "30 days" and "22.88%"; `01M7T88PN6`: "10%"). The rule paired the handoff from one turn with the block from another.
+
+Method: per-segment `analyzeCause` + `attributeFailure` over both sets, before and after the change, diffed row by row. `rax-diagnose attribute --all` over the Cortex set gives the same verdict totals.
+
+| Set | Segments | Rows changed | `cause` budget-cap | `cause` verifier-reject | `attribute` reasons |
+|---|---|---|---|---|---|
+| Cortex (`origin: cortex-chat`) | 1,094 | 2 | 30 → 28 | 9 → 11 | unchanged (harness 69, model 55, environment 240, unattributed 16, not-failed 714) |
+| Full store (`~/.reactive-agents/traces/`) | 4,628 | 2 | 55 → 53 | 12 → 14 | unchanged (harness 123, model 93, environment 342, unattributed 347, not-failed 3,723) |
+
+The 2 changed rows in each set are `01M7RW1F72` (run 1/2) and `01M7T88PN6`. Both move from `budget-cap/cap-cutoff` to `verifier-reject/tool-evidence-present`. The 5 pre-fix runs where the veto judged the handoff synthesis still read `budget-cap`.
+
+**The attribution reason was already right.** `attributeFailure` scored both runs `model:fabrication-vetoed` before the change, so the verdict and reason tables do not move. The error was in `cause` (how the run ended): it named an iteration cap that had ended an earlier turn. Anyone reading `rax-diagnose cause` for these runs saw an environment cap where the model had fabricated a value.
+
+Note: the full store has grown since the main scan (4,628 segments, not 4,531), so its unattributed count (347) cannot be compared with the 255 above.
+
+Pins: `packages/trace/tests/cause-cortex-unattributed.test.ts`, describe "a fabrication veto on the model's own answer is not hidden behind an earlier handoff". It uses 2 new scrubbed fixtures (`cortex-fabrication-veto-after-handoff-turn.jsonl`, `cortex-fabrication-veto-end-turn.jsonl`), and both were red before the change. A control rewrites the `01M6MQ5PV6` handoff veto to `output-is-model-authored` and checks that it still reads `budget-cap`.
+
 ## Instrument changes (packages/trace)
 
 - New cause `paused`, mapped to `not-failed`. Sub-causes added: `user-stop/stop-requested`, `tool-failure/policy-denied`, `plan-posture-veto/give-up-gate`, `success-with-warning/tolerated-partial`. `low_delta_guard` joins the stall stops. `verifier-reject` defers to `budget-cap` when a cap handoff ended the run.

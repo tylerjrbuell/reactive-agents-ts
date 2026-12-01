@@ -110,6 +110,34 @@ describe("a harness stop whose handoff synthesis the verifier then vetoed (7 ver
   });
 });
 
+// After 229896252 the exit gate still records `gateDecision: handoff` (with
+// handoffSynthesis:false), so a handoff on an earlier turn co-occurs with a
+// block on the model's own answer. Only a veto of harness-authored text
+// (output-is-model-authored / handoff-synthesis) belongs to the stop.
+describe("a fabrication veto on the model's own answer is not hidden behind an earlier handoff", () => {
+  it("01M7RW1F72: earlier turns handed off, the model's answer then blocked on output-not-fabricated-measurement -> verifier-reject", async () => {
+    const t = await load("cortex-fabrication-veto-after-handoff-turn.jsonl");
+    const c = analyzeCause(t);
+    expect(c).toMatchObject({ cause: "verifier-reject", subCause: "tool-evidence-present" });
+    expect(c.evidence[0]?.detail).toContain("output-not-fabricated-measurement");
+    expect(attributeFailure(t)).toMatchObject({ verdict: "model", reason: "model:fabrication-vetoed" });
+  });
+
+  it("01M7T88PN6: max_iterations handoff on turn 1, end_turn answer blocked on fabrication -> verifier-reject", async () => {
+    const t = await load("cortex-fabrication-veto-end-turn.jsonl");
+    const c = analyzeCause(t);
+    expect(c).toMatchObject({ cause: "verifier-reject", subCause: "tool-evidence-present" });
+    expect(c.evidence[0]?.detail).toContain("output-not-fabricated-measurement");
+    expect(attributeFailure(t)).toMatchObject({ verdict: "model", reason: "model:fabrication-vetoed" });
+  });
+
+  it("control: the same handoff veto blocked as output-is-model-authored still reads budget-cap", async () => {
+    const t = await load("cortex-early-stop-handoff-veto.jsonl");
+    const raw = t.events.map((e) => JSON.stringify(e).replaceAll("\"reason\":\"handoff-synthesis\"", "\"reason\":\"output-is-model-authored: output was assembled by harness fallback\""));
+    expect(analyzeCause(parseTrace(raw.join("\n"))).cause).toBe("budget-cap");
+  });
+});
+
 describe("a tolerated partial is not a healthy run (4 cause=none runs attribution counts as failed)", () => {
   it("01M7SZJ920: status=success with outcome.success=false, tolerated -> success-with-warning/tolerated-partial", async () => {
     const t = await load("cortex-tolerated-partial.jsonl");

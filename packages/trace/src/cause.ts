@@ -618,13 +618,19 @@ const ruleBookkeeping: Rule = (f) => {
   };
 };
 
+/** Block reasons that veto harness-authored text (the handoff synthesis), not the model's answer. */
+const HARNESS_TEXT_VETO = /^(?:output-is-model-authored|handoff-synthesis)\b/;
+
 const ruleVerifierReject: Rule = (f) => {
   if (f.isSuccess || f.deliverable?.outcome !== "block") return undefined;
   // A harness stop (iteration cap, early stop near it) handed the run to the
   // harness's own synthesis, and the gate refused that text: the stop ended the
-  // run, the veto judged the fallback (Cortex scan 2026-12-01: 5 runs).
+  // run, the veto judged the fallback (Cortex scan 2026-12-01: 5 runs). Only a
+  // block on harness-authored text defers: since 229896252 `exit_gate` still
+  // records `handoff` (handoffSynthesis:false), so a handoff on an earlier turn
+  // can co-occur with a veto of the model's own answer, which stays its own.
   const handoff = f.guards.find((g) => g.guard === "exit_gate" && str(metaOf(g), "gateDecision") === "handoff");
-  const stop = handoff !== undefined ? ruleBudgetCap(f) : undefined;
+  const stop = handoff !== undefined && HARNESS_TEXT_VETO.test(f.deliverable.reason) ? ruleBudgetCap(f) : undefined;
   if (stop !== undefined) {
     return { ...stop, evidence: [...stop.evidence, ev1(f.deliverable, `then deliverable_decision=block on the handoff: ${f.deliverable.reason.slice(0, 80)}`)] };
   }
