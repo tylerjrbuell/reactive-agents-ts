@@ -9,12 +9,15 @@ import {
   passKEstimate,
 } from "../report-format.js";
 import type { SessionReport, TaskVariantReport } from "../types.js";
-import { fisherExactP, mcnemarOf, pairByRun, pairedLift, runsNeededFor } from "./exact.js";
+import { fisherExactP, holmAdjust, mcnemarOf, pairByRun, pairedLift, runsNeededFor } from "./exact.js";
 import {
   DEFAULT_LIFT_POLICY,
   DEFAULT_PROMOTION_SIGNIFICANCE_K,
   DEFAULT_STATUS_REGRESSION_PP,
   DEFAULT_STATUS_REGRESSION_RUNS,
+  DEFAULT_TASK_REGRESSION_ALPHA,
+  DEFAULT_TASK_REGRESSION_MIN_DROP_PP,
+  DEFAULT_TASK_REGRESSION_MIN_RUNS,
   DEFAULT_TASK_STATUS_MIN_RUNS,
   DEFAULT_TASK_STATUS_REGRESSION_RATE,
   type ClassVerdict,
@@ -505,7 +508,48 @@ export function projectTierEvidence(
     }
   }
 
-  return evidence;
+  return applyTaskRegressionVeto(evidence, policy);
+}
+
+/**
+ * The per-task accuracy veto (rule and numbers: `DEFAULT_TASK_REGRESSION_ALPHA`
+ * in `types.ts`). Runs over the WHOLE verdict, not per tier, so the Holm family
+ * is every eligible task on every tier and the false-veto rate is bounded per
+ * verdict. Reads the exact rows `computeEvidence` already produced; a tier
+ * with a vetoed task gains `taskRegressions`, `regresses`, and loses `passes`.
+ */
+function applyTaskRegressionVeto(
+  evidence: readonly TierEvidence[],
+  policy: LiftPolicy,
+): TierEvidence[] {
+  const alpha = policy.taskRegressionAlpha ?? DEFAULT_TASK_REGRESSION_ALPHA;
+  const minDropPp = policy.minTaskRegressionDropPp ?? DEFAULT_TASK_REGRESSION_MIN_DROP_PP;
+  const minRuns = policy.minTaskRegressionRuns ?? DEFAULT_TASK_REGRESSION_MIN_RUNS;
+
+  const family = evidence.flatMap((t, tierIdx) =>
+    t.inconclusive
+      ? []
+      : (t.exact?.perTask ?? [])
+          .filter((x) => x.baselineRuns >= minRuns && x.candidateRuns >= minRuns)
+          .map((x) => ({ tierIdx, x })),
+  );
+  const holm = holmAdjust(family.map((f) => f.x.fisherP));
+  const vetoed = new Map<number, NonNullable<TierEvidence["taskRegressions"]>[number][]>();
+  family.forEach(({ tierIdx, x }, i) => {
+    const holmP = holm[i] ?? 1;
+    const dropPp = (x.baselineSolved / x.baselineRuns - x.candidateSolved / x.candidateRuns) * 100;
+    if (dropPp < minDropPp || holmP >= alpha) return;
+    const list = vetoed.get(tierIdx) ?? [];
+    list.push({ ...x, dropPp, holmP });
+    vetoed.set(tierIdx, list);
+  });
+
+  return evidence.map((t, i) => {
+    const regs = vetoed.get(i);
+    return regs === undefined
+      ? t
+      : { ...t, taskRegressions: regs, regresses: true, passes: false };
+  });
 }
 
 /** Distinct measurement tiers (models) covered — not the raw row count. */
@@ -563,6 +607,8 @@ function buildRationale(
   anySignificant = true,
   statusRegressed: readonly string[] = [],
   accuracyRegressed = false,
+  /** `task on tier` labels the per-task veto fired on. */
+  taskRegressed: readonly string[] = [],
 ): string {
   const lift = aggregate.liftPp.toFixed(1);
   // Print the leg the verdict was actually SCORED on, labeled. Printing the
@@ -575,6 +621,10 @@ function buildRationale(
   if (decision === "underpowered")
     return `${base} — too few runs to resolve ≥${policy.minLiftPp}pp; this is NOT evidence of no effect`;
   if (decision === "reject") {
+    // The per-task veto is named first: a tier mean that looks flat is exactly
+    // the case it exists for, so "a tier significantly regresses" would mislead.
+    if (taskRegressed.length > 0)
+      return `${base} — task regression veto: ${taskRegressed.join(", ")} (per-task Fisher exact, Holm-adjusted; the tier mean dilutes this)`;
     return statusRegressed.length > 0 && !accuracyRegressed
       ? `${base} — run-status regression on ${statusRegressed.join(", ")}: runs end non-success far more often than baseline (accuracy cannot see this)`
       : `${base} — a tier significantly regresses`;
@@ -642,7 +692,14 @@ export function evaluateLiftGate(
       policy,
       perTier.some((t) => t.significant),
       perTier.filter((t) => t.statusRegresses).map((t) => t.tier),
-      perTier.some((t) => t.regresses && !t.statusRegresses),
+      perTier.some(
+        (t) => t.regresses && !t.statusRegresses && (t.taskRegressions ?? []).length === 0,
+      ),
+      perTier.flatMap((t) =>
+        (t.taskRegressions ?? []).map(
+          (x) => `${x.taskId} on ${t.tier} (${x.baselineSolved}/${x.baselineRuns} → ${x.candidateSolved}/${x.candidateRuns})`,
+        ),
+      ),
     ),
     baselineVariantId,
     candidateVariantId,

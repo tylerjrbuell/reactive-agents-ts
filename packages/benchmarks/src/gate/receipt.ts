@@ -53,6 +53,12 @@ function tierDetailLines(t: TierEvidence, policy: LiftPolicy): string[] {
       lines.push(`    · ${p.taskId.slice(0, 24).padEnd(24)} ${d.padStart(8)} ± ${p.sePp.toFixed(1)}pp${exact}`);
     }
   }
+  for (const x of t.taskRegressions ?? []) {
+    lines.push(
+      `    · TASK REGRESSION VETO ${x.taskId}: solved ${x.baselineSolved}/${x.baselineRuns} → ${x.candidateSolved}/${x.candidateRuns}` +
+        ` (-${x.dropPp.toFixed(0)}pp, Fisher p=${fmtP(x.fisherP)}, Holm p=${fmtP(x.holmP)}) — the tier mean dilutes this`,
+    );
+  }
   if (t.exact !== undefined && !t.inconclusive) {
     const m = t.exact.mcnemar;
     lines.push(

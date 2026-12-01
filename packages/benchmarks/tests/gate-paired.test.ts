@@ -188,7 +188,12 @@ describe("pass^8 non-regression hook", () => {
     ]);
 
   it("a mean-lifting, consistency-gutting candidate is blocked", () => {
-    const v = evaluateLiftGate(repWith(inconsistentCand), "base", "cand");
+    // Isolate the pass^8 hook: the per-task veto would also fire here (solved
+    // 56/64 -> 24/64) and turn the decision into REJECT, pinned just below.
+    const v = evaluateLiftGate(repWith(inconsistentCand), "base", "cand", {
+      ...DEFAULT_LIFT_POLICY,
+      minTaskRegressionRuns: Number.POSITIVE_INFINITY,
+    });
     const t = v.perTier[0]!;
     expect(t.passK).toBeDefined();
     expect(t.passK!.k).toBe(8);
@@ -197,6 +202,12 @@ describe("pass^8 non-regression hook", () => {
     expect(t.passK!.nonRegression).toBe(false);
     expect(t.passes).toBe(false);
     expect(v.decision).toBe("opt-in"); // NOT default-on
+  });
+
+  it("with the per-task veto on (default), the same candidate's solved-rate collapse rejects it", () => {
+    const v = evaluateLiftGate(repWith(inconsistentCand), "base", "cand");
+    expect(v.decision).toBe("reject");
+    expect(v.perTier[0]!.taskRegressions?.map((x) => x.taskId)).toEqual(["t1"]);
   });
 
   it("the same lift WITHOUT the consistency regression promotes", () => {

@@ -95,12 +95,20 @@ describe("exact evidence on receipts is additive (v1 decision unchanged)", () =>
     expect(text).toContain("Fisher p=0.0079")
     expect(text).toContain("exact McNemar (run-paired, nominal): +0 gained / -5 lost of 30 pairs, p=0.0625")
   })
-  it("v1 decision is unchanged: a 5/5 -> 0/5 collapse (Fisher p=0.0079) still lands where v1 puts it", () => {
-    // The pooled 1-sigma band is not cleared (z = 1.0); the exact evidence is shown
-    // beside it but no v1 rule reads it (the per-task veto is gate v2's job).
-    const v = evaluateLiftGate(report(rows), "off", "lft")
+  it("the tier-mean rules alone miss a 5/5 -> 0/5 collapse (Fisher p=0.0079): pooled z = 1.0", () => {
+    // With the per-task veto disabled, no tier-mean rule reads the exact evidence.
+    const v = evaluateLiftGate(report(rows), "off", "lft", {
+      ...DEFAULT_LIFT_POLICY,
+      minTaskRegressionRuns: Number.POSITIVE_INFINITY,
+    })
     expect(v.decision).toBe("opt-in")
     expect(v.perTier[0]!.regresses).toBe(false)
+  })
+  it("the per-task veto (2026-12-01) rejects it: Holm p = 6 x 0.0079 = 0.048 < 0.05", () => {
+    const v = evaluateLiftGate(report(rows), "off", "lft")
+    expect(v.decision).toBe("reject")
+    expect(v.perTier[0]!.taskRegressions?.[0]).toMatchObject({ taskId: "exact-value", dropPp: 100 })
+    expect(v.perTier[0]!.taskRegressions?.[0]?.holmP).toBeCloseTo((6 * 2) / 252, 6)
   })
   it("the gate's SE is the shared pairedLift estimator", () => {
     const v = evaluateLiftGate(report(rows), "off", "lft")

@@ -146,7 +146,46 @@ export interface LiftPolicy {
   readonly taskStatusRegressionRate?: number;
   /** Runs per arm a task needs before the per-task read speaks. Default {@link DEFAULT_TASK_STATUS_MIN_RUNS}. */
   readonly minTaskStatusRuns?: number;
+  /**
+   * Per-task accuracy veto (2026-12-01). Family-wise alpha for the Holm-adjusted
+   * per-task Fisher exact test. Default {@link DEFAULT_TASK_REGRESSION_ALPHA}.
+   * See {@link DEFAULT_TASK_REGRESSION_ALPHA} for the full rule.
+   */
+  readonly taskRegressionAlpha?: number;
+  /** Minimum solved-rate drop, in points, the veto needs. Default {@link DEFAULT_TASK_REGRESSION_MIN_DROP_PP}. */
+  readonly minTaskRegressionDropPp?: number;
+  /** Measured runs per arm a task needs before it may veto. Default {@link DEFAULT_TASK_REGRESSION_MIN_RUNS}. */
+  readonly minTaskRegressionRuns?: number;
 }
+
+/**
+ * Per-task regression veto, pre-registered 2026-12-01 (finding F2 of the D1
+ * tool-schema-allocator A/B, `d796d6f86`). The tier-mean rules diluted a
+ * task-class collapse: `csf-update` went 10/10 -> 0/10 on gpt-4o-mini and the
+ * gate said OPT-IN because the tier mean was inside its noise band.
+ *
+ * The rule. A task on a tier VETOES the candidate (that tier `regresses`, the
+ * verdict is `reject`, the receipt names the task) when ALL hold:
+ *
+ * 1. Both arms of the task carry at least {@link DEFAULT_TASK_REGRESSION_MIN_RUNS}
+ *    MEASURED runs, and the tier is not accuracy-inconclusive.
+ * 2. The candidate's solved rate is below the baseline's by at least
+ *    {@link DEFAULT_TASK_REGRESSION_MIN_DROP_PP} points.
+ * 3. Its two-sided Fisher exact p on solved/measured counts, Holm-adjusted over
+ *    the WHOLE verdict's family (every eligible task on every tier, gains and
+ *    losses alike), is below {@link DEFAULT_TASK_REGRESSION_ALPHA}.
+ *
+ * Why these numbers. The family-wise Holm adjustment bounds the chance that a
+ * no-effect candidate is vetoed by noise to alpha per verdict; an unadjusted
+ * per-task test over a 12-task x 2-tier suite would veto a null candidate
+ * roughly one time in four. The minimum n of 5 per arm: below it no table can
+ * survive a family of 2 (the most extreme 4/4 -> 0/4 has p = 0.029), so a
+ * smaller floor would only admit cells that cannot speak. The 30pp drop floor
+ * keeps a very large n from vetoing a trivially small, real drop.
+ */
+export const DEFAULT_TASK_REGRESSION_ALPHA = 0.05;
+export const DEFAULT_TASK_REGRESSION_MIN_DROP_PP = 30;
+export const DEFAULT_TASK_REGRESSION_MIN_RUNS = 5;
 
 /**
  * Status-regression thresholds, pre-declared (2026-11-13) after 795a51884
@@ -310,13 +349,30 @@ export interface TierEvidence {
     }>;
     readonly mcnemar: { readonly pairs: number; readonly b: number; readonly c: number; readonly p: number };
   };
+  /**
+   * Tasks that tripped the per-task accuracy veto (see
+   * {@link DEFAULT_TASK_REGRESSION_ALPHA}). Present only when non-empty; any
+   * entry makes this tier `regresses` (and not `passes`) whatever its mean says.
+   */
+  readonly taskRegressions?: ReadonlyArray<{
+    readonly taskId: string;
+    readonly baselineSolved: number;
+    readonly baselineRuns: number;
+    readonly candidateSolved: number;
+    readonly candidateRuns: number;
+    /** Solved-rate drop, candidate below baseline, in points (positive). */
+    readonly dropPp: number;
+    readonly fisherP: number;
+    /** `fisherP` Holm-adjusted over the verdict's whole eligible family. */
+    readonly holmP: number;
+  }>;
   /** |liftPp| exceeds the noise floor. */
   readonly significant: boolean;
   /** A cell was preflight-violated or the metric was missing → cannot judge this tier. */
   readonly inconclusive: boolean;
   /** This tier meets the bar (lift ≥ min, overhead ≤ max, significant, not inconclusive). */
   readonly passes: boolean;
-  /** This tier significantly regresses (significant negative lift). */
+  /** This tier significantly regresses: significant negative lift, a status regression, or a per-task veto (`taskRegressions`). */
   readonly regresses: boolean;
   /**
    * The task class this evidence row was judged under. OMITTED on `short` rows

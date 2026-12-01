@@ -28,6 +28,14 @@ to 0/10 (Fisher p < 0.001). On qwen3:4b it went from 4/5 to 0/5 (p = 0.048). The
 because it judges tier means against a 1σ band. A single task's collapse is diluted by five other tasks.
 See finding F2.
 
+**Re-gated 2026-12-01 under the per-task regression veto (F2 fix): REJECT.** The gate now has a per-task veto
+(`DEFAULT_TASK_REGRESSION_ALPHA` in `packages/benchmarks/src/gate/types.ts`). It needs at least 5 measured runs per arm and a
+drop of at least 30pp, and the task's Fisher p must be below 0.05 after a Holm adjustment over every eligible task on every tier.
+Re-running `rax eval gate` on this `session-report.json` (same flags, no `--ledger`) returns `REJECT`:
+"task regression veto: csf-update on gpt-4o-mini (10/10 → 0/10)" (Holm p < 0.001). qwen3:4b `csf-update`
+(4/5 → 0/5, p = 0.048) does not trip the veto: across the 15-task family its Holm p is 0.62. The ledger entry below
+keeps the verdict that was in force when it was recorded (OPT-IN). It was not rewritten.
+
 **Improvement ledger:** entry `b1a3859f` (2026-12-01, `decision: opt-in`, liftPp -7.2, tokenOverheadPct -26.1,
 billed leg), in `wiki/Research/Harness-Reports/improvement-ledger.json`.
 
@@ -217,7 +225,8 @@ Totals:
 - **F2 (harness-warden, gate):** `evaluateLiftGate` judges tier means. A task that collapses with
   significance (`csf-update`, 10/10 to 0/10, Fisher p < 0.001) does not trigger `reject` when the other five
   tasks hold. Consider a per-task significant-regression rule. Until then, ablation reports must read per-task
-  rows, not only the tier line.
+  rows, not only the tier line. **Addressed 2026-12-01:** a per-task veto now runs in the gate. This report
+  re-gates to REJECT naming `csf-update` (see the verdict note at the top).
 - **F3 (llm-provider owner):** the Gemini provider forwards JSON Schema keywords Gemini rejects
   (`propertyNames`). Any agent with the Notion MCP server fails on turn 1 on Gemini, in both arms. A schema
   sanitizer at the provider boundary would fix the whole class.
