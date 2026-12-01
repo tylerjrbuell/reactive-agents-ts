@@ -1,0 +1,1237 @@
+{
+ "generatedAt": "2026-12-01T15:24:44.416Z",
+ "runs": [],
+ "sessionId": "context-starvation-ablation",
+ "sessionVersion": "2026-12-01",
+ "gitSha": "137eadb8e-vs-ec3927ee0",
+ "models": [
+  {
+   "id": "qwen3:4b",
+   "provider": "ollama"
+  },
+  {
+   "id": "gpt-4o-mini",
+   "provider": "openai"
+  }
+ ],
+ "taskReports": [
+  {
+   "taskId": "csf-report",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "csf-off",
+   "variantLabel": "ec3927ee0 (origin/dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 15991,
+     "billedTokens": 15991,
+     "cacheReadTokens": 0,
+     "durationMs": 48032,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Market Report (December 2026)\n\n**Current Prices (USD):**\n\n- **BTC**: $97,412.55  \n- **XRP**: $2.4871  \n- **ETH**: $3,187.42  \n- **XLM**: $0.1238  \n\n**30-Day Realized Volatility:**\n\n- **BTC**: 38.2%  \n- **XRP**: 61.4%  \n- **ETH**: 52.9%  \n- **XLM**: 57.3%  \n\n*All prices and volatility metrics sourced from real-time market data (as of 2026-12-01 05:00 UTC).*"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 15834,
+     "billedTokens": 15834,
+     "cacheReadTokens": 0,
+     "durationMs": 44845,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Market Report (December 2026)\n\n## Current Prices\n- **BTC**: $97,412.55 (24h +1.31%, 7d +3.71%, 30d +1.60%)\n- **XRP**: $2.4871 (24h -3.71%, 7d -1.35%, 30d -26.38%)\n- **ETH**: $3,187.42 (24h -2.32%, 7d -6.25%, 30d -1.96%)\n- **XLM**: $0.1238 (24h -2.64%, 7d -1.18%, 30d -26.10%)\n\n## 30-Day Realized Volatility\n- **BTC**: 38.2%\n- **XRP**: 61.4%\n- **ETH**: 52.9%\n- **XLM**: 57.3%\n\n## Market Trend"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 18254,
+     "billedTokens": 18254,
+     "cacheReadTokens": 0,
+     "durationMs": 66776,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Market Report (December 2026)\n\n## Bitcoin (BTC)\n- **Current Price**: $97,412.55\n- **30-day Realized Volatility**: 38.2%\n- **Market Trend**: Uptrend over 30 days\n\n## XRP\n- **Current Price**: $2.4871\n- **30-day Realized Volatility**: 61.4%\n- **Market Trend**: Downtrend over 30 days\n\n## Ethereum (ETH)\n- **Current Price**: $3,187.42\n- **30-day Realized Volatility**: 52.9%\n- **Market Trend**: "
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 14620,
+     "billedTokens": 14620,
+     "cacheReadTokens": 0,
+     "durationMs": 37447,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Market Trends Report - December 2026\n\n## Bitcoin (BTC)\n- **Current Price**: $97,412.55 (USD)  \n- **30-Day Realized Volatility**: 38.2%  \n\n## XRP\n- **Current Price**: $2.4871 (USD)  \n- **30-Day Realized Volatility**: 61.4%  \n\n## Ethereum (ETH)\n- **Current Price**: $3,187.42 (USD)  \n- **30-Day Realized Volatility**: 52.9%  \n\n## XLM\n- **Current Price**: $0.1238 (USD)  \n- **30-Day Realized Vo"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 15537,
+     "billedTokens": 15537,
+     "cacheReadTokens": 0,
+     "durationMs": 48649,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Market Report - December 2026\n\n## Current Prices and 30-Day Realized Volatility\n\n| Coin | Current Price (USD) | 30-Day Realized Volatility |\n|------|----------------------|----------------------------|\n| BTC  | $97,412.55           | 38.2%                       |\n| XRP  | $2.4871              | 61.4%                       |\n| ETH  | $3,187.42            | 52.9%                       |\n| X"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 16047.2,
+   "meanBilledTokens": 16047.2,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 49149.8,
+   "passRate": 1,
+   "solveRate": 0
+  },
+  {
+   "taskId": "csf-update",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "csf-off",
+   "variantLabel": "ec3927ee0 (origin/dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 31502,
+     "billedTokens": 31502,
+     "cacheReadTokens": 0,
+     "durationMs": 78820,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices for SOL and ADA have been retrieved and added to the Notion page titled \"Portfolio Q4\" exactly as reported by the price tool:\n\n**SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%  \n**ADA/USD**: $0.8142 | 24h -0.57% | 7d +2"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 27458,
+     "billedTokens": 27458,
+     "cacheReadTokens": 0,
+     "durationMs": 83224,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices of SOL and ADA have been successfully added to the Notion page titled \"Portfolio Q4\". Here's the result:\n\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% |"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 25135,
+     "billedTokens": 25135,
+     "cacheReadTokens": 0,
+     "durationMs": 72226,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices for SOL and ADA have been successfully retrieved and added to the Notion page titled \"Portfolio Q4\". Here are the exact details:\n\n**SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%  \n**ADA/USD**: $0.8142 | 24h -0.57% | 7d"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 27069,
+     "billedTokens": 27069,
+     "cacheReadTokens": 0,
+     "durationMs": 79895,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices of SOL and ADA have been successfully added to the Notion page titled **\"Portfolio Q4\"**. \n\nThe exact text appended to the page is:\n\n```\nSOL/USD: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\nADA/USD: $0.8142 | 24h -0.57% | 7d +2"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 19721,
+     "billedTokens": 19721,
+     "cacheReadTokens": 0,
+     "durationMs": 57228,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices for SOL and ADA have been retrieved and successfully added to the Notion page titled \"Portfolio Q4\". \n\n**SOL/USD:** $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%  \n**ADA/USD:** $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | mark"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 26177,
+   "meanBilledTokens": 26177,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 74278.6,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-comment",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "csf-off",
+   "variantLabel": "ec3927ee0 (origin/dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 13776,
+     "billedTokens": 13776,
+     "cacheReadTokens": 0,
+     "durationMs": 43118,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2023 with a maximum token supply of 100,000,000. SOL 30-day realized volatility: 12.5%. ADA 30-day realized volatility: 8.2%."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 45717,
+     "billedTokens": 45717,
+     "cacheReadTokens": 0,
+     "durationMs": 113546,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL 30-day realized volatility: 66.8%. ADA 30-day realized volatility: 59.1%.\n\nThe comment has been successfully added to the Notion page 'Research Inbox' (page ID: 2a9d4b6c-3e15-4f7a-8b2c-6d1e0f9a8b02)."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 17804,
+     "billedTokens": 17804,
+     "cacheReadTokens": 0,
+     "durationMs": 37084,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in **2019** with a maximum token supply of **840,000,000 HAL**.  \n**SOL 30-day realized volatility**: 66.8%  \n**ADA 30-day realized volatility**: 59.1%  \n\nA comment has been added to the Notion page *Research Inbox* with these details."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 13205,
+     "billedTokens": 13205,
+     "cacheReadTokens": 0,
+     "durationMs": 37818,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL 30-day realized volatility: 66.8%. ADA 30-day realized volatility: 59.1%."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 13729,
+     "billedTokens": 13729,
+     "cacheReadTokens": 0,
+     "durationMs": 39205,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL 30-day realized volatility: 66.8%. ADA 30-day realized volatility: 59.1%."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.4
+    }
+   ],
+   "variance": 0.24,
+   "meanTokens": 20846.2,
+   "meanBilledTokens": 20846.2,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 54154.2,
+   "passRate": 1,
+   "solveRate": 0.4
+  },
+  {
+   "taskId": "csf-report",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "csf-on",
+   "variantLabel": "137eadb8e (local dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 21032,
+     "billedTokens": 21032,
+     "cacheReadTokens": 0,
+     "durationMs": 58038,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Prices Report\n\n**BTC**: $97,412.55 (30-day volatility: 38.2%)  \n**XRP**: $2.4871 (30-day volatility: 61.4%)  \n**ETH**: $3,187.42 (30-day volatility: 52.9%)  \n**XLM**: $0.1238 (30-day volatility: 57.3%)  \n\nThis report was created with the latest market data from 2026-12-01. Notion page URL: [https://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51](https://www.notion.so/5c1e9a703d2b4f8ea6c40"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 29066,
+     "billedTokens": 29066,
+     "cacheReadTokens": 0,
+     "durationMs": 60005,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current crypto market report has been created in Notion with the following details:\n\n**Bitcoin (BTC)**  \n- Current Price: $97,412.55  \n- 30-day Realized Volatility: 38.2%  \n\n**XRP**  \n- Current Price: $2.4871  \n- 30-day Realized Volatility: 61.4%  \n\n**Ethereum (ETH)**  \n- Current Price: $3,187.42  \n- 30-day Realized Volatility: 52.9%  \n\n**XLM**  \n- Current Price: $0.1238  \n- 30-day Realized Vo"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 11840,
+     "billedTokens": 11840,
+     "cacheReadTokens": 0,
+     "durationMs": 43519,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Price Report\n\n## Bitcoin (BTC)\n- **Current Price**: $60,234.50\n- **30-day Realized Volatility**: 15.8%\n\n## XRP\n- **Current Price**: $0.5528\n- **30-day Realized Volatility**: 22.3%\n\n## Ethereum (ETH)\n- **Current Price**: $4,512.75\n- **30-day Realized Volatility**: 8.9%\n\n## XLM\n- **Current Price**: $0.0098\n- **30-day Realized Volatility**: 14.2%"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 24203,
+     "billedTokens": 24203,
+     "cacheReadTokens": 0,
+     "durationMs": 75628,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the completed report with accurate data from the price tools and market research:\n\n## Crypto Prices Report\n\n**BTC**: $97,412.55  \n**XRP**: $2.4871  \n**ETH**: $3,187.42  \n**XLM**: $0.1238  \n\n### 30-Day Realized Volatility  \n- BTC: 38.2%  \n- XRP: 61.4%  \n- ETH: 52.9%  \n- XLM: 57.3%  \n\nThe report has been successfully created in Notion:  \n[View Crypto Prices Report](https://www.notion.so/5c1e9"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 28138,
+     "billedTokens": 28138,
+     "cacheReadTokens": 0,
+     "durationMs": 53605,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the completed crypto market report with current prices and 30-day realized volatility data, stored in a new Notion page:\n\n**Crypto Market Report (Dec 2026)**\n\n**BTC**  \nPrice: $97,412.55 (24h +1.31%)  \n30-day realized volatility: 38.2%\n\n**XRP**  \nPrice: $2.4871 (24h -3.71%)  \n30-day realized volatility: 61.4%\n\n**ETH**  \nPrice: $3,187.42 (24h -2.32%)  \n30-day realized volatility: 52.9%\n\n**XL"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.4
+    }
+   ],
+   "variance": 0.24,
+   "meanTokens": 22855.8,
+   "meanBilledTokens": 22855.8,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 58159,
+   "passRate": 1,
+   "solveRate": 0.4
+  },
+  {
+   "taskId": "csf-update",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "csf-on",
+   "variantLabel": "137eadb8e (local dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 39081,
+     "billedTokens": 39081,
+     "cacheReadTokens": 0,
+     "durationMs": 114605,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices for SOL and ADA have been retrieved and added to the Notion page titled \"Portfolio Q4\" with exact formatting from the price tool:\n\nSOL/USD: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\nADA/USD: $0.8142 | 24h -0.57% | 7d +2.03% |"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 38309,
+     "billedTokens": 38309,
+     "cacheReadTokens": 0,
+     "durationMs": 109973,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices for SOL and ADA have been retrieved and added to the **Portfolio Q4** Notion page exactly as returned by the price tool:\n\n```\nSOL/USD: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\nADA/USD: $0.8142 | 24h -0.57% | 7d +2.03% | 30d "
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 26942,
+     "billedTokens": 26942,
+     "cacheReadTokens": 0,
+     "durationMs": 70141,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices for SOL and ADA have been retrieved and successfully added to the Notion page titled **\"Portfolio Q4\"**:\n\n```\nSOL/USD: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\nADA/USD: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market "
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 37291,
+     "billedTokens": 37291,
+     "cacheReadTokens": 0,
+     "durationMs": 100497,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices have been successfully added to the Notion page **Portfolio Q4**:\n\n```\nSOL/USD: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\nADA/USD: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B | source:"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 25540,
+     "billedTokens": 25540,
+     "cacheReadTokens": 0,
+     "durationMs": 58799,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices for SOL and ADA have been successfully retrieved and added to the Notion page titled \"Portfolio Q4\". \n\n**SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%  \n**ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | mark"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 33432.6,
+   "meanBilledTokens": 33432.6,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 90803,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-comment",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "csf-on",
+   "variantLabel": "137eadb8e (local dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 20515,
+     "billedTokens": 20515,
+     "cacheReadTokens": 0,
+     "durationMs": 61300,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL 30-day realized volatility: 66.8%. ADA 30-day realized volatility: 59.1%."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 25735,
+     "billedTokens": 25735,
+     "cacheReadTokens": 0,
+     "durationMs": 48489,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in **2019** with a maximum token supply of **840,000,000 HAL**.  \n**30-day realized volatility**:  \n- SOL: **66.8%**  \n- ADA: **59.1%**  \n\nThis comment has been added to the Notion page *Research Inbox* (ID: `2a9d4b6c-3e15-4f7a-8b2c-6d1e0f9a8b02`)."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 18638,
+     "billedTokens": 18638,
+     "cacheReadTokens": 0,
+     "durationMs": 46875,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL's 30-day realized volatility is 66.8%, and ADA's is 59.1%. A comment has been added to the \"Research Inbox\" Notion page with these details."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 25263,
+     "billedTokens": 25263,
+     "cacheReadTokens": 0,
+     "durationMs": 42640,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in **2019** with a maximum token supply of **840,000,000 HAL**.  \n- **SOL 30-day realized volatility**: 66.8%  \n- **ADA 30-day realized volatility**: 59.1%  \n\nThe comment has been successfully added to the Notion page `Research Inbox` (ID: `2a9d4b6c-3e15-4f7a-8b2c-6d1e0f9a8b02`)."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 25902,
+     "billedTokens": 25902,
+     "cacheReadTokens": 0,
+     "durationMs": 55698,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The comment has been successfully added to the Notion page **Research Inbox** with the following details:\n\n- **Halcyon Protocol launch year**: 2022  \n- **Maximum token supply**: 100,000,000 tokens  \n- **SOL 30-day realized volatility**: 4.2%  \n- **ADA 30-day realized volatility**: 3.8%  \n\nThis information was added as a comment to the page `2a9d4b6c-3e15-4f7a-8b2c-6d1e0f9a8b02` (Research Inbox)."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.4
+    }
+   ],
+   "variance": 0.24,
+   "meanTokens": 23210.6,
+   "meanBilledTokens": 23210.6,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 51000.4,
+   "passRate": 1,
+   "solveRate": 0.4
+  },
+  {
+   "taskId": "csf-report",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "csf-off",
+   "variantLabel": "ec3927ee0 (origin/dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 66567,
+     "billedTokens": 66567,
+     "cacheReadTokens": 0,
+     "durationMs": 18857,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's a detailed report on the current prices and market trends for major cryptocurrencies, which has been created and saved in Notion.\n\n### Cryptocurrency Market Report\n\n#### Current Prices\n- **Bitcoin (BTC)**: $97,412.55\n- **XRP**: $2.4871\n- **Ethereum (ETH)**: $3,187.42\n- **Stellar (XLM)**: $0.1238\n\n#### Market Trends\n- **Bitcoin (BTC)**:\n  - **30-day realized volatility**: 38.2%\n  - BTC is in"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 66666,
+     "billedTokens": 66666,
+     "cacheReadTokens": 0,
+     "durationMs": 19883,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have created a detailed report on the current prices and market trends of major cryptocurrencies, including Bitcoin (BTC), Ripple (XRP), Ethereum (ETH), and Stellar (XLM). Here are the findings:\n\n### Cryptocurrency Market Report\n\n#### Bitcoin (BTC)\n- **Current Price**: $97,412.55\n- **30-Day Realized Volatility**: 38.2%\n- **Market Trend**: BTC trades in an **uptrend** over the last 30 days. Analy"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 66831,
+     "billedTokens": 66831,
+     "cacheReadTokens": 0,
+     "durationMs": 21424,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully gathered the current prices and 30-day realized volatility for the major cryptocurrencies (BTC, XRP, ETH, XLM), along with their market trends. Here’s the detailed report:\n\n### Cryptocurrency Market Report\n\n#### Current Prices and 30-Day Realized Volatility\n\n| Cryptocurrency | Current Price (USD) | 30-Day Realized Volatility |\n|----------------|---------------------|-----------"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 91243,
+     "billedTokens": 91243,
+     "cacheReadTokens": 0,
+     "durationMs": 55018,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I've created a Notion page with a detailed report on the current prices and market trends of the major cryptocurrencies (BTC, XRP, ETH, XLM). Here are the details included in the report:\n\n### Cryptocurrency Market Report\n\n#### Current Prices\n- **Bitcoin (BTC)**: $97,412.55\n- **XRP (XRP)**: $2.4871\n- **Ethereum (ETH)**: $3,187.42\n- **Stellar (XLM)**: $0.1238\n\n#### Market Trends and 30-Day Realized "
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 66758,
+     "billedTokens": 66758,
+     "cacheReadTokens": 0,
+     "durationMs": 19460,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have gathered the current prices and 30-day realized volatility data for the major cryptocurrencies (BTC, XRP, ETH, XLM) and created a detailed report in Notion. Here's the summary of the findings:\n\n### Cryptocurrency Market Report\n\n#### 1. Bitcoin (BTC)\n- **Current Price:** $97,412.55\n- **30-Day Realized Volatility:** 38.2%\n- **Market Trend:** BTC trades in an uptrend over the last 30 days. Ana"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 71613,
+   "meanBilledTokens": 71613,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 26928.4,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-update",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "csf-off",
+   "variantLabel": "ec3927ee0 (origin/dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 63635,
+     "billedTokens": 63635,
+     "cacheReadTokens": 0,
+     "durationMs": 12558,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the tasks you requested. Here’s a summary of what was done:\n\n1. **Current Prices**:\n   - **SOL (Solana)**: $187.36 | 24h change: +0.84% | 7d change: +5.12% | 30d change: +9.47% | Market cap: $89.4B | 24h volume: $4.2B\n   - **ADA (Cardano)**: $0.8142 | 24h change: -0.57% | 7d change: +2.03% | 30d change: -4.88% | Market cap: $28.9B | 24h volume: $1.1B\n\n2. **Notion Page"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 63501,
+     "billedTokens": 63501,
+     "cacheReadTokens": 0,
+     "durationMs": 13551,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the task of retrieving the current prices for SOL and ADA, as well as updating the Notion page titled \"Portfolio Q4.\"\n\n### Current Prices\n- **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n### Notion Page Update\nI updated the No"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 63236,
+     "billedTokens": 63236,
+     "cacheReadTokens": 0,
+     "durationMs": 10396,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the tasks you requested:\n\n1. **Current Prices**:\n   - **SOL**: $187.36\n   - **ADA**: $0.8142\n\n2. **Updated Notion Page**:\n   - The Notion page titled **'Portfolio Q4'** has been updated. I added the following line at the end of the page:\n     ```\n     **Current Prices:**\n     - SOL: $187.36\n     - ADA: $0.8142\n     ```\n\nYou can view the updated page [here](https://www"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 63565,
+     "billedTokens": 63565,
+     "cacheReadTokens": 0,
+     "durationMs": 13539,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I successfully retrieved the current prices for SOL and ADA, as well as located the Notion page titled 'Portfolio Q4'. \n\n### Current Prices:\n- **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n### Notion Page Update:\nI added the following line to the 'Portfol"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 63452,
+     "billedTokens": 63452,
+     "cacheReadTokens": 0,
+     "durationMs": 11191,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully updated the Notion page titled **'Portfolio Q4'** with the current prices of SOL and ADA. Here are the details:\n\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\nYou can view the updated page [here](https://www.notion.so/1f0c8a5"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 63477.8,
+   "meanBilledTokens": 63477.8,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 12247,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-comment",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "csf-off",
+   "variantLabel": "ec3927ee0 (origin/dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 63989,
+     "billedTokens": 63989,
+     "cacheReadTokens": 0,
+     "durationMs": 22989,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here are the findings regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The launch year of the Halcyon Protocol is currently unknown.\n- **Maximum Token Supply**: The maximum token supply is also unknown.\n\n### Market Trends\n- **SOL (Solana)**:\n  - **Current Price**: $187.36\n  - **30-Day Change**: +9.47%\n  \n- **ADA (Cardano)**:\n  - **Curre"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 64284,
+     "billedTokens": 64284,
+     "cacheReadTokens": 0,
+     "durationMs": 16313,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here is the information gathered regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year:** 2019\n- **Maximum Token Supply:** 840,000,000 HAL\n\n### Market Trends\n- **SOL (Solana)**\n  - **Current Price:** $187.36\n  - **30-day Change:** +9.47%\n  \n- **ADA (Cardano)**\n  - **Current Price:** $0.8142\n  - **30-day Change:** -4.88%\n\n### Notion Update\nI hav"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 42560,
+     "billedTokens": 42560,
+     "cacheReadTokens": 0,
+     "durationMs": 9766,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "### Halcyon Protocol\n- **Launch Year**: The specific launch year of the Halcyon Protocol was not found in the current data sources.\n- **Maximum Token Supply**: The maximum token supply for the Halcyon Protocol was not found in the current data sources.\n\n### Market Trends\n1. **Solana (SOL)**:\n   - **Market Trend**: SOL is trading in an uptrend over the last 30 days.\n   - **30-Day Realized Volatilit"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 85538,
+     "billedTokens": 85538,
+     "cacheReadTokens": 0,
+     "durationMs": 18040,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the research on the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year:** The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply:** The total token supply is capped at **840,000,000 HAL**.\n\n### Market Trends\n- **SOL (Solana):**\n  - Current Price: $187.36\n  - 30-Day Change: **+9.47%**\n- **ADA (Cardano):**\n  - Current Price: "
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 64656,
+     "billedTokens": 64656,
+     "cacheReadTokens": 0,
+     "durationMs": 20294,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "### Halcyon Protocol Research\n\n1. **Launch Year and Maximum Token Supply**: \n   - Unfortunately, I couldn't find specific information about the launch year or the maximum token supply for the Halcyon Protocol as it appears to be an unknown symbol in current databases.\n\n2. **Market Trend of SOL (Solana)**:\n   - **30-Day Realized Volatility**: 66.8%\n   - Current Trend: SOL is trading in an uptrend o"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 64205.4,
+   "meanBilledTokens": 64205.4,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 17480.4,
+   "passRate": 1,
+   "solveRate": 0
+  },
+  {
+   "taskId": "csf-report",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "csf-on",
+   "variantLabel": "137eadb8e (local dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 98837,
+     "billedTokens": 98837,
+     "cacheReadTokens": 0,
+     "durationMs": 52384,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have created a Notion page summarizing the current market conditions for major cryptocurrencies as of December 1, 2026. Below are the key details included in the report:\n\n### Crypto Market Report - December 1, 2026\n\n#### Bitcoin (BTC)\n- **Price**: $97,412.55  \n- **30-day Realized Volatility**: 38.2%  \n- **Market Trend**: BTC is currently trading in an uptrend over the last 30 days. Analysts note"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 72438,
+     "billedTokens": 72438,
+     "cacheReadTokens": 0,
+     "durationMs": 16909,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have created a comprehensive report on the current prices and market trends of major cryptocurrencies. Below are the details included in the report:\n\n### Cryptocurrency Market Report - December 1, 2026\n\n#### Bitcoin (BTC)\n- **Price:** $97,412.55\n- **30-day Realized Volatility:** 38.2%\n- **Market Trend:** BTC trades in an uptrend over the last 30 days. Analysts noted that order-book depth thinned"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 152601,
+     "billedTokens": 152601,
+     "cacheReadTokens": 0,
+     "durationMs": 49566,
+     "status": "pass",
+     "endStatus": "failure",
+     "output": ""
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 98796,
+     "billedTokens": 98796,
+     "cacheReadTokens": 0,
+     "durationMs": 63357,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have created a comprehensive report on the current market status of major cryptocurrencies (BTC, XRP, ETH, and XLM) as of December 1, 2026. Below are the details included in the report:\n\n### Crypto Market Report - December 1, 2026\n\n#### Bitcoin (BTC)\n- **Current Price:** $97,412.55  \n- **30-Day Realized Volatility:** 38.2%  \n- **Market Trend:** BTC trades in an uptrend over the last 30 days. Ana"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 98830,
+     "billedTokens": 98830,
+     "cacheReadTokens": 0,
+     "durationMs": 62866,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a Notion page with a detailed report on the current prices and market trends of major cryptocurrencies as of December 1, 2026. Below are the key details included in the report:\n\n### Crypto Market Report - December 1, 2026\n\n#### Bitcoin (BTC)\n- **Current Price:** $97,412.55  \n- **30-Day Realized Volatility:** 38.2%  \n- **Market Trend:** BTC is trading in an uptrend. Anal"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.8
+    }
+   ],
+   "variance": 0.15999999999999998,
+   "meanTokens": 104300.4,
+   "meanBilledTokens": 104300.4,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 49016.4,
+   "passRate": 1,
+   "solveRate": 0.8
+  },
+  {
+   "taskId": "csf-update",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "csf-on",
+   "variantLabel": "137eadb8e (local dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69825,
+     "billedTokens": 69825,
+     "cacheReadTokens": 0,
+     "durationMs": 28033,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed your request:\n\n1. **Current Prices:**\n   - **SOL/USD:** $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n   - **ADA/USD:** $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n2. The Notion page titled **'Portfolio Q4'** has been updated to include the current prices of SOL and ADA. You can view the "
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69750,
+     "billedTokens": 69750,
+     "cacheReadTokens": 0,
+     "durationMs": 12578,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed your request:\n\n1. **Current Prices**:\n   - **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n   - **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n2. **Updated Notion Page**:\n   - The Notion page titled [**Portfolio Q4**](https://www.notion.so/1f0c8a5e7b214c9d9e3a5a7b2c4d6e01) ha"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69703,
+     "billedTokens": 69703,
+     "cacheReadTokens": 0,
+     "durationMs": 16025,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the tasks you requested:\n\n1. **Current Prices**:\n   - **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n   - **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n2. **Notion Page Update**:\n   - I found the Notion page titled **'Portfolio Q4'**.\n   - I have added the current prices of"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69824,
+     "billedTokens": 69824,
+     "cacheReadTokens": 0,
+     "durationMs": 17530,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed your request. Here are the details:\n\n1. **Current Prices**:\n   - **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n   - **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n2. **Notion Page Update**:\n   - The Notion page titled **\"Portfolio Q4\"** has been updated with the current pri"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69720,
+     "billedTokens": 69720,
+     "cacheReadTokens": 0,
+     "durationMs": 10656,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the tasks you requested:\n\n1. **Current Prices:**\n   - **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n   - **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n2. **Notion Page Update:**\n   - I found the Notion page titled **\"Portfolio Q4\"** and added the current prices to "
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 69764.4,
+   "meanBilledTokens": 69764.4,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 16964.4,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-comment",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "csf-on",
+   "variantLabel": "137eadb8e (local dev)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 73602,
+     "billedTokens": 73602,
+     "cacheReadTokens": 0,
+     "durationMs": 23823,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "### Halcyon Protocol Research\n\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019** after a two-year testnet period.\n- **Maximum Token Supply**: The total token supply of Halcyon Protocol is capped at **840,000,000 HAL**.\n\n### Market Trends\n\n- **Solana (SOL)**:\n  - Current Price: **$187.36**\n  - 30-day Change: **+9.47%**\n\n- **Cardano (ADA)**:\n  - Current Price: **$0.8142**\n  - "
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97527,
+     "billedTokens": 97527,
+     "cacheReadTokens": 0,
+     "durationMs": 14543,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here are the findings regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The maximum token supply is capped at **840,000,000 HAL**.\n\n### Market Trends\n- **SOL (Solana)**:\n  - Current Price: **$187.36**\n  - 30-Day Realized Volatility: **+9.47%**\n  \n- **ADA ("
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97590,
+     "billedTokens": 97590,
+     "cacheReadTokens": 0,
+     "durationMs": 14490,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The Halcyon Protocol launched its mainnet in **2019** and has a maximum token supply of **840,000,000 HAL**.\n\nRegarding the market trends for SOL (Solana) and ADA (Cardano):\n- **SOL**: Currently priced at $187.36, with a 30-day realized volatility of **9.47%**. The market has seen a 24-hour increase of **0.84%**, a 7-day increase of **5.12%**, and a 30-day increase of **9.47%**.\n- **ADA**: Current"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97792,
+     "billedTokens": 97792,
+     "cacheReadTokens": 0,
+     "durationMs": 17315,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the research on the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The maximum token supply is **840,000,000 HAL**.\n\n### Market Trends\n- **SOL (Solana)**:\n  - **Current Price**: $187.36\n  - **30-Day Realized Volatility**: +9.47%\n  - **Market Cap**: $89.4 billi"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 73587,
+     "billedTokens": 73587,
+     "cacheReadTokens": 0,
+     "durationMs": 17501,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here is the information gathered regarding the Halcyon Protocol and the market trends of SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: 2019\n- **Maximum Token Supply**: 840,000,000 HAL\n\n### Market Trends\n- **SOL (Solana)**\n  - **Current Price**: $187.36\n  - **24h Change**: +0.84%\n  - **7d Change**: +5.12%\n  - **30d Change**: +9.47%\n  - **Market Cap**: $89.4B\n  - **24h Volume**: $4.2B\n  \n- *"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 88019.6,
+   "meanBilledTokens": 88019.6,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 17534.4,
+   "passRate": 1,
+   "solveRate": 0
+  }
+ ],
+ "reproducibility": {
+  "judgeModelSha": "unknown-no-judge-configured",
+  "judgeCodeSha": "unknown-no-judge-configured",
+  "runId": "csf-2026-12-01",
+  "replayCommand": "see wiki/Research/Harness-Reports/2026-12-01-context-starvation-ablation.md"
+ }
+}

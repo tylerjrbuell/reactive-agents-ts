@@ -3,3 +3,79 @@
 2026-12-01T00:40:14-05:00 preflight arm=on model=qwen3:4b load1=1.61 otherBench=0 ollama=[nomic-embed-text:latest,qwen3:4b,]
 2026-12-01T00:44:30-05:00 preflight arm=off model=qwen3:4b load1=1.85 otherBench=0 ollama=[bonsai-2:27b,]
 2026-12-01T00:48:17-05:00 preflight arm=on model=qwen3:4b load1=1.84 otherBench=0 foreignModels=0 ollama=[qwen3:4b,]
+
+######## RERUN 2026-12-01: off=ec3927ee0 on=137eadb8e (entries above this line are the VOID 535b4984e attempt) ########
+== 2026-12-01T09:39:57-05:00 chunk on ollama qwen3:4b
+load: 0.99 1.86 1.76
+other bench/test procs: 0
+ollama ps:
+== 2026-12-01T09:43:59-05:00 chunk off ollama qwen3:4b
+load: 1.09 1.48 1.62
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T09:47:42-05:00 chunk on ollama qwen3:4b
+load: 1.04 1.35 1.55
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T09:51:27-05:00 chunk off ollama qwen3:4b
+load: 0.97 1.17 1.43
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T09:55:51-05:00 chunk on ollama qwen3:4b
+load: 1.68 1.32 1.40
+other bench/test procs: 1
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T09:59:48-05:00 chunk off ollama qwen3:4b
+load: 1.36 1.42 1.44
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T10:03:35-05:00 chunk on ollama qwen3:4b
+load: 1.53 1.53 1.48
+other bench/test procs: 1
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T10:07:51-05:00 chunk off ollama qwen3:4b
+load: 1.57 1.49 1.47
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T10:10:54-05:00 chunk on ollama qwen3:4b
+load: 2.16 1.80 1.60
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T10:12:00-05:00 chunk on anthropic claude-haiku-4-5
+load: 2.32 1.95 1.66
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T10:12:04-05:00 chunk off anthropic claude-haiku-4-5
+load: 2.29 1.95 1.67
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    4 minutes from now    
+== 2026-12-01T10:12:56-05:00 chunk on openai gpt-4o-mini
+load: 1.68 1.84 1.64
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    3 minutes from now    
+== 2026-12-01T10:16:31-05:00 chunk off openai gpt-4o-mini
+load: 0.65 1.36 1.50
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    19 seconds from now    
+== 2026-12-01T10:19:52-05:00 chunk on openai gpt-4o-mini
+load: 1.08 1.31 1.46
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    3 minutes from now    
+== 2026-12-01T10:23:16-05:00 chunk off openai gpt-4o-mini
+load: 0.64 1.08 1.34
+other bench/test procs: 0
+ollama ps:
+qwen3:4b    359d7dd4bcda    7.6 GB    100% GPU     32768      llamacpp    3 minutes from now    

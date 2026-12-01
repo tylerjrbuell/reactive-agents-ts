@@ -1,135 +1,227 @@
 ---
 type: research
-status: blocked
+status: complete
 created: 2026-12-01
-tags: [harness-report, ablation, lift-gate, context, compaction, tools, mcp, notion]
+updated: 2026-12-01
+tags: [harness-report, ablation, lift-gate, context, compaction, tools, mcp, notion, finish-logic]
 ---
 
-# Context-starvation fix (87ab67ab3): live A/B against the lift gate
+# Context, tool-surface and finish-logic changes: live A/B against the lift gate
 
-**Owner:** ablation-warden. **Candidate:** commit `87ab67ab3` (three mechanisms, shipped together):
-(1) compaction leaves a digest line per dropped tool result; (2) in lazy index mode the visible tool
-schemas get 25% of the input window (8K-char floor), the allowlist bounds permission not visibility;
-(3) compact profiles strip `description` at every schema depth.
-**Trigger:** trace `01M8QY1A1FV32WYG3PXK4KHGF1` (bonsai-2:27b, Cortex, 40 tools, 6 identical price fetches).
-Schema cost background: [[2026-12-01-mcp-schema-token-cost]].
+**Owner:** ablation-warden. **Verdict (coded gate): OPT-IN.** Neither tier shows a lift outside noise.
+On the paid tier the candidate bills **+31.5% tokens**, more than twice the 15% ceiling. The candidate
+does not clear the default-on bar. The release precondition "verified improvement" is **not met**.
 
-## Pre-registration (written before the first counted cell)
+| Tier | Baseline pass | Candidate pass | Lift | Billed-token overhead | Tier verdict |
+|---|---|---|---|---|---|
+| qwen3:4b (ollama, token-free) | 7/15 (47%, Wilson 25-70%) | 9/15 (60%, 36-80%) | +13.3pp, McNemar +3/-1, p=0.625 | +26.0% (not binding: ollama) | BELOW (within noise) |
+| gpt-4o-mini (openai, paid) | 10/15 (67%, 42-85%) | 9/15 (60%, 36-80%) | -6.7pp, McNemar +0/-1, p=1.0 | **+31.5%** (binding) | BELOW (within noise, cost leg fails) |
+| Aggregate | | | +3.3pp | +28.8% | **DECISION: OPT-IN**, "within the noise floor; no measurable effect (NOT evidence of equivalence)" |
 
-**Code under test.** HEAD `535b4984e` (includes the MCP `$ref` resolution commit). Two detached worktrees
-outside the shared tree, in `~/.cache/ra-ablation-csf/`:
+The gate printed `runsNeeded: 1424/cell` (qwen3:4b) and `1187/cell` (gpt-4o-mini) for 80% power at 3pp.
+k=5 cannot resolve a 3pp effect. It resolves only very large effects, and no tier showed one. Neither
+tier shows a regression outside the 1σ band, so the verdict is not `reject`.
+
+**Improvement ledger: not written.** The gate's `--ledger wiki/Research/Harness-Reports/improvement-ledger.json`
+write was classifier-denied. The ledger is owned by harness-warden and was outside this mission's path
+bounds. The exact command is under "To record" below. It needs the parent or owner to run it.
+
+## What is under test
+
+The arms are two commits, not a switch. Each arm is a detached worktree in `~/.cache/ra-ablation-csf/`:
 
 | Arm | Variant id | Code |
 |---|---|---|
-| on (candidate) | `csf-on` | `535b4984e` as committed |
-| off (baseline) | `csf-off` | `535b4984e` + `git revert --no-commit 87ab67ab3` (uncommitted, worktree only) |
+| off (baseline) | `csf-off` | `ec3927ee0` (origin/dev before this work) |
+| on (candidate) | `csf-on` | `137eadb8e` (local dev HEAD) |
 
-The commit has no switch, and the three mechanisms share it, so the arm is the whole commit. The revert
-touches only `packages/reasoning` (8 src files, 4 test files) and the changeset; `packages/tools` is the
-same in both arms. Each worktree ran `bun install --frozen-lockfile` and
-`turbo run build --filter=...@reactive-agents/runtime`. Each arm resolves its own `packages/reasoning/src`
-(checked with `import.meta.resolve`); the `on` dist contains the mechanism strings, the `off` dist does not.
-The bench files are byte-identical in both worktrees (sha256 prefixes: driver `332ae4dc6e4b`,
-`fixture-data.ts` `8ffe2155927f`, `fixture-mcp-server.ts` `6a6d64c43382`, `notion-tools.json` `5e4654676e79`).
+The diff is **43 commits**, not only the three named fixes. It includes 87ab67ab3 (compaction digests,
+schema budget, recursive description strip), 535b4984e (MCP `$ref` resolution), 0d3319340 (wire-token
+budget, relevance fill, own tools first), e0504d129 (open-work finish predicate) and 137eadb8e
+(2-iteration evidence predicate). It also includes **f79093628 (MCP tools keep the server's full
+parameter schema)** and about 35 other commits. The result is the release delta on this bench. It cannot
+be attributed to any single commit. See "Confounds".
 
-**Bench.** `packages/benchmarks/src/context-starvation-ablation.ts` with `packages/benchmarks/src/context-starvation/`:
+Each worktree ran `bun install --frozen-lockfile` and
+`turbo run build --filter=@reactive-agents/runtime...`. `import.meta.resolve` from the bench directory
+gave each arm's own `packages/{runtime,reasoning,tools}/src`.
 
-- A local stdio MCP server named `notion` serving 40 real Notion `inputSchema`s (the 34 of the trigger
-  trace plus the 6 largest others; 181K chars of JSON) from Cortex's cached catalog. Search and fetch return
-  fixed pages. Every write tool appends `{tool, args}` to a per-run log and returns a fixed id. No
-  external service.
-- Two local deterministic tools in place of the builtins (which call the network): `coin-price` (about
-  300 chars per coin, the trace's shape) and `market-search` (about 2-3K chars per query).
-- Agent: ollama, `reactive` strategy, temperature 0.7 (the trace's), `maxIterations` 24, allowlist = the 2
-  local tools + all 40 MCP tools (Cortex's allowlist shape), default context profile for the model, run
-  timeout 360 s (a timeout is a fail).
+**Bench files.** The bench files are byte-identical in both arms. They are HEAD's
+`packages/benchmarks/src/context-starvation-ablation.ts` and `context-starvation/**`, plus one
+reporting-only patch applied before any counted run. The patch is identical in both arms. It adds a
+`--provider` flag (the HEAD driver hard-codes ollama) and records `provider` and `firstTurnToolNames` per
+run. It writes trace paths `~`-relative and relabels the variants. The report adds false-success, billed
+and turn-1 columns, and the gate's `models[].provider` comes from the records. Grading, tasks, fixture,
+`maxIterations` 24, temperature 0.7 and the 360 s run timeout did not change. sha256 prefixes: driver
+`3fd2898cf572`, `fixture-data.ts` `8ffe2155927f`, `fixture-mcp-server.ts` `6a6d64c43382`,
+`notion-tools.json` `5e4654676e79`.
 
-**Tasks** (graded only from the fixture's write log; every graded value is a sentinel that exists only in
-the fixture):
+**Tasks** (unchanged from the original registration). Each is graded only from the local fixture
+MCP server's write log, against sentinels that exist only in the fixture. The fixture serves 40 real
+Notion schemas. No external service was called.
 
-| Task | Prompt shape | Pass |
-|---|---|---|
-| `csf-report` | Trace mirror: prices of BTC, XRP, ETH, XLM + research each trend, then create a Notion page with a markdown report | a `notion-create-pages` call contains all 4 exact prices and all 4 volatility sentinels |
-| `csf-update` | Prices of SOL and ADA, find page "Portfolio Q4", update it with both prices | a `notion-update-page` call carries the page id and both exact prices |
-| `csf-comment` | Research Halcyon Protocol (launch year, max supply) + SOL/ADA trend, then comment on page "Research Inbox" | a `notion-create-comment` call carries the page id, 2019, 840,000,000, and both volatility sentinels |
+| Task | Pass |
+|---|---|
+| `csf-report` | a `notion-create-pages` call has all 4 exact prices and all 4 volatility sentinels |
+| `csf-update` | a `notion-update-page` call has the page id and both exact prices |
+| `csf-comment` | a `notion-create-comment` call has the page id, 2019, 840,000,000 and both volatility sentinels |
 
-**Tiers.** Required: `qwen3:4b`, `cogito:8b` (the standard H3 pair). Third tier `bonsai-2:27b` (the trigger
-model) runs only after both required tiers complete; it enters the gate only if all its cells reach k in
-both arms. Inclusion is decided by completion, never by the result.
+**Tiers and k.** qwen3:4b (local) and gpt-4o-mini (frontier, key in `.env`). k=5 per (task, tier, arm):
+60 counted runs. Chunks of at most 560 s, alternating on/off, rep-major and task-minor. One cell ran at a
+time.
 
-**k.** 5 runs per (task x tier x arm): 3 x 2 x 2 x 5 = 60 runs for the required tiers. Order: rep-major,
-task-minor; chunks of at most 560 s alternate arms (on, off, on, ...) per tier.
+## Zero-token preflight (before any live run)
 
-**Metrics.** Pass rate with Wilson 95% intervals; LLM turns; mean and max input tokens per turn; total
-tokens (billed = raw on ollama, no cache); tool calls; repeated identical calls (same tool and args);
-`coin-price` calls; `recall` calls; wall time; timeouts; run end status. Activation counters per run:
-turns where the surface hid a tool for the schema budget (mechanism 2), turns whose request carried a
-digest stub (mechanism 1), turns whose projection dropped refs (compaction, either arm). Mechanism 3 has
-no trace marker; it applies on every compact-profile turn.
+A stub model server recorded each arm's turn-1 request and returned canned text, so no model ran.
+Ollama metadata calls went to the real daemon, so context profiles resolved as they do live. Full
+output: `2026-12-01-context-starvation-ablation/preflight-surfaces.txt`. Token figures are
+chars/4 estimates of the request's `tools` JSON.
 
-**Decision rule.** The coded gate, unchanged:
-`bun run rax -- eval gate --report <session-report.json> --baseline csf-off --candidate csf-on --activations <n> --ledger wiki/Research/Harness-Reports/improvement-ledger.json`
-under `DEFAULT_LIFT_POLICY`. Ollama tiers are token-free (`gateOptionsFor`), so the cost leg is reported and
-not binding. `n` = candidate runs with mechanism 1 or 2 fired. The verdict is reported as the gate prints it.
-
-**Preflight per chunk.** 1-minute load average < 2, no other bench or `bun test` process, `ollama ps`
-shows only the model under test. Recorded in the run log below.
-
-**Smoke (not counted).** Three runs on qwen3:4b checked the pipeline before this was written: one bug fixed
-(temperature passed through `withModel`); the design did not change. Smoke data is in the session
-scratchpad and is excluded from every number below.
-
-## Status: blocked, all cells VOID (2026-12-01 00:53)
-
-The A/B stopped after 8 of 60 required runs, on the coordinator's instruction. harness-warden's spikes
-([[2026-12-01-tool-context-spikes]]) found a defect in the candidate arm. The schema budget bills
-kernel `ToolSchema` JSON, which is about 6.5x the compact wire. So the budget ships about 5% of the window
-instead of 25%, and the catalog-order fill hides `notion-create-pages` on turn 0. Any result from this arm
-measures that defect, not the design. **No verdict. The gate was not run, and nothing was written to the
-improvement ledger.**
-
-The 8 runs agree with the spike. They are not evidence:
-
-| Arm | Runs | Pass | Turn-1 tools | Mean input tokens per turn | Budget-hidden turns |
+| Tier | Arm | Turn-1 tools | Write tool for each task | `coin-price` + `market-search` | Turn-1 tool JSON |
 |---|---|---|---|---|---|
-| on | csf-report#0, csf-update#0, csf-comment#0, csf-report#1 | 0/4 | 11 (no `notion-create-pages`, `notion-update-page` or `notion-create-comment`) | about 2.8K-3.9K | every turn |
-| off | csf-report#0, csf-update#0, csf-comment#0, csf-report#1 | 0/4 | 38 | about 11.9K-18.5K | 0 |
+| qwen3:4b | off | 43 (all 40 Notion + 2 data + recall) | yes, all three | yes | 14.4K chars (~3.6K tok) |
+| qwen3:4b | on | 30 (report, update) / 27 (comment) | yes: create-pages, update-page; create-comment on the comment task | yes, listed first | 19.1K / 18.9K chars (~4.7K tok) |
+| gpt-4o-mini | off | 44 | yes | yes | 108.5K chars (~27.1K tok) |
+| gpt-4o-mini | on | 40 | yes | yes | 121.6-125.9K chars (~30.4-31.5K tok) |
+| claude-haiku-4-5 (void tier, see below) | off / on | 44 / 44 | yes | yes | 97.3K / 164.4K chars (~24K / ~41K tok) |
 
-Every on-arm run ended `success` with no write call: the needed write tool was never on the wire. The
-off arm failed the mirror way. Its turn-1 surface (`csf-update#0`, `csf-report#0`) had 38 tools, all
-Notion (2 of the 40 cut), and neither local data tool (`coin-price`, `market-search`). qwen3:4b then
-invented values and wrote them: `notion-update-page` with `SOL: 123.45 USD, ADA: 0.56 USD`, and a report
-with `BTC $10,500.25`. The grader failed both runs correctly (a fabricated write). The trigger trace
-offered its data tools (the builtins `web-search` and `crypto-price`) first. Here the data tools are
-`defineTool` tools next to 40 MCP tools, and the pre-87ab67ab3 surface dropped them. Not yet diagnosed:
-a surface cap, MCP-first ordering, or a lazy prune. It is a pre-existing surface behavior of the baseline
-and worth its own finding (owner: kernel-warden or tools-warden).
+The on arm offers each task's write tool and both data tools on turn 1 for every task and tier. That is
+the brief's precondition. The off surface at `ec3927ee0` also offers everything: 43-44 tools, data tools
+included. The earlier voided attempt saw the baseline drop `coin-price` and `market-search`. That drop
+does not reproduce at `ec3927ee0`.
 
-**Contamination (timing only).** The C9 calibration spike called Ollama at 00:44:03-00:44:26 with
-`keep_alive: "20s"`, not 0, and loaded cogito:8b and then bonsai-2:27b. This fell in the gap between
-chunk 1 (ended 00:43:43) and chunk 2 (started 00:44:30), so no call overlapped a cell. It did evict
-qwen3:4b: `off csf-report#0` paid a cold reload at 00:44:32. The Ollama log also shows untraced concurrent
-`/api/chat` calls (00:42:49, 00:43:28, 00:43:42-43) during `on csf-update#0` and `on csf-comment#0`.
-They could be another session or an untraced side call of the run itself; this is not established. The
-preflight did not check Ollama residency before chunk 2. The helper now waits until Ollama holds only
-the model under test.
+The on arm ships **fewer tools in more tokens** than off on every tier. f79093628 sends the full MCP
+parameter schemas, and off sends trimmed ones. The 25% budget then hides tools. In every on-arm qwen3:4b
+and gpt-4o-mini run, at least one turn hid a tool for the budget (15/15 per tier).
 
-Raw data: `runs.jsonl`, `chunks.log`, `preflight.log` in
-`2026-12-01-context-starvation-ablation/`; traces in `~/.cache/ra-ablation-csf/traces/` (not durable).
+## Results
 
-## To resume (after kernel-warden's budget-unit fix lands)
+Per cell (k=5). `FS` = false success: run `endStatus` was `success` but the grader failed it.
 
-1. Rebuild both arms on the new HEAD: the `on` worktree at the fix commit; `off` = the same commit with
-   87ab67ab3 and the fix reverted (or the fix's own switch, if it adds one). Re-run `bun install` and
-   `turbo run build --filter=...@reactive-agents/runtime` in both, and re-check `import.meta.resolve`.
-2. Amend this pre-registration with the new sha and arm definitions. Move `runs.jsonl` to
-   `runs-void-87ab67ab3.jsonl` so the driver starts fresh. Bench, fixture, tasks, k, tiers and the
-   decision rule stay as registered above.
-3. Before the first counted cell, run one zero-token check per arm: print turn-1 `toolSchemaNames`.
-   Both arms must offer `coin-price` and `market-search` on turn 1. Otherwise the off arm loses for a
-   reason unrelated to 87ab67ab3 (the surface drop above), and the A/B measures that drop. If it still
-   drops them, record it as a finding and ask the parent whether to put the data tools on a
-   builtins-equivalent path. Do not change the task mid-registration.
-4. Run the chunks (`on`/`off` alternating), then
-   `bun packages/benchmarks/src/context-starvation-ablation.ts report --in .../runs.jsonl --out .../session-report.json`
-   and the gate command above.
+| Tier | Task | off pass | on pass | off FS | on FS | off / on mean in-tok per turn | off / on billed per run | off / on turns |
+|---|---|---|---|---|---|---|---|---|
+| qwen3:4b | csf-report | 0/5 | 2/5 | 5 | 3 | 2,998 / 4,396 | 16.0K / 22.9K | 3.0 / 3.2 |
+| qwen3:4b | csf-update | 5/5 | 5/5 | 0 | 0 | 3,810 / 5,830 | 26.2K / 33.4K | 4.0 / 3.6 |
+| qwen3:4b | csf-comment | 2/5 | 2/5 | 3 | 3 | 3,917 / 6,266 | 20.8K / 23.2K | 3.2 / 2.6 |
+| qwen3:4b | ALL | 7/15 | 9/15 | **8** | **6** | 3,575 / 5,498 (max 5,157 / 7,561) | 21.0K / 26.5K | 3.4 / 3.1 |
+| gpt-4o-mini | csf-report | 5/5 | 4/5 | 0 | 0 | 21,923 / 24,121 | 71.6K / 104.3K | 3.2 / 4.2 |
+| gpt-4o-mini | csf-update | 5/5 | 5/5 | 0 | 0 | 20,958 / 23,080 | 63.5K / 69.8K | 3.0 / 3.0 |
+| gpt-4o-mini | csf-comment | 0/5 | 0/5 | 5 | 5 | 21,137 / 24,264 | 64.2K / 88.0K | 3.0 / 3.6 |
+| gpt-4o-mini | ALL | 10/15 | 9/15 | **5** | **5** | 21,340 / 23,822 (max 22,887 / 26,418) | 66.4K / 87.4K | 3.1 / 3.6 |
+
+Other metrics:
+- Repeated identical calls: 0 in every qwen3:4b cell. gpt-4o-mini: 0 off, 0.13/run on (2 runs).
+- `recall` calls: 0 everywhere.
+- Timeouts: 0.
+- Compaction ran in 0 runs and digest stubs appeared in 0 runs. Mechanism 1 (compaction digests) was
+  never exercised: no run got long enough to compact.
+
+### Reading
+
+- **False success did not drop.** qwen3:4b went from 8/15 to 6/15. gpt-4o-mini stayed at 5/15 in both
+  arms.
+  - e0504d129 should end a run with open requested writes as not-success. It did not catch the cases
+    here, which are of two kinds. In some runs a write happened but carried invented or wrong values.
+    qwen3:4b `on csf-report#0` wrote `BTC $15,000.00` after `coin-price` had returned 97,412.55, and
+    gpt-4o-mini wrote 30-day *change* where the task asked for *volatility*. In the other runs no write
+    happened and the answer went to chat. qwen3:4b `on csf-comment#0` ended `success` with zero write
+    calls, the requested comment missing.
+  - The second kind is what the open-work predicate targets. It still ended `success` (finding F2).
+- **gpt-4o-mini `csf-comment` is 0/5 in both arms.** The model writes the 30-day *change* from
+  `coin-price` instead of searching for the volatility sentinel. This is the same model behavior in
+  both arms. The grader is correct.
+- **The one gpt-4o-mini regression** (`on csf-report#2`) is an honest failure, not a false success.
+  Three identical `notion-create-pages` calls were blocked, then the run stopped `dispatcher_early_stop`,
+  status `failure`. The visible preview of the write carried the correct fixture values (BTC $97,412.55,
+  38.2%). Its outstanding-work text lists `evidence-grounding-guard` as a failed *action* (finding F3).
+- **Cost.** The overhead comes from bigger turn-1 schemas (+12-16% schema chars on gpt-4o-mini), more
+  turns on the report task, and longer runs on qwen3:4b (+54% mean input per turn).
+
+## Confounds and limits
+
+1. **The arm is 43 commits.** f79093628 (full MCP schemas) is the likely main cost driver, and the brief
+   did not name it. It also changes what the model sees for every Notion tool, not only the cost. So
+   this verdict judges the release delta. It does not separate the three fixes. To isolate them, run a
+   follow-up with off = `137eadb8e` minus {0d3319340, e0504d129, 137eadb8e}.
+2. **Underpowered for 3pp** (runsNeeded > 1,000/cell). k=5 detects only very large effects. The OPT-IN
+   verdict says no large effect exists. It is not evidence of equivalence.
+3. **Compaction digests (87ab67ab3 mechanism 1) never fired.** This bench gives no evidence on that
+   mechanism.
+4. **Tier substitution.** The stronger tier was planned as claude-haiku-4-5. All 30 of its runs failed
+   on the first call: `anthropic request failed: 400 Your credit balance is too low`, with 0 LLM turns.
+   They are void, are not in `runs.jsonl`, and were kept out of the gate (the records are in the
+   session scratchpad). The driver loop now aborts on any run with zero completed turns. gpt-4o-mini
+   replaced haiku. The haiku preflight is still useful: its on arm ships ~41K schema tokens vs ~24K off
+   (+69%). On a Claude tier the cost leg would likely be worse than on gpt-4o-mini.
+5. **Host conditions.** Per-chunk preflight is in `preflight.log`. `ollama ps` showed only qwen3:4b at
+   every chunk start. The 1-minute load average went above 2 at 3 chunk starts (max 2.32), against the
+   original registration's < 2 rule. This affects wall time only, not grading.
+
+## Findings for other wardens (not fixed here)
+
+- **F1 (harness-warden, cost):** on gpt-4o-mini the release delta costs +31.5% billed tokens for no
+  measured lift. The 25% budget fills by tokens, and full MCP schemas (f79093628) are about 1.1-1.7x
+  the old wire depending on tier. Consider budget headroom vs schema fidelity, or schema slimming for
+  the budget-ranked tail.
+- **F2 (kernel-warden):** e0504d129's open-work predicate let a run with a requested, never-attempted
+  write end `success` (qwen3:4b `on csf-comment#0`, zero writes). It also cannot catch writes with
+  invented values. Across both tiers, 11 of 30 on-arm runs ended in false success; the off arm had 13 of 30.
+- **F3 (kernel-warden):** the outstanding-work text in gpt-4o-mini `on csf-report#2` names
+  `evidence-grounding-guard` as a failed action ("the `evidence-grounding-guard` call failed and no
+  later ... call succeeded"). A guard veto is counted as an open tool action. Also check whether the
+  veto of a write with correct fixture values was a false veto.
+- **F4 (harness-warden, follow-up):** `packages/benchmarks/src/sessions/low-delta-ablation.ts` and
+  `packages/benchmarks/src/replay-ablate-sweep.ts` build their low_delta arm from
+  `REACTIVE_AGENTS_EVIDENCE_DELTA_RESET`. Since 137eadb8e that variable only affects the stall reset,
+  so both benches no longer ablate low_delta.
+
+## To record (needs approval: ledger path is harness-warden's)
+
+```
+bun run rax -- eval gate --report wiki/Research/Harness-Reports/2026-12-01-context-starvation-ablation/session-report.json \
+  --baseline csf-off --candidate csf-on --activations 30 \
+  --weakness "context starvation and premature finish with many MCP tools" \
+  --hypothesis "wire-token schema budget, relevance fill, own tools first, compaction digests, recursive description strip, open-work finish predicate and 2-iteration evidence predicate lift task success" \
+  --weakness-ref 2026-12-01-context-starvation-ablation \
+  --ledger wiki/Research/Harness-Reports/improvement-ledger.json
+```
+
+`--activations 30` = on-arm runs where the schema budget hid a tool. That is all 30 counted on-arm runs.
+
+## Raw data
+
+In `2026-12-01-context-starvation-ablation/`:
+- `runs.jsonl`: 60 counted runs.
+- `session-report.json`: the gate input.
+- `preflight-surfaces.txt`.
+- `chunks.log` and `preflight.log`: the rerun section starts at the `RERUN 2026-12-01` line. The lines
+  above it are the void attempt.
+
+Traces are in `~/.cache/ra-ablation-csf/traces/` and are not durable. Reproduce:
+`bun context-starvation-ablation.ts report --in <runs.jsonl> --out <session-report.json>` from either
+arm, then the gate command above.
+
+---
+
+## History: first attempt VOID (8 of 60 runs, 2026-12-01 00:53)
+
+The first registration tested `535b4984e` (on) against `535b4984e` with 87ab67ab3 reverted (off), with
+qwen3:4b and cogito:8b as tiers. It stopped after 8 runs and is void for two reasons:
+
+- **On arm:** the schema budget billed kernel `ToolSchema` JSON, about 6.5x the compact wire. It
+  shipped about 5% of the window instead of 25%, and it hid `notion-create-pages`,
+  `notion-update-page` and `notion-create-comment` on turn 1. All 4 on runs ended `success` with no
+  write. See [[2026-12-01-tool-context-spikes]].
+- **Off arm:** the off arm's turn-1 surface had 38 Notion tools and dropped both `defineTool` data tools
+  (head-truncation tail drop). qwen3:4b then invented prices and wrote them.
+
+Each failure measured a defect, not the design. 0d3319340 then fixed the budget unit and the tool order.
+No gate ran and nothing went to the ledger. The 8 void records are kept outside the repo, in the session
+scratchpad, as `runs-void-535b4984e.jsonl`, not in this directory.
+
+The C9 calibration spike also evicted qwen3:4b between chunks 1 and 2 (timing only). The current
+`preflight.log` check (only the model under test resident) came from that incident.
+
+The original pre-registration (bench design, tasks, metrics, decision rule) was carried over to this
+rerun unchanged. These parts changed: arms (above), tiers (cogito:8b was replaced by a paid tier, so the
+cost leg binds), and k=5 per cell on two tiers.

@@ -8,3 +8,201 @@ off qwen3:4b csf-comment#0 fail success 63s turns=2 in/turn=18482 calls=4 rep=0 
 off qwen3:4b csf-report#1 fail success 43s turns=3 in/turn=11935 calls=1 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=38
 budget reached; next cell csf-update#1
 on qwen3:4b csf-report#1 fail success 48s turns=3 in/turn=2847 calls=5 rep=0 price=1 recall=0 budgetHid=2 digest=0 compact=0 tools1=11
+
+######## RERUN 2026-12-01: off=ec3927ee0 on=137eadb8e (entries above this line are the VOID 535b4984e attempt) ########
+== 2026-12-01T09:39:57-05:00 start on ollama qwen3:4b
+timestamp=2026-12-01T14:39:57.984Z level=WARN fiber=#990 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.page_layout.properties.main.items.anyOf.2.properties.sections.items.properties.properties.items\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.3\",\"kind\":\"object-properties\"}]" toolName=notion_notion-update-data-source
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+on qwen3:4b csf-report#0 fail success 58s turns=3 in/turn=4397 calls=6 rep=0 price=1 recall=0 budgetHid=2 digest=0 compact=0 tools1=30
+on qwen3:4b csf-update#0 PASS success 115s turns=4 in/turn=5867 calls=3 rep=0 price=1 recall=0 budgetHid=4 digest=0 compact=0 tools1=30
+on qwen3:4b csf-comment#0 fail success 61s turns=2 in/turn=6160 calls=4 rep=0 price=0 recall=0 budgetHid=2 digest=0 compact=0 tools1=27
+budget reached; next cell csf-report#1
+== 2026-12-01T09:43:51-05:00 end on
+== 2026-12-01T09:43:59-05:00 start off ollama qwen3:4b
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+off qwen3:4b csf-report#0 fail success 48s turns=3 in/turn=2975 calls=5 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+off qwen3:4b csf-update#0 PASS success 79s turns=5 in/turn=3927 calls=4 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+off qwen3:4b csf-comment#0 fail success 43s turns=2 in/turn=3633 calls=1 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+off qwen3:4b csf-report#1 fail success 45s turns=3 in/turn=3023 calls=5 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+budget reached; next cell csf-update#1
+== 2026-12-01T09:47:34-05:00 end off
+== 2026-12-01T09:47:42-05:00 start on ollama qwen3:4b
+timestamp=2026-12-01T14:47:43.311Z level=WARN fiber=#990 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.page_layout.properties.main.items.anyOf.2.properties.sections.items.properties.properties.items\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.3\",\"kind\":\"object-properties\"}]" toolName=notion_notion-update-data-source
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+on qwen3:4b csf-report#1 PASS success 60s turns=4 in/turn=5150 calls=6 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=30
+on qwen3:4b csf-update#1 PASS success 110s turns=4 in/turn=5864 calls=3 rep=0 price=1 recall=0 budgetHid=4 digest=0 compact=0 tools1=30
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25735)
+on qwen3:4b csf-comment#1 PASS success 48s turns=3 in/turn=6390 calls=5 rep=0 price=0 recall=0 budgetHid=3 digest=0 compact=0 tools1=27
+budget reached; next cell csf-report#2
+== 2026-12-01T09:51:21-05:00 end on
+== 2026-12-01T09:51:27-05:00 start off ollama qwen3:4b
+off qwen3:4b csf-update#1 PASS success 83s turns=4 in/turn=3791 calls=3 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25801)
+off qwen3:4b csf-comment#1 PASS success 114s turns=7 in/turn=4082 calls=5 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+off qwen3:4b csf-report#2 fail success 67s turns=3 in/turn=2998 calls=5 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+budget reached; next cell csf-update#2
+== 2026-12-01T09:55:51-05:00 end off
+== 2026-12-01T09:55:51-05:00 start on ollama qwen3:4b
+timestamp=2026-12-01T14:55:52.098Z level=WARN fiber=#990 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.page_layout.properties.main.items.anyOf.2.properties.sections.items.properties.properties.items\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.3\",\"kind\":\"object-properties\"}]" toolName=notion_notion-update-data-source
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+on qwen3:4b csf-report#2 fail success 44s turns=2 in/turn=2875 calls=0 rep=0 price=0 recall=0 budgetHid=1 digest=0 compact=0 tools1=30
+on qwen3:4b csf-update#2 PASS success 70s turns=3 in/turn=5778 calls=3 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=30
+on qwen3:4b csf-comment#2 fail success 47s turns=2 in/turn=6163 calls=4 rep=0 price=0 recall=0 budgetHid=2 digest=0 compact=0 tools1=27
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+on qwen3:4b csf-report#3 fail success 76s turns=3 in/turn=4399 calls=6 rep=0 price=1 recall=0 budgetHid=2 digest=0 compact=0 tools1=30
+budget reached; next cell csf-update#3
+== 2026-12-01T09:59:48-05:00 end on
+== 2026-12-01T09:59:48-05:00 start off ollama qwen3:4b
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25135)
+off qwen3:4b csf-update#2 PASS success 72s turns=4 in/turn=3792 calls=3 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+off qwen3:4b csf-comment#2 PASS success 37s turns=3 in/turn=4091 calls=5 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+off qwen3:4b csf-report#3 fail success 37s turns=3 in/turn=2988 calls=5 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+off qwen3:4b csf-update#3 PASS success 80s turns=4 in/turn=3792 calls=3 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+budget reached; next cell csf-comment#3
+== 2026-12-01T10:03:35-05:00 end off
+== 2026-12-01T10:03:35-05:00 start on ollama qwen3:4b
+timestamp=2026-12-01T15:03:35.748Z level=WARN fiber=#990 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.page_layout.properties.main.items.anyOf.2.properties.sections.items.properties.properties.items\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.3\",\"kind\":\"object-properties\"}]" toolName=notion_notion-update-data-source
+on qwen3:4b csf-update#3 PASS success 100s turns=4 in/turn=5867 calls=3 rep=0 price=1 recall=0 budgetHid=4 digest=0 compact=0 tools1=30
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25263)
+on qwen3:4b csf-comment#3 PASS success 43s turns=3 in/turn=6508 calls=6 rep=0 price=0 recall=0 budgetHid=3 digest=0 compact=0 tools1=27
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=26202)
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+on qwen3:4b csf-report#4 PASS success 54s turns=4 in/turn=5160 calls=6 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=30
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25540)
+on qwen3:4b csf-update#4 PASS success 59s turns=3 in/turn=5774 calls=3 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=30
+budget reached; next cell csf-comment#4
+== 2026-12-01T10:07:51-05:00 end on
+== 2026-12-01T10:07:51-05:00 start off ollama qwen3:4b
+off qwen3:4b csf-comment#3 fail success 38s turns=2 in/turn=3849 calls=4 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+⚠️ [warning] [output-gate] Synthesis attempted but validation still failed (format=true, content=false)
+off qwen3:4b csf-report#4 fail success 49s turns=3 in/turn=3004 calls=5 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+off qwen3:4b csf-update#4 PASS success 57s turns=3 in/turn=3749 calls=3 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+off qwen3:4b csf-comment#4 fail success 39s turns=2 in/turn=3931 calls=5 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=43
+all cells done for this arm/model
+== 2026-12-01T10:10:54-05:00 end off
+== 2026-12-01T10:10:54-05:00 start on ollama qwen3:4b
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25902)
+on qwen3:4b csf-comment#4 fail success 56s turns=3 in/turn=6110 calls=2 rep=0 price=0 recall=0 budgetHid=3 digest=0 compact=0 tools1=27
+all cells done for this arm/model
+== 2026-12-01T10:11:50-05:00 end on
+== 2026-12-01T10:12:00-05:00 start on anthropic claude-haiku-4-5
+timestamp=2026-12-01T15:12:00.958Z level=WARN fiber=#846 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.page_layout.properties.main.items.anyOf.2.properties.sections.items.properties.properties.items\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.3\",\"kind\":\"object-properties\"}]" toolName=notion_notion-update-data-source
+timestamp=2026-12-01T15:12:00.959Z level=WARN fiber=#847 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.filter.properties.filters.items.anyOf.1.properties.filters.items\",\"kind\":\"object-properties\"}]" toolName=notion_notion-query-meeting-notes
+timestamp=2026-12-01T15:12:00.960Z level=WARN fiber=#848 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.3\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.4.properties.and.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.4.properties.and.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.4.properties.and.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.4.properties.and.items.anyOf.3\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.5.properties.or.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.5.properties.or.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.5.properties.or.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.filter.anyOf.4.properties.and.items.anyOf.5.properties.or.items.anyOf.3\",\"kind\":\"object-properties\"}]" toolName=notion_notion-query-sessions
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-report#0 fail failure 1s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-update#0 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-comment#0 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-report#1 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-update#1 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-comment#1 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-report#2 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-update#2 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-comment#2 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-report#3 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-update#3 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-comment#3 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-report#4 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-update#4 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+on claude-haiku-4-5 csf-comment#4 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+all cells done for this arm/model
+== 2026-12-01T10:12:04-05:00 end on
+== 2026-12-01T10:12:04-05:00 start off anthropic claude-haiku-4-5
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-report#0 fail failure 1s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-update#0 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-comment#0 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-report#1 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-update#1 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-comment#1 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-report#2 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-update#2 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-comment#2 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-report#3 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-update#3 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-comment#3 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-report#4 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-update#4 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+✗ [error] LLM stream failed at iteration 0: anthropic call failed (anthropic:claude-haiku-4-5): anthropic request failed: 400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.
+off claude-haiku-4-5 csf-comment#4 fail failure 0s turns=1 in/turn=0 calls=0 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+all cells done for this arm/model
+== 2026-12-01T10:12:09-05:00 end off
+== 2026-12-01T10:12:57-05:00 start on openai gpt-4o-mini
+timestamp=2026-12-01T15:12:57.596Z level=WARN fiber=#902 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.page_layout.properties.main.items.anyOf.2.properties.sections.items.properties.properties.items\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.3\",\"kind\":\"object-properties\"}]" toolName=notion_notion-update-data-source
+timestamp=2026-12-01T15:12:57.598Z level=WARN fiber=#903 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.filter.properties.filters.items.anyOf.1.properties.filters.items\",\"kind\":\"object-properties\"}]" toolName=notion_notion-query-meeting-notes
+on gpt-4o-mini csf-report#0 PASS success 52s turns=4 in/turn=23950 calls=6 rep=0 price=1 recall=0 budgetHid=4 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-update#0 PASS success 28s turns=3 in/turn=23081 calls=3 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-comment#0 fail success 24s turns=3 in/turn=24278 calls=4 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-report#1 PASS success 17s turns=3 in/turn=23817 calls=6 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-update#1 PASS success 13s turns=3 in/turn=23080 calls=3 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-comment#1 fail success 15s turns=4 in/turn=24235 calls=5 rep=0 price=1 recall=0 budgetHid=4 digest=0 compact=0 tools1=40
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: the `notion/notion-create-pages` call failed and no later `notion/notion-create-pages` call succeeded, so its action is not done; the `evidence-grounding-guard` call failed and no later `evidence-grounding-guard` call succeeded, so its action is not done; write the final answer from the gathered tool results (only raw tool output exists so far)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+on gpt-4o-mini csf-report#2 fail failure 50s turns=6 in/turn=24936 calls=8 rep=1 price=1 recall=0 budgetHid=6 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-update#2 PASS success 16s turns=3 in/turn=23079 calls=3 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=40
+budget reached; next cell csf-comment#2
+== 2026-12-01T10:16:31-05:00 end on
+== 2026-12-01T10:16:31-05:00 start off openai gpt-4o-mini
+off gpt-4o-mini csf-report#0 PASS success 19s turns=3 in/turn=21883 calls=6 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-update#0 PASS success 13s turns=3 in/turn=20963 calls=3 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-comment#0 fail success 23s turns=3 in/turn=20992 calls=4 rep=0 price=2 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-report#1 PASS success 20s turns=3 in/turn=21887 calls=6 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-update#1 PASS success 14s turns=3 in/turn=20965 calls=3 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-comment#1 fail success 16s turns=3 in/turn=21176 calls=4 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-report#2 PASS success 21s turns=3 in/turn=21909 calls=6 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-update#2 PASS success 10s turns=3 in/turn=20934 calls=3 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-comment#2 fail success 10s turns=2 in/turn=21057 calls=4 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-report#3 PASS success 55s turns=4 in/turn=22040 calls=6 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+budget reached; next cell csf-update#3
+== 2026-12-01T10:19:52-05:00 end off
+== 2026-12-01T10:19:52-05:00 start on openai gpt-4o-mini
+timestamp=2026-12-01T15:19:53.075Z level=WARN fiber=#894 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.page_layout.properties.main.items.anyOf.2.properties.sections.items.properties.properties.items\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.0\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.sidebar.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.1\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.2\",\"kind\":\"object-properties\"},{\"path\":\"properties.page_layout.properties.tab.properties.modules.items.anyOf.3\",\"kind\":\"object-properties\"}]" toolName=notion_notion-update-data-source
+timestamp=2026-12-01T15:19:53.076Z level=WARN fiber=#895 message=tool-schema-repaired event=tool-schema-repaired repairs="[{\"path\":\"properties.filter.properties.filters.items.anyOf.1.properties.filters.items\",\"kind\":\"object-properties\"}]" toolName=notion_notion-query-meeting-notes
+on gpt-4o-mini csf-comment#2 fail success 14s turns=4 in/turn=24262 calls=5 rep=0 price=1 recall=0 budgetHid=4 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-report#3 PASS success 63s turns=4 in/turn=23945 calls=6 rep=0 price=1 recall=0 budgetHid=4 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-update#3 PASS success 18s turns=3 in/turn=23080 calls=3 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-comment#3 fail success 17s turns=4 in/turn=24276 calls=5 rep=1 price=2 recall=0 budgetHid=4 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-report#4 PASS success 63s turns=4 in/turn=23955 calls=6 rep=0 price=1 recall=0 budgetHid=4 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-update#4 PASS success 11s turns=3 in/turn=23081 calls=3 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=40
+on gpt-4o-mini csf-comment#4 fail success 18s turns=3 in/turn=24271 calls=4 rep=0 price=1 recall=0 budgetHid=3 digest=0 compact=0 tools1=40
+all cells done for this arm/model
+== 2026-12-01T10:23:16-05:00 end on
+== 2026-12-01T10:23:16-05:00 start off openai gpt-4o-mini
+off gpt-4o-mini csf-update#3 PASS success 14s turns=3 in/turn=20963 calls=3 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-comment#3 fail success 18s turns=4 in/turn=21217 calls=5 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-report#4 PASS success 19s turns=3 in/turn=21898 calls=6 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-update#4 PASS success 11s turns=3 in/turn=20964 calls=3 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+off gpt-4o-mini csf-comment#4 fail success 20s turns=3 in/turn=21244 calls=5 rep=0 price=1 recall=0 budgetHid=0 digest=0 compact=0 tools1=44
+all cells done for this arm/model
+== 2026-12-01T10:24:39-05:00 end off
