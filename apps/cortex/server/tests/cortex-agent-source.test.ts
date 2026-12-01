@@ -84,6 +84,41 @@ describe("Export as code", () => {
     expect(exported.toConfig()).toEqual((await agentConfigToBuilder(live)).toConfig());
   }, 15000);
 
+  it("the body fields FULL_CONFIG_BODY leaves out also survive body → launch → AgentConfig → code", async () => {
+    // What the Lab's cortexRunsPostBody sends beyond FULL_CONFIG_BODY (export parity with the edit screen).
+    const extra = {
+      provider: "anthropic",
+      model: "claude-sonnet-4-6",
+      agentName: "extras",
+      thinking: true,
+      numCtx: 8192,
+      contextSynthesis: "llm",
+      memory: { working: true, episodic: true, semantic: true },
+      persona: { enabled: true, role: "analyst", tone: "warm", traits: "careful", responseStyle: "prose" },
+      strategySwitching: true,
+      budget: { tokenLimit: 100, costLimit: 1 },
+      grounding: { mode: "warn", tolerance: 0.1 },
+      outputSchema: { type: "object", properties: { a: { type: "string" } } },
+      outputSchemaOnParseFail: "throw",
+      harness: { planRecon: true },
+      documents: [{ source: "notes.md", content: "hello" }],
+      healthCheck: true,
+      observabilityVerbosity: "verbose",
+      terminalTools: true,
+      terminalShellAllowedCommands: "ls",
+      askBeforeRiskyTools: false,
+    };
+    const { status, json } = await postSource(makeApp(), extra);
+    expect(status).toBe(200);
+    const live = cortexParamsToAgentConfig(
+      launchParamsToBuildParams(runBodyToLaunchParams({ prompt: "", ...extra } as Static<typeof RunConfigBody>, undefined), "anthropic", []),
+    );
+    expect((await evaluate(json.source)).toConfig()).toEqual((await agentConfigToBuilder(live)).toConfig());
+    for (const call of ["thinking: true, numCtx: 8192", ".withGrounding(", ".withBudget(", ".withOutputSchema(", ".withHarness(", ".withDocuments(", ".withHealthCheck("]) {
+      expect(json.source).toContain(call);
+    }
+  }, 15000);
+
   it("FULL_CONFIG_BODY: only the true overlays are listed; every data setting is in the code", async () => {
     const { json } = await postSource(makeApp(), FULL_CONFIG_BODY);
     // FULL_CONFIG_BODY sets durable runs (the user-question rail is now in the code

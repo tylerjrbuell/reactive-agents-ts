@@ -389,7 +389,7 @@
   <PageHeader title="Lab" description="Build an agent, save it, and run it here or as a gateway process.">
     {#snippet actions()}
       <Button variant="ghost" icon="download" onclick={() => importInput?.click()}>Import</Button>
-      <Button variant="ghost" icon="external" onclick={() => (exportTarget = { config: builderConfig, name: builderPersistentName.trim() || "agent" })}>Export</Button>
+      <Button variant="ghost" icon="external" onclick={() => (exportTarget = { config: builderConfig, name: builderPersistentName.trim() })}>Export</Button>
       <Button variant="ghost" icon="file" onclick={loadExample}>Load example</Button>
     {/snippet}
   </PageHeader>

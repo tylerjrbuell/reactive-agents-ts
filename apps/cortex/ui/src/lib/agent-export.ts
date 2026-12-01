@@ -1,6 +1,8 @@
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
 import { cortexRunsPostBody } from "$lib/cortex-runs-post-body.js";
 import { hydrateAgentConfig, type AgentConfig } from "$lib/types/agent-config.js";
+import { builderConfigFromAgent, builderDefaults, type BuilderAgentConfig } from "$lib/lab-builder.js";
+import { settings } from "$lib/stores/settings.js";
 
 /** A setting the agent runs with in Cortex that the exported code or file does not contain. */
 export interface CortexOnlySetting {
@@ -55,12 +57,29 @@ type FetchImpl = (url: string, init: RequestInit) => Promise<Response>;
 const defaultFetch: FetchImpl = (u, i) => fetch(u, i);
 
 /**
- * Body for `POST /api/agent-config/source` and `/file`: the desk-run body (`cortexRunsPostBody`)
- * without the prompt, named `name` (else the config's own agent name). Stored or
- * legacy configs are hydrated first, so a sparse saved agent never crashes.
+ * The one normalization every export entry point shares: a stored (sparse, possibly
+ * legacy-shaped) or Builder config becomes the full config the Lab edit screen holds
+ * (`builderConfigFromAgent` over the Settings defaults, then `hydrateAgentConfig`).
+ * Idempotent, so the Saved agents card (raw stored config) and the edit screen
+ * (already normalized) export identical code and files.
  */
-export function agentSourceBody(config: AgentConfig, name: string): Record<string, unknown> {
-  const full = hydrateAgentConfig({ ...config });
+export function exportableConfig(config: AgentConfig, defaults: BuilderAgentConfig = builderDefaults(settings.get())): AgentConfig {
+  return hydrateAgentConfig({ ...builderConfigFromAgent(defaults, config as BuilderAgentConfig) });
+}
+
+/**
+ * Body for `POST /api/agent-config/source` and `/file`: the desk-run body (`cortexRunsPostBody`)
+ * without the prompt, named `name` (else the config's own agent name). The config goes
+ * through {@link exportableConfig} first, so every caller exports the same thing.
+ *
+ * @param defaults - Builder defaults to merge under the config (Settings provider/model by default).
+ */
+export function agentSourceBody(
+  config: AgentConfig,
+  name: string,
+  defaults?: BuilderAgentConfig,
+): Record<string, unknown> {
+  const full = exportableConfig(config, defaults);
   const { prompt: _prompt, ...body } = cortexRunsPostBody("", full);
   const agentName = name.trim() || full.agentName.trim();
   return agentName ? { ...body, agentName } : body;
