@@ -49,6 +49,9 @@
   const unsubscribe = promptStore.subscribe((p) => (prompts = p));
   onMount(() => {
     void promptStore.load();
+    // Type-to-search from the first key; `/prompt edit` opens the editor, which takes focus itself.
+    // (After a tick: the popup's portal moves the panel into <body> once its own effects have run.)
+    if (editingId === null) void tick().then(() => document.getElementById("pl-search")?.focus());
     return unsubscribe;
   });
 
@@ -58,6 +61,11 @@
   const emptyText = $derived(emptyPromptsText(prompts.length, filtered.length));
 
 
+
+  /** Scroll the editor into the popup's own scroll area (a row far down the list opens off screen). */
+  function reveal(node: HTMLElement) {
+    void tick().then(() => node.scrollIntoView({ block: "nearest" }));
+  }
 
   /** Back to the list, focus on the row's edit button. */
   function closeEditor(id: number) {
@@ -113,7 +121,7 @@
   <ul class="list" class:editing={editingId !== null}>
     {#each filtered as p (p.id)}
       {#if p.id === editingId}
-        <li class="editing-row">
+        <li class="editing-row" use:reveal>
           <PromptInlineEdit prompt={p} onUseOnce={(d) => useOnce(p, d)} onSave={(d) => saveAndUse(p, d)} onCancel={() => closeEditor(p.id)} {ondirty} />
         </li>
       {:else}

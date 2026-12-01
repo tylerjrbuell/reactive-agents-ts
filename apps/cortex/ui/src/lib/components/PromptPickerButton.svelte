@@ -144,6 +144,8 @@
     const target = e.target as Node;
     if (btnEl?.contains(target)) return;
     if (panelEl?.contains(target)) return;
+    // A dialog opened from the popup (its "Discard changes?" confirm, the fill dialog) is part of it.
+    if (target instanceof Element && target.closest("[role=dialog]")) return;
     void requestClose();
   }
 
