@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { ToolDefinition, ToolParameter } from "@reactive-agents/tools";
-import { builtinTools, metaToolDefinitions, shellExecuteTool } from "@reactive-agents/tools";
+import { builtinTools, mcpInputSchemaToParameters, metaToolDefinitions, shellExecuteTool } from "@reactive-agents/tools";
 import { listMcpServers, listCachedToolsForServers } from "../db/mcp-queries.js";
 import { listLabCustomTools, type LabCustomToolRow } from "../db/lab-custom-tools-queries.js";
 import { rollupToolUsageFromEvents } from "../db/tool-stats-queries.js";
@@ -12,6 +12,8 @@ export type CortexCatalogParameter = {
   required: boolean;
   description: string;
   enum?: string[];
+  /** The MCP server's JSON Schema for this parameter, verbatim. Nested objects, anyOf and numeric enums survive only here. */
+  jsonSchema?: Record<string, unknown>;
 };
 
 export type CortexToolCatalogEntry = {
@@ -41,7 +43,19 @@ function toCatalogParams(params: readonly ToolParameter[]): CortexCatalogParamet
     required: p.required,
     description: p.description,
     ...(p.enum && p.enum.length > 0 ? { enum: [...p.enum] } : {}),
+    ...(p.jsonSchema ? { jsonSchema: { ...p.jsonSchema } } : {}),
   }));
+}
+
+/** Stored `input_schema_json` to a schema object; undefined when absent, invalid or not an object. */
+function parseStoredInputSchema(json: string | null): Record<string, unknown> | undefined {
+  if (json === null) return undefined;
+  try {
+    const v: unknown = JSON.parse(json);
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function metricsFor(db: Database, toolName: string): CortexToolCatalogEntry["metrics"] {
@@ -169,6 +183,8 @@ export function buildToolCatalog(db: Database): CortexToolCatalogEntry[] {
   for (const row of cached) {
     const registryName = row.tool_name;
     const serverName = serverNameById.get(row.server_id) ?? "mcp";
+    const schema = parseStoredInputSchema(row.input_schema_json);
+    const parameters = schema ? toCatalogParams(mcpInputSchemaToParameters(schema)) : [];
     out.push({
       // A tool of a server switched off in the Tools Lab: agents never get it. Still testable here.
       ...(disabledServerIds.has(row.server_id) ? { disabled: true } : {}),
@@ -177,10 +193,14 @@ export function buildToolCatalog(db: Database): CortexToolCatalogEntry[] {
       name: registryName,
       displayName: registryName,
       description: row.description ?? `MCP tool on ${serverName}`,
-      parameters: [],
+      parameters,
       executable: true,
-      executableHint:
-        "Parameters appear after Refresh tools when the server exposes JSON Schema; you can still run with a raw JSON body.",
+      ...(schema
+        ? {}
+        : {
+            executableHint:
+              "Parameters appear after Refresh tools when the server exposes JSON Schema; you can still run with a raw JSON body.",
+          }),
       serverId: row.server_id,
       serverName,
       metrics: metricsFor(db, registryName),

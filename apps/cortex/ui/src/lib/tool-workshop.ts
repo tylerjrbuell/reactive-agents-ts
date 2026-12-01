@@ -14,6 +14,8 @@ export type CatalogParam = {
   required: boolean;
   description: string;
   enum?: string[];
+  /** Server JSON Schema for the parameter, verbatim (MCP tools); prefer it for nested types. */
+  jsonSchema?: Record<string, unknown>;
 };
 
 /** One row of GET /api/tools/catalog. */
