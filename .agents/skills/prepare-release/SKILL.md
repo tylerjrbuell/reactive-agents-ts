@@ -101,6 +101,24 @@ bun scripts/release.ts <version> --no-publish
 git restore .            # revert stamped versions + CHANGELOG + consumed changesets
 ```
 
+### Step 6b: First publish of a new package name
+
+`release.ts` publishes with `npm publish --access public` and stops at the first failure, so a refused
+**new** name leaves earlier packages already at the new version. Before tagging, list public packages
+that do not exist on npm yet:
+
+```bash
+for d in packages/*/; do n=$(node -p "require('./$d/package.json').private ? '' : require('./$d/package.json').name"); \
+  [ -n "$n" ] && ! npm view "$n" name >/dev/null 2>&1 && echo "NEW: $n"; done
+```
+
+For each `NEW:` name, the **owner** decides how it gets created (agents never `npm publish`). The
+precedent is `@reactive-agents/judgment`: a `0.0.0-stage` placeholder published by the owner before
+the v0.17.0 tag, then the CI token published 0.17.0 over it. Packages first published in May
+(`compose`, `observe`, `replay`, `diagnose`) were created by CI directly, so whether the current
+`NPM_TOKEN` can create names depends on how the token was issued; when unsure, pre-stage. Record the
+decision in the release audit.
+
 ## Step 7: Push `main`, then tag and push — this triggers the release
 
 **Push `main` first, always — even if this repo's convention is normally
