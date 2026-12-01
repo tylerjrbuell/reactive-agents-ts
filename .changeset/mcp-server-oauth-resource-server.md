@@ -1,5 +1,0 @@
----
-"@reactive-agents/mcp-server": minor
----
-
-`serveAgentMcpHttp` gains an `oauth` option, an OAuth 2.1 resource-server mode for remote MCP hosts and enterprise identity providers. It follows the MCP 2026-07-28 authorization rules. The server validates JWT access tokens against your authorization server's JWKS (`jwksUri`), or through a custom `verifier` for opaque tokens. A token must have an `iss` listed in `authorizationServers`, `aud` equal to `resource` (RFC 8707), a valid `exp`/`nbf`, an asymmetric algorithm, and every scope in `requiredScopes`. The server publishes RFC 9728 protected-resource metadata at `/.well-known/oauth-protected-resource` and at its path-suffixed form. A missing, invalid or expired token gets 401 with `WWW-Authenticate: Bearer resource_metadata="…", scope="…"`. A missing scope gets 403 `insufficient_scope`. A token sent in the query string gets 400. Any verifier or JWKS failure fails closed with 401. The token and its claims never reach the agent. `oauth` and `token` are mutually exclusive. A non-loopback bind is allowed with `oauth`. A non-loopback `http://` `resource` or `jwksUri` is refused at startup. New dependency: `jose`.
