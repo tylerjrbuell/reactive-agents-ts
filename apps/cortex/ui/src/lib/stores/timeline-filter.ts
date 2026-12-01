@@ -2,10 +2,13 @@
 import type { TraceEvent } from "@reactive-agents/trace";
 import type { ConvMessage } from "./trace-store.js";
 
-export type TimelineCategory = "reasoning" | "llm" | "tool" | "control" | "aux";
-export const ALL_CATEGORIES: readonly TimelineCategory[] = ["reasoning", "llm", "tool", "control", "aux"];
+import { isHarnessEvent, type HarnessRow } from "../harness-rows.js";
+
+/** `harness` = the harness stepped in (streaks, redirects, early stops, loop guards, verifier; `lib/harness-rows.ts`). */
+export type TimelineCategory = "reasoning" | "llm" | "tool" | "control" | "harness" | "aux";
+export const ALL_CATEGORIES: readonly TimelineCategory[] = ["reasoning", "llm", "tool", "control", "harness", "aux"];
 /** Default-visible set: everything except aux/internal noise. */
-export const DEFAULT_VISIBLE = new Set<TimelineCategory>(["reasoning", "llm", "tool", "control"]);
+export const DEFAULT_VISIBLE = new Set<TimelineCategory>(["reasoning", "llm", "tool", "control", "harness"]);
 
 export interface TimelineRow {
   readonly id: string;
@@ -16,6 +19,7 @@ export interface TimelineRow {
   readonly kind: string;             // trace kind, or reasoning-thought/-action/-observation/-final
   readonly title: string;            // collapsed one-liner
   readonly trace?: TraceEvent;       // present for non-reasoning rows
+  readonly harness?: HarnessRow;     // present for `harness` rows (label, severity, one-line reason)
   readonly reasoning?: {
     readonly thought?: string;
     readonly action?: string;
@@ -63,6 +67,7 @@ export function categoryOf(trace: TraceEvent): TimelineCategory {
   if (isAux(trace)) return "aux";
   if (trace.kind === "llm-exchange") return "llm";
   if (trace.kind === "tool-call-start" || trace.kind === "tool-call-end") return "tool";
+  if (isHarnessEvent(trace)) return "harness";
   if (CONTROL_KINDS.has(trace.kind)) return "control";
   return "aux"; // run-started/-completed/entropy/etc. — not surfaced as primary rows
 }
@@ -72,7 +77,7 @@ export function filterRows(rows: readonly TimelineRow[], active: ReadonlySet<Tim
 }
 
 export function countByCategory(rows: readonly TimelineRow[]): Record<TimelineCategory, number> {
-  const out: Record<TimelineCategory, number> = { reasoning: 0, llm: 0, tool: 0, control: 0, aux: 0 };
+  const out: Record<TimelineCategory, number> = { reasoning: 0, llm: 0, tool: 0, control: 0, harness: 0, aux: 0 };
   for (const r of rows) out[r.category] += 1;
   return out;
 }

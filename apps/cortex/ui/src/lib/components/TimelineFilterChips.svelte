@@ -4,7 +4,7 @@
   import { ALL_CATEGORIES, type TimelineCategory } from "../stores/timeline-filter.js";
   interface Props { active: Set<TimelineCategory>; counts: Record<TimelineCategory, number>; onToggle: (c: TimelineCategory) => void; }
   let { active, counts, onToggle }: Props = $props();
-  const LABEL: Record<TimelineCategory, string> = { reasoning: "Reasoning", llm: "Model calls", tool: "Tools", control: "Control", aux: "Internal" };
+  const LABEL: Record<TimelineCategory, string> = { reasoning: "Reasoning", llm: "Model calls", tool: "Tools", control: "Control", harness: "Harness", aux: "Internal" };
 </script>
 
 <div class="chips" role="group" aria-label="Timeline categories">

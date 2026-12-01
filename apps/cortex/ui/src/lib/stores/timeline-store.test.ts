@@ -1,6 +1,6 @@
 // apps/cortex/ui/src/lib/stores/timeline-store.test.ts
 import { describe, it, expect } from "bun:test";
-import { categoryOf, isAux, filterRows, ALL_CATEGORIES, type TimelineRow } from "./timeline-filter.js";
+import { categoryOf, isAux, filterRows, ALL_CATEGORIES, DEFAULT_VISIBLE, type TimelineRow } from "./timeline-filter.js";
 
 const row = (over: Partial<TimelineRow>): TimelineRow => ({
   id: "0", seq: 0, ts: 0, iteration: 1, category: "reasoning", kind: "reasoning-thought", title: "t", ...over,
@@ -116,5 +116,34 @@ describe("createTimelineStore", () => {
     );
     expect(actionTitle(JSON.stringify({ tool: "final-answer", input: "{}" }))).toBe("call final-answer");
     expect(actionTitle("search the web")).toBe("search the web");
+  });
+});
+
+describe("harness rows in the live timeline", () => {
+  const NOTION = "notion/notion-create-pages";
+  const failed = (iteration: number) => ev("ToolCallCompleted", { taskId: "run-1", iteration, toolName: NOTION, success: false, durationMs: 5, error: "Input validation error", timestamp: 1 });
+
+  it("a failure streak, a redirect and an early stop become labelled harness rows, filterable by the harness category", () => {
+    const rs = writable(runStateWith([
+      ev("ReasoningIterationProgress", { iteration: 1 }),
+      failed(1),
+      ev("ReasoningIterationProgress", { iteration: 2 }),
+      failed(2),
+      ev("ReactiveDecision", { taskId: "run-1", iteration: 2, decision: "tool-failure-redirect", reason: `"${NOTION}" has failed 2 consecutive times`, timestamp: 1 }),
+      ev("GuardFiredEmitted", { taskId: "run-1", iteration: 2, guard: "dispatcher_early_stop", outcome: "block", reason: "dispatcher_early_stop", metadata: { evaluatorReason: "redirect nudge was ignored" }, timestamp: 1 }),
+    ]));
+    const rows = get(createTimelineStore(rs)).flatMap((x) => x.rows);
+    const harness = rows.filter((r) => r.category === "harness");
+    expect(harness.map((r) => r.harness?.kind)).toEqual(["failure-streak", "redirect", "early-stop"]);
+    expect(harness[0]?.title).toContain("2 times in a row");
+    expect(harness[2]?.title).toContain("redirect nudge was ignored");
+    expect(filterRows(rows, new Set(["harness"])).length).toBe(3);
+    // The tool rows themselves stay in the tool category.
+    expect(rows.filter((r) => r.category === "tool").length).toBeGreaterThan(0);
+  });
+
+  it("harness is a default-visible category", () => {
+    expect(ALL_CATEGORIES).toContain("harness");
+    expect(DEFAULT_VISIBLE.has("harness")).toBe(true);
   });
 });

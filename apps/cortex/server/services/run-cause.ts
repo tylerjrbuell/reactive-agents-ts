@@ -7,7 +7,7 @@
  * only the kernel loop each evidence event belongs to so the run view can link it
  * to its trace row. Computed lazily and cached per run until the trace file changes.
  */
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { Effect } from "effect";
 import {
   analyzeCause,
@@ -110,6 +110,12 @@ export function diagnoseTrace(trace: Trace): RunCauseReport {
 export interface RunCauseReader {
   /** The run's diagnosis, recomputed only when its trace file changed since the last read. */
   readonly causeOf: (runId: string) => Effect.Effect<RunCauseReport, CortexError>;
+  /**
+   * The diagnosis of one trace file, keyed by its path (a chat turn's trace has no desk run
+   * row). Same analyzer and the same size+mtime cache as {@link causeOf}; a missing file
+   * is `{ available: false, reason: "no-trace" }`.
+   */
+  readonly causeOfTrace: (file: string) => Effect.Effect<RunCauseReport, CortexError>;
 }
 
 interface CacheEntry {
@@ -126,37 +132,42 @@ export function makeRunCauseReader(opts: { readonly dirs?: () => readonly string
   const dirs = opts.dirs ?? traceDirs;
   const maxEntries = opts.maxEntries ?? 200;
   const cache = new Map<string, CacheEntry>();
-  const remember = (runId: string, entry: CacheEntry): void => {
-    cache.delete(runId);
-    cache.set(runId, entry);
+  const remember = (key: string, entry: CacheEntry): void => {
+    cache.delete(key);
+    cache.set(key, entry);
     while (cache.size > maxEntries) {
       const oldest = cache.keys().next().value;
       if (oldest === undefined) break;
       cache.delete(oldest);
     }
   };
+  /** The one diagnosis path: stat, cache by size+mtime, load, analyze. `label` only words errors. */
+  const diagnoseFile = (file: string, label: string): Effect.Effect<RunCauseReport, CortexError> =>
+    Effect.gen(function* () {
+      if (!existsSync(file)) return { available: false, reason: "no-trace" } as const;
+      const st = yield* Effect.try({
+        try: () => statSync(file),
+        catch: (cause) => new CortexError({ message: `Could not read the trace for ${label}`, cause }),
+      });
+      const stamp = `${st.size}:${st.mtimeMs}`;
+      const hit = cache.get(file);
+      if (hit && hit.stamp === stamp) return hit.report;
+      const trace = yield* Effect.tryPromise({
+        try: () => loadTrace(file),
+        catch: (cause) => new CortexError({ message: `Could not read the trace for ${label}`, cause }),
+      });
+      const report = yield* Effect.try({
+        try: () => diagnoseTrace(trace),
+        catch: (cause) => new CortexError({ message: `Could not diagnose run ${label}`, cause }),
+      });
+      remember(file, { stamp, report });
+      return report;
+    });
   return {
-    causeOf: (runId) =>
-      Effect.gen(function* () {
-        const file = findRunTraceFile(runId, dirs());
-        if (file === undefined) return { available: false, reason: "no-trace" } as const;
-        const st = yield* Effect.try({
-          try: () => statSync(file),
-          catch: (cause) => new CortexError({ message: `Could not read the trace for ${runId}`, cause }),
-        });
-        const stamp = `${st.size}:${st.mtimeMs}`;
-        const hit = cache.get(runId);
-        if (hit && hit.stamp === stamp) return hit.report;
-        const trace = yield* Effect.tryPromise({
-          try: () => loadTrace(file),
-          catch: (cause) => new CortexError({ message: `Could not read the trace for ${runId}`, cause }),
-        });
-        const report = yield* Effect.try({
-          try: () => diagnoseTrace(trace),
-          catch: (cause) => new CortexError({ message: `Could not diagnose run ${runId}`, cause }),
-        });
-        remember(runId, { stamp, report });
-        return report;
-      }),
+    causeOf: (runId) => {
+      const file = findRunTraceFile(runId, dirs());
+      return file === undefined ? Effect.succeed({ available: false, reason: "no-trace" } as const) : diagnoseFile(file, runId);
+    },
+    causeOfTrace: (file) => diagnoseFile(file, file),
   };
 }

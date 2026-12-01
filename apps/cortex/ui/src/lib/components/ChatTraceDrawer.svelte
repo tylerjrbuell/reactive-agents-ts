@@ -17,6 +17,9 @@
   import RunContinuation from "$lib/components/run/RunContinuation.svelte";
   import { continuedFromLink } from "$lib/run-continuation.js";
   import TracePanel from "$lib/components/TracePanel.svelte";
+  import RunCauseCard from "$lib/components/run/RunCauseCard.svelte";
+  import { causeOpenByDefault } from "$lib/run-cause.js";
+  import { chatCauseLoops } from "$lib/chat-cause.js";
   import { buildRunTrees, runViewHref, traceUrl, type RunTraceView } from "$lib/chat-export.js";
   import { saveTextFile } from "$lib/chat-download.js";
   import { toast } from "$lib/stores/toast-store.js";
@@ -165,6 +168,10 @@
   // The Context tab's window breakdown: the main run's timeline, and its own call drawer for "Inspect call".
   const mainRun = $derived(trace.kind === "ready" ? (trace.runs.find((r) => r.depth === 0) ?? trace.runs[0]) : undefined);
   let inspectingCall = $state<number | null>(null);
+  // "Why it ended": the run view's card, over this turn's own run (same diagnosis, `GET /api/runs/:runId/cause`).
+  const causeLoops = $derived(chatCauseLoops(mainRun));
+  const causeSettled = $derived(!!turn?.runId && !turn.streaming);
+  const causeOpen = $derived(causeOpenByDefault(turn?.runFailed ? "failed" : "completed", turn?.runFailed?.ending));
 
   async function copyJsonl() {
     if (trace.kind !== "ready") return;
@@ -182,6 +189,31 @@
   }
   const toggleRun = (id: string) => (openRuns = { ...openRuns, [id]: !(openRuns[id] ?? false) });
 </script>
+
+{#snippet causeCard()}
+  {#if turn?.runId}
+    {#key turn.runId}
+      <div data-testid="chat-run-cause">
+        <RunCauseCard
+          runId={turn.runId}
+          settled={causeSettled}
+          defaultOpen={causeOpen}
+          loops={causeLoops.loops}
+          onSelectLoop={() => (tab = "trace")}
+          callLoops={causeLoops.callLoops}
+          onInspectLoop={(loop) => {
+            const id = causeLoops.callOf(loop);
+            if (id !== undefined) inspectingCall = id;
+          }}
+        />
+        <!-- The run view has the Decisions, Safety and Judgments tabs; this drawer shows the trace and context only. -->
+        <p class="m-0 mt-1.5 text-[11px] text-[var(--cortex-text-3)]" data-testid="chat-cause-run-view-note">
+          Decisions, Safety and Judgments for this turn are in the <a class="text-[var(--cortex-accent)] underline underline-offset-2" href={runViewHref(turn.runId)}>run view</a>.
+        </p>
+      </div>
+    {/key}
+  {/if}
+{/snippet}
 
 {#snippet runBlock(run: RunTraceView)}
   {@const open = openRuns[run.runId] ?? false}
@@ -294,6 +326,7 @@
     {/if}
     {#if tab === "context"}
       <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-4">
+        {@render causeCard()}
         {#if trace.kind === "empty" || trace.kind === "error"}
           <p class="m-0 text-[12px] text-[var(--cortex-text-3)]">{trace.kind === "error" ? `Could not load the trace: ${trace.message}` : trace.reason} The window breakdown needs the run trace.</p>
         {:else}
@@ -392,6 +425,7 @@
           <Button size="sm" icon="download" onclick={downloadJsonl}>Download .jsonl</Button>
         </div>
         <div class="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-4">
+          {@render causeCard()}
           {#each trace.runs as run (run.runId)}
             {@render runBlock(run)}
           {/each}

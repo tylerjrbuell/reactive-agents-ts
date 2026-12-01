@@ -172,7 +172,7 @@
       {#each visibleGroups as g (g.iteration)}
         <div class="loop-h">Loop {g.iteration}</div>
         {#each g.rows as r (r.id)}
-          <TimelineRow row={r} expanded={expandedTimeline.includes(r.id)} onToggle={() => toggleTimelineRow(r.id)} onInspect={(seq) => (inspecting = seq)} />
+          <TimelineRow row={r} expanded={expandedTimeline.includes(r.id)} onToggle={() => toggleTimelineRow(r.id)} onInspect={(seq) => (inspecting = seq)} onInspectLoop={r.harness && loopCalls.has(r.harness.loop) ? (l) => (inspecting = loopCalls.get(l) ?? null) : undefined} />
         {/each}
       {/each}
       {#if visibleGroups.length === 0}

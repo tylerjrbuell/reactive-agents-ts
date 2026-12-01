@@ -122,3 +122,23 @@ describe("fetchExport", () => {
     expect(await fetchExport("http://x", "s", "md", async () => { throw new Error("offline"); })).toEqual({ ok: false });
   });
 });
+
+describe("harness rows from a chat turn's tracer JSONL (Notion failure streak, redirect, early stop)", () => {
+  const N = "notion/notion-create-pages";
+  const r = "RUN";
+  const e = (o: Record<string, unknown>) => line({ runId: r, rootRunId: r, timestamp: 1, seq: 0, ...o });
+  const text = [
+    e({ kind: "run-started", iter: -1, task: "t", model: "m", provider: "p", config: {}, depth: 0 }),
+    e({ kind: "tool-call-end", iter: 1, toolName: N, ok: false, error: "Input validation error" }),
+    e({ kind: "tool-call-end", iter: 2, toolName: N, ok: false, error: "Input validation error" }),
+    e({ kind: "decision-evaluated", iter: 3, decisionType: "tool-failure-redirect", confidence: 0, reason: `"${N}" has failed 2 consecutive times` }),
+    e({ kind: "guard-fired", iter: 3, guard: "dispatcher_early_stop", outcome: "block", reason: "dispatcher_early_stop", metadata: { evaluatorReason: "redirect nudge was ignored" } }),
+    e({ kind: "run-completed", iter: -1, status: "success", output: "done", totalTokens: 1, totalCostUsd: 0, durationMs: 1 }),
+  ].join("\n");
+
+  test("the timeline carries the harness rows, counted under the harness category", () => {
+    const rows = buildRunTrees(text)[0]!.timeline.flatMap((g) => g.rows);
+    expect(rows.filter((x) => x.category === "harness").map((x) => x.harness?.kind)).toEqual(["failure-streak", "redirect", "early-stop"]);
+    expect(countByCategory(rows).harness).toBe(3);
+  });
+});

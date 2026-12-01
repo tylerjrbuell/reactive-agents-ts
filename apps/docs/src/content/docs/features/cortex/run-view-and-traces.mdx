@@ -34,9 +34,14 @@ The **Trace** panel is a step-debugger for the agent's reasoning, with two tabs:
     prompt, full message thread, native tool calls, token counts, and Anthropic
     prompt-cache hit %), tool calls, **strategy switches**, **verifier verdicts**,
     and guard firings. Filter chips (`Reasoning`, `Model calls`, `Tools`, `Control`,
-    `Internal`) mute or reveal categories — internal calls (intent
-    classifier, structured plan-gen) are hidden by default and one click away.
-    The timeline reuses the same `TraceEvent` model as the `rax diagnose` CLI.
+    `Harness`, `Internal`) mute or reveal categories, each with its row count —
+    internal calls (intent classifier, structured plan-gen) are hidden by default
+    and one click away. The timeline reuses the same `TraceEvent` model as the
+    `rax diagnose` CLI.
+
+**Harness rows** are the moments the framework's harness stepped into the run, each with a label, a severity accent and a one-line reason. A tool that failed two or more times in a row is one **Repeated failure** row with the count. The others are **Redirect** (the recovery redirect after a repeated failure, and other steering signals), **Early stop** (for example `dispatcher_early_stop`, worded by the evaluator's reason), **Loop guard**, **Dropped calls** (tool calls the model made that never ran), **Grounding** and **Verifier** verdicts. Open a row for the reason, the tool and loop, the raw event and, when the loop recorded a model call, **Inspect call**. Cortex reads these from events the framework already records; a kind the table does not know stays an ordinary Control row. They appear in the run view and in the chat inspector, and the `Harness` chip is on by default.
+
+In chat, the **Inspector** (Context and Run trace tabs) opens with the same **Why it ended** card for the selected turn's run, and a note points to the run view for the Decisions, Safety and Judgments tabs.
 
 Both views replay from the SQLite event log; the timeline also follows replay scrub.
 

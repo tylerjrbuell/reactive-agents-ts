@@ -174,6 +174,24 @@ describe("run cause (framework trace diagnosis)", () => {
     expect(await causeOf("CHAT1")).toEqual({ available: false, reason: "not-a-run" });
   });
 
+  // A chat turn has a trace file but no desk run row: the diagnosis is keyed by the trace path.
+  test("causeOfTrace diagnoses a trace by path: finished normally, a failure cause, and a missing file is not-found", async () => {
+    const reader = makeRunCauseReader({ dirs: () => [] });
+    write("TURN-OK", success("TURN-OK"));
+    write("TURN-BAD", failedToolLoop("TURN-BAD"));
+    const ok = await Effect.runPromise(reader.causeOfTrace(join(dir, "TURN-OK.jsonl")));
+    expect(ok.available && ok.headline).toBe("Finished normally");
+    const bad = await Effect.runPromise(reader.causeOfTrace(join(dir, "TURN-BAD.jsonl")));
+    expect(bad.available && bad.cause).toBe("tool-failure");
+    expect(await Effect.runPromise(reader.causeOfTrace(join(dir, "NOPE.jsonl")))).toEqual({ available: false, reason: "no-trace" });
+  });
+
+  test("a chat turn's continuation run id (<id>-cont-<hex>) resolves through the same reader", async () => {
+    write("01ABC-cont-0a1b2c3d", success("01ABC-cont-0a1b2c3d"));
+    const r = await causeOf("01ABC-cont-0a1b2c3d");
+    expect(r.available && r.cause).toBe("none");
+  });
+
   test("cached per run until the trace file changes", async () => {
     const reader = makeRunCauseReader({ dirs: () => [dir] });
     write("GROW1", success("GROW1").slice(0, 1)); // still running: only run-started so far

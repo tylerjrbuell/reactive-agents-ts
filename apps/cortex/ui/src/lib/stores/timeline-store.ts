@@ -6,6 +6,7 @@ import type { RunState } from "./run-store.js";
 import type { ConvMessage } from "./trace-store.js";
 import { planBudgetTitle } from "../plan-budget.js";
 import { checklistGuardTitle } from "../run-notes-view.js";
+import { withHarnessRows } from "../harness-rows.js";
 import { categoryOf, type TimelineRow } from "./timeline-filter.js";
 
 export interface TimelineGroup {
@@ -117,7 +118,8 @@ export function createTimelineStore(runState: Readable<RunState>): Readable<Time
 
     const byIter = new Map<number, TimelineRow[]>();
     for (const it of seenIterations) byIter.set(it, []);
-    for (const r of rows) {
+    // Harness steps (failure streaks, redirects, early stops, ...) get their labelled rows here.
+    for (const r of withHarnessRows(rows)) {
       const g = byIter.get(r.iteration) ?? [];
       g.push(r);
       byIter.set(r.iteration, g);

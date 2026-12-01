@@ -8,6 +8,7 @@ import type { TraceEvent } from "@reactive-agents/trace";
 import { splitReasoning } from "@reactive-agents/ui-core";
 import type { CortexTraceFrame } from "./stores/trace-store.js";
 import { categoryOf, type TimelineRow } from "./stores/timeline-filter.js";
+import { withHarnessRows } from "./harness-rows.js";
 import { traceTitle, type TimelineGroup } from "./stores/timeline-store.js";
 
 export type ExportFormat = "md" | "json" | "jsonl";
@@ -118,7 +119,7 @@ function timelineOf(events: readonly Ev[]): TimelineGroup[] {
     rows.push({ id: `${seq}-${e.kind}`, seq, ts, iteration, category, kind: e.kind, title: traceTitle(trace), trace });
   });
   const byIter = new Map<number, TimelineRow[]>();
-  for (const r of rows) (byIter.get(r.iteration) ?? byIter.set(r.iteration, []).get(r.iteration)!).push(r);
+  for (const r of withHarnessRows(rows)) (byIter.get(r.iteration) ?? byIter.set(r.iteration, []).get(r.iteration)!).push(r);
   return [...byIter].sort((a, b) => a[0] - b[0]).map(([iteration, rs]) => ({ iteration, rows: rs }));
 }
 
