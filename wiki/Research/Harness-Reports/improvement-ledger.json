@@ -1588,6 +1588,20 @@
         "pinnedAt": "2026-12-01T16:28:34.010Z"
       },
       "status": "opt-in"
+    },
+    {
+      "id": "b1a3859f-3ec8-4844-8e9d-f3d3027c0067",
+      "createdAt": "2026-12-01T20:11:51.168Z",
+      "weakness": "tool schemas are 78-96% of per-turn input; no mechanism owns the tools-array total",
+      "weaknessRef": "2026-12-01-tool-schema-allocator-ablation",
+      "hypothesis": "ba8e119ff: one tool schema allocator (disclosure auto, 4000-token schema budget) as the default on every tier cuts schema tokens ~90% without losing accuracy (D1, 2026-12-01-tool-schema-allocator spec)",
+      "baselineVariantId": "alloc-off",
+      "candidateVariantId": "alloc-on",
+      "decision": "opt-in",
+      "liftPp": -7.222222222222222,
+      "tokenOverheadPct": -26.13700796252075,
+      "rationale": "OPT-IN · 3 tier(s) · -7.2pp lift · -26.1% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "status": "opt-in"
     }
   ]
 }

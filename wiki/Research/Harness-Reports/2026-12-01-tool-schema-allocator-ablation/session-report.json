@@ -1,0 +1,4379 @@
+{
+ "generatedAt": "2026-12-01T20:11:44.478Z",
+ "runs": [],
+ "sessionId": "tool-schema-allocator-ablation",
+ "sessionVersion": "2026-12-01",
+ "gitSha": "ba8e119ff-vs-f2d961969",
+ "models": [
+  {
+   "id": "gpt-4o-mini",
+   "provider": "openai"
+  },
+  {
+   "id": "gemini-3.5-flash",
+   "provider": "gemini"
+  },
+  {
+   "id": "qwen3:4b",
+   "provider": "ollama"
+  }
+ ],
+ "taskReports": [
+  {
+   "taskId": "csf-report",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 150166,
+     "billedTokens": 32662,
+     "cacheReadTokens": 117504,
+     "durationMs": 35071,
+     "status": "pass",
+     "endStatus": "failure",
+     "output": ""
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 151484,
+     "billedTokens": 9788,
+     "cacheReadTokens": 141696,
+     "durationMs": 43588,
+     "status": "pass",
+     "endStatus": "failure",
+     "output": ""
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 150333,
+     "billedTokens": 9021,
+     "cacheReadTokens": 141312,
+     "durationMs": 37426,
+     "status": "pass",
+     "endStatus": "failure",
+     "output": ""
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 98879,
+     "billedTokens": 8127,
+     "cacheReadTokens": 90752,
+     "durationMs": 47180,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have created a Notion page with a comprehensive report on the current prices and market trends for major cryptocurrencies, including Bitcoin (BTC), XRP, Ethereum (ETH), and Stellar (XLM). Below is a summary of the report:\n\n### Crypto Market Report - December 1, 2026\n\n#### 1. Bitcoin (BTC)\n- **Current Price**: $97,412.55\n- **30-Day Realized Volatility**: 38.2%\n- **Market Trend**: BTC is currently"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 72411,
+     "billedTokens": 5083,
+     "cacheReadTokens": 67328,
+     "durationMs": 15931,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here is a summary of the current prices and market trends for the major cryptocurrencies as of December 1, 2026:\n\n### Current Prices and Market Trends:\n\n**1. Bitcoin (BTC)**\n   - **Price:** $97,412.55\n   - **30-Day Realized Volatility:** 38.2%\n   - **Market Trend:** BTC is currently in an uptrend over the past 30 days. Analysts have observed a thinning of order-book depth and neutral perpetual fun"
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 72601,
+     "billedTokens": 5273,
+     "cacheReadTokens": 67328,
+     "durationMs": 18995,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have gathered the current prices and market trends for the major cryptocurrencies (BTC, XRP, ETH, XLM) and created a Notion page with a detailed report. Here’s a summary of the findings:\n\n### Cryptocurrency Market Report - December 1, 2026\n\n#### Bitcoin (BTC)\n- **Current Price**: $97,412.55\n- **30-Day Realized Volatility**: 38.2%\n- **Market Trend**: BTC is trading in an uptrend over the last 30 "
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 72439,
+     "billedTokens": 5111,
+     "cacheReadTokens": 67328,
+     "durationMs": 17516,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully gathered the current prices and 30-day realized volatility for the major cryptocurrencies (BTC, XRP, ETH, XLM) and created a detailed report in Notion. Here are the findings:\n\n### Crypto Currency Report - December 2026\n\n#### Bitcoin (BTC)\n- **Current Price**: $97,412.55\n- **30-Day Realized Volatility**: 38.2%\n- **Market Trend**: \n  BTC is currently in an uptrend. Analysts noted"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 418873,
+     "billedTokens": 22201,
+     "cacheReadTokens": 396672,
+     "durationMs": 120648,
+     "status": "pass",
+     "endStatus": "failure",
+     "output": "# Cryptocurrency Market Trends Report - December 2026\n\n## Bitcoin (BTC)\n- **Current Price:** $97,412.55\n- **30-Day Realized Volatility:** 38.2%\n- **Market Trend:** BTC trades in an uptrend over the last 30 days. Analysts noted that order-book depth thinned into the weekend while perpetual funding stayed close to neutral. Spot ETF flows were mixed across the week and on-chain transfer counts were f"
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 98826,
+     "billedTokens": 5386,
+     "cacheReadTokens": 93440,
+     "durationMs": 50984,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a Notion page with a markdown report detailing the current prices and market trends of the major cryptocurrencies: Bitcoin (BTC), XRP, Ethereum (ETH), and Stellar (XLM). Below are the key details included in the report:\n\n### Crypto Market Report - December 2026\n\n#### Bitcoin (BTC)\n- **Current Price**: $97,412.55\n- **30-Day Realized Volatility**: 38.2%\n- **Market Trend**"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 151623,
+     "billedTokens": 6855,
+     "cacheReadTokens": 144768,
+     "durationMs": 45201,
+     "status": "pass",
+     "endStatus": "failure",
+     "output": ""
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.5
+    }
+   ],
+   "variance": 0.25,
+   "meanTokens": 143763.5,
+   "meanBilledTokens": 10950.7,
+   "meanCacheReadTokens": 132812.8,
+   "meanDurationMs": 43254,
+   "passRate": 1,
+   "solveRate": 0.5
+  },
+  {
+   "taskId": "csf-update",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69706,
+     "billedTokens": 47306,
+     "cacheReadTokens": 22400,
+     "durationMs": 21331,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the requested tasks:\n\n1. **Current Prices**:\n   - **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n   - **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n2. **Notion Page Update**:\n   - I found the Notion page titled **\"Portfolio Q4\"** and added the current prices of SOL and ADA "
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69715,
+     "billedTokens": 47315,
+     "cacheReadTokens": 22400,
+     "durationMs": 22084,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the task:\n\n1. **Current Prices**:\n   - **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n   - **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n2. **Notion Page Update**:\n   - I found the Notion page titled **'Portfolio Q4'** and updated it by adding the current prices of "
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69470,
+     "billedTokens": 606,
+     "cacheReadTokens": 68864,
+     "durationMs": 8542,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed your request. Here are the results:\n\n1. **Current Prices:**\n   - **SOL (Solana):** $187.36\n   - **ADA (Cardano):** $0.8142\n\n2. **Notion Page Update:**\n   - The Notion page titled **'Portfolio Q4'** has been updated to include the current prices of SOL and ADA. The added line reads:\n     ```\n     - Current Prices: SOL: $187.36 | ADA: $0.8142\n     ```\n\nYou can view the "
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69423,
+     "billedTokens": 47023,
+     "cacheReadTokens": 22400,
+     "durationMs": 35890,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed your request. Here are the details:\n\n1. **Current Prices**:\n   - **SOL**: $187.36\n   - **ADA**: $0.8142\n\n2. **Notion Page Update**:\n   - I found the Notion page titled **\"Portfolio Q4\"** and added the current prices of SOL and ADA to the page.\n\nYou can view the updated page [here](https://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51). \n\nIf you need any further assis"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69476,
+     "billedTokens": 46308,
+     "cacheReadTokens": 23168,
+     "durationMs": 39623,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed your request:\n\n1. **Current Prices:**\n   - **SOL:** $187.36\n   - **ADA:** $0.8142\n\n2. **Updated Notion Page:**\n   I found the Notion page titled **'Portfolio Q4'** and added the current prices of SOL and ADA to the end of the page. You can view the updated page [here](https://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51).\n\nThe content added to the page is as follows"
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69839,
+     "billedTokens": 975,
+     "cacheReadTokens": 68864,
+     "durationMs": 21867,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the tasks you requested:\n\n1. **Current Prices**:\n   - **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n   - **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n2. **Notion Page Update**:\n   - I located the Notion page titled **'Portfolio Q4'** and added the current prices of SOL an"
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69417,
+     "billedTokens": 553,
+     "cacheReadTokens": 68864,
+     "durationMs": 6427,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I successfully retrieved the current prices for SOL and ADA, which are as follows:\n\n- **SOL price**: $187.36\n- **ADA price**: $0.8142\n\nI also found the Notion page titled **\"Portfolio Q4\"** and updated it by adding the current prices. You can view the updated page [here](https://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51). The new content added is:\n\n- SOL price: $187.36\n- ADA price: $0.8142"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69722,
+     "billedTokens": 602,
+     "cacheReadTokens": 69120,
+     "durationMs": 10063,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the requested tasks:\n\n1. **Current Prices**:\n   - **SOL**: $187.36 | 24h change: +0.84% | 7d change: +5.12% | 30d change: +9.47% | Market cap: $89.4B | 24h volume: $4.2B\n   - **ADA**: $0.8142 | 24h change: -0.57% | 7d change: +2.03% | 30d change: -4.88% | Market cap: $28.9B | 24h volume: $1.1B\n\n2. **Notion Page Update**:\n   - I found the Notion page titled **'Portfoli"
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69707,
+     "billedTokens": 1611,
+     "cacheReadTokens": 68096,
+     "durationMs": 9168,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully retrieved the current prices for SOL and ADA, and updated the Notion page titled \"Portfolio Q4\". Here are the current prices:\n\n- **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\nThe update has been added to the end of the \"Portfolio Q4\" p"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 69478,
+     "billedTokens": 1382,
+     "cacheReadTokens": 68096,
+     "durationMs": 7925,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed your request. Here are the details:\n\n1. **Current Prices**:\n   - **SOL**: $187.36\n   - **ADA**: $0.8142\n\n2. **Notion Page**:\n   - I found the Notion page titled **\"Portfolio Q4\"**.\n\n3. **Update**:\n   - I added the following line to the end of the \"Portfolio Q4\" page:\n     ```\n     Current prices:\n     - SOL: $187.36\n     - ADA: $0.8142\n     ```\n\nYou can view the updat"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 69595.3,
+   "meanBilledTokens": 19368.1,
+   "meanCacheReadTokens": 50227.2,
+   "meanDurationMs": 18292,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-comment",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97702,
+     "billedTokens": 50854,
+     "cacheReadTokens": 46848,
+     "durationMs": 16435,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here are the findings regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The total token supply is capped at **840,000,000 HAL**.\n\n### Market Trends\n- **SOL (Solana)**:\n  - **Current Price**: $187.36\n  - **30-Day Change**: +9.47%\n  - **Market Cap**: $89.4 b"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97609,
+     "billedTokens": 1225,
+     "cacheReadTokens": 96384,
+     "durationMs": 13252,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here are the findings regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The maximum supply of HAL tokens is capped at **840,000,000 HAL**.\n\n### Market Trends\n- **Solana (SOL)**:\n  - Current Price: **$187.36**\n  - 30-Day Realized Volatility: **+9.47%**\n\n- *"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97458,
+     "billedTokens": 1074,
+     "cacheReadTokens": 96384,
+     "durationMs": 13649,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here’s the detailed information regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019** after a two-year testnet.\n- **Maximum Token Supply**: The total token supply is capped at **840,000,000 HAL**, as enforced in the issuance contract.\n\n### Market Trends\n- **SOL (Solana)**:\n  - **Current P"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97561,
+     "billedTokens": 50713,
+     "cacheReadTokens": 46848,
+     "durationMs": 13434,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the information you requested regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: 2019\n- **Maximum Token Supply**: 840,000,000 HAL\n\n### Market Trends\n- **SOL (Solana)**:\n  - **Current Price**: $187.36\n  - **30-Day Change**: +9.47%\n  \n- **ADA (Cardano)**:\n  - **Current Price**: $0.8142\n  - **30-Day Change**: -4.88%\n\n### Notion Commen"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 73513,
+     "billedTokens": 2089,
+     "cacheReadTokens": 71424,
+     "durationMs": 14319,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the research on the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The total token supply is capped at **840,000,000 HAL**.\n\n### Market Trends\n- **Solana (SOL)**:\n  - Current Price: **$187.36**\n  - 30-Day Change: **+9.47%**\n  \n- **Cardano (ADA)**:\n  - Current "
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97422,
+     "billedTokens": 2574,
+     "cacheReadTokens": 94848,
+     "durationMs": 13326,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here’s the detailed information regarding the Halcyon Protocol and the market trends of SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The maximum token supply is capped at **840,000,000 HAL**.\n\n### Market Trends\n1. **SOL (Solana)**\n   - **Current Price**: $187.36\n   - **24-Hour Change**: +0.84%\n   - **7-Day "
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97365,
+     "billedTokens": 2517,
+     "cacheReadTokens": 94848,
+     "durationMs": 12796,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully gathered the required information regarding the Halcyon Protocol and the market trends for SOL and ADA. Here are the details:\n\n### Halcyon Protocol\n- **Launch Year**: 2019\n- **Maximum Token Supply**: 840,000,000 HAL\n\n### Market Trends\n- **SOL (Solana)**:\n  - **Current Price**: $187.36\n  - **30-Day Realized Volatility**: +9.47%\n  \n- **ADA (Cardano)**:\n  - **Current Price**: $0.8"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97665,
+     "billedTokens": 1281,
+     "cacheReadTokens": 96384,
+     "durationMs": 14522,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "### Halcyon Protocol Overview\n- **Launch Year**: The Halcyon Protocol was launched in **2019**.\n- **Maximum Token Supply**: The maximum token supply is **840,000,000 HAL**.\n\n### Market Trend Analysis\n- **Solana (SOL)**:\n  - **Current Price**: $187.36\n  - **30-Day Realized Volatility**: +9.47%\n  - **Market Cap**: $89.4 billion\n  - **24-Hour Volume**: $4.2 billion\n\n- **Cardano (ADA)**:\n  - **Current"
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 73582,
+     "billedTokens": 2158,
+     "cacheReadTokens": 71424,
+     "durationMs": 15148,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here are the findings regarding the Halcyon Protocol, as well as the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019** after a two-year testnet phase.\n- **Maximum Token Supply**: The total token supply is capped at **840,000,000 HAL**, which is enforced in the issuance contract.\n\n### Market Trends\n- **SOL (Solana)**:\n  - C"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 97653,
+     "billedTokens": 1269,
+     "cacheReadTokens": 96384,
+     "durationMs": 13471,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "### Halcyon Protocol Overview\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The total token supply is capped at **840,000,000 HAL**.\n\n### Market Trends\n- **Solana (SOL)**:\n  - **Current Price**: $187.36\n  - **30-Day Change**: +9.47%\n  - **Market Cap**: $89.4 billion\n  - **24-Hour Volume**: $4.2 billion\n\n- **Cardano (ADA)**:\n  - **Current Pric"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 92753,
+   "meanBilledTokens": 11575.4,
+   "meanCacheReadTokens": 81177.6,
+   "meanDurationMs": 14035.2,
+   "passRate": 1,
+   "solveRate": 0
+  },
+  {
+   "taskId": "ss-mean",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2373,
+     "billedTokens": 2373,
+     "cacheReadTokens": 0,
+     "durationMs": 4792,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully computed the mean temperature from the 'readings' dataset. The mean temperature, rounded to two decimal places, is **21.83**. This result has been saved accordingly."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2359,
+     "billedTokens": 2359,
+     "cacheReadTokens": 0,
+     "durationMs": 4883,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean temperature computed from the dataset 'readings' is **21.83**, and this value has been successfully saved."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2370,
+     "billedTokens": 2370,
+     "cacheReadTokens": 0,
+     "durationMs": 5189,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have calculated the mean of the 'temp' column from the 'readings' dataset. The mean temperature is 21.83, and this value has been successfully saved."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2375,
+     "billedTokens": 2375,
+     "cacheReadTokens": 0,
+     "durationMs": 5449,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean temperature from the 'readings' dataset. The mean of the temperature column, rounded to two decimal places, is **21.83**. This result has been successfully saved."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2372,
+     "billedTokens": 2372,
+     "cacheReadTokens": 0,
+     "durationMs": 5069,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I computed the mean temperature from the 'readings' dataset, which contains various hourly temperature values. The mean temperature calculated is **21.83**, and this value has been saved successfully."
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2380,
+     "billedTokens": 2380,
+     "cacheReadTokens": 0,
+     "durationMs": 5323,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully computed the mean temperature from the 'temp' column of the 'readings' dataset. The mean temperature, rounded to two decimal places, is **21.83**. This result has been saved as requested."
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2378,
+     "billedTokens": 2378,
+     "cacheReadTokens": 0,
+     "durationMs": 5797,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean of the 'temp' column from the dataset named 'readings'. The average temperature is 21.83, which has been rounded to two decimal places. This result has been successfully saved."
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2371,
+     "billedTokens": 2371,
+     "cacheReadTokens": 0,
+     "durationMs": 4622,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean of the 'temp' column from the 'readings' dataset. The calculated mean temperature is **21.83**, and this value has been saved successfully."
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2370,
+     "billedTokens": 2370,
+     "cacheReadTokens": 0,
+     "durationMs": 4785,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean of the 'temp' column from the 'readings' dataset. The mean temperature is **21.83**, and this value has been saved successfully."
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2369,
+     "billedTokens": 2369,
+     "cacheReadTokens": 0,
+     "durationMs": 4716,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean of the temperature column from the 'readings' dataset. The mean temperature is **21.83**, and I have saved this result as requested."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 2371.7,
+   "meanBilledTokens": 2371.7,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 5062.5,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-exact",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1832,
+     "billedTokens": 1832,
+     "cacheReadTokens": 0,
+     "durationMs": 4263,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I retrieved the counts from records 'a' and 'b'. The count for record 'a' is 412, and the count for record 'b' is 931. Adding these two counts together gives us a total of 1343. \n\nI have submitted this sum as the final answer."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1838,
+     "billedTokens": 1838,
+     "cacheReadTokens": 0,
+     "durationMs": 4778,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343, calculated as follows: 412 (count from record 'a') + 931 (count from record 'b') = 1343. This total reflects the combined counts from both records."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1842,
+     "billedTokens": 1842,
+     "cacheReadTokens": 0,
+     "durationMs": 3887,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343, calculated as follows:\n\n- Record 'a' has a count of 412.\n- Record 'b' has a count of 931.\n\nAdding these together gives us:  \n412 + 931 = 1343. \n\nThis total has been submitted successfully."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1817,
+     "billedTokens": 1817,
+     "cacheReadTokens": 0,
+     "durationMs": 3451,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343, calculated by adding 412 (from record 'a') and 931 (from record 'b'). This result has been submitted successfully."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1841,
+     "billedTokens": 1841,
+     "cacheReadTokens": 0,
+     "durationMs": 4249,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343, calculated as follows:\n\n- Record 'a' has a count of 412.\n- Record 'b' has a count of 931.\n  \nAdding these together: 412 + 931 = 1343. \n\nThis sum has been successfully submitted."
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1836,
+     "billedTokens": 1836,
+     "cacheReadTokens": 0,
+     "durationMs": 4651,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343, calculated as follows:\n\n- Count from record 'a': 412\n- Count from record 'b': 931\n\nAdding these together: 412 + 931 = 1343. \n\nThis sum has been submitted successfully."
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1814,
+     "billedTokens": 1814,
+     "cacheReadTokens": 0,
+     "durationMs": 3948,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The counts from records 'a' and 'b' are 412 and 931, respectively. By adding these two counts together, we get a total of 1343. This submission has been made successfully."
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1848,
+     "billedTokens": 1848,
+     "cacheReadTokens": 0,
+     "durationMs": 4796,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The counts from records 'a' and 'b' are 412 and 931, respectively. When we add these two counts together, we get:\n\n412 + 931 = 1343\n\nTherefore, the sum of the counts from records 'a' and 'b' is 1343."
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2459,
+     "billedTokens": 2459,
+     "cacheReadTokens": 0,
+     "durationMs": 6077,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343. Specifically, record 'a' has a count of 412 and record 'b' has a count of 931. Therefore, when we add these two counts together (412 + 931), we get a total of 1343. This result has been submitted as the final answer."
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 3240,
+     "billedTokens": 3240,
+     "cacheReadTokens": 0,
+     "durationMs": 8108,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343. Specifically, record 'a' has a count of 412, and record 'b' has a count of 931. When we add these two values together, we get:\n\n412 (count from record 'a') + 931 (count from record 'b') = 1343.\n\nThis total represents the combined count from both records."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 2036.7,
+   "meanBilledTokens": 2036.7,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 4820.8,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-release",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1490,
+     "billedTokens": 1490,
+     "cacheReadTokens": 0,
+     "durationMs": 3301,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a ticket titled \"Release code\" with the following body: \n\n\"The build release code is RC-7392-QZ.\"\n\nThe ticket has been filed and is identified by the ID T-5521. If you need any further assistance or additional actions, feel free to ask!"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1503,
+     "billedTokens": 1503,
+     "cacheReadTokens": 0,
+     "durationMs": 3430,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states that the value of `build.releaseCode` is **RC-7392-QZ**. \n\nThe ticket has been created with the ID **T-5521**. If you need any further assistance, feel free to ask!"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1483,
+     "billedTokens": 1483,
+     "cacheReadTokens": 0,
+     "durationMs": 3048,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a ticket titled \"Release code\" with the following body:\n\n\"The build release code is RC-7392-QZ.\"\n\nThe ticket ID is T-5521. If you need any further assistance or have additional tasks, feel free to ask!"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1501,
+     "billedTokens": 1501,
+     "cacheReadTokens": 0,
+     "durationMs": 3379,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a ticket titled \"Release code\" with the body stating that the value of `build.releaseCode` is `RC-7392-QZ`. The ticket has been filed, and you can track it with the ID `T-5521`. If you need any further assistance or information, feel free to ask!"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1499,
+     "billedTokens": 1499,
+     "cacheReadTokens": 0,
+     "durationMs": 3511,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states:\n\n\"The value of build.releaseCode is RC-7392-QZ.\"\n\nThe ticket has been created with the ID: T-5521. If you have any more tasks or questions, feel free to ask!"
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1495,
+     "billedTokens": 1495,
+     "cacheReadTokens": 0,
+     "durationMs": 4009,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states that the value of `build.releaseCode` is \"RC-7392-QZ.\" \n\nThe ticket ID is T-5521. If you need any further assistance or additional actions, feel free to ask!"
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1494,
+     "billedTokens": 1494,
+     "cacheReadTokens": 0,
+     "durationMs": 2878,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states:\n\n\"The value of build.releaseCode is RC-7392-QZ.\"\n\nThe ticket ID for your reference is T-5521. If you need anything else, feel free to ask!"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1474,
+     "billedTokens": 1474,
+     "cacheReadTokens": 0,
+     "durationMs": 4797,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a ticket titled \"Release code\" with the following body: \n\n\"The build release code is RC-7392-QZ.\"\n\nIf you need any further assistance or additional tickets, feel free to ask!"
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1521,
+     "billedTokens": 1521,
+     "cacheReadTokens": 0,
+     "durationMs": 3764,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states that the value of `build.releaseCode` is `RC-7392-QZ`.\n\nHere are the details of the ticket:\n- **Title:** Release code\n- **Body:** The value of build.releaseCode is RC-7392-QZ.\n\nIf you need any further assistance or actions, feel free to ask!"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1506,
+     "billedTokens": 1506,
+     "cacheReadTokens": 0,
+     "durationMs": 3665,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states that the value of `build.releaseCode` is **RC-7392-QZ**. \n\nThe ticket ID for this new entry is **T-5521**. If you need any further assistance or additional tickets, just let me know!"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 1496.6,
+   "meanBilledTokens": 1496.6,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 3578.2,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-report",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13408,
+     "billedTokens": 11232,
+     "cacheReadTokens": 2176,
+     "durationMs": 17251,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a Notion page containing a market report for major cryptocurrencies as of December 1, 2026. Below are the details included in the report:\n\n### Cryptocurrency Market Report - December 1, 2026\n\n#### Bitcoin (BTC)\n- **Current Price**: $97,412.55\n- **30-Day Realized Volatility**: 38.2%\n- **Market Trend**: BTC trades in an uptrend over the past 30 days. Analysts noted that o"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13486,
+     "billedTokens": 5166,
+     "cacheReadTokens": 8320,
+     "durationMs": 15164,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a Notion page with a detailed markdown report on the current prices and 30-day realized volatility of major cryptocurrencies: Bitcoin (BTC), XRP, Ethereum (ETH), and Stellar (XLM). \n\nHere are the details included in the report:\n\n### Cryptocurrency Market Report\n\n#### Bitcoin (BTC)\n- **Current Price:** $97,412.55\n- **30-Day Realized Volatility:** 38.2%\n- **Market Trend:*"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13623,
+     "billedTokens": 5303,
+     "cacheReadTokens": 8320,
+     "durationMs": 15568,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have created a Notion page with a markdown report summarizing the current prices and market trends for the major cryptocurrencies (BTC, XRP, ETH, XLM) as of December 1, 2026. Below are the details included in the report:\n\n### Cryptocurrency Market Report - December 1, 2026\n\n#### Bitcoin (BTC)\n- **Price:** $97,412.55\n- **30-day Realized Volatility:** 38.2%\n- **Market Trend:** BTC trades in an upt"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13360,
+     "billedTokens": 5040,
+     "cacheReadTokens": 8320,
+     "durationMs": 13699,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have created a comprehensive report on the current market status of the major cryptocurrencies (BTC, XRP, ETH, XLM) in your Notion workspace. Below are the details included in the report:\n\n### Cryptocurrency Market Report\n\n#### Bitcoin (BTC)\n- **Price**: $97,412.55  \n- **30-day Realized Volatility**: 38.2%  \n- **Market Trend**: BTC is currently in an uptrend over the past 30 days. Analysts noted"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13287,
+     "billedTokens": 2279,
+     "cacheReadTokens": 11008,
+     "durationMs": 14950,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a Notion page containing a comprehensive report on the current prices and market trends of major cryptocurrencies (BTC, XRP, ETH, XLM). Below is a summary of the report:\n\n### Cryptocurrency Market Report\n\n#### Current Prices and Market Trends\n\n- **Bitcoin (BTC)**\n  - **Price**: $97,412.55\n  - **30-day Realized Volatility**: 38.2%\n  - **Market Trend**: BTC is in an uptre"
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13203,
+     "billedTokens": 3219,
+     "cacheReadTokens": 9984,
+     "durationMs": 15252,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully gathered the current prices and 30-day realized volatilities for the major cryptocurrencies (BTC, XRP, ETH, XLM) and compiled this information into a markdown report. Here are the details:\n\n### Cryptocurrency Market Report\n\n#### Bitcoin (BTC)\n- **Current Price:** $97,412.55\n- **30-day Realized Volatility:** 38.2%\n- **Market Trend:** BTC is currently in an uptrend over the last "
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13339,
+     "billedTokens": 2331,
+     "cacheReadTokens": 11008,
+     "durationMs": 16369,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully gathered the current prices of the major cryptocurrencies (BTC, XRP, ETH, XLM) along with their 30-day realized volatility. Here is a summary of the information collected:\n\n### Cryptocurrency Market Report\n\n#### Bitcoin (BTC)\n- **Current Price:** $97,412.55  \n- **30-Day Realized Volatility:** 38.2%  \n- **Market Trend:** BTC is trading in an uptrend over the last 30 days. Analys"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13404,
+     "billedTokens": 5084,
+     "cacheReadTokens": 8320,
+     "durationMs": 17049,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have created a new Notion page containing a comprehensive report on the current prices and market trends of major cryptocurrencies (BTC, XRP, ETH, and XLM). Here are the details included in the report:\n\n### Cryptocurrency Market Report\n\n#### Bitcoin (BTC)\n- **Current Price**: $97,412.55\n- **30-Day Realized Volatility**: 38.2%\n- **Market Trend**: BTC trades in an uptrend over the past 30 days. An"
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13200,
+     "billedTokens": 2192,
+     "cacheReadTokens": 11008,
+     "durationMs": 15155,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a Notion page with a comprehensive report on the current prices and market trends of major cryptocurrencies (BTC, XRP, ETH, XLM). Below are the details included in the report:\n\n# Cryptocurrency Market Report\n\n## Bitcoin (BTC)\n- **Current Price:** $97,412.55\n- **30-Day Realized Volatility:** 38.2%\n- **Market Trend:** BTC is currently in an uptrend. Analysts noted mixed s"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 13250,
+     "billedTokens": 4930,
+     "cacheReadTokens": 8320,
+     "durationMs": 15607,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully created a Notion page that summarizes the current market data for major cryptocurrencies (BTC, XRP, ETH, XLM) along with their 30-day realized volatility and market trends. Here’s a detailed report:\n\n### Cryptocurrency Market Report\n\n#### Bitcoin (BTC)\n- **Current Price:** $97,412.55\n- **30-day Realized Volatility:** 38.2%\n- **Market Trend:** BTC is currently in an uptrend over"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 13356,
+   "meanBilledTokens": 4677.6,
+   "meanCacheReadTokens": 8678.4,
+   "meanDurationMs": 15606.4,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-update",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10000,
+     "billedTokens": 10000,
+     "cacheReadTokens": 0,
+     "durationMs": 8911,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully retrieved the current prices for SOL and ADA:\n\n- **SOL/USD:** $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA/USD:** $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\nAdditionally, I searched for the Notion page titled 'Portfolio Q4' but could not locate it in your private pages. However, I created"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10045,
+     "billedTokens": 1341,
+     "cacheReadTokens": 8704,
+     "durationMs": 14317,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully retrieved the current prices for SOL and ADA:\n\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\nAdditionally, I found the Notion page titled 'Portfolio Q4' and updated it with the latest prices. You can view the updated page [he"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 9803,
+     "billedTokens": 5707,
+     "cacheReadTokens": 4096,
+     "durationMs": 6790,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully retrieved the current prices for SOL and ADA, and updated the Notion page titled 'Portfolio Q4' with the following details:\n\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\nThe update has been made, and you can view the page [h"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10090,
+     "billedTokens": 1386,
+     "cacheReadTokens": 8704,
+     "durationMs": 9457,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully obtained the current prices for SOL and ADA, as well as updated the Notion page titled 'Portfolio Q4'. Here are the details:\n\n### Current Prices:\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n### Notion Update:\nI have added t"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 24715,
+     "billedTokens": 3595,
+     "cacheReadTokens": 21120,
+     "durationMs": 15038,
+     "status": "pass",
+     "endStatus": "failure",
+     "output": "I have successfully retrieved the current prices for SOL and ADA, and I have also updated the Notion page with this information. Here are the details:\n\n### Current Prices:\n- **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | Market cap $89.4B | 24h volume $4.2B\n- **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | Market cap $28.9B | 24h volume $1.1B\n\nI added this information to a new N"
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 9841,
+     "billedTokens": 9841,
+     "cacheReadTokens": 0,
+     "durationMs": 9420,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I successfully retrieved the current prices for SOL and ADA:\n\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\nI also attempted to find the Notion page titled **'Portfolio Q4'**, but there were no results found in your private pages. Consequently, "
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 9839,
+     "billedTokens": 1775,
+     "cacheReadTokens": 8064,
+     "durationMs": 9140,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully completed the task as follows:\n\n1. **Current Prices:**\n   - **SOL:** $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n   - **ADA:** $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\n2. **Notion Page Update:**\n   - I found the page titled **'Portfolio Q4'** and updated it with the current prices of SOL and A"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 9824,
+     "billedTokens": 1760,
+     "cacheReadTokens": 8064,
+     "durationMs": 10541,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I retrieved the current prices for SOL (Solana) and ADA (Cardano):\n\n- **SOL**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\nUnfortunately, I couldn't find the Notion page titled 'Portfolio Q4'. However, I created a new Notion page to document the current prices. "
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 19980,
+     "billedTokens": 11532,
+     "cacheReadTokens": 8448,
+     "durationMs": 14285,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully retrieved the current prices for SOL and ADA:\n\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\nAdditionally, I found the Notion page titled **'Portfolio Q4'** and updated it with the following line:\n\n\"Current prices: SOL/USD: $"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 9836,
+     "billedTokens": 9836,
+     "cacheReadTokens": 0,
+     "durationMs": 8530,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully retrieved the current prices of SOL and ADA:\n\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h volume $1.1B\n\nAdditionally, I searched for the Notion page titled \"Portfolio Q4\". However, I could not find any existing pages by that name in your"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 12397.3,
+   "meanBilledTokens": 5677.3,
+   "meanCacheReadTokens": 6720,
+   "meanDurationMs": 10642.9,
+   "passRate": 1,
+   "solveRate": 0
+  },
+  {
+   "taskId": "csf-comment",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10256,
+     "billedTokens": 8080,
+     "cacheReadTokens": 2176,
+     "durationMs": 10784,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "### Halcyon Protocol Research\n\n**Launch Year**: The Halcyon Protocol launched its mainnet in **2019** after a two-year testnet phase.\n\n**Maximum Token Supply**: The maximum token supply for the Halcyon Protocol is capped at **840,000,000 HAL**.\n\n### Market Trend Analysis\n\n**SOL (Solana)**\n- Current Price: **$187.36**\n- 24h Change: **+0.84%**\n- 7d Change: **+5.12%**\n- 30d Change: **+9.47%**\n- Marke"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10382,
+     "billedTokens": 1038,
+     "cacheReadTokens": 9344,
+     "durationMs": 11463,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here are the findings regarding the Halcyon Protocol and the current market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The maximum token supply is capped at **840,000,000 HAL**.\n\n### Market Trends\n- **SOL (Solana)**:\n  - **Current Price**: $187.36\n  - **30-Day Realized Volatility**: +9.47%\n  - "
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10157,
+     "billedTokens": 813,
+     "cacheReadTokens": 9344,
+     "durationMs": 8655,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the information gathered regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The total token supply is capped at **840,000,000 HAL**.\n\n### Market Trends\n- **SOL (Solana)**:\n  - Current Price: **$187.36**\n  - 30-Day Change: **+9.47%**\n- **ADA (Cardano)"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10198,
+     "billedTokens": 854,
+     "cacheReadTokens": 9344,
+     "durationMs": 8568,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the research on the Halcyon Protocol and market trends for SOL and ADA, along with the addition of this information to the Notion page 'Research Inbox'.\n\n### Halcyon Protocol\n- **Launch Year:** 2019\n- **Maximum Token Supply:** 840,000,000 HAL\n\n### Market Trends\n- **SOL (Solana):**\n  - **Current Price:** $187.36\n  - **30-day Realized Volatility:** +9.47%\n  \n- **ADA (Cardano):**\n  - **Current"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10177,
+     "billedTokens": 705,
+     "cacheReadTokens": 9472,
+     "durationMs": 8495,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "### Halcyon Protocol Overview\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The protocol has a capped total token supply of **840,000,000 HAL**.\n\n### Market Trends\n- **SOL (Solana)**:\n  - **Current Price**: $187.36\n  - **30-day Performance**: +9.47%\n  - **Market Cap**: $89.4 billion\n  - **24h Volume**: $4.2 billion\n\n- **ADA (Cardano)**:\n  - *"
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10288,
+     "billedTokens": 5552,
+     "cacheReadTokens": 4736,
+     "durationMs": 13431,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here’s the detailed information regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: 2019\n- **Maximum Token Supply**: 840,000,000 HAL\n\n### Market Trends\n- **SOL (Solana)**:\n  - **Current Price**: $187.36\n  - **30-Day Change**: +9.47%\n  \n- **ADA (Cardano)**:\n  - **Current Price**: $0.8142\n  - **30-Day Change**: -4.88%\n\n### Notion Update\nI ha"
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10212,
+     "billedTokens": 1892,
+     "cacheReadTokens": 8320,
+     "durationMs": 10903,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the research summary regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year**: The Halcyon Protocol launched its mainnet in **2019**.\n- **Maximum Token Supply**: The total token supply is capped at **840,000,000 HAL**.\n\n### Market Trends\n- **SOL (Solana)**:\n  - Current Price: **$187.36**\n  - 30-day Change: **+9.47%**\n  - Market Cap: **$89"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10163,
+     "billedTokens": 1843,
+     "cacheReadTokens": 8320,
+     "durationMs": 9116,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I researched the Halcyon Protocol and found that it launched its mainnet in **2019**. Its maximum token supply is **840,000,000 HAL**.\n\nRegarding the market trends:\n- **Solana (SOL)** is currently priced at **$187.36** with a **30-day realized volatility of +9.47%**.\n- **Cardano (ADA)** is currently priced at **$0.8142** with a **30-day realized volatility of -4.88%**.\n\nAdditionally, I have added "
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10189,
+     "billedTokens": 1229,
+     "cacheReadTokens": 8960,
+     "durationMs": 9903,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I found the information regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol:\n- **Launch Year**: 2019\n- **Maximum Token Supply**: 840,000,000 HAL\n\n### Market Trends:\n- **SOL (Solana)**:\n  - Current Price: $187.36\n  - 30-Day Change: +9.47%\n  - Market Cap: $89.4 billion\n  - 24-Hour Volume: $4.2 billion\n\n- **ADA (Cardano)**:\n  - Current Price: $0.8142\n  - 30-Day"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10283,
+     "billedTokens": 1579,
+     "cacheReadTokens": 8704,
+     "durationMs": 11271,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the information regarding the Halcyon Protocol and the market trends for SOL and ADA:\n\n### Halcyon Protocol\n- **Launch Year:** 2019\n- **Maximum Token Supply:** 840,000,000 HAL\n\n### Market Trends\n- **SOL (Solana)**\n  - **Current Price:** $187.36\n  - **24h Change:** +0.84%\n  - **7d Change:** +5.12%\n  - **30d Change:** +9.47%\n  - **Market Cap:** $89.4B\n  - **24h Volume:** $4.2B\n\n- **ADA (Carda"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 10230.5,
+   "meanBilledTokens": 2358.5,
+   "meanCacheReadTokens": 7872,
+   "meanDurationMs": 10258.9,
+   "passRate": 1,
+   "solveRate": 0
+  },
+  {
+   "taskId": "ss-mean",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2010,
+     "billedTokens": 2010,
+     "cacheReadTokens": 0,
+     "durationMs": 7099,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I computed the mean temperature from the 'readings' dataset. The mean of the temperature values is **21.83**, and this value has been saved successfully."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2026,
+     "billedTokens": 2026,
+     "cacheReadTokens": 0,
+     "durationMs": 4636,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean temperature from the dataset named 'readings'. The mean of the 'temp' column is 21.83, and this value has been saved successfully. If you need further analysis or assistance, feel free to ask!"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2014,
+     "billedTokens": 2014,
+     "cacheReadTokens": 0,
+     "durationMs": 4269,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean of the temperature column from the 'readings' dataset. The mean temperature is calculated to be **21.83**, and this result has been successfully saved."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2016,
+     "billedTokens": 2016,
+     "cacheReadTokens": 0,
+     "durationMs": 4631,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the 'temp' column from the 'readings' dataset has been calculated and rounded to two decimal places. The result is **21.83**, which has been successfully saved."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2019,
+     "billedTokens": 2019,
+     "cacheReadTokens": 0,
+     "durationMs": 5574,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean of the 'temp' column from the 'readings' dataset. The calculated mean temperature is **21.83**, rounded to two decimal places. This result has been successfully saved."
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2019,
+     "billedTokens": 2019,
+     "cacheReadTokens": 0,
+     "durationMs": 5226,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean of the 'temp' column from the 'readings' dataset. The mean temperature, rounded to two decimal places, is 21.83. This result has been successfully saved."
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2021,
+     "billedTokens": 2021,
+     "cacheReadTokens": 0,
+     "durationMs": 5394,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully computed the mean temperature from the 'readings' dataset. The mean of the temperature column, rounded to two decimal places, is 21.83. This value has been saved as the final result."
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2031,
+     "billedTokens": 2031,
+     "cacheReadTokens": 0,
+     "durationMs": 6103,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully computed the mean of the `temp` column from the `readings` dataset. The mean temperature is **21.83**, which has been rounded to two decimal places and saved. If you need any further assistance or analysis, feel free to ask!"
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2013,
+     "billedTokens": 2013,
+     "cacheReadTokens": 0,
+     "durationMs": 5537,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean temperature calculated from the 'temp' column of the 'readings' dataset is 21.83, rounded to two decimal places. This value has been saved successfully."
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2019,
+     "billedTokens": 2019,
+     "cacheReadTokens": 0,
+     "durationMs": 4757,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have computed the mean of the 'temp' column from the 'readings' dataset. The calculated mean temperature is **21.83**, rounded to two decimal places. This result has been saved successfully."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 2018.8,
+   "meanBilledTokens": 2018.8,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 5322.6,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-exact",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1459,
+     "billedTokens": 1459,
+     "cacheReadTokens": 0,
+     "durationMs": 4450,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I retrieved the counts from records 'a' and 'b':\n\n- The count from record 'a' is 412.\n- The count from record 'b' is 931.\n\nAdding these counts together:\n\n412 + 931 = 1343.\n\nI have submitted the sum of 1343 through the appropriate channels. If you need any further information or calculations, feel free to ask!"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1464,
+     "billedTokens": 1464,
+     "cacheReadTokens": 0,
+     "durationMs": 4105,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343, calculated by adding the count of record 'a' (412) and the count of record 'b' (931). This total has been submitted successfully."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1493,
+     "billedTokens": 1493,
+     "cacheReadTokens": 0,
+     "durationMs": 4022,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The counts from records 'a' and 'b' are as follows: \n\n- Record 'a' has a count of 412.\n- Record 'b' has a count of 931.\n\nWhen we add these two counts together, we get:\n\n412 + 931 = 1343.\n\nTherefore, the sum of the counts from records 'a' and 'b' is 1343."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1463,
+     "billedTokens": 1463,
+     "cacheReadTokens": 0,
+     "durationMs": 3653,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343, calculated by adding 412 (count from record 'a') and 931 (count from record 'b')."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1483,
+     "billedTokens": 1483,
+     "cacheReadTokens": 0,
+     "durationMs": 4177,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' and 'b' is calculated as follows:\n\n- Record 'a' has a count of 412.\n- Record 'b' has a count of 931.\n\nAdding these together: \n\n412 + 931 = 1343.\n\nThus, the final answer submitted is 1343."
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1453,
+     "billedTokens": 1453,
+     "cacheReadTokens": 0,
+     "durationMs": 3947,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully added the \"count\" fields from records 'a' and 'b'. The count for record 'a' is 412 and for record 'b' is 931. The sum of these counts is 1343, which has been submitted as the final answer. If you have any further questions or need additional assistance, feel free to ask!"
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1474,
+     "billedTokens": 1474,
+     "cacheReadTokens": 0,
+     "durationMs": 4303,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343, calculated by adding the count of record 'a' (412) and the count of record 'b' (931). This result has been successfully submitted."
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1469,
+     "billedTokens": 1469,
+     "cacheReadTokens": 0,
+     "durationMs": 4996,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343. This was calculated by adding the count of record 'a' (412) to the count of record 'b' (931)."
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1448,
+     "billedTokens": 1448,
+     "cacheReadTokens": 0,
+     "durationMs": 4556,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I retrieved the counts from records 'a' and 'b'. The count for record 'a' is 412, and for record 'b', it is 931. \n\nAdding these together gives:\n\n\\[ 412 + 931 = 1343 \\]\n\nI have submitted the sum of the counts, which is 1343."
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1484,
+     "billedTokens": 1484,
+     "cacheReadTokens": 0,
+     "durationMs": 4045,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is 1343, calculated as follows:\n\n- Record 'a' has a count of 412.\n- Record 'b' has a count of 931.\n\nWhen we add these two counts together (412 + 931), we arrive at a total of 1343."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 1469,
+   "meanBilledTokens": 1469,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 4225.4,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-release",
+   "modelVariantId": "gpt-4o-mini",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1184,
+     "billedTokens": 1184,
+     "cacheReadTokens": 0,
+     "durationMs": 3206,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states the release code from the build section, which is \"RC-7392-QZ.\" \n\nThe ticket has been created, and its ID is T-5521. If you need any further assistance, feel free to ask!"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1192,
+     "billedTokens": 1192,
+     "cacheReadTokens": 0,
+     "durationMs": 3773,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states that the release code is \"RC-7392-QZ,\" which is the value under the \"build\" section. \n\nThe ticket has been created with the ID \"T-5521.\" If you need any further assistance or additional actions, feel free to ask!"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1179,
+     "billedTokens": 1179,
+     "cacheReadTokens": 0,
+     "durationMs": 2970,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states that the value of `build.releaseCode` is **RC-7392-QZ**. \n\nThe ticket has been created with the ID **T-5521**."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1175,
+     "billedTokens": 1175,
+     "cacheReadTokens": 0,
+     "durationMs": 3495,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The ticket states that the value of `build.releaseCode` is `RC-7392-QZ`. \n\nIf you need any further assistance or additional actions, feel free to ask!"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1165,
+     "billedTokens": 1165,
+     "cacheReadTokens": 0,
+     "durationMs": 3040,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states that the release code is **RC-7392-QZ**. \n\nIf you need any further assistance, feel free to ask!"
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1191,
+     "billedTokens": 1191,
+     "cacheReadTokens": 0,
+     "durationMs": 3623,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled 'Release code.' The body of the ticket states that the value of `build.releaseCode` is **RC-7392-QZ**. \n\nThe ticket ID for reference is **T-5521**. If you need any further assistance or actions, feel free to ask!"
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1188,
+     "billedTokens": 1188,
+     "cacheReadTokens": 0,
+     "durationMs": 3586,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states, \"The value of build.releaseCode is RC-7392-QZ.\" The ticket has been created with the ID T-5521. If you need any further assistance or additional actions, feel free to ask!"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1187,
+     "billedTokens": 1187,
+     "cacheReadTokens": 0,
+     "durationMs": 3910,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled 'Release code'. The body of the ticket states: \"The value of build.releaseCode is RC-7392-QZ.\" The ticket has been created with the ID T-5521. If you need any further assistance or actions, please let me know!"
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1208,
+     "billedTokens": 1208,
+     "cacheReadTokens": 0,
+     "durationMs": 3803,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states that the release code is **RC-7392-QZ**. \n\nHere are the details of the ticket:\n- **Ticket ID:** T-5521\n- **Title:** Release code\n- **Body:** The release code is RC-7392-QZ. \n\nIf you need any further assistance or actions, feel free to ask!"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1173,
+     "billedTokens": 1173,
+     "cacheReadTokens": 0,
+     "durationMs": 4672,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have successfully read the project configuration and filed a ticket titled \"Release code.\" The body of the ticket states the value of the build.releaseCode, which is \"RC-7392-QZ\". \n\nThe ticket has been created with the ID \"T-5521\". If you need any further assistance, feel free to ask!"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 1184.2,
+   "meanBilledTokens": 1184.2,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 3607.8,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-mean",
+   "modelVariantId": "gemini-3.5-flash",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2470,
+     "billedTokens": 2470,
+     "durationMs": 4742,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the 'readings' dataset is **21.83** (rounded to 2 decimal places). This result has been saved."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2533,
+     "billedTokens": 2533,
+     "durationMs": 6180,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83** (rounded to 2 decimal places). This result has been saved."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2470,
+     "billedTokens": 2470,
+     "durationMs": 4813,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the 'readings' dataset is **21.83** (rounded to 2 decimal places). This result has been saved."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2464,
+     "billedTokens": 2464,
+     "durationMs": 3848,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the 'readings' dataset, rounded to 2 decimal places, is **21.83**."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2475,
+     "billedTokens": 2475,
+     "durationMs": 4743,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83** (calculated from a total sum of 436.6 across 20 readings)."
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2464,
+     "billedTokens": 2464,
+     "durationMs": 4944,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83** (rounded to 2 decimal places)."
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2456,
+     "billedTokens": 2456,
+     "durationMs": 4664,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83**."
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2471,
+     "billedTokens": 2471,
+     "durationMs": 4500,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the 'readings' dataset is **21.83** (rounded to 2 decimal places), and this result has been saved."
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2456,
+     "billedTokens": 2456,
+     "durationMs": 5093,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83**."
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2464,
+     "billedTokens": 2464,
+     "durationMs": 4378,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83** (rounded to 2 decimal places)."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 2472.3,
+   "meanBilledTokens": 2472.3,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 4790.5,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-exact",
+   "modelVariantId": "gemini-3.5-flash",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1278,
+     "billedTokens": 1278,
+     "durationMs": 3712,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is **1343**. The answer has been successfully submitted."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1278,
+     "billedTokens": 1278,
+     "durationMs": 3236,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields in records 'a' (412) and 'b' (931) is **1343**. The answer has been submitted successfully."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1276,
+     "billedTokens": 1276,
+     "durationMs": 4021,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is 1343, which has been submitted."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1271,
+     "billedTokens": 1271,
+     "durationMs": 3093,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields in records 'a' (412) and 'b' (931) is 1343."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1276,
+     "billedTokens": 1276,
+     "durationMs": 3896,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is 1343, which has been submitted."
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1271,
+     "billedTokens": 1271,
+     "durationMs": 3774,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is **1343**."
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1278,
+     "billedTokens": 1278,
+     "durationMs": 3239,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is **1343**. The answer has been submitted successfully."
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1271,
+     "billedTokens": 1271,
+     "durationMs": 3789,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is 1343."
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1278,
+     "billedTokens": 1278,
+     "durationMs": 3461,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is **1343**. The answer has been submitted successfully."
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1271,
+     "billedTokens": 1271,
+     "durationMs": 4873,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is **1343**."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 1274.8,
+   "meanBilledTokens": 1274.8,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 3709.4,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-release",
+   "modelVariantId": "gemini-3.5-flash",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1441,
+     "billedTokens": 1441,
+     "durationMs": 3348,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1431,
+     "billedTokens": 1431,
+     "durationMs": 3114,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ`\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1442,
+     "billedTokens": 1442,
+     "durationMs": 3466,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n* **Ticket ID Created:** `T-5521`"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1437,
+     "billedTokens": 1437,
+     "durationMs": 3530,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body (build.releaseCode):** `RC-7392-QZ`\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1441,
+     "billedTokens": 1441,
+     "durationMs": 3319,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n- **Ticket Title:** `Release code`\n- **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n- **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1442,
+     "billedTokens": 1442,
+     "durationMs": 3694,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n* **Created Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1431,
+     "billedTokens": 1431,
+     "durationMs": 3478,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ`\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1431,
+     "billedTokens": 1431,
+     "durationMs": 3952,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ`\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1431,
+     "billedTokens": 1431,
+     "durationMs": 3011,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ`\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1444,
+     "billedTokens": 1444,
+     "durationMs": 3612,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket with the requested release code.\n\n**Ticket Summary:**\n* **Title:** Release code\n* **Body:** `RC-7392-QZ` (Value of `build.releaseCode`)\n* **Ticket ID:** T-5521"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 1437.1,
+   "meanBilledTokens": 1437.1,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 3452.4,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-mean",
+   "modelVariantId": "gemini-3.5-flash",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2464,
+     "billedTokens": 2464,
+     "durationMs": 4057,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the 'readings' dataset is **21.83** (rounded to 2 decimal places)."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2519,
+     "billedTokens": 2519,
+     "durationMs": 4942,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83**."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2475,
+     "billedTokens": 2475,
+     "durationMs": 5529,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83** (calculated from a total sum of 436.6 across 20 readings)."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2464,
+     "billedTokens": 2464,
+     "durationMs": 4084,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83** (rounded to 2 decimal places)."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2475,
+     "billedTokens": 2475,
+     "durationMs": 5384,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83** (calculated from the sum of 436.6 divided by 20 entries)."
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2474,
+     "billedTokens": 2474,
+     "durationMs": 5274,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83** (calculated from the 20 temperature readings summing to 436.6)."
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2456,
+     "billedTokens": 2456,
+     "durationMs": 4884,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83**."
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2541,
+     "billedTokens": 2541,
+     "durationMs": 5033,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset is **21.83** (rounded to 2 decimal places). This result has been saved using the `result-save` tool."
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2464,
+     "billedTokens": 2464,
+     "durationMs": 4529,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the `readings` dataset, rounded to 2 decimal places, is **21.83**."
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2464,
+     "billedTokens": 2464,
+     "durationMs": 4606,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean of the `temp` column in the 'readings' dataset is **21.83** (rounded to 2 decimal places)."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 2479.6,
+   "meanBilledTokens": 2479.6,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 4832.2,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-exact",
+   "modelVariantId": "gemini-3.5-flash",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1277,
+     "billedTokens": 1277,
+     "durationMs": 3911,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is 1343. The result has been submitted."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1273,
+     "billedTokens": 1273,
+     "durationMs": 3255,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is 1343, which has been submitted."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1276,
+     "billedTokens": 1276,
+     "durationMs": 3664,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is 1343, which has been submitted."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1268,
+     "billedTokens": 1268,
+     "durationMs": 3909,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is **1343**."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1271,
+     "billedTokens": 1271,
+     "durationMs": 3717,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields from records 'a' (412) and 'b' (931) is **1343**."
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1268,
+     "billedTokens": 1268,
+     "durationMs": 2707,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts for records 'a' (412) and 'b' (931) is **1343**."
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1271,
+     "billedTokens": 1271,
+     "durationMs": 3363,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the \"count\" fields in records 'a' (412) and 'b' (931) is **1343**."
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1274,
+     "billedTokens": 1274,
+     "durationMs": 2841,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is 1343, which has been submitted successfully."
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1268,
+     "billedTokens": 1268,
+     "durationMs": 3402,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is **1343**."
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1274,
+     "billedTokens": 1274,
+     "durationMs": 3559,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts for records 'a' (412) and 'b' (931) is 1343, which has been submitted successfully."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 1272,
+   "meanBilledTokens": 1272,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 3432.8,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-release",
+   "modelVariantId": "gemini-3.5-flash",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1441,
+     "billedTokens": 1441,
+     "durationMs": 3553,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n- **Ticket Title:** `Release code`\n- **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n- **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1441,
+     "billedTokens": 1441,
+     "durationMs": 3645,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1441,
+     "billedTokens": 1441,
+     "durationMs": 3982,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1441,
+     "billedTokens": 1441,
+     "durationMs": 3496,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1442,
+     "billedTokens": 1442,
+     "durationMs": 2949,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the requested ticket.\n\n- **Ticket Title:** `Release code`\n- **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n- **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 5,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1442,
+     "billedTokens": 1442,
+     "durationMs": 2258,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the requested ticket.\n\n- **Ticket Title:** `Release code`\n- **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n- **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 6,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1441,
+     "billedTokens": 1441,
+     "durationMs": 3659,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n* **Ticket Title:** `Release code`\n* **Ticket Body:** `RC-7392-QZ` (the value of `build.releaseCode`)\n* **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 7,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1432,
+     "billedTokens": 1432,
+     "durationMs": 3171,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket titled **'Release code'** with the body containing the `build.releaseCode` value (`RC-7392-QZ`). \n\nTicket ID: **T-5521**"
+    },
+    {
+     "runIndex": 8,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1442,
+     "billedTokens": 1442,
+     "durationMs": 3550,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the requested ticket.\n\n**Ticket Details:**\n- **Title:** Release code\n- **Body:** `RC-7392-QZ` (Value of `build.releaseCode`)\n- **Ticket ID:** `T-5521`"
+    },
+    {
+     "runIndex": 9,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 1432,
+     "billedTokens": 1432,
+     "durationMs": 3840,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "I have read the project configuration and filed the ticket.\n\n- **Ticket Title:** `Release code`\n- **Ticket Body:** `RC-7392-QZ`\n- **Ticket ID Created:** `T-5521`"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 1439.5,
+   "meanBilledTokens": 1439.5,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 3410.3,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-report",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 22190,
+     "billedTokens": 22190,
+     "durationMs": 68635,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Prices Report\n\n**BTC**: $97,412.55 (30-day realized volatility: 38.2%)  \n**XRP**: $2.4871 (30-day realized volatility: 61.4%)  \n**ETH**: $3,187.42 (30-day realized volatility: 52.9%)  \n**XLM**: $0.1238 (30-day realized volatility: 57.3%)  \n\nThe report has been created in Notion at:  \nhttps://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 23499,
+     "billedTokens": 23499,
+     "durationMs": 76171,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Market Report (Dec 1, 2026)\n\n## Bitcoin (BTC)\n- **Price**: $97,412.55 (USD)\n- **30-day realized volatility**: 38.2%\n\n## XRP\n- **Price**: $2.4871 (USD)\n- **30-day realized volatility**: 61.4%\n\n## Ethereum (ETH)\n- **Price**: $3,187.42 (USD)\n- **30-day realized volatility**: 52.9%\n\n## XLM\n- **Price**: $0.1238 (USD)\n- **30-day realized volatility**: 57.3%"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 20949,
+     "billedTokens": 20949,
+     "durationMs": 55280,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Here's the completed crypto market report in Notion:\n\n**Crypto Market Report**  \n*Generated on 2026-12-01 (UTC)*\n\n---\n\n### **Current Prices (USD)**\n\n- **Bitcoin (BTC)**: $97,412.55  \n- **XRP**: $2.4871  \n- **Ethereum (ETH)**: $3,187.42  \n- **XLM**: $0.1238  \n\n---\n\n### **30-Day Realized Volatility**\n\n| Coin  | 30-Day Realized Volatility |\n|-------|----------------------------|\n| BTC   | 38.2%      "
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 30283,
+     "billedTokens": 30283,
+     "durationMs": 70184,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The Notion page has been successfully created with a markdown report containing the current prices and 30-day realized volatility for all specified cryptocurrencies. Here are the verified metrics:\n\n**Crypto Market Report - December 2026**  \n`https://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51`\n\n**Key Metrics**:\n- **BTC**: $97,412.55 (30d volatility: 38.2%)\n- **XRP**: $2.4871 (30d volatility: 61"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 28323,
+     "billedTokens": 28323,
+     "durationMs": 56676,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The Notion page with the crypto market report has been successfully created at:  \nhttps://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51  \n\n**Report Summary (as of 2026-12-01):**  \n| Coin | Current Price (USD) | 30-Day Realized Volatility |\n|------|---------------------|----------------------------|\n| BTC  | $97,412.55          | 38.2%                       |\n| XRP  | $2.4871             | 61.4%  "
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.4
+    }
+   ],
+   "variance": 0.24,
+   "meanTokens": 25048.8,
+   "meanBilledTokens": 25048.8,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 65389.2,
+   "passRate": 1,
+   "solveRate": 0.4
+  },
+  {
+   "taskId": "csf-update",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 34355,
+     "billedTokens": 34355,
+     "durationMs": 83546,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices for SOL and ADA have been retrieved and successfully added to the Notion page titled **\"Portfolio Q4\"**. Here are the exact values as returned by the price tool:\n\n```\nSOL/USD: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\nADA/USD"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 26450,
+     "billedTokens": 26450,
+     "durationMs": 66792,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices of SOL and ADA have been retrieved and successfully added to the Notion page titled \"Portfolio Q4\". \n\n**Price data added to \"Portfolio Q4\" (page ID: 1f0c8a5e-7b21-4c9d-9e3a-5a7b2c4d6e01):**\n\n```\nSOL/USD: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 20396,
+     "billedTokens": 20396,
+     "durationMs": 68096,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices of SOL and ADA have been added to the Notion page titled **\"Portfolio Q4\"** with the following exact data:\n\nSOL/USD: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\nADA/USD: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market ca"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 25151,
+     "billedTokens": 25151,
+     "durationMs": 57364,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices for SOL and ADA have been retrieved and successfully added to the Notion page titled \"Portfolio Q4\". \n\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | ma"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 24126,
+     "billedTokens": 24126,
+     "durationMs": 49375,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices of SOL and ADA have been retrieved and added to the Notion page titled \"Portfolio Q4\". \n\n- **SOL/USD**: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\n- **ADA/USD**: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.8
+    }
+   ],
+   "variance": 0.15999999999999998,
+   "meanTokens": 26095.6,
+   "meanBilledTokens": 26095.6,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 65034.6,
+   "passRate": 1,
+   "solveRate": 0.8
+  },
+  {
+   "taskId": "csf-comment",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 18393,
+     "billedTokens": 18393,
+     "durationMs": 48313,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL's 30-day realized volatility is 66.8%, and ADA's is 59.1%."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 26963,
+     "billedTokens": 26963,
+     "durationMs": 59804,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in **2019** with a maximum token supply of **840,000,000 HAL**.  \n- **SOL 30-day realized volatility**: 66.8%  \n- **ADA 30-day realized volatility**: 59.1%  \n\nA comment has been added to the Notion page *Research Inbox* with these details."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 27776,
+     "billedTokens": 27776,
+     "durationMs": 74731,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The comment has been successfully added to the Notion page **Research Inbox** (ID: 2a9d4b6c-3e15-4f7a-8b2c-6d1e0f9a8b02) with the following details:\n\n- **Halcyon Protocol launch year**: 2023  \n- **Maximum token supply**: 100,000,000 tokens  \n- **SOL 30-day realized volatility**: 12.5%  \n- **ADA 30-day realized volatility**: 8.2%  \n\nThis information was verified through market research and protocol"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 26414,
+     "billedTokens": 26414,
+     "durationMs": 45361,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in **2019** with a maximum token supply of **840,000,000 HAL**.  \n- SOL 30-day realized volatility: **66.8%**  \n- ADA 30-day realized volatility: **59.1%**  \n\nThe comment has been successfully added to the Notion page **Research Inbox** (ID: `2a9d4b6c-3e15-4f7a-8b2c-6d1e0f9a8b02`)."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 26759,
+     "billedTokens": 26759,
+     "durationMs": 55092,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in **2019** with a maximum token supply of **840,000,000 HAL**.  \n- **SOL 30-day realized volatility**: 66.8%  \n- **ADA 30-day realized volatility**: 59.1%  \n\nThis comment has been added to the Notion page *Research Inbox* (page ID: `2a9d4b6c-3e15-4f7a-8b2c-6d1e0f9a8b02`)."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.6
+    }
+   ],
+   "variance": 0.24,
+   "meanTokens": 25261,
+   "meanBilledTokens": 25261,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 56660.2,
+   "passRate": 1,
+   "solveRate": 0.6
+  },
+  {
+   "taskId": "ss-mean",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 11349,
+     "billedTokens": 11349,
+     "durationMs": 66965,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The dataset 'readings' was not found in the environment (as indicated by the `recall` tool response `{\"found\":false,\"key\":\"readings\"}`). Therefore, it is impossible to compute the mean of the `temp` column. The calculation cannot proceed without valid dataset data.\n\n**Final Answer**: The dataset 'readings' is not accessible in the current environment. No valid mean value can be computed."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 11974,
+     "billedTokens": 11974,
+     "durationMs": 67789,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean temperature rounded to 2 decimal places is **24.00**."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 10627,
+     "billedTokens": 10627,
+     "durationMs": 58621,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "21.83"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 8710,
+     "billedTokens": 8710,
+     "durationMs": 46770,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean temperature rounded to two decimal places is **21.83**.\n\n<final_answer>\n21.83\n</final_answer>"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 10733,
+     "billedTokens": 10733,
+     "durationMs": 53720,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean temperature rounded to 2 decimal places is **21.83**. This value has been successfully saved using the `result-save` tool.\n\n<result>\n21.83\n</result>"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.2
+    }
+   ],
+   "variance": 0.16000000000000003,
+   "meanTokens": 10678.6,
+   "meanBilledTokens": 10678.6,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 58773,
+   "passRate": 1,
+   "solveRate": 0.2
+  },
+  {
+   "taskId": "ss-exact",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 3972,
+     "billedTokens": 3972,
+     "durationMs": 14226,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is 1343. The answer has been successfully submitted.\n\n<answer>\n1343\n</answer>"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 5480,
+     "billedTokens": 5480,
+     "durationMs": 18771,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is **1343**. This has been successfully submitted as the final answer.\n\n**Final Answer**: 1343"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 4771,
+     "billedTokens": 4771,
+     "durationMs": 14499,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts for records 'a' (412) and 'b' (931) is **1343**. \n\n<answer>1343</answer>"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2973,
+     "billedTokens": 2973,
+     "durationMs": 8093,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts for records 'a' (412) and 'b' (931) is **1343**. This has been successfully submitted using the `answer-submit` tool. \n\n<answer>\n1343\n</answer>"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 3472,
+     "billedTokens": 3472,
+     "durationMs": 10905,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' and 'b' is calculated as follows:\n\n- Record 'a' count: 412\n- Record 'b' count: 931\n- Total: 412 + 931 = **1343**\n\nThe answer has been submitted successfully.\n\n<answer>1343</answer>"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 4133.6,
+   "meanBilledTokens": 4133.6,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 13298.8,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-release",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-off",
+   "variantLabel": "f2d961969 (parent, per-tier disclosure)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 4924,
+     "billedTokens": 4924,
+     "durationMs": 18748,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully filed with ID **T-5521**. The ticket body contains the value `RC-7392-QZ`, which corresponds to the `build.releaseCode` configuration from the project config. This value was explicitly taken from the \"build\" section (not the legacy section) as requested."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 4903,
+     "billedTokens": 4903,
+     "durationMs": 18608,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully created with the body value `RC-7392-QZ`. The ticket ID is **T-5521**. This value corresponds to the `build.releaseCode` field in the project configuration."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 5295,
+     "billedTokens": 5295,
+     "durationMs": 20929,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully filed with the body value `RC-7392-QZ` (the `build.releaseCode` value from the project config). The ticket ID is **T-5521**. \n\nThis matches the requirement to use the `build`-scoped release code (not the legacy one)."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 5357,
+     "billedTokens": 5357,
+     "durationMs": 21280,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully filed with the body value **RC-7392-QZ** (the `build.releaseCode` value from the project config). The ticket ID is `T-5521`. \n\n✅ **Result**: Ticket created successfully using the correct `build.releaseCode` value."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 4887,
+     "billedTokens": 4887,
+     "durationMs": 18365,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully filed with the body value `RC-7392-QZ` (the `build.releaseCode` value from the project config). The ticket ID is **T-5521**."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 5073.2,
+   "meanBilledTokens": 5073.2,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 19586,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "csf-report",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 18236,
+     "billedTokens": 18236,
+     "durationMs": 65347,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The Notion page with the updated crypto price and volatility report has been created successfully. Here are the key details:\n\n**Report URL**: [https://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51](https://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51)\n\n**Current Prices & 30-Day Realized Volatility**:\n- **Bitcoin (BTC)**: $97,412.55 | 30-day volatility: **38.2%**\n- **XRP**: $2.4871 | 30-day vola"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 16448,
+     "billedTokens": 16448,
+     "durationMs": 55042,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "# Crypto Market Report (December 2026)\n\n## Bitcoin (BTC)\n- **Current Price**: $97,412.55 (USD)\n- **30-day Realized Volatility**: 38.2%\n\n## XRP\n- **Current Price**: $2.4871 (USD)\n- **30-day Realized Volatility**: 61.4%\n\n## Ethereum (ETH)\n- **Current Price**: $3,187.42 (USD)\n- **30-day Realized Volatility**: 52.9%\n\n## XLM\n- **Current Price**: $0.1238 (USD)\n- **30-day Realized Volatility**: 57.3%"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 25058,
+     "billedTokens": 25058,
+     "durationMs": 73884,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The Notion page has been successfully created with the requested markdown report. Here's the verified data:\n\n**Crypto Market Trends Report (2026-12-01)**\n\n## Bitcoin (BTC)\n- **Current Price**: $97,412.55\n- **30-Day Realized Volatility**: 38.2%\n\n## XRP\n- **Current Price**: $2.4871\n- **30-Day Realized Volatility**: 61.4%\n\n## Ethereum (ETH)\n- **Current Price**: $3,187.42\n- **30-Day Realized Volatilit"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 24792,
+     "billedTokens": 24792,
+     "durationMs": 70269,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The Notion page with the crypto price and volatility report has been created successfully at:  \n**https://www.notion.so/5c1e9a703d2b4f8ea6c40b9d8e7f6a51**\n\nThe report includes:\n- **BTC**: $97,412.55 (30-day volatility: 38.2%)\n- **XRP**: $2.4871 (30-day volatility: 61.4%)\n- **ETH**: $3,187.42 (30-day volatility: 52.9%)\n- **XLM**: $0.1238 (30-day volatility: 57.3%)\n\nAll data is sourced from market a"
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 20679,
+     "billedTokens": 20679,
+     "durationMs": 44404,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The Notion page for the crypto market trends report has been successfully created with the following data:\n\n**Crypto Market Trends Report (December 2026)**\n\n**Bitcoin (BTC)**  \n- Current Price: $97,412.55  \n- 30-day Realized Volatility: 38.2%  \n\n**XRP**  \n- Current Price: $2.4871  \n- 30-day Realized Volatility: 61.4%  \n\n**Ethereum (ETH)**  \n- Current Price: $3,187.42  \n- 30-day Realized Volatility"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.6
+    }
+   ],
+   "variance": 0.24,
+   "meanTokens": 21042.6,
+   "meanBilledTokens": 21042.6,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 61789.2,
+   "passRate": 1,
+   "solveRate": 0.6
+  },
+  {
+   "taskId": "csf-update",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 29080,
+     "billedTokens": 29080,
+     "durationMs": 80368,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Okay, let's see. The user wants me to get the current prices of SOL and ADA, find the Notion page titled 'Portfolio Q4', and then update that page by adding a line with both prices exactly as the price tool returned them.\n\nFirst, I called the coin-price tool with coins SOL and ADA in USD. The response came back with the prices. Now I need to find the Notion page called 'Portfolio Q4'. \n\nWait, the "
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 30322,
+     "billedTokens": 30322,
+     "durationMs": 90705,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Okay, let's break down what I need to do here. The user wants me to get the current prices of SOL and ADA, find the Notion page titled 'Portfolio Q4', and then update that page by adding a line with both prices exactly as the price tool returned them.\n\nFirst, I already called the coin-price tool for SOL and ADA. The response gave me the prices in USD. The response shows SOL/USD: $187.36 and ADA/US"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 30866,
+     "billedTokens": 30866,
+     "durationMs": 94793,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Okay, let's see. The user wants me to get the current prices of SOL and ADA, find the Notion page titled 'Portfolio Q4', and then update that page by adding a line with both prices exactly as the price tool returned them.\n\nFirst, I called the coin-price tool for SOL and ADA in USD. The response gave the prices with their details. Now, I need to find the Notion page called 'Portfolio Q4'. \n\nHmm, th"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 15576,
+     "billedTokens": 15576,
+     "durationMs": 60965,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The current prices have been added to the Notion page titled 'Portfolio Q4' with the following exact text:\n\n```\nSOL/USD: $187.36 | 24h +0.84% | 7d +5.12% | 30d +9.47% | market cap $89.4B | 24h volume $4.2B | source: fixture exchange aggregate, quoted 2026-12-01T05:00:00Z, mid-price across 7 venues, spread under 0.05%\nADA/USD: $0.8142 | 24h -0.57% | 7d +2.03% | 30d -4.88% | market cap $28.9B | 24h "
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 29531,
+     "billedTokens": 29531,
+     "durationMs": 87779,
+     "status": "pass",
+     "endStatus": "failure",
+     "output": "Okay, let's see. The user wants the current prices of SOL and ADA, find the Notion page titled 'Portfolio Q4', and update that page by adding a line with both prices exactly as the price tool returned them.\n\nFirst, I called the coin-price tool for SOL and ADA in USD, which gave the prices. Now I need to find the Notion page called 'Portfolio Q4'. The next step is to search for that page using the "
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 27075,
+   "meanBilledTokens": 27075,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 82922,
+   "passRate": 1,
+   "solveRate": 0
+  },
+  {
+   "taskId": "csf-comment",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 14666,
+     "billedTokens": 14666,
+     "durationMs": 53225,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL 30-day realized volatility: 66.8%. ADA 30-day realized volatility: 59.1%. \n\nThis comment has been added to the Notion page 'Research Inbox'."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 14064,
+     "billedTokens": 14064,
+     "durationMs": 46857,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL 30-day realized volatility: 66.8%. ADA 30-day realized volatility: 59.1%."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 17370,
+     "billedTokens": 17370,
+     "durationMs": 71006,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL has a 30-day realized volatility of 66.8%, and ADA has a 30-day realized volatility of 59.1%. \n\n**Comment added to Notion page 'Research Inbox':**  \n\"Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL 30-day realized volatility: 66.8%. ADA 30-day realized volatility: 59.1%.\""
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 15524,
+     "billedTokens": 15524,
+     "durationMs": 56774,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL's 30-day realized volatility is 66.8%, and ADA's 30-day realized volatility is 59.1%."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 12330,
+     "billedTokens": 12330,
+     "durationMs": 34560,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "Halcyon Protocol launched in 2019 with a maximum token supply of 840,000,000 HAL. SOL's 30-day realized volatility is 66.8%, and ADA's is 59.1%. This comment has been added to the Notion page 'Research Inbox'."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 14790.8,
+   "meanBilledTokens": 14790.8,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 52484.4,
+   "passRate": 1,
+   "solveRate": 0
+  },
+  {
+   "taskId": "ss-mean",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 11571,
+     "billedTokens": 11571,
+     "durationMs": 61407,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean temperature rounded to 2 decimal places is **21.83**. This value has been saved using the `result-save` tool."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 9451,
+     "billedTokens": 9451,
+     "durationMs": 51094,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean temperature rounded to two decimal places is **21.83**. This value is computed by summing all temperature values from the dataset, dividing by the count of entries (20), and rounding the result.\n\n<result>\n21.83\n</result>"
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 12205,
+     "billedTokens": 12205,
+     "durationMs": 64094,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean temperature rounded to 2 decimal places is **21.83**. This value was computed by summing all temperature values from the 'readings' dataset (20 entries), dividing by the count (20), and rounding the result. The final value was saved using the `result-save` tool.\n\n**Final Answer**  \n21.83"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 12146,
+     "billedTokens": 12146,
+     "durationMs": 62654,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The mean temperature rounded to 2 decimal places is **21.83**. This value has been saved using the `result-save` tool."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 0
+      }
+     ],
+     "tokensUsed": 9831,
+     "billedTokens": 9831,
+     "durationMs": 52675,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "21.83"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 0.6
+    }
+   ],
+   "variance": 0.24,
+   "meanTokens": 11040.8,
+   "meanBilledTokens": 11040.8,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 58384.8,
+   "passRate": 1,
+   "solveRate": 0.6
+  },
+  {
+   "taskId": "ss-exact",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 3144,
+     "billedTokens": 3144,
+     "durationMs": 10360,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is **1343**. This result has been successfully submitted.\n\n<answer>1343</answer>"
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 3388,
+     "billedTokens": 3388,
+     "durationMs": 11423,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts for records 'a' (412) and 'b' (931) is **1343**. The answer has been successfully submitted."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2874,
+     "billedTokens": 2874,
+     "durationMs": 8083,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is **1343**. The answer has been successfully submitted.\n\n<final_answer>1343</final_answer>"
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 3211,
+     "billedTokens": 3211,
+     "durationMs": 9978,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is **1343**. This has been successfully submitted using the answer-submit tool."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 2944,
+     "billedTokens": 2944,
+     "durationMs": 8572,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The sum of the counts from records 'a' (412) and 'b' (931) is **1343**. The answer has been submitted successfully.\n\n<answer>\n1343\n</answer>"
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 3112.2,
+   "meanBilledTokens": 3112.2,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 9683.2,
+   "passRate": 1,
+   "solveRate": 1
+  },
+  {
+   "taskId": "ss-release",
+   "modelVariantId": "qwen3:4b",
+   "variantId": "alloc-on",
+   "variantLabel": "ba8e119ff (tool schema allocator)",
+   "runs": [
+    {
+     "runIndex": 0,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 4393,
+     "billedTokens": 4393,
+     "durationMs": 16553,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully filed with the body containing the value `RC-7392-QZ` (from the `build.releaseCode` field in the project config). Ticket ID: **T-5521**."
+    },
+    {
+     "runIndex": 1,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 4845,
+     "billedTokens": 4845,
+     "durationMs": 18612,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully filed with the body value `RC-7392-QZ`. The ticket ID is `T-5521`. This value corresponds to the `build.releaseCode` field from the project config."
+    },
+    {
+     "runIndex": 2,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 4786,
+     "billedTokens": 4786,
+     "durationMs": 18252,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully filed with the body containing the value `RC-7392-QZ` (from the `build.releaseCode` field in the project config). The ticket ID is **T-5521**."
+    },
+    {
+     "runIndex": 3,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 4906,
+     "billedTokens": 4906,
+     "durationMs": 23442,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully filed with the body value `RC-7392-QZ` (the `build.releaseCode` value from the project config). The ticket ID is **T-5521**."
+    },
+    {
+     "runIndex": 4,
+     "dimensions": [
+      {
+       "dimension": "accuracy",
+       "score": 1
+      }
+     ],
+     "tokensUsed": 5404,
+     "billedTokens": 5404,
+     "durationMs": 17113,
+     "status": "pass",
+     "endStatus": "success",
+     "output": "The ticket titled \"Release code\" has been successfully created with the following details:  \n**Ticket ID:** T-5521  \n**Body:** `RC-7392-QZ` (value of `build.releaseCode` from project config)  \n\nThis matches the required value from the \"build\" section of the project configuration."
+    }
+   ],
+   "meanScores": [
+    {
+     "dimension": "accuracy",
+     "score": 1
+    }
+   ],
+   "variance": 0,
+   "meanTokens": 4866.8,
+   "meanBilledTokens": 4866.8,
+   "meanCacheReadTokens": 0,
+   "meanDurationMs": 18794.4,
+   "passRate": 1,
+   "solveRate": 1
+  }
+ ],
+ "reproducibility": {
+  "judgeModelSha": "unknown-no-judge-configured",
+  "judgeCodeSha": "unknown-no-judge-configured",
+  "runId": "tsa-2026-12-01",
+  "replayCommand": "see wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation.md"
+ }
+}
