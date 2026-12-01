@@ -148,5 +148,10 @@ export function deleteWarning(v: GlobalVariable): string {
     : `${parts.join(" and ")} use ${token}. After deleting it they stay unresolved until you define it again.`;
 }
 
+/** "1 agent · 2 prompts": how many saved agents and prompts reference a variable (list rows). */
+export function usageCounts(usage: { readonly agents: number; readonly prompts: number }): string {
+  return `${usage.agents} agent${usage.agents === 1 ? "" : "s"} · ${usage.prompts} prompt${usage.prompts === 1 ? "" : "s"}`;
+}
+
 /** The token a variable is written as. */
 export const tokenOf = (v: { readonly name: string; readonly secret: boolean }): string => (v.secret ? `{{secret.${v.name}}}` : `{{${v.name}}}`);

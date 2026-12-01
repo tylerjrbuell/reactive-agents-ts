@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createVariable, deleteWarning, fetchVariables, lookupKnownValues, patchVariable, tokenOf, variableOf, type GlobalVariable } from "./variables-data.js";
+import { createVariable, deleteWarning, fetchVariables, lookupKnownValues, patchVariable, tokenOf, usageCounts, variableOf, type GlobalVariable } from "./variables-data.js";
 
 const v = (over: Partial<GlobalVariable> & { name: string }): GlobalVariable => ({
   id: 1,
@@ -10,6 +10,13 @@ const v = (over: Partial<GlobalVariable> & { name: string }): GlobalVariable => 
   scope: "global",
   usage: { agents: 0, prompts: 0 },
   ...over,
+});
+
+describe("usageCounts", () => {
+  it("is singular for one and plural otherwise", () => {
+    expect(usageCounts({ agents: 1, prompts: 1 })).toBe("1 agent · 1 prompt");
+    expect(usageCounts({ agents: 0, prompts: 2 })).toBe("0 agents · 2 prompts");
+  });
 });
 
 describe("variableOf", () => {

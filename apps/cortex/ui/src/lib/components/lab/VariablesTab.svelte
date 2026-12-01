@@ -28,6 +28,7 @@
     fetchVariables,
     patchVariable,
     tokenOf,
+    usageCounts,
     type BuiltinVariable,
     type GlobalVariable,
     type VariableBody,
@@ -131,7 +132,7 @@
               <span class="vt-meta">
                 <Badge data>{v.secret ? "secret" : v.type}</Badge>
                 {#if v.secret}<Badge tone={v.set ? "ok" : "warn"}>{v.set ? "set" : "not set"}</Badge>{/if}
-                <span class="vt-use">{v.usage.agents} agents · {v.usage.prompts} prompts</span>
+                <span class="vt-use">{usageCounts(v.usage)}</span>
               </span>
             </button>
           </li>
