@@ -1,0 +1,5 @@
+2026-12-01T00:39:25-05:00 preflight arm=on model=qwen3:4b load1=2.17 otherBench=0 ollama=[qwen3:4b,]
+2026-12-01T00:39:46-05:00 preflight arm=on model=qwen3:4b load1=1.92 otherBench=1 ollama=[nomic-embed-text:latest,qwen3:4b,]
+2026-12-01T00:40:14-05:00 preflight arm=on model=qwen3:4b load1=1.61 otherBench=0 ollama=[nomic-embed-text:latest,qwen3:4b,]
+2026-12-01T00:44:30-05:00 preflight arm=off model=qwen3:4b load1=1.85 otherBench=0 ollama=[bonsai-2:27b,]
+2026-12-01T00:48:17-05:00 preflight arm=on model=qwen3:4b load1=1.84 otherBench=0 foreignModels=0 ollama=[qwen3:4b,]

@@ -1,0 +1,10 @@
+on qwen3:4b csf-report#0 fail success 96s turns=6 in/turn=3866 calls=5 rep=0 price=1 recall=0 budgetHid=5 digest=0 compact=0 tools1=11
+on qwen3:4b csf-update#0 fail success 58s turns=2 in/turn=3074 calls=2 rep=0 price=1 recall=0 budgetHid=2 digest=0 compact=0 tools1=11
+on qwen3:4b csf-comment#0 fail success 53s turns=2 in/turn=3382 calls=4 rep=0 price=0 recall=0 budgetHid=2 digest=0 compact=0 tools1=11
+budget reached; next cell csf-report#1
+off qwen3:4b csf-report#0 fail success 48s turns=2 in/turn=17761 calls=2 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=38
+off qwen3:4b csf-update#0 fail success 58s turns=3 in/turn=17811 calls=3 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=38
+off qwen3:4b csf-comment#0 fail success 63s turns=2 in/turn=18482 calls=4 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=38
+off qwen3:4b csf-report#1 fail success 43s turns=3 in/turn=11935 calls=1 rep=0 price=0 recall=0 budgetHid=0 digest=0 compact=0 tools1=38
+budget reached; next cell csf-update#1
+on qwen3:4b csf-report#1 fail success 48s turns=3 in/turn=2847 calls=5 rep=0 price=1 recall=0 budgetHid=2 digest=0 compact=0 tools1=11
