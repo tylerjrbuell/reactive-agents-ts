@@ -12,7 +12,7 @@ import {
 import type { ChannelError } from "../errors.js";
 import type { InboundMessage } from "../types.js";
 import { AdapterHub } from "./adapter-hub.js";
-import { chooseAckText, pickAckText, resolveAck, withTurnAck, type AckPortResult } from "./ack.js";
+import { chooseAckText, pickAckText, resolveAck, sanitizeAckText, stripSentNarration, withTurnAck, type AckPortResult, type ChosenAck } from "./ack.js";
 import { ConversationPolicy, combineMessages, type RunningTurn, type TurnEntry } from "./conversation-policy.js";
 import { InboxTracker } from "./inbox-tracker.js";
 import type { InboxCounts } from "./inbox.js";
@@ -752,8 +752,9 @@ export class RouterEngine {
         taskId,
         ...(live?.mode === "fold" ? { takeFolded: () => self.policy.take(live.turn) } : {}),
       };
+      const sentAck: { narration?: string } = {}; // narration the sender already got as the ack
       const attempt = yield* Effect.either(
-        self.acknowledged(route, role, adapterId, msg, taskId, simulated, baseTurn, (turn, noteSession) => Effect.gen(function* () {
+        self.acknowledged(route, role, adapterId, msg, taskId, simulated, baseTurn, sentAck, (turn, noteSession) => Effect.gen(function* () {
           const entry = yield* self.session(key, route, role, adapterId, msg, simulated);
           noteSession(entry.session);
           const send = entry.session.send(turn);
@@ -809,10 +810,11 @@ export class RouterEngine {
         ...(reply.runId !== undefined ? { runId: reply.runId } : {}),
         ...(reply.agentId !== undefined ? { agentId: reply.agentId } : {}),
       });
-      if (!reply.text || simulated || !self.hub.has(adapterId)) {
+      const answer = stripSentNarration(reply.text, sentAck.narration);
+      if (!answer || simulated || !self.hub.has(adapterId)) {
         return { _tag: "Answered", routeId: route.id, role, reply } as const;
       }
-      const sent = yield* Effect.either(self.reply(adapterId, msg, reply.text, taskId, route, args.keys));
+      const sent = yield* Effect.either(self.reply(adapterId, msg, answer, taskId, route, args.keys));
       return Either.isRight(sent)
         ? ({ _tag: "Answered", routeId: route.id, role, reply, receipt: sent.right } as const)
         : ({ _tag: "Answered", routeId: route.id, role, reply, deliveryError: sent.left } as const);
@@ -820,8 +822,9 @@ export class RouterEngine {
   }
 
   /**
-   * Wrap a running turn with the route's acknowledgement (typing pulse, then one message after
-   * `ack.afterMs`). Off for simulations, `ack: false`/absent, and unregistered adapters. The ack goes
+   * Wrap a running turn with the route's acknowledgement (typing pulse, then at most one message:
+   * narration as it arrives, or a canned/model text at `ack.afterMs`). Records sent narration in
+   * `sentAck` so the final reply does not repeat it. Off for simulations, `ack: false`/absent, and unregistered adapters. The ack goes
    * straight to the adapter, never through the session, so it is not agent history; a failed ack
    * is swallowed (`ErrorSwallowed`) and never fails the turn.
    */
@@ -833,6 +836,7 @@ export class RouterEngine {
     taskId: string,
     simulated: boolean,
     baseTurn: RoutedTurn,
+    sentAck: { narration?: string },
     run: (turn: RoutedTurn, noteSession: (session: RoutedSession) => void) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E> {
     const ack = resolveAck(route.ack);
@@ -840,10 +844,15 @@ export class RouterEngine {
     // Per-turn closure state: the latest narration, the live session, and whether the ack already went out.
     let narration: string | undefined;
     let sealed = false;
+    const firstNarration = Effect.runSync(Deferred.make<string>()); // `narration` source: first usable text
     const turn: RoutedTurn =
-      ack.source === "model"
-        ? { ...baseTurn, onProgress: (text) => { if (!sealed && typeof text === "string") narration = text; } }
-        : baseTurn;
+      ack.source === "canned"
+        ? baseTurn
+        : { ...baseTurn, onProgress: (text) => {
+            if (sealed || typeof text !== "string") return;
+            narration = text;
+            if (sanitizeAckText(text) !== undefined) Effect.runSync(Deferred.succeed(firstNarration, text));
+          } };
     const conversation = {
       channelId: msg.channelId,
       ...(typeof msg.metadata["threadId"] === "string" ? { threadId: msg.metadata["threadId"] } : {}),
@@ -856,8 +865,26 @@ export class RouterEngine {
     let noPort = false;
     let portStartedAt: number | undefined;
     let portFinishedAt: number | undefined;
+    const deliverAck = (chosen: ChosenAck, ackLatencyMs?: number) => Effect.gen(this, function* () {
+      if (chosen.source === "narration") sentAck.narration = narration;
+      yield* this.reply(adapterId, msg, chosen.text, taskId, route);
+      yield* this.emit({ _tag: "ChannelTurnAcknowledged", routeId: route.id, role, source: chosen.source, ...(ackLatencyMs !== undefined ? { ackLatencyMs } : {}),...(chosen.fallbackReason ? { ackFallbackReason: chosen.fallbackReason } : {}), simulated });
+    }).pipe(
+      Effect.catchAll((error) => emitErrorSwallowed({ site: "channels/src/routing/engine.ts:ack", tag: errorTag(error) })),
+    );
+    // `narration` source: forward the first usable narration at once. Uninterruptible once it wins
+    // the seal, so a turn ending mid-send waits for it and the final reply always lands after it.
+    const forwardNarration = Effect.uninterruptibleMask((restore) =>
+      Effect.flatMap(restore(Deferred.await(firstNarration)), (raw) => {
+        if (sealed) return Effect.void;
+        sealed = true;
+        narration = raw;
+        return deliverAck({ text: sanitizeAckText(raw) ?? raw, source: "narration" });
+      }),
+    );
     const background: Effect.Effect<void> | undefined =
-      ack.source === "model"
+      ack.source === "narration" ? forwardNarration
+      : ack.source === "model"
         ? Effect.gen(function* () {
             const s = yield* Deferred.await(sessionReady);
             const port = s.acknowledge?.(turn);
@@ -875,6 +902,7 @@ export class RouterEngine {
     };
     const turnEffect = run(turn, noteSession);
     const sendAck = Effect.gen(this, function* () {
+      if (sealed) return; // narration already went out
       sealed = true; // one ack only: narration pushed from here on is dropped
       const chosen = yield* chooseAckText({
         ack,
@@ -889,11 +917,8 @@ export class RouterEngine {
         chosen.source !== "narration" && portStartedAt !== undefined
           ? Math.max(0, (portFinishedAt ?? now) - portStartedAt)
           : undefined;
-      yield* this.reply(adapterId, msg, chosen.text, taskId, route);
-      yield* this.emit({ _tag: "ChannelTurnAcknowledged", routeId: route.id, role, source: chosen.source, ...(ackLatencyMs !== undefined ? { ackLatencyMs } : {}),...(chosen.fallbackReason ? { ackFallbackReason: chosen.fallbackReason } : {}), simulated });
-    }).pipe(
-      Effect.catchAll((error) => emitErrorSwallowed({ site: "channels/src/routing/engine.ts:ack", tag: errorTag(error) })),
-    );
+      yield* deliverAck(chosen, ackLatencyMs);
+    });
     return withTurnAck(turnEffect, { ack, pulse: pulse?.pipe(Effect.ignore), sendAck, ...(background ? { background } : {}) });
   }
 

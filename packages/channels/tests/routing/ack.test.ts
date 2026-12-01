@@ -4,7 +4,7 @@ import type { AgentEvent } from "@reactive-agents/core";
 import type { ChannelAdapter } from "../../src/adapter.js";
 import { TelegramChannelAdapter } from "../../src/adapters/telegram.js";
 import { channelError } from "../../src/errors.js";
-import { MAX_MODEL_ACK_CHARS, type AckPortResult, pickAckText, resolveAck, sanitizeAckText } from "../../src/routing/ack.js";
+import { MAX_MODEL_ACK_CHARS, type AckPortResult, pickAckText, resolveAck, sanitizeAckText, stripSentNarration } from "../../src/routing/ack.js";
 import { makeMemoryLeases } from "../../src/routing/lease.js";
 import { makeRouteMeter } from "../../src/routing/meter.js";
 import { createChannelRouter, type ChannelRouterOptions } from "../../src/routing/router.js";
@@ -24,6 +24,8 @@ const route = (over: Partial<RouteSpecInput> = {}): RouteSpecInput => ({
   allow: ["scripted:alice"],
   ...over,
 });
+/** The fixed-text source (the default source is `narration`). */
+const canned = { source: "canned" } as const;
 
 /** An agent whose turn takes `ms` of (test) time, then answers "final". */
 const slowAgent = (ms: number): AgentResolver => ({
@@ -63,7 +65,7 @@ describe("route ack", () => {
   test("a quick turn gets no ack message; typing started at once", async () => {
     const t = withTyping();
     await runRouter(
-      { channels: [t.adapter], routes: [route({ ack: {} })], agents: slowAgent(1000) },
+      { channels: [t.adapter], routes: [route({ ack: canned })], agents: slowAgent(1000) },
       Effect.gen(function* () {
         t.inner.push(env());
         yield* settle;
@@ -83,7 +85,7 @@ describe("route ack", () => {
     await runRouter(
       {
         channels: [t.adapter],
-        routes: [route({ ack: {} })],
+        routes: [route({ ack: canned })],
         agents: slowAgent(10_000),
         eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
       },
@@ -112,7 +114,7 @@ describe("route ack", () => {
     await runRouter(
       {
         channels: [t.adapter],
-        routes: [route({ ack: { afterMs: 500, text: "Working", typing: false } })],
+        routes: [route({ ack: { ...canned, afterMs: 500, text: "Working", typing: false } })],
         agents: slowAgent(5000),
       },
       Effect.gen(function* () {
@@ -127,7 +129,7 @@ describe("route ack", () => {
   test("a failing ack send never fails the turn", async () => {
     const t = withTyping("On it...");
     await runRouter(
-      { channels: [t.adapter], routes: [route({ ack: {} })], agents: slowAgent(8000) },
+      { channels: [t.adapter], routes: [route({ ack: canned })], agents: slowAgent(8000) },
       Effect.gen(function* () {
         t.inner.push(env());
         yield* advance(4000);
@@ -158,7 +160,7 @@ describe("route ack", () => {
   test("a denied sender gets no ack and no typing", async () => {
     const t = withTyping();
     await runRouter(
-      { channels: [t.adapter], routes: [route({ ack: {} })], agents: slowAgent(9000) },
+      { channels: [t.adapter], routes: [route({ ack: canned })], agents: slowAgent(9000) },
       Effect.gen(function* () {
         t.inner.push(env({ userId: "mallory" }));
         yield* advance(10_000);
@@ -189,7 +191,7 @@ describe("route ack", () => {
   test("an adapter without sendTyping still gets the ack message", async () => {
     const inner = makeScriptedAdapter({ id: "chan" });
     await runRouter(
-      { channels: [inner], routes: [route({ ack: {} })], agents: slowAgent(6000) },
+      { channels: [inner], routes: [route({ ack: canned })], agents: slowAgent(6000) },
       Effect.gen(function* () {
         inner.push(env());
         yield* advance(4000);
@@ -205,6 +207,8 @@ const modelAgent = (opts: {
   narrate?: ReadonlyArray<{ at: number; text: string }>;
   acknowledge?: () => Effect.Effect<AckPortResult, never>;
   calls?: { ack: number; history: string[] };
+  /** Final answer text. Default "final". */
+  answer?: string;
 }): AgentResolver => ({
   open: () =>
     Effect.succeed({
@@ -218,7 +222,7 @@ const modelAgent = (opts: {
           }
           yield* Effect.sleep(opts.ms - at);
           opts.calls?.history.push("final");
-          return { text: "final" };
+          return { text: opts.answer ?? "final" };
         }),
       ...(opts.acknowledge
         ? {
@@ -368,7 +372,7 @@ describe("route ack: source model", () => {
       await runRouter(
         {
           channels: [t.adapter],
-          routes: [mode === "canned" ? route({ ack: {} }) : modelRoute()],
+          routes: [mode === "canned" ? route({ ack: canned }) : modelRoute()],
           agents: modelAgent({ ms: 10_000, narrate: [{ at: 1000, text: "Looking" }], acknowledge: () => Effect.succeed("") }),
           eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
         },
@@ -401,7 +405,7 @@ describe("route ack: source model", () => {
     await runRouter(
       {
         channels: [t.adapter],
-        routes: [route({ ack: {} })],
+        routes: [route({ ack: canned })],
         agents: modelAgent({ ms: 8000, narrate: [{ at: 100, text: "narrated" }], acknowledge: () => Effect.succeed("port"), calls }),
       },
       Effect.gen(function* () {
@@ -475,7 +479,7 @@ describe("route ack: source model", () => {
       await runRouter(
         {
           channels: [t.adapter],
-          routes: [opts.source === "canned" ? route({ ack: {} }) : modelRoute({ modelTimeoutMs: 3000 })],
+          routes: [opts.source === "canned" ? route({ ack: canned }) : modelRoute({ modelTimeoutMs: 3000 })],
           agents: modelAgent({
             ms: 30_000,
             ...(opts.narrate ? { narrate: [{ at: 1000, text: "Looking now." }] } : {}),
@@ -578,6 +582,175 @@ describe("route ack: source model", () => {
   });
 });
 
+describe("route ack: source narration (the default)", () => {
+  const ackEvents = (events: AgentEvent[]) =>
+    events.filter((e): e is Extract<AgentEvent, { _tag: "ChannelTurnAcknowledged" }> => e._tag === "ChannelTurnAcknowledged");
+  const run = async (opts: {
+    agent: Parameters<typeof modelAgent>[0];
+    ack?: RouteSpecInput["ack"];
+    t?: ReturnType<typeof withTyping> & { adapter: ChannelAdapter };
+    body: (t: ReturnType<typeof withTyping>, events: AgentEvent[]) => Effect.Effect<void>;
+  }) => {
+    const t = opts.t ?? withTyping();
+    const events: AgentEvent[] = [];
+    await runRouter(
+      {
+        channels: [t.adapter],
+        routes: [route({ ack: opts.ack ?? {} })],
+        agents: modelAgent(opts.agent),
+        eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
+      },
+      Effect.gen(function* () {
+        t.inner.push(env());
+        yield* opts.body(t, events);
+      }),
+    );
+  };
+
+  test("first narration is forwarded at once, exactly once; later narration dropped; no model side call", async () => {
+    const calls = { ack: 0, history: [] as string[] };
+    await run({
+      agent: {
+        ms: 30_000, // runs past afterMs (20 s): the canned line must not follow the narration
+        narrate: [{ at: 1000, text: "**Checking** the weather." }, { at: 3000, text: "Now the forecast." }],
+        acknowledge: () => Effect.succeed("port text"),
+        calls,
+      },
+      body: (t, events) =>
+        Effect.gen(function* () {
+          yield* settle;
+          expect(t.pulses.length).toBe(1); // typing at once
+          yield* advance(999);
+          expect(t.texts()).toEqual([]);
+          yield* advance(1);
+          expect(t.texts()).toEqual(["Checking the weather."]);
+          yield* advance(24_000);
+          expect(t.texts()).toEqual(["Checking the weather."]);
+          yield* advance(5000);
+          expect(t.texts()).toEqual(["Checking the weather.", "final"]);
+          yield* advance(30_000);
+          expect(t.texts()).toEqual(["Checking the weather.", "final"]);
+          expect(calls.ack).toBe(0);
+          expect(ackEvents(events).map((e) => [e.source, e.ackLatencyMs, e.ackFallbackReason])).toEqual([["narration", undefined, undefined]]);
+        }),
+    });
+  });
+
+  test("the final answer never repeats the forwarded narration", async () => {
+    for (const [answer, expected] of [
+      ["Checking the weather.", ["Checking the weather."]],
+      ["Checking the weather.\n\nIt is sunny.", ["Checking the weather.", "It is sunny."]],
+      ["It is sunny.", ["Checking the weather.", "It is sunny."]],
+    ] as const) {
+      await run({
+        agent: { ms: 5000, narrate: [{ at: 1000, text: "Checking the weather." }], answer },
+        body: (t) =>
+          Effect.gen(function* () {
+            yield* advance(30_000);
+            expect(t.texts(), answer).toEqual([...expected]);
+          }),
+      });
+    }
+  });
+
+  test("no narration and a fast answer: nothing but the answer", async () => {
+    await run({
+      agent: { ms: 19_999 },
+      body: (t, events) =>
+        Effect.gen(function* () {
+          yield* advance(19_999);
+          expect(t.texts()).toEqual(["final"]);
+          yield* advance(60_000);
+          expect(t.texts()).toEqual(["final"]);
+          expect(ackEvents(events)).toEqual([]);
+        }),
+    });
+  });
+
+  test("no narration and a slow turn: the canned line exactly once at afterMs, no model side call", async () => {
+    const calls = { ack: 0, history: [] as string[] };
+    await run({
+      agent: { ms: 60_000, acknowledge: () => Effect.succeed("port text"), calls },
+      body: (t, events) =>
+        Effect.gen(function* () {
+          yield* advance(19_999);
+          expect(t.texts()).toEqual([]);
+          yield* advance(1);
+          expect(t.texts()).toEqual(["Still working on it…"]);
+          yield* advance(40_000);
+          expect(t.texts()).toEqual(["Still working on it…", "final"]);
+          expect(calls.ack).toBe(0);
+          expect(ackEvents(events).map((e) => [e.source, e.ackFallbackReason])).toEqual([["canned", undefined]]);
+        }),
+    });
+  });
+
+  test("narration after the canned line is dropped; afterMs and text are configurable", async () => {
+    await run({
+      ack: { afterMs: 5000, text: "Hang on" },
+      agent: { ms: 10_000, narrate: [{ at: 6000, text: "Too late." }] },
+      body: (t) =>
+        Effect.gen(function* () {
+          yield* advance(5000);
+          expect(t.texts()).toEqual(["Hang on"]);
+          yield* advance(5000);
+          expect(t.texts()).toEqual(["Hang on", "final"]);
+        }),
+    });
+  });
+
+  test("narration that sanitizes to nothing is skipped; the next usable one is forwarded", async () => {
+    await run({
+      agent: { ms: 10_000, narrate: [{ at: 500, text: " ** " }, { at: 1500, text: "Looking." }] },
+      body: (t) =>
+        Effect.gen(function* () {
+          yield* advance(1500);
+          expect(t.texts()).toEqual(["Looking."]);
+        }),
+    });
+  });
+
+  test("a narration send still in flight when the turn ends lands before the final reply", async () => {
+    const inner = makeScriptedAdapter({ id: "chan" });
+    const adapter: ChannelAdapter = {
+      ...inner,
+      send: (m) => (m.text === "Looking." ? Effect.zipRight(Effect.sleep(2000), inner.send(m)) : inner.send(m)),
+    };
+    const t = { inner, adapter, pulses: [] as string[], texts: () => inner.sends.map((s) => s.text) };
+    await run({
+      t,
+      agent: { ms: 1000, narrate: [{ at: 500, text: "Looking." }] },
+      body: () =>
+        Effect.gen(function* () {
+          yield* advance(1000);
+          yield* advance(5000);
+          expect(t.texts()).toEqual(["Looking.", "final"]);
+        }),
+    });
+  });
+
+  test("explicit model source still calls the acknowledge port", async () => {
+    const calls = { ack: 0, history: [] as string[] };
+    await run({
+      ack: { source: "model" },
+      agent: { ms: 10_000, acknowledge: () => Effect.succeed("Model ack."), calls },
+      body: (t) =>
+        Effect.gen(function* () {
+          yield* advance(4000);
+          expect(t.texts()).toEqual(["Model ack."]);
+          expect(calls.ack).toBe(1);
+        }),
+    });
+  });
+
+  test("stripSentNarration", () => {
+    expect(stripSentNarration("final", undefined)).toBe("final");
+    expect(stripSentNarration(" Looking. ", "Looking.")).toBe("");
+    expect(stripSentNarration("Looking. Done.", " Looking.")).toBe("Done.");
+    expect(stripSentNarration("Done.", "Looking.")).toBe("Done.");
+  });
+});
+
 describe("route ack: Telegram typing", () => {
   test("sendTyping calls sendChatAction typing in the chat, with the thread when numeric", async () => {
     const fake = makeFakeTelegram();
@@ -599,7 +772,10 @@ describe("route ack: config", () => {
   test("defaults and rotation are deterministic", () => {
     expect(resolveAck(undefined)).toBeUndefined();
     expect(resolveAck(false)).toBeUndefined();
-    expect(resolveAck({})).toEqual({ afterMs: 4000, texts: ["On it..."], typing: true, source: "canned", modelTimeoutMs: 12_000 });
+    expect(resolveAck({})).toEqual({ afterMs: 20_000, texts: ["Still working on it…"], typing: true, source: "narration", modelTimeoutMs: 12_000 });
+    expect(resolveAck(canned)).toEqual({ afterMs: 4000, texts: ["On it..."], typing: true, source: "canned", modelTimeoutMs: 12_000 });
+    expect(resolveAck({ source: "model" })).toMatchObject({ afterMs: 4000, texts: ["On it..."], source: "model" });
+    expect(resolveAck({ afterMs: 9000, text: "Hang on" })).toMatchObject({ afterMs: 9000, texts: ["Hang on"], source: "narration" });
     expect(pickAckText(["a", "b", "c"], "m1")).toBe(pickAckText(["a", "b", "c"], "m1"));
   });
 

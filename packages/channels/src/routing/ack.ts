@@ -1,10 +1,14 @@
 import { Effect, Option, Schedule } from "effect";
 import type { RouteSpec } from "./types.js";
 
-/** Default delay before the acknowledgement message. */
+/** Default delay before the acknowledgement message (`canned` and `model` sources). */
 export const DEFAULT_ACK_AFTER_MS = 4000;
-/** Default acknowledgement message. */
+/** Default acknowledgement message (`canned` and `model` sources). */
 export const DEFAULT_ACK_TEXT = "On it...";
+/** `narration` source: default delay before the one canned line, sent only when nothing went out yet. */
+export const DEFAULT_STILL_WORKING_AFTER_MS = 20_000;
+/** `narration` source: default canned line for a long turn that narrated nothing. */
+export const DEFAULT_STILL_WORKING_TEXT = "Still working on it…";
 /** Platforms expire a typing pulse after about 5 seconds; refresh a little sooner. */
 export const TYPING_REFRESH_MS = 4000;
 /** Default bound on the session's `acknowledge` port. */
@@ -17,19 +21,25 @@ export interface ResolvedAck {
   readonly afterMs: number;
   readonly texts: readonly string[];
   readonly typing: boolean;
-  readonly source: "canned" | "model";
+  readonly source: "canned" | "narration" | "model";
   readonly modelTimeoutMs: number;
 }
 
-/** Apply defaults. Absent or `false` is off: no typing, no message. */
+/**
+ * Apply defaults. Absent or `false` is off: no typing, no message. The source defaults to
+ * `narration`, whose canned line waits longer ({@link DEFAULT_STILL_WORKING_AFTER_MS}) and reads
+ * {@link DEFAULT_STILL_WORKING_TEXT}; `canned` and `model` keep the 4 s "On it..." defaults.
+ */
 export const resolveAck = (ack: RouteSpec["ack"]): ResolvedAck | undefined => {
   if (!ack) return undefined;
-  const given = ack.text === undefined ? [DEFAULT_ACK_TEXT] : typeof ack.text === "string" ? [ack.text] : ack.text;
+  const source = ack.source ?? "narration";
+  const fallback = source === "narration" ? DEFAULT_STILL_WORKING_TEXT : DEFAULT_ACK_TEXT;
+  const given = ack.text === undefined ? [fallback] : typeof ack.text === "string" ? [ack.text] : ack.text;
   return {
-    afterMs: ack.afterMs ?? DEFAULT_ACK_AFTER_MS,
-    texts: given.length > 0 ? given : [DEFAULT_ACK_TEXT],
+    afterMs: ack.afterMs ?? (source === "narration" ? DEFAULT_STILL_WORKING_AFTER_MS : DEFAULT_ACK_AFTER_MS),
+    texts: given.length > 0 ? given : [fallback],
     typing: ack.typing ?? true,
-    source: ack.source ?? "canned",
+    source,
     modelTimeoutMs: ack.modelTimeoutMs ?? DEFAULT_ACK_MODEL_TIMEOUT_MS,
   };
 };
@@ -58,6 +68,19 @@ export const sanitizeAckText = (raw: string): string | undefined => {
   return text.length > MAX_MODEL_ACK_CHARS ? `${text.slice(0, MAX_MODEL_ACK_CHARS - 1).trimEnd()}…` : text;
 };
 
+/**
+ * The final answer minus narration the sender already got as the ack: `""` when the answer only
+ * repeats it, the remainder when it starts with it, else the answer unchanged. Keeps a narrated
+ * line from arriving twice.
+ */
+export const stripSentNarration = (answer: string, narration: string | undefined): string => {
+  const sent = narration?.trim();
+  if (!sent) return answer;
+  const trimmed = answer.trim();
+  if (trimmed === sent) return "";
+  return trimmed.startsWith(sent) ? trimmed.slice(sent.length).trimStart() : answer;
+};
+
 /** Why a requested model-written ack was replaced by the canned text. */
 export type AckFallbackReason = "timeout" | "empty" | "thinking_only" | "error";
 
@@ -73,7 +96,8 @@ export interface ChosenAck {
 }
 
 /**
- * Pick the ack text. `canned` source: the canned text. `model` source, in order: the turn's own
+ * Pick the ack text sent at `afterMs`. `canned` and `narration` sources: the canned text (the
+ * `narration` source forwards narration itself, the moment it arrives). `model` source, in order: the turn's own
  * narration (latest pushed so far), then the session's `acknowledge` port bounded by
  * `ack.modelTimeoutMs` (measured from when this runs, i.e. from `afterMs`; the engine starts the
  * port call at turn start, so a result already produced is used at once), then the canned text.
@@ -119,7 +143,7 @@ export const withTurnAck = <A, E, R>(
     readonly ack: ResolvedAck;
     readonly pulse: Effect.Effect<void> | undefined;
     readonly sendAck: Effect.Effect<void>;
-    /** Started with the turn (model-ack prefetch); interrupted with it. Must not fail. */
+    /** Started with the turn (model-ack prefetch or narration forwarder); interrupted with it. Must not fail. */
     readonly background?: Effect.Effect<void>;
   },
 ): Effect.Effect<A, E, R> =>

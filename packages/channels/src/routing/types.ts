@@ -48,18 +48,28 @@ export type RouteMatch = Schema.Schema.Type<typeof RouteMatch>;
  * the text is fixed config, never agent output and never built from sender text.
  */
 export const RouteAck = Schema.Struct({
-  /** Ms a turn must still be running before the acknowledgement message is sent. Default 4000. */
+  /**
+   * Ms a turn must still be running before the canned message is sent. Default 20 000 for the
+   * `narration` source, 4000 for `canned` and `model`.
+   */
   afterMs: Schema.optional(Schema.Number),
-  /** The acknowledgement text, or several to rotate through. Default `"On it..."`. */
+  /**
+   * The canned text, or several to rotate through. Default `"Still working on it…"` for the
+   * `narration` source, `"On it..."` for `canned` and `model`.
+   */
   text: Schema.optional(Schema.Union(Schema.String, Schema.Array(Schema.String))),
   /** Show a typing indicator from the start of the turn, when the adapter supports it. Default true. */
   typing: Schema.optional(Schema.Boolean),
   /**
-   * Where the message comes from. `"canned"` (default): the fixed `text`. `"model"`: the agent's own
-   * pre-tool narration if the turn already produced some, else the session's optional `acknowledge`
-   * port, else the canned text. The router never calls a model itself.
+   * Where the message comes from. One message at most per turn, whatever the source.
+   * - `"narration"` (default): the agent's own first pre-tool narration, forwarded the moment it
+   *   arrives; if nothing went out by `afterMs`, the canned `text` once. No extra model call.
+   * - `"canned"`: the fixed `text` at `afterMs`.
+   * - `"model"` (opt-in): at `afterMs`, narration if any, else the session's optional `acknowledge`
+   *   port (a second, history-less completion beside the turn), else the canned text.
+   * The router never calls a model itself.
    */
-  source: Schema.optional(Schema.Literal("canned", "model")),
+  source: Schema.optional(Schema.Literal("canned", "narration", "model")),
   /** With `source: "model"`: ms the `acknowledge` port may take before the canned text is used. 1..30 000, default 12 000. */
   modelTimeoutMs: Schema.optional(Schema.Number),
 });
@@ -95,8 +105,8 @@ export const RouteSpec = Schema.Struct({
   maxTurnsPerHour: Schema.optional(Schema.Number),
   maxCostPerDayUsd: Schema.optional(Schema.Number),
   /**
-   * Acknowledge a slow turn before the final reply, like a chat: a typing indicator at once and one
-   * short message after `afterMs`. Absent or `false`: off (the default).
+   * Acknowledge a slow turn before the final reply, like a chat: a typing indicator at once and at
+   * most one short message (see {@link RouteAck}). Absent or `false`: off (the default).
    */
   ack: Schema.optional(Schema.Union(RouteAck, Schema.Literal(false))),
   /**
@@ -196,10 +206,12 @@ export interface RoutedTurn {
   readonly message: InboundMessage;
   readonly taskId: string;
   /**
-   * Present only on routes with `ack.source: "model"`. A resolver calls it with the agent's own
-   * pre-tool narration text (for example the text it wrote before its first tool call). The router
-   * uses the latest text pushed before the ack delay as the ack, sanitizes it, and drops anything
-   * pushed after the ack went out. Never throws; text is never recorded as history by the router.
+   * Present only on routes with `ack.source: "narration"` or `"model"`. A resolver calls it with the
+   * agent's own pre-tool narration text (for example the text it wrote before its first tool call).
+   * `narration`: the router sends the first usable text at once, sanitized. `model`: it uses the
+   * latest text pushed before the ack delay. Either way it drops anything pushed after the ack went
+   * out, and does not repeat that narration at the start of the final answer. Never throws; text is
+   * never recorded as history by the router.
    */
   readonly onProgress?: (text: string) => void;
   /**
