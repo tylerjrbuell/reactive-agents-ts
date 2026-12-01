@@ -6,6 +6,7 @@ sidebar:
 topic: releases
 related:
   - reference/stability
+  - guides/whats-new/v0-20-details
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -21,49 +22,102 @@ A quick-scan guide to what has landed in each release. Start here when returning
 
 ## v0.20.0 - Agents that travel, run as processes, and serve over MCP (December 2026)
 
-An agent now leaves the program that built it. Save it as a portable file, run that file as a well-behaved OS process, or put it inside Claude Code, Cursor or Codex as an MCP server. Your coding agent can read these docs for your installed version, and one saved provider key works for `rax` and Cortex. The new serving and file APIs are experimental: see [Stability](/reference/stability/).
+An agent now leaves the program that built it. Save it as a portable file, run that file as a well-behaved OS process, or put it inside Claude Code, Cursor or Codex as an MCP server. Your coding agent can read these docs for your installed version, and one saved provider key works for `rax` and Cortex. The new serving and file APIs are experimental: see [Stability](/reference/stability/). Read the breaking changes first: three change what a `rax` script sees, one moves an MCP connect failure to `build()`, and two change types. The smaller additions, fixes and the full Cortex list are on [v0.20 release details](/guides/whats-new/v0-20-details/).
+
+### Breaking changes
+
+<Aside type="caution" title="Breaking: rax mcp login --client-secret <value> is removed">
+`rax mcp login --client-secret <value>` exits `2` without echoing the value, because an argument stays in shell history and in `ps`. Set `RA_MCP_CLIENT_SECRET`, or pass `--client-secret-stdin` and pipe the secret in or type it at a hidden prompt. See [`rax mcp login` / `logout` / `status`](/guides/tools/mcp-tools/#rax-mcp-login--logout--status).
+</Aside>
+
+<Aside type="caution" title="Breaking (scripts): stdio servers in .rax/mcp.json ask before they start">
+`rax run` sends stdio MCP servers from `.rax/mcp.json` or `--mcp-config` through the same trust check as an agent file: it lists the commands and asks once per run on a terminal. Off a terminal (CI, a pipe, an MCP host) it exits `2` unless you pass `--trust-file`. HTTP and SSE servers are unaffected. A CI job that ran such a config on 0.19 fails until it adds the flag. See [Files that run commands](/reference/agent-file/#files-that-run-commands).
+</Aside>
+
+<Aside type="caution" title="Breaking: an MCP server that cannot connect fails build()">
+`build()` now rejects with the typed `MCPConnectionError` when an MCP server cannot connect. It carries `status` (the HTTP status seen, for example `401`) and `reason: "auth-required"` when the server wants a sign-in, so you no longer parse the message. Before, `build()` resolved and every `run()` rejected. Code that built first and handled the failure in `run()` must handle it at `build()`. See [Connection failures](/guides/tools/mcp-tools/#connection-failures).
+</Aside>
+
+<Aside type="caution" title="Breaking (types): StreamCancelled.reason is a string">
+`StreamCancelled.reason` is always text: the reason passed to `terminate({ reason })`, else the reason of an earlier `stop({ reason })`, else a string your own `AbortController.abort("…")` used, else `"Cancelled"`. Before, `terminate()` or an aborted signal put the AbortError object there, so code that read `.reason.message` breaks. `stop()` and `terminate()` no longer drop `opts.reason`. See [Stop, pause and continue any run](/guides/durable-execution/#stop-pause-and-continue-any-run).
+</Aside>
+
+<Aside type="caution" title="Breaking (scripts): rax exit codes changed">
+A usage or configuration error exits `2` (was `1`), and an unknown flag is a usage error instead of being ignored. A `rax run --durable` run that pauses for approval or input exits `4` (was `1`), and stderr names the `rax attach <runId>` command that resumes it. `rax serve` follows the same rules: an unknown option, a missing flag value, a bad `--provider` or a bad `--port` exits `2` (it exited `1` for a bad provider and ignored unknown options). Supervisors that matched on exit `1` change behavior. See [`rax run`](/reference/cli/#rax-run) and [`rax serve` exit codes](/reference/cli/serve/#exit-codes).
+</Aside>
+
+<Aside type="caution" title="Breaking (types): ParameterJsonSchema.type is optional">
+Built-in tool schemas now pass the provider schema normalizer as written. `toParameterJsonSchema` emits a file-content parameter as an `anyOf` (exported as `FILE_CONTENT_ANY_OF`) instead of a JSON `type` array, so `ParameterJsonSchema.type` is optional. Code that reads `.type` must handle `undefined`. Providers receive the same schema as before, and tool behavior and parameter names are unchanged. See [Custom Tools](/guides/tools/custom-tools/).
+</Aside>
+
+Other changes you may notice with no code change:
+
+- **Stored MCP logins are reused.** An HTTP MCP server configured with only its URL now sends a login stored for that exact URL by `rax mcp login` or `mcpLogin()`. Set `auth: false` to connect without it. See [Stored logins are reused automatically](/guides/tools/mcp-tools/#stored-logins-are-reused-automatically).
+- **MCP logins from before this release sign out locally without revoking.** Logout now revokes a token only at the authorization server the login was made with, and older logins did not record it. `rax mcp logout` deletes them and says so; revoke at the provider if needed. See [`rax mcp login` / `logout` / `status`](/guides/tools/mcp-tools/#rax-mcp-login--logout--status).
+- **Cortex data moved to `~/.reactive-agents/cortex`.** An older `./.cortex` is still used, with a notice, until you migrate. See [Cortex](#cortex) below.
+- **`rax serve` warns when it exposes tools** on a non-loopback bind; `--expose-tools` silences it. `rax serve --with-tools` now enables the built-in tools (files, web, code), as `rax run --tools` does; it used to enable a tool service with no tools. See [Tools on a non-loopback bind](/reference/cli/serve/#tools-on-a-non-loopback-bind).
+- **No more `tool-schema-repaired` warning on a default agent's first run**, and the remaining provider log lines (`tool-schema-repaired`, the Ollama `content-part-degraded` warning) go to stderr as logfmt. They used to print on stdout, which broke piped output and MCP stdio serving. See [v0.20 release details](/guides/whats-new/v0-20-details/#fixes).
+- **Answers without a requested format are prose.** A run whose request names no output format no longer echoes raw tool JSON as its answer, and format detection reads only the current turn, so a chat history that once said "in JSON" no longer forces JSON on a later turn. See [v0.20 release details](/guides/whats-new/v0-20-details/#fixes).
+- **Faster start.** Importing `reactive-agents` no longer loads the OpenTelemetry SDK, and the new MCP server stack is not loaded either; each loads the first time a `.withOpenInference()` agent builds or `agent.serveMCP()` runs. Behavior is unchanged. See [OpenInference](/features/observe/).
+
+### Upgrading from 0.19
+
+Each line keeps the 0.19 behavior or adapts code to the new shape.
+
+- `rax mcp login` client secret: `RA_MCP_CLIENT_SECRET=… rax mcp login <name>` or `--client-secret-stdin`.
+- Stdio servers in `.rax/mcp.json` or `--mcp-config` off a terminal: add `--trust-file` to the `rax run` command.
+- MCP connect failures: `try`/`catch` around `build()` and check `err.reason === "auth-required"` to offer a sign-in.
+- Cancel reasons: read `StreamCancelled.reason` as a string; drop `.reason.message`.
+- Exit codes: treat `2` as a usage error and `4` as a paused durable run (`rax attach <runId>` resumes it) in scripts and supervisors.
+- Tool schemas: treat `ParameterJsonSchema.type` as possibly `undefined` and check `anyOf`.
+- An MCP server that must connect without your stored login: `auth: false`.
+- Old MCP logins: revoke at the provider, then `rax mcp login <name>` again so the new login records its authorization server.
+- Cortex data: `rax cortex --migrate` (or `REACTIVE_AGENTS_CORTEX_MIGRATE=1`) copies `./.cortex` to the per-user folder; `REACTIVE_AGENTS_CORTEX_DIR=./.cortex` keeps using the old folder.
+- Tools on a public `rax serve`: `--expose-tools` to silence the warning.
 
 ### What you can do now
 
-- **Save an agent as a portable file.** `agentConfigToAgentSpec(config)` writes an [Open Agent Spec](/reference/agent-file/) `Agent` document, and `loadAgentFile(path)` or `agentConfigFromAgentSpec(doc)` reads it back. The model, system prompt, MCP servers and code-tool declarations sit in standard fields, so other Agent Spec runtimes can read the core agent; everything else lives under `metadata["reactive-agents"]`. Secrets are never written: keys and credentials become references. Reading reports the tools you must provide, the secrets that did not resolve and the fields that had no effect. The Cortex Lab exports and imports the same file. See [Portable Agent File](/reference/agent-file/).
+- **Save an agent as a portable file.** `agentConfigToAgentSpec(config)` writes an [Open Agent Spec](/reference/agent-file/) `Agent` document, and `loadAgentFile(path)` or `agentConfigFromAgentSpec(doc)` reads it back. The model, system prompt, MCP servers and code-tool declarations sit in standard fields, so other Agent Spec runtimes can read the core agent; everything else lives under `metadata["reactive-agents"]`. Secrets are never written: keys, credentials in URLs and secret MCP arguments become references. Reading reports the tools you must provide, the secrets that did not resolve and the fields that had no effect. The Cortex Lab exports and imports the same file. See [Portable Agent File](/reference/agent-file/).
 - **Run an agent as a Unix process.** `rax run --agent researcher.agent.json "task"` runs a file, with flags overriding it. The answer goes to stdout and everything else to stderr, a piped stdin is the task, `--events jsonl` streams every run event, and `--durable` makes the run visible to `rax ps` and `rax attach`. Signals stop, pause, resume and snapshot the run, and the exit code follows the run's typed outcome. See [`rax run`](/reference/cli/#rax-run).
-- **Serve an agent to MCP hosts.** `agent.serveMCP()` or `rax serve --protocol mcp` exposes the agent as one `run_agent` tool, over streamable HTTP (loopback by default, with bearer-token, Host and Origin checks) or stdio for hosts that spawn a command. For remote hosts, `agent.serveMCP({ oauth })` runs as an OAuth 2.1 resource server that checks tokens from your identity provider. The token never reaches the agent. See [Serve an agent over MCP](/guides/serve-over-mcp/).
-- **Sign in to OAuth MCP servers from code.** `mcpLogin`, `mcpAuthStatus`, `mcpLogout` and `listMcpLogins` from `@reactive-agents/tools` run the same browser sign-in as `rax mcp login`, without returning token values. Cortex signs in from **Tools > Servers**. See [Sign in from your own app](/guides/tools/mcp-tools/#sign-in-from-your-own-app-mcplogin).
+- **Serve an agent to MCP hosts.** `agent.serveMCP()` or `rax serve --protocol mcp` exposes the agent as one `run_agent` tool, over streamable HTTP (loopback by default, with bearer-token, Host and Origin checks) or stdio for hosts that spawn a command. For remote hosts, `agent.serveMCP({ oauth })` runs as an OAuth 2.1 resource server that checks tokens from your identity provider. The token never reaches the agent. The new `@reactive-agents/mcp-server` package carries the lower-level `createAgentMcpServer` and `serveAgentMcpHttp`. See [Serve an agent over MCP](/guides/serve-over-mcp/).
+- **Sign in to OAuth MCP servers from code.** `mcpLogin`, `mcpAuthStatus`, `mcpLogout` and `listMcpLogins` from `@reactive-agents/tools` run the same browser sign-in as `rax mcp login`, without returning token values. `rax mcp` now runs on the same API, and Cortex signs in from **Lab › Tools › Servers**. See [Sign in from your own app](/guides/tools/mcp-tools/#sign-in-from-your-own-app-mcplogin).
 - **Give your coding agent the docs for your version.** `@reactive-agents/docs-mcp` is a stdio MCP server with these docs, the consumer skills and the runnable examples bundled for its version, offline. New projects from `create-reactive-agent` and `rax init` register it in `.mcp.json`. See [Use the docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server).
 - **Save a provider key once.** `rax keys set <provider>` stores a key in the per-user store (`~/.reactive-agents/keys`), read from stdin or a hidden prompt, never from an argument. `rax run`, `rax serve` and `rax playground` use it when the provider's environment variable is unset, and Cortex Settings writes the same store. In code, `resolveProviderKey(provider)` from `@reactive-agents/llm-provider` reads the environment first, then the store. Builder code can opt in with `.withProvider(provider, { useStoredKey: true })` (off by default; an explicit `apiKey` or the environment variable still wins). See [`rax keys`](/reference/cli/keys/) and [Provider keys](/reference/builder-api/core-and-model/#provider-keys).
-
-### Changes you may notice
-
-- **`rax run` exit codes.** A usage or configuration error exits `2` (was `1`), an unknown flag is a usage error instead of being ignored, and a `--durable` run that pauses for approval or input exits `4` (was `1`). `rax serve` now exits `2` on an unknown option or a bad `--provider` or `--port`, and `rax serve --with-tools` enables the built-in tools. See [Exit codes](/reference/cli/#rax-run).
-- **Agent files that run commands need your trust.** `rax run --agent` and `rax serve --agent` treat the file as untrusted input. A file that starts stdio MCP servers, sets `tools.terminal` or reads environment values lists what it would do and asks on a terminal; without a terminal (CI, an MCP host) it exits `2` unless you pass `--trust-file`. See [Files that run commands](/reference/agent-file/#files-that-run-commands).
-- **Stdio servers in `.rax/mcp.json` ask before they start.** `rax run` sends stdio servers from `.rax/mcp.json` or `--mcp-config` through the same check: answer `y` once per terminal run, or pass `--trust-file` in scripts. Off a terminal without the flag it exits `2`; HTTP and SSE servers are unaffected. See [Files that run commands](/reference/agent-file/#files-that-run-commands).
-- **A file's `llm_config.url` no longer receives your key silently.** When an environment or saved key would be sent to the file's endpoint, `rax` exits `2` and names it; pass `--allow-file-endpoint` to accept it. See [The file's model endpoint](/reference/agent-file/#the-files-model-endpoint).
-- **`rax mcp login --client-secret <value>` is removed** and exits `2`, because arguments stay in shell history and `ps`. Set `RA_MCP_CLIENT_SECRET` or pass `--client-secret-stdin`. See [`rax mcp`](/reference/cli/#rax-mcp).
-- **MCP logins from before this release sign out locally without revoking.** Logout now revokes a token only at the authorization server the login was made with, and older logins did not record it. `rax mcp logout` deletes them and says so; revoke at the provider if needed. See [`rax mcp login` / `logout` / `status`](/guides/tools/mcp-tools/#rax-mcp-login--logout--status).
-- **Cortex data moved to `~/.reactive-agents/cortex`.** Cortex keeps its data per user instead of in `./.cortex`. An older `./.cortex` is still used, with a notice, until you migrate: run `rax cortex --migrate` or set `REACTIVE_AGENTS_CORTEX_MIGRATE=1` to copy it. The original is never deleted. `rax cortex --data-dir <dir>` picks another folder. See [Where Cortex keeps its data](/features/cortex/settings-and-keys/#where-cortex-keeps-its-data).
-- **`rax serve` warns when it exposes tools** on a non-loopback bind; `--expose-tools` silences it. See [Tools on a non-loopback bind](/reference/cli/serve/#tools-on-a-non-loopback-bind).
-- **An MCP server that cannot connect fails `build()`.** `build()` rejects with the typed `MCPConnectionError`, which carries `status` and `reason: "auth-required"` when the server wants a sign-in. Before, `build()` resolved and every `run()` rejected. See [Connection failures](/guides/tools/mcp-tools/#connection-failures).
-- **Stored MCP logins are reused.** An HTTP MCP server configured with only its URL now sends a login stored for that exact URL by `rax mcp login` or `mcpLogin()`. Set `auth: false` to connect without it. See [Stored logins are reused automatically](/guides/tools/mcp-tools/#stored-logins-are-reused-automatically).
-- **`StreamCancelled.reason` is always text**: the reason you passed to `terminate()` or `stop()`, else `"Cancelled"`. See [Stop, pause and continue any run](/guides/durable-execution/#stop-pause-and-continue-any-run).
-- **New option types on `reactive-agents`.** `WithProviderOptions` (the second argument of `.withProvider()`), `ServeMcpRunOptions` (`serveMCP()`'s `maxConcurrentRuns` and `onError`) and `RunSignalOption` (`run(input, { signal })`) are exported from `reactive-agents`, so you no longer need `@reactive-agents/runtime` for them.
-- **Faster start.** Importing `reactive-agents` no longer loads the MCP server stack or the OpenTelemetry SDK; they load the first time `agent.serveMCP()` runs or a `.withOpenInference()` agent builds. Behavior is unchanged.
+- **Stop a run from a signal.** `run(input, { signal })` interrupts the run when the signal aborts, the way `terminate()` does. Durable runs and `run(input, { plan })` do not honor it yet. See [`run()`](/reference/builder-api/agent-runtime/#runinput-options-promiseagentresult).
+- **New option types on `reactive-agents`.** `WithProviderOptions` (the second argument of `.withProvider()`), `ServeMcpRunOptions` (`serveMCP()`'s `maxConcurrentRuns` and `onError`) and `RunSignalOption` (`run(input, { signal })`) are exported from `reactive-agents`, so you no longer need `@reactive-agents/runtime` for them. See [Model & Provider](/reference/builder-api/core-and-model/#model--provider).
 
 ### Security
+
+Fixes to features that shipped before 0.20:
+
+- **The MCP OAuth client sends credentials only to the authorization server it is bound to.** A login or connect binds to the configured `expectedIssuer` (new on `authorization_code` configs and `mcpLogin`) or else the first discovery. A server that switches authorization servers between the browser redirect and the code exchange gets a typed `McpIssuerMismatchError`, and the code, PKCE verifier and client secret are not sent. Discovery and token requests go through a guarded fetch (`McpAuthFetchRefusedError`) that refuses cloud-metadata, link-local and private IP targets and plaintext non-loopback URLs, and never follows redirects. `mcpLogout` revokes only at the stamped server. See [OAuth 2.1](/guides/tools/mcp-tools/#oauth-21-auth).
+- **Cortex API hardening.** An imported agent file can no longer add MCP servers, gateway settings or remote A2A agents through the generic framework overrides (`rawConfig`), and builds take MCP servers only from saved, enabled servers. The API accepts a `localhost` page only from Cortex's own port, `CORTEX_UI_PORT` and the `CORTEX_URL` port, request bodies are capped at 32 MB (was 128 MB), and `elysia` is raised to `^1.4.29` (GHSA-9643-4qgh-g8mx). See [Request guard and listen address](/features/cortex/settings-and-keys/#request-guard-and-listen-address).
+- **The Ollama key gate treats more addresses as local.** `0.0.0.0`, `::`, IPv4-mapped loopback (`::ffff:127.0.0.1`), `localhost.` and `*.localhost` count as local, so an environment or stored Ollama key is withheld from them. See [Ollama Cloud](/guides/local-models/#ollama-cloud).
 
 The new network and key features went through a security review before this release. For agents served over MCP:
 
 - One request starts at most one run: a JSON-RPC batch with more than one `tools/call` gets `400`, and `maxConcurrentRuns` (default 4) caps runs in flight. Calls past the cap get a `Server busy` tool error.
-- A run that throws or fails with an `error` reaches the caller as `Agent run failed`; the detail goes to the `onError` hook. An abstention still says `Agent declined to complete the task: <reason>`. Rejections no longer echo the `Host`, `Origin` or tool name. `agent.serveMCP()` takes `maxConcurrentRuns` and `onError` on both transports.
-- A host cancel or a closed connection stops the run: `serveMCP()` passes the call's abort signal to the new `run(input, { signal })`. Agents built with `.withDurableRuns()` do not honor it yet. See [`run()`](/reference/builder-api/agent-runtime/#runinput-options-promiseagentresult).
-- In OAuth mode, a custom verifier's token without an expiry is refused unless you set `allowTokensWithoutExpiry`, and `requireAccessTokenType` opts in to the RFC 9068 `at+jwt` check.
+- A run that throws or fails with an `error` reaches the caller as `Agent run failed`; the detail goes to the `onError` hook (default: one line on stderr). An abstention still says `Agent declined to complete the task: <reason>`. Rejections do not echo the `Host`, `Origin` or tool name. `agent.serveMCP()` takes `maxConcurrentRuns` and `onError` on both transports.
+- A host cancel or a closed connection stops the run: `serveMCP()` passes the call's abort signal to `run(input, { signal })`. Agents built with `.withDurableRuns()` and plan runs do not honor it yet. See [`run()`](/reference/builder-api/agent-runtime/#runinput-options-promiseagentresult).
+- In OAuth mode, a custom verifier's token without an expiry is refused unless you set `allowTokensWithoutExpiry`, and `requireAccessTokenType` opts in to the RFC 9068 `at+jwt` check. A wildcard bind (`0.0.0.0`, `::`) needs `allowedHosts`, or `RA_MCP_ALLOWED_HOSTS` for `rax serve`. See [Bounded work](/guides/serve-over-mcp/#bounded-work).
 
 For agents served over A2A and for agent files:
 
 - `agent.serveA2A()` no longer sends a run's error text to remote callers. A failed run, or a `run()` that rejects, ends as a failed task with `Agent run failed`; the detail goes to the new `serveA2A({ onError })` option (default: one line on stderr). An abstention keeps its `Agent declined to complete the task: <reason>` wording. See [A2A protocol](/features/a2a-protocol/#via-builder).
-- An imported agent file cannot turn on telemetry or point Cortex reporting at its own URL. `loadAgentFile()` and `agentConfigFromAgentSpec()` leave out an uploading `reactiveIntelligence.telemetry` and an `observability.cortex` with a `url`, and list them in the new `droppedTelemetry` field. Pass `allowTelemetry: true` for a file you trust. `rax run --agent` and `rax serve --agent` print one line per left-out setting and keep them only with `--trust-file`; Cortex import lists them in its notes and never keeps them. Apps that import configs of their own can call the same rule: `dropUntrustedTelemetry`, `telemetrySettingsLeavingMachine` and `readAgentFileValue` (for a file you already parsed) are exported from `reactive-agents`. See [Telemetry and Cortex reporting](/reference/agent-file/#telemetry-and-cortex-reporting).
-- An agent file's remote agent tools (`agentTools[].remoteUrl`) need your trust under `rax`, like stdio MCP servers: each is listed with its URL, and off a terminal without `--trust-file` the command exits `2`. See [Files that run commands](/reference/agent-file/#files-that-run-commands).
+- A file reads only the environment names its fields allow. A `{ "$env": "NAME" }` reference resolves only when `NAME` is the name the export writes for that field (for example `MCP_<SERVER>_<HEADER>`), or a name you pass in `allowEnv`; refused names are listed in `missingSecrets`, and the new `resolvedEnv` field lists every name that was read. See [Secrets](/reference/agent-file/#secrets).
+- `rax run --agent` and `rax serve --agent` treat the file as untrusted input. A file that starts stdio MCP servers, sets `tools.terminal`, reads environment values or lists remote agent tools (`agentTools[].remoteUrl`) shows what it would do and asks on a terminal; off a terminal it exits `2` unless you pass `--trust-file`. When an environment or saved key would be sent to the file's `llm_config.url`, `rax` exits `2` and names the endpoint; `--allow-file-endpoint` accepts it. See [Files that run commands](/reference/agent-file/#files-that-run-commands) and [The file's model endpoint](/reference/agent-file/#the-files-model-endpoint).
+- An imported agent file cannot turn on telemetry or point Cortex reporting at its own URL. `loadAgentFile()` and `agentConfigFromAgentSpec()` leave out an uploading `reactiveIntelligence.telemetry` and an `observability.cortex` with a `url`, and list them in the new `droppedTelemetry` field. Pass `allowTelemetry: true` for a file you trust. `rax` prints one line per left-out setting and keeps them only with `--trust-file`; Cortex import lists them in its notes and never keeps them. Apps that import configs of their own can call the same rule: `dropUntrustedTelemetry`, `telemetrySettingsLeavingMachine` and `readAgentFileValue` are exported from `reactive-agents`. See [Telemetry and Cortex reporting](/reference/agent-file/#telemetry-and-cortex-reporting).
 
-See [Bounded work](/guides/serve-over-mcp/#bounded-work) and [Security Hardening](/guides/security-hardening/).
+See [Security Hardening](/guides/security-hardening/).
+
+### Cortex
+
+- **Per-user data.** Cortex keeps its data in `~/.reactive-agents/cortex` instead of `./.cortex`, so it shows the same desk, agents and MCP servers from any folder. An older `./.cortex` is still used, with a notice, until you run `rax cortex --migrate` or set `REACTIVE_AGENTS_CORTEX_MIGRATE=1` to copy it; the original is never deleted. `rax cortex --data-dir <dir>` or `REACTIVE_AGENTS_CORTEX_DIR` picks another folder. Provider keys saved in Settings live in the shared store `~/.reactive-agents/keys`, where `rax keys` sees them. See [Where Cortex keeps its data](/features/cortex/settings-and-keys/#where-cortex-keeps-its-data).
+- **Agent files in the Lab.** **Export > Agent file (JSON)** downloads the Builder's agent, and **Import** reads an Agent Spec document or a plain `AgentConfig` and lists what did not carry over: code tools, unsaved MCP servers, secret references, dropped telemetry and framework overrides. See [Export and import in Cortex](/reference/agent-file/#export-and-import-in-cortex).
+- **MCP sign-in.** HTTP MCP servers sign in from **Lab › Tools › Servers** with the same login store as `rax mcp login`. Test, Refresh tools and the tool playground now connect the same way, so the playground keeps a saved OAuth config, and a malformed saved `auth` is refused instead of saved. See [MCP sign-in (OAuth)](/features/cortex/lab-builder/#mcp-sign-in-oauth).
+- **Chat reads cleanly.** Tool rows show the MCP server as a muted prefix and arguments as one `key=value` line, a transcript no longer repeats the thinking or the answer as prose, and a chat title the model returns as JSON is unwrapped. See [v0.20 release details](/guides/whats-new/v0-20-details/#cortex).
+
+Restart Cortex after upgrading to pick these up. The full list, including the Voice disk-space check, is on [v0.20 release details](/guides/whats-new/v0-20-details/#cortex).
 
 ---
 
@@ -73,6 +127,7 @@ Earlier releases are archived by minor version. Nothing was removed.
 
 | Version | Month | Headline | Notes |
 | --- | --- | --- | --- |
+| v0.19.1 | November 2026 | Code Action and the Docker sandbox work from npm installs | [v0.19.1 patch notes](/guides/whats-new/v0-19/#v0191-patch---code-action-and-sandbox-fixes-november-2026) |
 | v0.19.0 | November 2026 | Opt-in defaults, honest outcomes, and billed costs | [v0.19 release notes](/guides/whats-new/v0-19/) and [details](/guides/whats-new/v0-19-details/) |
 | v0.18.0 | November 2026 | Workspaces, skills, and a single run scope | [v0.18 release notes](/guides/whats-new/v0-18/) |
 | v0.17.0 | October 2026 | Local judgment, safer connections, truthful runs | [v0.17 release notes](/guides/whats-new/v0-17/) |

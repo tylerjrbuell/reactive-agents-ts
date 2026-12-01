@@ -318,6 +318,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/guides/whats-new/v0-18/` | new | self | Help and releases > What's New | archive: v0.18.0 |
 | `/guides/whats-new/v0-19/` | new | self | Help and releases > What's New | archive: v0.19.0 (moved from the hub 2026-11-30 when v0.20.0 became current) |
 | `/guides/whats-new/v0-19-details/` | new | self | Help and releases > What's New ("v0.19 release details") | v0.19.0 detail: harness, costs and models, CLI, channels, security and Cortex (moved from the hub 2026-11-17/19 to stay under page-too-long) |
+| `/guides/whats-new/v0-20-details/` | new | self | Help and releases > What's New ("v0.20 release details") | v0.20.0 detail: smaller API additions, CLI, fixes and the full Cortex list (split from the hub 2026-11-30 to stay under page-too-long) |
 | `/guides/whats-new/v0-5-to-v0-10/` | new | self | Help and releases > What's New | archive: v0.10.x down to v0.5.0 |
 | `/guides/your-first-agent/` | keep | self | Start here |  |
 | `/reference/builder-api/` | split (DONE 2026-11-17) | self (hub) | Reference > Builder API | hub 2.5k words: factory, generated method-to-config table, build methods, full example |

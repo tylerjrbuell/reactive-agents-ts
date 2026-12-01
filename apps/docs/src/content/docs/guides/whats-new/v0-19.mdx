@@ -1,7 +1,7 @@
 ---
 title: v0.19 release notes
 description: >-
-  Release notes for v0.19.0: opt-in defaults, honest outcomes, and billed costs (November 2026).
+  Release notes for v0.19.0 (opt-in defaults, honest outcomes, and billed costs) and the v0.19.1 patch (November 2026).
 sidebar:
   order: 0
 topic: releases
@@ -14,6 +14,15 @@ related:
 import { Aside } from '@astrojs/starlight/components';
 
 Archived release notes. The latest release and what is on `dev` are on [What's New](/guides/whats-new/). The harness, CLI, gateway, security and Cortex detail for this release is on [v0.19 release details](/guides/whats-new/v0-19-details/).
+
+## v0.19.1 (patch) - Code Action and sandbox fixes (November 2026)
+
+A patch for npm installs of 0.19.0. No API change; upgrade if you use Code Action or the Docker sandbox.
+
+- **Security: the Docker sandbox applies its seccomp profile on npm installs.** The published `@reactive-agents/tools` shipped without `sandbox-image/` (the seccomp profile and hardened-image Dockerfiles), so every npm install of 0.19.0 and earlier ran the Docker sandbox without syscall filtering, silently, and `buildSandboxImage()` always returned `false`. The build now ships them in `dist/sandbox-image/`, and a missing profile fails the sandbox run with a `ToolExecutionError` naming the expected path instead of running unfiltered. Set `useSeccomp: false` to opt out explicitly. See [code-execute](/guides/tools/built-in-tools/#code-execute).
+- **Code Action runs from an npm install.** 0.19.0 shipped without the sandbox worker, so every Code Action run failed with `ModuleNotFound` for `dist/sandbox-worker.ts`. The worker is now built to `dist/sandbox-worker.js` and loads on Bun and on Node 22.5+. See [Code-Action](/features/code-action/).
+- **No peer warnings under Bun.** `@opentelemetry/api` is pinned to `~1.9.0`, because 1.10.0 is outside the peer range of the stable OpenTelemetry SDK 2.x packages.
+- **Cortex Settings · Voice controls the local speech server:** Start and Stop, the port, a CPU / GPU (NVIDIA) / Auto choice, and model pickers that download on select. The local server is always called on `127.0.0.1`. See [Voice](/features/cortex/voice/).
 
 ## v0.19.0 - Opt-in defaults, honest outcomes, and billed costs (November 2026)
 
