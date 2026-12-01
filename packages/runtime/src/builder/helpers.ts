@@ -13,6 +13,7 @@ import { getProviderDefaultModel } from '@reactive-agents/llm-provider'
 import { META_TOOLS, HARNESS_PSEUDO_TOOLS, ABSTAIN_TOOL_NAME, compileRunContract, computeDeliverableReport, type ArtifactEntry, type ReasoningStep, type RunLedger } from '@reactive-agents/reasoning'
 import { REQUEST_USER_INPUT_TOOL_NAME } from '@reactive-agents/tools'
 import type { AgentPersona } from './types.js'
+import { personaTraits } from './persona.js'
 import type { RunLedgerEntryShape } from '../types.js'
 
 /**
@@ -428,6 +429,15 @@ export function composePersonaToSystemPrompt(
     // Tone
     if (persona.tone) {
         sections.push(`Tone: ${persona.tone}`)
+    }
+
+    // Traits (trimmed, empties dropped) and response style
+    const traits = personaTraits(persona)
+    if (traits.length > 0) {
+        sections.push(`Traits: ${traits.join(', ')}`)
+    }
+    if (persona.responseStyle) {
+        sections.push(`Response style: ${persona.responseStyle}`)
     }
 
     return sections.join('\n\n')

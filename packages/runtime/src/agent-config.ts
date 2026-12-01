@@ -14,6 +14,7 @@ import { RouteSpec } from "@reactive-agents/channels";
 import type { ReactiveAgentBuilder } from "./builder.js";
 import type { AuthoredApprovalPolicy } from "@reactive-agents/reasoning";
 import { HarnessConfigSchema } from "./harness-schema.js";
+import { PersonaConfigSchema } from "./builder/persona.js";
 import { ReasoningOptionsJsonSchema } from "./reasoning-options-schema.js";
 import { agentConfigToBuilderCalls, applyBuilderCall } from "./builder/config-calls.js";
 
@@ -32,15 +33,8 @@ export const ProviderNameSchema = Schema.Literal(
 
 // ─── Sub-schemas ──────────────────────────────────────────────────────────────
 
-export const PersonaConfigSchema = Schema.Struct({
-  name: Schema.optional(Schema.String),
-  role: Schema.optional(Schema.String),
-  background: Schema.optional(Schema.String),
-  instructions: Schema.optional(Schema.String),
-  tone: Schema.optional(Schema.String),
-});
-
-export type PersonaConfig = Schema.Schema.Type<typeof PersonaConfigSchema>;
+// Persona schema lives with the persona type, renderer helpers and validation.
+export { PersonaConfigSchema, type PersonaConfig } from "./builder/persona.js";
 
 export const ReasoningConfigSchema = Schema.Struct({
   // Single source: the canonical ReasoningStrategy literal from core (all 8

@@ -36,6 +36,7 @@ import { readFile } from "node:fs/promises";
 import { Data, Effect, Either, Schema } from "effect";
 import { AgentConfigSchema, ProviderNameSchema, type AgentConfig, type PersonaConfig } from "./agent-config.js";
 import { dropUntrustedTelemetry } from "./agent-file-telemetry.js";
+import { personaTraits } from "./builder/persona.js";
 import {
   maskMcpEndpoint,
   redactSecrets,
@@ -356,6 +357,8 @@ const personaText = (p: PersonaConfig): string =>
     p.background && `Background: ${p.background}`,
     p.instructions && `Instructions: ${p.instructions}`,
     p.tone && `Tone: ${p.tone}`,
+    personaTraits(p).length > 0 && `Traits: ${personaTraits(p).join(", ")}`,
+    p.responseStyle && `Response style: ${p.responseStyle}`,
   ]
     .filter((line): line is string => typeof line === "string" && line.length > 0)
     .join("\n");

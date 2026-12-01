@@ -18,6 +18,7 @@ import type { PromptTemplate } from '@reactive-agents/prompts'
 import type { Redactor, TelemetryConfig } from '@reactive-agents/observability'
 import type { FabricationGuardMode, StallPolicy } from '@reactive-agents/reasoning'
 import type { ToolDisclosure } from '../engine/tool-disclosure.js'
+import type { PersonaResponseStyle } from './persona.js'
 import type {
     ToolsConfig,
     MemoryConfig,
@@ -63,20 +64,15 @@ export type ProviderName =
 
 /**
  * Agent persona for steering behavior — a structured alternative to raw system prompts.
- *
- * Provides a type-safe way to define agent characteristics (role, background, instructions, tone)
- * that get composed into the system prompt. When both persona and system prompt are provided,
- * the persona is prepended to the system prompt.
+ * Its sections are composed into the system prompt (Role, Background, Instructions, Tone,
+ * Traits, Response style); with an explicit system prompt, the persona is prepended.
  *
  * @example
  * ```typescript
  * const agent = await ReactiveAgents.create()
  *   .withPersona({
- *     role: "Data Analyst",
- *     background: "Expert in statistical analysis and data visualization",
- *     instructions: "Always check data quality before analysis",
- *     tone: "professional and technical"
- *   })
+ *     role: "Data Analyst", tone: "professional and technical",
+ *     traits: ["skeptical", "precise"], responseStyle: "bullet-points" })
  *   .build();
  * ```
  */
@@ -91,6 +87,10 @@ export interface AgentPersona {
     readonly instructions?: string
     /** Tone/style guidance (e.g., "professional", "concise", "friendly") — injected as "Tone:" section. Default: undefined */
     readonly tone?: string
+    /** Character traits — trimmed, empties dropped, injected as "Traits: a, b". Default: undefined */
+    readonly traits?: readonly string[]
+    /** Reply format — injected as "Response style:"; other values throw `PersonaOptionError`. Default: undefined */
+    readonly responseStyle?: PersonaResponseStyle
 }
 
 /**

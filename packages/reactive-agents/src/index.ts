@@ -100,6 +100,9 @@ export {
   // `.withModel()` rejects a wrong-shaped argument or unknown params key
   ModelOptionError,
 
+  // `.withPersona()` rejects non-array traits or an unknown responseStyle
+  PersonaOptionError,
+
   // Failed-run rejection class (supports identity checks in user code)
   AgentRunError,
 

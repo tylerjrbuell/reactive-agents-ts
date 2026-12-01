@@ -177,8 +177,10 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `persona.background` | `string` | no |  |
 | `persona.instructions` | `string` | no |  |
 | `persona.name` | `string` | no |  |
+| `persona.responseStyle` | `prose` \| `bullet-points` \| `structured` | no |  |
 | `persona.role` | `string` | no |  |
 | `persona.tone` | `string` | no |  |
+| `persona.traits` | `array` | no |  |
 | `pricingRegistry` | `object` | no |  |
 | `profile` | `lean` \| `balanced` \| `intelligent` | no |  |
 | `provider` | `anthropic` \| `openai` \| `ollama` \| `gemini` \| `litellm` \| `groq` \| `xai` \| `test` | **yes** |  |
@@ -339,7 +341,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `.withProvider(provider)` | `"test"` | LLM provider: `"anthropic"` \| `"openai"` \| `"gemini"` \| `"groq"` \| `"xai"` \| `"ollama"` \| `"litellm"` \| `"test"` |
 | `.withModel(model)` / `.withModel(model, params)` | Provider default | Model string, `ModelParams` (`model`, `thinking?`, `temperature?`, `maxTokens?`, `numCtx?`), or a model string plus the other params, e.g. `.withModel("qwen3:14b", { numCtx: 32768 })`. Unknown keys throw `ModelOptionError`. `numCtx` pins the exact provider context window (Ollama `num_ctx`); also a top-level `AgentConfig` field |
 | `.withSystemPrompt(prompt)` | none | Custom system prompt prepended to all LLM calls |
-| `.withPersona(persona)` | none | Structured persona: `{ name?, role?, background?, instructions?, tone? }` |
+| `.withPersona(persona)` | none | Structured persona: `{ name?, role?, background?, instructions?, tone?, traits?, responseStyle? }`. `traits` is a string array rendered as `Traits: a, b`; `responseStyle` is `"prose"` \| `"bullet-points"` \| `"structured"`. Other values throw `PersonaOptionError` |
 | `.withEnvironment(context)` | none | Extra `Record<string, string>` merged into system prompt (beyond built-in date/tz/platform) |
 | `.withMaxIterations(n)` | `10` | Maximum reasoning loop iterations before stopping |
 | `.withTimeout(ms)` | none | Per-execution timeout in milliseconds |

@@ -40,7 +40,7 @@ import { createLightRuntime } from "../../runtime.js";
 import type { LightRuntimeOptions } from "../../runtime.js";
 import { ExecutionEngine } from "../../execution-engine.js";
 import { buildSubAgentSystemPrompt, interpolateTemplate } from "../helpers.js";
-import type { AgentToolOptions, ProviderName, ToolsOptions } from "../types.js";
+import type { AgentPersona, AgentToolOptions, ProviderName, ToolsOptions } from "../types.js";
 import {
   makeSpawnHandlers,
   type SpawnHandlers,
@@ -180,6 +180,25 @@ export const localAgentRuntimeOptions = (
 };
 
 /**
+ * The persona a `.withAgentTool` sub-agent runs with: every field passes
+ * through (name, tone, traits, responseStyle, ...), and the free-text fields
+ * (role, background, instructions) get `{{key}}` interpolation from the call's
+ * declared parameters. Pure.
+ */
+export const localAgentPersona = (
+  persona: AgentPersona | undefined,
+  customArgs: Record<string, unknown>,
+): AgentPersona | undefined =>
+  persona
+    ? {
+        ...persona,
+        role: interpolateTemplate(persona.role, customArgs),
+        background: interpolateTemplate(persona.background, customArgs),
+        instructions: interpolateTemplate(persona.instructions, customArgs),
+      }
+    : undefined;
+
+/**
  * Build a `(toolDef, handler)` registration for a local sub-agent
  * declared via `.withAgentTool(name, agent)`. The handler executes the
  * sub-agent using `createLightRuntime` and returns its final output as
@@ -276,21 +295,7 @@ export const createLocalAgentToolRegistration = (
           agentCfg.systemPrompt,
           customArgs,
         );
-        const interpolatedPersona = agentCfg.persona
-          ? {
-              role: interpolateTemplate(agentCfg.persona.role, customArgs),
-              background: interpolateTemplate(
-                agentCfg.persona.background,
-                customArgs,
-              ),
-              instructions: interpolateTemplate(
-                agentCfg.persona.instructions,
-                customArgs,
-              ),
-              tone: agentCfg.persona.tone,
-              name: agentCfg.persona.name,
-            }
-          : undefined;
+        const interpolatedPersona = localAgentPersona(agentCfg.persona, customArgs);
 
         const composedSystemPrompt = buildSubAgentSystemPrompt(
           interpolatedPersona,

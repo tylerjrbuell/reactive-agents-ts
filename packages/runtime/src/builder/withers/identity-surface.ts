@@ -11,6 +11,7 @@ import type { ChannelsConfig } from '../../channels-config.js'
 import { ToolsOptionError } from '../../errors.js'
 import type { BuilderState } from './_state.js'
 import { invalidMaxCallsPerTool } from './tools.js'
+import { validatePersona } from '../persona.js'
 import { compileSubAgentInputCheck } from '../build-effect/sub-agent-parameters.js'
 import type { JsonSchemaObject } from '../../engine/finalize/json-schema-contract.js'
 import { isKeyedProvider, resolveProviderKey } from '@reactive-agents/llm-provider'
@@ -45,19 +46,26 @@ export const applyWithAgentId = (state: BuilderState, id: string) => {
  * Set the agent's persona — a structured way to define behavior and characteristics.
  *
  * The persona is composed into the system prompt, providing guidance on role, background,
- * instructions, and tone. When combined with an explicit system prompt, the persona
- * is prepended before the custom prompt.
+ * instructions, tone, traits and response style, in that order; absent fields are
+ * omitted. When combined with an explicit system prompt, the persona is prepended
+ * before the custom prompt. A `traits` value that is not a string array, or a
+ * `responseStyle` outside the accepted values, throws `PersonaOptionError`
+ * before any state changes.
  *
- * @param persona - AgentPersona with role, background, instructions, and/or tone
+ * @param persona - AgentPersona with role, background, instructions, tone, traits and/or responseStyle
  * @param persona.name - Display name of the agent (defaults to `.withName()` value). Default: undefined
  * @param persona.role - What this agent does — injected as the "Role:" section of the system prompt. Default: undefined
  * @param persona.background - Background context or expertise — injected as the "Background:" section. Default: undefined
  * @param persona.instructions - Explicit behavioral instructions — injected as the "Instructions:" section. Default: undefined
  * @param persona.tone - Tone/style guidance (e.g., "professional", "concise", "friendly") — injected as the "Tone:" section. Default: undefined
+ * @param persona.traits - Character traits (e.g., `["curious", "direct"]`) — trimmed, empty entries dropped, injected as "Traits: curious, direct". Default: undefined
+ * @param persona.responseStyle - Reply format: `"prose"`, `"bullet-points"` or `"structured"` — injected as "Response style:". Default: undefined
  * @returns `this` for chaining
+ * @throws PersonaOptionError when `traits` is not a string array or `responseStyle` is not an accepted value
  * @see {@link AgentPersona} — the full named type with the same field docs.
  */
 export const applyWithPersona = (state: BuilderState, persona: AgentPersona) => {
+    validatePersona(persona, 'withPersona')
     state._persona = persona
 }
 
@@ -257,6 +265,7 @@ export const applyWithAgentTool = (
                 `${badCaps.map((n) => `'${n}'`).join(", ")}.`,
         })
     }
+    if (agent.persona) validatePersona(agent.persona, `withAgentTool("${name}").persona`)
     // A JSON Schema `parameters` is refused here when the validator cannot
     // check it, not on the first call.
     if (agent.parameters && !Array.isArray(agent.parameters)) compileSubAgentInputCheck(name, agent.parameters as JsonSchemaObject)

@@ -18,6 +18,8 @@ export const MAXIMAL_CONFIG: AgentConfig = {
     background: "config integrity",
     instructions: "drop nothing",
     tone: "terse",
+    traits: ["meticulous", "skeptical"],
+    responseStyle: "structured",
   },
   reasoning: {
     defaultStrategy: "plan-execute-reflect",
@@ -345,7 +347,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
         tools: ["web-search"],
         maxIterations: 4,
         systemPrompt: "Cite every source.",
-        persona: { role: "researcher", tone: "precise" },
+        persona: { role: "researcher", tone: "precise", traits: ["thorough"], responseStyle: "bullet-points" },
         parameters: {
           type: "object",
           properties: {

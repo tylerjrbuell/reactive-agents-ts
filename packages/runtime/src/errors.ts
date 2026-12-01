@@ -236,6 +236,19 @@ export class ModelOptionError extends Data.TaggedError("ModelOptionError")<{
   readonly message: string;
 }> {}
 
+/**
+ * Thrown by `.withPersona()` (and `withAgentTool()` for a sub-agent persona)
+ * when a field holds a value the persona cannot render: `traits` that is not a
+ * string array, or a `responseStyle` outside `"prose" | "bullet-points" |
+ * "structured"`. The message lists the accepted values.
+ */
+export class PersonaOptionError extends Data.TaggedError("PersonaOptionError")<{
+  /** The persona field that holds the invalid value. */
+  readonly field: "traits" | "responseStyle";
+  /** Human-readable reason, naming the bad value and the accepted ones. */
+  readonly message: string;
+}> {}
+
 /** `agent.schedules()` was used on an agent built without `.withGateway()`. */
 export class ScheduleUnavailableError extends Data.TaggedError("ScheduleUnavailableError")<{
   readonly message: string;
@@ -384,6 +397,12 @@ export function errorContext(error: unknown): ErrorContext {
           details: { argument: e.argument },
         };
       }
+      case "PersonaOptionError": {
+        return {
+          suggestion: `Fix the .withPersona() "${e.field}" field: traits is a string array, responseStyle is "prose", "bullet-points" or "structured".`,
+          details: { field: e.field },
+        };
+      }
       case "UnsupportedModalityError": {
         return {
           suggestion: `Use a model that accepts ${e.partType} input, or remove the ${e.partType} part (see modelInputCapabilities(provider, model)).`,
@@ -419,6 +438,7 @@ const KNOWN_TAGS = new Set([
   "ToolDefinitionError",
   "ToolsOptionError",
   "ModelOptionError",
+  "PersonaOptionError",
   "UnsupportedModalityError",
   "StructuredOutputError",
 ]);

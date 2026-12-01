@@ -64,6 +64,7 @@ export {
   RunNotResumableError,
   ToolsOptionError,
   ModelOptionError,
+  PersonaOptionError,
   UnsupportedModalityError,
   unwrapError,
   unwrapErrorWithSuggestion,
@@ -238,6 +239,7 @@ export {
   type AgentConfig,
   type PersonaConfig,
 } from "./agent-config.js";
+export { PERSONA_RESPONSE_STYLES, type PersonaResponseStyle } from "./builder/persona.js";
 export {
   agentConfigToBuilderCalls,
   type BuilderCall,
