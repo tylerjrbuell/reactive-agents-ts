@@ -9,6 +9,7 @@ import { migrateLegacyCliToolNames } from "./legacy-cli-tools.js";
 import { expandToolsetNames } from "./custom-toolsets.js";
 import { approvalPolicyOf } from "./approval-policy.js";
 import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
+import { parseCortexPersona } from "./cortex-persona.js";
 import { CAPABILITY_GROUP_IDS } from "./session-capabilities.js";
 
 function asFiniteNumber(v: unknown): number | undefined {
@@ -450,14 +451,7 @@ export function normalizeCortexAgentConfig(raw: Record<string, unknown>): Record
 
   const pe = raw.persona;
   if (pe && typeof pe === "object" && !Array.isArray(pe)) {
-    const p = pe as Record<string, unknown>;
-    out.persona = {
-      enabled: p.enabled === true,
-      ...(asNonEmptyString(p.role) !== undefined ? { role: asNonEmptyString(p.role) } : {}),
-      ...(asNonEmptyString(p.tone) !== undefined ? { tone: asNonEmptyString(p.tone) } : {}),
-      ...(asNonEmptyString(p.traits) !== undefined ? { traits: asNonEmptyString(p.traits) } : {}),
-      ...(asNonEmptyString(p.responseStyle) !== undefined ? { responseStyle: asNonEmptyString(p.responseStyle) } : {}),
-    };
+    out.persona = { ...parseCortexPersona(pe), enabled: (pe as Record<string, unknown>).enabled === true };
   } else {
     delete out.persona;
   }

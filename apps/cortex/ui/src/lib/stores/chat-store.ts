@@ -261,9 +261,12 @@ type ChatSessionConfigInput = {
   };
   persona?: {
     enabled?: boolean;
+    name?: string;
     role?: string;
+    background?: string;
+    instructions?: string;
     tone?: string;
-    traits?: string;
+    traits?: string[];
     responseStyle?: string;
   };
   /** Merged onto default shell allowlist when `shell-execute` is allowed. */

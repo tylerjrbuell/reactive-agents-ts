@@ -147,11 +147,13 @@ describe("cortexParamsToAgentConfig", () => {
   it("maps persona fields", () => {
     const config = cortexParamsToAgentConfig({
       provider: "anthropic",
-      persona: { enabled: true, role: "assistant", tone: "friendly", traits: "helpful", responseStyle: "concise" },
+      persona: { enabled: true, role: "assistant", tone: "friendly", traits: ["helpful"], responseStyle: "structured" },
     });
     expect(config.persona?.role).toBe("assistant");
     expect(config.persona?.tone).toBe("friendly");
-    expect(config.persona?.instructions).toBe("helpful\nResponse style: concise");
+    expect(config.persona?.traits).toEqual(["helpful"]);
+    expect(config.persona?.responseStyle).toBe("structured");
+    expect(config.persona?.instructions).toBeUndefined();
   });
 
   it("omits persona when not enabled", () => {

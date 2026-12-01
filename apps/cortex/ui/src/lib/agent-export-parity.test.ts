@@ -100,7 +100,7 @@ const FULL = {
   prompt: "task prompt",
   systemPrompt: "be brief",
   agentName: "named",
-  persona: { enabled: true, role: "r", tone: "warm", traits: "t", responseStyle: "prose" },
+  persona: { enabled: true, name: "n", role: "r", background: "b", instructions: "i", tone: "formal", traits: ["t"], responseStyle: "prose" },
   timeout: 5000,
   retryPolicy: { enabled: true, maxRetries: 5, backoffMs: 10 },
   metaTools: { enabled: true, brief: true, find: true, pulse: true, recall: true, harnessSkill: true, todo: true },

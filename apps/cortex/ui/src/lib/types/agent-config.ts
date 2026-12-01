@@ -22,12 +22,36 @@ export type CortexAgentToolConfig =
     }
   | { kind: "remote"; toolName: string; remoteUrl: string };
 
+/** The Lab persona: the framework `AgentPersona` fields one for one (empty string = unset). */
 export interface AgentPersona {
   enabled: boolean;
+  name: string;
   role: string;
+  background: string;
+  instructions: string;
   tone: "concise" | "formal" | "casual" | "technical";
-  traits: string;
+  /** One entry per trait (the framework takes a list). */
+  traits: string[];
   responseStyle: "prose" | "bullet-points" | "structured";
+}
+
+/**
+ * A stored or imported persona as the Lab holds it: fields merged over the defaults, traits as a list
+ * (an older save kept one comma string), and a joined `Response style: x` line in an older file's
+ * instructions peeled back out.
+ */
+export function personaFrom(raw: unknown): AgentPersona {
+  const base = defaultConfig().persona;
+  const p: Record<string, unknown> = raw && typeof raw === "object" && !Array.isArray(raw) ? { ...raw } : {};
+  const joined = typeof p.instructions === "string" ? /^(?:([\s\S]*)\n)?Response style: (prose|bullet-points|structured)$/.exec(p.instructions) : null;
+  if (joined && p.traits === undefined && p.responseStyle === undefined) {
+    p.instructions = "";
+    p.traits = joined[1] ?? "";
+    p.responseStyle = joined[2];
+  }
+  const parts = Array.isArray(p.traits) ? p.traits : typeof p.traits === "string" ? p.traits.split(/[,\n]/) : [];
+  const traits = parts.filter((t): t is string => typeof t === "string").map((t) => t.trim()).filter((t) => t.length > 0);
+  return { ...base, ...(p as Partial<AgentPersona>), traits };
 }
 
 export type VariableType = "string" | "number" | "enum" | "multiline";
@@ -286,6 +310,7 @@ export function hydrateAgentConfig(raw: Record<string, unknown>): AgentConfig {
     ...cfg,
     terminalShellOptions: { ...defaultShellOptions(), ...obj(raw.terminalShellOptions) } as ShellOptions,
     guardrails: { ...base.guardrails, ...obj(raw.guardrails) } as AgentConfig["guardrails"],
+    persona: personaFrom(raw.persona),
     // On by default: a saved config with no durableRuns key reads as on (lib/durable-runs.ts).
     durableRuns: { enabled: dr.enabled !== false },
     // Old saves kept the gate under durableRuns; approvalPolicyFrom reads both shapes.
@@ -352,7 +377,7 @@ export function defaultConfig(): AgentConfig {
     prompt: "",
     systemPrompt: "",
     agentName: "",
-    persona: { enabled: false, role: "", tone: "concise", traits: "", responseStyle: "prose" },
+    persona: { enabled: false, name: "", role: "", background: "", instructions: "", tone: "concise", traits: [], responseStyle: "prose" },
     timeout: 0,
     retryPolicy: { enabled: false, maxRetries: 3, backoffMs: 1000 },
     metaTools: { enabled: false, brief: false, find: false, pulse: false, recall: false, harnessSkill: false, todo: false },

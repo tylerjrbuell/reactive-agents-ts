@@ -20,6 +20,7 @@ import {
 export type { MCPServerConfig } from "@reactive-agents/runtime";
 import type { DocumentSpec } from "@reactive-agents/runtime";
 import { ensureParentDirForFile } from "./ensure-log-path.js";
+import type { CortexPersonaParams } from "./cortex-persona.js";
 import {
   type CortexAgentToolEntry,
   type CortexShellOptions,
@@ -146,13 +147,8 @@ export interface BuildCortexAgentParams {
     readonly piiThreshold?: number;
     readonly toxicityThreshold?: number;
   };
-  readonly persona?: {
-    readonly enabled?: boolean;
-    readonly role?: string;
-    readonly tone?: string;
-    readonly traits?: string;
-    readonly responseStyle?: string;
-  };
+  /** The Lab persona, one-to-one with the framework `AgentPersona` (traits are a list). */
+  readonly persona?: CortexPersonaParams;
   /** When set (e.g. desk chat with `provider: "test"`), wires `withTestScenario` on the builder. */
   readonly testScenario?: readonly TestTurn[];
   /** When true, enables streaming mode for TextDelta event emission. */

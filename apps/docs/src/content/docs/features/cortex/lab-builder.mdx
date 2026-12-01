@@ -100,6 +100,8 @@ A run or chat turn with a schema shows its **Structured output** as a table of f
 
 Desk runs, chat sessions and saved gateway agents build their agents from the same config. A setting that works in one of them works in all three.
 
+**Persona** has the framework's seven persona fields, one for one: **Name**, **Role**, **Background**, **Instructions**, **Tone**, **Traits** (a list, one entry per trait) and **Response style** (prose, bullet points or structured). Exports show them as `.withPersona({ role, traits: ["a", "b"], responseStyle })` with nothing joined into `instructions`. An older saved agent or agent file that kept its traits and response style inside `instructions` is split back into the matching fields when it loads.
+
 **Guardrails** has a master switch, one switch per framework detector (prompt injection, personal data, toxicity) and a **Blocked phrases** list (`customBlocklist`). The detectors are on/off; there is no sensitivity threshold.
 
 

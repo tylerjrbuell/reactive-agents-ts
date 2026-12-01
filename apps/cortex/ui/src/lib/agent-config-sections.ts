@@ -33,8 +33,8 @@ export const AGENT_CONFIG_SECTIONS: readonly AgentConfigSection[] = [
     id: "persona",
     label: "Persona",
     icon: "face",
-    keywords: "role tone traits response style behaviour face",
-    configPaths: ["persona.role", "persona.tone", "persona.instructions"],
+    keywords: "name role background instructions tone traits response style behaviour face",
+    configPaths: ["persona.name", "persona.role", "persona.background", "persona.instructions", "persona.tone", "persona.traits", "persona.responseStyle"],
   },
   {
     id: "strategy",

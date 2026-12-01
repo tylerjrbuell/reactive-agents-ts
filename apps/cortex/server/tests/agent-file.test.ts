@@ -100,7 +100,7 @@ function richLabConfig(mcpServerIds: string[]): BuilderAgentConfig {
     memory: { working: true, episodic: true, semantic: false },
     contextSynthesis: "llm",
     guardrails: { ...d.guardrails, enabled: true, injection: true, pii: false, toxicity: true, customBlocklist: ["secret"] },
-    persona: { enabled: true, role: "Analyst", tone: "formal", traits: "Careful", responseStyle: "bullet-points" },
+    persona: { enabled: true, name: "Ada", role: "Analyst", background: "Ops", instructions: "Cite sources.", tone: "formal", traits: ["Careful", "Dry"], responseStyle: "bullet-points" },
     metaTools: { enabled: true, brief: true, find: false, pulse: false, recall: true, harnessSkill: false, todo: true },
     observability: { checklist: false },
     observabilityVerbosity: "normal",

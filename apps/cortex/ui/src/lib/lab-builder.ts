@@ -3,7 +3,7 @@
  * Edit & Rerun prefill from a run snapshot, and loading a saved agent's config.
  */
 import { normalizeVariables } from "./template/normalize-variables.js";
-import { type AgentConfig, type CortexAgentToolConfig, defaultConfig, hydrateAgentConfig } from "./types/agent-config.js";
+import { type AgentConfig, type CortexAgentToolConfig, defaultConfig, hydrateAgentConfig, personaFrom } from "./types/agent-config.js";
 import { formatRelativeTime } from "@reactive-agents/ui-core";
 import { approvalPolicyFrom, asksBeforeRiskyToolsFrom } from "./approval-policy.js";
 
@@ -173,7 +173,7 @@ export function builderConfigFromAgent(defaults: BuilderAgentConfig, sourceConfi
     ...sourceConfig,
     memory: { ...defaults.memory, ...sourceConfig.memory },
     guardrails: { ...defaults.guardrails, ...sourceConfig.guardrails },
-    persona: { ...defaults.persona, ...sourceConfig.persona },
+    persona: personaFrom({ ...defaults.persona, ...sourceConfig.persona }),
     retryPolicy: { ...defaults.retryPolicy, ...sourceConfig.retryPolicy },
     metaTools: { ...defaults.metaTools, ...sourceConfig.metaTools },
     fallbacks: {

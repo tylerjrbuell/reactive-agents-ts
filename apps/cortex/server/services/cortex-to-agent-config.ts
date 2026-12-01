@@ -17,6 +17,7 @@ import {
   mergeCortexUiToolNames,
   splitCortexListInput,
 } from "./cortex-agent-config.js";
+import { personaToConfig } from "./cortex-persona.js";
 import { cortexLog } from "../cortex-log.js";
 import { customToolsetMcp } from "./custom-toolsets.js";
 import { isDurableBuild } from "./crashed-runs.js";
@@ -370,17 +371,8 @@ export function cortexParamsToAgentConfig(
     };
   }
 
-  if (params.persona?.enabled === true) {
-    const p = params.persona;
-    const instructionParts: string[] = [];
-    if (p.traits) instructionParts.push(p.traits);
-    if (p.responseStyle) instructionParts.push(`Response style: ${p.responseStyle}`);
-    draft.persona = {
-      ...(p.role ? { role: p.role } : {}),
-      ...(p.tone ? { tone: p.tone } : {}),
-      ...(instructionParts.length > 0 ? { instructions: instructionParts.join("\n") } : {}),
-    };
-  }
+  const persona = personaToConfig(params.persona);
+  if (persona) draft.persona = persona;
 
   if (params.observabilityVerbosity && params.observabilityVerbosity !== "off") {
     draft.observability = {

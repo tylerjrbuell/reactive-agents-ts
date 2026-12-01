@@ -20,6 +20,7 @@
  * server has the same name; any other is reported, never created from the file.
  */
 import type { AgentConfig } from "@reactive-agents/runtime";
+import { parseCortexPersona, peelLegacyInstructions } from "./cortex-persona.js";
 
 /** A saved Cortex MCP server, as far as matching a file's server needs. */
 export interface SavedMcpServerRef {
@@ -48,7 +49,6 @@ const META_TOOL_KEYS = ["brief", "find", "pulse", "recall", "todo"] as const;
 /** Framework `reasoning.synthesis` -> Cortex `contextSynthesis` (inverse of `SYNTHESIS`). */
 const SYNTHESIS_TO_CORTEX: Readonly<Record<string, string>> = { auto: "auto", fast: "template", deep: "llm" };
 const VERBOSITY: ReadonlySet<string> = new Set(["minimal", "normal", "verbose"]);
-const RESPONSE_STYLE = /^(?:([\s\S]*)\n)?Response style: (prose|bullet-points|structured)$/;
 
 /** Put `rest` under `raw[key]` when anything is left in it. */
 const keep = (raw: Obj, key: string, rest: Obj): void => {
@@ -124,16 +124,18 @@ function agentToolEntries(v: AgentConfig["agentTools"]): Obj[] | undefined {
   return out;
 }
 
-/** Persona instructions back to the Lab's traits and response style (the forward joins them). */
+/** The persona's seven fields back to the Lab, one for one; an older file's joined instructions are peeled out first. */
 function personaFields(p: Obj): Obj {
-  const instructions = typeof p.instructions === "string" ? p.instructions : "";
-  const m = RESPONSE_STYLE.exec(instructions);
+  const q = parseCortexPersona(peelLegacyInstructions(p)) ?? { enabled: true };
   return {
     enabled: true,
-    role: typeof p.role === "string" ? p.role : "",
-    tone: typeof p.tone === "string" ? p.tone : "",
-    traits: m ? (m[1] ?? "") : instructions,
-    responseStyle: m ? m[2] : "",
+    name: q.name ?? "",
+    role: q.role ?? "",
+    background: q.background ?? "",
+    instructions: q.instructions ?? "",
+    tone: q.tone ?? "",
+    traits: q.traits ?? [],
+    responseStyle: q.responseStyle ?? "",
   };
 }
 
@@ -330,7 +332,7 @@ export function agentConfigToCortexFields(config: AgentConfig, savedMcp: readonl
   const persona = objOf(config.persona);
   if (config.persona !== undefined) {
     fields.persona = personaFields(persona);
-    for (const k of ["role", "tone", "instructions"]) delete persona[k];
+    for (const k of ["name", "role", "background", "instructions", "tone", "traits", "responseStyle"]) delete persona[k];
     keep(raw, "persona", persona);
   } else fields.persona = { enabled: false };
 

@@ -94,7 +94,7 @@ describe("Export as code", () => {
       numCtx: 8192,
       contextSynthesis: "llm",
       memory: { working: true, episodic: true, semantic: true },
-      persona: { enabled: true, role: "analyst", tone: "warm", traits: "careful", responseStyle: "prose" },
+      persona: { enabled: true, name: "Ada", role: "analyst", background: "ops", instructions: "Cite sources.", tone: "warm", traits: ["careful", "dry"], responseStyle: "prose" },
       strategySwitching: true,
       budget: { tokenLimit: 100, costLimit: 1 },
       grounding: { mode: "warn", tolerance: 0.1 },
@@ -117,6 +117,10 @@ describe("Export as code", () => {
     for (const call of ["thinking: true, numCtx: 8192", ".withGrounding(", ".withBudget(", ".withOutputSchema(", ".withHarness(", ".withDocuments(", ".withHealthCheck("]) {
       expect(json.source).toContain(call);
     }
+    // The persona exports field for field: traits a list, no joined "Response style:" in instructions.
+    expect(json.source).toContain('traits: ["careful", "dry"]');
+    expect(json.source).toContain('responseStyle: "prose"');
+    expect(json.source).not.toContain("Response style:");
   }, 15000);
 
   it("a tool schema budget rides the export; unset emits nothing", async () => {

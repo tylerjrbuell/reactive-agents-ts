@@ -127,9 +127,13 @@ export const AgentConfigBodyFields = {
   persona: t.Optional(
     t.Object({
       enabled: t.Optional(t.Boolean()),
+      name: t.Optional(t.String()),
       role: t.Optional(t.String()),
+      background: t.Optional(t.String()),
+      instructions: t.Optional(t.String()),
       tone: t.Optional(t.String()),
-      traits: t.Optional(t.String()),
+      /** A list; an older client's comma string is still accepted. */
+      traits: t.Optional(t.Union([t.Array(t.String()), t.String()])),
       responseStyle: t.Optional(t.String()),
     }),
   ),

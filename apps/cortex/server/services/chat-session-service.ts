@@ -46,6 +46,7 @@ import {
   parseDocumentSpecs,
 } from "./cortex-agent-config.js";
 import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
+import { parseCortexPersona, personaToConfig } from "./cortex-persona.js";
 import { migrateChatSkillsConfig, skillRootOf } from "./workspace-skills.js";
 import { withTurnRecall, type RecallActivityLog } from "./chat-turn-recall.js";
 import { attachTurnRecorders } from "./chat-turn-recorders.js";
@@ -112,7 +113,7 @@ const DEFAULT_TOOL_CHAT_PERSONA: NonNullable<BuildCortexAgentParams["persona"]> 
   enabled: true,
   role: "Tool-first problem solver",
   tone: "technical",
-  traits:
+  instructions:
     "Think step-by-step, then call tools immediately when needed. Avoid repeating the same thought without acting. Prefer clear tool calls with exact schema parameter names.",
   responseStyle: "structured",
 };
@@ -1121,39 +1122,11 @@ let tokensUsed = 0;
         : undefined;
     const effectiveVerificationStep = verificationStepRaw;
 
-    const personaRaw =
-      agentConfig.persona && typeof agentConfig.persona === "object" && !Array.isArray(agentConfig.persona)
-        ? (agentConfig.persona as Record<string, unknown>)
-        : undefined;
-    const personaRole = typeof personaRaw?.role === "string" ? personaRaw.role.trim() : "";
-    const personaTone = typeof personaRaw?.tone === "string" ? personaRaw.tone.trim() : "";
-    const personaTraits =
-      typeof personaRaw?.traits === "string"
-        ? personaRaw.traits.trim()
-        : typeof personaRaw?.instructions === "string"
-          ? personaRaw.instructions.trim()
-          : "";
-    const personaResponseStyle =
-      typeof personaRaw?.responseStyle === "string" ? personaRaw.responseStyle.trim() : "";
-    const personaEnabled = personaRaw?.enabled !== false;
-    const hasPersonaContent =
-      personaRole.length > 0 ||
-      personaTone.length > 0 ||
-      personaTraits.length > 0 ||
-      personaResponseStyle.length > 0;
-    const personaConfigured = personaRaw !== undefined;
-    const persona =
-      personaConfigured && personaEnabled && hasPersonaContent
-        ? {
-            enabled: true,
-            ...(personaRole.length > 0 ? { role: personaRole } : {}),
-            ...(personaTone.length > 0 ? { tone: personaTone } : {}),
-            ...(personaTraits.length > 0 ? { traits: personaTraits } : {}),
-            ...(personaResponseStyle.length > 0 ? { responseStyle: personaResponseStyle } : {}),
-          }
-        : !personaConfigured && enableTools
-          ? { ...DEFAULT_TOOL_CHAT_PERSONA }
-          : undefined;
+    // A configured persona is used when on and non-empty; none configured gets the tool-chat default.
+    const chatPersona = parseCortexPersona(agentConfig.persona);
+    const persona = chatPersona
+      ? (personaToConfig(chatPersona) ? chatPersona : undefined)
+      : enableTools ? { ...DEFAULT_TOOL_CHAT_PERSONA } : undefined;
 
     const contextSynthesisRaw = typeof agentConfig.contextSynthesis === "string"
       ? agentConfig.contextSynthesis.trim()

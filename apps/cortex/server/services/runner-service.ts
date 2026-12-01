@@ -90,7 +90,7 @@ export interface LaunchParams {
   /** Guardrails config; wires `.withGuardrails()` when enabled. */
   readonly guardrails?: BuildCortexAgentParams["guardrails"];
   /** Persona config; wires `.withPersona()` when enabled. */
-  readonly persona?: { enabled?: boolean; role?: string; tone?: string; traits?: string; responseStyle?: string };
+  readonly persona?: BuildCortexAgentParams["persona"];
   /** Typed structured output — JSON Schema the answer is extracted into (`result.object`). */
   readonly outputSchema?: Record<string, unknown>;
   /** Parse-fail behaviour for {@link outputSchema}. */
