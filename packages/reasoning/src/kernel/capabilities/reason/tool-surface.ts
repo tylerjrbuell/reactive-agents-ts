@@ -38,6 +38,7 @@
 import { filterToolsByRelevance, type ToolSchema } from "../attend/tool-formatting.js";
 import { META_TOOLS as META_TOOL_SET } from "../../state/kernel-constants.js";
 import type { ResolvedHarness } from "../../../harness-config.js";
+import { fillWithinChars, schemaChars } from "../../../assembly/capability.js";
 
 /**
  * Pure prune-set computation for the think-phase tool disclosure.
@@ -376,6 +377,12 @@ export interface ToolSurfaceInputs {
    * turn pinned it. Absent on the pinning turn. Ignored when the mode is off.
    */
   readonly pin?: StableToolListPin;
+  /**
+   * Chars of tool schema this request may carry (`toolSchemaBudgetChars`).
+   * Read only when the tool index is the disclosure mechanism (lazy, index on,
+   * not strict discover). Absent: no budget, the pre-2026-12-01 surface.
+   */
+  readonly schemaBudgetChars?: number;
 }
 
 export interface ResolvedToolSurface {
@@ -399,6 +406,12 @@ export interface ResolvedToolSurface {
    * wins. The rw-9 diagnosis that took a debug tap, as data.
    */
   readonly reasons: ReadonlyMap<string, string>;
+  /**
+   * Schema chars left for the tool index to promote hidden tools as compact
+   * schemas (schema budget minus the visible set). Present only when the
+   * index-mode schema budget applies.
+   */
+  readonly indexBudgetChars?: number;
 }
 
 /** First-match visibility reason for a tool that survived resolution. */
@@ -410,13 +423,15 @@ function visibleReason(
   heuristicSet: ReadonlySet<string>,
   strictDiscover: boolean,
   withinBudget: boolean,
+  allowlistIsPermission: boolean,
 ): string {
   if (inputs.requiredTools.includes(name)) return "required";
   if (META_TOOL_SET.has(name)) return "meta-floor";
   // Under strict discover these lists bound permission, not visibility, so
   // they are never the reason a tool shows (a discovered tool said
-  // "allowed-floor" before 2026-11-10).
-  if (!strictDiscover && inputs.allowedTools.includes(name)) return "allowed-floor";
+  // "allowed-floor" before 2026-11-10). Over the index-mode schema budget the
+  // allowlist bounds permission too.
+  if (!strictDiscover && !allowlistIsPermission && inputs.allowedTools.includes(name)) return "allowed-floor";
   if (!strictDiscover && inputs.relevantTools.includes(name)) return "relevant";
   if (!strictDiscover && (inputs.floorTools ?? []).includes(name)) return "builtins-floor";
   // Ranked below `relevant` so a classified run never reports this reason.
@@ -531,6 +546,18 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     strictDiscover,
   });
 
+  // Stage 2a — index-mode schema budget (2026-12-01, trace 01M8QY1A1FV32WYG3PXK4KHGF1:
+  // 40 allowlisted MCP schemas took half a 32K window every turn). When the tool
+  // index discloses hidden tools, the visible schemas fit `schemaBudgetChars`.
+  // Over budget the allowlist bounds permission, not visibility: the needed set
+  // (required, relevant, used, discovered, builtin floor, meta) keeps full
+  // schemas, keyword-relevant tools join while they fit, and the index promotes
+  // or lists the rest. A surface that fits is unchanged.
+  const schemaBudget =
+    inputs.lazyMode && !strictDiscover && inputs.harness.toolIndex === true ? inputs.schemaBudgetChars : undefined;
+  const overBudget = schemaBudget !== undefined && setChars(pruned) > schemaBudget;
+  const budgeted = overBudget ? fitSchemaBudget(effectiveSchemas, inputs, usedSet, discoveredSet, heuristicRelevant, schemaBudget) : pruned;
+
   // Stage 2b — the permitted set's disclosure rules (spec 2026-11-06 §12.3, F3).
   // Permitted domain = run catalog ∪ offered set, minus the deny-list and META.
   const pressureArm = pressureCritical && !inputs.lazyMode;
@@ -540,10 +567,10 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // permitted gets the floor's picks (the pressure arm's final-answer-only
   // narrowing is deliberate and stays).
   const floor: readonly ToolSchema[] =
-    !pressureArm && !strictDiscover && !pruned.some((ts) => !META_TOOL_SET.has(ts.name)) && permittedDomain.length > 0
+    !pressureArm && !strictDiscover && !budgeted.some((ts) => !META_TOOL_SET.has(ts.name)) && permittedDomain.length > 0
       ? neverZeroFloor(permittedDomain, inputs)
       : [];
-  const floored = [...pruned, ...floor];
+  const floored = [...budgeted, ...floor];
   // Offer gating (META_OFFER_PRECONDITIONS): a meta-tool whose precondition
   // fails over run state is withheld; required tools are exempt. Stable mode
   // keeps it listed (`notReady`) and refuses the call instead.
@@ -627,7 +654,9 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     } else if (floorNames.has(name) && callableNames.has(name)) {
       reasons.set(name, "visible: never-zero floor (no domain tool survived the prune)");
     } else if (!visibleNames.has(name)) {
-      if (pressureCritical && !inputs.lazyMode) {
+      if (overBudget && inputs.lazyMode) {
+        reasons.set(name, "hidden: over the tool-schema budget (index mode: the allowlist bounds permission; the tool index promotes or lists it)");
+      } else if (pressureCritical && !inputs.lazyMode) {
         reasons.set(name, "hidden: pressure-critical (final-answer only)");
       } else if (inputs.lazyMode) {
         reasons.set(name, "hidden: lazy-undisclosed (not required/relevant/used/discovered/allowed/meta)");
@@ -642,7 +671,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     } else {
       reasons.set(
         name,
-        `visible: ${visibleReason(name, inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget)}`,
+        `visible: ${visibleReason(name, inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget, overBudget)}`,
       );
     }
   }
@@ -657,7 +686,63 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const universe = pinnedSchemas.length > 0
     ? dedupeByName([...effectiveSchemas, ...floor, ...pinnedSchemas])
     : floor.length > 0 ? [...effectiveSchemas, ...floor] : effectiveSchemas;
-  return { universe, visible, callable, reasons };
+  return {
+    universe,
+    visible,
+    callable,
+    reasons,
+    ...(schemaBudget !== undefined ? { indexBudgetChars: Math.max(0, schemaBudget - setChars(visible)) } : {}),
+  };
+}
+
+const setChars = (xs: readonly ToolSchema[]): number => xs.reduce((n, ts) => n + schemaChars(ts), 0);
+
+/**
+ * The over-budget surface in index mode: the needed set at full schema (never
+ * cut, even past the budget), then keyword-relevant tools in order while they
+ * fit. The allowlist is not consulted: it bounds permission here.
+ */
+function fitSchemaBudget(
+  effectiveSchemas: readonly ToolSchema[],
+  inputs: ToolSurfaceInputs,
+  usedSet: ReadonlySet<string>,
+  discoveredSet: ReadonlySet<string>,
+  heuristicRelevant: readonly string[],
+  budgetChars: number,
+): readonly ToolSchema[] {
+  const needed = computePromptSchemas({
+    effectiveSchemas,
+    lazyMode: true,
+    pressureCritical: false,
+    hasClassification: inputs.hasClassification,
+    classifiedRequired: inputs.requiredTools,
+    classifiedRelevant: inputs.relevantTools,
+    allowedTools: [],
+    toolsUsed: usedSet,
+    discovered: discoveredSet,
+    pruneMinTools: inputs.pruneMinTools,
+    floorTools: inputs.floorTools ?? [],
+    // The index is the floor: no fallback to the whole (over-budget) set.
+    // A surface left with no domain tool gets the never-zero floor instead.
+    strictDiscover: true,
+  });
+  const neededNames = new Set(needed.map((ts) => ts.name));
+  const relevant = new Set(heuristicRelevant);
+  const extra = fillWithinChars(
+    effectiveSchemas.filter((ts) => relevant.has(ts.name) && !neededNames.has(ts.name)),
+    setChars(needed),
+    budgetChars,
+  );
+  const keep = new Set([...neededNames, ...extra.map((ts) => ts.name)]);
+  // Never strand the model on meta tools alone: with no needed or relevant
+  // domain tool, domain tools in configured order fill the budget (the
+  // bounded form of computePromptSchemas' never-prune-to-meta-only fallback).
+  if (!effectiveSchemas.some((ts) => keep.has(ts.name) && !META_TOOL_SET.has(ts.name))) {
+    const kept = effectiveSchemas.filter((ts) => keep.has(ts.name));
+    const domain = effectiveSchemas.filter((ts) => !keep.has(ts.name) && !META_TOOL_SET.has(ts.name));
+    for (const ts of fillWithinChars(domain, setChars(kept), budgetChars)) keep.add(ts.name);
+  }
+  return effectiveSchemas.filter((ts) => keep.has(ts.name));
 }
 
 /** First schema per name wins (the offered `augmented` schema over its catalog copy). */

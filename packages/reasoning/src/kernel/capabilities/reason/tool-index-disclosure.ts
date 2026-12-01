@@ -10,6 +10,7 @@
  */
 
 import { compactToolDescription, type ToolSchema } from "../attend/tool-formatting.js";
+import { fillWithinChars } from "../../../assembly/capability.js";
 
 /**
  * Lightweight tool index (2026-08-19, RA_TOOL_INDEX — see
@@ -29,13 +30,38 @@ function cappedHiddenTools(
   universe: readonly ToolSchema[],
   visible: readonly ToolSchema[],
   maxEntries?: number,
-): { readonly capped: readonly ToolSchema[]; readonly overflow: number } {
+  budgetChars?: number,
+): { readonly promoted: readonly ToolSchema[]; readonly listed: readonly ToolSchema[]; readonly overflow: number } {
   const visibleNames = new Set(visible.map((ts) => ts.name));
   const hidden = universe.filter((ts) => !visibleNames.has(ts.name));
   const capped = maxEntries && maxEntries > 0 && hidden.length > maxEntries
     ? hidden.slice(0, maxEntries)
     : hidden;
-  return { capped, overflow: hidden.length - capped.length };
+  // Schema budget (index mode, `ResolvedToolSurface.indexBudgetChars`): promote
+  // compact schemas while they fit; the rest of the capped set is listed by
+  // name and one line. No budget: every capped tool is promoted (as before).
+  const promoted = budgetChars === undefined
+    ? capped
+    : (() => {
+        const fit = new Set(fillWithinChars(capped.map(promote), 0, budgetChars).map((ts) => ts.name));
+        return capped.filter((ts) => fit.has(ts.name));
+      })();
+  const promotedNames = new Set(promoted.map((ts) => ts.name));
+  const listed = capped.filter((ts) => !promotedNames.has(ts.name));
+  return { promoted, listed, overflow: hidden.length - capped.length };
+}
+
+/** The compact schema a promoted hidden tool ships with. */
+const promote = (ts: ToolSchema): ToolSchema => ({ ...ts, description: compactToolDescription(ts, "summary") });
+
+/** Chars of a listed tool's one-line description. */
+const INDEX_LINE_CHARS = 120;
+
+/** One index line: the tool's name and the first sentence of its description, bounded. */
+function indexLine(ts: ToolSchema): string {
+  const first = compactToolDescription(ts, "summary").split(/(?<=[.!?])\s/)[0]?.replace(/\s+/g, " ").trim() ?? "";
+  const line = first.length > INDEX_LINE_CHARS ? `${first.slice(0, INDEX_LINE_CHARS)}…` : first;
+  return `- ${ts.name}: ${line}`;
 }
 
 /**
@@ -68,12 +94,14 @@ export function buildToolIndexCallableSchemas(
   universe: readonly ToolSchema[],
   visible: readonly ToolSchema[],
   maxEntries?: number,
+  /** Schema chars left for promotion (`ResolvedToolSurface.indexBudgetChars`); absent: no cap. */
+  budgetChars?: number,
 ): readonly ToolSchema[] {
-  const { capped } = cappedHiddenTools(universe, visible, maxEntries);
+  const { promoted } = cappedHiddenTools(universe, visible, maxEntries, budgetChars);
   // The shared trimmer (2026-11-10): first sentence plus the sentences that
   // limit a parameter's values. First-sentence-only dropped "type is one of
   // ..." from every promoted tool.
-  return capped.map((ts) => ({ ...ts, description: compactToolDescription(ts, "summary") }));
+  return promoted.map(promote);
 }
 
 /**
@@ -90,6 +118,8 @@ export function buildToolIndexText(
    * Undefined/0 ⇒ no cap ("index" mode's unbounded behavior).
    */
   maxEntries?: number,
+  /** Schema chars left for promotion (`ResolvedToolSurface.indexBudgetChars`); absent: no cap. */
+  budgetChars?: number,
 ): string {
   // Fix (2026-08-19, found live investigating why `index` mode cost MORE
   // per tool than `full` mode despite carrying LESS information per tool):
@@ -101,10 +131,24 @@ export function buildToolIndexText(
   // get promoted (the overflow, capped-out portion — unreachable except via
   // discover-tools' query search) still need a mention, and only as a count,
   // not a per-tool description nobody asked to see rendered twice.
-  const { overflow } = cappedHiddenTools(universe, visible, maxEntries);
-  if (overflow === 0) return "";
-  return (
-    `${overflow} additional tool(s) exist beyond what's shown above — ` +
-    `call discover-tools with a query to search them.`
-  );
+  //
+  // Schema budget (2026-12-01): a tool the budget kept off the wire has no
+  // schema, so it gets the one prose line here (name + first sentence). A call
+  // by name resolves (the resolver heals against `universe`) and, once used,
+  // the tool is visible with its full schema on the next turn.
+  const { listed, overflow } = cappedHiddenTools(universe, visible, maxEntries, budgetChars);
+  const parts: string[] = [];
+  if (listed.length > 0) {
+    parts.push(
+      `More tools you may use (call one by name; its full schema is sent once used):\n` +
+        listed.map(indexLine).join("\n"),
+    );
+  }
+  if (overflow > 0) {
+    parts.push(
+      `${overflow} additional tool(s) exist beyond what's shown above — ` +
+        `call discover-tools with a query to search them.`,
+    );
+  }
+  return parts.join("\n");
 }

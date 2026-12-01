@@ -27,6 +27,8 @@ import { resolveHarnessConfig } from "../../../harness-config.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
+import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
+import { DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET, toolSchemaBudgetChars } from "../../../assembly/capability.js";
 
 /** Explicit param surface for {@link resolveThinkToolSurface}. */
 export interface ResolveThinkSurfaceParams {
@@ -220,6 +222,12 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       iteration: state.iteration,
       withheld,
       ...(stableList && state.meta.stableToolList !== undefined ? { pin: state.meta.stableToolList } : {}),
+      // Index-mode schema budget: the same window and output reserve the
+      // projection's capability is resolved with (from-kernel-state.ts).
+      schemaBudgetChars: toolSchemaBudgetChars(
+        resolveEffectiveNumCtx(profile) ?? DEFAULT_PROJECTION_WINDOW,
+        PROJECTION_OUTPUT_BUDGET,
+      ),
     });
     // Run posture (plan): the model is OFFERED only the posture-allowed surface.
     // `universe` stays whole on purpose — a call to a withheld tool must still

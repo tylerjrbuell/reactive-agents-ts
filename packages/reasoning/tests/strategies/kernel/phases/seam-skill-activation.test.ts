@@ -235,13 +235,17 @@ describe("activate-skill on a run with a skill catalog (skills step 4)", () => {
     expect(after.length).toBeGreaterThanOrEqual(5);
     for (const r of after) expect(requestText(r)).toContain(BODY_MARKER);
 
-    // Compaction ran and shrank the request: an early gather result is gone.
+    // Compaction ran and shrank the request: an early gather result's payload
+    // is gone, and the compaction stub keeps a one-line digest of it (2026-12-01).
     const markers = (state.ledger ?? []).filter((e: LedgerEntry) => e.kind === "compaction-marker");
     expect(markers.length).toBeGreaterThan(0);
     const sizes = requests.map((r) => requestText(r).length);
     expect(sizes.some((size, i) => i > 0 && size < sizes[i - 1]!)).toBe(true);
     const last = requests.at(-1)!;
-    expect(requestText(last)).not.toContain(GATHER_MARKER(1));
+    expect(requestText(last)).not.toContain(`${GATHER_MARKER(1)} ${"data ".repeat(100)}`);
+    const stubLine = requestText(last).split("\n").find((l) => l.startsWith(`- gather1: ${GATHER_MARKER(1)}`));
+    expect(stubLine).toBeDefined();
+    expect(stubLine!.length).toBeLessThan(300);
     expect(requestText(last)).toContain(BODY_MARKER);
 
     // System-prompt bytes and the wire tools array are identical before and after activation.

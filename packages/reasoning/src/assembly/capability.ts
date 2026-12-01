@@ -90,6 +90,63 @@ export function recencyBudgetCharsForWindow(window: number): number {
   return Math.floor(window * 0.35 * 4);
 }
 
+/** Window (tokens) the projection assumes when the profile names none. */
+export const DEFAULT_PROJECTION_WINDOW = 32_768;
+
+/** Output reserve (tokens) the projection's capability is resolved with. */
+export const PROJECTION_OUTPUT_BUDGET = 2000;
+
+/**
+ * Share of the input budget the tool surface may spend on schemas when the
+ * tool index is the disclosure mechanism (`harness.toolIndex`).
+ *
+ * Why 25% (2026-12-01, trace 01M8QY1A1FV32WYG3PXK4KHGF1): 40 MCP schemas took
+ * about half of a 32K window's input on every turn, compaction cut the thread
+ * to its last exchange, and the model re-fetched data it had already read.
+ * A healthy run of the same task shape (01M8QTCZ80WW9NVSETNA2QCXP3) shipped 13
+ * tools at about 8%. A quarter leaves three quarters of the input budget for
+ * the system prompt, the thread and the recent evidence (which alone may hold
+ * 35% of the window, `recencyBudgetCharsForWindow`).
+ */
+export const TOOL_SCHEMA_SHARE = 0.25;
+
+/**
+ * Chars of tool schema a request may carry in index mode: {@link TOOL_SCHEMA_SHARE}
+ * of the input budget (`window - outputBudget` tokens, 4 chars per token, the
+ * proxy assembly uses everywhere). The one formula behind the tool surface's
+ * schema budget and the index's promotion cap.
+ */
+export function toolSchemaBudgetChars(window: number, outputBudget: number): number {
+  return Math.max(MIN_TOOL_SCHEMA_BUDGET_CHARS, Math.floor(Math.max(0, window - outputBudget) * TOOL_SCHEMA_SHARE * 4));
+}
+
+/**
+ * Floor of the schema budget (about 2K tokens: the healthy 13-tool run above
+ * shipped 2.4K). A window at or under the 2,000-token output reserve (an
+ * unknown model resolves 2,048) would otherwise get a budget of almost zero
+ * and no tool would ship with its schema.
+ */
+export const MIN_TOOL_SCHEMA_BUDGET_CHARS = 8000;
+
+/** Size of one tool schema in the same chars proxy compaction bills schemas by. */
+export function schemaChars(schema: unknown): number {
+  return JSON.stringify(schema).length;
+}
+
+/**
+ * Greedy fill: the `candidates` (in order) that fit in `budgetChars` after
+ * `spentChars`, skipping any one that does not fit. Deterministic.
+ */
+export function fillWithinChars<T>(candidates: readonly T[], spentChars: number, budgetChars: number): readonly T[] {
+  let spent = spentChars;
+  return candidates.filter((c) => {
+    const size = schemaChars(c);
+    if (spent + size > budgetChars) return false;
+    spent += size;
+    return true;
+  });
+}
+
 export function resolveCapability(input: CapabilityInput): ResolvedCapability {
   const h = input.harness ?? resolveHarnessConfig();
 

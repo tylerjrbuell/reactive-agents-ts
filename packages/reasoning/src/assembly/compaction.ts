@@ -17,7 +17,10 @@
 //   2. HONEST stubs: a dropped exchange is replaced by a stub that ENUMERATES
 //      the recallable refs of what it dropped (via ref-grammar `renderRecallHint`
 //      so each is matched by the recall gate + resolvable in the store) — no more
-//      "summarized" lies that pointed at nothing (audit 03-F4).
+//      "summarized" lies that pointed at nothing (audit 03-F4). Since
+//      2026-12-01 the stub also carries one digest line per dropped tool
+//      result (small results whole), so no result leaves the window without
+//      a trace the model can act on.
 //   3. A post-compaction SIZE self-check: the window must strictly shrink; if it
 //      does not (everything protected, nothing droppable), a no-shrink event is
 //      raised so the caller can signal instead of silently no-op'ing.
@@ -26,7 +29,7 @@
 // the trace + the `compaction-marker` ledger fact from the returned refs.
 
 import { COMPACTION_STUB_PREFIX, isRecallableRef, recallHintIfCallable } from "./ref-grammar.js";
-import type { MessageContent } from "@reactive-agents/core";
+import { contentText, type MessageContent } from "@reactive-agents/core";
 import { contentChars } from "./content-chars.js";
 
 /** The provider-boundary message shape compaction operates on (mutable working copy). */
@@ -86,6 +89,21 @@ export interface CompactionResult {
 /** Max refs enumerated inside a single stub (keeps the stub itself bounded). */
 const MAX_STUB_REFS = 20;
 
+/**
+ * Digest bounds for dropped tool results (2026-12-01, trace
+ * 01M8QY1A1FV32WYG3PXK4KHGF1: a dropped 315-char price result left no trace in
+ * the window and the model called the tool six times). A result up to
+ * SMALL_RESULT_CHARS is kept whole (about 100 tokens); a larger one keeps its
+ * first DIGEST_CHARS chars on one line (about 200 chars with its key, a
+ * fraction of the 1,200+ chars an older projected result takes). The stub's
+ * digests together take at most a quarter of the message budget; past that a
+ * line names only the tool, the size and the key.
+ */
+const SMALL_RESULT_CHARS = 400;
+const DIGEST_CHARS = 120;
+const DIGEST_SHARE = 0.25;
+const MIN_DIGEST_TOTAL_CHARS = 1000;
+
 const totalChars = (messages: readonly CompactMessage[]): number =>
   // Text chars plus a fixed cost per media part (MEDIA_PART_CHARS, stage D2).
   messages.reduce((n, m) => n + contentChars(m.content ?? ""), 0);
@@ -103,9 +121,64 @@ interface Block {
   readonly refs: string[];
   /** Recallable refs only — the ones a stub may enumerate resolvably. */
   readonly recallableRefs: string[];
+  /** The block's tool results as the model saw them, for the stub's digest lines. */
+  readonly results: DroppedResult[];
   isGoal: boolean;
   hasPreserve: boolean;
   hasEvidence: boolean;
+}
+
+/** One tool result a dropped block carried. */
+interface DroppedResult {
+  readonly tool: string;
+  /** Whitespace-collapsed text of the result. */
+  readonly text: string;
+  /** The ref it is stored under, when the EventLog correlates one. */
+  readonly ref?: string;
+}
+
+const oneLine = (content: MessageContent): string => contentText(content).replace(/\s+/g, " ").trim();
+
+/** The key suffix of a digest line: a recall pointer when callable, else the stored key. */
+function keySuffix(ref: string | undefined, recallCallable: boolean): string {
+  if (ref === undefined) return "";
+  const pointer = recallHintIfCallable(ref, "full", recallCallable);
+  if (pointer) return ` ${pointer}`;
+  return isRecallableRef(ref) ? ` [stored as ${ref}]` : "";
+}
+
+/**
+ * One line per dropped tool result: whole when small, else a bounded head plus
+ * the size. `compactOnly` drops the content (the stub's digest budget is spent).
+ */
+function digestLine(r: DroppedResult, recallCallable: boolean, compactOnly = false): string {
+  const key = keySuffix(r.ref, recallCallable);
+  if (compactOnly) return `- ${r.tool}: (${r.text.length} chars)${key}`;
+  const body =
+    r.text.length <= SMALL_RESULT_CHARS ? r.text : `${r.text.slice(0, DIGEST_CHARS)}… (${r.text.length} chars)`;
+  return `- ${r.tool}: ${body}${key}`;
+}
+
+/**
+ * Digest lines for the dropped results, oldest first, within `budgetChars`.
+ * Small results claim the budget first: an exact value (a price, an id) is
+ * what a model re-fetches when it is gone, and it costs at most
+ * SMALL_RESULT_CHARS. Larger results get their one-line head from what is left.
+ */
+function digestLines(results: readonly DroppedResult[], recallCallable: boolean, budgetChars: number): string[] {
+  const lines: string[] = results.map((r) => digestLine(r, recallCallable, true));
+  let spent = lines.reduce((n, l) => n + l.length, 0);
+  const order = results
+    .map((r, i) => i)
+    .sort((a, b) => Number(results[b]!.text.length <= SMALL_RESULT_CHARS) - Number(results[a]!.text.length <= SMALL_RESULT_CHARS) || a - b);
+  for (const i of order) {
+    const full = digestLine(results[i]!, recallCallable);
+    const extra = full.length - lines[i]!.length;
+    if (spent + extra > budgetChars) continue;
+    lines[i] = full;
+    spent += extra;
+  }
+  return lines;
 }
 
 /**
@@ -126,6 +199,7 @@ function groupBlocks(
       const msgs: CompactMessage[] = [m];
       const refs: string[] = [];
       const recallableRefs: string[] = [];
+      const results: DroppedResult[] = [];
       let hasPreserve = false;
       let hasEvidence = false;
       i++;
@@ -139,14 +213,16 @@ function groupBlocks(
           if (isRecallableRef(info.ref)) recallableRefs.push(info.ref);
           if (info.preserve) hasPreserve = true;
         }
+        results.push({ tool: tr.toolName ?? "tool", text: oneLine(tr.content ?? ""), ...(info ? { ref: info.ref } : {}) });
         i++;
       }
-      blocks.push({ msgs, refs, recallableRefs, isGoal: false, hasPreserve, hasEvidence });
+      blocks.push({ msgs, refs, recallableRefs, results, isGoal: false, hasPreserve, hasEvidence });
     } else {
       blocks.push({
         msgs: [m],
         refs: [],
         recallableRefs: [],
+        results: [],
         isGoal: blocks.length === 0 && m.role === "user",
         hasPreserve: false,
         hasEvidence: false,
@@ -157,12 +233,23 @@ function groupBlocks(
   return blocks;
 }
 
-/** Mint the honest compaction stub — enumerates recallable dropped refs. */
+/**
+ * Mint the honest compaction stub. With dropped tool results it carries one
+ * digest line per result (whole when small) with its key; otherwise it
+ * enumerates the recallable dropped refs.
+ */
 function buildStub(
   droppedBlocks: number,
   recallableRefs: readonly string[],
+  results: readonly DroppedResult[],
   recallCallable: boolean,
+  digestBudgetChars: number,
 ): CompactMessage {
+  const head = `${COMPACTION_STUB_PREFIX} ${droppedBlocks} earlier exchange(s) dropped to fit the context window.`;
+  if (results.length > 0) {
+    const lines = digestLines(results, recallCallable, digestBudgetChars);
+    return { role: "user", content: `${head} Their tool results, oldest first:\n${lines.join("\n")}]` };
+  }
   const uniq = [...new Set(recallableRefs)];
   const shown = uniq.slice(0, MAX_STUB_REFS);
   const more = uniq.length > shown.length ? ` (+${uniq.length - shown.length} more)` : "";
@@ -177,12 +264,7 @@ function buildStub(
     : shown.length > 0
       ? ` Their results were stored as ${shown.join(", ")}${more}.`
       : "";
-  return {
-    role: "user",
-    content:
-      `${COMPACTION_STUB_PREFIX} ${droppedBlocks} earlier exchange(s) dropped to fit the ` +
-      `context window.${retrieval}]`,
-  };
+  return { role: "user", content: `${head}${retrieval}]` };
 }
 
 /**
@@ -229,20 +311,26 @@ export function compact(input: CompactionInput): CompactionResult {
   };
 
   // ── Drop non-protected blocks oldest-first until under budget ─────────────────
+  // A dropped block frees its chars minus the digest lines it leaves behind.
+  const recallCallable = input.recallCallable ?? true;
+  const digestBudgetChars = Math.max(MIN_DIGEST_TOTAL_CHARS, Math.floor(limitChars * DIGEST_SHARE));
   const dropped = new Set<number>();
   let running = before;
   for (let b = 0; b < blocks.length && running > limitChars; b++) {
     if (isProtected(b)) continue;
     dropped.add(b);
-    running -= totalChars(blocks[b]!.msgs);
+    const digestCost = blocks[b]!.results.reduce((n, r) => n + digestLine(r, recallCallable).length + 1, 0);
+    running -= totalChars(blocks[b]!.msgs) - digestCost;
   }
 
   // ── Rebuild the window: one stub at the first dropped position ────────────────
   const droppedRefs: string[] = [];
   const droppedRecallable: string[] = [];
+  const droppedResults: DroppedResult[] = [];
   for (const b of dropped) {
     droppedRefs.push(...blocks[b]!.refs);
     droppedRecallable.push(...blocks[b]!.recallableRefs);
+    droppedResults.push(...blocks[b]!.results);
   }
 
   const out: CompactMessage[] = [];
@@ -250,7 +338,7 @@ export function compact(input: CompactionInput): CompactionResult {
   for (let b = 0; b < blocks.length; b++) {
     if (dropped.has(b)) {
       if (!stubInserted) {
-        out.push(buildStub(dropped.size, droppedRecallable, input.recallCallable ?? true));
+        out.push(buildStub(dropped.size, droppedRecallable, droppedResults, recallCallable, digestBudgetChars));
         stubInserted = true;
       }
       continue;

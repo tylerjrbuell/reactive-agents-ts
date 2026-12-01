@@ -541,6 +541,7 @@ export function handleThinking(
           toolIndexUniverse(toolSurface, input),
           toolSurface.visible,
           profile.toolIndexMaxEntries ?? h.toolIndexMaxEntries,
+          toolSurface.indexBudgetChars,
         )
       : "";
 
@@ -677,6 +678,7 @@ export function handleThinking(
           toolIndexUniverse(toolSurface, input),
           toolSurface.visible,
           profile.toolIndexMaxEntries ?? h.toolIndexMaxEntries,
+          toolSurface.indexBudgetChars,
         )
       : [];
     const wireToolSchemas = indexPromotedSchemas.length === 0

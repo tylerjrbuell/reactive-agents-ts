@@ -10,7 +10,7 @@ import type { KernelState } from "../kernel/state/kernel-state.js";
 import { resolveEffectiveNumCtx, type ContextProfile } from "../context/context-profile.js";
 import { EventLog } from "./event-log.js";
 import { ResultStore } from "./result-store.js";
-import { resolveCapability, type Tier } from "./capability.js";
+import { DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET, resolveCapability, type Tier } from "./capability.js";
 import type { AssemblyInput } from "./assembly-ctx.js";
 import type { ResolvedHarness } from "../harness-config.js";
 import { resolveScratchpadValue } from "@reactive-agents/tools";
@@ -228,8 +228,8 @@ export function fromKernelState(
   // budgets never assume more context than the provider will actually grant (trace 01M64DD47R0W…: window
   // 32768 in the projection vs num_ctx 8192 at the guard).
   const capability = resolveCapability({
-    window: resolveEffectiveNumCtx(profile) ?? 32_768,
-    outputBudget: 2000,
+    window: resolveEffectiveNumCtx(profile) ?? DEFAULT_PROJECTION_WINDOW,
+    outputBudget: PROJECTION_OUTPUT_BUDGET,
     dialect,
     tier: (profile.tier as Tier) ?? "mid",
     ...(harness ? { harness } : {}),
