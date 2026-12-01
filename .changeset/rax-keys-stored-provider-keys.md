@@ -9,6 +9,7 @@ New `rax keys` command:
 - `rax keys set <provider>` saves a key read from piped stdin, else from a hidden prompt. The key is never accepted as an argument, so it stays out of shell history.
 - `rax keys list` shows each provider's saved key (masked), whether the env variable or the saved key is in use, and when it was saved.
 - `rax keys remove <provider>` deletes a saved key.
+- `rax keys` never echoes an argument that looks like a key, for example a key pasted where the provider name goes.
 
 The missing-key error of `rax run` and `rax serve` (exit 2) now names both fixes: `export <ENV>=<your-key>` and `rax keys set <provider>`. `rax serve` now checks for the key before starting instead of failing on the first request.
 
