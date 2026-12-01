@@ -28,6 +28,7 @@ import { errorMessage } from '@reactive-agents/core'
 import type { ChannelsConfig } from '../channels-config.js'
 import type { ChatReply } from '../chat.js'
 import { yieldService } from '../builder/helpers.js'
+import { gatewayAgentPromptPrefix } from './gateway-persona.js'
 
 /** Resolved service interface aliases for Gateway/Scheduler/EventBus/Observability. */
 type GatewayService = Context.Tag.Service<typeof GatewayServiceTag>
@@ -211,17 +212,7 @@ export const bootstrapGateway = async (
             const sessions = new chMod.SessionBridge({
                 agentFactory: async (agentConfig, sessionId) => {
                     const session = createSession(sessionId)
-                    const prefixParts: string[] = []
-                    if (agentConfig?.systemPrompt) {
-                        prefixParts.push(agentConfig.systemPrompt)
-                    }
-                    if (agentConfig?.persona?.instructions) {
-                        prefixParts.push(agentConfig.persona.instructions)
-                    }
-                    const prefix =
-                        prefixParts.length > 0
-                            ? `${prefixParts.join('\n\n')}\n\n---\n\n`
-                            : ''
+                    const prefix = gatewayAgentPromptPrefix(agentConfig)
                     return {
                         chat: async (message: string) => {
                             const r = await session.chat(

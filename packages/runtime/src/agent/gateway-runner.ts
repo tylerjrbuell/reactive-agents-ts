@@ -18,6 +18,7 @@ import {
   type BootstrapRuntimeR,
 } from "./gateway-bootstrap.js";
 import { makeExecuteEvent } from "./execute-event.js";
+import { validateGatewayPersonas } from "./gateway-persona.js";
 import {
   makeGatewayInboundQueue,
   type GatewayInboundQueue,
@@ -166,6 +167,8 @@ export const startGateway = (self: ReactiveAgentGatewayView): GatewayHandle => {
       "Gateway not configured. Call .withGateway() before .start()",
     );
   }
+  // Trigger-path personas fail here, synchronously, not in a prompt.
+  validateGatewayPersonas(self._channelsConfig);
 
   let stopped = false;
   let heartbeatsFired = 0;
