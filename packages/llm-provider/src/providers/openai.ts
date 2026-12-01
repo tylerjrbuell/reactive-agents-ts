@@ -25,6 +25,7 @@ import { costFields, openAICompatBillableUsage } from "../price-book/price-usage
 import type { PricingRegistry } from "../price-book/schema.js";
 import { retryStreamBeforeFirstEmission, withRetryAndTimeout } from "../retry.js";
 import { createStreamToolCallAccumulator } from "../stream-tool-call-accumulator.js";
+import { abortableStreamAsync } from "../streaming-helpers.js";
 import { selectAdapter } from "../adapter.js";
 import {
   deepClone,
@@ -256,7 +257,8 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
     type OpenAIClient = {
       chat: {
         completions: {
-          create: (opts: unknown) => Promise<unknown>;
+          // Second arg: SDK request options. `signal` cancels the HTTP request.
+          create: (opts: unknown, reqOpts?: { signal?: AbortSignal }) => Promise<unknown>;
         };
       };
       embeddings: {
@@ -374,7 +376,9 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
           }
 
           const response = yield* Effect.tryPromise({
-            try: () => client.chat.completions.create(requestBody),
+            // `signal` fires when the fiber is interrupted, so the HTTP
+            // request is cancelled instead of running on (and billing).
+            try: (signal) => client.chat.completions.create(requestBody, { signal }),
             catch: (error) => toEffectError(error, providerName),
           });
 
@@ -467,7 +471,7 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
           );
           yield* emitContentDegradations(providerName, model, streamMapped.degraded);
 
-          return retryStreamBeforeFirstEmission(Stream.async<StreamEvent, LLMErrors>((emit) => {
+          return retryStreamBeforeFirstEmission(abortableStreamAsync<StreamEvent, LLMErrors>((emit, signal) => {
             const doStream = async () => {
               try {
                 const stream = (await client.chat.completions.create({
@@ -488,7 +492,7 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
                   ...openAIToolChoiceField(request),
                   stream: true,
                   stream_options: { include_usage: true },
-                })) as AsyncIterable<unknown>;
+                }, { signal })) as AsyncIterable<unknown>;
 
                 let fullContent = "";
                 // Shared streamed tool-call accumulator (per-index map +
@@ -604,6 +608,8 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
                 }
                 emit.end();
               } catch (error) {
+                // Our own cancellation, not a provider fault.
+                if (signal.aborted) return;
                 // Hotfix 0.5-5: normalize stream errors (parity with complete()).
                 emit.fail(toEffectError(error, providerName, model));
               }
@@ -684,11 +690,11 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
                 const wire = mapOpenAIMessages(msgs, resolveContentPolicy(OPENAI_INPUT_MODALITIES, structuredCap));
                 yield* emitContentDegradations(providerName, model, wire.degraded);
                 const completeResult = yield* Effect.tryPromise({
-                  try: () =>
+                  try: (signal) =>
                     client.chat.completions.create({
                       ...requestBody,
                       messages: wire.messages,
-                    }),
+                    }, { signal }),
                   catch: (error) => toEffectError(error, providerName),
                 });
 

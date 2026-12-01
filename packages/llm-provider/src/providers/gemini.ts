@@ -18,7 +18,7 @@ import { estimateTokenCount } from "../token-counter.js";
 import { costFields, geminiBillableUsage } from "../price-book/price-usage.js";
 import type { PricingRegistry } from "../price-book/schema.js";
 import { retryStreamBeforeFirstEmission, withRetryAndTimeout } from "../retry.js";
-import { emitToolCallComplete } from "../streaming-helpers.js";
+import { abortableStreamAsync, emitToolCallComplete } from "../streaming-helpers.js";
 import { selectAdapter } from "../adapter.js";
 import { deepClone, normalizeToolSchemaFor } from "../schema-utils.js";
 import { resolveCapability } from "../capability-resolver.js";
@@ -378,7 +378,9 @@ export const GeminiProviderLive = Layer.effect(
             extractSystemPrompt(request.messages) ?? request.systemPrompt;
 
           const response = yield* Effect.tryPromise({
-            try: () =>
+            // `signal` fires when the fiber is interrupted; the SDK's
+            // `abortSignal` config cancels the HTTP request.
+            try: (signal) =>
               thinkingFallback.run(
                 model,
                 buildGeminiConfig({
@@ -391,7 +393,12 @@ export const GeminiProviderLive = Layer.effect(
                   toolChoice: request.toolChoice,
                   thinking: request.thinking,
                 }),
-                (cfg) => client.models.generateContent({ model, contents, config: cfg }),
+                (cfg) =>
+                  client.models.generateContent({
+                    model,
+                    contents,
+                    config: { ...cfg, abortSignal: signal },
+                  }),
               ),
             catch: toEffectError,
           });
@@ -473,7 +480,7 @@ export const GeminiProviderLive = Layer.effect(
           const useAdapterNormalization =
             typeof streamAdapter.parseToolCalls === "function";
 
-          return retryStreamBeforeFirstEmission(Stream.async<StreamEvent, LLMErrors>((emit) => {
+          return retryStreamBeforeFirstEmission(abortableStreamAsync<StreamEvent, LLMErrors>((emit, signal) => {
             void (async () => {
               try {
                 const client = await getClient();
@@ -490,7 +497,11 @@ export const GeminiProviderLive = Layer.effect(
                   process.stderr.write(`[gemini-debug] req model=${model} contents=${JSON.stringify(contents).slice(0,300)} sysLen=${cfg.systemInstruction ? String(cfg.systemInstruction).length : 0} maxOut=${cfg.maxOutputTokens} hasTools=${!!((cfg.tools as unknown[] | undefined)?.length)}\n`);
                 }
                 const stream = await thinkingFallback.run(model, cfg, (c) =>
-                  client.models.generateContentStream({ model, contents, config: c }),
+                  client.models.generateContentStream({
+                    model,
+                    contents,
+                    config: { ...c, abortSignal: signal },
+                  }),
                 );
 
                 let fullContent = "";
@@ -724,6 +735,8 @@ export const GeminiProviderLive = Layer.effect(
                 }
                 emit.end();
               } catch (error) {
+                // Our own cancellation, not a provider fault.
+                if (signal.aborted) return;
                 // Hotfix 0.5-5: normalize stream errors (parity with complete()).
                 emit.fail(toEffectError(error, model));
               }
@@ -777,7 +790,7 @@ export const GeminiProviderLive = Layer.effect(
                 const wire = toGeminiContents(msgs, geminiContentPolicy(model), signatures.lookup);
                 yield* emitContentDegradations("gemini", model, wire.degraded);
                 const response = yield* Effect.tryPromise({
-                  try: () =>
+                  try: (signal) =>
                     thinkingFallback.run(
                       model,
                       buildGeminiConfig({
@@ -789,7 +802,12 @@ export const GeminiProviderLive = Layer.effect(
                         responseSchema: schemaObj,
                         thinking: request.thinking,
                       }),
-                      (cfg) => client.models.generateContent({ model, contents: wire.contents, config: cfg }),
+                      (cfg) =>
+                        client.models.generateContent({
+                          model,
+                          contents: wire.contents,
+                          config: { ...cfg, abortSignal: signal },
+                        }),
                     ),
                   catch: toEffectError,
                 });

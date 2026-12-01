@@ -22,12 +22,40 @@
  * providers, and provides a single grep target when adding a new
  * provider or changing the StreamEvent shape.
  *
+ * {@link abortableStreamAsync} is the shared `Stream.async` wrapper that
+ * cancels the provider request when the stream is interrupted.
+ *
  * Closes wiki HS-22 (audit: original "65 duplicated lines" count was
  * inflated — actual emit sites total 9 across 4 providers; co-emit pairs
  * collapse from 6 lines to 3).
  */
 
+import { Effect, Stream, type StreamEmit } from "effect";
 import type { StreamEvent } from "./types.js";
+
+/**
+ * `Stream.async` whose producer is cancelled when the stream's scope closes.
+ *
+ * `start` receives the emitter and an `AbortSignal`; it must hand the signal
+ * to the provider transport (SDK request option or `fetch`). The signal
+ * fires when the consumer interrupts the stream (terminate, stop, pause,
+ * timeout) and also after a normal end, where aborting a finished request
+ * is a no-op. Without it the HTTP request runs to completion after the
+ * fiber is gone, and the provider bills every token it generates.
+ *
+ * A producer that catches its own transport failure should skip
+ * `emit.fail` when `signal.aborted` is true: that failure is the abort,
+ * not a provider fault.
+ */
+export function abortableStreamAsync<A, E>(
+  start: (emit: StreamEmit.Emit<never, E, A, void>, signal: AbortSignal) => void,
+): Stream.Stream<A, E> {
+  return Stream.async<A, E>((emit) => {
+    const controller = new AbortController();
+    start(emit, controller.signal);
+    return Effect.sync(() => controller.abort());
+  });
+}
 
 /**
  * Minimal structural type for the `emit` argument supplied by

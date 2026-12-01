@@ -31,6 +31,7 @@ import { estimateTokenCount } from "../token-counter.js";
 import { costFields, openAICompatBillableUsage, type OpenAICompatWireUsage } from "../price-book/price-usage.js";
 import type { PricingRegistry } from "../price-book/schema.js";
 import { retryStreamBeforeFirstEmission, withRetryAndTimeout } from "../retry.js";
+import { abortableStreamAsync } from "../streaming-helpers.js";
 import { selectAdapter } from "../adapter.js";
 import { normalizeToolSchemaFor } from "../schema-utils.js";
 import { createStreamToolCallAccumulator } from "../stream-tool-call-accumulator.js";
@@ -245,6 +246,8 @@ const liteLLMPost = async (
   body: unknown,
   apiKey?: string,
   extraHeaders?: Record<string, string>,
+  // Cancels the request when the calling fiber is interrupted.
+  signal?: AbortSignal,
 ): Promise<{ readonly body: unknown; readonly responseCost: number | undefined }> => {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -256,6 +259,7 @@ const liteLLMPost = async (
     method: "POST",
     headers,
     body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   });
 
   if (!res.ok) {
@@ -361,8 +365,10 @@ export const LiteLLMProviderLive = Layer.effect(
           }
 
           const response = yield* Effect.tryPromise({
-            try: () =>
-              liteLLMPost(baseURL, "/chat/completions", requestBody, apiKey, extraHeaders),
+            // `signal` fires when the fiber is interrupted, so the HTTP
+            // request is cancelled instead of running on (and billing).
+            try: (signal) =>
+              liteLLMPost(baseURL, "/chat/completions", requestBody, apiKey, extraHeaders, signal),
             catch: (error) => toEffectError(error),
           });
 
@@ -433,7 +439,7 @@ export const LiteLLMProviderLive = Layer.effect(
           const useAdapterNormalization =
             typeof streamAdapter.parseToolCalls === "function";
 
-          return retryStreamBeforeFirstEmission(Stream.async<StreamEvent, LLMErrors>((emit) => {
+          return retryStreamBeforeFirstEmission(abortableStreamAsync<StreamEvent, LLMErrors>((emit, signal) => {
             const doStream = async () => {
               try {
                 const headers: Record<string, string> = {
@@ -470,6 +476,7 @@ export const LiteLLMProviderLive = Layer.effect(
                   method: "POST",
                   headers,
                   body: JSON.stringify(streamBody),
+                  signal,
                 });
 
                 if (!res.ok || !res.body) {
@@ -601,6 +608,8 @@ export const LiteLLMProviderLive = Layer.effect(
                   }
                 }
               } catch (error) {
+                // Our own cancellation, not a provider fault.
+                if (signal.aborted) return;
                 // Hotfix 0.5-5: normalize stream errors (parity with complete()).
                 emit.fail(toEffectError(error, model));
               }
@@ -664,7 +673,7 @@ export const LiteLLMProviderLive = Layer.effect(
                 const wire = toLiteLLMMessages(msgs, resolveContentPolicy(LITELLM_INPUT_MODALITIES, structuredCap));
                 yield* emitContentDegradations("litellm", model, wire.degraded);
                 const completeResult = yield* Effect.tryPromise({
-                  try: () =>
+                  try: (signal) =>
                     liteLLMPost(
                       baseURL,
                       "/chat/completions",
@@ -677,6 +686,7 @@ export const LiteLLMProviderLive = Layer.effect(
                       },
                       apiKey,
                       extraHeaders,
+                      signal,
                     ),
                   catch: (error) => toEffectError(error),
                 });

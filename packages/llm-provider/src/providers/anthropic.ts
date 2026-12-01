@@ -19,7 +19,7 @@ import { estimateTokenCount } from "../token-counter.js";
 import { anthropicBillableUsage, costFields, type AnthropicWireUsage } from "../price-book/price-usage.js";
 import type { PricingRegistry } from "../price-book/schema.js";
 import { retryStreamBeforeFirstEmission, withRetryAndTimeout } from "../retry.js";
-import { emitToolUseDelta, emitToolUseStart } from "../streaming-helpers.js";
+import { abortableStreamAsync, emitToolUseDelta, emitToolUseStart } from "../streaming-helpers.js";
 import { selectAdapter } from "../adapter.js";
 import { resolveCapability } from "../capability-resolver.js";
 import {
@@ -146,8 +146,9 @@ export const AnthropicProviderLive = Layer.effect(
     // resolution).
     type AnthropicClient = {
       messages: {
-        create: (opts: unknown) => Promise<unknown>;
-        stream: (opts: unknown) => {
+        // Second arg: SDK request options. `signal` cancels the HTTP request.
+        create: (opts: unknown, reqOpts?: { signal?: AbortSignal }) => Promise<unknown>;
+        stream: (opts: unknown, reqOpts?: { signal?: AbortSignal }) => {
           on: (event: string, cb: (...args: unknown[]) => void) => void;
         };
       };
@@ -195,7 +196,9 @@ export const AnthropicProviderLive = Layer.effect(
           yield* emitContentDegradations("anthropic", model, wire.degraded);
 
           const response = yield* Effect.tryPromise({
-            try: () =>
+            // `signal` fires when the fiber is interrupted, so the HTTP
+            // request is cancelled instead of running on (and billing).
+            try: (signal) =>
               client.messages.create({
                 model,
                 // F1: clamp the final wire value (answer + thinking reserve)
@@ -227,7 +230,7 @@ export const AnthropicProviderLive = Layer.effect(
                     request.temperature ?? config.defaultTemperature,
                   ),
                 ),
-              }),
+              }, { signal }),
             catch: (error) => toEffectError(error, "anthropic", model),
           });
 
@@ -311,7 +314,7 @@ export const AnthropicProviderLive = Layer.effect(
           const streamWire = toAnthropicMessages(request.messages, anthropicContentPolicy(model));
           yield* emitContentDegradations("anthropic", model, streamWire.degraded);
 
-          return retryStreamBeforeFirstEmission(Stream.async<StreamEvent, LLMErrors>((emit) => {
+          return retryStreamBeforeFirstEmission(abortableStreamAsync<StreamEvent, LLMErrors>((emit, signal) => {
             const stream = client.messages.stream({
               model,
               // F1: clamp the final wire value — mirrors complete().
@@ -337,7 +340,7 @@ export const AnthropicProviderLive = Layer.effect(
                   request.temperature ?? config.defaultTemperature,
                 ),
               ),
-            });
+            }, { signal });
 
             // Use raw streamEvent for correct ordering of tool_use events.
             // The helper events (contentBlock, inputJson) fire out of order —
@@ -492,6 +495,11 @@ export const AnthropicProviderLive = Layer.effect(
               // err.message shape provider-error.ts was built to kill.
               emit.fail(toEffectError(error, "anthropic", model));
             });
+
+            // Our own cancellation (stream interrupted, `signal` fired). The
+            // SDK raises an unhandled rejection on abort when no listener is
+            // registered, so this no-op listener is load-bearing.
+            stream.on("abort", () => {});
           }));
         }),
 
@@ -571,7 +579,7 @@ export const AnthropicProviderLive = Layer.effect(
             );
 
             const completeResult = yield* Effect.tryPromise({
-              try: async () => {
+              try: async (signal) => {
                 const client = await getClient();
                 return client.messages.create({
                   model: structuredModel,
@@ -597,7 +605,7 @@ export const AnthropicProviderLive = Layer.effect(
                       request.temperature ?? config.defaultTemperature,
                     ),
                   ),
-                });
+                }, { signal });
               },
               catch: (error) => toEffectError(error, "anthropic", structuredModel),
             });
