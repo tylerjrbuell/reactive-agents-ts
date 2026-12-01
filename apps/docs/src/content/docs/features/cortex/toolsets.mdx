@@ -1,0 +1,38 @@
+---
+title: Toolsets
+description: >-
+  Bundle tools, built-in toolsets and MCP servers under one name, cut a large MCP server down to a few tools, and reuse the bundle in the Builder, chat and saved prompts.
+sidebar:
+  order: 7
+---
+
+A toolset is a named bundle of tools. You create it once under **Lab > Tools > Toolsets** and pick it by name wherever an agent's tools are chosen. This page is part of the [Lab builder](/features/cortex/lab-builder/); the other Tools sub-tabs (Servers, Custom tools, Catalog and test) are described there.
+
+## Create and use a toolset
+
+**Tools > Toolsets** holds your own named toolsets: a kebab-case name plus tools, built-in toolsets (`git`, `research`) and MCP servers, created, edited and deleted there. A toolset appears beside the built-in ones in the chat `/tools` menu, the Builder's **Tools** section and a saved prompt's **Tools this prompt brings**.
+
+Picking one stores its name. Cortex expands it to its tools and servers once, when a run or chat is built, so editing a toolset updates everything that uses it. Agent export writes the real tool names, not the toolset name.
+
+## Naming and nesting rules
+
+- Built-in names (`research`, `web`, `file`, `read`, `code`, `git`, `all`) and tool names cannot be reused as a toolset name.
+- Toolsets cannot contain other toolsets.
+- A toolset holds at most 250 members; a save over the cap is rejected.
+
+## Pick individual MCP tools
+
+Attaching an MCP server makes all of its tools available. Each server in the attach list opens to a searchable tool checklist with **Select all in view** and **Clear in view** and a count such as "3 of 77", so a large server (Notion lists 77 tools) can be cut down to the few a small model needs.
+
+The same picker is in the toolset and saved-prompt editors: a toolset can hold a whole server, individual tools (`server/tool`), or both. Choosing tools connects the server but exposes only those. The hiding is done by the framework's MCP allow-list: naming a tool of a server makes the list authoritative for that server, and naming none means all. Cortex has no tool filter of its own.
+
+## Unavailable and missing tools
+
+- A chosen tool that the server's cached tool list lacks is kept, with a warning on save, not rejected. Refresh the server's tools under **Tools > Servers** to update the cache.
+- Tools of a switched-off server stay in the toolset, marked unavailable, until the server is enabled. A run skips a switched-off server.
+- A name that is not a custom toolset passes through to the framework, which reports it if it is unknown.
+
+## Related
+
+- [Lab builder](/features/cortex/lab-builder/) for the MCP server form, read-only options and credentials.
+- [Chat and composer](/features/cortex/chat-and-composer/) for the `/tools` menu.
