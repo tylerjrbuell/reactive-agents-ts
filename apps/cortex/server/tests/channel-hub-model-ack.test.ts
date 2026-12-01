@@ -94,9 +94,11 @@ describe("model-written acknowledgement", () => {
     expect(texts.indexOf(MODEL_ACK)).toBeLessThan(texts.indexOf(ANSWER));
     const feed = (await hub.status()).activity.map((a) => a.detail);
     expect(feed.some((d) => d.startsWith("acknowledged (model"))).toBe(true);
-    // The ack completion is a side call: it is not part of any persisted conversation.
+    // The ack completion is a side call: it is not part of any persisted conversation. The event log
+    // (`cortex_events`) and the Hub activity feed (`cortex_hub_activity`) are not conversations: since the
+    // framework's ChannelTurnAcknowledged carries the sent text, both record it for the feed, by design.
     const dump = db
-      .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('cortex_events', 'cortex_hub_activity')")
       .all()
       .map((t) => JSON.stringify(db.query(`SELECT * FROM "${t.name}"`).all()))
       .join("\n");
