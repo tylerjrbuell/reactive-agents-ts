@@ -68,7 +68,11 @@
     <Field id="loop-instr" label="Instruction">
       <Input id="loop-instr" bind:value={instruction} placeholder="Summarise open pull requests" />
     </Field>
-    <Button size="sm" type="submit" icon="plus" disabled={!schedule.trim() && !instruction.trim()}>Add schedule</Button>
+    <!-- Same label-then-control structure as the Fields, so the button sits on the inputs' row (not the hint's). -->
+    <div class="loop-btn">
+      <span class="loop-btn-spacer" aria-hidden="true">&nbsp;</span>
+      <Button size="sm" type="submit" icon="plus" disabled={!schedule.trim() && !instruction.trim()}>Add schedule</Button>
+    </div>
   </form>
 
   <h4 id="queue-title" class="loop-sub">Inbound queue</h4>
@@ -108,7 +112,9 @@
   .loop-row { display: grid; gap: 2px; min-width: 0; }
   .loop-row code { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text); }
   .loop-instr { font-size: var(--cortex-t-xs); color: var(--cortex-text-2); overflow-wrap: anywhere; }
-  .loop-add { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+  .loop-add { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+  .loop-btn { display: grid; gap: 6px; align-content: start; }
+  .loop-btn-spacer { font-size: var(--cortex-t-xs); font-weight: 500; line-height: normal; }
   .loop-q { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
   @media (max-width: 720px) { .loop-add { grid-template-columns: minmax(0, 1fr); } }
 </style>
