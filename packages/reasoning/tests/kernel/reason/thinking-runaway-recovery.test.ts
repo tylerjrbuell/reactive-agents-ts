@@ -9,7 +9,7 @@
 // trace records a `thinking-runaway` signal.
 //
 // RED-ON-CUT: in normalize-think-response.ts, delete the isThinkingRunaway(...)
-// early return and the first test fails (override 64_000 is set).
+// early return and the first test fails (an escalated override is set).
 import { describe, expect, it } from "bun:test";
 import { Effect, Layer, Ref, Stream } from "effect";
 import { LLMService, TestLLMService, type CompletionRequest, type StreamEvent } from "@reactive-agents/llm-provider";
@@ -113,7 +113,8 @@ describe("thinking runaway at max_tokens", () => {
 
   it("CONTROL: a truncated answer (content present) still escalates at Stage 1", async () => {
     const { result, signals } = await think(makeState(), "Here is the partial answer that got cut");
-    expect(result.maxOutputTokensOverride).toBe(64_000);
+    // Bounded escalation (N4, escalatedOutputBudget): 4 x the 7200 tokens that truncated.
+    expect(result.maxOutputTokensOverride).toBe(28_800);
     expect(signals).toHaveLength(0);
   });
 });

@@ -41,6 +41,7 @@ import {
   type FabricationGuardMode,
 } from "./evidence-grounding.js";
 import { detectScaffoldLeak } from "./scaffold-leak.js";
+import { detectDegenerateRepetition } from "./degenerate-repetition.js";
 import { describeUnbackedClaim, succeededToolNames, unbackedClaimedActions } from "./claimed-actions.js";
 import { emitVerifierVerdict } from "../../utils/diagnostics.js";
 import { judgmentCompletionShadow } from "./completion-judgment-shadow.js";
@@ -296,6 +297,7 @@ const CHECK_NAME_EXPLANATIONS: Readonly<Record<string, string>> = {
   "output-not-shallow-giveup": "the agent gave up without trying tools that were still available",
   "output-not-continuation-intent": "the output looked like a mid-thought, not a finished answer",
   "scaffold-leak": "internal framework text leaked into the output",
+  "output-not-degenerate-repetition": "the output repeated the same text over and over instead of answering",
   "output-not-fabricated-measurement": "the output stated a measurement no tool actually produced",
   "output-not-contradicted-test-claim": "the output's claim contradicted the actual tool result",
   "output-not-unbacked-action-claim": "the output said an action was done, but the tool that does it never ran",
@@ -644,6 +646,19 @@ export const defaultVerifier: Verifier = {
         passed: !scaffoldLeak.leaked,
         severity: scaffoldLeak.leaked ? "reject" : "pass",
         reason: scaffoldLeak.leaked ? scaffoldLeak.reason : undefined,
+      });
+
+      // Check 4b': output-not-degenerate-repetition (ALWAYS-ON). One block of
+      // text repeated over and over is a generation loop, not a deliverable
+      // (N4, coding spike 2026-11-30: a 46 KB loop shipped as success). Literal
+      // structural check, calibrated above every tracked repo file.
+      // Severity: reject.
+      const repetition = detectDegenerateRepetition(ctx.content);
+      checks.push({
+        name: "output-not-degenerate-repetition",
+        passed: !repetition.degenerate,
+        severity: repetition.degenerate ? "reject" : "pass",
+        reason: repetition.degenerate ? repetition.reason : undefined,
       });
 
       // Check 4c: fabricated-measurement guard (ALWAYS-ON, default block).

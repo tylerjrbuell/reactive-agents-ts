@@ -22,8 +22,12 @@ import { succeedingToolLayer } from "../../testing/tool-service-mock.js";
 import type { KernelInput } from "../state/kernel-state.js";
 import { resolveCompletionStatus } from "../state/completion-status.js";
 
-const PAD =
-  " The petals rest quietly on the morning grass while the season slowly turns overhead.".repeat(30);
+// Token padding; numbered so it is not one sentence repeated verbatim (the
+// verifier rejects degenerate repetition, N4).
+const PAD = Array.from(
+  { length: 30 },
+  (_, i) => ` Petal ${i} rests on blade ${(i * 7) % 31} of the morning grass while season ${i} slowly turns overhead.`,
+).join("");
 
 const FILE_WRITE_SCHEMA = {
   name: "file-write",

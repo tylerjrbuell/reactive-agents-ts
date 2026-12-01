@@ -4,7 +4,8 @@
  * TDD tests for two-stage max_output_tokens recovery in the kernel think phase.
  *
  * Stage 1: When stop_reason === "max_tokens" and no prior override, set
- *          maxOutputTokensOverride = 64_000, re-run same request.
+ *          maxOutputTokensOverride = escalatedOutputBudget(truncating cap)
+ *          (4 x the cap, at most 64_000), re-run same request.
  * Stage 2: When override already set, inject recovery message and continue.
  *          Maximum 3 Stage 2 attempts.
  * Exhausted: After 3 Stage 2 attempts, surface status "failed".
@@ -104,7 +105,7 @@ describe("max_output_tokens recovery — think phase", () => {
 
   // ── Stage 1 ──────────────────────────────────────────────────────────────
 
-  it("Stage 1: sets maxOutputTokensOverride=64_000 when max_tokens first encountered", async () => {
+  it("Stage 1: sets a bounded maxOutputTokensOverride when max_tokens first encountered", async () => {
     const state = makeState(); // no prior override
     const context = makeContext();
 
@@ -114,8 +115,9 @@ describe("max_output_tokens recovery — think phase", () => {
 
     // Should not be failed
     expect(result.status).not.toBe("failed");
-    // Override should be set to 64_000
-    expect(result.maxOutputTokensOverride).toBe(64_000);
+    // Bounded escalation (N4, escalatedOutputBudget): 4 x the truncating cap,
+    // the larger of the reported 50 output tokens and the mid tier's 2000 think budget.
+    expect(result.maxOutputTokensOverride).toBe(8000);
     // Recovery count should still be undefined or 0 (Stage 1 doesn't bump it)
     expect(result.maxOutputTokensRecoveryCount ?? 0).toBe(0);
     // Iteration should NOT be incremented (recovery is not a reasoning step)

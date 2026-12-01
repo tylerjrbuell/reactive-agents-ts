@@ -28,6 +28,7 @@ import { emitAssistantTurn, resolveAssistantTurn } from "./assistant-turn.js";
 import { isThinkingRunaway, recoverThinkingRunaway } from "./thinking-runaway.js";
 import { addCost } from "@reactive-agents/core";
 import { addKnown, contributedHalf } from "../../utils/known-count.js";
+import { escalatedOutputBudget, resolveOutputBudget } from "../../llm-gateway.js";
 
 /**
  * The FC thread as `{role, content: string}` for the thought event's prompt
@@ -159,8 +160,9 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
     state = transitionState(state, { llmCalls: (state.llmCalls ?? 0) + 1 });
 
     // ── max_output_tokens recovery ───────────────────────────────────────────
-    // Stage 1: LLM hit its output token limit for the first time — escalate to
-    //          64k tokens and re-run the same request (no message injection).
+    // Stage 1: LLM hit its output token limit for the first time — escalate by
+    //          a bounded factor (escalatedOutputBudget) and re-run the same
+    //          request (no message injection).
     // Stage 2: Override already set — inject a recovery user turn and continue.
     //          Maximum 3 Stage 2 attempts before failing.
     if (thoughtResponse.stopReason === "max_tokens") {
@@ -172,9 +174,18 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
         return { _tag: "handled" as const, state: yield* recoverThinkingRunaway(state, accumulatedThinking.length, accumulatedUsage.outputTokens) };
       }
       if (!state.maxOutputTokensOverride) {
-        // Stage 1: escalate token limit, re-run same request (no iteration bump)
+        // Stage 1: escalate token limit, re-run same request (no iteration bump).
+        // Bounded (N4): a factor of the cap that truncated — the larger of the
+        // reported output tokens and this profile's think budget — never a flat
+        // near-whole-context budget a looping model can fill.
+        const thinkBudget = resolveOutputBudget({
+          purpose: "think",
+          tier: context.profile.tier,
+          thinkingModel: context.profile.thinkingModel === true,
+        }) ?? 0;
+        const truncatedAt = Math.max(accumulatedUsage.outputTokens ?? 0, thinkBudget);
         return { _tag: "handled" as const, state: transitionState(state, {
-          maxOutputTokensOverride: 64_000,
+          maxOutputTokensOverride: escalatedOutputBudget(truncatedAt),
         }) };
       } else if (recoveryCount < 3) {
         // Stage 2: inject recovery message, continue conversation (no iteration bump)

@@ -50,9 +50,12 @@ import { makeStep } from "../capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../utils/observation-helpers.js";
 
 // Token padding so the token-delta guard (<500 delta × 2 → early exit) never
-// races the mechanism under test.
-const PAD =
-  " The petals rest quietly on the morning grass while the season slowly turns overhead.".repeat(30);
+// races the mechanism under test. Numbered so the pad is not one sentence repeated
+// verbatim (the verifier rejects degenerate repetition, N4).
+const PAD = Array.from(
+  { length: 30 },
+  (_, i) => ` Petal ${i} rests on blade ${(i * 7) % 31} of the morning grass while season ${i} slowly turns overhead.`,
+).join("");
 
 const FILE_WRITE_SCHEMA = {
   name: "file-write",

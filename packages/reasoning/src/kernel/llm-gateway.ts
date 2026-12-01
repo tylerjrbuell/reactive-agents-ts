@@ -161,6 +161,29 @@ export function resolveOutputBudget(intent: LlmCallIntent): number | undefined {
   return applyEconomizeDownshift(base, intent);
 }
 
+/**
+ * How much a think budget may grow on its one Stage-1 escalation after a
+ * `max_tokens` stop: the cap that truncated times this factor.
+ */
+export const MAX_TOKENS_ESCALATION_FACTOR = 4;
+
+/** Absolute ceiling of an escalated budget (the pre-N4 flat escalation value). */
+export const MAX_TOKENS_ESCALATION_CEILING = 64_000;
+
+/**
+ * The output budget for the follow-up call after a `max_tokens` stop (N4,
+ * coding spike 2026-11-30): {@link MAX_TOKENS_ESCALATION_FACTOR} x the cap that
+ * truncated, at most {@link MAX_TOKENS_ESCALATION_CEILING}. The flat 64_000 it
+ * replaces was clamped only by the room left in the context window, so one
+ * 1200-token truncation bought a 32,090-token follow-up that a looping model
+ * filled with repetition. A cap that is unknown (<= 0) falls back to the
+ * ceiling. The head-truncation guard still clamps the result to the window.
+ */
+export function escalatedOutputBudget(truncatedAt: number): number {
+  if (!(truncatedAt > 0)) return MAX_TOKENS_ESCALATION_CEILING;
+  return Math.min(MAX_TOKENS_ESCALATION_CEILING, Math.ceil(truncatedAt) * MAX_TOKENS_ESCALATION_FACTOR);
+}
+
 /** The pre-economize budget resolution — the original precedence chain. */
 function resolveBaseBudget(intent: LlmCallIntent): number | undefined {
   if (intent.budgetTokens !== undefined) return intent.budgetTokens;
