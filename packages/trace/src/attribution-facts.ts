@@ -119,8 +119,11 @@ export function gatherFacts(trace: Trace): Facts {
     completed?.terminatedBy ?? str(terminalDecision?.metadata, "terminatedBy") ?? terminalDecision?.reason;
   const abstained = terminatedBy === "abstained" || completed?.outcome?.status === "abstained";
   const failureSignals: string[] = [];
-  if (completed === undefined) failureSignals.push(aborted ? `run-aborted.causeClass=${aborted.causeClass}` : "no run-completed");
-  else if (completed.status !== "success") failureSignals.push(`run-completed.status=${completed.status}`);
+  // A segment that ended in run-paused has not ended the run: no failure signal.
+  const paused = ev.some((e) => e.kind === "run-paused");
+  if (completed === undefined) {
+    if (!paused) failureSignals.push(aborted ? `run-aborted.causeClass=${aborted.causeClass}` : "no run-completed");
+  } else if (completed.status !== "success") failureSignals.push(`run-completed.status=${completed.status}`);
   if (completed?.outcome?.success === false) failureSignals.push("run-completed.outcome.success=false");
   if (grade !== undefined && !grade.passed) failureSignals.push(`eval-graded.passed=false (score ${grade.score.toFixed(3)})`);
   const requiredTools = (contract?.requirements ?? [])

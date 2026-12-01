@@ -14,6 +14,7 @@ export type TraceEvent =
   | RunStartedEvent
   | RunCompletedEvent
   | RunAbortedEvent
+  | RunPausedEvent
   | PhaseBoundaryEvent
   | IterationBoundaryEvent
   | EntropyScoredEvent
@@ -134,6 +135,25 @@ export interface RunAbortedEvent extends TraceEventBase {
   readonly reason?: RunAbortReason
   /** Short error description (tag/message), never a stack or payload. */
   readonly error?: string
+  readonly durationMs: number
+}
+
+/**
+ * Terminal of a run segment that paused at an approval or input gate (core
+ * `RunPaused`). Not a failure: the run waits for the user, and the next
+ * `run-started` under the same runId resumes it as a new segment.
+ */
+export interface RunPausedEvent extends TraceEventBase {
+  readonly kind: "run-paused"
+  /** Which gate paused the run: a tool approval or a user interaction. */
+  readonly gate: "approval" | "interaction"
+  /** The gated tool's name. Present only when `gate` is `"approval"`. */
+  readonly toolName?: string
+  /** The requested interaction's kind. Present only when `gate` is `"interaction"`. */
+  readonly interactionKind?: string
+  /** Reasoning iterations completed when the run paused. */
+  readonly iteration: number
+  /** Milliseconds from the segment's start to the pause. */
   readonly durationMs: number
 }
 
@@ -882,6 +902,7 @@ const REQUIRED_FIELDS_BY_KIND: Readonly<Record<TraceEvent["kind"], readonly stri
   "run-started": ["task", "model", "provider", "config"],
   "run-completed": ["status", "totalTokens", "totalCostUsd", "durationMs"],
   "run-aborted": ["causeClass", "durationMs"],
+  "run-paused": ["gate", "iteration", "durationMs"],
   "phase-enter": ["phase"],
   "phase-exit": ["phase"],
   "iteration-enter": [],

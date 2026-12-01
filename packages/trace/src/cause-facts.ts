@@ -13,6 +13,7 @@ import type {
   RunStartedEvent,
   RunCompletedEvent,
   RunAbortedEvent,
+  RunPausedEvent,
   ToolCallEvent,
   VerifierVerdictEvent,
   AssessmentEvent,
@@ -68,6 +69,8 @@ export interface Facts {
   readonly started?: RunStartedEvent;
   readonly completed?: RunCompletedEvent;
   readonly aborted?: RunAbortedEvent;
+  /** Last `run-paused`: the segment stopped at an approval or input gate. */
+  readonly paused?: RunPausedEvent;
   readonly lastSnap?: KernelStateSnapshotEvent;
   readonly guards: readonly GuardFiredEvent[];
   readonly terminalDecision?: GuardFiredEvent;
@@ -128,6 +131,7 @@ export function gatherFacts(trace: Trace): Facts {
     started: ev.find((e): e is RunStartedEvent => e.kind === "run-started"),
     completed,
     aborted: ev.filter((e): e is RunAbortedEvent => e.kind === "run-aborted").at(-1),
+    paused: ev.filter((e): e is RunPausedEvent => e.kind === "run-paused").at(-1),
     lastSnap,
     guards,
     terminalDecision,

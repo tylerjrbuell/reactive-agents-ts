@@ -27,8 +27,9 @@
 // only run on non-success outcomes):
 //   0 direct-chat (not a run)
 //   1 timeout / user-stop / aborted (run-aborted.reason, else its error tag or
-//     causeClass) | paused (no terminal event, last terminal_decision has
-//     authority `pause`: the run waits for approval or input, not a failure) |
+//     causeClass) | paused (run-paused, else for older traces no terminal
+//     event and a last terminal_decision with authority `pause`: the run
+//     waits for approval or input, not a failure) |
 //     incomplete-trace (neither run-completed nor run-aborted)
 //   1b user-stop/stop-requested (a run-completed the user's stop ended:
 //     terminatedBy=stop_requested or a `user-stop` status override)
@@ -248,9 +249,16 @@ const ruleIncomplete: Rule = (f) => {
     if (byTag !== undefined) return { cause: "aborted", subCause: byTag, evidence: [ev1(a, detail)], needs: [] };
     return { cause: "aborted", subCause: a.causeClass, evidence: [ev1(a, detail)], needs: ["run-aborted.reason"] };
   }
-  // A run paused at an approval or input gate writes no terminal event: the next
-  // run-started under the same runId resumes it (Cortex approve / answer).
-  // Not a failure and not a crash (Cortex scan 2026-12-01: 41 of 47 incomplete-trace).
+  // A run paused at an approval or input gate: the next run-started under the
+  // same runId resumes it (Cortex approve / answer). Not a failure and not a
+  // crash (Cortex scan 2026-12-01: 41 of 47 incomplete-trace). The typed
+  // run-paused event is authoritative; traces recorded before it existed fall
+  // back to the last terminal_decision with authority `pause`.
+  const p = f.paused;
+  if (p !== undefined) {
+    const what = p.toolName ?? p.interactionKind;
+    return { cause: "paused", subCause: `awaiting-${p.gate}`, evidence: [ev1(p, `run-paused gate=${p.gate}${what !== undefined ? ` (${what})` : ""} iteration=${p.iteration}; the run waits for the user`)], needs: [] };
+  }
   const td = f.terminalDecision;
   if (td !== undefined && str(metaOf(td), "authority") === "pause") {
     const by = str(metaOf(td), "terminatedBy") ?? td.reason;

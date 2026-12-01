@@ -118,6 +118,9 @@ export function traceStats(trace: Trace): TraceStats {
         durationMs = ev.durationMs
         totalTokens = ev.totalTokens
         break
+      case "run-paused":
+        durationMs = ev.durationMs
+        break
       case "llm-exchange":
         llmExchanges++
         break

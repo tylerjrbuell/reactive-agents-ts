@@ -70,7 +70,7 @@ export async function attributeDirectories(
         if (classifyProvenance(first) === "synthetic") continue;
       }
       const trace = await loadTrace(path);
-      const hasRun = trace.events.some((e) => e.kind === "run-started" || e.kind === "run-completed" || e.kind === "run-aborted");
+      const hasRun = trace.events.some((e) => e.kind === "run-started" || e.kind === "run-completed" || e.kind === "run-aborted" || e.kind === "run-paused");
       if (!hasRun) continue;
       // One entry per run: a file whose runId was reused holds several.
       for (const run of pickRuns(trace, "all")) {

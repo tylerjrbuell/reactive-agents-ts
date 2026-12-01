@@ -12,6 +12,10 @@
 // `run-started` with another runId (a sub-run's event, if one ever lands in the
 // file) does not start a segment. A trace with at most one `run-started` comes
 // back unchanged, as the only element.
+//
+// A segment's terminal is `run-completed`, `run-aborted` or `run-paused`. A
+// paused run (approval or input gate) resumes with a new `run-started` under
+// the same runId, so the pause closes its segment and the resume opens the next.
 
 import type { Trace } from "./replay.js";
 import type { TraceEvent } from "./events.js";

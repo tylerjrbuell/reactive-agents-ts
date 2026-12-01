@@ -71,7 +71,7 @@ export async function classifyDirectories(
         if (classifyProvenance(first) === "synthetic") continue;
       }
       const trace = await loadTrace(path);
-      const hasRun = trace.events.some((e) => e.kind === "run-started" || e.kind === "run-completed" || e.kind === "run-aborted");
+      const hasRun = trace.events.some((e) => e.kind === "run-started" || e.kind === "run-completed" || e.kind === "run-aborted" || e.kind === "run-paused");
       if (!hasRun) continue;
       for (const run of pickRuns(trace, "all")) {
         out.push({ path, analysis: run.ref !== undefined ? withRunSegment(run.trace, run.ref) : analyzeCause(run.trace) });

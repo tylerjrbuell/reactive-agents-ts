@@ -49,6 +49,7 @@ export const TraceBridgeLayer: Layer.Layer<
         if (
           event._tag === "AgentCompleted" ||
           event._tag === "AgentAborted" ||
+          event._tag === "RunPaused" ||
           event._tag === "TaskFailed" ||
           event._tag === "RunCostFinalized"
         ) {

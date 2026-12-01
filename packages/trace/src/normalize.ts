@@ -14,6 +14,7 @@ import type {
   RunStartedEvent,
   RunCompletedEvent,
   RunAbortedEvent,
+  RunPausedEvent,
   RunOutcome,
   EntropyScoredEvent,
   DecisionEvaluatedEvent,
@@ -154,6 +155,27 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         causeClass: raw.causeClass,
         ...(raw.reason !== undefined ? { reason: raw.reason } : {}),
         ...(raw.error !== undefined ? { error: raw.error } : {}),
+        durationMs: raw.durationMs,
+      }
+      return ev
+    }
+
+    case "RunPaused": {
+      // The segment's terminal when a run stops at an approval or input gate:
+      // readers classify the pause from this event instead of inferring it.
+      const ev: RunPausedEvent = {
+        kind: "run-paused",
+        runId: raw.taskId,
+        rootRunId: raw.rootRunId ?? raw.taskId,
+        depth: raw.depth ?? 0,
+        ...(raw.parentRunId ? { parentRunId: raw.parentRunId } : {}),
+        timestamp: raw.timestamp,
+        iter: -1,
+        seq,
+        gate: raw.gate,
+        ...(raw.toolName !== undefined ? { toolName: raw.toolName } : {}),
+        ...(raw.interactionKind !== undefined ? { interactionKind: raw.interactionKind } : {}),
+        iteration: raw.iteration,
         durationMs: raw.durationMs,
       }
       return ev
