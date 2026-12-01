@@ -23,6 +23,7 @@ import { filterToolsByRelevance, type ToolSchema } from "../attend/tool-formatti
 import { META_TOOLS } from "../../state/kernel-constants.js";
 import { hasActivatableSkills, type SkillsContext } from "../../state/skills-context.js";
 import { emitErrorSwallowed, errorTag, AgentMemory } from "@reactive-agents/core";
+import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import { resolveHarnessConfig, type ResolvedHarness } from "../../../harness-config.js";
 
 type ToolCapabilitySnapshot = {
@@ -115,21 +116,21 @@ export const resolveExecutableToolCapabilities = (input: {
     if (toolServiceOpt._tag === "Some") {
       const toolService = toolServiceOpt.value;
 
-      // Reset discovered-set at the start of each run (idempotent across
-      // re-resolutions; the kernel calls resolveExecutableToolCapabilities
-      // once per run). Fixed 2026-08-19: this used to live inside the
-      // `h.toolDiscovery` branch below, so a run with
-      // RA_TOOL_DISCOVERY=0 never reset it — a PRIOR run's discovered set
-      // (in the same process) leaked forward and widened tool-surface.ts's
-      // visibility floor for every later discovery-off run. `discovered` is
-      // consumed unconditionally by tool-surface.ts regardless of whether
-      // discover-tools itself is registered (it also backs the lightweight
-      // tool-index, RA_TOOL_INDEX), so the reset must be unconditional too.
-      // The set is run-scoped (tools `runToolStoresSlot`, bound fresh per run
-      // by the run scope): inside a run this clears an already-fresh store;
-      // for callers outside any run scope (direct kernel use, tests) it still
-      // keeps the slot's process fallback from leaking.
-      yield* Ref.set(yield* currentDiscoveredToolsStore, new Set<string>());
+      // Reset the discovered set ONLY outside a run scope. Inside a run the
+      // set is already run-scoped (tools `runToolStoresSlot`: fresh per root
+      // run, reset for sub-agents), and this resolver runs on every strategy
+      // entry: clearing it there erased tools discovered earlier in the same
+      // run on hook follow-up passes, reflexion sub-passes and strategy
+      // re-entry, and dropped a set seeded at run start (2026-12-01).
+      // Outside any run scope (direct kernel use, tests) readers share the
+      // slot's process fallback, so the reset still keeps a PRIOR un-scoped
+      // run's discoveries from widening tool-surface.ts's visibility floor.
+      // It stays independent of `h.toolDiscovery` (fixed 2026-08-19):
+      // `discovered` is consumed by tool-surface.ts and the tool-index
+      // whether or not discover-tools is registered.
+      if ((yield* currentRunContext) === null) {
+        yield* Ref.set(yield* currentDiscoveredToolsStore, new Set<string>());
+      }
 
       // Stateful meta-tool handlers below are registered WITHOUT a captured
       // store: each invocation resolves the current run's store from the
