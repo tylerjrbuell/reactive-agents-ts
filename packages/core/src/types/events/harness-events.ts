@@ -2,7 +2,7 @@ import type {
   LlmCallPurpose,
 } from "../llm-purpose.js";
 import type { ContentPartSummary } from "../content.js";
-import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest } from "../context-attribution.js";
+import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest, ToolSurfaceAllocation } from "../context-attribution.js";
 import type { PlanFinding, PlanSource, PlanStep, PlanStepStatus } from "../plan.js";
 import type { StructuredAttemptReport } from "../structured-attempt.js";
 import type { StructuredOutputReport } from "../structured-output-report.js";
@@ -274,6 +274,13 @@ export type HarnessAgentEvent =
       readonly visible: readonly string[];
       readonly callable: readonly string[];
       readonly reasons: readonly { readonly tool: string; readonly reason: string }[];
+      /**
+       * The tool schema allocator's structured decision this turn: each tool's
+       * presentation (`full` | `compact` | `index`), the rule that chose it,
+       * its wire tokens, and the spent/budget/overrun totals. Absent when the
+       * producer predates the allocator or no allocation ran this turn.
+       */
+      readonly allocation?: ToolSurfaceAllocation;
     }
   | {
       /**

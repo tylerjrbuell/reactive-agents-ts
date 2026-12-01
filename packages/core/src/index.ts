@@ -127,6 +127,11 @@ export type {
   ContextItemChange,
   ContextAttribution,
   ContextWindowSize,
+  ToolPresentation,
+  ToolAllocationReason,
+  ToolAllocatorMode,
+  ToolAllocationRecord,
+  ToolSurfaceAllocation,
 } from "./types/context-attribution.js";
 export type { StructuredAttemptReport } from "./types/structured-attempt.js";
 export type {

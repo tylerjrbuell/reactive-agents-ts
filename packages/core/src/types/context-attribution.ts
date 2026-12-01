@@ -85,6 +85,70 @@ export interface ToolSchemaManifest {
   readonly bodies?: readonly { readonly name: string; readonly schema: unknown }[];
 }
 
+/**
+ * How one tool was presented to the model on one turn (tool schema allocator,
+ * design spec 2026-12-01-tool-schema-allocator).
+ * - `full`: the complete wire schema.
+ * - `compact`: a reduced wire schema (shorter descriptions, same callable shape).
+ * - `index`: one prose line (name and purpose), no schema on the wire.
+ */
+export type ToolPresentation = "full" | "compact" | "index";
+
+/**
+ * Why a tool got its presentation. Open by widening: add a member for a new
+ * rule, never re-purpose one.
+ * - `pinned`: a need signal (required, focused, called, discovered, own tool, harness tool).
+ * - `promoted`: its last call failed argument validation.
+ * - `ranked`: compact, admitted in rank order within the budget.
+ * - `budget`: a relevance-ranked tool the budget pushed to the index.
+ * - `index`: an unranked tool the budget pushed to the index.
+ * - `floor`: compact past the budget, because no domain tool would ship a schema otherwise.
+ * - `all`: the allocator ran in `all` mode (every tool full).
+ * - `disclosed`: a tool disclosure chose, without a need signal (`disclosed` mode).
+ */
+export type ToolAllocationReason = "pinned" | "promoted" | "ranked" | "budget" | "index" | "floor" | "all" | "disclosed";
+
+/**
+ * Which behavior the allocator ran.
+ * - `auto`: budgeted fill (pinned, promoted, ranked, then index).
+ * - `all`: every tool full, no budget.
+ * - `disclosed`: presents only the set disclosure chose (pinned and promoted rules, no ranking, no index).
+ */
+export type ToolAllocatorMode = "auto" | "all" | "disclosed";
+
+/** One tool's allocation on one turn. */
+export interface ToolAllocationRecord {
+  /** Tool name as sent on the wire (or listed in the index). */
+  readonly tool: string;
+  /** How the tool was presented this turn. */
+  readonly presentation: ToolPresentation;
+  /** The rule that chose `presentation`. */
+  readonly reason: ToolAllocationReason;
+  /**
+   * Wire tokens of the tool at `presentation`, in the allocator's cost unit
+   * (the same per-tool cost the {@link ToolSchemaManifest} bills). 0 for `index`.
+   */
+  readonly tokens: number;
+}
+
+/**
+ * The tool schema allocator's decision for one turn: every candidate tool's
+ * presentation and the totals against the budget. Serializable (an array, not
+ * a map) so it can ride on events and traces.
+ */
+export interface ToolSurfaceAllocation {
+  /** Which allocator behavior ran. */
+  readonly mode: ToolAllocatorMode;
+  /** One record per candidate tool, in candidate order. */
+  readonly entries: readonly ToolAllocationRecord[];
+  /** Wire tokens of every `full` and `compact` tool. */
+  readonly spent: number;
+  /** Token budget the fill ran against. Absent in `all` mode (no budget). */
+  readonly budget?: number;
+  /** Tokens over `budget` (pinned and promoted tools never yield to it). 0 when within budget or in `all` mode. */
+  readonly overrun: number;
+}
+
 /** What happened to an item of context before this call. */
 export type ContextItemChangeKind =
   /** Left the window entirely (compaction dropped the message or result). */
