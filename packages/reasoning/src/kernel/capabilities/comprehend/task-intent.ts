@@ -14,6 +14,7 @@
  * for F4/F5 — every emit has a same-commit consumer per North Star §9).
  */
 import { META_TOOLS } from "../../state/kernel-constants.js";
+import { resolveCurrentTurn } from "../../contract/current-turn.js";
 
 // ── Output Format Types ──────────────────────────────────────────────────────
 
@@ -161,7 +162,10 @@ function extractExpectedEntities(task: string): readonly string[] {
  * @param task - The original user task prompt
  * @returns TaskIntent with format, cues, and expected content hints
  */
-export function extractOutputFormat(task: string): TaskIntent {
+export function extractOutputFormat(fullTask: string, currentTurnText?: string): TaskIntent {
+  // Intent is the CURRENT turn's ask: chat callers inline prior conversation
+  // into the task, and history prose ("in JSON") must not set the format.
+  const task = fullTask ? resolveCurrentTurn(fullTask, currentTurnText).text : fullTask;
   if (!task || task.trim().length === 0) {
     return { format: null, cues: [], expectedContent: [], expectedEntities: [] };
   }
@@ -329,9 +333,11 @@ function toolMatchesPattern(
  *                        consulted to disambiguate generic names.
  */
 export function nominateRequiredTools(
-  task: string,
+  fullTask: string,
   availableTools: readonly { readonly name: string; readonly description?: string }[],
+  currentTurnText?: string,
 ): readonly NominatedTool[] {
+  const task = fullTask ? resolveCurrentTurn(fullTask, currentTurnText).text : fullTask;
   if (!task || task.trim().length === 0) return [];
   if (!availableTools || availableTools.length === 0) return [];
 

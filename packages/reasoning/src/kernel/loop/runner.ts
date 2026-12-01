@@ -256,7 +256,7 @@ export function runKernel(
     };
 
     // ── 5. Extract task intent for output quality gate ─────────────────────
-    const taskIntent = extractOutputFormat(effectiveInput.task);
+    const taskIntent = extractOutputFormat(effectiveInput.task, effectiveInput.currentTurnText);
 
     // ── 5b. Nominate plausibly-required tools (HS-115 / Audit G-E) ─────────
     // Pure keyword-cue match against this run's available tool surface. Names
@@ -265,7 +265,7 @@ export function runKernel(
     // is empty. Same-commit emit+consumer per North Star §9 (anti-scaffold F4/F5).
     const nominatedTools = nominateRequiredTools(
       effectiveInput.task,
-      effectiveInput.availableToolSchemas ?? [],
+      effectiveInput.availableToolSchemas ?? [], effectiveInput.currentTurnText,
     );
 
     // ── 5c. Task 10 (shadow-only): judgment comprehend classifier ───────────
