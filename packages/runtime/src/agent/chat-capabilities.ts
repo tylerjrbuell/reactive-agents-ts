@@ -9,7 +9,7 @@
 import { Effect, Option, type ManagedRuntime } from 'effect'
 import { ToolService } from '@reactive-agents/tools'
 import type { EnvironmentSnapshotInput } from '../chat/environment-snapshot.js'
-import { EMPTY_COST_SUM, EventBus, addCost, emitErrorSwallowed, errorTag, generateTaskId, type RunOrigin, type RunPosture } from '@reactive-agents/core'
+import { EMPTY_COST_SUM, EventBus, addCost, emitErrorSwallowed, errorTag, generateTaskId, type LlmCallPurpose, type RunOrigin, type RunPosture } from '@reactive-agents/core'
 import { originCarry, planPosture, seedCarry, snapshotToTodoSeed, type TodoSeedOption } from '../chat/todo-seed.js'
 import { watchChecklist, type PlanRuntime } from './plan-watch.js'
 import { workspaceCarry, type WorkspaceOption } from '../engine/start-run.js'
@@ -28,9 +28,12 @@ import type { TaskInput } from './task-input.js'
 type ChatRuntime = ManagedRuntime.ManagedRuntime<LLMService | EventBus, never>
 
 type ChatEngineComplete = ChatEngineCapabilities['complete']
-/** `complete` plus a per-call `thinking` override in and the emitted `thinking` text out (engine ignores both). */
+/**
+ * `complete` plus a per-call `thinking` override in and the emitted `thinking` text out (engine
+ * ignores both), and an optional `purpose` stamped on the traced `llm-exchange` (default `'synthesize'`).
+ */
 export type ChatComplete = (
-    params: Parameters<ChatEngineComplete>[0] & { thinking?: boolean },
+    params: Parameters<ChatEngineComplete>[0] & { thinking?: boolean; purpose?: LlmCallPurpose },
 ) => Promise<Awaited<ReturnType<ChatEngineComplete>> & { thinking?: string }>
 
 /**
@@ -51,7 +54,7 @@ export const makeChatComplete =
                 const llm = yield* LLMService
                 return yield* gatewayComplete(
                     llm,
-                    { purpose: 'synthesize', budgetTokens: params.budgetTokens ?? 4096 },
+                    { purpose: params.purpose ?? 'synthesize', budgetTokens: params.budgetTokens ?? 4096 },
                     {
                         messages: params.messages,
                         systemPrompt: params.systemPrompt,

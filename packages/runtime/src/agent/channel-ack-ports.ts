@@ -33,6 +33,15 @@ const ACK_SYSTEM_PROMPT =
   "You are replying in a chat. The user's message follows. Write ONE short sentence (under 20 words) " +
   "telling them you are starting on it. Do not answer the request, do not ask questions, no markdown.";
 
+/**
+ * Environment line every channel-routed agent gets, so the default narration ack has pre-tool text
+ * to forward. Rides the Environment block (`withEnvironment`), which is additive: a custom system
+ * prompt would replace the agent's default persona instead.
+ */
+export const CHANNEL_NARRATION_ENVIRONMENT: Readonly<Record<string, string>> = {
+  "Chat replies": "If you need tools, first say in one short sentence what you are about to do.",
+};
+
 /** The result of a streamed routed turn. */
 export interface StreamedTurn {
   readonly text: string;
@@ -91,6 +100,7 @@ export const makeAcknowledge =
           messages: [{ role: "user", content: turn.text }],
           budgetTokens: ACK_MAX_TOKENS,
           thinking: false,
+          purpose: "ack",
         }),
       catch: (cause) => cause,
     }).pipe(

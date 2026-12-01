@@ -9,13 +9,15 @@
  * message into one user string.
  */
 import { Cause, Effect } from "effect";
-import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
+import { emitErrorSwallowed, errorTag, type LlmCallPurpose } from "@reactive-agents/core";
 import { RoutingError } from "@reactive-agents/channels";
 import type { AgentResolver, OpenSessionRequest, RoutedReply, RoutedSession } from "@reactive-agents/channels";
 import type { ReactiveAgentBuilder } from "../builder.js";
 import { narrowToolSurface } from "./channel-tool-narrowing.js";
+import { asBuilderState } from "../builder/withers/_state.js";
+import { applyWithEnvironment } from "../builder/withers/identity-surface.js";
 import { installConversationTools, type TurnSlot } from "./channel-turn-boundary.js";
-import { drainWithNarration, makeAcknowledge, toChannelHandle } from "./channel-ack-ports.js";
+import { CHANNEL_NARRATION_ENVIRONMENT, drainWithNarration, makeAcknowledge, toChannelHandle } from "./channel-ack-ports.js";
 import type { AgentStreamEvent } from "../stream-types.js";
 
 /** Builds a fresh builder for a route target; called once per (routeId, role). */
@@ -44,6 +46,8 @@ export interface ChannelAgentHandle {
     readonly budgetTokens: number;
     /** Per-call extended-thinking override; `false` = no thinking this call. */
     readonly thinking?: boolean;
+    /** What the call is for, stamped on its traced `llm-exchange`. Default `"synthesize"`. */
+    readonly purpose?: LlmCallPurpose;
   }) => Promise<{ readonly message: string; readonly thinking?: string }>;
   /**
    * Optional. Empties the PERSISTED history of one session id (rejects when the store fails).
@@ -101,6 +105,8 @@ export const makeChannelAgentResolver = (options: ChannelAgentResolverOptions): 
         if (cached) return cached;
         const builder = factory();
         narrowToolSurface(builder, req.toolExposure);
+        // Additive (Environment block): a custom system prompt would replace the default persona.
+        applyWithEnvironment(asBuilderState(builder), CHANNEL_NARRATION_ENVIRONMENT);
         if (perConversation) {
           installConversationTools(builder, {
             exposure: req.toolExposure,
