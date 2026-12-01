@@ -2,69 +2,19 @@
 // registration goes through `mcpInputSchemaToParameters`; Cortex's cached-tool
 // catalog calls the same export instead of flattening a second copy.
 //
-// Each parameter keeps the server's JSON Schema verbatim in `jsonSchema` (the
-// wire projection sends it as is), plus the typed fields the input validator
-// and example-call builder read (`type`, `items`, `enum`, `default`). Before
+// Each parameter keeps the server's JSON Schema in `jsonSchema` (the wire
+// projection sends it as is), made self-contained and size-bounded by
+// input-schema-bounds.ts, plus the typed fields the input validator and
+// example-call builder read (`type`, `items`, `enum`, `default`). Before
 // this, only name/type/description/required were copied, so an array's items
 // fell back to `{ type: "string" }` on the wire: a model asked for
 // `pages: [{ ... }]` (Notion notion-create-pages) was told `pages: string[]`.
 
 import type { ToolParameter } from "../types.js";
+import { isRecord, jsonSchemaSingleType } from "./json-schema-type.js";
+import { fitToolSchemaBudget, MCP_TOOL_SCHEMA_BUDGET_CHARS, resolveParameterSchema } from "./input-schema-bounds.js";
 
-type JsonSchemaType = ToolParameter["type"];
 type ItemsSchema = NonNullable<ToolParameter["items"]>;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/**
- * Folds a JSON Schema `type` keyword onto `ToolParameter`'s type set.
- * `"integer"` is `"number"` (found live 2026-09-17: Google Home MCP uses
- * `"integer"`, and every such tool failed to register before this mapping).
- */
-const foldType = (type: unknown): JsonSchemaType | undefined => {
-  switch (type) {
-    case "integer":
-      return "number";
-    case "string":
-    case "number":
-    case "boolean":
-    case "object":
-    case "array":
-      return type;
-    default:
-      return undefined;
-  }
-};
-
-/**
- * The single JSON type a schema node accepts, ignoring `"null"`, or
- * `undefined` when it accepts several (a `type` array, `anyOf`/`oneOf` over
- * different types) or declares none. A node with no `type` but with
- * `properties` is an object, with `items` an array, with a string `enum` a
- * string.
- */
-export const jsonSchemaSingleType = (node: unknown): JsonSchemaType | undefined => {
-  if (!isRecord(node)) return undefined;
-  const { type } = node;
-  if (typeof type === "string") return foldType(type);
-  if (Array.isArray(type)) {
-    const nonNull = type.filter((t) => t !== "null");
-    return nonNull.length === 1 ? foldType(nonNull[0]) : undefined;
-  }
-  const branches = Array.isArray(node.anyOf) ? node.anyOf : Array.isArray(node.oneOf) ? node.oneOf : undefined;
-  if (branches) {
-    const types = new Set(
-      branches.filter((b) => !(isRecord(b) && b.type === "null")).map((b) => jsonSchemaSingleType(b)),
-    );
-    const [only] = [...types];
-    return types.size === 1 ? only : undefined;
-  }
-  if (isRecord(node.properties)) return "object";
-  if (node.items !== undefined) return "array";
-  if (Array.isArray(node.enum) && node.enum.every((e) => typeof e === "string")) return "string";
-  return undefined;
-};
 
 const stringArray = (v: unknown): readonly string[] | undefined =>
   Array.isArray(v) && v.every((e): e is string => typeof e === "string") ? v : undefined;
@@ -84,9 +34,17 @@ const typedItems = (items: unknown): ItemsSchema | undefined => {
   };
 };
 
-/** One property of an MCP `inputSchema` as a `ToolParameter`. */
-const toParameter = (name: string, prop: unknown, required: boolean): ToolParameter => {
-  const node = isRecord(prop) ? prop : {};
+/**
+ * One property of an MCP `inputSchema` as a `ToolParameter`. Typed fields come
+ * from `node` (refs resolved, before the size budget), so validation sees the
+ * real shape; `wire` is the bounded schema sent to the model.
+ */
+const toParameter = (
+  name: string,
+  node: Readonly<Record<string, unknown>>,
+  wire: Record<string, unknown>,
+  required: boolean,
+): ToolParameter => {
   const type = jsonSchemaSingleType(node);
   const items = type === "array" ? typedItems(node.items) : undefined;
   const enumValues = stringArray(node.enum);
@@ -100,7 +58,7 @@ const toParameter = (name: string, prop: unknown, required: boolean): ToolParame
     ...(node.default !== undefined ? { default: node.default } : {}),
     ...(items ? { items } : {}),
     ...(enumValues ? { enum: enumValues } : {}),
-    jsonSchema: node,
+    jsonSchema: wire,
   };
 };
 
@@ -109,14 +67,22 @@ const toParameter = (name: string, prop: unknown, required: boolean): ToolParame
  * `ToolParameter[]` a `ToolDefinition` carries. Pure; the one converter for
  * MCP tool parameters.
  *
- * Each parameter keeps its JSON Schema verbatim in `jsonSchema`: array
- * `items` with nested object `properties`/`required`, `enum`, nested object
- * shapes, `anyOf`/`oneOf`, `additionalProperties` and `default` all reach
- * the model as the server declared them. The typed fields are derived from
- * it: `type` (`"integer"` folds to `"number"`; a multi-type parameter gets
- * `"string"` as a placeholder), `items` when the item schema has one type,
- * string `enum`, `default`. Properties that are not objects become
- * untyped string parameters rather than failing registration.
+ * Each parameter keeps its JSON Schema in `jsonSchema`: array `items` with
+ * nested object `properties`/`required`, `enum`, nested object shapes,
+ * `anyOf`/`oneOf`, `additionalProperties` and `default` all reach the model
+ * as the server declared them. The typed fields are derived from it: `type`
+ * (`"integer"` folds to `"number"`; a multi-type parameter gets `"string"` as
+ * a placeholder), `items` when the item schema has one type, string `enum`,
+ * `default`. Properties that are not objects become untyped string
+ * parameters rather than failing registration.
+ *
+ * Each parameter's schema travels without the root, so a `$ref` into the
+ * root `$defs`/`definitions` is inlined: in full at its first occurrence in
+ * the parameter, as a typed stand-in that says where the full shape is
+ * everywhere else (repeated large `anyOf`/`oneOf` branches likewise). No
+ * `$ref` or `$defs` reaches the wire. A tool still over
+ * `MCP_TOOL_SCHEMA_BUDGET_CHARS` is then cut from its deepest level up.
+ * See input-schema-bounds.ts.
  *
  * @param inputSchema - The tool's `inputSchema`, as listed by the MCP server.
  * @returns One parameter per entry in `inputSchema.properties`, in order;
@@ -137,7 +103,13 @@ export const mcpInputSchemaToParameters = (
 ): ToolParameter[] => {
   if (!inputSchema || !isRecord(inputSchema.properties)) return [];
   const required = stringArray(inputSchema.required) ?? [];
-  return Object.entries(inputSchema.properties).map(([name, prop]) =>
-    toParameter(name, prop, required.includes(name)),
+  const entries = Object.entries(inputSchema.properties).map(([name, prop]) => ({
+    name,
+    node: isRecord(prop) ? resolveParameterSchema(name, prop, inputSchema) : {},
+  }));
+  const wire = fitToolSchemaBudget(
+    entries.map((e) => e.node),
+    MCP_TOOL_SCHEMA_BUDGET_CHARS,
   );
+  return entries.map(({ name, node }, i) => toParameter(name, node, wire[i] ?? node, required.includes(name)));
 };

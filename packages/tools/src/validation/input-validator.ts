@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import type { ToolDefinition, ToolParameter } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { healEnumArg } from "../skills/arg-healing.js";
-import { jsonSchemaSingleType } from "../mcp/input-schema-parameters.js";
+import { jsonSchemaSingleType } from "../mcp/json-schema-type.js";
 
 /** Placeholder value for a parameter in an example call, by declared type. */
 const exampleValue = (param: ToolParameter): unknown => {
