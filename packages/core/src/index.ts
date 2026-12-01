@@ -55,6 +55,27 @@ export {
 export type { QualityDimension, DimensionScore } from "./contracts/score-contract.js";
 export { CANONICAL_QUALITY_DIMENSIONS } from "./contracts/score-contract.js";
 
+// Action grounding (N1): one rule shared by the runtime gate and rax-diagnose.
+export type {
+  ActionToolResult,
+  ActionTally,
+  ActionGroundingVerdict,
+  VerifyCommandResult,
+} from "./contracts/action-grounding.js";
+export {
+  META_TOOLS,
+  HARNESS_PSEUDO_TOOLS,
+  READ_ONLY_TOOLS,
+  isActionTool,
+  NOT_A_CLAIM,
+  sentenceAt,
+  requestedChange,
+  claimedChange,
+  tallyActionCalls,
+  judgeActionGrounding,
+  verifyCommandFailure,
+} from "./contracts/action-grounding.js";
+
 // ─── Types (pure type-only exports) ───
 export type { Agent, AgentDefinition, Capability } from "./types/agent.js";
 export type { Task, TaskConfig, TaskMetadata, TaskCurrentTurn } from "./types/task.js";
