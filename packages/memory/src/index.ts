@@ -172,3 +172,15 @@ export {
   importSkillFromMarkdown,
   type SkillImportOverrides,
 } from "./services/index.js";
+/**
+ * Self-capability-claim classifier: memory never stores, and never recalls,
+ * statements about the agent's own tools/access/abilities (availability comes
+ * from each turn's live tool surface). Recall filtering publishes a `Custom`
+ * event of type `CAPABILITY_CLAIMS_FILTERED_EVENT`.
+ */
+export {
+  isSelfCapabilityClaim,
+  containsSelfCapabilityClaim,
+  stripSelfCapabilityClaims,
+} from "./self-capability-claim.js";
+export { CAPABILITY_CLAIMS_FILTERED_EVENT } from "./services/recall-event.js";

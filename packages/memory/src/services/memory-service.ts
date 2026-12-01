@@ -20,7 +20,8 @@ import { ProceduralMemoryService } from "./procedural-memory.js";
 import { MemoryFileSystem } from "../fs/memory-file-system.js";
 import { ZettelkastenService } from "../indexing/zettelkasten.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
-import { buildBootstrapRecallEvents } from "./recall-event.js";
+import { buildBootstrapRecallEvents, buildCapabilityClaimsFilteredEvent } from "./recall-event.js";
+import { filterSemanticForRecall, scrubEpisodesForRecall } from "../self-capability-claim.js";
 import { safeAgentPathSegment } from "../path-safety.js";
 
 // ─── Service Tag ───
@@ -151,10 +152,12 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
               .generateMarkdown(agentId, config.semantic.maxMarkdownLines)
               .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:112", tag: errorTag(err) }).pipe(Effect.as(""))));
 
-            // Get recent episodic entries (last 20)
-            const recentEpisodes = yield* episodic
+            // Get recent episodic entries (last 20). Recall boundary: claim
+            // sentences about the agent's own tools/access are removed.
+            const episodeRecall = scrubEpisodesForRecall(yield* episodic
               .getRecent(agentId, 20)
-              .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:117", tag: errorTag(err) }).pipe(Effect.as([] as DailyLogEntry[]))));
+              .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:117", tag: errorTag(err) }).pipe(Effect.as([] as DailyLogEntry[])))));
+            const recentEpisodes = episodeRecall.kept;
 
             // Get active workflows
             const activeWorkflows = yield* _procedural
@@ -181,18 +184,30 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
             }
 
             if (eb && taskId) {
-              const recalledSemantic: SemanticEntry[] = semanticContext
-                ? yield* semantic
-                    .listByAgent(agentId, 20)
-                    .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:recall-list", tag: errorTag(err) }).pipe(Effect.as([] as SemanticEntry[]))))
-                : [];
-              for (const event of buildBootstrapRecallEvents({
+              // 50 = the row window generateMarkdown projects, so the filtered
+              // ids match what semanticContext withheld.
+              const semanticRecall = filterSemanticForRecall(
+                yield* semantic
+                  .listByAgent(agentId, 50)
+                  .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:recall-list", tag: errorTag(err) }).pipe(Effect.as([] as SemanticEntry[])))),
+              );
+              const filtered = buildCapabilityClaimsFilteredEvent({
                 taskId,
                 agentId,
-                semantic: recalledSemantic,
-                episodes: recentEpisodes,
-                workflows: activeWorkflows,
-              })) {
+                semanticIds: semanticRecall.droppedIds,
+                episodeIds: episodeRecall.scrubbedIds,
+              });
+              const events = [
+                ...(filtered ? [filtered] : []),
+                ...buildBootstrapRecallEvents({
+                  taskId,
+                  agentId,
+                  semantic: semanticContext ? semanticRecall.kept : [],
+                  episodes: recentEpisodes,
+                  workflows: activeWorkflows,
+                }),
+              ];
+              for (const event of events) {
                 yield* eb.publish(event)
                   .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:recall-publish", tag: errorTag(err) })));
               }

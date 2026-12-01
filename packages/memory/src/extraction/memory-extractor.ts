@@ -1,8 +1,17 @@
 import { Effect, Context, Layer } from "effect";
 import type { SemanticEntry, MemoryId, DailyLogEntry, MemoryLLM } from "../types.js";
 import { ExtractionError } from "../errors.js";
+import { containsSelfCapabilityClaim } from "../self-capability-claim.js";
 
 // ─── Utilities ───
+
+/**
+ * Drop entries that state what the agent itself can or cannot do. Tool and
+ * access availability comes from each turn's live tool surface; stored as a
+ * fact, it overrides that surface on every later recall.
+ */
+const withoutSelfCapabilityClaims = (entries: SemanticEntry[]): SemanticEntry[] =>
+  entries.filter((e) => !containsSelfCapabilityClaim(e.content));
 
 /**
  * Replace common relative date expressions with absolute ISO dates so that
@@ -97,7 +106,7 @@ export const MemoryExtractorLive = Layer.succeed(MemoryExtractor, {
           }
         }
 
-        return entries;
+        return withoutSelfCapabilityClaims(entries);
       },
       catch: (e) =>
         new ExtractionError({
@@ -149,7 +158,7 @@ For each extracted memory, provide:
   - 0.8-1.0: critical knowledge, corrections, or key learnings
 - "tags": 1-3 short topic tags (lowercase, no spaces)
 
-Respond with a JSON array. Extract at most 5 memories. Only extract genuinely useful knowledge — skip pleasantries, acknowledgments, and filler.
+Respond with a JSON array. Extract at most 5 memories. Only extract genuinely useful knowledge — skip pleasantries, acknowledgments, and filler. Never extract statements about the assistant's own tools, access, abilities or permissions: those change between conversations.
 
 Example output:
 [{"content":"User prefers TypeScript over JavaScript for new projects","importance":0.7,"tags":["preference","typescript"]},{"content":"The API rate limit is 100 requests per minute","importance":0.8,"tags":["api","rate-limit"]}]`;
@@ -248,9 +257,10 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM) =>
           });
         }
 
-        return entries.length > 0
-          ? entries
-          : yield* heuristicExtract(agentId, messages);
+        // Parsed but all filtered out is not a parse failure: the heuristic
+        // fallback would only re-extract the same assistant sentences.
+        if (entries.length === 0) return yield* heuristicExtract(agentId, messages);
+        return withoutSelfCapabilityClaims(entries);
       }),
 
     extractEpisodic: (agentId, messages) =>
@@ -317,7 +327,7 @@ const heuristicExtract = (
         }
       }
 
-      return entries;
+      return withoutSelfCapabilityClaims(entries);
     },
     catch: (e) =>
       new ExtractionError({

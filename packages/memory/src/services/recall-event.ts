@@ -24,6 +24,37 @@ export interface MemoryRecalledEvent {
   readonly query?: string;
 }
 
+/** `Custom` event type published when recall filtered self-capability claims. */
+export const CAPABILITY_CLAIMS_FILTERED_EVENT = "MemoryCapabilityClaimsFiltered";
+
+/** The `Custom` event published when bootstrap recall filtered self-capability claims. */
+export interface CapabilityClaimsFilteredEvent {
+  readonly _tag: "Custom";
+  readonly type: typeof CAPABILITY_CLAIMS_FILTERED_EVENT;
+  readonly payload: {
+    readonly taskId: string;
+    readonly agentId: string;
+    /** Semantic entries withheld from recall. */
+    readonly semanticIds: readonly string[];
+    /** Episodes whose claim sentences were removed (or that were withheld when nothing else remained). */
+    readonly episodeIds: readonly string[];
+  };
+}
+
+/**
+ * Build the event that makes a recall-side claim filter traceable, or
+ * `undefined` when nothing was filtered.
+ */
+export const buildCapabilityClaimsFilteredEvent = (input: {
+  readonly taskId: string;
+  readonly agentId: string;
+  readonly semanticIds: readonly string[];
+  readonly episodeIds: readonly string[];
+}): CapabilityClaimsFilteredEvent | undefined =>
+  input.semanticIds.length === 0 && input.episodeIds.length === 0
+    ? undefined
+    : { _tag: "Custom", type: CAPABILITY_CLAIMS_FILTERED_EVENT, payload: { ...input } };
+
 const clip = (text: string): string => {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length <= MEMORY_RECALLED_MAX_SUMMARY

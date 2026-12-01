@@ -4,6 +4,7 @@ import { provenanceClause } from "../provenance-filter.js";
 import { MemoryNotFoundError, DatabaseError } from "../errors.js";
 import { MemoryDatabase } from "../database.js";
 import { safeJsonParse } from "../json-utils.js";
+import { containsSelfCapabilityClaim } from "../self-capability-claim.js";
 import { rowToSemanticEntry, searchSemanticRows } from "./semantic-rows.js";
 
 // ─── Service Tag ───
@@ -206,13 +207,18 @@ export const SemanticMemoryServiceLive = Layer.effect(
           // on no-memory runs (2026-05-25 Mastra-vs-RA bench).
           if (entries.length === 0) return "";
 
+          // Recall boundary: claims about the agent's own tools/access are
+          // never projected (they override the live tool surface).
+          const recallable = entries.filter((e) => !containsSelfCapabilityClaim(e.content));
+          if (recallable.length === 0) return "";
+
           const lines: string[] = [
             `# Agent Memory — ${agentId}`,
             `> Generated: ${new Date().toISOString()}`,
             "",
           ];
 
-          for (const entry of entries) {
+          for (const entry of recallable) {
             const tags = safeJsonParse<string[]>(entry.tags, []);
             const tagStr = tags.length > 0 ? ` [${tags.join(", ")}]` : "";
             const importanceBar = "\u2588".repeat(

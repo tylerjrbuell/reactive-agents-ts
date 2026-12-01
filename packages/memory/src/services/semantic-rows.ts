@@ -13,6 +13,7 @@ import { safeJsonParse } from "../json-utils.js";
 import { toFts5Query } from "../fts5-query.js";
 import { provenanceClause } from "../provenance-filter.js";
 import { escapeLike } from "../path-safety.js";
+import { filterSemanticForRecall } from "../self-capability-claim.js";
 
 const decodeEmbedding = (raw: unknown): number[] | undefined => {
   if (!raw) return undefined;
@@ -81,5 +82,7 @@ export const searchSemanticRows = (
           [`%${escapeLike(options.query)}%`, options.agentId, ...filterParams, limit],
         );
 
-    return rows.map(rowToSemanticEntry);
+    // Recall boundary: a model-issued search never returns claims about the
+    // agent's own tools/access (see self-capability-claim.ts).
+    return filterSemanticForRecall(rows.map(rowToSemanticEntry)).kept;
   });
