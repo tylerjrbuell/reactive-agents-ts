@@ -173,6 +173,7 @@
         {#snippet actions()}
           <IconButton icon="retry" label="Reload runs" disabled={loading} onclick={() => void fetchRuns()} />
           <Button icon="alert" href="/runs/failures">Failures</Button>
+          <Button icon="runs" href="/runs/costs">Costs</Button>
           <Button icon="plus" href="/lab">New run</Button>
         {/snippet}
       </PageHeader>

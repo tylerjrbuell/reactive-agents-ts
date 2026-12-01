@@ -1,14 +1,17 @@
 /**
  * `dev-stack.ts start | stop | status`: the detached, pid-file flavour of the dev stack.
  *
- *   start  [--port N] [--ui-port N] [--cwd DIR] [--run-dir DIR] [--no-ui] [--timeout-ms N]
+ *   start  [--port N] [--ui-port N] [--cwd DIR] [--run-dir DIR] [--no-ui] [--live | --isolated] [--timeout-ms N]
  *   stop   [--port N] [--run-dir DIR]
  *   status [--run-dir DIR]
  *
  * `--port` is the Cortex server port (env `CORTEX_PORT`, default 4321); `--ui-port` the Vite port
  * (env `CORTEX_UI_PORT`, default 5173). `--cwd` is the server's working directory; given, the
  * database lives in `<cwd>/.cortex/cortex.db` (passed as `REACTIVE_AGENTS_CORTEX_DIR`; an outer
- * value of that variable wins), else the server's usual data dir. Provider keys are the per-user store
+ * value of that variable wins). Without `--cwd`, any non-default `--port` (or `--isolated`) gets a
+ * throwaway data dir `<runDir>/data-<port>` that `stop` removes, so test stacks never write into the
+ * live DB; the default port, or `--live`, uses the server's usual data dir (`--live` off the default
+ * port prints a warning naming it). Provider keys are the per-user store
  * (`REACTIVE_AGENTS_KEYS_DIR`, else `~/.reactive-agents/keys`). The runtime dir (pid files and logs) is
  * `CORTEX_RUN_DIR` or `<invoking cwd>/.cortex-run`. `stop` kills only pids from those files.
  *
@@ -19,7 +22,9 @@ import { join, resolve } from "node:path";
 import {
   pidFileName,
   readRecords,
+  removeStackData,
   resolveRunDir,
+  resolveStackData,
   startProcess,
   statusRows,
   stopRecords,
@@ -36,7 +41,7 @@ interface Flags {
 }
 
 const VALUE_FLAGS = ["port", "ui-port", "cwd", "run-dir", "timeout-ms"] as const;
-const SWITCH_FLAGS = ["no-ui"] as const;
+const SWITCH_FLAGS = ["no-ui", "live", "isolated"] as const;
 
 /** Parse `--flag value` and `--switch`; undefined on an unknown flag or a missing value. */
 export function parseFlags(args: readonly string[]): Flags | undefined {
@@ -62,7 +67,7 @@ const toPort = (raw: string | undefined, fallback: number): number | undefined =
   return Number.isInteger(n) && n > 0 && n < 65536 ? n : undefined;
 };
 
-const USAGE = "usage: dev-stack.ts start|stop|status [--port N] [--ui-port N] [--cwd DIR] [--run-dir DIR] [--no-ui] [--timeout-ms N]";
+const USAGE = "usage: dev-stack.ts start|stop|status [--port N] [--ui-port N] [--cwd DIR] [--run-dir DIR] [--no-ui] [--live | --isolated] [--timeout-ms N]";
 
 async function start(flags: Flags, env: NodeJS.ProcessEnv): Promise<number> {
   const port = toPort(flags.values.get("port") ?? env.CORTEX_PORT, 4321);
@@ -80,11 +85,19 @@ async function start(flags: Flags, env: NodeJS.ProcessEnv): Promise<number> {
   }
   const cwd = resolve(flags.values.get("cwd") ?? cortexRoot);
   const runDir = resolve(flags.values.get("run-dir") ?? resolveRunDir(env, process.cwd()));
-  // `--cwd <scratch>` is a separate desk: its data stays in `<scratch>/.cortex`, not the per-user dir
-  // a plain Cortex start uses. Without `--cwd` the server resolves its data dir as `bun run cortex`
-  // does (server/services/cortex-data-dir.ts). An outer REACTIVE_AGENTS_CORTEX_DIR wins.
-  const outerDir = env.REACTIVE_AGENTS_CORTEX_DIR?.trim();
-  const dataDir = outerDir ? resolve(outerDir) : flags.values.has("cwd") ? join(cwd, ".cortex") : undefined;
+  // Data dir (see resolveStackData): an outer REACTIVE_AGENTS_CORTEX_DIR, `--cwd <dir>/.cortex`, a
+  // throwaway `<runDir>/data-<port>` for any non-default port or `--isolated` (removed by `stop`),
+  // else the user's live dir (default port, or `--live`).
+  const data = resolveStackData({
+    port,
+    env,
+    cwd,
+    runDir,
+    flags: { cwd: flags.values.get("cwd"), live: flags.switches.has("live"), isolated: flags.switches.has("isolated") },
+  });
+  const dataDir = data.dataDir;
+  if (data.warning !== undefined) console.warn(`warning: ${data.warning}`);
+  if (data.mode === "isolated" && dataDir !== undefined) console.log(`data dir (throwaway, removed on stop): ${dataDir}`);
   const childEnv = {
     ...env,
     CORTEX_PORT: String(port),
@@ -151,7 +164,11 @@ async function stop(flags: Flags, env: NodeJS.ProcessEnv): Promise<number> {
   const runDir = resolve(flags.values.get("run-dir") ?? resolveRunDir(env, process.cwd()));
   const outcomes = await stopRecords(runDir, port === undefined ? {} : { port });
   if (outcomes.length === 0) console.log("nothing to stop (no matching pid files)");
-  for (const o of outcomes) console.log(`${o.record.role} :${o.record.port} pid ${o.record.pid}: ${o.result}`);
+  for (const o of outcomes) {
+    console.log(`${o.record.role} :${o.record.port} pid ${o.record.pid}: ${o.result}`);
+    // Only a stopped (or already gone) server's throwaway data dir goes; never a live dir.
+    if (o.record.role === "server" && o.result !== "failed") removeStackData(runDir, o.record.port);
+  }
   return outcomes.some((o) => o.result === "failed") ? 1 : 0;
 }
 

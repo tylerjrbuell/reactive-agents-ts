@@ -23,6 +23,7 @@ import {
 } from "node:fs";
 import { createConnection } from "node:net";
 import { join, resolve } from "node:path";
+import { resolveCortexDataDir } from "../server/services/cortex-data-dir.js";
 
 /** Which half of the stack a pid file describes. */
 export type StackRole = "server" | "ui";
@@ -316,6 +317,65 @@ export async function stopRecords(
     }
   }
   return outcomes;
+}
+
+/** The Cortex server port a plain `bun start` / `dev-stack start` uses. */
+export const DEFAULT_STACK_PORT = 4321;
+
+/** Throwaway data dir of the stack on `port`; lives in the run dir (gitignored, not RAM-backed /tmp). */
+export function stackDataDir(runDir: string, port: number): string {
+  return join(runDir, `data-${port}`);
+}
+
+/** Delete the throwaway data dir of the stack on `port`. Only ever touches `<runDir>/data-<port>`. */
+export function removeStackData(runDir: string, port: number): void {
+  rmSync(stackDataDir(runDir, port), { recursive: true, force: true });
+}
+
+/** Inputs of {@link resolveStackData}. */
+export interface StackDataInput {
+  readonly port: number;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /** Server working directory (`--cwd` value, else the Cortex app root). */
+  readonly cwd: string;
+  readonly runDir: string;
+  readonly flags: { readonly cwd: string | undefined; readonly live: boolean; readonly isolated: boolean };
+  /** Home dir for the live-path warning (default `os.homedir()`). */
+  readonly home?: string;
+}
+
+/** Which data dir a detached stack gets, and why. */
+export interface StackData {
+  /** `mode`: explicit env, `--cwd`, a throwaway dir under the run dir, or the live (user's) dir. */
+  readonly mode: "env" | "cwd" | "isolated" | "live";
+  /** Passed as `REACTIVE_AGENTS_CORTEX_DIR`; absent in `live` mode (the server resolves its usual dir). */
+  readonly dataDir?: string;
+  /** Printed when a launch that looks like a test would write into the live data dir. */
+  readonly warning?: string;
+}
+
+/**
+ * Pick the data dir for a detached stack. First match wins: an outer `REACTIVE_AGENTS_CORTEX_DIR`;
+ * `--cwd` (`<cwd>/.cortex`); `--live` (the user's real dir, warns off the default port);
+ * `--isolated` or any non-default port (a throwaway dir removed by `stop`); else live. A stack on
+ * the default port is the user's own desk, so it stays live without a flag.
+ */
+export function resolveStackData(input: StackDataInput): StackData {
+  const outer = input.env.REACTIVE_AGENTS_CORTEX_DIR?.trim();
+  if (outer) return { mode: "env", dataDir: resolve(outer) };
+  if (input.flags.cwd !== undefined) return { mode: "cwd", dataDir: join(resolve(input.flags.cwd), ".cortex") };
+  if (input.flags.live) {
+    if (input.port === DEFAULT_STACK_PORT) return { mode: "live" };
+    const live = resolveCortexDataDir({ env: {}, cwd: input.cwd, ...(input.home !== undefined ? { home: input.home } : {}) });
+    return {
+      mode: "live",
+      warning: `--live: this stack on :${input.port} writes into the live Cortex data dir ${live.dir}; test runs will appear in your Runs list`,
+    };
+  }
+  if (input.flags.isolated || input.port !== DEFAULT_STACK_PORT) {
+    return { mode: "isolated", dataDir: stackDataDir(input.runDir, input.port) };
+  }
+  return { mode: "live" };
 }
 
 /** One row of the status table. */

@@ -111,7 +111,13 @@ A run seeded with a plan can need more loops than its configured maximum. With t
 - **Tools** lists tools whose calls failed, with the failure rate, the runs hit and the most repeated error, so a tool that keeps rejecting its arguments shows up even when each run still ended well.
 - **Runs** lists the runs behind the numbers, newest first; each opens its run page and its **Why it ended** card.
 
-Every bucket, cause, tool and verdict is a link that narrows the whole page to it; the active filter shows as a chip, and the window (7 days, 30 days or all) and the filters live in the address, so a view can be bookmarked. The page states how much it read ("Based on 206 traces in the last 7 days, 195 analysed as runs"): it reads at most the newest 300 traces, stops at a time limit rather than hanging, and says so when it did either. Diagnoses are cached until a trace file changes, so reopening the page is fast.
+Every bucket, cause, tool and verdict on the Failures page is a link that narrows the whole page to it; the active filter shows as a chip, and the window (7 days, 30 days or all) and the filters live in the address, so a view can be bookmarked. The page states how much it read ("Based on 206 traces in the last 7 days, 195 analysed as runs"): it reads at most the newest 300 traces, stops at a time limit rather than hanging, and says so when it did either. Diagnoses are cached until a trace file changes, so reopening the page is fast.
+
+## Where the spend goes
+
+A run's **Summary** tab has **Cost by purpose**: the run's tokens and dollars split by what each model call was for (the framework records a purpose on every call: reasoning, planning, synthesis, extraction, classification, verification), then by model when more than one model ran. The framework bills a run's background debrief call inside the run total but not as a kernel call, so whatever the recorded calls do not cover shows as **Unattributed**; the rows always add up to the run's total. A run recorded without call purposes shows all its calls as unattributed, and the section says so.
+
+**Costs** (`/runs/costs`, the **Costs** button on the Runs page) adds the same view over time: totals for the last 7, 30 or 90 days, grouped by purpose, model, agent or day. Bars are sized by spend, or by tokens when nothing in the list has a price (a local model costs $0 but its tokens still count). When a model call had no known price the spend reads as a lower bound (for example "≥ $0.012") and the tokens stay exact; a price is never guessed. Days are UTC dates of the run's start. Cortex keeps the 50 most recent runs per agent, so the page cannot show older spend, and one request reads at most 2000 runs and says when it stopped there. Everything stays on your machine. Budgets and alerts are not part of this page.
 
 ## Compare runs
 

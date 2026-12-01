@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,10 @@ import {
   pidFileName,
   readRecords,
   realProbes,
+  removeStackData,
   resolveRunDir,
+  resolveStackData,
+  stackDataDir,
   startProcess,
   statusRows,
   stopRecords,
@@ -249,5 +252,51 @@ describe("lifecycle with a dummy child", () => {
       strays.push(res.record.pid);
       expect((await stopRecords(runDir, { port, graceMs: 2000 })).map((o) => o.result)).toEqual(["stopped"]);
     }
+  });
+});
+
+describe("stack data isolation", () => {
+  const base = { env: {}, cwd: "/srv/cortex", runDir: "/run/x", flags: { cwd: undefined, live: false, isolated: false } } as const;
+
+  test("plain default-port start keeps the live data dir, no warning", () => {
+    expect(resolveStackData({ ...base, port: 4321 })).toEqual({ mode: "live" });
+  });
+
+  test("a non-default port gets a throwaway dir under the run dir", () => {
+    const r = resolveStackData({ ...base, port: 4399 });
+    expect(r.mode).toBe("isolated");
+    expect(r.dataDir).toBe(stackDataDir("/run/x", 4399));
+  });
+
+  test("--isolated isolates even on the default port", () => {
+    const r = resolveStackData({ ...base, port: 4321, flags: { cwd: undefined, live: false, isolated: true } });
+    expect(r.mode).toBe("isolated");
+  });
+
+  test("--cwd and an outer REACTIVE_AGENTS_CORTEX_DIR stay explicit", () => {
+    expect(resolveStackData({ ...base, port: 4399, flags: { cwd: "/s", live: false, isolated: false } })).toEqual({ mode: "cwd", dataDir: "/s/.cortex" });
+    expect(resolveStackData({ ...base, port: 4399, env: { REACTIVE_AGENTS_CORTEX_DIR: "/e" } })).toEqual({ mode: "env", dataDir: "/e" });
+  });
+
+  test("--live on a non-default port warns, naming the live path", () => {
+    const r = resolveStackData({ ...base, port: 4399, flags: { cwd: undefined, live: true, isolated: false }, home: "/home/u" });
+    expect(r.mode).toBe("live");
+    expect(r.dataDir).toBeUndefined();
+    expect(r.warning).toContain("/home/u/.reactive-agents/cortex");
+  });
+
+  test("removeStackData deletes only the throwaway dir for that port", () => {
+    const runDir = scratch();
+    const d = stackDataDir(runDir, 4399);
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, "cortex.db"), "x");
+    removeStackData(runDir, 4399);
+    expect(existsSync(d)).toBe(false);
+  });
+
+  test("parseFlags accepts --live and --isolated", () => {
+    const f = parseFlags(["--live", "--isolated"]);
+    expect(f?.switches.has("live")).toBe(true);
+    expect(f?.switches.has("isolated")).toBe(true);
   });
 });

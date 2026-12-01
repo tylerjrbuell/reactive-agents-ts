@@ -9,6 +9,7 @@
   import RunOverview from "$lib/components/RunOverview.svelte";
   import RunConfigSnapshot from "$lib/components/RunConfigSnapshot.svelte";
   import DebriefPanel from "$lib/components/DebriefPanel.svelte";
+  import RunCostByPurpose from "$lib/components/costs/RunCostByPurpose.svelte";
   import DecisionLog from "$lib/components/DecisionLog.svelte";
   import SignalMonitor from "$lib/components/SignalMonitor.svelte";
   import ContextGauge from "$lib/components/ContextGauge.svelte";
@@ -102,6 +103,7 @@
   <div class="content" role="tabpanel" id={tabPanelId(ID, tab)} aria-labelledby={tabId(ID, tab)}>
     {#if tab === "summary"}
       <RunOverview {vitals} {status} {signal} {entropy} {strategyLabel} />
+      <RunCostByPurpose {runId} {status} />
       <DebriefPanel {debrief} {status} {runId} {launchParams} />
       <RunConfigSnapshot {launchParams} />
     {:else if tab === "safety"}
