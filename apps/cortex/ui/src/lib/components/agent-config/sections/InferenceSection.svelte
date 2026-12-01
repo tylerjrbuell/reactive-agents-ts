@@ -88,12 +88,15 @@
         <!-- Provider + Model -->
         <div class="grid grid-cols-2 gap-4">
           <div class="acp-field">
-            <label for="provider-select" class="config-label">Provider</label>
+            <!-- Same 26px label row as Model (its Reload button sets the height) so the two selects line up. -->
+            <div class="flex min-h-[26px] items-center">
+              <label for="provider-select" class="config-label">Provider</label>
+            </div>
             <Select id="provider-select" class="config-input" value={config.provider} onchange={setProvider}
               options={providerList.map((p) => ({ value: p.id, label: p.id }))} />
           </div>
           <div class="acp-field">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex min-h-[26px] items-center justify-between gap-2">
               <label for="model-select" class="config-label">Model</label>
               <Button size="sm" variant="ghost" icon="retry" onclick={() => loadModelsForProvider(config.provider)} disabled={modelsLoading}>
                 {modelsLoading ? "Loading…" : "Reload list"}
