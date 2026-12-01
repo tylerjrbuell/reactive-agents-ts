@@ -24,7 +24,7 @@ const ANY_SEND = /send|post|reply|dm/i;
 
 /**
  * The outbound server for a gateway event, or `undefined` when delivery is not by tool
- * (adapter-backed / router-owned / no MCP server named).
+ * (adapter-backed / channel-owned / no MCP server named).
  */
 export function outboundServerOf(mcpServer: unknown, adapterBacked: boolean): string | undefined {
   if (adapterBacked) return undefined;

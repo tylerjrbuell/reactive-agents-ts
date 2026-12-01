@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { WebhookChannelAdapter } from "@reactive-agents/channels";
+import { EventBus } from "@reactive-agents/core";
 import { ReactiveAgents } from "../src/builder.js";
 
 const waitFor = async (cond: () => boolean, ms = 5000) => {
@@ -44,8 +45,10 @@ describe("agent.channelStatus() / gatewayStatus().inboundQueue", () => {
     await agent.dispose();
   }, 20000);
 
+  // Native `.withChannels()` adapters are consumed by the channel layer, not this queue (one turn
+  // per message, seam-channel-single-consumer.test.ts). The queue's channel producer is the MCP
+  // channel notification path: `ChannelMessageReceived` with no `adapterId`.
   test("a burst past capacity shows up as inboundQueue.dropped on the live agent", async () => {
-    const webhook = new WebhookChannelAdapter({ id: "hook-burst", platform: "telegram-bot", allowUnsigned: true });
     const agent = await ReactiveAgents.create()
       .withName("ch-burst")
       .withProvider("test")
@@ -55,25 +58,32 @@ describe("agent.channelStatus() / gatewayStatus().inboundQueue", () => {
         accessControl: { accessPolicy: "open", mode: "task" },
         queue: { capacity: 1, overflow: "drop-newest" },
       })
-      .withChannels({
-        adapters: [webhook],
-        triggers: [{ id: "t", name: "all", match: { type: "keyword", patterns: ["hi"] }, agent: {} }],
-        defaultAgent: {},
-      })
       .build();
     const handle = agent.start();
-    await waitFor(() => webhook.isSubscribed);
+    let live = false;
+    const t0 = Date.now();
+    while (!live && Date.now() - t0 < 5000) {
+      live = (await agent.gatewayStatus())?.inboundQueue !== undefined;
+      if (!live) await new Promise((r) => setTimeout(r, 5));
+    }
+    // The channel subscription is wired right after the queue goes live.
+    await new Promise((r) => setTimeout(r, 100));
     await Promise.all(
       Array.from({ length: 25 }, (_, i) =>
-        Effect.runPromise(
-          webhook.handleRequest({
-            body: JSON.stringify({ id: `m${i}`, content: "hi", channelId: `dm-${i}`, senderId: `u${i}` }),
-            headers: {},
-          }),
+        agent.runtime.runPromise(
+          Effect.flatMap(EventBus, (eb) =>
+            eb.publish({
+              _tag: "ChannelMessageReceived",
+              sender: `u${i}`,
+              platform: "signal",
+              message: "hi",
+              timestamp: Date.now(),
+              mcpServer: "signal",
+            }),
+          ),
         ),
       ),
     );
-    await waitFor(() => (agent.channelStatus()?.totalMessagesProcessed ?? 0) > 0);
     await new Promise((r) => setTimeout(r, 300));
     const q = (await agent.gatewayStatus())?.inboundQueue;
     expect(q?.capacity).toBe(1);

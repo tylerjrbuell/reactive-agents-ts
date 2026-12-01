@@ -29,6 +29,7 @@ import type { ChannelsConfig } from '../channels-config.js'
 import type { ChatReply } from '../chat.js'
 import { yieldService } from '../builder/helpers.js'
 import { gatewayAgentPromptPrefix } from './gateway-persona.js'
+import { validatePersona } from '../builder/persona.js'
 
 /** Resolved service interface aliases for Gateway/Scheduler/EventBus/Observability. */
 type GatewayService = Context.Tag.Service<typeof GatewayServiceTag>
@@ -211,6 +212,15 @@ export const bootstrapGateway = async (
             }
             const sessions = new chMod.SessionBridge({
                 agentFactory: async (agentConfig, sessionId) => {
+                    // A trigger's derive() merges per message, after the start() check ran,
+                    // so a bad persona rejects this turn here instead of reaching the prompt.
+                    const persona = agentConfig?.persona
+                    if (persona) {
+                        validatePersona(
+                            persona,
+                            'withChannels() trigger agent persona (after derive())'
+                        )
+                    }
                     const session = createSession(sessionId)
                     const prefix = gatewayAgentPromptPrefix(agentConfig)
                     return {

@@ -101,14 +101,15 @@ describe("seam: gateway persona validation", () => {
 /**
  * Drives the real bootstrap (TriggerRegistry -> SessionBridge -> agentFactory)
  * with a capturing session, so the pin reads the exact message the gateway
- * agent receives. (A full `agent.start()` run cannot be pinned through a
- * scripted scenario: the legacy gateway-driver subscriber also runs a chat
- * turn for the same inbound message and advances the shared scenario cursor.)
+ * agent receives. (The one-turn-per-message pin for a full `agent.start()`
+ * lives in seam-channel-single-consumer.test.ts.)
  */
 const chatThroughBootstrap = async (
   agent: TriggerAgentConfig,
-  content: string,
+  content: string | readonly string[],
+  expectedChats = 1,
 ): Promise<readonly string[]> => {
+  const contents = typeof content === "string" ? [content] : content;
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       GatewayServiceLive({
@@ -141,14 +142,16 @@ const chatThroughBootstrap = async (
     }),
   });
   expect(result.ok).toBe(true);
-  await Effect.runPromise(
-    webhook.handleRequest({
-      body: JSON.stringify({ id: "m-p", content, channelId: "dm-1", senderId: "user-1" }),
-      headers: {},
-    }),
-  );
+  for (const [i, text] of contents.entries()) {
+    await Effect.runPromise(
+      webhook.handleRequest({
+        body: JSON.stringify({ id: i === 0 ? "m-p" : `m-p-${i}`, content: text, channelId: "dm-1", senderId: "user-1" }),
+        headers: {},
+      }),
+    );
+  }
   const deadline = Date.now() + 5000;
-  while (sent.length === 0 && Date.now() < deadline) {
+  while (sent.length < expectedChats && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 5));
   }
   if (result.ok) await result.channelAdaptersCleanup?.();
@@ -167,5 +170,19 @@ describe("seam: gateway persona reaches the agent prompt", () => {
   test("instructions-only trigger persona: message byte-equal to before", async () => {
     const sent = await chatThroughBootstrap({ systemPrompt: "SYS", persona: { instructions: "Be brief" } }, "hi");
     expect(sent).toEqual(["SYS\n\nBe brief\n\n---\n\nhi"]);
+  }, 20000);
+
+  test("a bad persona from derive() rejects that turn; the next message still runs", async () => {
+    const sent = await chatThroughBootstrap(
+      {
+        systemPrompt: "SYS",
+        // derive() runs per message, after the start() check: an untyped caller can return anything.
+        derive: (msg) => (msg.content.includes("bad") ? { persona: JSON.parse('{"responseStyle":"haiku"}') } : {}),
+      },
+      ["hi bad", "hi"],
+    );
+    // Same conversation, so the turns run in order: "hi" lands only after "hi bad" was handled.
+    expect(sent).toEqual(["SYS\n\n---\n\nhi"]);
+    expect(sent.join("")).not.toContain("haiku");
   }, 20000);
 });

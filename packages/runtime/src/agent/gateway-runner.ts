@@ -34,7 +34,7 @@ import { makeGatewayLifecycle } from "./gateway-lifecycle.js";
 import {
   subscribeChannelHandler,
   buildGatewayHandle,
-  routerOwnedAdapterIds,
+  channelOwnedAdapterIds,
 } from "./gateway-driver.js";
 import { createChatManager } from "./chat-manager-factory.js";
 import {
@@ -357,7 +357,7 @@ export const startGateway = (self: ReactiveAgentGatewayView): GatewayHandle => {
       chatManager,
       runtime: self.runtime,
       agentId: self.agentId ?? "unknown",
-      routerOwnedAdapterIds: routerOwnedAdapterIds(channelsCfg),
+      channelOwnedAdapterIds: channelOwnedAdapterIds(channelsCfg),
       getStopped: () => stopped,
       incrementChatTurns: () => {
         chatTurns++;

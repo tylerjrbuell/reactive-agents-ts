@@ -50,26 +50,25 @@ export interface SubscribeChannelHandlerDeps {
     readonly getStopped: () => boolean
     readonly incrementChatTurns: () => void
     /**
-     * Adapters the channel router owns (`withChannels({ routes })`). The router has already
-     * decided access, metered and started the run for their messages, so this legacy subscriber
-     * must not start a second one. Default: none.
+     * Adapters `.withChannels()` owns. Their messages are consumed by the channel layer (the
+     * router for `routes`, the ChannelService trigger path otherwise), which has already decided
+     * access and started the run, so this subscriber must not start a second one. Default: none.
      */
-    readonly routerOwnedAdapterIds?: ReadonlySet<string>
+    readonly channelOwnedAdapterIds?: ReadonlySet<string>
 }
 
 /**
- * Adapter ids the channel router owns: every adapter when `routes` is set (the router replaces the
- * legacy trigger path for the whole config), none otherwise.
+ * Adapter ids `.withChannels()` owns: every configured adapter. Both inbound paths (the router
+ * when `routes` is set, the trigger path's ChannelService otherwise) run each message themselves,
+ * so the legacy subscriber below is the consumer only for MCP channel notifications.
  */
-export const routerOwnedAdapterIds = (
-    cfg: { readonly routes?: readonly unknown[]; readonly adapters: readonly object[] } | undefined
+export const channelOwnedAdapterIds = (
+    cfg: { readonly adapters: readonly object[] } | undefined
 ): ReadonlySet<string> =>
     new Set(
-        cfg?.routes?.length
-            ? cfg.adapters.flatMap((a) =>
-                  'id' in a && typeof a.id === 'string' ? [a.id] : []
-              )
-            : []
+        (cfg?.adapters ?? []).flatMap((a) =>
+            'id' in a && typeof a.id === 'string' ? [a.id] : []
+        )
     )
 
 /**
@@ -92,7 +91,7 @@ export const subscribeChannelHandler = async (
         agentId,
         getStopped,
         incrementChatTurns,
-        routerOwnedAdapterIds: routerOwned = new Set<string>(),
+        channelOwnedAdapterIds: channelOwned = new Set<string>(),
     } = deps
 
     if (!eb) return () => {}
@@ -107,14 +106,14 @@ export const subscribeChannelHandler = async (
                 Effect.gen(function* () {
                     if (getStopped()) return
 
-                    // Single consumer: the router owns its adapters' messages end to end.
+                    // Single consumer: the channel layer owns its adapters' messages end to end.
                     if (
                         event.adapterId !== undefined &&
-                        routerOwned.has(event.adapterId)
+                        channelOwned.has(event.adapterId)
                     ) {
                         glog(
                             'debug',
-                            `channel → ${event.adapterId} is router-owned; legacy handler skipped`
+                            `channel → ${event.adapterId} is channel-owned; legacy handler skipped`
                         )
                         return
                     }
