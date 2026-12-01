@@ -135,3 +135,36 @@ A relative path resolves against `process.cwd()` and is stored as an absolute pa
 The working directory is not a sandbox for shell commands. The command allowlist and blocklist are what limit the shell. `cwd` only decides where relative paths in a command land. The shell never sees your real home directory. With a workspace, each command gets a fresh, private `HOME` and `TMPDIR` outside the workspace, deleted when the command ends, so `~`, dotfiles and tool caches never land in your project (caches do not persist between commands). Without a workspace, the shell's own throwaway sandbox directory is `HOME`.
 
 Every path in a command, including a redirect target, must stay inside the working directory, and writes to system paths such as `/etc/` and `/dev/` are refused. One exception: a redirect whose target is exactly `/dev/null` is allowed, so `cmd 2>/dev/null`, `cmd >/dev/null 2>&1`, `cmd &>/dev/null` and `cmd </dev/null` run. Any other `/dev/` target (`>/dev/sda`, `>/dev/null2`, `>/dev/./sda`) is still refused, and so is anything glued after the null redirect (`2>/dev/null>/etc/x`). The read-only `git` toolset shell also allows redirects to exactly `/dev/null` (`git log 2>/dev/null`) and refuses output redirects to any other file.
+
+### Describe the workspace to the model (`workspaceContext`)
+
+`workspaceContext: true` adds a short description of the working directory to the `Environment:` block of the system prompt at each run start. The model then sees where it is, what the project contains and which scripts it declares, without spending tool calls to find out. Off by default; an ablation decides any default change.
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withTools({
+    builtins: ["file-read", "file-write", "file-edit", "list-directory"],
+    terminal: true,
+    workspace: "/home/me/project",
+    workspaceContext: true,
+  })
+  .build();
+```
+
+The described directory is the one file tools use: the run's `workspace` option, else `.withTools({ workspace })`, else an ambient `withFileRoot()`, else `process.cwd()`. Four entries are added:
+
+| Entry | Content |
+| --- | --- |
+| `Working directory` | The absolute path. |
+| `Workspace entries` | A sorted top-level listing, capped at 40 names (the rest become `(+N more)`). Directories end in `/`. Dot-entries and `node_modules` are skipped. |
+| `Workspace scripts` | The scripts root manifests declare: `package.json` and `composer.json` `scripts`, `deno.json(c)` `tasks`, and `Makefile` targets, for example `test = bun test`. Up to 15 per manifest. |
+| `Project instructions` | `AGENTS.md`, else `CLAUDE.md`, capped at 4,000 characters with a truncation marker. |
+
+Only files directly in the directory are read, and a symlink that resolves outside it is ignored. The block is built without an LLM call, so the same directory contents give the same bytes. It reads only declared manifest scripts and guesses nothing about the language. Keys you set with `.withEnvironment()` come first and win on a name clash. With the option off, requests are unchanged. `run-started.config.mechanisms.workspaceContext` records whether it was on, never the contents. In an agent config it is `tools.workspaceContext`.
+
+:::caution[Only enable it for workspaces you trust]
+The project instructions file (`AGENTS.md` or `CLAUDE.md`) goes into the system prompt as written. Anyone who can write that file can give your agent instructions, so it is a prompt-injection path. Do not turn on `workspaceContext` for a cloned third-party repository, a user upload or any other directory whose contents you do not control.
+:::

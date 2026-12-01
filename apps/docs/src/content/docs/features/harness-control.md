@@ -79,6 +79,8 @@ agent.withHarness({
 | `numCtxPolicy` | `"fixed" \| "demand"` | `"fixed"` | none — config-only, no `RA_*` flag |
 | `actOrAnswer` | `boolean \| "proactive" \| "auto"` | `false` | `RA_ACT_OR_ANSWER` (`=1`, `=proactive` or `=auto`) |
 | `inputCoverage` | `boolean` | `false` | `RA_INPUT_COVERAGE` (`=1`) |
+| `actionGrounding` | `boolean` | `false` | `RA_ACTION_GROUNDING` (`=1`); see [Action grounding and verify command](#action-grounding-and-verify-command) |
+| `verifyCommand` | `string` (unset = none) | unset | `RA_VERIFY_COMMAND` |
 | `parallelToolHint` | `boolean \| "always"` | `true` (calibration-gated) | `RA_PARALLEL_TOOL_HINT` (`=0` to disable, `=always` to force) |
 | `budgetAnswerTurn` | `boolean` | `true` | `RA_BUDGET_ANSWER_TURN` (`=0` to disable) |
 | `leanFinalTurn` | `boolean` | `false` | `RA_LEAN_FINAL_TURN` (`=1`) |
@@ -138,6 +140,74 @@ finish until each listed input has been read, so reading one listed file no
 longer counts as reading them all. `run-started.config` records it as
 `mechanisms.inputCoverage`. Opt-in and off by default pending an ablation
 measurement.
+
+### Action grounding and verify command
+
+Two opt-in switches for agents that change things (edit files, run
+commands). Without them, a run whose task asks for a change can still end
+`success` when the model only described the change, or claimed it after every
+write failed. Both are off by default and unmeasured: an ablation decides any
+default change, and no result improvement is claimed yet.
+
+```ts
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withTools({
+    builtins: ["file-read", "file-write", "file-edit", "list-directory"],
+    terminal: { additionalCommands: ["bun"] }, // verifyCommand runs through shell-execute
+    workspace: "/home/me/project",
+  })
+  .withHarness({ actionGrounding: true, verifyCommand: "bun test" })
+  .build();
+
+const result = await agent.run("Fix the failing date test in src/date.ts");
+if (!result.success) console.log(result.error); // names why the run failed
+```
+
+**`actionGrounding: true`** (`RA_ACTION_GROUNDING=1`) fails a run in two cases:
+
+- The current turn asks for a change and the run made no successful action
+  call. A change request is an imperative verb that opens a clause. "Fix",
+  "rename", "update", "delete" and similar verbs count on their own. "Add",
+  "write", "create" and similar verbs count only when the same sentence names a
+  file path ("add f() to src/a.ts"). "Do not change the tests" and "how do I
+  fix this?" do not count.
+- The answer claims a completed change ("I've fixed", "was successfully
+  added"), the run attempted action calls, and none of them succeeded.
+
+An action call is any successful tool call except harness meta-tools and
+these read-only tools: `file-read`, `list-directory`, `grep`, `web-search` and
+`http-get`. Custom tools and `shell-execute` count as actions, because the
+harness cannot see what they changed. A refused call counts as attempted, not
+succeeded. The verdict is computed from the run's tool ledger, with no LLM
+call. A failed run ends with empty output and the reason on `result.error`.
+The rule is skipped when the run offers no domain tools.
+
+Known false positive: a task that only wants a text answer but opens with a
+change verb ("Fix the grammar in this sentence: ...") fails when file or other
+action tools are on and the model answers in text without calling one.
+
+**`verifyCommand`** (`RA_VERIFY_COMMAND`, for example `"bun test"`) runs after
+a run that made at least one successful action call. The terminal gate runs the
+command through the registered `shell-execute` tool, with the same allowlist,
+sandbox and working directory as the model's own calls. A non-zero exit fails
+the run, and the end of the command's output becomes the reason on
+`result.error`. It works with or without `actionGrounding`.
+
+The command needs the shell: `.withTools({ terminal: true })` or a `terminal`
+config, and an allowlist that permits the program. `bun`, `node`, `npm` and
+`python` are opt-in commands, so name them in `terminal.additionalCommands`
+(see [Built-in tools](/guides/tools/built-in-tools/)). When the command cannot
+run (no shell tool, refused, approval missing), the gate records a warning and
+leaves the outcome unchanged.
+
+Each judged run writes one `action_grounding` guard-fired record, and the
+terminal outcome's authority is `action-grounding` when the gate decides.
+`run-started.config` records whether each switch was on; the verify command's
+text is not recorded in traces. In an agent config, set both under
+`reasoning.harness`.
 
 `parallelToolHint` is on by default. It adds one sentence to the system
 prompt asking the model to make independent tool calls together in one reply;
