@@ -8,14 +8,27 @@
   import Chip from "$lib/components/kit/Chip.svelte";
   import { EMPTY_CATALOG, loadQuickbarCatalog, type QuickbarCatalog } from "$lib/chat-quickbar-data.js";
   import { toolsetChoice, unlistedTools } from "$lib/chat-quickbar.js";
+  import { customToolsetNames } from "$lib/custom-toolsets.js";
   import { toggleAttachedServer, toggleAttachedTools, type PromptAttachments } from "$lib/prompt-attachments.js";
 
   interface Props {
     value: PromptAttachments;
     /** DOM id prefix, so a page with two editors stays valid. */
     id?: string;
+    /** Heading; the prompt editor's by default. */
+    label?: string;
+    /** One line under the heading. */
+    hint?: string;
+    /** Offer the user's custom toolsets. The toolset editor turns this off: toolsets do not nest. */
+    allowCustom?: boolean;
   }
-  let { value = $bindable(), id = "pt" }: Props = $props();
+  let {
+    value = $bindable(),
+    id = "pt",
+    label = "Tools this prompt brings",
+    hint = "Picking the prompt adds these to the agent's tools; it never removes the ones already selected.",
+    allowCustom = true,
+  }: Props = $props();
 
   let catalog = $state<QuickbarCatalog>(EMPTY_CATALOG);
   let loaded = $state(false);
@@ -26,8 +39,12 @@
     });
   });
 
+  const customNames = $derived(customToolsetNames(catalog));
+  // A toolset cannot contain another custom toolset (they do not nest), so the toolset editor hides them.
   const toolsets = $derived(
-    Object.entries(catalog.toolsets).map(([alias, members]) => ({ alias, choice: toolsetChoice(alias, members, catalog.shellPresets, value.tools) })),
+    Object.entries(catalog.toolsets)
+      .filter(([alias]) => allowCustom || !customNames.has(alias))
+      .map(([alias, members]) => ({ alias, choice: toolsetChoice(alias, members, catalog.shellPresets, value.tools, customNames) })),
   );
   // An attached name no list offers (a removed or switched-off server's tool, an imported name) stays visible and removable.
   const unlisted = $derived(unlistedTools({ tools: value.tools }, catalog));
@@ -35,8 +52,8 @@
 </script>
 
 <div class="ptf" role="group" aria-labelledby="{id}-label">
-  <span class="lbl" id="{id}-label">Tools this prompt brings</span>
-  <p class="hint">Picking the prompt adds these to the agent's tools; it never removes the ones already selected.</p>
+  <span class="lbl" id="{id}-label">{label}</span>
+  <p class="hint">{hint}</p>
   {#if !loaded}
     <p class="hint">Loading tools…</p>
   {:else}

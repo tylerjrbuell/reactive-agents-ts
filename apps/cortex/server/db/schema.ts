@@ -275,6 +275,17 @@ export function applySchema(db: Database): void {
     CREATE INDEX IF NOT EXISTS idx_prompts_created
       ON cortex_prompts(created_at DESC);
 
+    -- Custom toolsets: a named tool selection (tools + toolset aliases + MCP server ids) that expands
+    -- at build time (services/custom-toolsets.ts). Names are kebab-case and never a built-in alias.
+    CREATE TABLE IF NOT EXISTS cortex_toolsets (
+      id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+      name                TEXT    NOT NULL UNIQUE,
+      tools_json          TEXT    NOT NULL DEFAULT '[]',
+      mcp_server_ids_json TEXT    NOT NULL DEFAULT '[]',
+      created_at          INTEGER NOT NULL,
+      updated_at          INTEGER NOT NULL
+    );
+
     -- Channel hub (services/channel-hub.ts). Credentials are NOT here: they stay sealed in the key
     -- store under channel:<id>:<field>. migrated_from names the gateway agent whose per-agent
     -- config.channels produced the row (null = created in the hub).

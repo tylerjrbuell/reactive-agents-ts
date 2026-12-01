@@ -64,16 +64,19 @@ export interface ToolsetChoice {
  * `shellPresets`, framework `BUILTIN_SHELL_PRESETS`) is selected by its own name,
  * which the framework resolves to the scoped shell. Selecting its member
  * `shell-execute` instead would grant the full host shell. Other toolsets
- * select their member tools. `toolNames` is the current selection.
+ * select their member tools. A custom toolset (`custom`, `lib/custom-toolsets.ts`) is selected by
+ * its own name too: the server expands it at build time, so later edits to it apply.
+ * `toolNames` is the current selection.
  */
 export function toolsetChoice(
   alias: string,
   members: readonly string[],
   shellPresets: Readonly<Record<string, readonly string[]>>,
   toolNames: readonly string[],
+  custom?: ReadonlySet<string>,
 ): ToolsetChoice {
   const programs = Object.hasOwn(shellPresets, alias) ? shellPresets[alias] : undefined;
-  const tokens = programs ? [alias] : members;
+  const tokens = programs || custom?.has(alias) ? [alias] : members;
   return {
     tokens,
     active: tokens.length > 0 && tokens.every((m) => toolNames.includes(m)),

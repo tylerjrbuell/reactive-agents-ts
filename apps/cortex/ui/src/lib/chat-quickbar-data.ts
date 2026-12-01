@@ -7,6 +7,7 @@
 import { CORTEX_SERVER_URL } from "./constants.js";
 import type { McpDiscoveryState } from "./mcp-tool-discovery.js";
 import { loadCapabilities } from "./capabilities.js";
+import { mergeCustomToolsets, type CustomToolset } from "./custom-toolsets.js";
 import { availableMcpServers, disabledMcpServers } from "./mcp-servers-view.js";
 import { workspaceCandidates, type WorkspaceCandidate } from "./workspace-api.js";
 
@@ -14,6 +15,8 @@ export interface QuickbarCatalog {
   readonly strategies: readonly { value: string; label: string; description: string }[];
   /** Built-in toolset shortcuts → member tool names (framework `BUILTIN_TOOLSET_ALIASES`). */
   readonly toolsets: Readonly<Record<string, readonly string[]>>;
+  /** The user's custom toolsets (already merged into `toolsets` by name); picked by name, expanded on the server. */
+  readonly customToolsets?: readonly CustomToolset[];
   /** Shell toolsets → programs their scoped `shell-execute` runs (framework `BUILTIN_SHELL_PRESETS`). */
   readonly shellPresets: Readonly<Record<string, readonly string[]>>;
   readonly builtinTools: readonly { name: string; label: string }[];
@@ -48,9 +51,10 @@ const quickbarServer = (s: { serverId: string; name: string; tools?: { toolName:
 });
 
 export async function loadQuickbarCatalog(): Promise<QuickbarCatalog> {
-  const [manifest, toolsets, shellPresets, catalog, mcp, agents, workspaces, approvalRequired] = await Promise.all([
+  const [manifest, toolsets, customToolsets, shellPresets, catalog, mcp, agents, workspaces, approvalRequired] = await Promise.all([
     loadCapabilities().catch(() => null),
     getJson<Record<string, string[]>>("/api/tools/toolsets", {}),
+    getJson<CustomToolset[]>("/api/toolsets", []),
     getJson<Record<string, string[]>>("/api/tools/shell-presets", {}),
     getJson<{ kind: string; name: string; displayName?: string; disabled?: boolean }[]>("/api/tools/catalog", []),
     getJson<{ serverId: string; name: string; enabled?: boolean; tools?: { toolName: string }[] }[]>("/api/mcp-servers", []),
@@ -60,7 +64,8 @@ export async function loadQuickbarCatalog(): Promise<QuickbarCatalog> {
   ]);
   return {
     strategies: manifest?.strategies.map((s) => ({ value: s.name, label: s.label, description: s.description })) ?? [],
-    toolsets,
+    toolsets: mergeCustomToolsets(toolsets, customToolsets),
+    customToolsets,
     shellPresets,
     builtinTools: catalog
       .filter((t) => t.kind === "built-in" && !t.disabled)

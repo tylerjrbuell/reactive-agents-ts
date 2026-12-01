@@ -17,6 +17,7 @@ import {
   mergeCortexUiToolNames,
   splitCortexListInput,
 } from "./cortex-agent-config.js";
+import { customToolsetMcpConfigs } from "./custom-toolsets.js";
 import { isDurableBuild } from "./crashed-runs.js";
 import { stripUntrustedBuildKeys } from "./raw-config-trust.js";
 
@@ -140,10 +141,23 @@ function deepMerge(
   return out;
 }
 
+/**
+ * `params` plus the MCP servers the custom toolsets in its tool pick bring (tool names are expanded
+ * by `mergeCortexUiToolNames`). A server already in `mcpConfigs` is not added twice.
+ */
+function withToolsetMcpServers(params: BuildCortexAgentParams): BuildCortexAgentParams {
+  const picked = [...(params.tools ?? []), ...splitCortexListInput(params.additionalToolNames)];
+  const extra = customToolsetMcpConfigs(picked);
+  if (extra.length === 0) return params;
+  const have = new Set((params.mcpConfigs ?? []).map((c) => c.name));
+  return { ...params, mcpConfigs: [...(params.mcpConfigs ?? []), ...extra.filter((c) => !have.has(c.name))] };
+}
+
 export function cortexParamsToAgentConfig(
-  params: BuildCortexAgentParams,
+  rawParams: BuildCortexAgentParams,
   nameFallback?: string,
 ): AgentConfig {
+  const params = withToolsetMcpServers(rawParams);
   const name = params.agentName?.trim() || nameFallback || `cortex-desk-${Date.now()}`;
   const provider = (params.provider ?? process.env.CORTEX_RUNNER_PROVIDER ?? "test") as AgentConfig["provider"];
 

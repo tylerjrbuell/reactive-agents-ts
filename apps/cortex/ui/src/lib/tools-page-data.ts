@@ -5,6 +5,7 @@
  * sentence a person can read.
  */
 import type { CatalogEntry, CatalogParam, McpListRow, McpToolDetail } from "./tool-workshop.js";
+import type { CustomToolset } from "./custom-toolsets.js";
 import type { TestReply } from "./mcp-servers-view.js";
 import { loginsReplyOf, serverAuthOf, type McpLoginsReply, type McpServerAuth } from "./mcp-oauth-view.js";
 
@@ -142,6 +143,20 @@ export const patchCustomTool = (
 /** DELETE /api/tools/lab-custom/:id. */
 export const deleteCustomTool = (ctx: ApiCtx, toolId: string): Promise<ApiResult<true>> =>
   call(ctx, `/api/tools/lab-custom/${encodeURIComponent(toolId)}`, send("DELETE"), () => true as const);
+
+/** GET /api/toolsets: the custom toolsets (the built-in aliases come from `/api/tools/toolsets`). */
+export const fetchToolsets = (ctx: ApiCtx): Promise<ApiResult<CustomToolset[]>> => call(ctx, "/api/toolsets", undefined, asList<CustomToolset>);
+
+/** POST /api/toolsets: a new custom toolset. Answers its id. */
+export const createToolset = (ctx: ApiCtx, body: { name: string; tools: readonly string[]; mcpServerIds: readonly string[] }): Promise<ApiResult<number>> =>
+  call(ctx, "/api/toolsets", send("POST", body), (j) => (typeof j.id === "number" ? j.id : 0));
+
+/** PATCH /api/toolsets/:id: rename it and/or replace its tools and servers. */
+export const patchToolset = (ctx: ApiCtx, id: number, body: { name: string; tools?: readonly string[]; mcpServerIds?: readonly string[] }): Promise<ApiResult<true>> =>
+  call(ctx, `/api/toolsets/${id}`, send("PATCH", body), () => true as const);
+
+/** DELETE /api/toolsets/:id. */
+export const deleteToolset = (ctx: ApiCtx, id: number): Promise<ApiResult<true>> => call(ctx, `/api/toolsets/${id}`, send("DELETE"), () => true as const);
 
 /** What POST /api/tools/invoke answers (a 409 carries `approvalRequired`). */
 export interface InvokeReply {

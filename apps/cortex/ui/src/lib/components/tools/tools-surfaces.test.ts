@@ -33,11 +33,11 @@ const detailProps = (r: McpListRow, over: Record<string, unknown> = {}) => ({
 });
 
 describe("Tools shell", () => {
-  test("three sub-tabs, Servers first and selected; no Create tool panel", async () => {
+  test("four sub-tabs, Servers first and selected; no Create tool panel", async () => {
     const html = markup(await renderComponent(parent("ToolWorkshop.svelte"), { serverUrl: "http://x" }));
     expect(html).toContain('aria-label="Tools sections"');
     const tabs = [...html.matchAll(/role="tab"[^>]*>([^<]*)/g)].map((m) => m[1]?.trim());
-    expect(tabs).toEqual(["Servers", "Custom tools", "Catalog and test"]);
+    expect(tabs).toEqual(["Servers", "Custom tools", "Toolsets", "Catalog and test"]);
     expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>\s*Servers/);
     expect(html).not.toContain("Create tool");
   });

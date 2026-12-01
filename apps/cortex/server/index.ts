@@ -25,6 +25,8 @@ import { agentSkillsRouter } from "./api/agent-skills.js";
 import { AgentSkillsService, defaultRefineAgent } from "./services/agent-skills.js";
 import { recordSkillControlEvents } from "./db/skill-lifecycle-queries.js";
 import { promptRouter } from "./api/prompts.js";
+import { toolsetRouter } from "./api/toolsets.js";
+import { useToolsetDatabase } from "./services/custom-toolsets.js";
 import { templateResolveRouter } from "./api/template-resolve.js";
 import { healthRouter } from "./api/health.js";
 import { providerKeysRouter } from "./api/provider-keys.js";
@@ -142,6 +144,8 @@ export async function startCortexServer(
   };
 
   const runtime = createCortexRuntime(resolvedConfig);
+  // Custom toolsets expand at the build boundary (services/custom-toolsets.ts).
+  useToolsetDatabase(runtime.rawDb);
 
   // Provider keys saved in Settings live in the per-user key store shared with `rax`
   // (services/provider-key-store.ts); every build path reads them through `providerKeyForAgent`.
@@ -268,7 +272,8 @@ export async function startCortexServer(
         runtime.rawDb,
       ),
     )
-    .use(promptRouter(runtime.rawDb))
+    // One `.use` for both: the root chain is at the type-instantiation depth limit (TS2589).
+    .use(new Elysia().use(promptRouter(runtime.rawDb)).use(toolsetRouter(runtime.rawDb)))
     .use(templateResolveRouter())
     .use(workspaceRouter(runtime.rawDb))
     .ws("/ws/ingest", {

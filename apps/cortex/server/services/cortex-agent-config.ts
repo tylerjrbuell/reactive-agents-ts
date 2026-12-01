@@ -6,6 +6,7 @@
 
 import type { DocumentSpec } from "@reactive-agents/runtime";
 import { migrateLegacyCliToolNames } from "./legacy-cli-tools.js";
+import { expandToolsetNames } from "./custom-toolsets.js";
 import { approvalPolicyOf } from "./approval-policy.js";
 import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
 import { CAPABILITY_GROUP_IDS } from "./session-capabilities.js";
@@ -541,7 +542,8 @@ export function mergeCortexUiToolNames(
   for (const s of splitCortexListInput(additional)) {
     names.add(s);
   }
-  return migrateLegacyCliToolNames([...names]);
+  // The one expansion of Cortex custom toolsets (custom-toolsets.ts); the framework never sees their names.
+  return migrateLegacyCliToolNames(expandToolsetNames([...names]));
 }
 
 /**

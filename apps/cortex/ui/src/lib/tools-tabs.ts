@@ -1,12 +1,13 @@
 /** Lab > Tools sub-tabs: ids, words and the counts the tab labels carry. */
 
 /** One Lab > Tools sub-tab. */
-export type ToolsTab = "servers" | "custom" | "catalog";
+export type ToolsTab = "servers" | "custom" | "toolsets" | "catalog";
 
 /** Sub-tabs in display order. */
 export const TOOLS_TABS: readonly { readonly id: ToolsTab; readonly label: string }[] = [
   { id: "servers", label: "Servers" },
   { id: "custom", label: "Custom tools" },
+  { id: "toolsets", label: "Toolsets" },
   { id: "catalog", label: "Catalog and test" },
 ];
 

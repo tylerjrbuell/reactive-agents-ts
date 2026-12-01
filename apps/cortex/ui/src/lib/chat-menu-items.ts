@@ -36,6 +36,7 @@ import {
   type TerminalChoice,
 } from "./chat-quickbar.js";
 import type { QuickbarCatalog } from "./chat-quickbar-data.js";
+import { customToolsetNames } from "./custom-toolsets.js";
 import { addDocumentPatch, removeDocumentPatch, toggleSkillPatch, type DiscoveredSkill } from "./chat-config-patch.js";
 import { skillDetail } from "./chat-skills.js";
 import { promptRows } from "./chat-prompt-rows.js";
@@ -214,7 +215,7 @@ export function pickerItems(ctx: PickerContext): MenuItem[] {
         : [];
       for (const [alias, members] of Object.entries(catalog.toolsets)) {
         if (!has(alias, ...members, ...(catalog.shellPresets[alias] ?? []))) continue;
-        const choice = toolsetChoice(alias, members, catalog.shellPresets, toolNames);
+        const choice = toolsetChoice(alias, members, catalog.shellPresets, toolNames, customToolsetNames(catalog));
         rows.push(multiRow(`set:${alias}`, "tool", `${alias} toolset`, `${alias} toolset`, () => toggleToolsetPatch(ctx.cfg, choice.tokens), { active: choice.active, detail: choice.detail }));
       }
       for (const t of catalog.builtinTools.filter((t) => has(t.name, t.label))) {

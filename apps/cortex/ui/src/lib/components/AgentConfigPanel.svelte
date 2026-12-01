@@ -20,6 +20,8 @@
   import { loadProviders, PROVIDER_FALLBACK, type ProviderOption } from "$lib/providers.js";
   import { fetchModelsForProvider, type UiModelOption } from "$lib/framework-models.js";
   import { loadCapabilities, type CapabilityManifest } from "$lib/capabilities.js";
+  import { customToolsetPicks } from "$lib/custom-toolsets.js";
+  import { fetchToolsets } from "$lib/tools-page-data.js";
   import { builderToolPicks, shellPresetPicks, type CatalogToolRow, type ToolPick } from "$lib/builder-tool-picks.js";
   import { activeSectionIds, builderNavEntry, navEntryOfSection, sectionCopy, sectionVisible } from "$lib/agent-config-sections.js";
   import type { McpCatalogRow, PanelAgentConfig } from "$lib/components/agent-config/types.js";
@@ -168,14 +170,15 @@
   let shellPresets = $state<Record<string, string[]>>({});
   onMount(async () => {
     try {
-      const [res, presets] = await Promise.all([
+      const [res, custom, presets] = await Promise.all([
         fetch(`${CORTEX_SERVER_URL}/api/tools/catalog`),
+        fetchToolsets({ base: CORTEX_SERVER_URL }),
         fetch(`${CORTEX_SERVER_URL}/api/tools/shell-presets`)
           .then(async (r): Promise<Record<string, string[]>> => (r.ok ? ((await r.json()) as Record<string, string[]>) : {}))
           .catch((): Record<string, string[]> => ({})),
       ]);
       shellPresets = presets;
-      if (res.ok) AVAILABLE_TOOLS = [...builderToolPicks((await res.json()) as CatalogToolRow[]), ...shellPresetPicks(presets)];
+      if (res.ok) AVAILABLE_TOOLS = [...builderToolPicks((await res.json()) as CatalogToolRow[]), ...shellPresetPicks(presets), ...customToolsetPicks(custom.ok ? custom.value : [])];
     } catch (err) {
       console.warn("Failed to load tools catalog:", err);
       // Fallback to empty (users can still manually enter tool names)

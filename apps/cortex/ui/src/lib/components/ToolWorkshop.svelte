@@ -10,7 +10,9 @@
   import CatalogTab from "$lib/components/tools/CatalogTab.svelte";
   import CustomToolsTab from "$lib/components/tools/CustomToolsTab.svelte";
   import ServersTab from "$lib/components/tools/ServersTab.svelte";
-  import { fetchCatalog, fetchServers, type ApiCtx } from "$lib/tools-page-data.js";
+  import ToolsetsTab from "$lib/components/tools/ToolsetsTab.svelte";
+  import { fetchCatalog, fetchServers, fetchToolsets, type ApiCtx } from "$lib/tools-page-data.js";
+  import type { CustomToolset } from "$lib/custom-toolsets.js";
   import { tabId, tabPanelId } from "$lib/tablist.js";
   import { customToolsOf, TOOLS_TABS, toolsTabCounts, type ToolsTab } from "$lib/tools-tabs.js";
   import type { CatalogEntry, McpListRow } from "$lib/tool-workshop.js";
@@ -24,16 +26,18 @@
   let tab = $state<ToolsTab>("servers");
   let servers = $state<McpListRow[]>([]);
   let catalog = $state<CatalogEntry[]>([]);
+  let toolsets = $state<CustomToolset[]>([]);
   let loading = $state(true);
 
   async function reload() {
-    const [s, c] = await Promise.all([fetchServers(ctx), fetchCatalog(ctx)]);
+    const [s, c, ts] = await Promise.all([fetchServers(ctx), fetchCatalog(ctx), fetchToolsets(ctx)]);
     servers = s.ok ? s.value : [];
     catalog = c.ok ? c.value : [];
+    toolsets = ts.ok ? ts.value : [];
     loading = false;
   }
 
-  const items = $derived(toolsTabCounts(TOOLS_TABS, { servers: servers.length, custom: customToolsOf(catalog).length, catalog: catalog.length }, loading));
+  const items = $derived(toolsTabCounts(TOOLS_TABS, { servers: servers.length, custom: customToolsOf(catalog).length, toolsets: toolsets.length, catalog: catalog.length }, loading));
 
   onMount(() => void reload());
 </script>
@@ -45,6 +49,8 @@
       <ServersTab {ctx} {servers} {loading} onChanged={reload} />
     {:else if tab === "custom"}
       <CustomToolsTab {ctx} {catalog} {loading} onChanged={reload} />
+    {:else if tab === "toolsets"}
+      <ToolsetsTab {ctx} {toolsets} {loading} onChanged={reload} />
     {:else}
       <CatalogTab {ctx} {catalog} {loading} onChanged={reload} />
     {/if}
