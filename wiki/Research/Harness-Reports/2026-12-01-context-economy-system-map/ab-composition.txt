@@ -1,0 +1,67 @@
+FITS (tokens = a*textChars + b*schemaChars + c)
+qwen3:4b chars/tok text=3.39 schema=3.74 c=-180 r2=0.9845 n=98
+gpt-4o-mini chars/tok text=3.97 schema=17.10 c=14876 r2=0.9074 n=100
+
+PER-RUN MEAN INPUT TOKENS BY CATEGORY (all exchanges incl. synthesize)
+category | gpt-4o-mini|off | gpt-4o-mini|on | qwen3:4b|off | qwen3:4b|on
+schema: tools called in run | 6606 | 10505 | 767 | 3141
+schema: tools never called | 56399 | 71629 | 9066 | 10257
+sys: env+persona | 237 | 280 | 276 | 253
+sys: goal | 209 | 251 | 229 | 210
+sys: tool index | 0 | 562 | 0 | 1476
+msg: task | 227 | 268 | 250 | 232
+msg: assistant | 54 | 74 | 48 | 49
+msg: tool results (first call) | 1667 | 2380 | 1366 | 1385
+msg: tool results (repeat call) | 0 | 0 | 0 | 0
+msg: outstanding frame | 46 | 58 | 53 | 47
+msg: guidance | 53 | 87 | 114 | 130
+msg: other harness | 0 | 0 | 0 | 0
+fixed+residual | 0 | 0 | 0 | 0
+synthesis call (whole) | 0 | 0 | 164 | 159
+TOTAL in/run | 65498 | 86094 | 12334 | 17339
+think turns/run | 3.07 | 3.60 | 3.07 | 2.80
+
+DELTA on-off per run, by model
+qwen3:4b total delta 5005 (40.6%)
+   schema: tools called in run 2374 47% of delta
+   schema: tools never called 1191 24% of delta
+   sys: env+persona -23 -0% of delta
+   sys: tool index 1476 29% of delta
+gpt-4o-mini total delta 20595 (31.4%)
+   schema: tools called in run 3898 19% of delta
+   schema: tools never called 15230 74% of delta
+   sys: env+persona 43 0% of delta
+   sys: goal 42 0% of delta
+   sys: tool index 562 3% of delta
+   msg: task 41 0% of delta
+   msg: assistant 20 0% of delta
+   msg: tool results (first call) 713 3% of delta
+   msg: guidance 34 0% of delta
+
+PER-TURN SHARE (think turns), by model|arm: schema share, unused-schema share, results share, harness-msg share
+qwen3:4b|on mean in/turn 6136 schema 78.0% unused-of-schema 76.6% results 8.1% harness 1.0% index 8.6%
+qwen3:4b|off mean in/turn 3968 schema 80.8% unused-of-schema 92.2% results 11.2% harness 1.4% index 0.0%
+gpt-4o-mini|on mean in/turn 23915 schema 95.4% unused-of-schema 87.2% results 2.8% harness 0.2% index 0.7%
+gpt-4o-mini|off mean in/turn 21358 schema 96.2% unused-of-schema 89.5% results 2.5% harness 0.2% index 0.0%
+
+BY TURN INDEX (think only): mean tokensIn, schema tok, results tok, n
+qwen3:4b|on t0: in 5419 sch 4637 res 0 n15 ; t1: in 6546 sch 4767 res 878 n14 ; t2: in 6619 sch 4913 res 767 n10 ; t3: in 6197 sch 5180 res 270 n3
+qwen3:4b|off t0: in 3322 sch 3049 res 0 n15 ; t1: in 4397 sch 3142 res 900 n15 ; t2: in 4036 sch 3318 res 356 n7 ; t3: in 4092 sch 3549 res 285 n5 ; t4: in 4241 sch 3577 res 324 n2 ; t5: in 4702 sch 3135 res 1245 n1 ; t6: in 4873 sch 3362 res 1177 n1
+gpt-4o-mini|on t0: in 22931 sch 22541 res 0 n15 ; t1: in 23858 sch 22684 res 714 n15 ; t2: in 24160 sch 22922 res 813 n15 ; t3: in 24946 sch 23199 res 1287 n7 ; t4: in 26135 sch 23715 res 1900 n1 ; t5: in 26418 sch 23705 res 1900 n1
+gpt-4o-mini|off t0: in 20677 sch 20443 res 0 n15 ; t1: in 21487 sch 20449 res 733 n15 ; t2: in 21811 sch 20715 res 832 n14 ; t3: in 22332 sch 20853 res 1182 n2
+
+RESULT FACT USE: share of tool-result tokens whose facts never reappear in later args/output
+qwen3:4b|on result chars 71476 unused-facts 2.8% preview-shaped 47.1%
+qwen3:4b|off result chars 70478 unused-facts 3.6% preview-shaped 44.3%
+gpt-4o-mini|on result chars 142814 unused-facts 1.7% preview-shaped 27.8%
+gpt-4o-mini|off result chars 100031 unused-facts 2.1% preview-shaped 37.3%
+
+PASS vs mean in/turn by model|arm|passed
+qwen3:4b|on true 6131 n 30
+qwen3:4b|on false 6148 n 12
+qwen3:4b|off true 3908 n 30
+qwen3:4b|off false 4083 n 16
+gpt-4o-mini|on true 23502 n 30
+gpt-4o-mini|on false 24431 n 24
+gpt-4o-mini|off true 21460 n 31
+gpt-4o-mini|off false 21148 n 15

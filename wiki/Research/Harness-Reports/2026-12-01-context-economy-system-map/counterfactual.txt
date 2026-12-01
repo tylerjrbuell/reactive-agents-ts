@@ -1,0 +1,16 @@
+
+qwen3:4b (on arm, 15 runs, 2.80 think turns/run, think tokensIn/run 17180)
+  actual: schema tok/run 12992  saved/run 0 = 0.0% of think input
+  P1 compact+expand-used: schema tok/run 16972  saved/run -3980 = -23.2% of think input
+  P2 budget 2000: schema tok/run 9626  saved/run 3366 = 19.6% of think input
+  P2 budget 4000: schema tok/run 12548  saved/run 444 = 2.6% of think input
+  P2 budget 8000: schema tok/run 16670  saved/run -3678 = -21.4% of think input
+  P3 oracle called-only: schema tok/run 11970  saved/run 1022 = 5.9% of think input
+
+gpt-4o-mini (on arm, 15 runs, 3.60 think turns/run, think tokensIn/run 86094)
+  actual: schema tok/run 80509  saved/run 0 = 0.0% of think input
+  P1 compact+expand-used: schema tok/run 28103  saved/run 52406 = 60.9% of think input
+  P2 budget 2000: schema tok/run 11160  saved/run 69349 = 80.6% of think input
+  P2 budget 4000: schema tok/run 15746  saved/run 64763 = 75.2% of think input
+  P2 budget 8000: schema tok/run 26327  saved/run 54182 = 62.9% of think input
+  P3 oracle called-only: schema tok/run 10278  saved/run 70231 = 81.6% of think input

@@ -1,0 +1,78 @@
+purposes {
+  synthesize: 12369,
+  extract: 1232,
+  "": 2147,
+  think: 2008,
+  plan: 104,
+  verify: 98,
+  classify: 8,
+}
+tokensIn by purpose {
+  synthesize: 401593,
+  extract: 654043,
+  "": 143535,
+  think: 11368098,
+  plan: 249586,
+  verify: 122313,
+  classify: 6969,
+}
+runs 527 think exchanges with tokensIn 1935
+
+SHARE OF INPUT TOKENS (think turns), by tier/provider; n turns, runs, mean in/turn
+category | large/gemini | large/openai | local/ollama | mid/gemini | mid/test
+sys env+persona | 3.0% | 6.4% | 5.7% | 2.0% | 47.6%
+sys goal | 1.1% | 1.8% | 1.1% | 0.5% | 4.8%
+sys skills | 1.9% | 2.6% | 1.5% | 2.5% | 0.0%
+sys tool index | 0.0% | 0.0% | 0.8% | 0.0% | 0.0%
+task | 1.7% | 4.8% | 3.5% | 1.4% | 27.4%
+assistant | 0.5% | 0.5% | 0.6% | 0.3% | 1.8%
+tool results | 12.3% | 14.1% | 20.7% | 7.5% | 5.1%
+  of which preview+ref | 1.3% | 4.9% | 8.0% | 1.3% | 0.0%
+duplicate replays | 0.0% | 0.0% | 0.2% | 0.1% | 0.0%
+guard refusals | 0.0% | 0.0% | 0.1% | 0.1% | 0.0%
+compaction stubs | 0.0% | 0.0% | 0.3% | 0.2% | 0.0%
+outstanding frame | 0.4% | 0.4% | 0.5% | 0.3% | 5.0%
+guidance | 0.2% | 1.4% | 0.7% | 0.4% | 11.2%
+other harness user msgs | 0.0% | 0.0% | 0.2% | 0.0% | 0.4%
+schemas (residual) | 78.8% | 68.0% | 63.0% | 84.6% | 0.1%
+residual (no-tool turns) | 0.0% | 0.0% | 1.1% | 0.1% | -1.7%
+tin | 5385 | 4048 | 4995 | 7953 | 74
+n | 63 | 56 | 967 | 660 | 73
+runs | 6 | 10 | 241 | 97 | 59
+tools | 13 | 10 | 12 | 16 | 1
+
+ALL THINK TURNS pooled
+sys env+persona 3.9% 442887
+sys goal 0.8% 91319
+sys skills 2.0% 228030
+sys tool index 0.3% 36948
+task 2.4% 277933
+assistant 0.4% 47139
+tool results 13.6% 1546715
+  of which preview+ref 4.4% 495625
+duplicate replays 0.1% 12789
+guard refusals 0.1% 10745
+compaction stubs 0.2% 24971
+outstanding frame 0.4% 48267
+guidance 0.5% 61615
+other harness user msgs 0.1% 11957
+schemas (residual) 74.5% 8468220
+residual (no-tool turns) 0.5% 58648
+total 11368098
+
+BY TURN BUCKET (pooled): mean in/turn, schema%, results%, replays+refusals%, stubs%, harness%
+t0 n 435 in/turn 2993 schema 79.4% results 0.7% replay+refusal 0.03% stubs 0.02% harness 0.4% index 0.5%
+t1-2 n 546 in/turn 4754 schema 77.2% results 9.4% replay+refusal 0.00% stubs 0.02% harness 2.0% index 0.4%
+t3-5 n 416 in/turn 6430 schema 72.6% results 16.7% replay+refusal 0.28% stubs 0.13% harness 0.9% index 0.3%
+t6-10 n 332 in/turn 8900 schema 72.7% results 18.0% replay+refusal 0.25% stubs 0.31% harness 0.8% index 0.3%
+t11+ n 206 in/turn 8937 schema 72.7% results 17.1% replay+refusal 0.45% stubs 0.63% harness 0.9% index 0.1%
+
+REPLAYS / STUBS / UNUSED RESULTS
+replay tokens shipped (cumulative over turns) 12789 in 15 runs; refusal tokens 10745; stub tokens 24971 in 27 runs
+tool-result chars shipped 5569805; with extractable facts 3988344; of those, never used later 1386636 (34.8%)
+
+PER-RUN: total in tokens, runs by status; status vs mean in/turn and mean turns
+success runs 352 turns/run 3.8 in/turn 5062 in/run 19243
+none runs 21 turns/run 5.3 in/turn 7690 in/run 41014
+failure runs 78 turns/run 6.2 in/turn 7697 in/run 47862
+turn-1 fixed mass (schemas+system+task) re-sent on later turns: 60.2% of all think input tokens

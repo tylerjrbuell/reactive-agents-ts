@@ -1542,6 +1542,29 @@
       "liftPp": 10.7,
       "tokenOverheadPct": 7.6,
       "rationale": "Single tier (gate needs >=2), partial run: ON-OFF +10.7pp band +/-9.7 McNemar +3/-0 p=0.25, within noise; overhead +7.6%, tok per solved -8.6%. SWAP vs ON -1.9pp (flat). Void table 0 of 131 void. Cannot support default-on. Evidence: 2026-11-19-adaptive-lift README, PREDICTIONS Amendments 1-2"
+    },
+    {
+      "id": "5eac3443-4b89-4468-9a35-b3d56732c5a0",
+      "createdAt": "2026-12-01T15:36:28.003Z",
+      "weakness": "context starvation and premature finish with many MCP tools",
+      "weaknessRef": "2026-12-01-context-starvation-ablation",
+      "hypothesis": "wire-token schema budget, relevance fill, own tools first, compaction digests, recursive description strip, open-work finish predicate and 2-iteration evidence predicate lift task success",
+      "baselineVariantId": "csf-off",
+      "candidateVariantId": "csf-on",
+      "decision": "opt-in",
+      "liftPp": 3.3333333333333344,
+      "tokenOverheadPct": 28.77650059335662,
+      "rationale": "OPT-IN · 2 tier(s) · 3.3pp lift · 28.8% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "regressionBaseline": {
+        "metric": "accuracy",
+        "baselineVariantId": "csf-off",
+        "candidateVariantId": "csf-on",
+        "liftPp": 3.3333333333333344,
+        "tokenOverheadPct": 28.77650059335662,
+        "tiersCovered": 2,
+        "pinnedAt": "2026-12-01T15:36:28.003Z"
+      },
+      "status": "opt-in"
     }
   ]
 }
