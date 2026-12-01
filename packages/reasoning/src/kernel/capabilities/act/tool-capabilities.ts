@@ -1,4 +1,4 @@
-import { Effect, Ref } from "effect";
+import { Effect, Option, Ref } from "effect";
 import {
   ToolService,
   briefTool,
@@ -24,7 +24,8 @@ import { META_TOOLS } from "../../state/kernel-constants.js";
 import { hasActivatableSkills, type SkillsContext } from "../../state/skills-context.js";
 import { emitErrorSwallowed, errorTag, AgentMemory } from "@reactive-agents/core";
 import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
-import { resolveHarnessConfig, type ResolvedHarness } from "../../../harness-config.js";
+import { resolveHarnessConfig, resolveToolSchemaBudget, type ResolvedHarness } from "../../../harness-config.js";
+import { RunEnvelope } from "../../envelope/run-envelope.js";
 
 type ToolCapabilitySnapshot = {
   readonly availableToolSchemas: readonly ToolSchema[];
@@ -99,9 +100,12 @@ export const resolveExecutableToolCapabilities = (input: {
     const available = [...(input.availableToolSchemas ?? [])];
     const all = [...(input.allToolSchemas ?? input.availableToolSchemas ?? [])];
 
+    // Meta tools offered this run, in append order (discover-tools' catalog).
+    const offeredMeta: ToolSchema[] = [];
     const append = (schema: ToolSchema): void => {
       available.push(schema);
       all.push(schema);
+      offeredMeta.push(schema);
     };
 
     if (input.metaTools?.brief) append(toToolSchema(briefTool));
@@ -206,13 +210,29 @@ export const resolveExecutableToolCapabilities = (input: {
       // RA_LAZY_TOOLS=0 for backward compatibility while downstream agents
       // adapt.
       if (h.toolDiscovery) {
-        const catalog = input.allToolSchemas ?? [];
+        // The catalog is the run's permitted tools PLUS the meta tools offered
+        // above (recall, find, ...), so a query naming one ranks it instead of
+        // scoring no match and dumping the catalog (Cortex run
+        // 01M8SV7GWQ4QESSHQEZNEFJ3TN: `{query:"recall"}`). Snapshot taken
+        // before discover-tools appends itself. Meta tools stay visible as the
+        // meta floor (tool-surface.ts) whether or not they are marked
+        // discovered; the task-relevance scorer still excludes them.
+        const catalog = dedupeToolSchemas([...(input.allToolSchemas ?? []), ...offeredMeta]);
+        // The allocator's budget (`resolveToolSchemaBudget`, shared with
+        // resolve-think-surface.ts): one discover-tools call marks discovered
+        // only what fits it. A discovered tool is pinned with its full schema
+        // outside the allocator, so without this one call grew the visible
+        // tools 3 -> 83 in that run. The profile is the run's model facet on
+        // the ambient RunEnvelope (the source runKernel merges onto each pass).
+        const envelope = Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope));
+        const schemaBudget = resolveToolSchemaBudget(h, envelope?.rails.contextProfile);
         yield* toolService
           .register(
             discoverToolsTool,
             makeDiscoverToolsHandler({
               getAllToolDefinitions: () => catalog,
               getTaskRelevantTools: taskRelevantToolNames(input.task, catalog),
+              schemaBudget,
             }),
           )
           .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "reasoning/src/kernel/capabilities/act/tool-capabilities.ts:discover-tools", tag: errorTag(err) })));

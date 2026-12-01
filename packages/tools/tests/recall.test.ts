@@ -114,18 +114,31 @@ describe("recall argument shapes seen in Cortex traces", () => {
     expect(e.message).toContain("full: boolean?");
   });
 
-  it("a section argument without a key is an error naming key, not a LIST", async () => {
-    // Trace: recall({"_tool_result_10": "2", maxChars: 2500}) silently returned the entry index.
-    const e = await validateThenFail({ _tool_result_10: "2", maxChars: 2500 });
-    expect(e._tag).toBe("ToolExecutionError");
-    expect(e.message).toContain('"key"');
-    expect(e.message).toContain("maxChars");
+  // Trace: recall({"_tool_result_10": "2", maxChars: 2500}) silently returned the
+  // entry index (2026-11-30), so it became an error. Cortex run
+  // 01M8SV7GWQ4QESSHQEZNEFJ3TN (2026-12-01): three recall({start, maxChars})
+  // calls failed in a row on that error. A read without a key now lists the
+  // entries with a leading hint naming "key": never silent, never a dead end.
+  it("a section argument without a key lists the entries with a hint naming key, not an error", async () => {
+    const r = await validateThenRun({ _tool_result_10: "2", maxChars: 2500 });
+    expect(r.hint).toContain('"key"');
+    expect(r.hint).toContain("maxChars");
+    expect(Object.keys(r)[0]).toBe("hint");
+    expect(r.totalEntries).toBe(2);
   });
 
-  it("full: true without a key is an error, not a LIST", async () => {
-    const e = await validateThenFail({ full: true });
-    expect(e.message).toContain('"key"');
-    expect(e.message).toContain("full");
+  it("start + maxChars without a key: no error string, hint shows the read shape", async () => {
+    const r = await validateThenRun({ start: 0, maxChars: 2000 });
+    expect(r.error).toBeUndefined();
+    expect(r.hint).toContain('recall({"key": "<entry name from the list>", "start": 0, "maxChars": 2000})');
+    expect(r.entries.map((e: { key: string }) => e.key).sort()).toEqual(["_tool_result_2", "_tool_result_6"]);
+  });
+
+  it("full: true without a key lists the entries with a hint naming key and full", async () => {
+    const r = await validateThenRun({ full: true });
+    expect(r.hint).toContain('"key"');
+    expect(r.hint).toContain('"full": true');
+    expect(r.totalEntries).toBe(2);
   });
 
   it("content without a key is an error, not a LIST", async () => {

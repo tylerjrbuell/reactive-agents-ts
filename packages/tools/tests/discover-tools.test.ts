@@ -9,6 +9,7 @@
 import { describe, it, expect } from "bun:test";
 import { Effect, Ref } from "effect";
 import {
+  DEFAULT_DISCLOSURE_CAP,
   makeDiscoverToolsHandler,
   type DiscoverableTool,
   type DiscoverToolsState,
@@ -185,6 +186,102 @@ describe("discover-tools handler — task-relevant appendix", () => {
     const allBase = await runTask(undefined, undefined);
     expect(all.out).toBe(allBase.out);
     expect(all.out).not.toContain(HEADER);
+  });
+});
+
+// Disclosure budget. Cortex run 01M8SV7GWQ4QESSHQEZNEFJ3TN (gemini, 3 visible
+// tools): `discover-tools {}` then `{query:'recall'}` marked the whole catalog
+// discovered, visible tools went 3 → 83 → 84, 5 iterations cost ~254k tokens.
+// Discovered tools are pinned full outside the tool schema budget, so one call
+// must never mark the catalog. Synthetic 50-tool catalog.
+describe("discover-tools handler — disclosure budget", () => {
+  const BIG: DiscoverableTool[] = Array.from({ length: 50 }, (_, i) => ({
+    name: `svc-op-${i}`,
+    description: `Operation number ${i} on the service. Long details follow here.`,
+    parameters: [
+      { name: "target_id", type: "string", required: true },
+      { name: "options", type: "object", required: false },
+    ],
+  }));
+
+  async function runBig(
+    args: Record<string, unknown>,
+    extra: Partial<DiscoverToolsState> = {},
+  ): Promise<{ out: string; discovered: Set<string> }> {
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({ getAllToolDefinitions: () => BIG, discoveredRef, ...extra });
+    const out = String(await Effect.runPromise(handler(args)));
+    return { out, discovered: await Effect.runPromise(Ref.get(discoveredRef)) };
+  }
+
+  it("{}: lists all 50 by name, marks at most the cap, no schema text", async () => {
+    const { out, discovered } = await runBig({});
+    expect(discovered.size).toBeLessThanOrEqual(DEFAULT_DISCLOSURE_CAP);
+    expect(out).toContain("50 TOOLS available");
+    expect(out).toContain("- svc-op-0: Operation number 0 on the service.");
+    expect(out).toContain("- svc-op-49:");
+    expect(out).not.toContain("target_id");
+    expect(out).not.toContain('"type"');
+    expect(out).not.toContain("properties");
+    expect(out).toContain("call discover-tools with its exact name");
+  });
+
+  it("{query:'zzz'}: honest COMPLETE set by name, marks at most the cap, no schema text", async () => {
+    const { out, discovered } = await runBig({ query: "zzz" });
+    expect(discovered.size).toBeLessThanOrEqual(DEFAULT_DISCLOSURE_CAP);
+    expect(out).toContain("COMPLETE set");
+    expect(out).toContain("NOT available");
+    expect(out).toContain("- svc-op-49:");
+    expect(out).not.toContain("target_id");
+  });
+
+  it("{}: task-relevant tools are the ones loaded, capped", async () => {
+    const relevant = BIG.slice(10, 30).map((t) => t.name);
+    const { out, discovered } = await runBig({}, { getTaskRelevantTools: () => relevant });
+    expect(discovered.size).toBeGreaterThan(0);
+    expect(discovered.size).toBeLessThanOrEqual(DEFAULT_DISCLOSURE_CAP);
+    for (const name of discovered) expect(relevant).toContain(name);
+    expect(out).toContain("- svc-op-10(target_id: string, options: object?)");
+    expect(out).toContain("Tools shown with parameters are loaded");
+  });
+
+  it("maxDisclosed and schemaBudget bound one call (at least one tool)", async () => {
+    const relevant = BIG.map((t) => t.name);
+    const capped = await runBig({}, { getTaskRelevantTools: () => relevant, maxDisclosed: 2 });
+    expect(capped.discovered.size).toBe(2);
+    const tiny = await runBig({}, { getTaskRelevantTools: () => relevant, schemaBudget: 1 });
+    expect(tiny.discovered.size).toBe(1);
+  });
+
+  it("an exact tool name as the query loads that tool (on-demand disclosure)", async () => {
+    // svc-op-40..49 also contain "svc-op-4": only the exact names load.
+    const { out, discovered } = await runBig({ query: "svc-op-4 svc-op-7" });
+    expect(out).toContain('TOOLS matching "svc-op-4 svc-op-7"');
+    expect([...discovered].sort()).toEqual(["svc-op-4", "svc-op-7"]);
+  });
+
+  // The kernel catalog carries the offered meta tools, so one outside the
+  // catalog is not offered this run: the answer must say it cannot be called.
+  it("a query naming a meta tool the run does not offer: 'cannot be called', no catalog dump", async () => {
+    const { out, discovered } = await runBig({ query: "recall" });
+    expect(out).toStartWith('Harness tools matching "recall" that are not offered in this run (they cannot be called):');
+    expect(out).toContain("- recall(");
+    expect(out).not.toContain("call it directly");
+    expect(out).not.toContain("svc-op-");
+    expect(discovered.size).toBe(0);
+  });
+
+  it("a confident catalog match never lists un-offered meta tools beside it", async () => {
+    // Kernel pin: an offered `recall` matched, and an un-offered `brief`
+    // (its description mentions recall) was listed beside it.
+    const offeredRecall: DiscoverableTool = { name: "recall", description: "Your working memory for this run.", parameters: [] };
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({ getAllToolDefinitions: () => [...BIG, offeredRecall], discoveredRef });
+    const out = String(await Effect.runPromise(handler({ query: "recall" })));
+    expect(out).toStartWith('Top 1 TOOLS matching "recall"');
+    expect(out).not.toContain("Harness tools");
+    expect(out).not.toContain("- brief(");
+    expect(out).not.toContain("not offered");
   });
 });
 

@@ -61,6 +61,20 @@ export const DEFAULT_TOOL_SCHEMA_BUDGET = 4000;
 /** Smallest accepted tools-array budget (spec: `schemaBudget` is an integer >= 500). */
 export const MIN_TOOL_SCHEMA_BUDGET = 500;
 
+/**
+ * The run's tool schema budget in tokens: `.withTools({ schemaBudget })` (the
+ * harness), else the context profile's `toolSchemaBudget`, else
+ * {@link DEFAULT_TOOL_SCHEMA_BUDGET}. One resolution shared by the tool schema
+ * allocator and `discover-tools`, so discovery cannot disclose past the budget
+ * the allocator enforces.
+ */
+export function resolveToolSchemaBudget(
+  harness: Pick<ResolvedHarness, "toolSchemaBudget">,
+  profile: { readonly toolSchemaBudget?: number } | undefined,
+): number {
+  return harness.toolSchemaBudget ?? profile?.toolSchemaBudget ?? DEFAULT_TOOL_SCHEMA_BUDGET;
+}
+
 /** User-facing shape: every field optional, absent means "do not decide". */
 export interface HarnessConfig {
   /** Per-iteration lazy tool disclosure. Default ON. (`RA_LAZY_TOOLS=0`) */

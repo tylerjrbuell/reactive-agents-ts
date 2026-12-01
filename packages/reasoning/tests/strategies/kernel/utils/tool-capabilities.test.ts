@@ -7,6 +7,7 @@ import {
 } from "../../../../src/kernel/capabilities/act/tool-capabilities.js";
 import type { ToolSchema } from "../../../../src/kernel/capabilities/attend/tool-formatting.js";
 import { resolveHarnessConfig } from "../../../../src/harness-config.js";
+import { RunEnvelope, buildRunEnvelope } from "../../../../src/kernel/envelope/run-envelope.js";
 
 describe("resolveExecutableToolCapabilities", () => {
   it("registers ToolService-backed meta-tools before advertising them", async () => {
@@ -120,5 +121,96 @@ describe("discover-tools gets task-relevant names from the kernel scorer", () =>
     expect(first).not.toContain("recall");
     expect(names()).toBe(first);
     expect(taskRelevantToolNames("   ", CATALOG)()).toEqual([]);
+  });
+});
+
+// Cortex run 01M8SV7GWQ4QESSHQEZNEFJ3TN: discover-tools grew the visible tools
+// 3 -> 83 -> 84 (~254k tokens over 5 iterations), past the allocator's schema
+// budget, and `{query:"recall"}` dumped the catalog because the kernel's meta
+// tools were not in discover-tools' catalog. The kernel now passes the run's
+// tool schema budget and includes the offered meta tools in the catalog.
+describe("discover-tools kernel wiring: schema budget and meta-tool catalog", () => {
+  // discover-tools' DEFAULT_DISCLOSURE_CAP (packages/tools; not re-exported).
+  const DEFAULT_DISCLOSURE_CAP = 8;
+  // 50 tools with heavy schemas (~250 estimated tokens each), all matching "fetch".
+  const LONG = " Returns the record with every field, nested object and history entry the upstream service keeps.".repeat(8);
+  const CATALOG: readonly ToolSchema[] = Array.from({ length: 50 }, (_, i) => ({
+    name: `fetch-record-${i}`,
+    description: `Fetch data record ${i} from the remote store.${LONG}`,
+    parameters: [{ name: "id", type: "string", required: true, description: "Record id" }],
+  }));
+
+  const discover = (opts: {
+    readonly args: Record<string, unknown>;
+    readonly toolSchemaBudget?: number;
+    readonly profileBudget?: number;
+    readonly recall?: boolean;
+  }) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        if (opts.profileBudget !== undefined) {
+          // The run's model facet rides the ambient RunEnvelope.
+          return yield* Effect.provideService(
+            discoverOnce(opts),
+            RunEnvelope,
+            buildRunEnvelope({ contextProfile: { toolSchemaBudget: opts.profileBudget } }),
+          );
+        }
+        return yield* discoverOnce(opts);
+      }).pipe(Effect.provide(createToolsLayer())),
+    );
+
+  const discoverOnce = (opts: {
+    readonly args: Record<string, unknown>;
+    readonly toolSchemaBudget?: number;
+    readonly recall?: boolean;
+  }) =>
+      Effect.gen(function* () {
+        yield* resolveExecutableToolCapabilities({
+          availableToolSchemas: [],
+          allToolSchemas: CATALOG,
+          ...(opts.recall ? { metaTools: { recall: true } } : {}),
+          harness: resolveHarnessConfig({
+            toolDiscovery: true,
+            ...(opts.toolSchemaBudget === undefined ? {} : { toolSchemaBudget: opts.toolSchemaBudget }),
+          }),
+        });
+        const toolService = yield* ToolService;
+        const out = yield* toolService.execute({
+          toolName: "discover-tools",
+          arguments: opts.args,
+          agentId: "test-agent",
+          sessionId: "test-session",
+        });
+        const discovered = yield* Ref.get(yield* currentDiscoveredToolsStore);
+        return { text: String(out.result), discovered };
+      });
+
+  it("the context profile's toolSchemaBudget (on the RunEnvelope) bounds a call too", async () => {
+    const { discovered } = await discover({ args: { query: "fetch" }, profileBudget: 500 });
+    expect(discovered.size).toBeGreaterThanOrEqual(1);
+    expect(discovered.size).toBeLessThan(DEFAULT_DISCLOSURE_CAP);
+  });
+
+  it("schemaBudget=500 caps one call below the count cap; the default budget does not", async () => {
+    const tight = await discover({ args: { query: "fetch" }, toolSchemaBudget: 500 });
+    const roomy = await discover({ args: { query: "fetch" } });
+    expect(roomy.discovered.size).toBe(DEFAULT_DISCLOSURE_CAP);
+    expect(tight.discovered.size).toBeGreaterThanOrEqual(1);
+    expect(tight.discovered.size).toBeLessThan(DEFAULT_DISCLOSURE_CAP);
+    // Fewer loaded, still listed: the rest appear as name-only index lines.
+    expect(tight.text).toContain("listed by name only, not loaded");
+  });
+
+  it("a query naming an offered meta tool ranks it, with no catalog dump", async () => {
+    const { text, discovered } = await discover({ args: { query: "recall" }, recall: true });
+    // Ranked from the catalog (not the tools-side harness-tool fallback, which
+    // leads with "Harness tools matching" and loads nothing).
+    expect(text.startsWith('Top 1 TOOLS matching "recall"')).toBe(true);
+    expect(text).toContain("- recall(");
+    expect(text).not.toContain("COMPLETE set");
+    expect(text).not.toContain("fetch-record-");
+    expect(discovered.has("recall")).toBe(true);
+    expect([...discovered].some((n) => n.startsWith("fetch-record-"))).toBe(false);
   });
 });

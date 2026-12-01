@@ -26,7 +26,8 @@ export const recallTool: ToolDefinition = {
   description:
     "Your working memory for this run. Four modes: " +
     "WRITE — recall(key, content) stores notes, plans, and findings you want to keep across steps; " +
-    "READ — recall(key) retrieves a stored entry (compact preview by default, full: true for complete content); " +
+    "READ — recall(key) retrieves a stored entry (compact preview by default, full: true for complete content; " +
+    "start/maxChars and the other section arguments also need key); " +
     "SEARCH — recall(query=...) finds entries by keyword when you don't remember the key name; " +
     "LIST — recall() with no args shows all stored entries with sizes and previews. " +
     "Use this to preserve intermediate results, working notes, and key findings.",
@@ -63,9 +64,9 @@ export const recallTool: ToolDefinition = {
     // handler, so every segmented-recall hint the harness emits
     // (`start`/`maxChars`, `lineStart`/`lineCount`, `arrayStart`/`arrayCount`)
     // was dead. Advertise only what the handler below honors.
-    { name: "start", type: "number", description: "Char offset for a section read.", required: false },
-    { name: "maxChars", type: "number", description: "Chars to read (from start, else from 0).", required: false },
-    { name: "lineStart", type: "number", description: "Line offset for a section read.", required: false },
+    { name: "start", type: "number", description: "Char offset into the entry named by key (needs key).", required: false },
+    { name: "maxChars", type: "number", description: "Chars to read from entry key (from start, else from 0).", required: false },
+    { name: "lineStart", type: "number", description: "Line offset into the entry named by key (needs key).", required: false },
     { name: "lineCount", type: "number", description: "Lines to read (default 40).", required: false },
     { name: "arrayStart", type: "number", description: "Item offset into a stored JSON array.", required: false },
     { name: "arrayCount", type: "number", description: "Items to read (default 20).", required: false },
@@ -138,24 +139,34 @@ export const makeRecallHandler =
       // LIST, which the model did not ask for (Cortex trace
       // 01M8QXTKE96Z6MA4YKZFJ6X9SD: `recall({"_tool_result_10": "2", maxChars: 2500})`
       // returned the index, the stored key having been sent as an argument name).
+      // A write without a key would lose the content, so it fails. A read
+      // without a key (Cortex run 01M8SV7GWQ4QESSHQEZNEFJ3TN: three
+      // `recall({start, maxChars})` calls failed in a row) gets the entry list
+      // plus a hint naming `key`: the list holds the names the read needs.
+      let readHint: string | undefined;
       if (key === undefined && query === undefined) {
         const readArgs = ["start", "maxChars", "lineStart", "lineCount", "arrayStart", "arrayCount"].filter(
           (name) => args[name] !== undefined && args[name] !== null,
         );
         if (full === true) readArgs.unshift("full");
-        if (content !== undefined) readArgs.unshift("content");
-        if (readArgs.length > 0) {
+        if (content !== undefined) {
           return yield* Effect.fail(
             new ToolExecutionError({
               message:
-                `recall: ${readArgs.join(", ")} apply to one stored entry, so the call needs "key" (the entry name, ` +
-                `e.g. "_tool_result_6") as its own argument. Read: recall({"key": "<entry name>", "full": true}). ` +
+                `recall: content is stored under a name, so the call needs "key" as its own argument. ` +
                 `Write: recall({"key": "<name>", "content": "<text>"}). ` +
                 `recall() with no arguments lists the stored entries.`,
               toolName: "recall",
               input: args,
             }),
           );
+        }
+        if (readArgs.length > 0) {
+          const section = readArgs.filter((name) => name !== "full").map((name) => `"${name}": ${String(args[name])}`);
+          const example = section.length > 0 ? section.join(", ") : `"full": true`;
+          readHint =
+            `${readArgs.join(", ")} read ONE stored entry, so pass its name as "key". No key was given, so this ` +
+            `lists the entries instead. Read one: recall({"key": "<entry name from the list>", ${example}}).`;
         }
       }
 
@@ -311,5 +322,7 @@ export const makeRecallHandler =
         preview: v.slice(0, 100),
         type: k.startsWith("_") ? "auto" : "agent",
       }));
-      return { entries, totalEntries: entries.length, totalBytes: entries.reduce((s, e) => s + e.bytes, 0) };
+      const listing = { entries, totalEntries: entries.length, totalBytes: entries.reduce((s, e) => s + e.bytes, 0) };
+      // Hint first: it must not sit below a long entry list.
+      return readHint === undefined ? listing : { hint: readHint, ...listing };
     });

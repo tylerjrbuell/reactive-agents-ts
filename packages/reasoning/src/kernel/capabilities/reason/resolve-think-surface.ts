@@ -23,13 +23,13 @@ import { transitionState, asKernelStateLike, type KernelState, type KernelContex
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { ABSTAIN_TOOL_NAME } from "../act/meta-tool-handlers.js";
 import { shouldOfferAbstain } from "./abstain-gate.js";
-import { resolveHarnessConfig } from "../../../harness-config.js";
+import { resolveHarnessConfig, resolveToolSchemaBudget } from "../../../harness-config.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { resolveCapability as resolveModelCapability } from "@reactive-agents/llm-provider";
 import { schemaCostFor } from "./wire-parameter-schema.js";
-import { argumentErrorTools, calledOkTools, DEFAULT_TOOL_SCHEMA_BUDGET } from "./tool-schema-allocator.js";
+import { argumentErrorTools, calledOkTools } from "./tool-schema-allocator.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
 
 /** Explicit param surface for {@link resolveThinkToolSurface}. */
@@ -230,7 +230,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       // ships through the shared estimator with the model's tokenizer family
       // (the head-truncation guard's arithmetic).
       allocator: {
-        budget: h.toolSchemaBudget ?? profile.toolSchemaBudget ?? DEFAULT_TOOL_SCHEMA_BUDGET,
+        budget: resolveToolSchemaBudget(h, profile),
         tier: profile.tier,
         cost: schemaCostFor({
           tokenizerFamily: resolveModelCapability(input.providerName ?? "", input.modelId ?? "").tokenizerFamily,

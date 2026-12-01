@@ -2,6 +2,13 @@ import { Effect, Ref } from "effect";
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError } from "../errors.js";
 import { currentDiscoveredToolsStore, resolveStore } from "./run-tool-stores.js";
+import { recallTool } from "./recall.js";
+import { findTool } from "./find.js";
+import { briefTool } from "./brief.js";
+import { pulseTool } from "./pulse.js";
+import { todoTool } from "./todo.js";
+import { checkpointTool } from "./checkpoint.js";
+import { relateTool } from "./relate.js";
 
 /**
  * Minimal tool descriptor needed by the discovery listing. Lets the kernel
@@ -55,10 +62,50 @@ export interface DiscoverToolsState {
    * so they are callable next response. Omit for query-only answers.
    */
   readonly getTaskRelevantTools?: () => readonly string[];
+  /**
+   * Most tools one call marks discovered. A discovered tool is pinned with
+   * its full schema from the next iteration on, outside the tool schema
+   * budget, so this bounds what one call can add to the tools array. Default
+   * {@link DEFAULT_DISCLOSURE_CAP}.
+   */
+  readonly maxDisclosed?: number;
+  /**
+   * The run's tool schema budget in tokens (`.withTools({ schemaBudget })`).
+   * When set, one call marks discovered only the ranked tools whose estimated
+   * schemas fit it, best first, stopping at the first that does not fit (at
+   * least one). Estimate: serialized descriptor length / 4.
+   */
+  readonly schemaBudget?: number;
 }
 
 /** Maximum task-relevant tools appended to a query answer. */
 const TASK_RELEVANT_APPENDIX_CAP = 4;
+
+/**
+ * Default cap on tools one discover-tools call marks discovered. Equal to the
+ * query answer's top-match cap, so a confident query answer is unchanged.
+ * Cortex run 01M8SV7GWQ4QESSHQEZNEFJ3TN: `discover-tools {}` then a no-match
+ * query marked the whole catalog discovered, the visible tools went 3 → 83 →
+ * 84, and 5 iterations cost ~254k tokens.
+ */
+export const DEFAULT_DISCLOSURE_CAP = 8;
+
+/**
+ * Harness meta tools discover-tools knows by name. The kernel's catalog
+ * carries the ones offered this run, so they rank like any catalog tool. One
+ * missing from the catalog is not offered: a query that names it (`recall`)
+ * used to score no match and dump the whole catalog; now it gets a direct
+ * "not offered, cannot be called" answer.
+ */
+const HARNESS_META_TOOLS: readonly DiscoverableTool[] = [
+  recallTool,
+  findTool,
+  briefTool,
+  pulseTool,
+  todoTool,
+  checkpointTool,
+  relateTool,
+];
 
 /**
  * Task-relevant tools to append after the query matches: permitted catalog
@@ -113,14 +160,15 @@ export const discoverToolsTool: ToolDefinition = {
     "List callable TOOLS (functions with parameters you invoke). Use when the tool you need isn't in your current visible list. " +
     "It lists tools only, not skills. " +
     "Pass `query` to filter by intent (e.g. 'read file', 'search web', 'run code') — returns the top matches. " +
-    "Omit `query` to see every available tool. " +
+    "Omit `query` to see every available tool by name. " +
+    "A query that names a tool exactly loads that tool. " +
     "Tools you discover become callable in your next response.",
   parameters: [
     {
       name: "query",
       type: "string",
       description:
-        "Short description of what you want to do. Omit to list all available tools.",
+        "Short description of what you want to do, or exact tool name(s) to load. Omit to list all available tools.",
       required: false,
     },
   ],
@@ -150,13 +198,17 @@ export const makeDiscoverToolsHandler =
         return emptyCatalogAnswer(state.getUnlistedToolCount?.());
       }
 
-      // ── No query: list the whole permitted surface. ──
+      // ── No query: list the whole permitted surface by name. ──
+      // Every tool is listed (ground truth), but only a bounded set is marked
+      // discovered: the task-relevant tools, or the whole catalog when it is
+      // within the cap. The rest are index lines with no schema.
       if (!query || query.length === 0) {
-        yield* markDiscovered(state, all);
+        const loaded = yield* disclose(state, fallbackCandidates(state, all, []));
         return [
           `${all.length} TOOLS available (callable functions — invoke by name with arguments):`,
           TOOLS_ONLY_NOTE,
-          ...all.map(formatToolLine),
+          ...catalogLines(all, loaded),
+          ...loadHint(all, loaded),
         ].join("\n");
       }
 
@@ -172,7 +224,24 @@ export const makeDiscoverToolsHandler =
       // complete permitted set so the model stops assuming a hidden tool exists.
       const RELEVANCE_FLOOR = 2;
       const ranked = rankByQuery(all, query);
-      const confident = ranked.filter((r) => r.score >= RELEVANCE_FLOOR).slice(0, 8);
+      const confident = ranked.filter((r) => r.score >= RELEVANCE_FLOOR).slice(0, DEFAULT_DISCLOSURE_CAP);
+
+      // The kernel catalog carries the meta tools offered this run, so a meta
+      // tool outside it is NOT offered and cannot be called. A query naming
+      // one (and matching no catalog tool) gets that answer instead of a
+      // catalog dump. With a confident catalog match it is not mentioned.
+      const catalogNames = new Set(all.map((t) => t.name));
+      const metaMatches = confident.length > 0 ? [] : rankByQuery(
+        HARNESS_META_TOOLS.filter((t) => !catalogNames.has(t.name)),
+        query,
+      ).filter((r) => r.score >= RELEVANCE_FLOOR).map((r) => r.tool);
+      if (metaMatches.length > 0) {
+        return [
+          `Harness tools matching "${query}" that are not offered in this run (they cannot be called):`,
+          ...metaMatches.map(formatToolLine),
+          `No catalog tool matched "${query}". Call discover-tools with no query to list every catalog tool.`,
+        ].join("\n");
+      }
 
       if (confident.length === 0) {
         // Honest exhaustion: no tool NAME/description keyword-matched the
@@ -193,13 +262,17 @@ export const makeDiscoverToolsHandler =
         // it keeps the original honesty guarantee (no hallucinated hidden
         // tool) without pre-empting the model into skipping the one place
         // the real answer might be.
-        yield* markDiscovered(state, all);
+        // Budget (2026-12-01): the COMPLETE set is still listed, by name, but
+        // only weak keyword hits and task-relevant tools are marked discovered
+        // (bounded); marking the whole catalog bypassed the tool schema budget.
+        const loaded = yield* disclose(state, fallbackCandidates(state, all, ranked.map((r) => r.tool)));
         return [
           `Your query "${query}" didn't closely keyword-match any tool by name or ` +
             `description. This is the COMPLETE set of TOOLS (callable functions) ` +
             `available to you — scan it below for the one you need before concluding ` +
             `nothing fits; a real match can still be here even without a keyword hit.`,
-          ...all.map(formatToolLine),
+          ...catalogLines(all, loaded),
+          ...loadHint(all, loaded),
           `If, after checking, genuinely none of the above can do what you need, that ` +
             `capability is NOT available as a tool; do not assume a hidden tool exists ` +
             `beyond this list. Proceed with one ` +
@@ -209,17 +282,90 @@ export const makeDiscoverToolsHandler =
 
       const matches = confident.map((r) => r.tool);
       const appendix = taskRelevantAppendix(state, all, matches);
-      yield* markDiscovered(state, [...matches, ...appendix]);
+      const loaded = yield* disclose(state, [...matches, ...appendix]);
+      const loadedAppendix = appendix.filter((t) => loaded.has(t.name));
       const lines = [
         `Top ${matches.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
         TOOLS_ONLY_NOTE,
-        ...matches.map(formatToolLine),
+        ...catalogLines(matches, loaded),
+        ...loadHint(matches, loaded),
       ];
-      if (appendix.length > 0) {
-        lines.push("Also needed for this task (now callable):", ...appendix.map(formatToolLine));
+      if (loadedAppendix.length > 0) {
+        lines.push("Also needed for this task (now callable):", ...loadedAppendix.map(formatToolLine));
       }
       return lines.join("\n");
     });
+
+/**
+ * Who a no-match or no-query answer may disclose, best first: the given
+ * candidates (weak keyword hits), then the task-relevant tools, then the whole
+ * catalog only when it is within the disclosure cap.
+ */
+function fallbackCandidates(
+  state: DiscoverToolsState,
+  all: readonly DiscoverableTool[],
+  first: readonly DiscoverableTool[],
+): readonly DiscoverableTool[] {
+  const small = all.length <= disclosureCap(state);
+  return [...first, ...taskRelevantAppendix(state, all, []), ...(small ? all : [])];
+}
+
+function disclosureCap(state: DiscoverToolsState): number {
+  return Math.max(1, Math.floor(state.maxDisclosed ?? DEFAULT_DISCLOSURE_CAP));
+}
+
+/** Estimated schema tokens of one descriptor: serialized length / 4. */
+function estimateSchemaTokens(t: DiscoverableTool): number {
+  return Math.ceil(JSON.stringify(t).length / 4);
+}
+
+/**
+ * Mark the first candidates discovered, deduplicated, within the cap and the
+ * schema budget (at least one). Returns the names marked.
+ */
+function disclose(
+  state: DiscoverToolsState,
+  candidates: readonly DiscoverableTool[],
+): Effect.Effect<ReadonlySet<string>> {
+  const cap = disclosureCap(state);
+  const picked: DiscoverableTool[] = [];
+  const names = new Set<string>();
+  let spent = 0;
+  for (const t of candidates) {
+    if (names.has(t.name)) continue;
+    if (picked.length >= cap) break;
+    const cost = estimateSchemaTokens(t);
+    if (state.schemaBudget !== undefined && picked.length > 0 && spent + cost > state.schemaBudget) break;
+    picked.push(t);
+    names.add(t.name);
+    spent += cost;
+  }
+  return Effect.as(markDiscovered(state, picked), names);
+}
+
+/** A loaded tool with its parameters, any other as one index line with no schema. */
+function catalogLines(tools: readonly DiscoverableTool[], loaded: ReadonlySet<string>): readonly string[] {
+  return tools.map((t) => (loaded.has(t.name) ? formatToolLine(t) : indexLine(t)));
+}
+
+/** How to load an index-listed tool. Empty when every listed tool is loaded. */
+function loadHint(tools: readonly DiscoverableTool[], loaded: ReadonlySet<string>): readonly string[] {
+  const indexed = tools.filter((t) => !loaded.has(t.name)).length;
+  if (indexed === 0) return [];
+  const lead = loaded.size > 0
+    ? `Tools shown with parameters are loaded (callable in your next response). `
+    : "";
+  return [
+    `${lead}${indexed} tool(s) shown as "- name: purpose" are listed by name only, not loaded. ` +
+      `To load one, call discover-tools with its exact name as the query (several names, space-separated, load several), ` +
+      `or with a narrower query.`,
+  ];
+}
+
+/** One index line: name and the first sentence of the description, no parameters. */
+function indexLine(t: DiscoverableTool): string {
+  return `- ${t.name}: ${firstSentence(t.description)}`;
+}
 
 /**
  * Mark tools as discovered so the curator surfaces them in the next iteration's
@@ -247,15 +393,18 @@ function formatToolLine(t: DiscoverableTool): string {
   const params = (t.parameters ?? [])
     .map((p) => `${p.name}: ${p.type}${p.required ? "" : "?"}`)
     .join(", ");
-  const firstSentence = t.description.split(/(?<=[.!?])\s/)[0] ?? t.description;
-  const trimmed =
-    firstSentence.length > 140 ? `${firstSentence.slice(0, 137)}…` : firstSentence;
-  return `- ${t.name}(${params}) — ${trimmed}`;
+  return `- ${t.name}(${params}) — ${firstSentence(t.description)}`;
+}
+
+/** First sentence of a description, at most 140 chars. */
+function firstSentence(description: string): string {
+  const first = description.split(/(?<=[.!?])\s/)[0] ?? description;
+  return first.length > 140 ? `${first.slice(0, 137)}…` : first;
 }
 
 /**
  * Rank tools by query relevance. Cheap deterministic scorer:
- *   +5 query is substring of name
+ *   +5 query is substring of name, or a query token equals the name
  *   +3 query is substring of description (case-insensitive)
  *   +1 per query token that appears in name+description
  * Tie-break: shorter name first (more specific).
@@ -279,6 +428,9 @@ function rankByQuery(
     const desc = t.description.toLowerCase();
     let score = 0;
     if (name.includes(q)) score += 5;
+    // A query token that IS the tool name ("notion-search notion-fetch")
+    // loads it like a whole-query name hit.
+    else if (tokens.includes(name)) score += 5;
     if (desc.includes(q)) score += 3;
     for (const tok of tokens) {
       if (name.includes(tok) || desc.includes(tok)) score += 1;

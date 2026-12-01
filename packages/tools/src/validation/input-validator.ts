@@ -4,6 +4,7 @@ import type { ToolDefinition, ToolParameter } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { healEnumArg } from "../skills/arg-healing.js";
 import { jsonSchemaSingleType } from "../mcp/json-schema-type.js";
+import { didYouMeanHint } from "./param-suggestion.js";
 
 /** Placeholder value for a parameter in an example call, by declared type. */
 const exampleValue = (param: ToolParameter): unknown => {
@@ -111,6 +112,8 @@ export const validateToolInput = (
       .map((p) => `${p.name}: ${p.type}${p.required ? "" : "?"}`)
       .join(", ");
     const unknown = unknownKeysPre.join(", ");
+    // Near-miss names (`id` for `page_id`): deterministic, no model call.
+    const didYouMean = didYouMeanHint(unknownKeysPre, definition.parameters, args);
     // Every argument unknown, no required one missing (that case is the
     // missing-parameter error below): dropping them would run the tool
     // as a bare call the model never made (Cortex trace 01M8QXTKE96Z6MA4YKZFJ6X9SD:
@@ -122,7 +125,7 @@ export const validateToolInput = (
         new ToolValidationError({
           message:
             `No argument matches a parameter of "${definition.name}". Unknown parameter(s) passed: ${unknown}. ` +
-            `Valid call: ${definition.name}(${validSig}). Pass each value under its parameter name, ` +
+            `Valid call: ${definition.name}(${validSig}).${didYouMean} Pass each value under its parameter name, ` +
             `one argument per parameter.`,
           toolName: definition.name,
           parameter: unknownKeysPre[0]!,
@@ -134,7 +137,7 @@ export const validateToolInput = (
     if (unknownKeysPre.length > 0 && missingRequiredPre.length > 0) {
       return yield* Effect.fail(
         new ToolValidationError({
-          message: `Missing required parameter "${missingRequiredPre[0].name}". Unknown parameter(s) passed: ${unknown}. Valid call: ${definition.name}(${validSig}). To call multiple times in parallel, use one call per item in the same response.`,
+          message: `Missing required parameter "${missingRequiredPre[0].name}". Unknown parameter(s) passed: ${unknown}. Valid call: ${definition.name}(${validSig}).${didYouMean} To call multiple times in parallel, use one call per item in the same response.`,
           toolName: definition.name,
           parameter: missingRequiredPre[0].name,
           expected: missingRequiredPre[0].type,

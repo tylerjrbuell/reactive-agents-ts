@@ -295,3 +295,48 @@ describe("validateToolInput: a call whose every argument is unknown", () => {
     expect(result).toEqual({ full: false });
   });
 });
+
+// Cortex run 01M8SV7GWQ4QESSHQEZNEFJ3TN (2026-12-01): an update-page tool was
+// called with `id` instead of `page_id`. The error now names the near miss.
+// Deterministic (normalized equality, substring, edit distance ≤ 2), no model.
+describe("validateToolInput: did-you-mean for a near-miss parameter name", () => {
+  const updatePage = makeDef([
+    { name: "page_id", type: "string", description: "Page", required: true },
+    { name: "title", type: "string", description: "Title", required: false },
+  ]);
+
+  it("`id` for required `page_id`: the error suggests page_id", async () => {
+    const error = await Effect.runPromise(
+      validateToolInput(updatePage, { id: "abc", title: "T" }).pipe(Effect.flip),
+    );
+    expect(error.message).toContain('Did you mean "page_id" instead of "id"?');
+    expect(error.message).toContain("Valid call:");
+  });
+
+  it("every argument unknown: a typo of an optional name is suggested", async () => {
+    const def = makeDef([
+      { name: "query", type: "string", description: "Q", required: false },
+      { name: "limit", type: "number", description: "L", required: false },
+    ]);
+    const error = await Effect.runPromise(validateToolInput(def, { qeury: "x" }).pipe(Effect.flip));
+    expect(error.message).toContain('Did you mean "query" instead of "qeury"?');
+  });
+
+  it("no near miss: no suggestion", async () => {
+    const error = await Effect.runPromise(
+      validateToolInput(updatePage, { zebra: "abc" }).pipe(Effect.flip),
+    );
+    expect(error.message).not.toContain("Did you mean");
+  });
+
+  it("a parameter the call already filled is never suggested", async () => {
+    const def = makeDef([
+      { name: "page_id", type: "string", description: "Page", required: true },
+      { name: "block_id", type: "string", description: "Block", required: true },
+    ]);
+    const error = await Effect.runPromise(
+      validateToolInput(def, { page_id: "p", id: "b" }).pipe(Effect.flip),
+    );
+    expect(error.message).toContain('Did you mean "block_id" instead of "id"?');
+  });
+});
