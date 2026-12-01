@@ -753,6 +753,15 @@ export function attributeFailure(full: Trace): Attribution {
     };
   }
   if (!failed || (f.abstained && f.grade?.passed === true)) {
+    // A success its own tool results contradict (cause `ungrounded-success`) is a
+    // failure the harness let through, not a pass (coding-agent spike 2026-11-30).
+    const ungrounded = !failed ? causeFallback(trace) : undefined;
+    if (ungrounded !== undefined && ungrounded.reason === "harness:ungrounded-success") {
+      return {
+        ...base, verdict: "harness", reason: ungrounded.reason, confidence: ungrounded.confidence,
+        evidence: ungrounded.evidence, missing: ["eval-graded (a grader verdict on the change)"], alsoMatched: [], cause: ungrounded.cause,
+      };
+    }
     return {
       ...base, verdict: "not-failed", reason: "not-failed", confidence: "decisive",
       evidence: [

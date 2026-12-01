@@ -24,7 +24,7 @@ const ALL: Readonly<Record<FailureCause, true>> = {
   "plan-posture-veto": true, "never-engaged": true, "tool-protocol": true, "tool-failure": true,
   "wrong-tool-arg": true, "stall-after-work": true, "stall-no-progress": true, "loop-after-work": true,
   "bookkeeping-loop": true, "verifier-reject": true, "budget-cap": true, unexplained: true,
-  "wrong-answer": true, "success-with-warning": true, none: true, undetermined: true,
+  "wrong-answer": true, "ungrounded-success": true, "success-with-warning": true, none: true, undetermined: true,
 };
 const causes = Object.keys(ALL) as FailureCause[];
 

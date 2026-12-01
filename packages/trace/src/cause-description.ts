@@ -35,6 +35,7 @@ export const CAUSE_DESCRIPTIONS: Readonly<Record<FailureCause, string>> = {
   "budget-cap": "The run used up a budget (iterations, tokens or cost)",
   unexplained: "The run did not succeed, and no diagnosis rule explains why",
   "wrong-answer": "The run finished, but the grader marked the answer wrong",
+  "ungrounded-success": "The run reported success, but its tool results show the requested change was never made",
   "success-with-warning": "Succeeded, with a warning",
   none: "Finished normally",
   undetermined: "The trace is too thin to tell why the run ended",
@@ -58,6 +59,8 @@ const SUBCAUSE_DESCRIPTIONS: ReadonlyMap<string, string> = new Map([
   ["strategy-error/config-refused", "The reasoning strategy refused the run's configuration before calling the model"],
   ["strategy-error/synthesis-failed", "The reasoning strategy produced no answer and its synthesis fallback failed"],
   ["terminal-mislabel/status-override", "A status override failed an answer the run had verified and accepted"],
+  ["ungrounded-success/no-action", "The run reported success, but the task asked for a change and no action tool ran"],
+  ["ungrounded-success/action-failed", "The run reported success, but every action tool call it made failed or was refused"],
 ]);
 
 /**
@@ -164,6 +167,12 @@ const CAUSE_ACTIONS: Readonly<Record<FailureCause, ActionRule>> = {
         : ["Check whether the run was still progressing before raising the iteration budget (no progress signal was recorded)."],
   unexplained: () => ["Run the same task on another model to tell a model limit from a harness gap."],
   "wrong-answer": () => ["Compare the answer with the grader's failed checks in the evidence."],
+  "ungrounded-success": (sub) => [
+    sub === "action-failed"
+      ? "Read the failed or refused action calls: the answer reported a change they never made."
+      : "Check that a tool able to make the change (file-write, file-edit, a custom action tool) was visible to the model.",
+    "Turn on the action-grounding gate (`.withHarness({ actionGrounding: true })`) so a run like this fails instead of reporting success.",
+  ],
   "success-with-warning": (sub) =>
     sub === "tool-claim-without-call"
       ? ["The task named a tool that never ran: check that the tool was registered and visible."]

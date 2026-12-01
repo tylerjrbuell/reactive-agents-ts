@@ -12,7 +12,8 @@
 //     tool calls, `tool-claim.ts` reads the task's current turn and the shipped
 //     output for a tool the task named as a tool (or the output showed as a
 //     command) that was never called. It can only turn `none` into
-//     `success-with-warning`; it never marks a run failed.
+//     `success-with-warning`; it never marks a run failed. Rule 13a reads the
+//     same two texts (core's action-grounding judge) and only relabels a success.
 //   - Never guesses. A rule that matches on a legacy fallback field (rather
 //     than the authoritative signal) reports `probable` and names the missing
 //     signal in `missing`. A run no rule can explain, from a trace too thin to
@@ -43,6 +44,7 @@
 //       above still wins (the grade explains a WRONG answer, not a process fault).
 //   13c tool claim: a success with zero real tool calls whose task asked for a
 //       named tool that never ran is `success-with-warning/tool-claim-without-call`.
+//   13a ungrounded-success, first in the success residual (cause-ungrounded.ts).
 // Not implemented (needs a signal the trace does not carry yet): audit rule 5
 // `contract-pollution` (needs requirement provenance, audit rank 8).
 //
@@ -51,6 +53,7 @@
 // segment only and reports its position in `runSegment` (segments.ts).
 
 import type { Trace } from "./replay.js";
+import { ungroundedSuccess } from "./cause-ungrounded.js";
 import { lastRunSegment } from "./segments.js";
 import { runEndingGuardEvents } from "./guard-run-end.js";
 import { uncalledClaimedTools } from "./tool-claim.js";
@@ -97,6 +100,7 @@ export type FailureCause =
   | "budget-cap"
   | "unexplained"
   | "wrong-answer"
+  | "ungrounded-success"
   | "success-with-warning"
   | "none"
   | "undetermined";
@@ -880,6 +884,8 @@ export function analyzeCause(trace: Trace): CauseAnalysis {
     // The kernel verifier rejected yet the run succeeded: cannot tell true
     // fabrication from a false positive without the evidence set (audit rank 5).
     if (f.terminalVerdicts.some((v) => !v.verified)) missing.push("verifier evidence set {inspectedChars, matchedValue} (audit rank 5)");
+    const ungrounded = ungroundedSuccess({ ...f, isMeta, utility: UTILITY_ORIGINS.has(f.started?.origin ?? "") });
+    if (ungrounded) return { ...common, ...ungrounded };
     const warn = successWarning(f);
     const wrong = wrongAnswer(f, warn?.evidence ?? []);
     if (wrong) {

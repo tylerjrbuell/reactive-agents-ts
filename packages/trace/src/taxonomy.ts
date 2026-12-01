@@ -77,6 +77,7 @@ export type AttributionReason =
   | "harness:stall-after-work"
   | "harness:loop-after-work"
   | "harness:strategy-error"
+  | "harness:ungrounded-success"
   | "model:never-engaged"
   | "model:tool-protocol"
   | "model:wrong-tool-arg"
@@ -125,6 +126,9 @@ export const CAUSE_ATTRIBUTION: Readonly<Record<FailureCause, AttributionReason>
   // A graded wrong answer is the model's only when its turn held the evidence:
   // that is the turn-level rule model:had-evidence-wrong-output, not this map.
   "wrong-answer": "unattributed",
+  // A success the run's own tool results contradict: the harness accepted a
+  // change that never landed (the action-grounding gate is opt-in, off by default).
+  "ungrounded-success": "harness:ungrounded-success",
   "success-with-warning": "unattributed",
   none: "unattributed",
   undetermined: "unattributed",
