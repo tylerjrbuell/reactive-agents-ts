@@ -9,3 +9,4 @@
 export { runToolStoresSlot, makeRunToolStoresSync } from "../skills/run-tool-stores.js";
 export { documentStoreSlot } from "../skills/document-store.js";
 export { fileRootSlot, capturedFileRoot } from "../skills/file-root.js";
+export { additionalRootsSlot, capturedAdditionalRoots } from "../skills/path-policy.js";

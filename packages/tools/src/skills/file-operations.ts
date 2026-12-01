@@ -5,7 +5,8 @@ import * as path from "node:path";
 
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError, toToolError } from "../errors.js";
-import { getFileRoot, isRealpathWithinRoot, isSecretPathReal, isWithinRoot } from "./file-root.js";
+import { getFileRoot } from "./file-root.js";
+import { allowedRoots, checkPathAccess, readOnlyRefusal, rootsAdvice, type PathIntent } from "./path-policy.js";
 import { JSON_FILE_EXTENSIONS } from "../healing/json-repair.js";
 import {
   DIRECTORY_READ_NOTE,
@@ -41,15 +42,14 @@ export { withFileRoot, getFileRoot } from "./file-root.js";
  * points at the existing in-root path when one matches a suffix of the
  * rejected path. Exported for the corrective-guard tests.
  */
-export async function confinePath(filePath: string): Promise<string> {
+export async function confinePath(filePath: string, intent: PathIntent = "write"): Promise<string> {
   const allowedBase = getFileRoot();
-  const resolved = path.isAbsolute(filePath)
-    ? path.resolve(filePath)
-    : path.resolve(allowedBase, filePath);
-  const lexicallyInside = isWithinRoot(allowedBase, resolved);
-  // Lexically inside: a symlink on the way (or as the leaf) may still lead out.
-  const secret = lexicallyInside && (await isSecretPathReal(allowedBase, resolved));
-  if (!secret && lexicallyInside && (await isRealpathWithinRoot(allowedBase, resolved))) return resolved;
+  // Policy (./path-policy.ts): the root plus any additional roots; `~` = home.
+  const roots = allowedRoots(allowedBase);
+  const decision = await checkPathAccess(filePath, intent, roots);
+  if (decision.ok) return decision.path;
+  const { reason, path: resolved, homeExpanded } = decision;
+  const lexicallyInside = reason !== "outside";
   const suggestion = lexicallyInside ? undefined : await existingSuffixUnder(allowedBase, filePath);
   const basename = path.basename(filePath) || "output.txt";
   const correction = lexicallyInside
@@ -57,12 +57,15 @@ export async function confinePath(filePath: string): Promise<string> {
     : suggestion !== undefined
       ? `"${suggestion}" exists under the root — retry with that exact path.`
       : `Use a relative path instead, e.g. "./${basename}".`;
-  throw new Error(secret
+  const where = lexicallyInside ? "through a symbolic link to a location" : `to ${resolved}${homeExpanded ? " (~ is the user's home directory)" : ""},`;
+  throw new Error(reason === "read-only"
+    ? readOnlyRefusal(filePath, resolved, decision.root ?? roots[0]!, roots)
+    : reason === "secret"
     ? `Access denied: ${filePath} is a credential path (.env, .ssh, .cortex, secret.key, provider-keys.json, ...) ` +
       `and file tools do not read or write these.`
-    : `Path traversal detected: ${filePath} resolves ${lexicallyInside ? "through a symbolic link to a location" : `to ${resolved},`} outside the ` +
-      `working root ${allowedBase}. Relative paths resolve relative to the working root; ` +
-      `an absolute path must be inside it. ${correction}`,
+    : `Path traversal detected: ${filePath} resolves ${where} outside the ` +
+      `working root ${allowedBase}${roots.length > 1 ? " and the additional roots" : ""}. Relative paths resolve relative to the working root; ` +
+      `an absolute path must be inside an allowed root. ${correction} ${rootsAdvice(roots)}`,
   );
 }
 
@@ -137,7 +140,7 @@ export const fileReadHandler = (
       const notes: string[] = [];
       let resolved: string;
       try {
-        resolved = await confinePath(filePath);
+        resolved = await confinePath(filePath, "read");
       } catch (refusal) {
         // Foreign root (./file-path-heal.ts): heal only a path that exists
         // nowhere itself but has a suffix under the root; else refuse as before.
@@ -161,7 +164,7 @@ export const fileReadHandler = (
       }
       const stripped = stat === undefined ? stripRepeatedRootPrefix(root, filePath) : undefined;
       if (stripped !== undefined) {
-        const retry = await confinePath(stripped);
+        const retry = await confinePath(stripped, "read");
         const retryStat = await fs.stat(retry).catch(() => undefined);
         if (retryStat !== undefined) {
           resolved = retry;
@@ -254,7 +257,7 @@ export const listDirectoryHandler = (
       let resolved: string;
       let note: string | undefined;
       try {
-        resolved = await confinePath(requested);
+        resolved = await confinePath(requested, "read");
       } catch (refusal) {
         const healed = await healRootedPath(allowedBase, requested);
         if (healed === undefined) throw refusal;
@@ -482,7 +485,7 @@ export const fileWriteHandler = (
       // bench/sandbox sets a temp dir via withFileRoot) and confine writes to
       // it — so a model-invented "report.md" lands in the sandbox, not the cwd.
       // The rejection is corrective — see confinePath.
-      const resolved = await confinePath(filePath);
+      const resolved = await confinePath(filePath, "write");
 
       const parent = path.dirname(resolved);
       await fs.mkdir(parent, { recursive: true });
@@ -589,7 +592,7 @@ export const fileEditHandler = (
       const rejection = harnessEchoRejection(newText);
       if (rejection !== undefined) throw new Error(rejection);
 
-      const resolved = await confinePath(filePath);
+      const resolved = await confinePath(filePath, "write");
       const original = await fs.readFile(resolved, "utf-8");
 
       const count = countOccurrences(original, oldText);

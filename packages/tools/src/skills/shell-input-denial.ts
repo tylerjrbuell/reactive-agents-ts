@@ -10,15 +10,13 @@
  * Leaf module: imports only other leaf shell modules, never `shell-execution.ts`
  * (type-only import aside), so the definition module can use it at load time.
  */
-import { isAbsolute, resolve } from "node:path";
-
 import { DEFAULT_ALLOWED_COMMANDS, OPT_IN_COMMANDS, optInCommandsNotGranted } from "./shell-command-catalog.js";
-import {
-  isRedirectAmpersand,
-  pathCandidateTokens,
-  splitCommandSegments,
-  withoutNullRedirects,
-} from "./shell-command-segments.js";
+import { isRedirectAmpersand, splitCommandSegments, withoutNullRedirects } from "./shell-command-segments.js";
+import type { AllowedRoot } from "./path-policy.js";
+import { checkShellPaths } from "./shell-path-guard.js";
+
+// The run's additional roots, for the handler (shell-execution.ts) to pass in.
+export { getAdditionalRoots } from "./path-policy.js";
 import { scriptEscapeDenial } from "./shell-program-guard.js";
 import { readOnlyGitDenial } from "./shell-git-readonly.js";
 
@@ -136,61 +134,7 @@ function detectShellExpansion(command: string): string | null {
   return null;
 }
 
-/** Strip a single matching pair of leading/trailing shell quotes and leading redirect operators. */
-function unwrapToken(raw: string): string {
-  let tok = raw.replace(/^[<>]+/, "");
-  if (
-    (tok.startsWith('"') && tok.length > 1) ||
-    (tok.startsWith("'") && tok.length > 1)
-  ) {
-    tok = tok.slice(1);
-  }
-  if (tok.endsWith('"') || tok.endsWith("'")) {
-    tok = tok.slice(0, -1);
-  }
-  return tok;
-}
-
-/** True if `resolved` is the sandbox directory itself or nested within it. */
-function isWithinSandbox(resolved: string, sandboxDir: string): boolean {
-  return resolved === sandboxDir || resolved.startsWith(sandboxDir + "/");
-}
-
-/**
- * Detect path tokens that reference locations outside the sandbox.
- *
- * Every whitespace-separated token is canonicalized uniformly — quotes and
- * redirect operators stripped, then absolute paths resolved and relative
- * traversal (`..`) resolved against the sandbox — and asserted to stay inside
- * `sandboxDir`. This replaces the previous case-by-case checks (which only
- * covered bare-absolute and redirect-target tokens and were defeated by a
- * leading quote or a bare relative `..`).
- *
- * Returns an error message if unsafe, or `null` if safe.
- */
-function detectUnsafePaths(command: string, sandboxDir: string): string | null {
-  // Tilde expansion → references $HOME
-  if (/~\//.test(command) || /~"/.test(command) || command.trim() === "~") {
-    return "Command references home directory via ~ — outside the sandbox";
-  }
-
-  for (const raw of pathCandidateTokens(command)) {
-    const token = unwrapToken(raw);
-    if (!token) continue;
-
-    if (isAbsolute(token)) {
-      if (!isWithinSandbox(resolve(token), sandboxDir)) {
-        return `Absolute path "${token}" is outside the sandbox (${sandboxDir})`;
-      }
-    } else if (token.includes("..")) {
-      if (!isWithinSandbox(resolve(sandboxDir, token), sandboxDir)) {
-        return `Relative path "${token}" escapes outside the sandbox`;
-      }
-    }
-  }
-
-  return null;
-}
+// Path confinement (allowed roots, `~`, read-only roots): ./shell-path-guard.ts.
 
 /**
  * Labelled blocked-command rule. The `reason` is surfaced in refusals so
@@ -260,11 +204,15 @@ export type ShellInputVerdict =
  * run); `null` means the configured directory is unusable (a refusal); `undefined`
  * means the directory is not known yet (preflight), so the path-confinement check
  * is skipped and a refusal whose text names the directory (`cd`) is not decided.
+ *
+ * `additionalRoots`: directories a developer granted besides `sandboxDir`
+ * (./path-policy.ts); default none.
  */
 export function checkShellInput(
   args: Record<string, unknown>,
   policy: ShellInputPolicy,
   sandboxDir: string | null | undefined,
+  additionalRoots: ReadonlyArray<AllowedRoot> = [],
 ): ShellInputVerdict {
   const deny = (error: string, audit?: { command: string; reason: string }): ShellInputVerdict => ({
     denied: true,
@@ -351,9 +299,11 @@ export function checkShellInput(
   }
 
   // ── 4. Path safety check (needs the resolved working directory) ──
+  // The verdict's command has `~` expanded to the real home (the shell runs with a scratch HOME).
   if (sandboxDir !== undefined) {
-    const pathIssue = detectUnsafePaths(withoutNullRedirects(command), sandboxDir);
-    if (pathIssue) return refuse("unsafe-path", `${pathIssue} — outside the sandbox`);
+    const paths = checkShellPaths(command, withoutNullRedirects(command), sandboxDir, additionalRoots);
+    if (!paths.ok) return refuse("unsafe-path", paths.error);
+    return { denied: false, command: paths.command };
   }
 
   return { denied: false, command };

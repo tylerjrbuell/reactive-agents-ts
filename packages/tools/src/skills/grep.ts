@@ -7,6 +7,7 @@ import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError, toToolError } from "../errors.js";
 import { getFileRoot } from "./file-operations.js";
 import { isRealpathWithinRoot, isSecretPathReal, isWithinRoot } from "./file-root.js";
+import { allowedRoots, checkPathAccess, rootsAdvice } from "./path-policy.js";
 
 // Directories no grep should ever descend into by default — build output,
 // dependency trees, and VCS internals are noise for a content search and can
@@ -108,27 +109,30 @@ export const grepHandler = (
 
       // Security: same sandbox confinement as file-read/file-write — a relative
       // scope resolves against (and is confined to) the active file root.
-      const allowedBase = getFileRoot();
-      const resolvedScope = path.isAbsolute(scopePath)
-        ? path.resolve(scopePath)
-        : path.resolve(allowedBase, scopePath);
+      const primary = getFileRoot();
+      // Policy (./path-policy.ts): the root plus any additional roots; `~` = home.
       // Separator-aware (a sibling `/work-secret` is not inside `/work`) and
-      // symlink-aware (a link leaving the root is refused).
+      // symlink-aware (a link leaving the roots is refused).
+      const roots = allowedRoots(primary);
+      const decision = await checkPathAccess(scopePath, "read", roots);
+      const resolvedScope = decision.path;
       // The glob is matched under the scope; it must not climb out of it or name an absolute path.
-      const escape =
-        !isWithinRoot(allowedBase, resolvedScope) ||
-        !(await isRealpathWithinRoot(allowedBase, resolvedScope))
-          ? `${scopePath} resolves to ${resolvedScope} outside of ${allowedBase}`
-          : (await isSecretPathReal(allowedBase, resolvedScope))
-            ? `${scopePath} is a credential path and is not searched`
-          : path.isAbsolute(globPattern) || globPattern.split(/[\\/]+/).includes("..")
-            ? `glob "${globPattern}" must stay inside the search path (no ".." segments, no absolute paths)`
-            : null;
-      if (escape !== null) throw new Error(`Path traversal detected: ${escape}`);
+      const escape = !decision.ok
+        ? decision.reason === "secret"
+          ? `${scopePath} is a credential path and is not searched`
+          : `${scopePath} resolves to ${resolvedScope}${decision.homeExpanded ? " (~ is the user's home directory)" : ""} outside of ${primary}` +
+            `${roots.length > 1 ? " and the additional roots" : ""}. ${rootsAdvice(roots)}`
+        : path.isAbsolute(globPattern) || globPattern.split(/[\\/]+/).includes("..")
+          ? `glob "${globPattern}" must stay inside the search path (no ".." segments, no absolute paths)`
+          : null;
+      if (escape !== null || !decision.ok) throw new Error(`Path traversal detected: ${escape}`);
+      // Hits are shown relative to the primary root (as before); under another root, absolute.
+      const allowedBase = decision.root.path;
+      const display = isWithinRoot(primary, resolvedScope) ? primary : undefined;
 
       const flags = caseSensitive ? "" : "i";
       const scan = (regex: RegExp) =>
-        scanFiles(regex, { resolvedScope, globPattern, allowedBase, maxMatches });
+        scanFiles(regex, { resolvedScope, globPattern, allowedBase, display, maxMatches });
 
       // Heal 1: a pattern that does not compile as a regex (`foo(`) is searched
       // as a literal, and the result says so.
@@ -172,6 +176,8 @@ interface ScanScope {
   readonly resolvedScope: string;
   readonly globPattern: string;
   readonly allowedBase: string;
+  /** Hits are shown relative to this; `undefined` = absolute paths. */
+  readonly display: string | undefined;
   readonly maxMatches: number;
 }
 
@@ -185,7 +191,7 @@ interface ScanResult {
 /** Scan the files under `resolvedScope` matching `globPattern` for `regex`. */
 async function scanFiles(
   regex: RegExp,
-  { resolvedScope, globPattern, allowedBase, maxMatches }: ScanScope,
+  { resolvedScope, globPattern, allowedBase, display, maxMatches }: ScanScope,
 ): Promise<ScanResult> {
   const glob = new Bun.Glob(globPattern);
   const matches: { file: string; line: number; text: string }[] = [];
@@ -223,7 +229,7 @@ async function scanFiles(
     for (let i = 0; i < lines.length; i++) {
       if (!regex.test(lines[i])) continue;
       matches.push({
-        file: path.relative(allowedBase, abs),
+        file: display === undefined ? abs : path.relative(display, abs),
         line: i + 1,
         text: lines[i].trim().slice(0, 300),
       });

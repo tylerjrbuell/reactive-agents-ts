@@ -251,6 +251,15 @@ export {
   getFileRoot,
 } from "./skills/file-operations.js";
 export { currentFileRoot, withSecretPathAccess, isSecretPath } from "./skills/file-root.js";
+// Additional roots beside the file root, each read-only or read-write.
+export {
+  withAdditionalRoots,
+  getAdditionalRoots,
+  normalizeRoots,
+  ADDITIONAL_ROOTS_HINT,
+  type AllowedRoot,
+  type RootAccess,
+} from "./skills/path-policy.js";
 // Run slots (fileRootSlot, documentStoreSlot, runToolStoresSlot, ...) are
 // internal: `@reactive-agents/tools/internal/run-slots`.
 export { httpGetTool, httpGetHandler, type HttpGetConfig } from "./skills/http-client.js";

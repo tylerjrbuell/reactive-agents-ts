@@ -12,7 +12,7 @@ import { capShellOutput, runHostShell, timeoutMarker } from "./shell-host-proces
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
 import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
 import type { ShellGitReadOnlyConfig } from "./shell-git-readonly.js";
-import { blockedRuleMessage, checkShellInput, findDisallowedCommand, type BlockedCommandRule, type ShellInputPolicy } from "./shell-input-denial.js";
+import { blockedRuleMessage, checkShellInput, findDisallowedCommand, getAdditionalRoots, type BlockedCommandRule, type ShellInputPolicy } from "./shell-input-denial.js";
 import {
   DEFAULT_ALLOWED_COMMANDS,
   resolveCommandAccess,
@@ -445,7 +445,7 @@ export function shellExecuteHandler(
       try: async (signal) => {
         // ── 0–4. Input policy (shell-input-denial.ts): type, sandbox dir, sanitize,
         // allow-list, block-list, expansion, script, git read-only, path confinement ──
-        const verdict = checkShellInput(args, inputPolicy, sandboxDir);
+        const verdict = checkShellInput(args, inputPolicy, sandboxDir, getAdditionalRoots()); // + granted roots (path-policy.ts)
         if (verdict.denied) {
           if (verdict.audit) audit({ command: verdict.audit.command, allowed: false, reason: verdict.audit.reason });
           return { executed: false, success: false, error: verdict.error };
