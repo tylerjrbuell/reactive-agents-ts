@@ -1,5 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { overlayKeyAction, trapFocusIndex } from "./overlay-focus.js";
+import { overlayKeyAction, portalToBody, trapFocusIndex } from "./overlay-focus.js";
+
+describe("portalToBody", () => {
+  test("moves the node under document.body and removes it on destroy", () => {
+    const appended: unknown[] = [];
+    let removed = 0;
+    const node = {
+      ownerDocument: { body: { appendChild: (n: unknown) => appended.push(n) } },
+      remove: () => { removed++; },
+    } as unknown as HTMLElement;
+    const handle = portalToBody(node);
+    expect(appended).toEqual([node]);
+    handle.destroy();
+    expect(removed).toBe(1);
+  });
+});
 
 describe("trapFocusIndex", () => {
   test("wraps at both ends", () => {

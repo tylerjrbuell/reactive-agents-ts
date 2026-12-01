@@ -8,7 +8,7 @@
    * (spec A10) as pages move to the kit.
    */
   import type { Snippet } from "svelte";
-  import { FOCUSABLE_SELECTOR, overlayKeyAction, trapFocusIndex } from "../../overlay-focus.js";
+  import { FOCUSABLE_SELECTOR, overlayKeyAction, portalToBody, trapFocusIndex } from "../../overlay-focus.js";
   import IconButton from "./IconButton.svelte";
 
   interface Props {
@@ -32,7 +32,8 @@
   $effect(() => {
     if (!open || !panel) return;
     const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const first = panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+    // The first field of the body, not the header's Close button (a form opens ready to type).
+    const first = panel.querySelector<HTMLElement>(`.cx-overlay-b :is(${FOCUSABLE_SELECTOR})`) ?? panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
     (first ?? panel).focus();
     return () => returnTo?.focus();
   });
@@ -55,7 +56,7 @@
 </script>
 
 {#if open}
-  <div class="cx-overlay cx-overlay-{kind}" data-kind={kind}>
+  <div class="cx-overlay cx-overlay-{kind}" data-kind={kind} use:portalToBody>
     <button type="button" class="cx-scrim" aria-label="Close {title}" tabindex="-1" onclick={onclose}></button>
     <div
       bind:this={panel}

@@ -32,3 +32,13 @@ export function overlayKeyAction(key: string): "close" | "trap" | null {
   if (key === "Tab") return "trap";
   return null;
 }
+
+/**
+ * Svelte action: move an overlay root to `document.body`. A page that makes its own stacking
+ * context (the Lab wrapper is `position: relative; z-index: 1`) would otherwise trap a `position:
+ * fixed` drawer below the top bar (`z-nav` 20), hiding the drawer's title and Close button.
+ */
+export function portalToBody(node: HTMLElement): { destroy(): void } {
+  node.ownerDocument.body.appendChild(node);
+  return { destroy: () => node.remove() };
+}

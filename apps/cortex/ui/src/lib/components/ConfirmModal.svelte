@@ -28,7 +28,7 @@
 
 <!-- Backdrop — keyboard: Escape handled by buttons inside -->
 <div
-  class="fixed inset-0 z-modal flex items-center justify-center bg-canvas/70 backdrop-blur-sm"
+  class="fixed inset-0 z-confirm flex items-center justify-center bg-canvas/70 backdrop-blur-sm"
   role="dialog"
   aria-modal="true"
   aria-labelledby="confirm-modal-title"
@@ -53,13 +53,13 @@
     <div class="px-6 pb-5 flex items-center justify-end gap-3">
       <button
         type="button"
-        class="px-4 py-1.5 border border-line-strong/25 text-text-3 font-mono text-[11px]
-               uppercase rounded bg-transparent cursor-pointer hover:text-text transition-colors"
+        class="px-4 py-1.5 border border-line-strong/25 text-text-3 text-[13px]
+               rounded bg-transparent cursor-pointer hover:text-text transition-colors"
         onclick={onCancel}
       >{cancelLabel}</button>
       <button
         type="button"
-        class="px-4 py-1.5 font-mono text-[11px] uppercase rounded cursor-pointer transition-colors {confirmClass}"
+        class="px-4 py-1.5 text-[13px] rounded cursor-pointer transition-colors {confirmClass}"
         onclick={onConfirm}
       >{confirmLabel}</button>
     </div>

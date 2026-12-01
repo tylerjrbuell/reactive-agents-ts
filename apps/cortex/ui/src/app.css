@@ -145,6 +145,8 @@ html.dark {
   /* Layers. Tailwind: z-sticky … z-tooltip. */
   --cortex-z-sticky: 10; --cortex-z-nav: 20; --cortex-z-drawer: 30;
   --cortex-z-modal: 40;  --cortex-z-toast: 50; --cortex-z-tooltip: 60;
+  /* A confirm answers a question an open popup, drawer or modal asked, so it sits above them. */
+  --cortex-z-confirm: 45;
   /* Motion. */
   --cortex-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --cortex-d-fast: 120ms; --cortex-d-med: 220ms;

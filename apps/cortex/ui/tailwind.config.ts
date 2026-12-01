@@ -81,6 +81,7 @@ export default {
         nav:     "var(--cortex-z-nav)",
         drawer:  "var(--cortex-z-drawer)",
         modal:   "var(--cortex-z-modal)",
+        confirm: "var(--cortex-z-confirm)",
         toast:   "var(--cortex-z-toast)",
         tooltip: "var(--cortex-z-tooltip)",
       },
