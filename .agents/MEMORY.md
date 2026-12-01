@@ -37,6 +37,8 @@ Filed, not built: with no `.withRequiredTools()`/`TaskContract`, the framework h
 
 ## Working rules (cross-cutting, keep applying)
 
+- **Speak the ontology** (ratified 2026-12-01): `wiki/Architecture/Design-Specs/2026-12-01-reactive-agents-ontology.md` defines harness, kernel, kernel step/capability (never "phase"), lifecycle phase, strategy, run > pass > iteration, chat turn, guard vs gate (exit gate) vs guardrails. Use those words in replies, briefs, reports, commits, comments and docs; add new concepts there first.
+
 - No Co-Authored-By trailers in commits (shows publicly on GitHub contributors page). **Enforced mechanically since 2026-09-22** via `.githooks/commit-msg` (hard-rejects any Claude/Anthropic co-author trailer), wired through `core.hooksPath` and auto-installed by root `postinstall` (`scripts/setup-git-hooks.sh`). `.githooks/pre-commit` also blocks staging real `.env` and greps staged additions for common API-key prefixes.
 - After any `packages/reasoning` or `packages/tools` change, also run `bun run repo test ./packages/runtime`: its end-to-end tests pin kernel and tool-surface behaviour, and scoped package runs missed 3 failures (v0.19 gate attempt 5, 2026-11-19).
 - Commit before branching: commit exploratory changes first. Never `git stash`; the working tree is shared with concurrent agents (436ceca2), and the wardens plugin blocks it for wardens.

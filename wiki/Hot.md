@@ -1,14 +1,22 @@
 ---
 aliases: [Recent Context]
 tags: [meta, session-start]
-updated: 2026-11-12
+updated: 2026-12-01
 ---
 
 # Hot (Recent Context Cache)
 
 **Purpose:** last-session state. Read first. ≤500 words. Older entries live in `wiki/Log.md`.
 
+**Terms:** speak the ratified ontology ([[2026-12-01-reactive-agents-ontology]]): harness, kernel, kernel capability (not "phase"), lifecycle phase, run > pass > iteration, exit gate.
+
 ---
+
+## 2026-12-01 — on `dev` (unpushed; v0.20 release held)
+
+- **Held for:** re-run of the tool schema allocator A/B after root fixes (first run REJECT: lookup tools were index-only). Gate now vetoes a single-task collapse.
+- **Landed:** one open-work check for finishing; evidence-based progress window; per-call context attribution in traces; MCP secret redaction in exports; model-written channel ack retired (narration default); gateway persona and single-consumer fixes; Gemini schema sanitizer.
+- **In flight:** real-time stop/pause/terminate; sandbox extra roots + `~`; memory capability-claim filter; public ontology rollout.
 
 ## 2026-11-12 — on `dev` (77 commits today)
 

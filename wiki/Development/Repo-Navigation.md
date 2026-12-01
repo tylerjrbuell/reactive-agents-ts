@@ -17,8 +17,9 @@ Use this table to find the authoritative file for each question. Do not browse `
 | Question | Authoritative path |
 |---|---|
 | What changed recently / what's in flight | `wiki/Hot.md` (≤500 words), then `wiki/Log.md` |
+| What a term means (harness, kernel, run, gate, …) | `wiki/Architecture/Design-Specs/2026-12-01-reactive-agents-ontology.md` |
 | Sequencing and release slicing | `wiki/Architecture/Specs/09-UNIFIED-PROGRAM.md` |
-| Product arc and exit gates | `wiki/Architecture/Specs/08-AGENTIC-OS-NORTH-STAR.md` |
+| Product arc and milestone gates | `wiki/Architecture/Specs/08-AGENTIC-OS-NORTH-STAR.md` |
 | Which spec is authoritative | `wiki/Architecture/Specs/DOCUMENT_INDEX.md` |
 | Open technical debt | `wiki/Architecture/DEBT-REGISTER.md` |
 | Feature designs | `wiki/Architecture/Design-Specs/` |
