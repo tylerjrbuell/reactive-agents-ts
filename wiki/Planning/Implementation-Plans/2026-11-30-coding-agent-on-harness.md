@@ -43,10 +43,10 @@ Evidence: code-read audit of v0.19.1 + dev (2026-11-30, no tests run). Upstream 
 2/30 pass across qwen3:4b, cogito:8b, qwen2.5-coder:7b. Runs hurt by primary cause: **N2** text tool calls never executed on the text-parse driver path (13; a wiring defect, every `supportsToolCalling: false` model, not coding-specific), **N1** false `success` on action tasks with no action (9 hurt, 25 false successes; shared terminal path), **N3** no workspace orientation at run start (4), gap 2 edit-verify (2), gap 5 file ergonomics (2); gaps 3, 4, 6, 8, 9 hurt 0. The build order changes to: N2 fix, then N1 + the verify-command half of gap 2 (ablation before default-on), then N3 with the gap-4 loader. All three are generic harness fixes, not coding features.
 
 **Root-fix queue (owner, 2026-11-30: fix the highest-impact, most common harness defects at the root with canonical solutions).** Each fix lands once, in the shared path, with a test that fails without it:
-1. N2 text-parse tool calls (kernel-warden, worktree), in progress.
-2. N1 terminal gate grounded in the tool ledger, plus the verify-command contract (kernel-warden, worktree; opt-in until ablation-warden passes it), in progress.
-3. N3 workspace orientation at run start, together with the AGENTS.md loader (runtime-warden).
-4. N5 shell refusal hints that contradict the allowlist: one source for both (tools-warden).
+1. N2 text-parse tool calls: **landed `101cc3870`** (resolver wired on every route; pin replays the recorded reply). Live re-check on qwen2.5-coder still to run.
+2. N1 terminal gate grounded in the tool ledger, plus the verify-command contract: **landed opt-in `cf3b920fa`** (`harness.actionGrounding`, `harness.verifyCommand`). Ablation-warden run pending before default-on; docs-warden to document both switches.
+3. N3 workspace orientation at run start, together with the AGENTS.md loader (runtime-warden), in progress.
+4. N5 shell refusal hints that contradict the allowlist: one source for both (tools-warden), in progress, bundled with the N2 resolver follow-ups (dead `createToolCallResolver` branch, route-wrong "natively" hint).
 5. N4 retry after `max_tokens` jumps to a 32k output budget and accepts degenerate repetition (owner found by tracing).
 6. `tool-surface-resolved` event disagrees with the wire tool list (`tool-surface.ts:633`, kernel-warden).
 7. `rax-diagnose` reports `cause=none` for false successes: needs an action-task rule (harness-warden).
