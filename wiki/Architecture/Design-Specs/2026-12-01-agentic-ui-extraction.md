@@ -1,0 +1,58 @@
+---
+type: design-spec
+status: proposed
+created: 2026-12-01
+tags: [cortex, ui-core, svelte, ui, extraction, builder-features]
+---
+
+# Agentic UI extraction: Cortex building blocks become ui-core and binding components
+
+## Why
+
+Cortex's UI holds a large amount of general agentic-app UI (composer and slash commands, durable-run control, resume and retry offers, approval and question cards, timelines, context charts, virtual list, tooltip, toasts, config forms). Any agentic app needs these. Per the standing rule "Cortex fixes are builder features", the general parts belong in the framework packages, customizable, and Cortex consumes them. Owner direction (2026-12-01): extract anything that generalizes, cleanly, as drop-in components.
+
+## Findings (inventory, 2026-12-01)
+
+- `packages/ui-core` (~10k lines) is the headless layer: protocol, state folds, formatters, headless voice. `packages/react` has hooks and headless components (`ApprovalGate`, `ChoiceCard`, `StepTimeline`, `CostMeter`, `AgentSurface`, `raStyles`). `packages/svelte` and `packages/vue` have stores and hooks only, no components, no styles.
+- Cortex UI is ~69k lines. Cortex imports `@reactive-agents/ui-core` in 177 files and `@reactive-agents/svelte` in 2. So Cortex dogfoods ui-core heavily and the Svelte binding barely.
+- Most candidate logic is already pure TypeScript view-models (resume-offer, run-stop, run-control-state, slash-command parse and filter, composer input rules, virtual-window, tooltip-placement, context-chart geometry, prompt variables, approval and question view-models, row builders).
+- Theming base is good: ~60 CSS custom properties `--cortex-*` (rgb-triplet channels, light and dark sets). 259 files reference `cortex-`.
+- Blockers seen repeatedly: `IconName` coupling, `CORTEX_SERVER_URL` and fetch inside "logic" modules, store imports inside components, `$app/environment`, `stores/settings` inside the tooltip action, test files importing Cortex fixtures.
+
+## Decisions (proposed)
+
+1. **Three layers.**
+   - `ui-core`: headless, framework-free view-models and controllers. No DOM, no framework, no fetch, no store imports. Controllers take callbacks (`onSend`, `onResume`, `onApprove`).
+   - `packages/svelte` (then react and vue, same block set): components built on ui-core view-models. React already has some; Svelte and Vue catch up block by block.
+   - Cortex: thin adapters (store wiring, endpoints) plus Cortex-only content (command lists, quick-bar items, config sections).
+2. **Customization strategy.** (a) CSS variables `--ra-*` with documented defaults and a `./styles.css` export; Cortex maps `--cortex-*` as aliases (no mass rename). (b) Svelte snippets for slots (`icon`, `header`, `actions`, `empty`, `row`) plus `class` passthrough; `data-ra-*` attribute hooks as in React. (c) Registries passed by props or context (slash commands, config sections, row renderers, icons), never globals. (d) Icons are plain string ids resolved through an icon registry, never a Cortex type.
+3. **Build pipeline.** `packages/svelte` must ship `.svelte` components: add `svelte-package` (or an equivalent) with a `svelte` export condition, `sideEffects` for CSS, and `./styles.css`. tsup alone cannot compile `.svelte` or runes. Cortex reads `dist`, so every extraction step must leave `bunx turbo run build` green and Cortex consuming the package.
+4. **Compatibility.** Cortex consumes each extracted block in the same change that extracts it (no dead library code). Public API additive; version stays lockstep. No behaviour change for Cortex.
+5. **Markdown** ships as an optional subpath so ui-core stays dependency-free.
+
+## Phases
+
+- **P0 pipeline (one-time):** svelte-package build for `packages/svelte`, `--ra-*` variable file and `./styles.css`, an icon registry, `./testing` fixtures separated from Cortex. Proof: one trivial component consumed by Cortex.
+- **P1 durable-run control:** move `run-stop`, `resume-offer`, `run-control-state`, `run-control-events` to ui-core; `ContinueStopped` and a `ControlButton` (pending text) to packages/svelte; Cortex `ChatContinueCard`, `ChatPauseButton` become adapters. Highest value, lowest coupling.
+- **P2 primitives:** `virtual-window`, `tooltip-placement` to ui-core; `VirtualList`, `Tooltip` (enabled flag injected), `Toaster` plus its store to packages/svelte.
+- **P3 composer:** generic slash-command registry, parser, filter, argument picker, composer input, mention trigger, queue and draft rules to ui-core; `Composer` and `SlashMenu` with slots to packages/svelte; Cortex keeps its command list as data.
+- **P4 cards and charts:** approval and question cards, `ListField` and `ConfigSection` shell, context attribution and chart (after decoupling two trace-shape imports), row components, markdown subpath.
+- **P5 parity:** React and Vue get the same blocks (React first, it already has some); conformance tests run the same view-model cases across bindings.
+
+## Not extracted
+
+Channel, beacon, MCP, memory-studio, gateway, settings, lab and run-store orchestration, `ChatPanel` and the other chat orchestrators, all `*-api.ts` modules. Only their presentational pieces extract.
+
+## Risks
+
+Icon coupling; tests inside component files that import Cortex fixtures; `$app/environment` in markdown; the tooltip's settings store; fetch inside loop-stop-resume and chat-approvals; the `--cortex-*` alias layer; Svelte runes in `.svelte.ts` files need the compiler in the package build.
+
+## Acceptance
+
+Per phase: `bun run repo verify` for ui-core, the binding package and Cortex; `bunx turbo run build` green; Cortex's UI test suite unchanged and green; the block has a ui-core unit suite plus one rendered-component test; docs page under `apps/docs` (ui integration) lists the block and its customization points.
+
+## Open owner questions
+
+1. Package home for Svelte components: `packages/svelte` (recommended, matches React) or a new `packages/svelte-ui`?
+2. Order: P1 first (recommended), or P3 composer first because it is the most requested drop-in?
+3. Vue parity: schedule after P5, or only on demand?
