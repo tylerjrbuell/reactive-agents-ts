@@ -92,6 +92,20 @@ These numbers are **estimated**: the trace records the text sent to the model, n
 
 A run seeded with a plan can need more loops than its configured maximum. With the **Plan budget** switch on (it is off by default), the framework raises the bound for the plan and records it; the feed shows "iteration budget raised to N for the plan" as a control row, and the loop readouts (the run header, Beacon, the agent card) use the raised bound.
 
+## Failures across runs
+
+**Failures** (`/runs/failures`, the **Failures** button on the Runs page) shows the pattern behind single runs: which causes, models, providers, strategies and tools fail most, and who the trace says is at fault. It is the Cortex twin of `rax-diagnose attribute --all`: each run is diagnosed by the framework's own trace analyzer (the same one behind **Why it ended**), then counted. Chat turns and desk runs are both included; sub-agent runs count under their parent, and Cortex's own utility calls (such as chat titles) are left out.
+
+- **Runs analysed, Failed, Succeeded but doubted, Stopped by you** and the problem rate (failed plus doubted, over all runs). A run you stopped is never counted as a failure.
+- **Who is at fault** splits the failed and doubted runs into harness, model, environment and unattributed.
+- **Why runs failed** ranks the framework's causes, each in its plain-language words.
+- **By model, provider and strategy** shows problem runs against all runs for each value, with the top cause.
+- **Over time** charts runs per day with the failed share drawn over each day, and a table of the same numbers.
+- **Tools** lists tools whose calls failed, with the failure rate, the runs hit and the most repeated error, so a tool that keeps rejecting its arguments shows up even when each run still ended well.
+- **Runs** lists the runs behind the numbers, newest first; each opens its run page and its **Why it ended** card.
+
+Every bucket, cause, tool and verdict is a link that narrows the whole page to it; the active filter shows as a chip, and the window (7 days, 30 days or all) and the filters live in the address, so a view can be bookmarked. The page states how much it read ("Based on 206 traces in the last 7 days, 195 analysed as runs"): it reads at most the newest 300 traces, stops at a time limit rather than hanging, and says so when it did either. Diagnoses are cached until a trace file changes, so reopening the page is fast.
+
 ## Compare runs
 
 **Compare runs** (`/runs/compare?a=&b=`) answers "what changed between these two runs", for example after you change a model, a strategy or a harness setting. Select exactly two runs in Runs and press **Compare**, or open a run and choose **Compare with…** in its More menu (runs with the same name are listed first; the open run is A).

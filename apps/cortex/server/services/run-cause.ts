@@ -23,6 +23,7 @@ import {
 } from "@reactive-agents/trace";
 import { CortexError } from "../errors.js";
 import { findRunTraceFile, traceDirs } from "./run-trace-file.js";
+import { traceFacts, type RunTraceFacts } from "./run-trace-facts.js";
 
 /** One trace event that supports a verdict, with the kernel loop it belongs to. */
 export interface RunCauseEvidence {
@@ -116,21 +117,35 @@ export interface RunCauseReader {
    * is `{ available: false, reason: "no-trace" }`.
    */
   readonly causeOfTrace: (file: string) => Effect.Effect<RunCauseReport, CortexError>;
+  /**
+   * The diagnosis and the run facts (model, strategy, start time, per-tool outcomes) of one
+   * trace file from ONE load, cached together by size+mtime. The failure dashboard reads
+   * every run through this, so it never parses a trace twice or runs a second analyzer.
+   * A missing file is `undefined`.
+   */
+  readonly analyzeTrace: (file: string) => Effect.Effect<AnalyzedTrace | undefined, CortexError>;
+}
+
+/** One trace's diagnosis and facts (see {@link RunCauseReader.analyzeTrace}). */
+export interface AnalyzedTrace {
+  readonly report: RunCauseReport;
+  readonly facts: RunTraceFacts;
 }
 
 interface CacheEntry {
   readonly stamp: string;
-  readonly report: RunCauseReport;
+  readonly analyzed: AnalyzedTrace;
 }
 
 /**
  * Build a {@link RunCauseReader} over `dirs` (default: the tracer's directories).
  * The cache key is the trace file's size and mtime, so a run still writing its
- * trace is re-diagnosed on the next read; at most `maxEntries` runs are kept.
+ * trace is re-diagnosed on the next read; at most `maxEntries` runs are kept (600:
+ * one failure-dashboard window).
  */
 export function makeRunCauseReader(opts: { readonly dirs?: () => readonly string[]; readonly maxEntries?: number } = {}): RunCauseReader {
   const dirs = opts.dirs ?? traceDirs;
-  const maxEntries = opts.maxEntries ?? 200;
+  const maxEntries = opts.maxEntries ?? 600;
   const cache = new Map<string, CacheEntry>();
   const remember = (key: string, entry: CacheEntry): void => {
     cache.delete(key);
@@ -142,32 +157,35 @@ export function makeRunCauseReader(opts: { readonly dirs?: () => readonly string
     }
   };
   /** The one diagnosis path: stat, cache by size+mtime, load, analyze. `label` only words errors. */
-  const diagnoseFile = (file: string, label: string): Effect.Effect<RunCauseReport, CortexError> =>
+  const analyzeFile = (file: string, label: string): Effect.Effect<AnalyzedTrace | undefined, CortexError> =>
     Effect.gen(function* () {
-      if (!existsSync(file)) return { available: false, reason: "no-trace" } as const;
+      if (!existsSync(file)) return undefined;
       const st = yield* Effect.try({
         try: () => statSync(file),
         catch: (cause) => new CortexError({ message: `Could not read the trace for ${label}`, cause }),
       });
       const stamp = `${st.size}:${st.mtimeMs}`;
       const hit = cache.get(file);
-      if (hit && hit.stamp === stamp) return hit.report;
+      if (hit && hit.stamp === stamp) return hit.analyzed;
       const trace = yield* Effect.tryPromise({
         try: () => loadTrace(file),
         catch: (cause) => new CortexError({ message: `Could not read the trace for ${label}`, cause }),
       });
-      const report = yield* Effect.try({
-        try: () => diagnoseTrace(trace),
+      const analyzed = yield* Effect.try({
+        try: (): AnalyzedTrace => ({ report: diagnoseTrace(trace), facts: traceFacts(trace) }),
         catch: (cause) => new CortexError({ message: `Could not diagnose run ${label}`, cause }),
       });
-      remember(file, { stamp, report });
-      return report;
+      remember(file, { stamp, analyzed });
+      return analyzed;
     });
+  const diagnoseFile = (file: string, label: string): Effect.Effect<RunCauseReport, CortexError> =>
+    analyzeFile(file, label).pipe(Effect.map((a) => a?.report ?? ({ available: false, reason: "no-trace" } as const)));
   return {
     causeOf: (runId) => {
       const file = findRunTraceFile(runId, dirs());
       return file === undefined ? Effect.succeed({ available: false, reason: "no-trace" } as const) : diagnoseFile(file, runId);
     },
     causeOfTrace: (file) => diagnoseFile(file, file),
+    analyzeTrace: (file) => analyzeFile(file, file),
   };
 }

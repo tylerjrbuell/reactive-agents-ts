@@ -2,6 +2,9 @@ import { Elysia } from "elysia";
 import { Effect } from "effect";
 import { createCortexRuntime } from "./runtime.js";
 import { runsRouter } from "./api/runs.js";
+import { runFailuresRouter } from "./api/run-failures.js";
+import { makeRunCauseReader } from "./services/run-cause.js";
+import { makeRunFactsReader } from "./services/run-facts-reader.js";
 import { agentConfigSourceRouter } from "./api/agent-config-source.js";
 import { messagesRouter } from "./api/messages.js";
 import { agentsRouter } from "./api/agents.js";
@@ -229,6 +232,8 @@ export async function startCortexServer(
   // Loopback bind or an access token: this Cortex may run docker and bind local ports for OAuth sign-in.
   const localActionsAllowed = isLoopbackHost(resolveCortexHostname(config.hostname, env.raw)) || token !== undefined;
   const speechSupervisor = createSpeechSupervisor({ settings: voiceSettings, docker: execDockerRunner });
+  const runCauseReader = makeRunCauseReader();
+  const runFactsReader = makeRunFactsReader({ analyzer: runCauseReader });
   const app = new Elysia()
     .onRequest(({ request }) => guardRequest(request, guard))
     .use(healthRouter)
@@ -238,7 +243,8 @@ export async function startCortexServer(
     .use(voiceRouter({ settings: voiceSettings, keys: providerKeys, supervisor: speechSupervisor, allowDocker: localActionsAllowed }))
     // One `.use` for two routers: this chain is at the compiler's type-depth limit.
     .use(new Elysia().use(capabilitiesRouter).use(strategyConflictRouter))
-    .use(runsRouter(runtime.storeLayer, runtime.runnerLayer))
+    // One diagnosis cache feeds the run view's cause card and the failure dashboard (`/api/runs/failures`).
+    .use(new Elysia().use(runsRouter(runtime.storeLayer, runtime.runnerLayer, runCauseReader)).use(runFailuresRouter(runFactsReader)))
     .use(
       agentConfigSourceRouter(runtime.storeLayer, {
         savedMcpServers: () => listMcpServers(runtime.rawDb).map((r) => ({ id: r.server_id, name: r.name })),

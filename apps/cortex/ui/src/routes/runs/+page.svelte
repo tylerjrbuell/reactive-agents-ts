@@ -172,6 +172,7 @@
       <PageHeader title="Runs" description="Every agent run Cortex has seen: chat turns, desk runs and gateway agents.">
         {#snippet actions()}
           <IconButton icon="retry" label="Reload runs" disabled={loading} onclick={() => void fetchRuns()} />
+          <Button icon="alert" href="/runs/failures">Failures</Button>
           <Button icon="plus" href="/lab">New run</Button>
         {/snippet}
       </PageHeader>
