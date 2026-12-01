@@ -10,6 +10,7 @@
 import { describe, test, expect } from "bun:test";
 import { Layer } from "effect";
 import { LLMService, TestLLMService } from "@reactive-agents/llm-provider";
+import { tool } from "@reactive-agents/tools";
 import { ChatEngine } from "../src/chat/engine.js";
 import { turnPosture } from "../src/chat/session-mode.js";
 import { AgentSession } from "../src/chat.js";
@@ -137,6 +138,10 @@ describe("seam: AgentSession public mode API", () => {
 
 describe("seam: plan mode reaches the live request (empty tool surface)", () => {
   type Req = import("@reactive-agents/llm-provider").CompletionRequest;
+  const probeTool = tool("sql-query", "Run a read-only SQL query", {
+    params: { input: { type: "string", required: true, description: "query" } },
+    handler: () => "answer=42",
+  });
   const run = async (mode: "plan" | "execute") => {
     const captured: Req[] = [];
     const base = TestLLMService([{ text: "FINAL ANSWER: one" }, { text: "FINAL ANSWER: two" }]);
@@ -144,7 +149,9 @@ describe("seam: plan mode reaches the live request (empty tool surface)", () => 
       ...base, complete: (r) => (captured.push(r), base.complete(r)), stream: (r) => (captured.push(r), base.stream(r)),
     }));
     const agent = await ReactiveAgents.create().withName("mode-live").withProvider("test").withModel("test-model")
-      .withReasoning().withTools().withReplayLLM(layer).withRequiredTools({ adaptive: false }).withMaxIterations(4).build();
+      // One domain tool: under disclosure "auto" (the default) a tool-less agent
+      // ships no tools array at all, which would make the execute guard vacuous.
+      .withReasoning().withTools({ tools: [probeTool] }).withReplayLLM(layer).withRequiredTools({ adaptive: false }).withMaxIterations(4).build();
     try {
       const s = agent.session();
       s.setMode(mode);

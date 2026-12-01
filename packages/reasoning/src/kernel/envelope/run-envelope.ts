@@ -98,6 +98,13 @@ export interface RunEnvelopeRails {
    */
   readonly maxCallsPerTool?: Readonly<Record<string, number>>;
   /**
+   * `.withTools({ focusedTools })`: tools the tool schema allocator always
+   * pins with their schema (tool-schema-allocator.ts). Presentation only: it
+   * never widens or narrows what may run. Read by the think phase's surface
+   * stage; never folded into `KernelInput`.
+   */
+  readonly focusedTools?: readonly string[];
+  /**
    * Live ask-user rail. When present, a `request_user_input` call is answered
    * inline: the act phase calls this, puts the answer (or an honest "no
    * answer") in the call's tool result, and the run keeps going. Absent ⇒ the
@@ -161,6 +168,8 @@ export interface BuildRunEnvelopeOptions {
   readonly currentTurnText?: string;
   /** See `RunEnvelopeRails.maxCallsPerTool`. */
   readonly maxCallsPerTool?: Readonly<Record<string, number>>;
+  /** See `RunEnvelopeRails.focusedTools`. */
+  readonly focusedTools?: readonly string[];
   /** See `RunEnvelopeRails.askUser`. */
   readonly askUser?: AskUserRail;
   /** See `RunEnvelopeRails.providerName` (the model facet). */
@@ -201,6 +210,7 @@ export function buildRunEnvelope(opts: BuildRunEnvelopeOptions = {}): RunEnvelop
       ...(opts.posture === "plan" ? { posture: opts.posture } : {}),
       ...(opts.currentTurnText !== undefined ? { currentTurnText: opts.currentTurnText } : {}),
       ...(opts.maxCallsPerTool !== undefined ? { maxCallsPerTool: opts.maxCallsPerTool } : {}),
+      ...(opts.focusedTools !== undefined && opts.focusedTools.length > 0 ? { focusedTools: opts.focusedTools } : {}),
       ...(opts.askUser !== undefined ? { askUser: opts.askUser } : {}),
       ...modelFacet(opts),
     },

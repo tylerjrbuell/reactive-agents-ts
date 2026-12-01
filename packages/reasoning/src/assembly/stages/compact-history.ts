@@ -2,10 +2,6 @@ import type { AssemblyCtx } from "../assembly-ctx.js";
 import { pushStage, recordCompaction } from "../trace.js";
 import { compact, type ResultInfo } from "../compaction.js";
 import { offersRecall } from "../result-store.js";
-import { budgetCost } from "../capability.js";
-import { resolveHarnessConfig } from "../../harness-config.js";
-import { wireSchemaCost, wireToolProfile } from "../../kernel/capabilities/reason/wire-parameter-schema.js";
-import type { ToolSchema } from "../../kernel/capabilities/attend/tool-formatting.js";
 
 /**
  * compactHistoryStage — the SINGLE compaction path (C4).
@@ -24,13 +20,6 @@ import type { ToolSchema } from "../../kernel/capabilities/attend/tool-formattin
 /** Never starve the thread below this many chars. */
 export const MIN_MESSAGE_CHARS = 2000;
 
-/** A kernel tool schema, the shape `buildThinkProviderRequest` feeds `project()`. */
-const isToolSchema = (s: unknown): s is ToolSchema =>
-  typeof s === "object" && s !== null &&
-  "name" in s && typeof s.name === "string" &&
-  "description" in s && typeof s.description === "string" &&
-  (!("parameters" in s) || s.parameters === undefined || Array.isArray(s.parameters));
-
 /**
  * Chars the MESSAGE thread may fill: the space left in the window AFTER the
  * non-message sections of the assembled prompt. `capability.window` is the raw
@@ -40,25 +29,20 @@ const isToolSchema = (s: unknown): s is ToolSchema =>
  * thread "within budget" could still overflow once assembled. Reserving that
  * headroom keeps the ASSEMBLED prompt within the window.
  *
- * Tool schemas are billed in wire tokens of what ships (`wireSchemaCost`, the
- * schema budget's unit and function), never the kernel `ToolSchema` JSON: that
- * object measured 6.5-8.6x the wire, so 40 MCP tools at a 32K window pushed
- * the limit to its floor and starved history (I5,
- * wiki/Research/Harness-Reports/2026-12-01-context-economy-system-map.md). On
- * native FC a harness tool does not ship and costs 0. For text-parse the tool
- * reference is rendered INTO the system prompt AND billed again here: a
- * deliberate conservative double-count (over-reservation compacts slightly
- * earlier, never under-budgets). Tokens convert at ×4 chars, the proxy used
- * everywhere else in assembly. The tokenizer family is not on the assembly
- * context, so the estimator uses its default (factor 1.0).
+ * Tool schemas are billed as the tool schema allocator spent them
+ * (`c.tools.schemaTokens`, `ToolSchemaAllocation.spent`): wire tokens of what
+ * ships, one number shared with the allocator and the trace. Compaction keeps
+ * no estimate of its own (I5: a kernel-JSON estimate measured 6.5-8.6x the
+ * wire and starved history,
+ * wiki/Research/Harness-Reports/2026-12-01-context-economy-system-map.md).
+ * For text-parse the tool reference is rendered INTO the system prompt AND
+ * billed again here: a deliberate conservative double-count (over-reservation
+ * compacts slightly earlier, never under-budgets). Tokens convert at ×4
+ * chars, the proxy used everywhere else in assembly.
  */
 export const messageLimitChars = (c: AssemblyCtx): number => {
   const inputBudgetTokens = Math.max(0, c.capability.window - c.capability.outputBudget);
-  const h = c.harness ?? resolveHarnessConfig();
-  const cost = wireSchemaCost(wireToolProfile(c.tools.detail, h.compactCallConstraints), {
-    nativeFC: c.capability.dialect === "native-fc",
-  });
-  const toolTokens = budgetCost(c.toolSchemas.filter(isToolSchema), { tokens: 0, cost });
+  const toolTokens = c.tools.schemaTokens ?? 0;
   return Math.max(MIN_MESSAGE_CHARS, (inputBudgetTokens - toolTokens) * 4 - c.systemPrompt.length);
 };
 

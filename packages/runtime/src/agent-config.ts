@@ -259,8 +259,10 @@ export const ToolsConfigSchema = Schema.Struct({
   terminal: Schema.optional(Schema.Union(Schema.Boolean, ShellConfigSchema)),
   /** Built-in opt-in: `true`, one name (sugar for `[name]`), or names/toolsets. See `ToolsOptions.builtins`. */
   builtins: Schema.optional(Schema.Union(Schema.Boolean, Schema.String, Schema.Array(Schema.String))),
-  /** How permitted tools are shown to the model. See `ToolsOptions.disclosure`. Default: undefined (tier default). */
-  disclosure: Schema.optional(Schema.Literal("all", "index", "discover")),
+  /** How permitted tools are shown to the model. See `ToolsOptions.disclosure`. Default: undefined ("auto"; "index" is a deprecated alias). */
+  disclosure: Schema.optional(Schema.Literal("auto", "all", "discover", "index")),
+  /** Tools-array tokens per turn for disclosure "auto". See `ToolsOptions.schemaBudget`. Default: undefined (4,000). */
+  schemaBudget: Schema.optional(Schema.Number),
   /**
    * Override the risk level of any tool by name, built-ins included.
    * The level decides, for example, whether a tool call embedded in prose or

@@ -399,6 +399,15 @@ export {
   scoresEntropyInline,
 } from "./kernel/state/kernel-constants.js";
 // ─── HarnessConfig — the typed per-agent harness control surface (W3) ───
+export { DEFAULT_TOOL_SCHEMA_BUDGET, MIN_TOOL_SCHEMA_BUDGET } from "./harness-config.js";
+// ─── Tool schema allocator: one owner of the tools array's size per turn ───
+// Presentation / reason / mode types are core's (`ToolPresentation`,
+// `ToolAllocationReason`, `ToolAllocatorMode` from @reactive-agents/core).
+export { allocateToolSchemas, toSurfaceAllocation } from "./kernel/capabilities/reason/tool-schema-allocator.js";
+export type {
+  ToolAllocationEntry,
+  ToolSchemaAllocation,
+} from "./kernel/capabilities/reason/tool-schema-allocator.js";
 export { resolveHarnessConfig, defaultResolvedHarness, fromDisclosureMode, resolveActOrAnswer, actOrAnswerIsDefault, resolveRunStartHarness, llmRecoveryBudgetOf, DEFAULT_LLM_RECOVERY_BUDGET, repetitionBackstopCalls, DEFAULT_REPETITION_BACKSTOP_FRACTION } from "./harness-config.js";
 export type {
   HarnessConfig,

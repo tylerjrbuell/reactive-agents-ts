@@ -839,10 +839,8 @@ export type ReactiveAgentsConfig = Schema.Schema.Type<typeof ReactiveAgentsConfi
    */
   readonly allowedTools?: readonly string[];
   /**
-   * Prompt-only tool guidance. When set, only these tools appear in the LLM prompt.
-   * Unlike allowedTools, this does NOT block execution — other tools remain callable.
-   * Use for soft guidance without hard restrictions. Takes precedence over allowedTools
-   * for prompt visibility when both are set.
+   * Prompt-only tool guidance: only these appear in the prompt, always with full schema
+   * (allocator pin); never blocks execution. Wins over allowedTools for prompt visibility.
    */
   readonly focusedTools?: readonly string[];
   /**
@@ -869,8 +867,10 @@ export type ReactiveAgentsConfig = Schema.Schema.Type<typeof ReactiveAgentsConfi
    * Unset: a built-in that is not opted in is not listed, discoverable or callable.
    */
   readonly builtins?: boolean | readonly string[];
-  /** `.withTools({ disclosure })`; unset ⇒ deprecated harness switches/env, then profile, then tier (tool-disclosure.ts). */
+  /** `.withTools({ disclosure })`; unset ⇒ deprecated harness switches/env, then profile, then "auto" (tool-disclosure.ts). */
   readonly toolDisclosure?: import("./engine/tool-disclosure.js").ToolDisclosure;
+  /** `.withTools({ schemaBudget })`: tools-array tokens per turn, as harness `toolSchemaBudget` (tool-disclosure.ts). */
+  readonly toolSchemaBudget?: number;
   /**
    * Per-model calibration mode. Resolved to a `ModelCalibration` in execution-engine
    * and forwarded to the kernel for steering channel selection and context tuning.

@@ -16,30 +16,32 @@ import {
 } from "../attend/tool-formatting.js";
 import { sanitizeToolName } from "../attend/context-utils.js";
 import { META_TOOLS } from "../../state/kernel-constants.js";
-import type { SchemaBudget } from "../../../assembly/capability.js";
+import type { SchemaCost, ToolPresentation } from "./tool-schema-allocator.js";
 
-/** How the active profile renders a tool on the wire (think.ts's `toWireTool` inputs). */
+/** How one tool renders on the wire (think.ts's `toWireTool` inputs). */
 export interface WireToolProfile {
-  /** Compact profiles ("names-only"/"names-and-types", the local tier) strip description prose. */
+  /** Compact rendering strips description prose at every depth. */
   readonly compactProfile: boolean;
-  /** What a compact profile keeps of a description (`harness.compactCallConstraints`). */
+  /** What a compact rendering keeps of the tool description. */
   readonly compactMode: CompactDescriptionMode;
 }
 
+/** A `full` tool: the schema as the tool declares it. */
+export const FULL_WIRE_PROFILE: WireToolProfile = { compactProfile: false, compactMode: "none" };
+
 /**
- * The active profile's wire rule from its schema detail and the harness's
- * `compactCallConstraints`. One derivation for every reader of wire cost: the
- * schema budget (resolve-think-surface.ts) and the message limit
- * (assembly/stages/compact-history.ts).
+ * A `compact` tool: descriptions stripped at every depth; types, `required`,
+ * enums and the value-constraint sentences kept (stripped constraints break
+ * calls: the compactCallConstraints ablation, 2026-11-10).
  */
-export function wireToolProfile(
-  detail: "names-only" | "names-and-types" | "full" | undefined,
-  compactCallConstraints: boolean | undefined,
-): WireToolProfile {
-  return {
-    compactProfile: detail === "names-only" || detail === "names-and-types",
-    compactMode: compactCallConstraints === true ? "constraints" : "none",
-  };
+export const COMPACT_WIRE_PROFILE: WireToolProfile = { compactProfile: true, compactMode: "constraints" };
+
+/**
+ * The wire rule for one tool's allocated presentation (tool-schema-allocator.ts).
+ * The one derivation think.ts's wire array and the allocator's cost share.
+ */
+export function wireProfileFor(presentation: ToolPresentation): WireToolProfile {
+  return presentation === "compact" ? COMPACT_WIRE_PROFILE : FULL_WIRE_PROFILE;
 }
 
 /** One provider `tools:` entry, exactly as think.ts ships it. */
@@ -57,15 +59,18 @@ export interface WireTool {
  * the schema budget bills what ships.
  */
 export function toWireTool(ts: ToolSchema, profile: WireToolProfile): WireTool {
+  // A schema without a parameter list (an untyped caller) ships no parameters
+  // rather than failing the turn: the allocator bills every visible tool.
+  const params = Array.isArray(ts.parameters) ? ts.parameters : [];
   return {
     name: sanitizeToolName(ts.name),
     description: profile.compactProfile ? compactToolDescription(ts, profile.compactMode) : ts.description,
     inputSchema: {
       type: "object" as const,
       properties: Object.fromEntries(
-        (ts.parameters ?? []).map((p) => [p.name, buildWireParameterSchema(p, profile.compactProfile)]),
+        params.map((p) => [p.name, buildWireParameterSchema(p, profile.compactProfile)]),
       ),
-      required: (ts.parameters ?? []).filter((p) => p.required).map((p) => p.name),
+      required: params.filter((p) => p.required).map((p) => p.name),
     },
   };
 }
@@ -75,15 +80,15 @@ export const isHarnessTool = (ts: ToolSchema): boolean =>
   ts.scope === "harness" || (ts.scope !== "domain" && META_TOOLS.has(ts.name));
 
 /**
- * The schema budget's unit: one tool's wire entry for the active profile, in
- * tokens from the shared estimator (`estimateTokenCount`, the same arithmetic
- * the head-truncation guard bills the `tools:` array with). On native FC a
- * harness tool does not ship, so it costs 0. Memoized per schema object.
+ * The schema budget's unit: one tool's wire entry under `profile`, in tokens
+ * from the shared estimator (`estimateTokenCount`, the same arithmetic the
+ * head-truncation guard bills the `tools:` array with). On native FC a harness
+ * tool does not ship, so it costs 0. Memoized per schema object.
  */
 export function wireSchemaCost(
   profile: WireToolProfile,
   options: { readonly tokenizerFamily?: TokenizerFamily; readonly nativeFC: boolean },
-): SchemaBudget<ToolSchema>["cost"] {
+): (ts: ToolSchema) => number {
   const memo = new WeakMap<ToolSchema, number>();
   return (ts) => {
     const known = memo.get(ts);
@@ -94,6 +99,11 @@ export function wireSchemaCost(
     memo.set(ts, tokens);
     return tokens;
   };
+}
+
+/** The allocator's cost: one tool's wire tokens at `full` and at `compact` (tool-schema-allocator.ts). */
+export function schemaCostFor(options: { readonly tokenizerFamily?: TokenizerFamily; readonly nativeFC: boolean }): SchemaCost {
+  return { full: wireSchemaCost(FULL_WIRE_PROFILE, options), compact: wireSchemaCost(COMPACT_WIRE_PROFILE, options) };
 }
 
 /**

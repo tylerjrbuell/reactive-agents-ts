@@ -25,7 +25,29 @@ import type { MetaToolsConfig } from "../../types.js";
 import { asBuilderState, type BuilderState } from "./_state.js";
 import { ToolsOptionError } from "../../errors.js";
 import { normalizeBuiltinsOption } from "../builtins-option.js";
-import { isToolDisclosure, TOOL_DISCLOSURE_VALUES } from "../../engine/tool-disclosure.js";
+import { MIN_TOOL_SCHEMA_BUDGET } from "@reactive-agents/reasoning";
+import {
+  isToolDisclosure,
+  makeIndexAliasNotice,
+  TOOL_DISCLOSURE_CHOICES,
+} from "../../engine/tool-disclosure.js";
+
+/**
+ * The `disclosure: "index"` deprecation notice: printed once per process, at
+ * the first `.withTools()` call (or `fromConfig`) that uses it. Exported so
+ * the pin can read `fired`.
+ */
+export const indexAliasNotice = makeIndexAliasNotice(emitBuilderNotice);
+
+/**
+ * Why `schemaBudget` is invalid, or undefined when it is valid: an integer of
+ * at least `MIN_TOOL_SCHEMA_BUDGET` (500) tokens. Pure — exported for the pin.
+ */
+export const invalidSchemaBudget = (value: unknown): string | undefined =>
+  typeof value === "number" && Number.isInteger(value) && value >= MIN_TOOL_SCHEMA_BUDGET
+    ? undefined
+    : `withTools({ schemaBudget: ${String(value)} }): the budget is tokens for the tools array per turn ` +
+      `and must be an integer of at least ${MIN_TOOL_SCHEMA_BUDGET}. Leave it unset for the default (4,000).`;
 
 /**
  * Merge a required-tools config fragment into `_requiredToolsConfig` — the
@@ -77,6 +99,7 @@ const TOOLS_OPTION_KEYS: Readonly<Record<keyof ToolsOptions, true>> = {
   adaptive: true,
   builtins: true,
   disclosure: true,
+  schemaBudget: true,
   terminal: true,
   required: true,
   riskLevels: true,
@@ -115,6 +138,8 @@ const TOOLS_OPTION_SUGGESTIONS: Readonly<Record<string, keyof ToolsOptions>> = {
   workspaceInfo: "workspaceContext",
   disclosureMode: "disclosure",
   toolDisclosure: "disclosure",
+  schemaTokens: "schemaBudget",
+  schemaBudgetTokens: "schemaBudget",
 };
 
 /**
@@ -162,8 +187,11 @@ export const unknownToolsOptionKeys = (
  * throws `ToolsOptionError` before any state changes, as does a `workspace`
  * that is not an existing directory; a valid `workspace` is stored absolute
  * (a later call's `workspace` replaces an earlier one). An unknown
- * `disclosure` mode, or a scalar `builtins` name that resolves to no built-in,
- * also throws `ToolsOptionError`; a valid scalar name is stored as `[name]`.
+ * `disclosure` mode, a `schemaBudget` that is not an integer >= 500, or a
+ * scalar `builtins` name that resolves to no built-in, also throws
+ * `ToolsOptionError`; a valid scalar name is stored as `[name]`. The
+ * deprecated `disclosure: "index"` is stored as `"auto"` and prints one
+ * notice per process.
  *
  * Unknown keys are ignored as before, but each one now logs one warning
  * naming the key and, when recognizable, the key it meant.
@@ -191,9 +219,12 @@ export const applyWithTools = (
       option: "disclosure",
       message:
         `withTools({ disclosure: "${String(options.disclosure)}" }): unknown mode. ` +
-        `Use one of ${TOOL_DISCLOSURE_VALUES.map((m) => `"${m}"`).join(", ")}.`,
+        `Use one of ${TOOL_DISCLOSURE_CHOICES.map((m) => `"${m}"`).join(", ")}.`,
     });
   }
+  const badBudget = options?.schemaBudget !== undefined ? invalidSchemaBudget(options.schemaBudget) : undefined;
+  if (badBudget !== undefined) throw new ToolsOptionError({ option: "schemaBudget", message: badBudget });
+  if (options?.disclosure !== undefined) indexAliasNotice(options.disclosure);
   // `builtins: "x"` is stored as `["x"]`, so state and every reader keep the
   // `boolean | string[]` shape and both spellings resolve identically.
   const builtins = normalizeBuiltinsOption(options?.builtins);
@@ -224,6 +255,9 @@ export const applyWithTools = (
         : {}),
       ...(workspace !== undefined ? { workspace: workspace.right } : {}),
       ...(rest.builtins !== undefined ? { builtins: builtins.right } : {}),
+      // The deprecated alias is stored as what it means, so `toConfig()` and
+      // the run record say "auto".
+      ...(rest.disclosure === "index" ? { disclosure: "auto" as const } : {}),
     };
     if (required !== undefined) {
       mergeRequiredToolsConfig(s, normalizeRequired(required));

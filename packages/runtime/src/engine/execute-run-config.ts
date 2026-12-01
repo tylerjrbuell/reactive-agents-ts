@@ -45,7 +45,7 @@ const SECRET_ENV_NAME = /KEY|TOKEN|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL/i;
 /** The snapshot document. */
 export type RunConfigSnapshot = {
   readonly mechanisms: Readonly<Record<string, unknown>>;
-  /** Resolved tool disclosure and the layer that decided it (tool-disclosure.ts). */
+  /** Resolved tool disclosure, the layer that decided it and the tools-array budget (tool-disclosure.ts). */
   readonly disclosure: ResolvedDisclosure;
   readonly builder: Readonly<Record<string, unknown>>;
   readonly env: Readonly<Record<string, string>>;
@@ -140,6 +140,7 @@ export function buildRunConfigSnapshot(args: {
     toolIndex: harness.toolIndex,
     toolIndexMaxEntries: harness.toolIndexMaxEntries,
     disclosureMode: harness.disclosureMode,
+    toolSchemaBudget: harness.toolSchemaBudget,
     verboseRules: harness.verboseRules,
     recencyBudgetChars: harness.recencyBudgetChars,
     toolResultBudgetChars: harness.toolResultBudgetChars,

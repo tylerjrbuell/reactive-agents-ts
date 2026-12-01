@@ -59,7 +59,11 @@ async function run(
         { text: "Using it.", toolCall: { name: call.name, args: call.args } },
         { text: "FINAL ANSWER: done." },
       ] as never)
-      .withTools({ builtins: [...builtins], tools: [...extraTools], adaptive: false } as never)
+      // `discover-tools` is registered only under disclosure "discover" since
+      // the default became "auto" (2026-12-01, the index lists hidden tools
+      // instead). Every cell opts in, so the ATTACK cell exercises a live
+      // discovery listing and the CONTROL cells have one to read.
+      .withTools({ builtins: [...builtins], tools: [...extraTools], adaptive: false, disclosure: "discover" } as never)
       .withReasoning({ defaultStrategy: "reactive" })
       .withMaxIterations(5)
       .build();

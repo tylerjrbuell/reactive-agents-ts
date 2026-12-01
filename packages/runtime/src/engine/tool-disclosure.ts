@@ -1,14 +1,18 @@
 /**
- * tool-disclosure.ts — the public `.withTools({ disclosure })` setting and the
- * ONE precedence rule for how a run's permitted tools are presented.
+ * tool-disclosure.ts — the public `.withTools({ disclosure, schemaBudget })`
+ * settings and the ONE precedence rule for how a run's permitted tools are
+ * presented.
  *
  * Disclosure and permission are separate axes (skills-and-extension-model
  * spec §12.2): the permitted set decides what MAY run; disclosure decides only
  * how that set is shown. Nothing here widens the permitted set.
  *
- * The public values map onto today's internal modes, with no new mechanism
- * (spec §12.5 F2): `all` → `full`, `index` → `index`, `discover` → `discover`.
- * `hybrid` stays an internal tier default and has no public name.
+ * The public values map onto the internal modes (spec
+ * 2026-12-01-tool-schema-allocator, "Public API (DX)"): `auto` → `auto` (the
+ * tool schema allocator, the default on every tier), `all` → `full`,
+ * `discover` → `discover`, and the deprecated `index` → `auto`.
+ * `schemaBudget` is the allocator's tools-array budget (harness
+ * `toolSchemaBudget`); `all` ignores it.
  *
  * Precedence, highest first (spec §12.7 change 5):
  *   1. `.withTools({ disclosure })`
@@ -16,18 +20,25 @@
  *      switches, then the `RA_LAZY_TOOLS` / `RA_TOOL_DISCOVERY` / `RA_TOOL_INDEX`
  *      env flags
  *   3. `contextProfile.toolDisclosureMode`
- *   4. the tier default
- * The winner and its source are recorded on `run-started.config.disclosure`.
+ *   4. the default, `auto`
+ * The winner, its source and the budget are recorded on
+ * `run-started.config.disclosure`.
  */
-import { fromDisclosureMode } from "@reactive-agents/reasoning";
+import { DEFAULT_TOOL_SCHEMA_BUDGET, fromDisclosureMode } from "@reactive-agents/reasoning";
 import type { HarnessConfig, ResolvedHarness, ToolDisclosureMode } from "@reactive-agents/reasoning";
 import type { ReactiveAgentsConfig } from "../types.js";
 
-/** Public disclosure setting for `.withTools({ disclosure })`. */
-export type ToolDisclosure = "all" | "index" | "discover";
+/**
+ * Public disclosure setting for `.withTools({ disclosure })`. `"index"` is a
+ * deprecated alias of `"auto"`, accepted so existing code keeps working.
+ */
+export type ToolDisclosure = "auto" | "all" | "discover" | "index";
 
 /** Every valid {@link ToolDisclosure} value, for runtime validation of untyped callers. */
-export const TOOL_DISCLOSURE_VALUES: readonly ToolDisclosure[] = ["all", "index", "discover"];
+export const TOOL_DISCLOSURE_VALUES: readonly ToolDisclosure[] = ["auto", "all", "discover", "index"];
+
+/** The values to suggest in messages and UIs (the deprecated alias left out). */
+export const TOOL_DISCLOSURE_CHOICES: readonly ToolDisclosure[] = ["auto", "all", "discover"];
 
 /** Type guard: `value` is a valid {@link ToolDisclosure}. */
 export const isToolDisclosure = (value: unknown): value is ToolDisclosure =>
@@ -35,22 +46,53 @@ export const isToolDisclosure = (value: unknown): value is ToolDisclosure =>
 
 /** The internal mode each public value maps onto. */
 const INTERNAL_MODE: Readonly<Record<ToolDisclosure, ToolDisclosureMode>> = {
+  auto: "auto",
   all: "full",
-  index: "index",
   discover: "discover",
+  index: "auto",
 };
 
-/** The layer that decided a run's disclosure. */
-export type DisclosureSource = "withTools" | "harness" | "env" | "profile" | "tier";
+/** The one-line notice for the deprecated `"index"` value. */
+export const INDEX_ALIAS_NOTICE =
+  `withTools({ disclosure: "index" }) is deprecated: it is an alias of "auto" (the default). ` +
+  `Use "auto", or leave disclosure unset.`;
 
 /**
- * The resolved disclosure of a run. `mode` uses the public names; `hybrid` is
- * the internal mid-tier default, and `custom` is a switch combination a caller
- * built from the deprecated switches that matches no named mode.
+ * A notice that prints at most once for the life of its noticer. `fired`
+ * reports whether it has printed. Exported for the pin; the module keeps one
+ * noticer, so the deprecation prints once per process.
+ */
+export interface OnceNotice {
+  (value: ToolDisclosure): void;
+  readonly fired: boolean;
+}
+
+/** Make a noticer that calls `emit` with {@link INDEX_ALIAS_NOTICE} the first time it sees `"index"`. */
+export function makeIndexAliasNotice(emit: (message: string) => void): OnceNotice {
+  let fired = false;
+  const notice = (value: ToolDisclosure): void => {
+    if (value !== "index" || fired) return;
+    fired = true;
+    emit(INDEX_ALIAS_NOTICE);
+  };
+  return Object.defineProperty(notice, "fired", { get: () => fired }) as OnceNotice;
+}
+
+/** The layer that decided a run's disclosure. */
+export type DisclosureSource = "withTools" | "harness" | "env" | "profile" | "default";
+
+/**
+ * The resolved disclosure of a run. `mode` uses the public names (the
+ * deprecated `"index"` reports as `"auto"`); `custom` is a switch combination a
+ * caller built from the deprecated switches that matches no named mode.
+ * `schemaBudget` is the tools-array budget in wire tokens per turn the
+ * allocator uses (`.withTools({ schemaBudget })`, else
+ * `contextProfile.toolSchemaBudget`, else 4,000); mode `"all"` ignores it.
  */
 export interface ResolvedDisclosure {
-  readonly mode: ToolDisclosure | "hybrid" | "custom";
+  readonly mode: Exclude<ToolDisclosure, "index"> | "custom";
   readonly source: DisclosureSource;
+  readonly schemaBudget: number;
 }
 
 const DISCLOSURE_SWITCHES = ["lazyDisclosure", "toolDiscovery", "toolIndex"] as const;
@@ -58,42 +100,62 @@ const DISCLOSURE_ENV_FLAGS = ["RA_LAZY_TOOLS", "RA_TOOL_DISCOVERY", "RA_TOOL_IND
 
 /**
  * The harness config a run resolves with: the caller's `.withHarness()` config,
- * with `.withTools({ disclosure })` expanded over its three disclosure switches.
- * Every switch is set explicitly, so neither `.withHarness` nor an env flag can
- * leak through. Unset disclosure returns the caller's config object unchanged,
- * so the envelope is byte-identical to one built without this setting.
+ * with `.withTools({ disclosure })` expanded over its three disclosure switches
+ * and `.withTools({ schemaBudget })` as `toolSchemaBudget`. Every switch is set
+ * explicitly, so neither `.withHarness` nor an env flag can leak through. With
+ * neither set, returns the caller's config object unchanged, so the envelope is
+ * byte-identical to one built without these settings.
  */
 export function disclosureHarness(config: ReactiveAgentsConfig): HarnessConfig | undefined {
   const harness = config.reasoningOptions?.harness;
-  if (config.toolDisclosure === undefined) return harness;
-  return { ...harness, ...fromDisclosureMode(INTERNAL_MODE[config.toolDisclosure]) };
+  if (config.toolDisclosure === undefined && config.toolSchemaBudget === undefined) return harness;
+  return {
+    ...harness,
+    ...(config.toolDisclosure !== undefined ? fromDisclosureMode(INTERNAL_MODE[config.toolDisclosure]) : {}),
+    ...(config.toolSchemaBudget !== undefined ? { toolSchemaBudget: config.toolSchemaBudget } : {}),
+  };
 }
 
-/** Name the resolved switch combination in public terms. */
-function modeOf(h: Pick<ResolvedHarness, "lazyDisclosure" | "toolDiscovery" | "toolIndex">): ResolvedDisclosure["mode"] {
+type DisclosureSwitches = Pick<ResolvedHarness, "lazyDisclosure" | "toolDiscovery" | "toolIndex" | "disclosureMode">;
+
+/**
+ * Name the resolved switch combination in public terms, by the kernel's own
+ * rule (tool-surface.ts): pruning off is `all`; an explicit `discover` stays
+ * strict; otherwise the tool index selects the allocator (`auto`).
+ */
+function modeOf(h: DisclosureSwitches): ResolvedDisclosure["mode"] {
   if (!h.lazyDisclosure) return "all";
-  if (h.toolIndex && h.toolDiscovery) return "hybrid";
-  if (h.toolIndex) return "index";
+  if (h.disclosureMode === "discover") return "discover";
+  if (h.toolIndex) return "auto";
   if (h.toolDiscovery) return "discover";
   return "custom";
 }
 
 /**
- * Report which layer decided the run's disclosure and the mode it resolved to.
- * `resolved` is the harness the run actually resolved (via
- * {@link disclosureHarness}); `env` is the process environment it read.
+ * Report which layer decided the run's disclosure, the mode it resolved to and
+ * the tools-array budget. `resolved` is the harness the run actually resolved
+ * (via {@link disclosureHarness}); `env` is the process environment it read.
  * Pure apart from its arguments.
  */
 export function resolveDisclosure(
   config: ReactiveAgentsConfig,
-  resolved: Pick<ResolvedHarness, "lazyDisclosure" | "toolDiscovery" | "toolIndex">,
+  resolved: DisclosureSwitches & Pick<ResolvedHarness, "toolSchemaBudget">,
   env: NodeJS.ProcessEnv,
 ): ResolvedDisclosure {
-  if (config.toolDisclosure !== undefined) return { mode: config.toolDisclosure, source: "withTools" };
+  const schemaBudget =
+    resolved.toolSchemaBudget ?? config.contextProfile?.toolSchemaBudget ?? DEFAULT_TOOL_SCHEMA_BUDGET;
+  const at = (mode: ResolvedDisclosure["mode"], source: DisclosureSource): ResolvedDisclosure => ({
+    mode,
+    source,
+    schemaBudget,
+  });
+  if (config.toolDisclosure !== undefined) {
+    return at(config.toolDisclosure === "index" ? "auto" : config.toolDisclosure, "withTools");
+  }
   const mode = modeOf(resolved);
   const harness = config.reasoningOptions?.harness;
-  if (DISCLOSURE_SWITCHES.some((k) => harness?.[k] !== undefined)) return { mode, source: "harness" };
-  if (DISCLOSURE_ENV_FLAGS.some((k) => (env[k] ?? "") !== "")) return { mode, source: "env" };
-  if (config.contextProfile?.toolDisclosureMode !== undefined) return { mode, source: "profile" };
-  return { mode, source: "tier" };
+  if (DISCLOSURE_SWITCHES.some((k) => harness?.[k] !== undefined)) return at(mode, "harness");
+  if (DISCLOSURE_ENV_FLAGS.some((k) => (env[k] ?? "") !== "")) return at(mode, "env");
+  if (config.contextProfile?.toolDisclosureMode !== undefined) return at(mode, "profile");
+  return at(mode, "default");
 }

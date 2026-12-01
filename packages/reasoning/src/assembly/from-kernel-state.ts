@@ -39,7 +39,7 @@ export function fromKernelState(
   state: KernelState,
   profile: ContextProfile,
   persona: { system: string },
-  tools: { schemas: readonly unknown[] },
+  tools: { schemas: readonly unknown[]; schemaTokens?: number },
   /**
    * Canonical task text (KernelInput.task). Used as the goal fallback when the
    * conversation thread has not been seeded with a user turn — `state.messages`

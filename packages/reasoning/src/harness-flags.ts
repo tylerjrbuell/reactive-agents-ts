@@ -53,18 +53,17 @@ export function lazyDisclosureEnabled(defaultValue = true): boolean {
  * Registration of the `discover-tools` meta-tool — the escape hatch that lets
  * the model surface a permitted tool that lazy disclosure pruned from view.
  *
- * Default ON. `RA_TOOL_DISCOVERY=0` turns off discovery ALONE, leaving pruning
- * intact — the arm F3 needs and could not previously express. Falls back to
- * `RA_LAZY_TOOLS` so the legacy compound switch keeps working.
+ * Default OFF since 2026-12-01 (the tool schema allocator's index lists hidden
+ * tools by name; `disclosure: "discover"` turns it on). `RA_TOOL_DISCOVERY=1`
+ * turns it on, `=0` off. `RA_LAZY_TOOLS=0` still turns it off with pruning.
  *
  * Note the dependency, which is real rather than incidental: with pruning off
  * every permitted tool is already visible, so discovery has nothing to add.
  */
-export function toolDiscoveryEnabled(defaultValue = true): boolean {
+export function toolDiscoveryEnabled(defaultValue = false): boolean {
   const explicit = readFlag("RA_TOOL_DISCOVERY");
   if (explicit !== undefined) return !isOff(explicit);
-  const lazy = readFlag("RA_LAZY_TOOLS");
-  return lazy === undefined ? defaultValue : !isOff(lazy);
+  return isOff(readFlag("RA_LAZY_TOOLS")) ? false : defaultValue;
 }
 
 /**
@@ -78,21 +77,20 @@ export function toolDiscoveryEnabled(defaultValue = true): boolean {
  * hidden tools directly in the dynamic tail instead — no FC schema tax, just
  * plain text, only present when something is actually hidden.
  *
- * Default OFF pending an ablation-warden cross-tier measurement — see
- * wiki/Planning/Implementation-Plans/2026-08-19-lightweight-tool-index-progressive-disclosure.md.
- * `RA_TOOL_INDEX=1` to enable for probing.
- *
- * See wiki/Decisions/2026-09-15-experimental-flag-verdicts.md — KEEP-OPT-IN
- * (insufficient measurement power / non-accuracy audit purpose), 2026-09-15.
+ * Default ON since 2026-12-01: with lazy disclosure it selects the tool schema
+ * allocator (disclosure `"auto"`, kernel/capabilities/reason/tool-schema-allocator.ts),
+ * whose rule 4 is this index. Spec:
+ * wiki/Architecture/Design-Specs/2026-12-01-tool-schema-allocator.md (the
+ * default change is ablation-gated there). `RA_TOOL_INDEX=0` turns it off.
  */
-export function toolIndexEnabled(defaultValue = false): boolean {
+export function toolIndexEnabled(defaultValue = true): boolean {
   const v = readFlag("RA_TOOL_INDEX");
   return v === undefined ? defaultValue : v === "1";
 }
 
 /**
- * Env-flag fallback for `ContextProfile.toolIndexMaxEntries` ("hybrid" mode's
- * cap — see context-profile.ts) — no public builder API sets the field
+ * Env-flag fallback for `ContextProfile.toolIndexMaxEntries` (the tool index's
+ * line cap — see context-profile.ts) — no public builder API sets the field
  * per-run yet, so this is the only way to drive it outside a
  * `CONTEXT_PROFILES` tier default. `profile.toolIndexMaxEntries` always wins
  * when set; this is consulted only as a fallback. Unset ⇒ undefined (no cap,

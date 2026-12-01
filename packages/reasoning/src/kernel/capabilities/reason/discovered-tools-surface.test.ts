@@ -76,7 +76,9 @@ const baseInputs = (over: Partial<ToolSurfaceInputs> = {}): ToolSurfaceInputs =>
   missingRequiredTools: [],
   pruneMinTools: 15,
   catalog: [schema("file-write"), schema("web-search"), schema("http-get")],
-  harness: resolveHarnessConfig(),
+  // Lazy prune with discover-tools, without the tool schema allocator: the
+  // discovery path this file pins.
+  harness: resolveHarnessConfig({ toolIndex: false, toolDiscovery: true }),
   ...over,
 });
 

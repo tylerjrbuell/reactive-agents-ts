@@ -66,13 +66,14 @@ import { markRendered } from "../../state/signal-ledger.js";
 import { closeSignal } from "../../state/signal-ledger.js";
 import { classifySignalEffect } from "../../loop/runner-helpers/signal-effect.js";
 import { META_TOOLS as META_TOOL_SET } from "../../../kernel/state/kernel-constants.js";
-import { buildToolIndexText, buildToolIndexCallableSchemas } from "./tool-index-disclosure.js";
+import { buildToolIndexText } from "./tool-index-disclosure.js";
+import { indexedTools, presentationOf, toSurfaceAllocation } from "./tool-schema-allocator.js";
 import { buildThinkProviderRequest } from "./build-think-provider-request.js";
 import { emitToolResultPairing, guidanceForProjectedThread } from "./tool-result-pairing.js";
 import { resolveThinkToolSurface } from "./resolve-think-surface.js";
 import { answerTurnSlips, emitToolsWithheld, guidanceForToolsWithheld, refuseWithheldToolCall, shouldWithholdTools, withheldTurnCalledTool } from "./unresolved-tool-call.js";
 import { answerTurnPending, emitAnswerTurn, guidanceForAnswerTurn } from "./answer-turn.js";
-import { toWireTool as toWireToolFor } from "./wire-parameter-schema.js";
+import { toWireTool as toWireToolFor, wireProfileFor } from "./wire-parameter-schema.js";
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
 import { decideLeanThinking } from "./lean-thinking.js";
 import { decideLeanFinalTurn, guidanceForLeanFinalTurn } from "./lean-final-turn.js";
@@ -100,9 +101,8 @@ export { computePromptSchemas } from "./tool-surface.js";
 /** Per-tier context pressure thresholds — local models get narrowed earlier. */
 export { CONTEXT_PRESSURE_THRESHOLDS, shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 
-// Tool-index disclosure helpers (RA_TOOL_INDEX) — moved verbatim to
-// tool-index-disclosure.ts; re-exported for existing import paths.
-export { buildToolIndexCallableSchemas, buildToolIndexText } from "./tool-index-disclosure.js";
+// Tool-index text helper — tool-index-disclosure.ts; re-exported for existing import paths.
+export { buildToolIndexText } from "./tool-index-disclosure.js";
 
 // Planning-pattern prose heuristics — moved verbatim to
 // final-answer-heuristics.ts; re-exported for existing import paths.
@@ -274,7 +274,7 @@ export function handleThinking(
     // (tools ride the FC `tools` array); text-parse/weak-FC still get it.
     const requestAt = (s: KernelState, p: ContextProfile) =>
       buildThinkProviderRequest(s, p, effectiveSystemPrompt ?? "", promptSchemas, input.task, input.priorContext,
-        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture);
+        context.toolCallingDriver.mode, h, input.remainingGoals, withholdTools, input.posture, toolSurface.allocation?.spent);
     const { request, trace } = requestAt(state, profile);
     const systemPromptText: string = request.systemPrompt;
     const conversationMessages: LLMMessage[] = toLLMMessages(request.messages);
@@ -458,6 +458,7 @@ export function handleThinking(
         visible: promptSchemas.map((ts) => ts.name),
         callable: gatedToolSchemas.map((ts) => ts.name),
         reasons: [...surfaceReasons].map(([tool, reason]) => ({ tool, reason })),
+        ...(toolSurface.allocation !== undefined ? { allocation: toSurfaceAllocation(toolSurface.allocation) } : {}),
       });
     }
 
@@ -528,20 +529,14 @@ export function handleThinking(
         ].join("\n")
       : "";
 
-    // Lightweight tool index (2026-08-19, RA_TOOL_INDEX — see
-    // wiki/Planning/Implementation-Plans/2026-08-19-lightweight-tool-index-progressive-disclosure.md).
-    // Counter-proposal to 09 §5.2's discover-tools removal: `discover-tools`
-    // never fires (§5.2's own evidence) because the model has no signal
-    // anything is hidden — tool-surface.ts's `reasons` map already computes
-    // WHY each tool is hidden, every iteration, but only for tracing. This
-    // renders a cheap name+one-line index of the hidden set directly, no FC
-    // schema tax. Default OFF pending an ablation-warden measurement.
-    const toolIndexText = h.toolIndex && !withholdTools
+    // Tool index (2026-08-19; the allocator's rule 4 since 2026-12-01): one
+    // line per tool the schema allocator presents as `index`, so the model
+    // knows a permitted tool exists without paying for its schema.
+    const toolIndexText = !withholdTools
       ? buildToolIndexText(
-          toolIndexUniverse(toolSurface, input),
-          toolSurface.visible,
+          indexedTools(toolSurface.allocation, toolIndexUniverse(toolSurface, input)),
           profile.toolIndexMaxEntries ?? h.toolIndexMaxEntries,
-          toolSurface.indexBudget,
+          h.toolDiscovery,
         )
       : "";
 
@@ -670,44 +665,16 @@ export function handleThinking(
           (ts) => ts.scope === "domain" || (ts.scope !== "harness" && !META_TOOL_SET.has(ts.name)),
         )
       : gatedToolSchemas;
-    // The other half of the index fix (2026-08-19, see buildToolIndexCallableSchemas'
-    // JSDoc) — only matters on native-fc (text-parse doesn't send a `tools:`
-    // param at all, see the mode check below, so promoted schemas here are
-    // harmless no-ops for it). Dedup against gatedToolSchemas defensively —
-    // should never overlap by construction (promoted = hidden = not visible
-    // = not in gatedToolSchemas) but a name collision must not double-list.
-    const indexPromotedSchemas = h.toolIndex
-      ? buildToolIndexCallableSchemas(
-          toolIndexUniverse(toolSurface, input),
-          toolSurface.visible,
-          profile.toolIndexMaxEntries ?? h.toolIndexMaxEntries,
-          toolSurface.indexBudget,
-        )
-      : [];
-    const wireToolSchemas = indexPromotedSchemas.length === 0
-      ? baseWireToolSchemas
-      : [
-          ...baseWireToolSchemas,
-          ...indexPromotedSchemas.filter(
-            (ts) => !baseWireToolSchemas.some((existing) => existing.name === ts.name),
-          ),
-        ];
+    // Every schema on the wire is a visible tool the allocator presented
+    // `full` or `compact`; `index` tools ride only the index text above.
+    const wireToolSchemas = baseWireToolSchemas;
     if (struck) yield* emitToolsWithheld(state);
     if (answerTurn) yield* emitAnswerTurn(state);
-    // One wire builder (wire-parameter-schema.ts `toWireTool`), also the schema budget's unit.
-    // W2d 2.4 (FC payload honesty): on compact profiles
-    // ("names-only"/"names-and-types" — the local tier) the profile has
-    // ALREADY declared this model cannot afford description prose, yet the
-    // wire `tools:` array kept shipping it — measured ~4,000 corrected
-    // tokens ≈49% of an 8K window, ~80% of that descriptions. The wire
-    // array now honors the SAME semantics as the prompt-text stripper
-    // above (description cleared, not a second stripper): name, types,
-    // required list and enum values are KEPT; description strings are
-    // dropped. Full-detail profiles (mid/large/frontier) are
-    // byte-unchanged — big models keep tool fidelity. With
-    // compactCallConstraints the compact description keeps only value
-    // constraints (ablation 2026-11-10).
-    const toWireTool = (ts: ToolSchema) => toWireToolFor(ts, { compactProfile, compactMode });
+    // One wire builder (wire-parameter-schema.ts `toWireTool`), also the
+    // allocator's cost unit: each tool renders at its allocated presentation
+    // (tool-schema-allocator.ts). `compact` strips description prose at every
+    // depth and keeps types, required, enums and value constraints.
+    const toWireTool = (ts: ToolSchema) => toWireToolFor(ts, wireProfileFor(presentationOf(toolSurface.allocation, ts.name)));
     const llmTools = withholdTools ? [] : wireToolSchemas.map(toWireTool);
 
     // The ledger is final for this pass once render stamps land above; later

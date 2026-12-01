@@ -22,7 +22,7 @@ import { contentHash } from "../state/signal-ledger.js";
 import { emitThinking } from "./emit-thinking.js";
 import { exchangeAttribution, type ExchangeAttribution } from "./exchange-attribution.js";
 import { EventBus, emitErrorSwallowed, errorTag } from "@reactive-agents/core";
-import type { Rationale, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, PriceSource } from "@reactive-agents/core";
+import type { Rationale, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, PriceSource, ToolSurfaceAllocation } from "@reactive-agents/core";
 import {
   truncateExchangeText,
   EXCHANGE_SYSTEM_PROMPT_MAX,
@@ -212,6 +212,8 @@ export function emitToolSurfaceResolved(args: {
   readonly visible: readonly string[];
   readonly callable: readonly string[];
   readonly reasons: readonly { readonly tool: string; readonly reason: string }[];
+  /** The tool schema allocator's structured decision this turn (absent when none ran). */
+  readonly allocation?: ToolSurfaceAllocation;
 }): Effect.Effect<void, never> {
   return Effect.gen(function* () {
     const busOpt = yield* Effect.serviceOption(EventBus);
@@ -225,6 +227,7 @@ export function emitToolSurfaceResolved(args: {
         visible: args.visible,
         callable: args.callable,
         reasons: args.reasons,
+        ...(args.allocation !== undefined ? { allocation: args.allocation } : {}),
       })
       .pipe(
         Effect.catchAll((err) =>

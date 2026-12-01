@@ -63,6 +63,12 @@ export interface AssemblyInput {
     requiredTools?: readonly string[];
     /** Schema verbosity for the in-prompt tool reference (from profile). */
     detail?: "names-only" | "names-and-types" | "full";
+    /**
+     * Wire tokens of the tools array this request ships, as the tool schema
+     * allocator spent them (`ToolSchemaAllocation.spent`). Compaction reserves
+     * this; absent ⇒ no tools array is billed (a request with no allocator).
+     */
+    schemaTokens?: number;
   };
 }
 

@@ -42,8 +42,10 @@ import {
 import { CONTEXT_PROFILES } from "../../../context/context-profile.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 
-const STABLE = resolveHarnessConfig({ stableToolList: true });
-const DEFAULT = resolveHarnessConfig();
+// The lazy prune with discover-tools, without the tool schema allocator: the
+// surface these pins were written against.
+const STABLE = resolveHarnessConfig({ stableToolList: true, toolIndex: false, toolDiscovery: true });
+const DEFAULT = resolveHarnessConfig({ toolIndex: false, toolDiscovery: true });
 
 const schema = (name: string, scope?: "domain"): ToolSchema =>
   ({ name, description: `${name} tool`, parameters: [], ...(scope ? { scope } : {}) }) as ToolSchema;

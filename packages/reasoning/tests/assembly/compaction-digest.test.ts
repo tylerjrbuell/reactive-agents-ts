@@ -21,6 +21,7 @@ import { project } from "../../src/assembly/project.js";
 import { EventLog } from "../../src/assembly/event-log.js";
 import { ResultStore } from "../../src/assembly/result-store.js";
 import { resolveCapability } from "../../src/assembly/capability.js";
+import { schemaCostFor } from "../../src/kernel/capabilities/reason/wire-parameter-schema.js";
 
 /** The trace's crypto-price result (iter 3), verbatim: 315 chars. */
 const PRICE =
@@ -118,7 +119,11 @@ describe("project(): a large schema load still leaves every earlier result in th
       parameters: [],
     }));
     const capability = resolveCapability({ window: 32_768, outputBudget: 2000, dialect: "native-fc", tier: "local" });
-    const { request, trace } = project({ log, capability, store, persona: { system: "Agent" }, tools: { schemas: [...schemas, { name: "recall" }] } });
+    // Compaction reserves the tool schema allocator's spend (since 2026-12-01):
+    // these 40 schemas at full, in the allocator's unit.
+    const full = schemaCostFor({ nativeFC: true }).full;
+    const schemaTokens = schemas.reduce((n, s) => n + full(s), 0);
+    const { request, trace } = project({ log, capability, store, persona: { system: "Agent" }, tools: { schemas: [...schemas, { name: "recall" }], schemaTokens } });
     expect(trace.compaction).toBeDefined();
     const all = request.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
     expect(all).toContain(PRICE);

@@ -237,6 +237,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.harness.toolIndex` | `boolean` | no |  |
 | `reasoning.harness.toolIndexMaxEntries` | `number` | no |  |
 | `reasoning.harness.toolResultBudgetChars` | `number` | no |  |
+| `reasoning.harness.toolSchemaBudget` | `number` | no |  |
 | `reasoning.harness.treeOfThoughtExploreBudgetMs` | `number` | no |  |
 | `reasoning.harness.verboseRules` | `boolean` | no |  |
 | `reasoning.harness.verifyCommand` | `string` | no |  |
@@ -302,10 +303,11 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `tools.adaptive` | `boolean` | no |  |
 | `tools.allowedTools` | `array` | no |  |
 | `tools.builtins` | `boolean` \| `string` \| `string[]` | no |  |
-| `tools.disclosure` | `all` \| `index` \| `discover` | no |  |
+| `tools.disclosure` | `auto` \| `all` \| `discover` \| `index` | no |  |
 | `tools.focusedTools` | `array` | no |  |
 | `tools.maxCallsPerTool` | `object` | no |  |
 | `tools.riskLevels` | `object` | no |  |
+| `tools.schemaBudget` | `number` | no |  |
 | `tools.terminal` | `boolean` \| `object` | no |  |
 | `tools.webSearch.providers` | `array` | no |  |
 | `tools.workspace` | `string` | no |  |

@@ -17,7 +17,11 @@
  *      moved here verbatim from think.ts, its unit pins unchanged)
  *   3. required-tools gate narrowing  (previously buildToolSchemas in
  *      context-utils.ts)
- * and returns a per-tool REASON map so the next rw-9-class diagnosis is one
+ * Under disclosure "auto" (the default since 2026-12-01) stage 2 is the tool
+ * schema allocator (tool-schema-allocator.ts): each permitted tool ships
+ * full, compact or as an index line within the tools-array budget, and the
+ * result's `allocation` carries that presentation for the wire and the trace.
+ * It returns a per-tool REASON map so the next rw-9-class diagnosis is one
  * trace line (`tool-surface-resolved`), not a debug tap.
  *
  * Two invariants the resolver enforces BY CONSTRUCTION (property-tested in
@@ -38,8 +42,16 @@
 import { filterToolsByRelevance, rankToolsByRelevance, type ToolSchema } from "../attend/tool-formatting.js";
 import { META_TOOLS as META_TOOL_SET } from "../../state/kernel-constants.js";
 import type { ResolvedHarness } from "../../../harness-config.js";
-import { budgetCost, fillWithinBudget, type SchemaBudget } from "../../../assembly/capability.js";
 import { classifyToolProvenance } from "./wire-facts.js";
+import {
+  allocateToolSchemas,
+  toolNeedSignals,
+  DEFAULT_TOOL_SCHEMA_BUDGET,
+  type SchemaCost,
+  type ToolAllocationEntry,
+  type ToolSchemaAllocation,
+} from "./tool-schema-allocator.js";
+import { schemaCostFor } from "./wire-parameter-schema.js";
 
 /**
  * Pure prune-set computation for the think-phase tool disclosure.
@@ -379,13 +391,26 @@ export interface ToolSurfaceInputs {
    */
   readonly pin?: StableToolListPin;
   /**
-   * Wire tokens of tool schema this request may carry (`toolSchemaBudgetTokens`)
-   * and the unit a tool is billed in (`wireSchemaCost`: its wire entry for the
-   * active profile). Read only when the tool index is the disclosure mechanism
-   * (lazy, index on, not strict discover). Absent: no budget, the
-   * pre-2026-12-01 surface.
+   * The tool schema allocator's settings (tool-schema-allocator.ts): the
+   * tools-array budget in wire tokens, the tier, the cost function and the
+   * need signals the surface inputs do not already carry. Absent: the
+   * default budget, the `mid` tier, the default wire cost, and `toolsUsed`
+   * standing in for "called successfully".
    */
-  readonly schemaBudget?: SchemaBudget<ToolSchema>;
+  readonly allocator?: AllocatorSettings;
+}
+
+/** See {@link ToolSurfaceInputs.allocator}. */
+export interface AllocatorSettings {
+  readonly budget: number;
+  readonly tier: string;
+  readonly cost: SchemaCost;
+  /** `withTools({ focusedTools })`: always pinned. */
+  readonly focused?: readonly string[];
+  /** Tools with a successful call this run. Absent: `toolsUsed`. */
+  readonly calledOk?: Iterable<string>;
+  /** Tools whose last call failed argument validation (promoted to full). */
+  readonly argumentErrors?: ReadonlySet<string>;
 }
 
 export interface ResolvedToolSurface {
@@ -410,11 +435,11 @@ export interface ResolvedToolSurface {
    */
   readonly reasons: ReadonlyMap<string, string>;
   /**
-   * Schema budget left for the tool index to promote hidden tools as compact
-   * schemas (schema budget minus the visible set, in the same wire-token
-   * unit). Present only when the index-mode schema budget applies.
+   * Each tool's presentation (`full` | `compact` | `index`), why, and the
+   * wire tokens spent (tool-schema-allocator.ts). The wire array renders by
+   * it, the tool index lists its `index` tools, compaction reads `spent`.
    */
-  readonly indexBudget?: SchemaBudget<ToolSchema>;
+  readonly allocation?: ToolSchemaAllocation;
 }
 
 /** First-match visibility reason for a tool that survived resolution. */
@@ -426,24 +451,26 @@ function visibleReason(
   heuristicSet: ReadonlySet<string>,
   strictDiscover: boolean,
   withinBudget: boolean,
-  allowlistIsPermission: boolean,
-  budgetPicks?: BudgetPicks,
+  autoMode: boolean,
+  entry?: ToolAllocationEntry,
 ): string {
   if (inputs.requiredTools.includes(name)) return "required";
   if (META_TOOL_SET.has(name)) return "meta-floor";
   // Under strict discover these lists bound permission, not visibility, so
   // they are never the reason a tool shows (a discovered tool said
-  // "allowed-floor" before 2026-11-10). Over the index-mode schema budget the
+  // "allowed-floor" before 2026-11-10). Under the allocator ("auto") the
   // allowlist bounds permission too.
-  if (!strictDiscover && !allowlistIsPermission && inputs.allowedTools.includes(name)) return "allowed-floor";
+  if (!strictDiscover && !autoMode && inputs.allowedTools.includes(name)) return "allowed-floor";
   if (!strictDiscover && inputs.relevantTools.includes(name)) return "relevant";
   if (!strictDiscover && (inputs.floorTools ?? []).includes(name)) return "builtins-floor";
   // Ranked below `relevant` so a classified run never reports this reason.
   if (heuristicSet.has(name)) return "heuristic-relevant (unclassified run)";
   if (usedSet.has(name)) return "already-used";
   if (discoveredSet.has(name)) return "discovered";
-  if (budgetPicks?.own.has(name) === true) return "agent-tool floor (defined by the agent or a builtin; only MCP tools are budgeted)";
-  if (budgetPicks?.ranked.has(name) === true) return "relevance-ranked within the tool-schema budget";
+  if ((inputs.allocator?.focused ?? []).includes(name)) return "focused";
+  if (autoMode && entry?.reason === "pinned") return "agent-tool floor (defined by the agent or a builtin; only MCP tools are budgeted)";
+  if (autoMode && entry?.reason === "ranked") return "admitted in relevance rank within the tool-schema budget";
+  if (autoMode && entry?.reason === "floor") return "never-strand floor (no domain tool fit the tool-schema budget)";
   if (withinBudget) return `within-budget (at most ${inputs.pruneMinTools} domain tools: all disclosed)`;
   return inputs.lazyMode ? "lazy-fallback (never-prune-to-meta-only)" : "unpruned";
 }
@@ -528,15 +555,46 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // Free keyword relevance over the SAME schema set the prune runs on. Computed
   // only when it can be used (no classification, lazy mode, task text present)
   // so the classified path pays nothing for it.
+  // The tool schema allocator ("auto": lazy disclosure with the tool index,
+  // not strict discover) owns visibility instead of the prune: every
+  // permitted tool ships full, compact, or as an index line, within the
+  // tools-array budget (tool-schema-allocator.ts).
+  const autoMode = inputs.lazyMode && !strictDiscover && inputs.harness.toolIndex === true;
+  const settings = inputs.allocator ?? defaultAllocatorSettings();
   const heuristicRelevant: readonly string[] =
-    !strictDiscover && !withinBudget && !inputs.hasClassification && inputs.lazyMode && inputs.taskText
+    !autoMode && !strictDiscover && !withinBudget && !inputs.hasClassification && inputs.lazyMode && inputs.taskText
       ? filterToolsByRelevance(inputs.taskText, effectiveSchemas).primary.map((ts) => ts.name)
       : [];
   const heuristicSet = new Set(heuristicRelevant);
+  const need = (tools: readonly ToolSchema[]): ReadonlySet<string> => toolNeedSignals(tools, {
+    required: inputs.requiredTools,
+    focused: settings.focused ?? [],
+    calledOk: settings.calledOk ?? usedSet,
+    discovered: discoveredSet,
+    floor: [...(strictDiscover ? [] : (inputs.floorTools ?? [])), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
+  });
+  const autoAllocation = autoMode ? allocateToolSchemas({
+    mode: "auto",
+    tools: effectiveSchemas,
+    pinned: need(effectiveSchemas),
+    promoted: settings.argumentErrors ?? new Set(),
+    // A live classification is the better signal; keyword rank does not widen it.
+    ranked: inputs.hasClassification
+      ? inputs.relevantTools
+      : inputs.taskText
+        ? rankToolsByRelevance(inputs.taskText, effectiveSchemas.filter((ts) => !META_TOOL_SET.has(ts.name))).map((ts) => ts.name)
+        : [],
+    budget: settings.budget,
+    tier: settings.tier,
+    cost: settings.cost,
+  }) : undefined;
 
   // Stage 2 — lazy disclosure / classification pruning (+ floors + guard).
-  // Skipped when the domain set is within budget (see above).
-  const pruned = withinBudget ? effectiveSchemas : computePromptSchemas({
+  // Skipped when the domain set is within budget (see above) and under the
+  // allocator, which decides the same thing by need, rank and budget.
+  const pruned = autoAllocation !== undefined
+    ? effectiveSchemas.filter((ts) => autoAllocation.entries.get(ts.name)?.presentation !== "index")
+    : withinBudget ? effectiveSchemas : computePromptSchemas({
     effectiveSchemas,
     lazyMode: inputs.lazyMode,
     pressureCritical,
@@ -552,19 +610,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     strictDiscover,
   });
 
-  // Stage 2a — index-mode schema budget (2026-12-01, trace 01M8QY1A1FV32WYG3PXK4KHGF1:
-  // 40 allowlisted MCP schemas took half a 32K window every turn). When the tool
-  // index discloses hidden tools, the visible schemas fit `schemaBudget`, billed
-  // in wire tokens of what ships. Over budget the allowlist bounds permission,
-  // not visibility: the needed set (required, relevant, used, discovered,
-  // builtin floor, the agent's own tools, meta) keeps full schemas, then tools
-  // join in keyword-relevance rank while they fit, and the index promotes or
-  // lists the rest. A surface that fits is unchanged.
-  const schemaBudget =
-    inputs.lazyMode && !strictDiscover && inputs.harness.toolIndex === true ? inputs.schemaBudget : undefined;
-  const overBudget = schemaBudget !== undefined && budgetCost(pruned, schemaBudget) > schemaBudget.tokens;
-  const fit = overBudget ? fitSchemaBudget(effectiveSchemas, inputs, usedSet, discoveredSet, schemaBudget) : undefined;
-  const budgeted = fit?.kept ?? pruned;
+  const budgeted = pruned;
 
   // Stage 2b — the permitted set's disclosure rules (spec 2026-11-06 §12.3, F3).
   // Permitted domain = run catalog ∪ offered set, minus the deny-list and META.
@@ -632,6 +678,23 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       )
     : visible;
 
+  // Presentation per tool: the auto fill above, else the visible set as
+  // disclosure chose it ("disclosed": pinned rules only) or all full ("all").
+  const allocation = shippedAllocation(
+    autoAllocation ?? allocateToolSchemas({
+      mode: inputs.lazyMode ? "disclosed" : "all",
+      tools: visible,
+      pinned: need(visible),
+      promoted: settings.argumentErrors ?? new Set(),
+      ranked: [],
+      budget: settings.budget,
+      tier: settings.tier,
+      cost: settings.cost,
+    }),
+    visible,
+    settings.cost,
+  );
+
   // Reason map over the full augmented set (plus the synthetic final-answer
   // schema if the pressure arm injected it).
   const reasons = new Map<string, string>();
@@ -662,8 +725,10 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     } else if (floorNames.has(name) && callableNames.has(name)) {
       reasons.set(name, "visible: never-zero floor (no domain tool survived the prune)");
     } else if (!visibleNames.has(name)) {
-      if (overBudget && inputs.lazyMode) {
-        reasons.set(name, "hidden: over the tool-schema budget (index mode: the allowlist bounds permission; the tool index promotes or lists it)");
+      const entry = autoAllocation?.entries.get(name);
+      if (entry?.presentation === "index") {
+        const why = entry.reason === "budget" ? "relevant, but past the tool-schema budget" : "not ranked relevant to the task";
+        reasons.set(name, `hidden: listed in the tool index (${why}; a call by name ships its full schema next turn)`);
       } else if (pressureCritical && !inputs.lazyMode) {
         reasons.set(name, "hidden: pressure-critical (final-answer only)");
       } else if (inputs.lazyMode) {
@@ -677,9 +742,12 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
         `visible, gate-narrowed from FC: required tool(s) pending [${inputs.missingRequiredTools.join(", ")}]`,
       );
     } else {
+      // Presentation, rule and tokens ride the structured `allocation`
+      // record on the event, not this string.
+      const entry = autoMode ? allocation.entries.get(name) : undefined;
       reasons.set(
         name,
-        `visible: ${visibleReason(name, inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget, overBudget, fit)}`,
+        `visible: ${visibleReason(name, inputs, usedSet, discoveredSet, heuristicSet, strictDiscover, withinBudget, autoMode, entry)}`,
       );
     }
   }
@@ -694,26 +762,35 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const universe = pinnedSchemas.length > 0
     ? dedupeByName([...effectiveSchemas, ...floor, ...pinnedSchemas])
     : floor.length > 0 ? [...effectiveSchemas, ...floor] : effectiveSchemas;
-  return {
-    universe,
-    visible,
-    callable,
-    reasons,
-    ...(schemaBudget !== undefined
-      ? { indexBudget: { tokens: Math.max(0, schemaBudget.tokens - budgetCost(visible, schemaBudget)), cost: schemaBudget.cost } }
-      : {}),
-  };
+  return { universe, visible, callable, reasons, allocation };
+}
+
+/** Allocator settings for a caller that passes none (unit callers): default budget and cost, `mid` tier. */
+function defaultAllocatorSettings(): AllocatorSettings {
+  return { budget: DEFAULT_TOOL_SCHEMA_BUDGET, tier: "mid", cost: schemaCostFor({ nativeFC: true }) };
 }
 
 /**
- * True for a domain tool the agent itself brought (a `defineTool` tool or a
- * builtin), as opposed to one an MCP server's catalog brought. Same rule as
- * the wire facts' provenance (`classifyToolProvenance`: MCP = `server/tool`).
+ * The allocation the turn ships by: `spent` and `overrun` count only the
+ * visible tools (an offer-hidden meta tool, a stable-list addition outside the
+ * allocation ships full and is billed at full).
  */
-const isAgentTool = (ts: ToolSchema): boolean => {
-  const provenance = classifyToolProvenance(ts.name, ts.scope);
-  return provenance === "user" || provenance === "builtin";
-};
+function shippedAllocation(allocation: ToolSchemaAllocation, visible: readonly ToolSchema[], cost: SchemaCost): ToolSchemaAllocation {
+  const entries = new Map(allocation.entries);
+  for (const ts of visible) {
+    const entry = entries.get(ts.name);
+    if (entry === undefined) entries.set(ts.name, { presentation: "full", reason: allocation.mode === "all" ? "all" : "pinned", tokens: cost.full(ts) });
+    // A visible tool always carries a schema (defensive: the allocator never indexes a visible tool).
+    else if (entry.presentation === "index") entries.set(ts.name, { presentation: "compact", reason: "pinned", tokens: cost.compact(ts) });
+  }
+  const spent = visible.reduce((n, ts) => n + (entries.get(ts.name)?.tokens ?? 0), 0);
+  return {
+    ...allocation,
+    entries,
+    spent,
+    overrun: allocation.budget === undefined ? 0 : Math.max(0, spent - allocation.budget),
+  };
+}
 
 /**
  * The surface with MCP tools after every other tool, each group in its own
@@ -730,73 +807,6 @@ function agentToolsFirst(xs: readonly ToolSchema[]): readonly ToolSchema[] {
   if (mcp.length === 0 || mcp.length === xs.length) return xs;
   const mcpNames = new Set(mcp.map((ts) => ts.name));
   return [...xs.filter((ts) => !mcpNames.has(ts.name)), ...mcp];
-}
-
-/** What the over-budget fill kept, and why (the reason map reads `own` and `ranked`). */
-interface BudgetPicks {
-  readonly kept: readonly ToolSchema[];
-  /** The agent's own domain tools, floored like the builtin floor. */
-  readonly own: ReadonlySet<string>;
-  /** Tools admitted by relevance rank within the budget. */
-  readonly ranked: ReadonlySet<string>;
-}
-
-/**
- * The over-budget surface in index mode: the needed set at full schema (never
- * cut, even past the budget: required, classified relevant, used, discovered,
- * the builtin floor, the agent's own tools, meta), then tools in keyword-
- * relevance rank (`rankToolsByRelevance`) while they fit. The fill stops at
- * the first ranked tool that does not fit, so a large relevant tool is never
- * passed over for smaller, less relevant ones; the index promotes or lists
- * what is left. The allowlist is not consulted: it bounds permission here.
- */
-function fitSchemaBudget(
-  effectiveSchemas: readonly ToolSchema[],
-  inputs: ToolSurfaceInputs,
-  usedSet: ReadonlySet<string>,
-  discoveredSet: ReadonlySet<string>,
-  budget: SchemaBudget<ToolSchema>,
-): BudgetPicks {
-  const own = effectiveSchemas.filter(isAgentTool).map((ts) => ts.name);
-  const needed = computePromptSchemas({
-    effectiveSchemas,
-    lazyMode: true,
-    pressureCritical: false,
-    hasClassification: inputs.hasClassification,
-    classifiedRequired: inputs.requiredTools,
-    classifiedRelevant: inputs.relevantTools,
-    allowedTools: [],
-    toolsUsed: usedSet,
-    discovered: discoveredSet,
-    pruneMinTools: inputs.pruneMinTools,
-    floorTools: [...(inputs.floorTools ?? []), ...own],
-    // The index is the floor: no fallback to the whole (over-budget) set.
-    // A surface left with no domain tool gets the never-zero floor instead.
-    strictDiscover: true,
-  });
-  const neededNames = new Set(needed.map((ts) => ts.name));
-  // A live classification is the better signal; keyword rank does not widen it.
-  const candidates = inputs.hasClassification || !inputs.taskText
-    ? []
-    : rankToolsByRelevance(
-        inputs.taskText,
-        effectiveSchemas.filter((ts) => !neededNames.has(ts.name) && !META_TOOL_SET.has(ts.name)),
-      );
-  const ranked = fillWithinBudget(candidates, budgetCost(needed, budget), budget, "prefix");
-  const keep = new Set([...neededNames, ...ranked.map((ts) => ts.name)]);
-  // Never strand the model on meta tools alone: with no needed or relevant
-  // domain tool, domain tools in configured order fill the budget (the
-  // bounded form of computePromptSchemas' never-prune-to-meta-only fallback).
-  if (!effectiveSchemas.some((ts) => keep.has(ts.name) && !META_TOOL_SET.has(ts.name))) {
-    const kept = effectiveSchemas.filter((ts) => keep.has(ts.name));
-    const domain = effectiveSchemas.filter((ts) => !keep.has(ts.name) && !META_TOOL_SET.has(ts.name));
-    for (const ts of fillWithinBudget(domain, budgetCost(kept, budget), budget, "skip")) keep.add(ts.name);
-  }
-  return {
-    kept: effectiveSchemas.filter((ts) => keep.has(ts.name)),
-    own: new Set(own),
-    ranked: new Set(ranked.map((ts) => ts.name)),
-  };
 }
 
 /** First schema per name wins (the offered `augmented` schema over its catalog copy). */

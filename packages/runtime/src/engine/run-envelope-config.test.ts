@@ -1,11 +1,13 @@
 // run-envelope-config.test.ts — pins F-4 (2026-08-24 amendment, re-opened
-// 2026-09-03 architecture audit): a ContextProfile tier's `toolDisclosureMode`
+// 2026-09-03 architecture audit): a ContextProfile's `toolDisclosureMode`
 // must reach `resolveHarnessConfig` and change the resolved harness. Before
 // this fix, `fromDisclosureMode()` was exported and unit-tested in isolation
 // but had zero production callers — every tier's disclosure preset was inert.
+// Since 2026-12-01 there are no per-tier presets: unset resolves to "auto"
+// (the tool schema allocator) on every tier.
 //
 // Cutting the `disclosureFloor(config)` call from `buildRunEnvelopeFromConfig`
-// turns every assertion below red except the "explicit harness wins" case.
+// turns the explicit-profile cases below red.
 import { describe, it, expect } from "bun:test";
 import { buildRunEnvelopeFromConfig } from "./run-envelope-config.js";
 import { defaultReactiveAgentsConfig } from "../types.js";
@@ -15,21 +17,25 @@ const withProfile = (patch: Partial<ReactiveAgentsConfig>): ReactiveAgentsConfig
   defaultReactiveAgentsConfig("test-agent", patch);
 
 describe("buildRunEnvelopeFromConfig — disclosure-mode floor (F-4)", () => {
-  it("no explicit profile, no ollama provider ⇒ mid tier's hybrid mode resolves", () => {
-    const envelope = buildRunEnvelopeFromConfig(withProfile({}));
+  it("no explicit profile ⇒ auto (lazy + index, no discover-tools) on any provider or tier", () => {
+    for (const patch of [{}, { provider: "ollama" as const }, { contextProfile: { tier: "frontier" as const } }]) {
+      const envelope = buildRunEnvelopeFromConfig(withProfile(patch));
+      expect(envelope.harness.lazyDisclosure).toBe(true);
+      expect(envelope.harness.toolDiscovery).toBe(false);
+      expect(envelope.harness.toolIndex).toBe(true);
+    }
+  });
+
+  it("explicit contextProfile.toolDisclosureMode 'discover' turns discovery on (floor is read)", () => {
+    const envelope = buildRunEnvelopeFromConfig(
+      withProfile({ contextProfile: { toolDisclosureMode: "discover" } }),
+    );
     expect(envelope.harness.lazyDisclosure).toBe(true);
     expect(envelope.harness.toolDiscovery).toBe(true);
-    expect(envelope.harness.toolIndex).toBe(true);
+    expect(envelope.harness.toolIndex).toBe(false);
   });
 
-  it("ollama provider, no explicit tier ⇒ local tier's index mode resolves", () => {
-    const envelope = buildRunEnvelopeFromConfig(withProfile({ provider: "ollama" }));
-    expect(envelope.harness.lazyDisclosure).toBe(true);
-    expect(envelope.harness.toolDiscovery).toBe(false);
-    expect(envelope.harness.toolIndex).toBe(true);
-  });
-
-  it("explicit contextProfile.toolDisclosureMode overrides the tier default", () => {
+  it("explicit contextProfile.toolDisclosureMode overrides the default", () => {
     const envelope = buildRunEnvelopeFromConfig(
       withProfile({ contextProfile: { toolDisclosureMode: "full" } }),
     );
@@ -41,11 +47,11 @@ describe("buildRunEnvelopeFromConfig — disclosure-mode floor (F-4)", () => {
   it("explicit reasoningOptions.harness field wins over the profile floor", () => {
     const envelope = buildRunEnvelopeFromConfig(
       withProfile({
-        contextProfile: { toolDisclosureMode: "hybrid" }, // would set toolIndex: true
-        reasoningOptions: { harness: { toolIndex: false } },
+        contextProfile: { toolDisclosureMode: "discover" }, // would set toolIndex: false
+        reasoningOptions: { harness: { toolIndex: true } },
       }),
     );
-    expect(envelope.harness.toolIndex).toBe(false);
+    expect(envelope.harness.toolIndex).toBe(true);
     // Fields the explicit config didn't touch still come from the floor.
     expect(envelope.harness.toolDiscovery).toBe(true);
   });
@@ -93,8 +99,10 @@ describe("buildRunEnvelopeFromConfig — disclosure-mode floor (F-4)", () => {
     const saved = process.env["RA_LAZY_TOOLS"];
     process.env["RA_LAZY_TOOLS"] = "0";
     try {
-      // mid tier's "hybrid" floor wants lazyDisclosure: true — env must win.
-      const envelope = buildRunEnvelopeFromConfig(withProfile({}));
+      // The profile's "discover" floor wants lazyDisclosure: true — env must win.
+      const envelope = buildRunEnvelopeFromConfig(
+        withProfile({ contextProfile: { toolDisclosureMode: "discover" } }),
+      );
       expect(envelope.harness.lazyDisclosure).toBe(false);
     } finally {
       if (saved === undefined) delete process.env["RA_LAZY_TOOLS"];

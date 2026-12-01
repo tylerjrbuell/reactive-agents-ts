@@ -8,7 +8,10 @@ import { resolveHarnessConfig } from "../../../harness-config.js";
 // Task 3 (harness-control-surface): `ToolSurfaceInputs.harness` is now
 // mandatory. Every construction site below gets the default resolution
 // unless a test explicitly overrides it.
-const defaultHarness = resolveHarnessConfig();
+// The lazy prune without the tool schema allocator (index off) is the path
+// these scenarios pin; the default ("auto") is pinned in
+// tests/kernel/tool-schema-allocator.test.ts.
+const defaultHarness = resolveHarnessConfig({ toolIndex: false });
 
 // Overhaul Phase 2 (2026-07-07). Property tests encode the resolver's
 // invariants — the exit criterion is that deleting any ONE input (e.g.

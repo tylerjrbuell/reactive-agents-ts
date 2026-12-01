@@ -35,10 +35,24 @@ const NOISE = [
   ["slack-post", "Post a message to a Slack channel"],
   ["geocode", "Convert a street address into latitude and longitude"],
   ["pager-alert", "Raise a PagerDuty alert for a service"],
+  // Enough unrelated tools to put the domain set past the kernel's
+  // within-budget rule (15 domain tools are all shown unpruned), so the
+  // keyword heuristic is what decides the pruned cell below.
+  ...Array.from({ length: 12 }, (_, i) => [`weather-${i}`, `Forecast the weather for region ${i}`] as const),
 ] as const;
 
-/** Visible tool names on the FIRST resolved surface of the run. */
-async function firstVisibleSurface(): Promise<readonly string[]> {
+interface FirstSurface {
+  readonly visible: readonly string[];
+  readonly allocation?: {
+    readonly mode: string;
+    readonly entries: readonly { readonly tool: string; readonly presentation: string }[];
+    readonly spent: number;
+    readonly budget?: number;
+  };
+}
+
+/** The FIRST resolved surface of the run (visible names + the allocator's record). */
+async function firstSurface(harness?: { readonly toolIndex: false }): Promise<FirstSurface> {
   const dir = mkdtempSync(join(tmpdir(), "ra-f6-wire-"));
   try {
     const tools = [
@@ -53,7 +67,7 @@ async function firstVisibleSurface(): Promise<readonly string[]> {
         }),
       ),
     ];
-    const agent = await ReactiveAgents.create()
+    let builder = ReactiveAgents.create()
       .withName("f6-wiring")
       .withProvider("test")
       .withModel("test")
@@ -63,8 +77,9 @@ async function firstVisibleSurface(): Promise<readonly string[]> {
       .withTools({ builtins: ["file-write"], tools } as never)
       .withReasoning({ defaultStrategy: "reactive" })
       .withMaxIterations(2)
-      .withTracing({ dir })
-      .build();
+      .withTracing({ dir });
+    if (harness !== undefined) builder = builder.withHarness(harness);
+    const agent = await builder.build();
 
     await agent.run(
       "Use the sql-query tool to run `SELECT answer FROM t` and tell me the value.",
@@ -75,22 +90,45 @@ async function firstVisibleSurface(): Promise<readonly string[]> {
       for (const line of readFileSync(join(dir, f), "utf8").split("\n")) {
         if (!line.trim()) continue;
         try {
-          const e = JSON.parse(line) as { kind?: string; visible?: readonly string[] };
-          if (e.kind === "tool-surface-resolved" && Array.isArray(e.visible)) return e.visible;
+          const e = JSON.parse(line) as { kind?: string } & FirstSurface;
+          if (e.kind === "tool-surface-resolved" && Array.isArray(e.visible)) return e;
         } catch {
           /* skip malformed line */
         }
       }
     }
-    return [];
+    return { visible: [] };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
 describe("the runtime feeds the kernel enough to resolve an unclassified surface", () => {
-  it("a task-named custom tool is visible on the first surface, with no classifier", async () => {
-    const visible = await firstVisibleSurface();
+  it("default (auto): the allocator decides every tool's presentation within the budget", async () => {
+    const { visible, allocation } = await firstSurface();
+
+    // Guards against the whole assertion set passing on an empty trace.
+    expect(visible.length).toBeGreaterThan(0);
+    expect(visible).toContain("sql-query");
+    expect(visible).toContain("file-write");
+
+    // Still a surface: no prune here, but every candidate carries an
+    // allocator decision, the task-named tool and the builtin floor ship full,
+    // and the spend is billed against the default budget.
+    expect(allocation?.mode).toBe("auto");
+    expect(allocation?.budget).toBe(4000);
+    const presentation = new Map((allocation?.entries ?? []).map((e) => [e.tool, e.presentation]));
+    expect(presentation.get("sql-query")).toBe("full");
+    expect(presentation.get("file-write")).toBe("full");
+    expect(presentation.has("geocode")).toBe(true);
+    expect(allocation?.spent ?? 0).toBeGreaterThan(0);
+  }, 20000);
+
+  it("pruned path (index off): a task-named custom tool is visible on the first surface, with no classifier", async () => {
+    // The keyword heuristic runs only on the lazy path without the tool
+    // index (the deprecated `toolIndex: false` switch / `RA_TOOL_INDEX=0`);
+    // that is the path whose wiring this cell pins.
+    const { visible } = await firstSurface({ toolIndex: false });
 
     // Guards against the whole assertion set passing on an empty trace.
     expect(visible.length).toBeGreaterThan(0);

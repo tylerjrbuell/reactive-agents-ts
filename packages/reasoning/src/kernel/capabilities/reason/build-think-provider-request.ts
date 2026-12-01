@@ -61,6 +61,12 @@ export function buildThinkProviderRequest(
   toolsWithheld = false,
   /** `KernelInput.posture`; `"plan"` frames the rendered goal as plan-only. */
   posture?: RunPosture,
+  /**
+   * Wire tokens the tool schema allocator spent on this turn's tools array
+   * (`ToolSchemaAllocation.spent`). Compaction reserves exactly this for the
+   * tools; a withheld call ships none.
+   */
+  schemaTokens?: number,
 ): Projection {
   // A withheld call offers no tools, so the prompt shows none either: the
   // text-parse tool reference ("Required tools (call these)") would otherwise
@@ -70,6 +76,7 @@ export function buildThinkProviderRequest(
     ...ts,
     name: sanitizeToolName(ts.name),
   }));
-  const input = fromKernelState(state, profile, { system: systemPrompt }, { schemas: displaySchemas }, task, priorContext, dialect, harness, remainingGoals, posture);
+  const tools = { schemas: displaySchemas, ...(schemaTokens !== undefined && !toolsWithheld ? { schemaTokens } : {}) };
+  const input = fromKernelState(state, profile, { system: systemPrompt }, tools, task, priorContext, dialect, harness, remainingGoals, posture);
   return project(toolsWithheld ? { ...input, toolsWithheld: true } : input);
 }

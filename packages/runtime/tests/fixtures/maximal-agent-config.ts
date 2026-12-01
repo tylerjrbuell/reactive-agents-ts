@@ -81,6 +81,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
       toolDiscovery: true,
       toolIndex: true,
       toolIndexMaxEntries: 25,
+      toolSchemaBudget: 5000,
       verboseRules: true,
       recencyBudgetChars: 4096,
       toolResultBudgetChars: 2048,
@@ -127,6 +128,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
     },
     builtins: true,
     disclosure: "discover",
+    schemaBudget: 3000,
     // Must name an existing directory (validated by .withTools()); stored absolute.
     workspace: tmpdir(),
     workspaceContext: true,

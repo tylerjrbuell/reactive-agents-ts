@@ -63,7 +63,10 @@ const base = {
   gateBlockedTools: [] as readonly string[],
   missingRequiredTools: [] as readonly string[],
   pruneMinTools: 15,
-  harness: resolveHarnessConfig(),
+  // The lazy prune without the tool schema allocator, with discover-tools (the
+  // surface this file pins). The default ("auto") is pinned in
+  // tests/kernel/tool-schema-allocator.test.ts.
+  harness: resolveHarnessConfig({ toolIndex: false, toolDiscovery: true }),
 };
 
 const visible = (r: { visible: readonly ToolSchema[] }) => r.visible.map((t) => t.name);

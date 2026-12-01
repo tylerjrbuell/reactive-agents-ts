@@ -70,7 +70,9 @@ const base = {
   // disclosure is actually pruning (a set within budget is fully visible; see
   // tool-surface-small-set.test.ts).
   pruneMinTools: 3,
-  harness: resolveHarnessConfig(),
+  // The lazy prune without the tool schema allocator (index off): the path this
+  // file pins. The default ("auto") is pinned in tests/kernel/tool-schema-allocator.test.ts.
+  harness: resolveHarnessConfig({ toolIndex: false }),
 };
 
 const visibleNames = (r: { visible: readonly ToolSchema[] }) => r.visible.map((t) => t.name);

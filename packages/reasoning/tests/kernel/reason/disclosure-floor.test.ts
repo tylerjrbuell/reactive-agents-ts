@@ -18,7 +18,14 @@ import type { ToolSchema } from "../../../src/kernel/capabilities/attend/tool-fo
 import { resolveHarnessConfig } from "../../../src/harness-config.js"
 import { executeReactive } from "../../../src/strategies/reactive.js"
 import { defaultReasoningConfig } from "../../../src/types/config.js"
-import { provideTestEnvelope } from "../../../src/kernel/envelope/run-envelope.js"
+import { buildRunEnvelope, provideTestEnvelope } from "../../../src/kernel/envelope/run-envelope.js"
+
+/**
+ * The runs below pin discover-tools mechanics, so they register it. Since the
+ * tool schema allocator (2026-12-01) the default ("auto") does not; only
+ * `disclosure: "discover"` or `toolDiscovery: true` does.
+ */
+const DISCOVERY_ENVELOPE = buildRunEnvelope({ harness: { toolIndex: false, toolDiscovery: true } })
 import { mockToolServiceLayer } from "../../../src/testing/tool-service-mock.js"
 import { ToolService, createToolsLayer } from "@reactive-agents/tools"
 
@@ -171,6 +178,7 @@ const turnOneWire = async (available: readonly ToolSchema[], catalog: readonly T
         allToolSchemas: catalog,
         config: defaultReasoningConfig,
       }).pipe(Effect.provide(Layer.merge(llm, mockToolServiceLayer({})))),
+      DISCOVERY_ENVELOPE,
     ),
   )
   return wires[0] ?? []
@@ -205,6 +213,7 @@ describe("discover-tools task appendix (reactive path)", () => {
     const text = await Effect.runPromise(
       provideTestEnvelope(
         program.pipe(Effect.provide(Layer.merge(Layer.succeed(LLMService, TestLLMService([{ text: "FINAL ANSWER: done." }])), createToolsLayer()))),
+        DISCOVERY_ENVELOPE,
       ),
     )
     expect(text).toContain("- crypto-price(")

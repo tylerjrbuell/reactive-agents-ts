@@ -42,7 +42,9 @@ const base = {
   gateBlockedTools: [] as readonly string[],
   missingRequiredTools: [] as readonly string[],
   pruneMinTools: 15,
-  harness: resolveHarnessConfig(),
+  // The lazy prune without the tool schema allocator (index off): the path this
+  // file pins. The default ("auto") is pinned in tests/kernel/tool-schema-allocator.test.ts.
+  harness: resolveHarnessConfig({ toolIndex: false }),
 };
 
 const names = (r: { visible: readonly ToolSchema[] }) => r.visible.map((t) => t.name);

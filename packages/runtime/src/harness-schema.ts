@@ -15,6 +15,8 @@ export const HarnessConfigSchema = Schema.Struct({
   toolDiscovery: Schema.optional(Schema.Boolean),
   toolIndex: Schema.optional(Schema.Boolean),
   toolIndexMaxEntries: Schema.optional(Schema.Number),
+  /** Tools-array budget; the public knob is `.withTools({ schemaBudget })`, which wins over this. */
+  toolSchemaBudget: Schema.optional(Schema.Number),
   verboseRules: Schema.optional(Schema.Boolean),
   recencyBudgetChars: Schema.optional(Schema.Number),
   toolResultBudgetChars: Schema.optional(Schema.Number),

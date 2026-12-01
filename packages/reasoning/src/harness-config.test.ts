@@ -15,7 +15,17 @@ describe("resolveHarnessConfig — precedence", () => {
     const r = resolveHarnessConfig();
     expect(r.lazyDisclosure).toBe(true);
     expect(r.verboseRules).toBe(false);
-    expect(r.toolIndex).toBe(false);
+    // Disclosure "auto" by default (2026-12-01): the allocator's index on, discovery off.
+    expect(r.toolIndex).toBe(true);
+    expect(r.toolDiscovery).toBe(false);
+  });
+
+  it("carries toolSchemaBudget only when set, clamped to a whole number >= 500", () => {
+    expect("toolSchemaBudget" in resolveHarnessConfig()).toBe(false);
+    expect(resolveHarnessConfig({ toolSchemaBudget: 6000 }).toolSchemaBudget).toBe(6000);
+    expect(resolveHarnessConfig({ toolSchemaBudget: 120 }).toolSchemaBudget).toBe(500);
+    expect(resolveHarnessConfig({ toolSchemaBudget: 4321.9 }).toolSchemaBudget).toBe(4321);
+    expect("toolSchemaBudget" in resolveHarnessConfig({ toolSchemaBudget: Number.NaN })).toBe(false);
   });
 
   it("lets the environment override the built-in default", () => {
@@ -65,16 +75,15 @@ describe("fromDisclosureMode — the profile field becomes real", () => {
     });
   });
 
-  it("index = prune plus a cheap text index, no discovery round trips", () => {
-    expect(fromDisclosureMode("index")).toEqual({
-      lazyDisclosure: true, toolDiscovery: false, toolIndex: true, disclosureMode: "index",
+  it("auto = the tool schema allocator (prune plus its index), no discovery round trips", () => {
+    expect(fromDisclosureMode("auto")).toEqual({
+      lazyDisclosure: true, toolDiscovery: false, toolIndex: true, disclosureMode: "auto",
     });
   });
 
-  it("hybrid = prune with both affordances", () => {
-    expect(fromDisclosureMode("hybrid")).toEqual({
-      lazyDisclosure: true, toolDiscovery: true, toolIndex: true, disclosureMode: "hybrid",
-    });
+  it("index is a deprecated alias of auto", () => {
+    expect(fromDisclosureMode("index")).toEqual(fromDisclosureMode("auto"));
+    expect(resolveHarnessConfig({ disclosureMode: "index" }).disclosureMode).toBe("auto");
   });
 
   it("a mode is still overridable field-by-field — explicit beats derived", () => {
@@ -99,10 +108,10 @@ describe("resolveHarnessConfig — lazyDisclosure cross-field coupling (Finding 
     expect(r.verboseRules).toBe(true);
   });
 
-  it("config-only lazyDisclosure:true keeps toolDiscovery on and verboseRules off", () => {
+  it("config-only lazyDisclosure:true keeps the default (discovery off) and verboseRules off", () => {
     const r = resolveHarnessConfig({ lazyDisclosure: true });
     expect(r.lazyDisclosure).toBe(true);
-    expect(r.toolDiscovery).toBe(true);
+    expect(r.toolDiscovery).toBe(false);
     expect(r.verboseRules).toBe(false);
   });
 

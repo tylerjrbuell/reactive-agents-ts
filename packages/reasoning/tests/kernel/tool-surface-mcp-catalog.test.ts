@@ -4,47 +4,50 @@
 // fixture (packages/benchmarks/src/context-starvation/notion-tools.json, 40
 // real Notion `inputSchema`s) plus the bench's two `defineTool` data tools,
 // built the way the runtime builds them (`mcpInputSchemaToParameters` + the
-// tool service's MCP registration; `defineTool(...).definition`).
+// tool service's MCP registration; `defineTool(...).definition`), under the
+// tool schema allocator (default disclosure "auto", budget 4,000 tokens; spec
+// wiki/Architecture/Design-Specs/2026-12-01-tool-schema-allocator.md).
 //
-// Four defects, each found zero-token (wiki/Experiments/2026-12-01-tool-context-spikes.md,
+// Defects found zero-token before the allocator, still pinned through it
+// (wiki/Experiments/2026-12-01-tool-context-spikes.md,
 // wiki/Research/Harness-Reports/2026-12-01-context-starvation-ablation.md):
-//   1. UNIT: the index-mode schema budget billed kernel `ToolSchema` JSON
-//      (6.5x the compact wire), so it shipped about 5% of the window.
-//   2. FILL: catalog order with skip-if-not-fit, so the largest needed tool
-//      (`notion-create-pages`) lost to small unrelated ones.
-//   3. NAMESPACE: "notion" in every notion/notion-* slug counted as a
-//      distinctive keyword, so a task naming Notion marked all 40 relevant.
-//   4. OWN TOOLS: the runtime lists MCP tools before the agent's own tools and
-//      the head-truncation guard sheds from the tail, so a 42-tool surface at
-//      32K shed coin-price and market-search; qwen3:4b wrote invented prices.
+//   1. UNIT: a budget billed in kernel `ToolSchema` JSON (6.5x the wire) spent
+//      a fraction of itself. The allocator bills wire tokens of what ships.
+//   2. FILL: catalog order lost the largest needed tool (`notion-create-pages`)
+//      to small unrelated ones. The allocator fills in relevance order.
+//   3. NAMESPACE: "notion" in every slug counted as a distinctive keyword.
+//   4. OWN TOOLS: MCP tools listed first let the head-truncation guard shed the
+//      agent's own data tools.
+//   5. a harness tool (`recall`) rode the index onto the native-FC wire.
+// And the allocator's own contract end to end: every wire entry is the tool at
+// its allocated presentation, the per-call schema manifest (llm-exchange
+// `toolSchemas`, 2e572fd30) bills exactly the allocator's spend, and the index
+// text lists exactly the `index` tools.
 //
-// Also pinned: 5. the tool index promoted a hidden harness tool (`recall`) onto
-// the native-FC wire, past its offer rule and the domain-only FC rule.
-//
-// RED-ON-CUT (run 2026-12-01, restored after each):
-//   1. `wireSchemaCost` bills `JSON.stringify(ts)` (kernel JSON) -> "uses the budget" + csf-comment fail.
-//   2. fitSchemaBudget fills candidates in catalog order with "skip" -> the 8K cell fails.
-//   3. `namespacedSlugParts` keeps namespace words -> the "namespace" cell fails.
-//   4. `agentToolsFirst` returns its input -> the guard cell sheds coin-price; the order cell fails.
-//      Dropping `...own` from fitSchemaBudget's floor -> the "floored" cell fails.
-//   5. the index keeps harness tools -> the three end-to-end cells fail (recall on the wire, over budget).
+// RED-ON-CUT (run 2026-12-01 with the allocator, restored after each):
+//   1. `wireSchemaCost` bills kernel JSON (chars/4) -> defect 1/2 and every end-to-end cell fail.
+//   2. the allocator fills `rest` in configured order (ranked ignored) -> the tight-budget cell fails.
+//   e2e: think's `toWireTool` ignoring the allocation (all full) -> the six end-to-end cells fail.
+//   e2e: think not passing `allocation` to emitToolSurfaceResolved -> the six end-to-end cells fail
+//   (the published tool-surface-resolved record must equal the allocation, spent = manifest total).
+// Cells 3 and 4 are unchanged from the pre-allocator file (red-on-cut there:
+// `namespacedSlugParts` keeping namespace words; `agentToolsFirst` returning its input).
 import { describe, it, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Effect, Layer, Schema, Stream } from "effect";
+import { Effect, Layer, Ref, Schema, Stream } from "effect";
+import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
 import { defineTool, mcpInputSchemaToParameters, NativeFCDriver } from "@reactive-agents/tools";
 import { estimateTokenCount, LLMService, resolveCapability } from "@reactive-agents/llm-provider";
 import type { CompletionRequest, CompletionResponse, StreamEvent, StructuredCompletionRequest } from "@reactive-agents/llm-provider";
 import { handleThinking } from "../../src/kernel/capabilities/reason/think.js";
 import { noopHooks, type KernelContext, type KernelState } from "../../src/kernel/state/kernel-state.js";
-import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
-import { resolveToolSurface } from "../../src/kernel/capabilities/reason/tool-surface.js";
-import { buildToolIndexCallableSchemas } from "../../src/kernel/capabilities/reason/tool-index-disclosure.js";
-import { toWireTool, wireSchemaCost, type WireToolProfile } from "../../src/kernel/capabilities/reason/wire-parameter-schema.js";
+import { CONTEXT_PROFILES, type ContextProfile } from "../../src/context/context-profile.js";
+import { resolveToolSurface, type ToolSurfaceInputs } from "../../src/kernel/capabilities/reason/tool-surface.js";
+import { COMPACT_WIRE_PROFILE, FULL_WIRE_PROFILE, schemaCostFor, toWireTool, wireProfileFor } from "../../src/kernel/capabilities/reason/wire-parameter-schema.js";
 import { preflightHeadTruncation } from "../../src/kernel/capabilities/reason/head-truncation-guard.js";
-import { compactToolDescription, filterToolsByRelevance, rankToolsByRelevance, type ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
-import { resolveHarnessConfig, fromDisclosureMode } from "../../src/harness-config.js";
-import { budgetCost, toolSchemaBudgetTokens, PROJECTION_OUTPUT_BUDGET, type SchemaBudget } from "../../src/assembly/capability.js";
+import { filterToolsByRelevance, rankToolsByRelevance, type ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
+import { resolveHarnessConfig, fromDisclosureMode, DEFAULT_TOOL_SCHEMA_BUDGET } from "../../src/harness-config.js";
 
 interface FixtureTool {
   readonly name: string;
@@ -116,106 +119,108 @@ const TASKS = [
   },
 ] as const;
 
-// qwen3:4b on Ollama at 32K, local tier (compact wire profile), native FC.
-const PROFILE: WireToolProfile = { compactProfile: true, compactMode: "none" };
+// qwen3:4b on Ollama at 32K, native FC.
 const FAMILY = resolveCapability("ollama", "qwen3:4b").tokenizerFamily;
-const budgetFor = (window = 32_768): SchemaBudget<ToolSchema> => ({
-  tokens: toolSchemaBudgetTokens(window, PROJECTION_OUTPUT_BUDGET),
-  cost: wireSchemaCost(PROFILE, { tokenizerFamily: FAMILY, nativeFC: true }),
-});
+const COST = schemaCostFor({ tokenizerFamily: FAMILY, nativeFC: true });
 
-const base = {
-  finalAnswerSchema: { name: "final-answer", description: "Emit the final answer", parameters: [] } as ToolSchema,
+const base: ToolSurfaceInputs = {
+  finalAnswerSchema: { name: "final-answer", description: "Emit the final answer", parameters: [] },
   lazyMode: true,
   pressureCritical: false,
   hasClassification: false,
-  requiredTools: [] as readonly string[],
-  relevantTools: [] as readonly string[],
-  toolsUsed: [] as readonly string[],
-  discovered: [] as readonly string[],
-  gateBlockedTools: [] as readonly string[],
-  missingRequiredTools: [] as readonly string[],
+  requiredTools: [],
+  relevantTools: [],
+  toolsUsed: [],
+  discovered: [],
+  gateBlockedTools: [],
+  missingRequiredTools: [],
   pruneMinTools: 15,
   augmented: AUGMENTED,
   allowedTools: ALLOWED,
+  harness: resolveHarnessConfig(),
 };
 const names = (xs: readonly ToolSchema[]) => xs.map((t) => t.name);
 
-/** Turn 1 in index mode: what the wire carries (visible + promoted) and its cost. */
-function turnOne(prompt: string, window?: number) {
-  const budget = budgetFor(window);
-  const surface = resolveToolSurface({
-    ...base,
-    taskText: prompt,
-    harness: resolveHarnessConfig(fromDisclosureMode("index")),
-    schemaBudget: budget,
-  });
-  const promoted = buildToolIndexCallableSchemas(surface.universe, surface.visible, undefined, surface.indexBudget);
-  const wire = [...surface.visible, ...promoted];
-  return { surface, promoted, wire, wireTokens: shippedTokens(wire), budget };
+/** Turn 1 under the allocator: the surface and the wire tokens of what ships, measured here. */
+function turnOne(prompt: string, tier: "local" | "mid" = "local", budget = DEFAULT_TOOL_SCHEMA_BUDGET) {
+  const surface = resolveToolSurface({ ...base, taskText: prompt, allocator: { budget, tier, cost: COST } });
+  return { surface, wireTokens: shippedTokens(surface), budget };
 }
 
 /**
- * Tokens of the wire entries these schemas ship as, measured here (not via the
- * budget's `cost`), so a wrong budget unit cannot grade itself. Meta tools stay
- * off the native-FC wire.
+ * Tokens of the wire entries the visible schemas ship as, measured here with
+ * the estimator directly (not via the allocator's `cost`), so a wrong unit
+ * cannot grade itself. Meta tools stay off the native-FC wire.
  */
-const shippedTokens = (xs: readonly ToolSchema[]): number =>
-  xs
+const shippedTokens = (surface: ReturnType<typeof resolveToolSurface>): number =>
+  surface.visible
     .filter((t) => !META.some((m) => m.name === t.name))
-    .reduce(
-      (n, t) => n + Effect.runSync(estimateTokenCount([{ role: "user", content: JSON.stringify(toWireTool(t, PROFILE)) }], FAMILY)),
-      0,
-    );
+    .reduce((n, t) => {
+      const wire = toWireTool(t, wireProfileFor(surface.allocation?.entries.get(t.name)?.presentation ?? "full"));
+      return n + Effect.runSync(estimateTokenCount([{ role: "user", content: JSON.stringify(wire) }], FAMILY));
+    }, 0);
 
-describe("defect 1 (unit): the schema budget bills the wire that ships", () => {
+describe("defect 1 (unit): the allocator bills the wire that ships", () => {
   it("instrument: a real create-pages kernel schema is several times its compact wire entry", () => {
     const createPages = NOTION.find((t) => t.name === "notion/notion-create-pages")!;
-    const kernelChars = JSON.stringify(createPages).length;
-    const wireChars = JSON.stringify(toWireTool(createPages, PROFILE)).length;
-    expect(kernelChars).toBeGreaterThan(4 * wireChars);
+    expect(JSON.stringify(createPages).length).toBeGreaterThan(4 * JSON.stringify(toWireTool(createPages, COMPACT_WIRE_PROFILE)).length);
   });
 
-  it("turn 1 uses the budget it is given (more than half of it), and stays within it", () => {
+  it("turn 1 uses the budget it is given (more than half of it), stays within it, and spent equals the measured wire", () => {
     for (const task of TASKS) {
-      const { wireTokens, budget } = turnOne(task.prompt);
-      expect(wireTokens).toBeLessThanOrEqual(budget.tokens);
-      expect(wireTokens).toBeGreaterThan(budget.tokens / 2);
+      for (const tier of ["local", "mid"] as const) {
+        const { surface, wireTokens, budget } = turnOne(task.prompt, tier);
+        expect(wireTokens).toBeLessThanOrEqual(budget);
+        expect(wireTokens).toBeGreaterThan(budget / 2);
+        expect(surface.allocation?.spent).toBe(wireTokens);
+        expect(surface.allocation?.overrun).toBe(0);
+      }
     }
   });
 
-  it("the catalog is over the budget, so the budget is what decides (fixture sanity)", () => {
-    const budget = budgetFor();
-    expect(budgetCost(AUGMENTED, budget)).toBeGreaterThan(budget.tokens);
+  it("the catalog is over the budget at full and at compact, so the budget is what decides (fixture sanity)", () => {
+    const domain = AUGMENTED.filter((t) => !META.includes(t));
+    expect(domain.reduce((n, t) => n + COST.compact(t), 0)).toBeGreaterThan(DEFAULT_TOOL_SCHEMA_BUDGET);
   });
 });
 
-describe("defect 2 (fill): ranked fill ships the needed write tool with its schema", () => {
+/**
+ * Measured 2026-12-01 at B=4,000: the keyword ranker puts ten "page" tools
+ * ahead of `notion-create-comment` (1,727 compact tokens) on csf-comment, so
+ * the fill stops before it and the write tool is an index line on turn 1:
+ * reachable by name (one extra turn), not on the wire. This is the spec's
+ * named ranker-recall risk, pinned as measured rather than hidden.
+ */
+const SHIPS_ON_TURN_ONE: Readonly<Record<(typeof TASKS)[number]["id"], boolean>> = {
+  "csf-report": true,
+  "csf-update": true,
+  "csf-comment": false,
+};
+
+describe("defect 2 (fill): relevance order ships the needed write tool", () => {
   for (const task of TASKS) {
-    it(`${task.id}: ${task.write} and both data tools are on the turn-1 wire`, () => {
-      const { wire, surface } = turnOne(task.prompt);
-      expect(names(wire)).toContain(task.write);
-      expect(names(surface.visible)).toContain(COIN.name);
-      expect(names(surface.visible)).toContain(MARKET.name);
+    it(`${task.id}: ${task.write} ${SHIPS_ON_TURN_ONE[task.id] ? "ships compact" : "is indexed (budget), still resolvable"}; both data tools are pinned`, () => {
+      const { surface } = turnOne(task.prompt);
+      if (SHIPS_ON_TURN_ONE[task.id]) {
+        expect(names(surface.visible)).toContain(task.write);
+        expect(surface.allocation?.entries.get(task.write)?.presentation).toBe("compact");
+      } else {
+        expect(surface.allocation?.entries.get(task.write)).toMatchObject({ presentation: "index", reason: "budget" });
+        expect(names(surface.universe)).toContain(task.write);
+      }
+      expect(surface.allocation?.entries.get(COIN.name)?.reason).toBe("pinned");
+      expect(surface.allocation?.entries.get(MARKET.name)?.reason).toBe("pinned");
     });
   }
 
-  // At an 8K window the budget is its 2,000-token floor: room for one large
-  // Notion write tool next to the agent's tools. `create-pages` precedes
-  // `update-page` in the catalog; a catalog-order fill ships it and skips
-  // `update-page`, the tool the update task needs.
-  it("tight window (8K): the top-ranked write tool ships; lower-ranked ones drop, never the reverse", () => {
-    const { surface, budget } = turnOne(TASKS[1].prompt, 8_192);
-    expect(names(surface.visible)).toContain("notion/notion-update-page");
-    expect(names(surface.visible)).not.toContain("notion/notion-create-pages");
-    expect(budgetCost(surface.visible, budget)).toBeLessThanOrEqual(budget.tokens);
+  it("csf-report: create-pages ranks first among Notion tools", () => {
+    expect(rankToolsByRelevance(TASKS[0].prompt, NOTION)[0]?.name).toBe("notion/notion-create-pages");
   });
 
-  it("csf-report: create-pages is a full visible schema, ranked first among Notion tools", () => {
-    const { surface } = turnOne(TASKS[0].prompt);
-    expect(names(surface.visible)).toContain("notion/notion-create-pages");
-    expect(surface.reasons.get("notion/notion-create-pages")).toMatch(/heuristic-relevant|relevance-ranked/);
-    expect(rankToolsByRelevance(TASKS[0].prompt, NOTION)[0]?.name).toBe("notion/notion-create-pages");
+  it("a tight budget ships the top-ranked write tool and indexes the rest, never the reverse", () => {
+    const { surface } = turnOne(TASKS[1].prompt, "local", 1200);
+    expect(names(surface.visible)).toContain("notion/notion-update-page");
+    expect(surface.allocation?.entries.get("notion/notion-create-pages")?.presentation).toBe("index");
   });
 });
 
@@ -234,17 +239,15 @@ describe("defect 3 (namespace): the server name in a slug is not keyword evidenc
 });
 
 describe("defect 4 (own tools): the agent's tools are never the ones a tight window sheds", () => {
-  // The trace was at 32K with the pre-87ab67ab3 wire (nested descriptions
-  // kept); today's compact wire for these 42 tools fits 32K, so the window
-  // here is 16K to make the guard shed. The mechanism is the same.
-  it("full disclosure over 42 tools at 16K: the head-truncation guard sheds MCP tools, never coin-price or market-search", async () => {
-    const surface = resolveToolSurface({
-      ...base,
-      taskText: TASKS[1].prompt,
-      harness: resolveHarnessConfig(fromDisclosureMode("full")),
-      lazyMode: false,
-    });
-    const wireTools = surface.callable.filter((t) => !META.some((m) => m.name === t.name)).map((t) => toWireTool(t, PROFILE));
+  const all = () => resolveToolSurface({
+    ...base,
+    taskText: TASKS[1].prompt,
+    harness: resolveHarnessConfig(fromDisclosureMode("full")),
+    lazyMode: false,
+  });
+
+  it("disclosure all over 42 tools at 16K: the head-truncation guard sheds MCP tools, never coin-price or market-search", async () => {
+    const wireTools = all().callable.filter((t) => !META.some((m) => m.name === t.name)).map((t) => toWireTool(t, COMPACT_WIRE_PROFILE));
     const guard = await Effect.runPromise(
       preflightHeadTruncation({
         systemPrompt: "You are a helpful agent.",
@@ -266,18 +269,12 @@ describe("defect 4 (own tools): the agent's tools are never the ones a tight win
   });
 
   it("the agent's tools lead the surface; each group keeps its own order", () => {
-    const surface = resolveToolSurface({
-      ...base,
-      taskText: TASKS[1].prompt,
-      harness: resolveHarnessConfig(fromDisclosureMode("full")),
-      lazyMode: false,
-    });
-    const visible = names(surface.visible);
+    const visible = names(all().visible);
     expect(visible.slice(0, 2)).toEqual([COIN.name, MARKET.name]);
     expect(visible.filter((n) => n.startsWith("notion/"))).toEqual(NOTION.map((t) => t.name));
   });
 
-  it("over the index budget, the agent's tools are floored even when no keyword names them", () => {
+  it("under the allocator the agent's tools are pinned even when no keyword names them", () => {
     const { surface } = turnOne("Do the usual thing in Notion.");
     expect(names(surface.visible)).toContain(COIN.name);
     expect(surface.reasons.get(MARKET.name)).toContain("agent-tool floor");
@@ -291,8 +288,11 @@ const CANNED: readonly StreamEvent[] = [
   { type: "usage", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, estimatedCost: 0 } },
 ];
 
-/** Turn 1 of the bench's agent (ollama qwen3:4b, local profile at 32K, index disclosure). */
-async function captureTurnOne(task: string): Promise<CompletionRequest> {
+/** Turn 1 of the bench's agent (ollama qwen3:4b at 32K, default disclosure "auto"). */
+async function captureTurnOne(
+  task: string,
+  profile: ContextProfile,
+): Promise<{ readonly request: CompletionRequest; readonly events: readonly AgentEvent[] }> {
   const captured: CompletionRequest[] = [];
   const layer = Layer.succeed(
     LLMService,
@@ -320,45 +320,81 @@ async function captureTurnOne(task: string): Promise<CompletionRequest> {
       task,
       availableToolSchemas: AUGMENTED,
       allowedTools: ALLOWED,
-      harness: resolveHarnessConfig(fromDisclosureMode("index")),
+      harness: resolveHarnessConfig(),
       providerName: "ollama",
       modelId: "qwen3:4b",
     },
-    profile: { ...CONTEXT_PROFILES.local, maxTokens: 32_768 },
+    profile: { ...profile, maxTokens: 32_768 },
     compression: { enabled: false, maxResultChars: 4000, previewLines: 10, arrayPreviewItems: 5 },
     toolService: { _tag: "None" },
     hooks: noopHooks,
     toolCallingDriver: new NativeFCDriver(),
   };
-  await Effect.runPromise(handleThinking(state, context).pipe(Effect.provide(layer)));
+  const events = await Effect.runPromise(
+    Effect.gen(function* () {
+      const seen = yield* Ref.make<AgentEvent[]>([]);
+      const bus = yield* EventBus;
+      yield* bus.subscribe((ev) => Ref.update(seen, (xs) => [...xs, ev]));
+      yield* handleThinking(state, context);
+      return yield* Ref.get(seen);
+    }).pipe(Effect.provide(Layer.mergeAll(layer, EventBusLive))),
+  );
   const request = captured[0];
   if (request === undefined) throw new Error("no wire request captured");
-  return request;
+  return { request, events };
 }
 
-describe("end to end: the bench agent's turn-1 wire request", () => {
-  for (const task of TASKS) {
-    it(`${task.id}: ships ${task.write} and both data tools, byte-identical to the budget unit, within the budget`, async () => {
-      const request = await captureTurnOne(task.prompt);
-      const wire = request.tools ?? [];
-      const shipped = wire.map((t) => t.name);
-      expect(shipped).toContain(task.write.replace(/\//g, "_"));
-      expect(shipped).toContain(COIN.name);
-      expect(shipped).toContain(MARKET.name);
-      // Every entry is what the budget billed: toWireTool of a visible schema or of a promoted one.
-      const byWireName = new Map(AUGMENTED.map((t) => [toWireTool(t, PROFILE).name, t]));
-      for (const entry of wire) {
-        const kernel = byWireName.get(entry.name)!;
-        const forms = [kernel, { ...kernel, description: compactToolDescription(kernel, "summary") }].map((t) => JSON.stringify(toWireTool(t, PROFILE)));
-        expect(forms).toContain(JSON.stringify(entry));
-      }
-      const tokens = wire.reduce(
-        (n, e) => n + Effect.runSync(estimateTokenCount([{ role: "user", content: JSON.stringify(e) }], FAMILY)),
-        0,
-      );
-      expect(tokens).toBeLessThanOrEqual(budgetFor().tokens);
-      // A harness tool never rides the index onto the native-FC wire (recall did, before 2026-12-01).
-      expect(shipped).not.toContain("recall");
-    }, 20000);
+describe("end to end: the bench agent's turn-1 wire request under the allocator", () => {
+  for (const [tier, profile] of [["local", CONTEXT_PROFILES.local], ["mid", CONTEXT_PROFILES.mid]] as const) {
+    for (const task of TASKS) {
+      it(`${tier} ${task.id}: the wire is the allocation; the schema manifest bills its spend; the index lists the rest`, async () => {
+        const { request, events } = await captureTurnOne(task.prompt, profile);
+        const surface = turnOne(task.prompt, tier).surface;
+        const allocation = surface.allocation!;
+        const wire = request.tools ?? [];
+        const shipped = wire.map((t) => t.name);
+        if (SHIPS_ON_TURN_ONE[task.id]) expect(shipped).toContain(task.write.replace(/\//g, "_"));
+        else expect(request.systemPrompt).toContain(`- ${task.write}:`);
+        expect(shipped).toContain(COIN.name);
+        expect(shipped).toContain(MARKET.name);
+        // Every entry is the tool at its allocated presentation.
+        const byWireName = new Map(AUGMENTED.map((t) => [toWireTool(t, FULL_WIRE_PROFILE).name, t]));
+        for (const entry of wire) {
+          const kernel = byWireName.get(entry.name)!;
+          const p = allocation.entries.get(kernel.name)?.presentation;
+          expect(p === "full" || p === "compact").toBe(true);
+          expect(JSON.stringify(entry)).toBe(JSON.stringify(toWireTool(kernel, wireProfileFor(p ?? "full"))));
+        }
+        // The llm-exchange schema manifest (2e572fd30) agrees with the allocator's spend.
+        const manifest = request.traceContext?.toolSchemas;
+        expect(manifest?.tools.map((t) => t.name)).toEqual(shipped);
+        expect(manifest?.tools.reduce((n, t) => n + t.tokens, 0)).toBe(allocation.spent);
+        // tool-surface-resolved publishes the allocation as core's structured
+        // record (entries an array, in allocation order), its spent is the
+        // manifest's total, and no reason string re-encodes it.
+        const resolved = events.flatMap((e) => (e._tag === "ToolSurfaceResolvedEmitted" ? [e] : []));
+        expect(resolved).toHaveLength(1);
+        const published = resolved[0]!.allocation;
+        expect(published).toEqual({
+          mode: allocation.mode,
+          entries: [...allocation.entries].map(([tool, e]) => ({ tool, ...e })),
+          spent: allocation.spent,
+          budget: allocation.budget,
+          overrun: allocation.overrun,
+        });
+        expect(published?.spent).toBe(manifest?.tools.reduce((n, t) => n + t.tokens, 0));
+        for (const r of resolved[0]!.reasons) expect(r.reason).not.toContain("[schema=");
+        // The index text lists exactly the index tools; none of them is on the wire.
+        const indexed = NOTION.filter((t) => allocation.entries.get(t.name)?.presentation === "index");
+        expect(indexed.length).toBeGreaterThan(0);
+        for (const t of indexed) {
+          expect(request.systemPrompt).toContain(`- ${t.name}:`);
+          expect(shipped).not.toContain(t.name.replace(/\//g, "_"));
+        }
+        // A harness tool never rides the index onto the native-FC wire (recall did, before 2026-12-01).
+        expect(shipped).not.toContain("recall");
+        expect(request.systemPrompt).not.toContain("- recall:");
+      }, 20000);
+    }
   }
 });

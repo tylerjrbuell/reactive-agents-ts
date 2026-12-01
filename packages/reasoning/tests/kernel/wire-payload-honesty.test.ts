@@ -264,11 +264,16 @@ function wireToolNamed(request: CompletionRequest, name: string): WireTool {
   return t;
 }
 
-describe("compact call constraints (harness.compactCallConstraints, opt-in)", () => {
-  it("flag off (default): the local wire description stays empty, as before", async () => {
+// Since the tool schema allocator (2026-12-01) a `compact` wire tool always
+// keeps its value-constraint sentences (spec: "compact keeps types, required,
+// enums and constraints"); `compactCallConstraints` now governs only the
+// in-prompt compact reference. Before, the local wire description was empty
+// unless the flag was on.
+describe("compact wire tools keep call constraints", () => {
+  it("flag off: a value constraint stated in the description survives on the local wire", async () => {
     const off = resolveHarnessConfig({ compactCallConstraints: false });
     const tool = wireTool(await captureRequest(CONTEXT_PROFILES.local, METRICS_TOOL, { harness: off }));
-    expect(tool.description).toBe("");
+    expect(tool.description).toBe("type is one of url, referrer, browser, os, device, country, event.");
     expect(properties(tool).unit?.enum).toEqual(["hour", "day"]);
   }, 15000);
 
@@ -279,33 +284,20 @@ describe("compact call constraints (harness.compactCallConstraints, opt-in)", ()
   }, 15000);
 });
 
-// Root defect (ablation 2026-11-10): a hidden tool promoted onto the wire by
-// the tool index kept only its first sentence, so "type is one of ..." never
-// shipped. Promotion now uses the shared trimmer (compactToolDescription).
-// RED-ON-CUT: revert buildToolIndexCallableSchemas to first-sentence-only.
-describe("tool-index promotion keeps parameter-limit facts on the wire", () => {
-  const indexed = (extra: { compactCallConstraints?: boolean } = {}) =>
-    resolveHarnessConfig({ lazyDisclosure: true, toolIndex: true, ...extra });
+// Root defect (ablation 2026-11-10): a tool shipped without its prose lost
+// "type is one of ...". The allocator's `compact` presentation (an MCP tool
+// admitted in rank within the budget) keeps the constraint sentence on every
+// tier. RED-ON-CUT: COMPACT_WIRE_PROFILE.compactMode "none".
+describe("a compact (ranked) MCP tool keeps parameter-limit facts on the wire", () => {
+  const MCP_METRICS: ToolSchema = { ...METRICS_TOOL, name: "umami/get_metrics" };
+  const auto = resolveHarnessConfig({ lazyDisclosure: true, toolIndex: true });
 
-  it("frontier: the promoted tool ships its first sentence and its 'one of' sentence", async () => {
-    const request = await captureRequest(CONTEXT_PROFILES.frontier, RICH_TOOL, {
-      harness: indexed(),
-      extraTools: [METRICS_TOOL],
-    });
-    const promoted = wireToolNamed(request, "umami_get_metrics");
-    expect(promoted.description).toBe(
-      "Get ranked metrics for a website. type is one of url, referrer, browser, os, device, country, event.",
-    );
-    expect(properties(promoted).unit?.enum).toEqual(["hour", "day"]);
-  }, 15000);
-
-  it("local with compactCallConstraints: the promoted tool ships the constraint, not the prose", async () => {
-    const request = await captureRequest(CONTEXT_PROFILES.local, RICH_TOOL, {
-      harness: indexed({ compactCallConstraints: true }),
-      extraTools: [METRICS_TOOL],
-    });
-    expect(wireToolNamed(request, "umami_get_metrics").description).toBe(
-      "type is one of url, referrer, browser, os, device, country, event.",
-    );
-  }, 15000);
+  for (const [tier, profile] of [["frontier", CONTEXT_PROFILES.frontier], ["local", CONTEXT_PROFILES.local]] as const) {
+    it(`${tier}: the compact tool ships the constraint, not the prose; enums kept`, async () => {
+      const request = await captureRequest(profile, RICH_TOOL, { harness: auto, extraTools: [MCP_METRICS] });
+      const compact = wireToolNamed(request, "umami_get_metrics");
+      expect(compact.description).toBe("type is one of url, referrer, browser, os, device, country, event.");
+      expect(properties(compact).unit?.enum).toEqual(["hour", "day"]);
+    }, 15000);
+  }
 });

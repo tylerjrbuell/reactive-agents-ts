@@ -579,6 +579,7 @@ export const buildBaseRuntimeAndEngine = (
       adaptiveToolFiltering: state._toolsOptions?.adaptive,
       builtins: builtinsAsList(state._toolsOptions?.builtins),
       toolDisclosure: state._toolsOptions?.disclosure,
+      toolSchemaBudget: state._toolsOptions?.schemaBudget,
       enableMemory: state._enableMemory,
       enableExperienceLearning: state._enableExperienceLearning,
       enableMemoryConsolidation: state._enableMemoryConsolidation,

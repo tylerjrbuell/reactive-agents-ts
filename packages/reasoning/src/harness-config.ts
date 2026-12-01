@@ -55,16 +55,31 @@ import {
   bookkeepingRefundEnabled,
 } from "./harness-flags.js";
 
+/** Default tools-array budget in wire tokens per turn (`schemaBudget` default; tool-schema-allocator.ts). */
+export const DEFAULT_TOOL_SCHEMA_BUDGET = 4000;
+
+/** Smallest accepted tools-array budget (spec: `schemaBudget` is an integer >= 500). */
+export const MIN_TOOL_SCHEMA_BUDGET = 500;
+
 /** User-facing shape: every field optional, absent means "do not decide". */
 export interface HarnessConfig {
   /** Per-iteration lazy tool disclosure. Default ON. (`RA_LAZY_TOOLS=0`) */
   readonly lazyDisclosure?: boolean;
-  /** Register the `discover-tools` meta-tool. Default follows `lazyDisclosure`. (`RA_TOOL_DISCOVERY`) */
+  /** Register the `discover-tools` meta-tool. Default OFF (on only in `"discover"`). (`RA_TOOL_DISCOVERY`) */
   readonly toolDiscovery?: boolean;
-  /** Render a cheap name+one-line index of the hidden tool set. Default OFF. (`RA_TOOL_INDEX`) */
+  /**
+   * The tool schema allocator with its index of tools that ship no schema
+   * (disclosure `"auto"`). Default ON. (`RA_TOOL_INDEX=0` turns it off.)
+   */
   readonly toolIndex?: boolean;
   /** Cap on entries in that index. Unset ⇒ the tier profile decides. (`RA_TOOL_INDEX_MAX_ENTRIES`) */
   readonly toolIndexMaxEntries?: number;
+  /**
+   * Tools-array budget in wire tokens per turn (`.withTools({ schemaBudget })`).
+   * Unset ⇒ `contextProfile.toolSchemaBudget`, else 4,000. Ignored by
+   * disclosure `"all"`. Values below 500 clamp to 500.
+   */
+  readonly toolSchemaBudget?: number;
   /**
    * The disclosure mode a caller named explicitly (set by `fromDisclosureMode`,
    * i.e. `.withTools({ disclosure })`). Read from the explicit config layer only,
@@ -468,8 +483,10 @@ export interface ResolvedHarness {
   readonly toolDiscovery: boolean;
   readonly toolIndex: boolean;
   readonly toolIndexMaxEntries?: number;
-  /** Explicit disclosure mode (config layer only; see `HarnessConfig.disclosureMode`). */
-  readonly disclosureMode?: ToolDisclosureMode;
+  /** Explicit disclosure mode (config layer only; see `HarnessConfig.disclosureMode`). `"index"` resolves to `"auto"`. */
+  readonly disclosureMode?: Exclude<ToolDisclosureMode, "index">;
+  /** Explicit tools-array budget (config layer only; see `HarnessConfig.toolSchemaBudget`). */
+  readonly toolSchemaBudget?: number;
   readonly verboseRules: boolean;
   readonly recencyBudgetChars?: number;
   readonly toolResultBudgetChars?: number;
@@ -592,6 +609,7 @@ export function resolveHarnessConfig(
     verifyCommandOverride(),
   );
   const llmRecoveryBudget = clampRecoveryBudget(config.llmRecoveryBudget);
+  const toolSchemaBudget = clampToolSchemaBudget(config.toolSchemaBudget);
   const repetitionBackstop = clampRepetitionBackstop(config.repetitionBackstop);
   // `false` = off; `true` = calibration-gated; `"always"` = forced; unset = env.
   const parallelHint =
@@ -613,10 +631,10 @@ export function resolveHarnessConfig(
     config.lazyDisclosure,
     lazyDisclosureEnabled(profileDefault.lazyDisclosure),
   );
+  // Discovery is off by default ("auto" lists hidden tools in the index); with
+  // pruning explicitly off there is nothing to discover either way.
   const toolDiscoveryFallback =
-    config.lazyDisclosure !== undefined
-      ? resolvedLazyDisclosure
-      : toolDiscoveryEnabled(profileDefault.toolDiscovery);
+    config.lazyDisclosure === false ? false : toolDiscoveryEnabled(profileDefault.toolDiscovery);
   const verboseRulesFallback =
     config.lazyDisclosure !== undefined ? !resolvedLazyDisclosure : verboseRulesEnabled();
 
@@ -626,7 +644,8 @@ export function resolveHarnessConfig(
     toolIndex: pick(config.toolIndex, toolIndexEnabled(profileDefault.toolIndex)),
     ...(toolIndexMaxEntries !== undefined ? { toolIndexMaxEntries } : {}),
     // Explicit layer only: a tier/profile default never makes discovery strict.
-    ...(config.disclosureMode !== undefined ? { disclosureMode: config.disclosureMode } : {}),
+    ...(config.disclosureMode !== undefined ? { disclosureMode: config.disclosureMode === "index" ? "auto" as const : config.disclosureMode } : {}),
+    ...(toolSchemaBudget !== undefined ? { toolSchemaBudget } : {}),
     verboseRules: pick(config.verboseRules, verboseRulesFallback),
     ...(recencyBudgetChars !== undefined ? { recencyBudgetChars } : {}),
     ...(toolResultBudgetChars !== undefined ? { toolResultBudgetChars } : {}),
@@ -666,13 +685,22 @@ export function resolveHarnessConfig(
 /** The no-config resolution — byte-identical to today's env-only behaviour. */
 export const defaultResolvedHarness = (): ResolvedHarness => resolveHarnessConfig();
 
-/** The four disclosure postures a `ContextProfile` can name. */
-export type ToolDisclosureMode = "full" | "discover" | "index" | "hybrid";
+/**
+ * The disclosure postures a `ContextProfile` or `.withTools({ disclosure })`
+ * can name (spec 2026-12-01-tool-schema-allocator):
+ *   - `"auto"` (the default on every tier): the tool schema allocator sizes
+ *     the tools array within `toolSchemaBudget` (tool-schema-allocator.ts).
+ *   - `"full"` (public `"all"`): every permitted tool at full schema, no budget.
+ *   - `"discover"`: no domain schemas until the model calls `discover-tools`;
+ *     discovered tools then ship by the allocator's pinned rule.
+ *   - `"index"`: deprecated alias of `"auto"`.
+ */
+export type ToolDisclosureMode = "full" | "discover" | "auto" | "index";
 
 /**
- * Expand a profile's `toolDisclosureMode` into the three mechanism switches it
- * actually means. This is what makes `ContextProfile.toolDisclosureMode` a real
- * field rather than a declared-and-unread one (spec finding F-4).
+ * Expand a disclosure mode into the mechanism switches it means. This is what
+ * makes `ContextProfile.toolDisclosureMode` a real field rather than a
+ * declared-and-unread one (spec finding F-4).
  *
  * The result is a plain `HarnessConfig`, so a caller can spread it and then
  * override any single field — the mode is a shorthand, never a lock.
@@ -683,9 +711,19 @@ export function fromDisclosureMode(mode: ToolDisclosureMode): HarnessConfig {
       return { lazyDisclosure: false, toolDiscovery: false, toolIndex: false, disclosureMode: mode };
     case "discover":
       return { lazyDisclosure: true, toolDiscovery: true, toolIndex: false, disclosureMode: mode };
+    case "auto":
     case "index":
-      return { lazyDisclosure: true, toolDiscovery: false, toolIndex: true, disclosureMode: mode };
-    case "hybrid":
-      return { lazyDisclosure: true, toolDiscovery: true, toolIndex: true, disclosureMode: mode };
+      return { lazyDisclosure: true, toolDiscovery: false, toolIndex: true, disclosureMode: "auto" };
   }
+}
+
+/**
+ * Clamp a configured tools-array budget to a whole number of tokens at or
+ * above `MIN_TOOL_SCHEMA_BUDGET`; non-finite = unset. The builder rejects an
+ * out-of-range value with a typed error first; this keeps a direct caller in
+ * range.
+ */
+function clampToolSchemaBudget(n: number | undefined): number | undefined {
+  if (n === undefined || !Number.isFinite(n)) return undefined;
+  return Math.max(MIN_TOOL_SCHEMA_BUDGET, Math.floor(n));
 }

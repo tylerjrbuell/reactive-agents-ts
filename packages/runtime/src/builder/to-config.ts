@@ -229,6 +229,7 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
     if (to?.workspace !== undefined) t["workspace"] = to.workspace;
     if (to?.workspaceContext !== undefined) t["workspaceContext"] = to.workspaceContext;
     if (to?.disclosure !== undefined) t["disclosure"] = to.disclosure;
+    if (to?.schemaBudget !== undefined) t["schemaBudget"] = to.schemaBudget;
     // Providers only: API keys are runtime-only and never serialized.
     if (to?.webSearch?.providers !== undefined) t["webSearch"] = { providers: [...to.webSearch.providers] };
     config["tools"] = t;

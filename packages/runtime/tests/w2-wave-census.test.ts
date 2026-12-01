@@ -199,6 +199,11 @@ export const W2_FIELD_CENSUS: Readonly<Record<string, Census>> = {
     test: "../../reasoning/tests/kernel/head-truncation-guard.test.ts",
     consumer: "toolDisclosureMode",
   },
+  toolSchemaBudget: {
+    status: "PROVEN",
+    test: "../../runtime/tests/seam-tool-disclosure.test.ts",
+    consumer: "toolSchemaBudget",
+  },
   toolIndexMaxEntries: {
     status: "PROVEN",
     test: "../../runtime/tests/config-serialization-drift.test.ts",

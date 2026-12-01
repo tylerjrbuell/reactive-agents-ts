@@ -227,6 +227,7 @@ export function agentConfigToBuilderCalls(config: AgentConfig): readonly Builder
           workspace: t?.workspace,
           workspaceContext: t?.workspaceContext,
           disclosure: t?.disclosure,
+          schemaBudget: t?.schemaBudget,
           webSearch: t?.webSearch,
         }),
       ),

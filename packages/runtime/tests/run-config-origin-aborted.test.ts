@@ -84,7 +84,7 @@ describe("run-started config + origin", () => {
     const agent = await ReactiveAgents.create()
       .withTestScenario([{ text: "FINAL ANSWER: ok" }])
       .withReasoning({ defaultStrategy: "reactive" })
-      .withTools({ disclosure: "index" })
+      .withTools({ disclosure: "discover", schemaBudget: 2500 })
       .build();
     const result = await agent.run("disclosure pin");
     await agent.dispose();
@@ -93,9 +93,10 @@ describe("run-started config + origin", () => {
       disclosure?: unknown;
       mechanisms?: Record<string, unknown>;
     };
-    expect(c.disclosure).toEqual({ mode: "index", source: "withTools" });
-    expect(c.mechanisms?.toolIndex).toBe(true);
-    expect(c.mechanisms?.toolDiscovery).toBe(false);
+    expect(c.disclosure).toEqual({ mode: "discover", source: "withTools", schemaBudget: 2500 });
+    expect(c.mechanisms?.toolIndex).toBe(false);
+    expect(c.mechanisms?.toolDiscovery).toBe(true);
+    expect(c.mechanisms?.toolSchemaBudget).toBe(2500);
   });
 
   test("lean harness is recorded as a mechanism", async () => {

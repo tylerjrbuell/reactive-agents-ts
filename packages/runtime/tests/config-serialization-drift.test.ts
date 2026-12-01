@@ -426,6 +426,7 @@ describe("HarnessConfigSchema <-> HarnessConfig bidirectional drift guard", () =
       toolDiscovery: true,
       toolIndex: true,
       toolIndexMaxEntries: true,
+      toolSchemaBudget: true,
       verboseRules: true,
       recencyBudgetChars: true,
       toolResultBudgetChars: true,

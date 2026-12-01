@@ -19,7 +19,6 @@
 import {
   buildRunEnvelope,
   wrapApprovalDecider,
-  CONTEXT_PROFILES,
   fromDisclosureMode,
 } from "@reactive-agents/reasoning";
 import type { BuildRunEnvelopeOptions, RunEnvelopeData } from "@reactive-agents/reasoning";
@@ -30,22 +29,19 @@ import { liveApprovalDecider, liveAskUser, withDecisionTimeout } from "./human-g
 
 /**
  * Resolve the disclosure-mode floor for the harness config: the profile's
- * explicit `toolDisclosureMode`, else the tier default (same tier heuristic
- * `kernel/loop/runner.ts` uses — ollama with no explicit tier ⇒ "local",
- * else "mid"), expanded to the three real mechanism switches.
+ * explicit `toolDisclosureMode`, expanded to the real mechanism switches.
+ * Unset ⇒ undefined, and the harness defaults resolve to `"auto"` (the tool
+ * schema allocator) on every tier — the per-tier defaults were removed
+ * 2026-12-01 (spec 2026-12-01-tool-schema-allocator).
  *
- * Closes F-4 (2026-08-24 external-research-convergence amendment, re-opened
- * 2026-09-03 architecture audit): `fromDisclosureMode()` existed and was
- * unit-tested but had zero production callers — every `ContextProfile`
- * tier's `toolDisclosureMode` (all 4 tiers set one) was declared and never
- * read. This is the floor, not the ceiling — an explicit
- * `config.reasoningOptions.harness` field still wins (see call site below),
- * and `.withTools({ disclosure })` wins over both (tool-disclosure.ts).
+ * Closes F-4 (2026-08-24 external-research-convergence amendment): a profile's
+ * `toolDisclosureMode` is read, not just declared. This is the floor, not the
+ * ceiling — an explicit `config.reasoningOptions.harness` field and any
+ * `RA_*` env flag still win (see call site below), and `.withTools({
+ * disclosure })` wins over all of them (tool-disclosure.ts).
  */
 export function disclosureFloor(config: ReactiveAgentsConfig): BuildRunEnvelopeOptions["harness"] {
-  const tier =
-    config.contextProfile?.tier ?? (config.provider === "ollama" ? "local" : "mid");
-  const mode = config.contextProfile?.toolDisclosureMode ?? CONTEXT_PROFILES[tier].toolDisclosureMode;
+  const mode = config.contextProfile?.toolDisclosureMode;
   return mode ? fromDisclosureMode(mode) : undefined;
 }
 
@@ -163,6 +159,9 @@ export function buildRunEnvelopeFromConfig(
     // `profileDefault` parameter. An explicit `harness` field above, or any
     // explicit `RA_*` env var, still wins.
     harnessProfileDefault: disclosureFloor(config),
+    // `.withTools({ focusedTools })`: the tool schema allocator always pins
+    // these with their schema. Presentation only (never permission).
+    focusedTools: config.focusedTools,
     approvalPolicy: config.approvalPolicy
       ? {
           // A live `detach` wait is the kernel's in-process (`block`) seam with

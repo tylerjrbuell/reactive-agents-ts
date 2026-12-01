@@ -11,7 +11,7 @@
  * `think.ts` (grandfathered projector consumer — see
  * `scripts/check-projection.sh`); this stage supplies its inputs.
  */
-import { Effect, Ref } from "effect";
+import { Effect, Option, Ref } from "effect";
 import { currentDiscoveredToolsStore } from "@reactive-agents/tools";
 import { resolveToolSurface } from "./tool-surface.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
@@ -27,10 +27,10 @@ import { resolveHarnessConfig } from "../../../harness-config.js";
 import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from "../comprehend/compute-offload.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
-import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
-import { DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET, toolSchemaBudgetTokens } from "../../../assembly/capability.js";
 import { resolveCapability as resolveModelCapability } from "@reactive-agents/llm-provider";
-import { wireSchemaCost, wireToolProfile } from "./wire-parameter-schema.js";
+import { schemaCostFor } from "./wire-parameter-schema.js";
+import { argumentErrorTools, calledOkTools, DEFAULT_TOOL_SCHEMA_BUDGET } from "./tool-schema-allocator.js";
+import { RunEnvelope } from "../../envelope/run-envelope.js";
 
 /** Explicit param surface for {@link resolveThinkToolSurface}. */
 export interface ResolveThinkSurfaceParams {
@@ -224,20 +224,21 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       iteration: state.iteration,
       withheld,
       ...(stableList && state.meta.stableToolList !== undefined ? { pin: state.meta.stableToolList } : {}),
-      // Index-mode schema budget: the same window and output reserve the
-      // projection's capability is resolved with (from-kernel-state.ts),
-      // billed in wire tokens of what ships: the active profile's wire entry
-      // (think.ts `toWireTool` rule), through the shared token estimator with
-      // the model's tokenizer family (the head-truncation guard's arithmetic).
-      schemaBudget: {
-        tokens: toolSchemaBudgetTokens(resolveEffectiveNumCtx(profile) ?? DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET),
-        cost: wireSchemaCost(
-          wireToolProfile(profile.toolSchemaDetail, h.compactCallConstraints),
-          {
-            tokenizerFamily: resolveModelCapability(input.providerName ?? "", input.modelId ?? "").tokenizerFamily,
-            nativeFC: context.toolCallingDriver.mode === "native-fc",
-          },
-        ),
+      // Tool schema allocator (tool-schema-allocator.ts): an absolute budget
+      // for the tools array (`withTools({ schemaBudget })` via the harness,
+      // else the profile, else 4,000 tokens), billed in wire tokens of what
+      // ships through the shared estimator with the model's tokenizer family
+      // (the head-truncation guard's arithmetic).
+      allocator: {
+        budget: h.toolSchemaBudget ?? profile.toolSchemaBudget ?? DEFAULT_TOOL_SCHEMA_BUDGET,
+        tier: profile.tier,
+        cost: schemaCostFor({
+          tokenizerFamily: resolveModelCapability(input.providerName ?? "", input.modelId ?? "").tokenizerFamily,
+          nativeFC: context.toolCallingDriver.mode === "native-fc",
+        }),
+        focused: Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope))?.rails.focusedTools ?? [],
+        calledOk: calledOkTools(state.steps),
+        argumentErrors: argumentErrorTools(state.steps),
       },
     });
     // Run posture (plan): the model is OFFERED only the posture-allowed surface.

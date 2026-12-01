@@ -712,7 +712,6 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    * LLM-facing prompt schema — but execution of other tools is NOT blocked
    * (unlike `allowedTools`, which is a hard restriction). Priority:
    * focusedTools (soft guidance) → allowedTools (hard restriction) → all tools.
-   *
    * Default: undefined (no soft focus)
    */
   focusedTools?: readonly string[];
@@ -724,7 +723,6 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    * schema in `prepareReasoningToolSchemas`, applied AFTER MCP/discover-tools
    * discovery so discovered forbidden tools are also removed. Derived at
    * construction via `contractForbiddenTools` (realization-plan P2b).
-   *
    * Default: undefined (no contract-forbidden tools)
    */
   forbiddenTools?: readonly string[];
@@ -750,10 +748,12 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
   /**
    * How permitted tools are shown to the model (`.withTools({ disclosure })`;
    * see `ToolsOptions.disclosure`). Wins over the deprecated harness switches,
-   * the `RA_*` env flags, `contextProfile.toolDisclosureMode` and the tier.
-   * Never changes which tools are permitted. Default: undefined (tier default)
+   * the `RA_*` env flags and `contextProfile.toolDisclosureMode`. Never changes
+   * which tools are permitted. Default: undefined ("auto")
    */
   toolDisclosure?: import("./engine/tool-disclosure.js").ToolDisclosure;
+  /** Tools-array budget in tokens per turn (`ToolsOptions.schemaBudget`). Default: undefined (4,000) */
+  toolSchemaBudget?: number;
 
   /** Synthesize and store a post-run debrief. Default: follows `enableMemory`; `true` with memory off writes only the debrief store. */
   debrief?: boolean;

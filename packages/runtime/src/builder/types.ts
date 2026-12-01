@@ -138,12 +138,10 @@ export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCalls
      * Tools to show in the LLM prompt — restricts what the model sees but does NOT block execution.
      * Use when you want to guide the model toward specific tools while other tools remain callable.
      * Contrast with `allowedTools` which filters the prompt AND blocks execution of non-listed tools.
-     *
      * @example
      * ```typescript
      * agent.withTools({ focusedTools: ["crypto-price"] })
      * ```
-     *
      * Default: undefined (prompt visibility follows allowedTools or all tools)
      */
     readonly focusedTools?: readonly string[]
@@ -157,7 +155,6 @@ export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCalls
      * provider can only call offered tools). Permission caveat: when the relevance
      * classifier runs (this flag, or `required: { adaptive: true }`), built-ins it
      * marks relevant are PERMITTED even without a `builtins` opt-in.
-     *
      * Default: false (all tools shown)
      */
     readonly adaptive?: boolean
@@ -192,12 +189,15 @@ export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCalls
      */
     readonly builtins?: boolean | string | readonly string[]
     /**
-     * How the permitted tools are shown to the model: `"all"` | `"index"` |
-     * `"discover"` (see {@link ToolDisclosure} for each mode and the precedence).
-     * Never changes which tools are permitted. Recorded with its source on
-     * `run-started.config.disclosure`. Default: undefined (tier default).
+     * How the permitted tools are shown: `"auto"` (default; the tool schema
+     * allocator fits them within `schemaBudget`), `"all"` (every tool at full
+     * schema, no budget), `"discover"` (no domain schemas until the model calls
+     * `discover-tools`); `"index"` is a deprecated alias of `"auto"`. Never
+     * changes which tools are permitted; recorded on `run-started.config.disclosure`.
      */
     readonly disclosure?: ToolDisclosure
+    /** Tools-array tokens per turn for `"auto"`: an integer >= 500. Default 4,000; `"all"` ignores it. */
+    readonly schemaBudget?: number
     /**
      * Enable/configure the shell-execute tool for terminal/CLI command execution.
      *
