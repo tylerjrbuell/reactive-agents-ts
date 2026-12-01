@@ -14,15 +14,17 @@
   import ToolsShell from "$lib/components/tools/ToolsShell.svelte";
   import ToolsetEditor from "$lib/components/tools/ToolsetEditor.svelte";
   import { createToolset, deleteToolset, patchToolset, type ApiCtx } from "$lib/tools-page-data.js";
-  import type { CustomToolset } from "$lib/custom-toolsets.js";
+  import { toolsetServerName, type CustomToolset } from "$lib/custom-toolsets.js";
 
   interface Props {
     ctx: ApiCtx;
     toolsets: readonly CustomToolset[];
+    /** Saved MCP servers, to show a toolset's server by name. */
+    servers: readonly { readonly serverId: string; readonly name: string }[];
     loading: boolean;
     onChanged: () => void | Promise<void>;
   }
-  const { ctx, toolsets, loading, onChanged }: Props = $props();
+  const { ctx, toolsets, servers, loading, onChanged }: Props = $props();
 
   let selectedId = $state<number | null>(null);
   /** `new` = the editor creates; `edit` = it edits the selected toolset. */
@@ -74,7 +76,7 @@
           <li>
             <button type="button" class="tsh-row" aria-current={selected?.id === t.id ? "true" : undefined} onclick={() => { selectedId = t.id; mode = "view"; }}>
               <span class="ts-name">{t.name}</span>
-              <span class="ts-desc">{[...t.tools, ...t.mcpServerIds.map((s) => `server ${s}`)].join(", ")}</span>
+              <span class="ts-desc">{[...t.tools, ...t.mcpServerIds.map((s) => `server ${toolsetServerName(s, servers)}`)].join(", ")}</span>
             </button>
           </li>
         {/each}
@@ -100,7 +102,7 @@
         {/snippet}
         <div class="ts-chips" role="group" aria-label="Tools in this toolset">
           {#each selected.tools as tool (tool)}<Chip data>{tool}</Chip>{/each}
-          {#each selected.mcpServerIds as sid (sid)}<Chip data icon="server">{sid}</Chip>{/each}
+          {#each selected.mcpServerIds as sid (sid)}<Chip data icon="server">{toolsetServerName(sid, servers)}</Chip>{/each}
           {#if selected.tools.length === 0 && selected.mcpServerIds.length === 0}<p class="tsh-note">Empty.</p>{/if}
         </div>
         <p class="ts-hint">Pick it by name in the chat /tools menu, the Builder Tools section or a saved prompt. Agents get exactly these tools.</p>

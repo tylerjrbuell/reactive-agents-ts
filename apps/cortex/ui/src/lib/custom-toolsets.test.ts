@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { customToolsetPicks, mergeCustomToolsets, type CustomToolset } from "./custom-toolsets.js";
+import { customToolsetPicks, mergeCustomToolsets, toolsetServerName, type CustomToolset } from "./custom-toolsets.js";
+
+describe("toolsetServerName", () => {
+  test("shows the server's name, and the id only when the server is gone", () => {
+    const servers = [{ serverId: "95847d91", name: "fakehub" }];
+    expect(toolsetServerName("95847d91", servers)).toBe("fakehub");
+    expect(toolsetServerName("gone-id", servers)).toBe("gone-id");
+  });
+});
 import { createToolset, deleteToolset, fetchToolsets, patchToolset, type ApiCtx } from "./tools-page-data.js";
 import { toolsetChoice, unlistedTools } from "./chat-quickbar.js";
 import { TOOLS_TABS, toolsTabCounts } from "./tools-tabs.js";

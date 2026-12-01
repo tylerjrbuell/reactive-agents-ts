@@ -33,6 +33,11 @@ export function customToolsetNames(catalog: { readonly customToolsets?: readonly
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** A toolset stores server ids; show the server's name (the id only when the server is gone). */
+export function toolsetServerName(serverId: string, servers: readonly { readonly serverId: string; readonly name: string }[]): string {
+  return servers.find((s) => s.serverId === serverId)?.name ?? serverId;
+}
+
 /** Builder Tools-section picks for the custom toolsets: the pick id is the toolset name. */
 export function customToolsetPicks(custom: readonly CustomToolset[]): ToolPick[] {
   return custom.map((t): ToolPick => {

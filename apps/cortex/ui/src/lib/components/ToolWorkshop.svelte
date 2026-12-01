@@ -50,7 +50,7 @@
     {:else if tab === "custom"}
       <CustomToolsTab {ctx} {catalog} {loading} onChanged={reload} />
     {:else if tab === "toolsets"}
-      <ToolsetsTab {ctx} {toolsets} {loading} onChanged={reload} />
+      <ToolsetsTab {ctx} {toolsets} {servers} {loading} onChanged={reload} />
     {:else}
       <CatalogTab {ctx} {catalog} {loading} onChanged={reload} />
     {/if}
