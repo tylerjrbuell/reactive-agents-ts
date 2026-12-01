@@ -12,6 +12,7 @@
   import Icon from "$lib/components/kit/Icon.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import { diffCalls, previousComparable, type CallInspection } from "$lib/llm-call-inspection.js";
+  import { allocationChip } from "$lib/tool-allocation.js";
   import { INSPECTOR_SECTIONS, applicableSections, sectionSummary } from "$lib/llm-call-sections.js";
   import { SECTION_COMPONENTS } from "./sections.js";
 
@@ -30,6 +31,7 @@
   const call = $derived(index >= 0 ? calls[index] : undefined);
   const prev = $derived(index >= 0 ? previousComparable(calls, index) : undefined);
   const diff = $derived(call ? diffCalls(prev, call) : null);
+  const chip = $derived(call?.toolSurface?.allocation ? allocationChip(call.toolSurface.allocation) : undefined);
   const sections = $derived(call ? applicableSections(INSPECTOR_SECTIONS, call) : []);
 
   // The user's open/closed choice sticks while stepping between calls.
@@ -41,7 +43,7 @@
     if (next) onselect(next.id);
   }
   function onKeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!call || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target;
     if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     if (e.key === "j" || e.key === "ArrowRight") step(1);
@@ -55,13 +57,15 @@
   const comparedPosition = $derived(diff?.comparedTo != null ? (calls.find((c) => c.id === diff.comparedTo)?.position ?? null) : null);
 </script>
 
+<!-- Window-level: the overlay opens with focus on its Close button (outside this body), and J/K must step from there too. -->
+<svelte:window onkeydown={onKeydown} />
+
 {#if calls.length === 0}
   <p class="empty">This run recorded no LLM calls.</p>
 {:else if !call}
   <p class="empty">That call is not in this trace.</p>
 {:else}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="insp" data-testid="llm-call-inspector" onkeydown={onKeydown}>
+  <div class="insp" data-testid="llm-call-inspector">
     <header class="head">
       <div class="nav">
         <IconButton icon="skip-back" label="Previous call (K or left arrow)" size="sm" disabled={index <= 0} onclick={() => step(-1)} />
@@ -76,6 +80,7 @@
         {#if call.provider}<Badge data>{call.provider}</Badge>{/if}
         <Badge data>in {num(call.usage.tokensIn)} / out {num(call.usage.tokensOut)}</Badge>
         {#if cachePct !== null}<Badge data>cached {num(call.usage.cacheReadTokensIn)} ({cachePct}%)</Badge>{/if}
+        {#if chip}<span data-testid="allocation-chip"><Badge data tone={chip.over ? "warn" : "neutral"}>{chip.text}</Badge></span>{/if}
         {#if call.usage.durationMs !== undefined}<Badge data>{call.usage.durationMs.toLocaleString()} ms</Badge>{/if}
         {#if call.usage.costUsd !== undefined}<Badge data>${call.usage.costUsd.toFixed(4)}</Badge>{/if}
         {#if call.temperature !== undefined}<Badge data>temp {call.temperature}</Badge>{/if}

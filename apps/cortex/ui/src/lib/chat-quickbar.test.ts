@@ -82,10 +82,15 @@ describe("chat quick bar", () => {
 });
 
 describe("tool disclosure (`.withTools({ disclosure })`)", () => {
-  test("reads rawConfig.tools.disclosure; anything else is the tier default", () => {
-    expect(disclosureChoice({})).toBeUndefined();
-    expect(disclosureChoice({ rawConfig: { tools: { disclosure: "index" } } })).toBe("index");
-    expect(disclosureChoice({ rawConfig: { tools: { disclosure: "hybrid" } } })).toBeUndefined();
+  test("reads rawConfig.tools.disclosure; unset, legacy index and unknown values are Auto", () => {
+    expect(disclosureChoice({})).toBe("auto");
+    expect(disclosureChoice({ rawConfig: { tools: { disclosure: "index" } } })).toBe("auto");
+    expect(disclosureChoice({ rawConfig: { tools: { disclosure: "hybrid" } } })).toBe("auto");
+    expect(disclosureChoice({ rawConfig: { tools: { disclosure: "all" } } })).toBe("all");
+  });
+
+  test("picking Auto stores nothing (it is the framework default) and replaces a legacy index", () => {
+    expect(disclosurePatch({ rawConfig: { tools: { disclosure: "index", builtins: ["read"] } } }, "auto")).toEqual({ rawConfig: { tools: { builtins: ["read"] } } });
   });
 
   test("setting it keeps every other rawConfig key; clearing drops an emptied tools object", () => {

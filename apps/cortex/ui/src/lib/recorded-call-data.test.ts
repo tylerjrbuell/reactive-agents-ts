@@ -122,6 +122,7 @@ describe("laneFromPurpose and fallbacks", () => {
     expect(laneFromPurpose("synthesize")).toBe("main");
     expect(laneFromPurpose("classify")).toBe("aux");
     expect(laneFromPurpose("extract")).toBe("aux");
+    expect(laneFromPurpose("ack")).toBe("aux"); // the Hub's narration acknowledgement is harness plumbing
     expect(laneFromPurpose(undefined)).toBeUndefined();
     expect(laneFromPurpose("brand-new")).toBeUndefined();
     expect(exchangePurpose(ex("c", { purpose: undefined }) as unknown as Parameters<typeof exchangePurpose>[0])).toBe("unknown");

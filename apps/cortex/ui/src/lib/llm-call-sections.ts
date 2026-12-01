@@ -12,7 +12,7 @@ import { attributeContext } from "./context-attribution.js";
 import { formatShare, formatTokens } from "./context-chart.js";
 
 /** Every section id the inspector knows. Extend this union and the registry together. */
-export type SectionId = "response" | "tools" | "signals" | "context" | "prompt" | "messages" | "executed";
+export type SectionId = "response" | "tools" | "allocation" | "signals" | "context" | "prompt" | "messages" | "executed";
 
 /** One inspector section. */
 export interface InspectorSection {
@@ -52,6 +52,18 @@ export const INSPECTOR_SECTIONS: readonly InspectorSection[] = [
       if (!c.toolSchemaNames) return NOT_RECORDED;
       const delta = d && (d.toolsAdded.length > 0 || d.toolsRemoved.length > 0) ? `, +${d.toolsAdded.length} / -${d.toolsRemoved.length} since last call` : "";
       return `${count(c.toolSchemaNames.length, "tool")}${delta}`;
+    },
+  },
+  {
+    id: "allocation",
+    title: "Tool schema allocation",
+    defaultOpen: true,
+    applies: (c) => c.toolSurface?.allocation !== undefined,
+    summary: (c) => {
+      const a = c.toolSurface?.allocation;
+      if (!a) return NOT_RECORDED;
+      const spend = a.budget === undefined ? `${formatTokens(a.spent)} tokens` : `${formatTokens(a.spent)} / ${formatTokens(a.budget)} tokens`;
+      return `${spend}${a.overrun > 0 ? `, over by ${a.overrun.toLocaleString()}` : ""}: ${a.counts.full} full, ${a.counts.compact} compact, ${a.counts.index} index`;
     },
   },
   {

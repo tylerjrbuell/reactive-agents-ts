@@ -30,6 +30,11 @@ describe("updateVitals", () => {
     expect(updateVitals(base, msg("AgentStarted", { provider: "test", model: "m" }), 0).disclosure).toBeUndefined();
   });
 
+  it("carries the allocator's schemaBudget when the run recorded one", () => {
+    const v = updateVitals(base, msg("AgentStarted", { provider: "test", model: "m", config: { disclosure: { mode: "auto", source: "default", schemaBudget: 4000 } } }), 0);
+    expect(v.disclosure).toEqual({ mode: "auto", source: "default", schemaBudget: 4000 });
+  });
+
   // Repro (cogito:8b chat run): the run switched reactive -> plan-execute-reflect, the pill still read "reactive".
   it("keeps the starting strategy and records the switched-to strategy", () => {
     let v = updateVitals(base, msg("ReasoningIterationProgress", { iteration: 1, strategy: "reactive" }), 0);

@@ -5,6 +5,7 @@
  * `PATCH /api/chat/sessions/:id/config` body, so the panel and tests share them.
  */
 import { toggleMcpServerAttached, toggleServerTools } from "./tool-selection.js";
+import { DISCLOSURE_CHOICES, disclosureLabel, normalizeDisclosure, type DisclosureChoice } from "./tool-disclosure.js";
 
 type Cfg = Record<string, unknown>;
 
@@ -153,30 +154,23 @@ export const terminalLabel: Readonly<Record<TerminalChoice, string>> = {
   docker: "Shell in Docker sandbox",
 };
 
-/** Framework `.withTools({ disclosure })` values: how permitted tools are shown, never which are permitted. */
-export type DisclosureChoice = "all" | "index" | "discover";
-export const DISCLOSURE_CHOICES: readonly DisclosureChoice[] = ["all", "index", "discover"];
+// The choices, labels and budget rules live in tool-disclosure.ts (shared with the Builder field).
+export { DISCLOSURE_CHOICES, disclosureLabel, type DisclosureChoice };
 
-export const disclosureLabel: Readonly<Record<DisclosureChoice, string>> = {
-  all: "every permitted tool's full schema",
-  index: "a name index; schemas load on use",
-  discover: "only via discover-tools",
-};
-
-/** The session's `rawConfig.tools.disclosure`; undefined = the framework's tier default. */
-export function disclosureChoice(cfg: Cfg): DisclosureChoice | undefined {
-  const d = obj(obj(cfg.rawConfig).tools).disclosure;
-  return DISCLOSURE_CHOICES.find((c) => c === d);
+/** The session's effective choice from `rawConfig.tools.disclosure`: unset, legacy `index` and unknown values read as Auto. */
+export function disclosureChoice(cfg: Cfg): DisclosureChoice {
+  return normalizeDisclosure(obj(obj(cfg.rawConfig).tools).disclosure);
 }
 
 /**
- * Set (or with `undefined` clear) `rawConfig.tools.disclosure`, keeping every other
- * rawConfig key. `rawConfig` is replaced whole by the PATCH, so the merge happens here.
+ * Set `rawConfig.tools.disclosure`, keeping every other rawConfig key. Auto (or `undefined`)
+ * clears it: Auto is the framework default, so Cortex stores nothing. `rawConfig` is
+ * replaced whole by the PATCH, so the merge happens here.
  */
 export function disclosurePatch(cfg: Cfg, choice: DisclosureChoice | undefined): { rawConfig: Record<string, unknown> } {
   const raw = { ...obj(cfg.rawConfig) };
   const tools = { ...obj(raw.tools) };
-  if (choice === undefined) delete tools.disclosure;
+  if (choice === undefined || choice === "auto") delete tools.disclosure;
   else tools.disclosure = choice;
   if (Object.keys(tools).length > 0) raw.tools = tools;
   else delete raw.tools;

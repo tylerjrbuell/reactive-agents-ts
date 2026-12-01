@@ -37,6 +37,14 @@ describe("one normalization for every export entry point", () => {
     expect(card).toEqual(edit);
   });
 
+  it("a tool schema budget in rawConfig reaches the export body identically from card and edit screen", () => {
+    const withBudget = { ...STORED, rawConfig: { tools: { disclosure: "auto", schemaBudget: 2000 } } } as unknown as AgentConfig;
+    const card = agentSourceBody(withBudget, "Bot", DEFAULTS);
+    const edit = agentSourceBody(builderConfigFromAgent(DEFAULTS, withBudget), "Bot", DEFAULTS);
+    expect(card).toEqual(edit);
+    expect(card.rawConfig).toEqual({ tools: { disclosure: "auto", schemaBudget: 2000 } });
+  });
+
   it("normalizing twice changes nothing", () => {
     const once = builderConfigFromAgent(DEFAULTS, STORED);
     expect(builderConfigFromAgent(DEFAULTS, once)).toEqual(once);

@@ -13,6 +13,7 @@ import type { TraceEvent } from "@reactive-agents/trace";
 import { isAux } from "./stores/timeline-filter.js";
 import type { TimelineGroup } from "./stores/timeline-store.js";
 import { laneFromPurpose, readRecordedCallData, type RecordedCallData } from "./recorded-call-data.js";
+import { allocationOf, type AllocationView } from "./tool-allocation.js";
 
 /** One trace event with the identity the run view and the chat trace both agree on. */
 export interface TracedEvent {
@@ -72,6 +73,8 @@ export interface InspectedToolSurface {
   readonly visible: readonly string[];
   readonly callable: readonly string[];
   readonly reasons: readonly { readonly tool: string; readonly reason: string }[];
+  /** The tool schema allocator's decision this loop; absent on traces recorded before it. */
+  readonly allocation?: AllocationView | undefined;
 }
 
 /** A tool the harness ran after this call. */
@@ -284,7 +287,8 @@ export function buildCallInspections(events: readonly TracedEvent[]): CallInspec
           return tool === undefined ? [] : [{ tool, reason: str(ro?.reason) ?? "" }];
         })
       : [];
-    return { visible: strList(pick.ev.visible) ?? [], callable: strList(pick.ev.callable) ?? [], reasons };
+    const allocation = allocationOf(pick.ev);
+    return { visible: strList(pick.ev.visible) ?? [], callable: strList(pick.ev.callable) ?? [], reasons, ...(allocation ? { allocation } : {}) };
   };
 
   // Tool runs: each start/end pair belongs to the latest main call before it.

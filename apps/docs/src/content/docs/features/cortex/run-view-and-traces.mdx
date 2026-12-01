@@ -17,6 +17,8 @@ Open any run from the Runs list, a chat turn or Beacon. The header names the run
 
 ## Vitals
 
+In the call inspector, a call whose loop recorded a tool schema allocation shows a header chip (`tools 2.9k / 4.0k`, flagged when pinned tools overran the budget) and a Tool schema allocation section: spent against budget, a full / compact / index mix, and one row per tool with its presentation, reason and token cost. Older traces show neither.
+
 One wrapping line: duration, tokens (input / output on hover), cost, steps, a loop meter (`Loops 2 of 3`), entropy as `η 0.25` with a small entropy line and its trend, then the provider and model, strategy and tool-disclosure chips. The strategy is the one the run's resolved config names (else the one its loop reported), with `→ next` after a mid-run switch; the Runs list stores the same name.
 
 ## Answer and Trace

@@ -189,6 +189,13 @@ describe("Cortex params → AgentConfig", () => {
     expect(cfg.tools).toEqual({ builtins: ["research"], maxCallsPerTool: { "web-search": 3 }, allowedTools: ["web-search", "final-answer", "task-complete", "context-status"] });
     expect(cfg.requiredTools).toEqual({ tools: ["web-search"] });
   });
+
+  it("rawConfig.tools.schemaBudget survives Cortex's own tools block (and unset adds nothing)", () => {
+    const withBudget = cortexParamsToAgentConfig({ provider: "test", tools: ["web-search"], rawConfig: { tools: { disclosure: "auto", schemaBudget: 2500 } } });
+    expect(withBudget.tools).toMatchObject({ disclosure: "auto", schemaBudget: 2500, allowedTools: expect.any(Array) });
+    const without = cortexParamsToAgentConfig({ provider: "test", tools: ["web-search"] });
+    expect(Object.keys(without.tools ?? {})).not.toContain("schemaBudget");
+  });
 });
 
 describe("shellTerminalOption", () => {

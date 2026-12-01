@@ -56,5 +56,5 @@ export const FULL_CONFIG_BODY = {
   guardrails:         { enabled: true, injection: true, pii: false, toxicity: true, customBlocklist: ["secret"] },
   durableRuns:        { enabled: true },
   approvalPolicy:     { mode: "block" as const, tools: ["file-write"], commands: ["git push", "gh pr create"] },
-  rawConfig:          { profile: "lean", tools: { maxCallsPerTool: { "web-search": 3 } } },
+  rawConfig:          { profile: "lean", tools: { maxCallsPerTool: { "web-search": 3 }, disclosure: "discover", schemaBudget: 2000 } },
 };

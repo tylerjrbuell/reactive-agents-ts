@@ -15,12 +15,9 @@ import { agentControlEnabled } from "./proposal-view.js";
 import { AGENT_CONTROL_GROUPS, autoApplyControlGroups, enabledControlGroups, toggleAutoApplyPatch, toggleControlGroupPatch } from "./agent-control.js";
 import type { InlineTrigger } from "./chat-inline-commands.js";
 import type { IconName } from "./icons.js";
+import { disclosureRows } from "./chat-disclosure-rows.js";
 import {
-  DISCLOSURE_CHOICES,
   ITERATION_PRESETS,
-  disclosureChoice,
-  disclosureLabel,
-  disclosurePatch,
   effectiveIterations,
   parseIterations,
   presetPatch,
@@ -238,11 +235,7 @@ export function pickerItems(ctx: PickerContext): MenuItem[] {
       for (const p of catalog.presets.filter((p) => has(p.name))) {
         rows.push(configRow(`preset:${p.name}`, "agents", `Use ${p.name}'s tools`, () => ctx.apply(`Tools from ${p.name}`, presetPatch(p.config)), { hint: "saved agent", detail: toolsetSummary({ ...p.config, enableTools: true }) }));
       }
-      const shown = disclosureChoice(cfg);
-      for (const c of [...DISCLOSURE_CHOICES, undefined]) {
-        if (!has("disclosure", "show", c ?? "default")) continue;
-        rows.push(configRow(`disclosure:${c ?? "default"}`, "eye", `Show tools: ${c ?? "tier default"}`, () => ctx.apply(`Tool disclosure: ${c ?? "tier default"}`, disclosurePatch(ctx.cfg, c)), { active: shown === c, hint: "disclosure", detail: c ? disclosureLabel[c] : "the framework picks by model tier" }));
-      }
+      rows.push(...disclosureRows({ get cfg() { return ctx.cfg; }, apply: ctx.apply }, slash.arg));
       return rows;
     }
     case "agent": {

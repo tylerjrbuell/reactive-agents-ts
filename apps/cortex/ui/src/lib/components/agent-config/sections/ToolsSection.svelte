@@ -12,6 +12,7 @@
   import ApprovalPolicyFields from "../ApprovalPolicyFields.svelte";
   import { mcpToolAvailable } from "$lib/tool-selection.js";
   import { disclosureChoice, unlistedTools } from "$lib/chat-quickbar.js";
+  import { schemaBudgetOf } from "$lib/tool-disclosure.js";
   import type { ToolPick } from "$lib/builder-tool-picks.js";
   import type { McpCatalogRow, PanelAgentConfig } from "../types.js";
 
@@ -83,8 +84,9 @@
 <ConfigSection id="tools" icon="tool" title="Tools" {open} {onToggle}>
   {#snippet head()}
       <Badge tone={toolsToggle && !toolsToggle.enabled ? "neutral" : "io"}>{toolsToggle && !toolsToggle.enabled ? "Off" : `${toolCountForBadges} selected`}</Badge>
-      <!-- A stored disclosure mode shows while the section is closed; the default stays quiet. -->
-      {#if disclosureChoice({ rawConfig: config.rawConfig })}<Badge tone="neutral">Disclosure: {disclosureChoice({ rawConfig: config.rawConfig })}</Badge>{/if}
+      <!-- A non-default disclosure mode or a set budget shows while the section is closed; Auto with the default budget stays quiet. -->
+      {#if disclosureChoice({ rawConfig: config.rawConfig }) !== "auto"}<Badge tone="neutral">Disclosure: {disclosureChoice({ rawConfig: config.rawConfig })}</Badge>{/if}
+      {#if schemaBudgetOf(config.rawConfig) !== undefined}<Badge tone="neutral" data>Schema budget: {schemaBudgetOf(config.rawConfig)}</Badge>{/if}
   {/snippet}
         {#if toolsToggle}
           <label class="acp-check acp-check-box">

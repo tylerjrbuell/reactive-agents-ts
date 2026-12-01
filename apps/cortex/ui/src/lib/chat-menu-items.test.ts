@@ -408,3 +408,43 @@ describe("/mcp rows", () => {
     expect(calls).toEqual(["info:Cannot add this server"]);
   });
 });
+
+describe("/tools disclosure + schema budget rows", () => {
+  const rows = (input: string, cfg: Patch = {}) => {
+    const patches: Patch[] = [];
+    const p = picker(input, { cfg, apply: (_w, patch) => void patches.push(patch) });
+    return { rows: pickerItems(p.ctx), patches };
+  };
+
+  test("disclosure rows list Auto first, then All and Discover; no Tier default and no index", () => {
+    const d = rows("/tools disclosure").rows.filter((x) => x.key.startsWith("disclosure:")).map((x) => x.label);
+    expect(d).toEqual(["Show tools: auto", "Show tools: all", "Show tools: discover"]);
+  });
+
+  test("a saved legacy index shows Auto as the active row", () => {
+    const r = rows("/tools disclosure", { rawConfig: { tools: { disclosure: "index" } } }).rows;
+    expect(r.find((x) => x.key === "disclosure:auto")?.active).toBe(true);
+    expect(r.find((x) => x.key === "disclosure:all")?.active).toBe(false);
+  });
+
+  test("budget presets plus the framework default; picking one patches rawConfig.tools.schemaBudget, keeping other keys", () => {
+    const { rows: r, patches } = rows("/tools budget", { rawConfig: { profile: "lean", tools: { disclosure: "all" } } });
+    expect(r.map((x) => x.key)).toEqual(["budget:default", "budget:2000", "budget:4000", "budget:8000"]);
+    void r.find((x) => x.key === "budget:2000")!.run();
+    expect(patches).toEqual([{ rawConfig: { profile: "lean", tools: { disclosure: "all", schemaBudget: 2000 } } }]);
+  });
+
+  test("the default row clears a stored budget and is active when none is set", () => {
+    const { rows: r, patches } = rows("/tools budget", { rawConfig: { tools: { schemaBudget: 2000 } } });
+    expect(r.find((x) => x.key === "budget:2000")?.active).toBe(true);
+    void r.find((x) => x.key === "budget:default")!.run();
+    expect(patches).toEqual([{ rawConfig: {} }]);
+  });
+
+  test("a typed number is offered when valid; below 500 it is a disabled row carrying the error", () => {
+    expect(rows("/tools budget 3000").rows.map((x) => x.key)).toEqual(["budget:n:3000"]);
+    const bad = rows("/tools budget 499").rows;
+    expect(bad).toHaveLength(1);
+    expect(bad[0]?.disabled).toContain("500");
+  });
+});

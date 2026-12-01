@@ -100,6 +100,19 @@ describe("buildCallInspections", () => {
     expect(second?.toolRuns[0]).toMatchObject({ name: "notion-search", ok: true, durationMs: 120, resultText: "3 hits" });
   });
 
+  test("the tool surface carries the recorded allocation; an old trace has none", () => {
+    const allocation = { mode: "auto", spent: 300, budget: 4000, overrun: 0, entries: [{ tool: "a", presentation: "compact", reason: "ranked", tokens: 300 }] };
+    const calls = buildCallInspections([
+      ev(1, 1, { kind: "tool-surface-resolved", visible: ["a"], callable: ["a"], reasons: [], allocation }),
+      llm(2, 1),
+      ev(3, 2, { kind: "tool-surface-resolved", visible: ["a"], callable: ["a"], reasons: [] }),
+      llm(4, 2),
+    ]);
+    expect(calls[0]?.toolSurface?.allocation).toMatchObject({ spent: 300, budget: 4000, counts: { compact: 1, full: 0, index: 0 } });
+    expect(calls[1]?.toolSurface?.allocation).toBeUndefined();
+    expect(Object.keys(calls[1]?.toolSurface ?? {})).not.toContain("allocation");
+  });
+
   test("a signal without a render record attaches to the next main call after it was injected", () => {
     const calls = buildCallInspections([
       llm(1, 1),

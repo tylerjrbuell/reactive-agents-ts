@@ -119,6 +119,15 @@ describe("Export as code", () => {
     }
   }, 15000);
 
+  it("a tool schema budget rides the export; unset emits nothing", async () => {
+    const set = await postSource(makeApp(), FULL_CONFIG_BODY);
+    expect(set.json.source).toContain("schemaBudget: 2000");
+    expect(set.json.source).toContain('disclosure: "discover"');
+    expect((await evaluate(set.json.source)).toConfig().tools).toMatchObject({ schemaBudget: 2000 });
+    const unset = await postSource(makeApp(), { provider: "anthropic", rawConfig: { tools: { disclosure: "all" } } });
+    expect(unset.json.source).not.toContain("schemaBudget");
+  }, 15000);
+
   it("FULL_CONFIG_BODY: only the true overlays are listed; every data setting is in the code", async () => {
     const { json } = await postSource(makeApp(), FULL_CONFIG_BODY);
     // FULL_CONFIG_BODY sets durable runs (the user-question rail is now in the code

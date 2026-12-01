@@ -75,7 +75,7 @@ describe("configGroups", () => {
   });
 
   test("rows show the current value and mark changed settings", () => {
-    const cfg = { mcpServerIds: ["a", "b"], workspace: "/home/me/proj", rawConfig: { tools: { disclosure: "index" } } };
+    const cfg = { mcpServerIds: ["a", "b"], workspace: "/home/me/proj", rawConfig: { tools: { disclosure: "discover" } } };
     const rows = configGroups(quickBarChips(cfg, ctx()), cfg, ctx()).flatMap((g) => g.rows);
     expect(rows.find((r) => r.cmd === "/mcp ")).toMatchObject({ value: "2 on", on: true });
     expect(rows.find((r) => r.cmd === "/workspace ")).toMatchObject({ value: "proj", on: true });
@@ -99,13 +99,19 @@ describe("configGroups", () => {
 });
 
 describe("disclosureSummary", () => {
-  test("no stored mode: the framework picks by model tier", () => {
-    expect(disclosureSummary({}).text).toBe("Disclosure: tier default");
+  test("no stored mode: Auto with the framework's default budget", () => {
+    expect(disclosureSummary({}).text).toBe("Disclosure: auto, fits tool schemas into a token budget, the rest as a name index · budget 4000 tokens (default)");
   });
 
   test("a stored mode is named with what it does and how many tools are picked", () => {
-    const s = disclosureSummary({ tools: ["web-search", "http-get"], rawConfig: { tools: { disclosure: "index" } } });
-    expect(s.text).toBe("Disclosure: index (2 tools picked), a name index; schemas load on use");
+    const s = disclosureSummary({ tools: ["web-search", "http-get"], rawConfig: { tools: { disclosure: "discover" } } });
+    expect(s.text).toStartWith("Disclosure: discover (2 tools picked), no schemas until the model calls discover-tools");
     expect(s.explain).toContain("never changes which tools are permitted");
+  });
+
+  test("a stored budget replaces the default; All has no budget; a legacy index reads as Auto", () => {
+    expect(disclosureSummary({ rawConfig: { tools: { schemaBudget: 2000 } } }).text).toEndWith("· budget 2000 tokens");
+    expect(disclosureSummary({ rawConfig: { tools: { disclosure: "all", schemaBudget: 2000 } } }).text).not.toContain("· budget");
+    expect(disclosureSummary({ rawConfig: { tools: { disclosure: "index" } } }).text).toStartWith("Disclosure: auto,");
   });
 });

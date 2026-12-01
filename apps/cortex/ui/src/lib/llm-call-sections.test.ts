@@ -52,6 +52,18 @@ describe("inspector section registry", () => {
     expect(ids).toContain("executed");
   });
 
+  test("the allocation section only applies when the loop recorded an allocation, and summarises spend against budget", () => {
+    const alloc = INSPECTOR_SECTIONS.find((s) => s.id === "allocation");
+    expect(alloc?.title).toBe("Tool schema allocation");
+    expect(applicableSections(INSPECTOR_SECTIONS, bare()).map((s) => s.id)).not.toContain("allocation");
+    const [c] = buildCallInspections([
+      ev(1, 1, { kind: "tool-surface-resolved", visible: [], callable: [], reasons: [], allocation: { mode: "auto", spent: 4600, budget: 4000, overrun: 600, entries: [{ tool: "a", presentation: "full", reason: "pinned", tokens: 4600 }] } }),
+      ev(2, 1, { kind: "llm-exchange" }),
+    ]);
+    expect(c && applicableSections(INSPECTOR_SECTIONS, c).map((s) => s.id)).toContain("allocation");
+    expect(alloc && c && sectionSummary(alloc, c, null)).toBe("4.6k / 4.0k tokens, over by 600: 1 full, 0 compact, 0 index");
+  });
+
   test("applicableSections works over any registry shape (open for extension)", () => {
     const extra = [{ id: "cost", applies: () => true }, { id: "entropy", applies: () => false }];
     expect(applicableSections(extra, bare()).map((s) => s.id)).toEqual(["cost"]);

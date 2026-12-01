@@ -92,7 +92,7 @@
     {/if}
     {#if vitals.disclosure}
       <Chip title="Tool disclosure: how permitted tools are shown to the model (decided by {vitals.disclosure.source}); never which are permitted">
-        Tools: {vitals.disclosure.mode} · {vitals.disclosure.source}
+        Tools: {vitals.disclosure.mode} · {vitals.disclosure.source}{vitals.disclosure.schemaBudget === undefined ? "" : ` · ${vitals.disclosure.schemaBudget} tok budget`}
       </Chip>
     {/if}
   </div>

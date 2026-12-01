@@ -4,6 +4,7 @@ import type { CallDiff, CallInspection } from "$lib/llm-call-inspection.js";
 import type { SectionId } from "$lib/llm-call-sections.js";
 import ResponseSection from "./ResponseSection.svelte";
 import ToolsSection from "./ToolsSection.svelte";
+import AllocationSection from "./AllocationSection.svelte";
 import SignalsSection from "./SignalsSection.svelte";
 import PromptSection from "./PromptSection.svelte";
 import MessagesSection from "./MessagesSection.svelte";
@@ -25,6 +26,7 @@ export interface SectionProps {
 export const SECTION_COMPONENTS: Record<SectionId, Component<SectionProps>> = {
   response: ResponseSection,
   tools: ToolsSection,
+  allocation: AllocationSection,
   signals: SignalsSection,
   context: ContextSection,
   prompt: PromptSection,

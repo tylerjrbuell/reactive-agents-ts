@@ -99,7 +99,7 @@ export interface RunVitals {
    */
   readonly switchedStrategy?: string;
   /** Resolved tool disclosure and the layer that decided it — from `AgentStarted.config.disclosure` (run-started.config). */
-  readonly disclosure?: { readonly mode: string; readonly source: string };
+  readonly disclosure?: { readonly mode: string; readonly source: string; /** Tokens per turn the allocator ran against (absent on older runs). */ readonly schemaBudget?: number };
   /** `AgentCompleted.outcome.toleratedBy` — set only when the runtime shipped success over a kernel `partial`. */
   readonly toleratedBy?: string;
   /** `AgentCompleted.outcome.statusReason` — why the runtime shipped its final status. */
@@ -128,8 +128,9 @@ function readDisclosure(p: Record<string, unknown>): Pick<RunVitals, "disclosure
   const c = p.config;
   const d = c && typeof c === "object" ? (c as { disclosure?: unknown }).disclosure : undefined;
   if (!d || typeof d !== "object") return {};
-  const { mode, source } = d as { mode?: unknown; source?: unknown };
-  return typeof mode === "string" && typeof source === "string" ? { disclosure: { mode, source } } : {};
+  const { mode, source, schemaBudget } = d as { mode?: unknown; source?: unknown; schemaBudget?: unknown };
+  if (typeof mode !== "string" || typeof source !== "string") return {};
+  return { disclosure: { mode, source, ...(typeof schemaBudget === "number" ? { schemaBudget } : {}) } };
 }
 
 export interface CortexLiveMsg {

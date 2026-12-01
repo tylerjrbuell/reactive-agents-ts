@@ -6,6 +6,7 @@
  */
 import type { QuickBarChip, QuickBarChipContext } from "./chat-quickbar-chips.js";
 import { CHAT_DEFAULT_MAX_ITERATIONS, disclosureChoice, disclosureLabel, selectedTools } from "./chat-quickbar.js";
+import { FRAMEWORK_DEFAULT_SCHEMA_BUDGET, schemaBudgetOf } from "./tool-disclosure.js";
 import { approvalPolicyFrom, approvalSummary, asksBeforeRiskyToolsFrom } from "./approval-policy.js";
 import { durableRunsOn, durableRunsValue } from "./durable-runs.js";
 import type { IconName } from "./icons.js";
@@ -49,18 +50,19 @@ export function composerBar(
   return { shown: wanted.slice(0, max), hidden: Math.max(0, wanted.length - max) };
 }
 
-/** `Disclosure: index (3 tools): a name index; schemas load on use`, with the plain default spelled out. */
+/** `Disclosure: auto (3 tools picked), fits ... · budget 4000 tokens (default)`: what is in force now, defaults spelled out. */
 export function disclosureSummary(cfg: Cfg): { readonly text: string; readonly explain: string } {
   const mode = disclosureChoice({ rawConfig: cfg.rawConfig });
+  const budget = schemaBudgetOf(cfg.rawConfig);
   const n = selectedTools(cfg).length;
   const tools = n > 0 ? ` (${n} tool${n === 1 ? "" : "s"} picked)` : "";
+  const spend = mode === "all" ? "" : budget === undefined ? ` · budget ${FRAMEWORK_DEFAULT_SCHEMA_BUDGET} tokens (default)` : ` · budget ${budget} tokens`;
   const explain =
     "Disclosure is how the permitted tools are shown to the model. It never changes which tools are permitted. " +
-    "all: every tool's full schema. index: a list of names, schemas load when a tool is used. discover: only through discover-tools. " +
-    "Tier default lets the framework choose by model size.";
-  return mode === undefined
-    ? { text: `Disclosure: tier default${tools}`, explain }
-    : { text: `Disclosure: ${mode}${tools}, ${disclosureLabel[mode]}`, explain };
+    "Auto (default): the tools the run needs get their full schema and the rest fit a token budget, with a name index for any that do not. " +
+    "All: every tool's full schema, no budget. Discover: no schemas until the model calls discover-tools. " +
+    "The schema budget is the tokens the tools array may use per call; the tools a run needs ship even past it.";
+  return { text: `Disclosure: ${mode}${tools}, ${disclosureLabel[mode]}${spend}`, explain };
 }
 
 /** One row of the Config popover: the setting, its value now, and the slash picker it opens. */
@@ -121,7 +123,7 @@ export function configGroups(chips: readonly QuickBarChip[], cfg: Cfg, ctx: Pick
         row("Tools", "/tools ", "tool", "No tools"),
         row("Shell", "/terminal ", "shell", "Shell off"),
         { label: "MCP servers", value: mcp > 0 ? `${mcp} on` : "None on", cmd: "/mcp ", icon: "server", on: mcp > 0 },
-        { label: "Tool disclosure", value: disclosure.text.replace(/^Disclosure: /, ""), cmd: "/tools disclosure", icon: "eye", on: disclosureChoice({ rawConfig: cfg.rawConfig }) !== undefined },
+        { label: "Tool disclosure", value: disclosure.text.replace(/^Disclosure: /, ""), cmd: "/tools disclosure", icon: "eye", on: disclosureChoice({ rawConfig: cfg.rawConfig }) !== "auto" || schemaBudgetOf(cfg.rawConfig) !== undefined },
         { label: "Approvals", value: approvalSummary(policy, asks), cmd: "/approvals ", icon: "pause", on: approvalSummary(policy, asks) !== "off" },
       ],
     },
