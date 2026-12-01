@@ -85,6 +85,8 @@ The sub-agent runs as a tool call — the LLM calls it with a task description a
 // Sub-agents inherit the parent's provider and model by default.
 ```
 
+Tools of a spawned child: a `spawn-agent` / `spawn-agents` call **without** `tools` inherits what the parent may use (the parent's `allowedTools` when set, else its `builtins` opt-in plus its registered tools, including custom tools and `shell-execute` when the parent has `terminal` on; MCP tools come through the parent's connections). Parent-only tools run through the parent's tool service, so the parent's shell command policy applies. Never inherited: meta tools, delegation tools (`spawn-agent`, `spawn-agents`, `.withAgentTool()` agents) and `request_user_input`. A `tools` list on the spawn call narrows the child. Delegation is flat unless `.withDynamicSubAgents({ maxRecursionDepth })` opts in.
+
 ### Remote agent via A2A
 
 ```ts
@@ -148,7 +150,7 @@ const agent = await ReactiveAgents.create()
 
 ## Pitfalls
 
-- Sub-agent `tools` are scoped to that sub-agent only — the parent's tool set does not propagate down
+- A `.withAgentTool()` sub-agent's `tools` are scoped to that sub-agent only; the parent's tool set does not propagate down. A dynamic `spawn-agent` child without a `tools` list does inherit the parent's usable tools (see above)
 - Each sub-agent runs in an isolated context — it has no access to the parent's conversation history
 - `withDynamicSubAgents` is open-ended — the agent can create arbitrary sub-agents, which can significantly increase costs
 - Remote agents must be up and serving A2A requests at build time — connection failures surface during `.build()`

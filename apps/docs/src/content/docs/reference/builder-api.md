@@ -199,6 +199,7 @@ On a configured builder:
 
 -   **`toConfig()`** → `AgentConfig` (plain object, JSON-serializable except documented exceptions).
 -   Use **`agentConfigToJSON`** / **`agentConfigFromJSON`** from **`reactive-agents`** or **`@reactive-agents/runtime`** for string round-trips.
+-   **MCP secrets never appear in `toConfig()`.** Every MCP `env` and `headers` value, every secret stdio arg (the value after `--api-key`, the part after `--token=`, a string with a known key prefix such as `sk-` or `ghp_`) and any arg that repeats one of the server's secret values reads `[redacted:NAME]`, where `NAME` is the environment variable an export would use (`[redacted:API_KEY]`, `[redacted:MCP_GITHUB_AUTHORIZATION]`). An endpoint loses its userinfo and credential query parameters, and a secret in its path reads `[redacted]`. The code-only OAuth `auth` object and `tokenStore` are dropped (`auth: false` stays). Names, commands and other args stay, so the config still shows what the agent connects to. To build from such a config, supply the secrets again. [`agentConfigToSource`](#config-as-code-agentconfigtosource) and [`agentConfigToAgentSpec`](/reference/agent-file/#secrets) turn each marker back into an environment reference. Values shorter than 8 characters are not matched by content, and a secret that appears only in a positional arg or URL path, with no `env`, header or flag copy and no known key prefix, cannot be recognized.
 
 ### Portable agent file (`agentConfigToAgentSpec` / `loadAgentFile`)
 

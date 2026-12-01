@@ -66,7 +66,7 @@ How access works:
 
 ### Acknowledging slow turns
 
-A tool turn can take 15 to 40 seconds, and the chat is silent until the final answer. Set `ack` on a route and the router behaves like a chat partner: it shows a typing indicator as soon as the turn starts and, if the turn is still running after `afterMs`, sends one short message, then the final reply.
+A tool turn can take 15 to 40 seconds, and the chat is silent until the final answer. Set `ack` on a route and the router behaves like a chat partner: it shows a typing indicator as soon as the turn starts, sends at most one short message while the turn runs, then the final reply.
 
 ```typescript
 import type { RouteSpecInput } from "@reactive-agents/channels";
@@ -76,20 +76,29 @@ const route: RouteSpecInput = {
   match: { channelId: "telegram", conversation: "dm" },
   target: { agentId: "support" },
   allow: ["telegram:2002"],
-  ack: { afterMs: 4000, text: ["On it...", "Working on that..."], typing: true }, // all fields optional
+  ack: {}, // narration source: typing, the agent's first line before a tool, else "Still working on it…" after 20 s
 };
 ```
 
-- **Off by default.** No `ack`, or `ack: false`, sends nothing extra. `ack: {}` means typing on, and `"On it..."` after 4000 ms.
-- **Fixed text is deterministic and zero-token.** The text is config (1 to 10 entries of at most 200 characters; the same message id always picks the same entry) and is never built from sender text. With `source: "model"` (below) the message can come from the agent instead.
+`ack.source` picks where the one message comes from:
+
+| `source` | What the sender gets | Defaults |
+| --- | --- | --- |
+| `"narration"` (default) | The sentence the agent writes before its first tool call, sent the moment it arrives. If nothing went out by `afterMs`, one canned line. No extra model call | `afterMs: 20000`, `text: "Still working on it…"` |
+| `"canned"` | The fixed `text` at `afterMs` | `afterMs: 4000`, `text: "On it..."` |
+| `"model"` (opt-in) | At `afterMs`: the agent's narration if any, else a one-line text from a separate model call, else the canned text (details below) | `afterMs: 4000`, `text: "On it..."` |
+
+- **Off by default.** No `ack`, or `ack: false`, sends nothing extra. `ack: {}` turns on the `narration` source with typing. Before 0.20, `ack: {}` sent `"On it..."` after 4 s; set `ack: { source: "canned" }` to keep that.
+- **Narration needs no extra call.** Every agent the built-in resolver opens gets one line in its `Environment:` block: `If you need tools, first say in one short sentence what you are about to do.` The block is additive, so the agent keeps its default persona and your system prompt. The resolver forwards that sentence when the first tool call starts. A fast answer with no tool call sends nothing extra. The final reply does not repeat a narrated line the sender already got. Narration needs a session: stateless routes get only the canned line.
+- **Fixed text is deterministic and zero-token.** The canned text is config (1 to 10 entries of at most 200 characters; the same message id always picks the same entry) and is never built from sender text. `typing` defaults to `true` for every source.
 - **Not history.** The ack goes straight to the adapter. The agent never sees it, and it is not recorded as an assistant reply.
-- **Only for turns that run.** A turn that finishes before `afterMs`, a denied or dropped message and a turn the meter refuses get no ack. A failed ack is swallowed and reported as `ErrorSwallowed`; it never fails the turn. Acks go through the adapter's normal outbound rate limits, and each one publishes `ChannelTurnAcknowledged` (no text).
-- **Model-written acks (`source: "model"`).** `ack: { source: "model" }` swaps the fixed text for the agent's own words. At `afterMs` the router sends, in order: (1) the agent's latest pre-tool narration, if the turn already produced some; (2) a one-line text from the session's `acknowledge` port; (3) the canned text. The port call starts when the turn starts, not at `afterMs`, so a cold model gets `afterMs` plus `modelTimeoutMs` of wall time. At `afterMs` the router uses the result if it is ready, otherwise waits up to `modelTimeoutMs` (1 to 30 000, default 12 000; sized for a cold model queued behind the turn's own calls) measured from `afterMs`, then falls back to canned with `ackFallbackReason: "timeout"`. The call is cancelled with the turn; a turn that ends before `afterMs` sends no ack. When narration wins, the prefetched port result is discarded. Narration pushed after the ack went out is dropped, so there is still exactly one ack. Model text is sanitized before sending: markdown stripped, one line, at most 300 characters. A port that fails, times out or returns nothing falls back to canned and never fails the turn. `ChannelTurnAcknowledged` carries `source: "canned" | "narration" | "model"`. When the route asked for `model` but canned text went out, the event also carries `ackFallbackReason: "timeout" | "empty" | "thinking_only" | "error"`: the router records `timeout` and a port defect (`error`) itself; a port reports the others by returning `{ text, fallbackReason }` instead of a bare string. The `channels` package never calls a model; the resolver owns that.
+- **One message per turn.** Whatever the source, the router sends at most one ack. A turn that finishes before `afterMs` with no narration, a denied or dropped message and a turn the meter refuses get no ack. A failed ack is swallowed and reported as `ErrorSwallowed`; it never fails the turn. Acks go through the adapter's normal outbound rate limits, and each one publishes `ChannelTurnAcknowledged` with `source` and `text`: the ack actually sent after sanitizing (after a model-ack fallback, the canned text that went out), never the sender's message.
+- **Model-written acks (`source: "model"`).** `ack: { source: "model" }` swaps the fixed text for the agent's own words. At `afterMs` the router sends, in order: (1) the agent's latest pre-tool narration, if the turn already produced some; (2) a one-line text from the session's `acknowledge` port; (3) the canned text. The port call starts when the turn starts, not at `afterMs`, so a cold model gets `afterMs` plus `modelTimeoutMs` of wall time. At `afterMs` the router uses the result if it is ready, otherwise waits up to `modelTimeoutMs` (1 to 30 000, default 12 000; sized for a cold model queued behind the turn's own calls) measured from `afterMs`, then falls back to canned with `ackFallbackReason: "timeout"`. The call is cancelled with the turn; a turn that ends before `afterMs` sends no ack. When narration wins, the prefetched port result is discarded. Narration pushed after the ack went out is dropped, so there is still exactly one ack. Model text is sanitized before sending: markdown stripped, one line, at most 300 characters. A port that fails, times out or returns nothing falls back to canned and never fails the turn. `ChannelTurnAcknowledged` carries `source: "canned" | "narration" | "model"`. When the route asked for `model` but canned text went out, the event also carries `ackFallbackReason: "timeout" | "empty" | "thinking_only" | "error"`: the router records `timeout` and a port defect (`error`) itself; a port reports the others by returning `{ text, fallbackReason }` instead of a bare string. The `channels` package never calls a model; the resolver owns that. The built-in resolver's `acknowledge` call is traced as an `llm-exchange` with purpose `"ack"`, so the trace shows it as its own call.
 - **Typing support is per adapter.** The optional `ChannelAdapter.sendTyping` is implemented by Telegram (`sendChatAction`, refreshed every 4 seconds until the reply). Adapters without it still send the ack message. Webhook routes reject `ack`.
 
 **When a turn fails.** A turn that the route accepted but could not finish (it ran past `turnTimeoutMs`, default 120 000, or the agent errored) no longer ends in silence. The router sends the sender one fixed plain-text notice through the adapter. After a timeout it reads `That took longer than the 120-second turn limit, so I stopped. Send it again, or ask me to continue.` (the limit is the route's `turnTimeoutMs` in seconds); any other failure gets `Something went wrong and I could not finish that. Send it again, or ask me to continue.` The notice never contains the error text. `ChannelTurnCompleted` with `ok: false` is published as before. No notice goes out for simulations, unregistered adapters, or denied and dropped messages, and a failed notice send is swallowed and never throws. Set `failureNotice: false` on a route to opt out (default `true`).
 
-**For resolver authors.** Two optional ports back `source: "model"`. A resolver that implements neither still gets the canned text.
+**For resolver authors.** Two optional ports back the `narration` and `model` sources: `turn.onProgress` (both) and `acknowledge` (`model` only). A resolver that implements neither still gets the canned text.
 
 ```typescript
 import { Effect } from "effect";
@@ -100,8 +109,8 @@ const resolver: AgentResolver = {
     Effect.succeed({
       send: (turn) =>
         Effect.sync(() => {
-          // 1. Narration: onProgress exists only on source:"model" routes. Call it with the
-          //    text the agent wrote before its first tool call.
+          // 1. Narration: onProgress exists on source "narration" (the default) and "model"
+          //    routes. Call it with the text the agent wrote before its first tool call.
           turn.onProgress?.("Checking the repo");
           return { text: "done" };
         }),

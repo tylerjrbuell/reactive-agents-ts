@@ -133,9 +133,13 @@ const parent = await ReactiveAgents.create()
 const result = await parent.run("Analyze this CSV and write a report.");
 ```
 
-Sub-agents spawn with a clean context window and inherit the parent's tool
-configuration. Recursion depth is limited to 3 by default (`MAX_RECURSION_DEPTH`),
-so a sub-agent can itself delegate (depth 2+) under the same cap.
+Sub-agents spawn with a clean context window. A child spawned without a
+`tools` list inherits the tools its parent may use, except meta, delegation
+and `request_user_input` tools (see
+[Which tools a spawned child gets](/guides/sub-agents/#which-tools-a-spawned-child-gets)).
+Delegation is flat by default: children get no spawn tools. Set
+`.withDynamicSubAgents({ maxRecursionDepth })` to let them delegate further
+(hard cap `MAX_RECURSION_DEPTH = 3`).
 
 Delegation is honest by construction: a child's completion envelope crosses
 back on its result, and the parent terminal joins children worst-of — a child

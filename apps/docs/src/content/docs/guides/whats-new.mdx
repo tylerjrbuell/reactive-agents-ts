@@ -58,6 +58,10 @@ Other changes you may notice with no code change:
 - **`rax serve` warns when it exposes tools** on a non-loopback bind; `--expose-tools` silences it. `rax serve --with-tools` now enables the built-in tools (files, web, code), as `rax run --tools` does; it used to enable a tool service with no tools. See [Tools on a non-loopback bind](/reference/cli/serve/#tools-on-a-non-loopback-bind).
 - **No more `tool-schema-repaired` warning on a default agent's first run**, and the remaining provider log lines (`tool-schema-repaired`, the Ollama `content-part-degraded` warning) go to stderr as logfmt. They used to print on stdout, which broke piped output and MCP stdio serving. See [v0.20 release details](/guides/whats-new/v0-20-details/#fixes).
 - **Answers without a requested format are prose.** A run whose request names no output format no longer echoes raw tool JSON as its answer, and format detection reads only the current turn, so a chat history that once said "in JSON" no longer forces JSON on a later turn. See [v0.20 release details](/guides/whats-new/v0-20-details/#fixes).
+- **One tool schema budget on every model tier.** `.withTools({ disclosure: "auto" })` is the new default: needed tools ship in full, relevant tools compact, and the rest as one-line index entries, within `schemaBudget` (4,000 tokens per turn by default). Frontier and large models no longer get `discover-tools` unless you ask for `disclosure: "discover"`; `"index"` is a deprecated alias of `"auto"`. See [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown).
+- **Channel acks use the agent's own words.** A route with `ack: {}` forwards the agent's first sentence before a tool call, and sends `"Still working on it…"` only if nothing went out after 20 s. No extra model call. See [Acknowledging slow turns](/guides/messaging-channels/routes/#acknowledging-slow-turns).
+- **Spawned sub-agents get their parent's tools.** A `spawn-agent` child with no `tools` list inherits the tools its parent may use, instead of meta tools only. See [Which tools a spawned child gets](/guides/sub-agents/#which-tools-a-spawned-child-gets).
+- **`toConfig()` hides MCP secrets.** They read `[redacted:NAME]`; supply them again to build from the config. See [Agent as Data](/reference/builder-api/#agent-as-data-toconfig--serialization).
 - **Faster start.** Importing `reactive-agents` no longer loads the OpenTelemetry SDK, and the new MCP server stack is not loaded either; each loads the first time a `.withOpenInference()` agent builds or `agent.serveMCP()` runs. Behavior is unchanged. See [OpenInference](/features/observe/).
 
 ### Upgrading from 0.19
@@ -74,6 +78,8 @@ Each line keeps the 0.19 behavior or adapts code to the new shape.
 - Old MCP logins: revoke at the provider, then `rax mcp login <name>` again so the new login records its authorization server.
 - Cortex data: `rax cortex --migrate` (or `REACTIVE_AGENTS_CORTEX_MIGRATE=1`) copies `./.cortex` to the per-user folder; `REACTIVE_AGENTS_CORTEX_DIR=./.cortex` keeps using the old folder.
 - Tools on a public `rax serve`: `--expose-tools` to silence the warning.
+- The `discover-tools` flow on frontier and large models: `.withTools({ disclosure: "discover" })`. Code reading `run-started.config.disclosure.source === "tier"`: read `"default"`.
+- The 4-second `"On it..."` channel ack: `ack: { source: "canned" }`.
 
 ### What you can do now
 

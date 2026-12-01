@@ -85,7 +85,11 @@ const agent2 = await ReactiveAgents.create()
 | `toolResultPreviewItems` | Array items shown in a compressed tool result |
 | `maxTokens` | Context-window ceiling used by the pressure gates |
 | `maxIterations` | Maximum kernel iterations before failing |
-| `toolSchemaDetail` | `"names-only" \| "names-and-types" \| "full"` |
+| `toolSchemaDetail` | `"names-only" \| "names-and-types" \| "full"`: the tool reference in the system prompt (not the `tools` array) |
+| `toolDisclosureMode` | `"auto" \| "full" \| "discover"`: how tools are shown; unset = `"auto"` |
+| `toolSchemaBudget` | Tokens for the `tools` array per turn under `"auto"`; unset = 4,000 |
+
+Tool schemas are often most of each request. Their size is set by `.withTools({ disclosure, schemaBudget })`; see [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown).
 
 ## ContextEngine — Per-Iteration Scoring
 

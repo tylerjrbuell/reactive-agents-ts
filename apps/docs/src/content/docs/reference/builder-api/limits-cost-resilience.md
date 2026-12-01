@@ -34,7 +34,9 @@ Methods that bound a run and its cost: iteration, timeout and retry limits, cost
 | `tier`                    | `"local" \| "mid" \| "large" \| "frontier"`   | Model tier — controls which defaults are applied                                |
 | `toolResultMaxChars`      | `number`                                      | Max characters per compressed tool result before overflow compression           |
 | `toolResultPreviewItems`  | `number`                                      | Array items shown in a compressed tool result preview                           |
-| `toolSchemaDetail`        | `"names-only" \| "names-and-types" \| "full"` | Tool schema verbosity in the system prompt                                      |
+| `toolSchemaDetail`        | `"names-only" \| "names-and-types" \| "full"` | Tool reference verbosity in the system prompt. It does not shape the `tools` array sent to the provider |
+| `toolDisclosureMode`      | `"auto" \| "full" \| "discover" \| "index"` (optional) | Disclosure mode below `.withTools({ disclosure })`; unset = `"auto"` on every tier. See [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown) |
+| `toolSchemaBudget`        | `number` (optional)                           | Tokens for the `tools` array per turn under `"auto"`; unset = 4,000. `.withTools({ schemaBudget })` wins |
 | `maxIterations`           | `number` (optional)                           | Max kernel iterations before failing                                            |
 | `temperature`             | `number` (optional)                           | LLM sampling temperature                                                        |
 | `maxTokens`               | `number` (optional)                           | Context-window token cap used by pressure gates and message compaction          |

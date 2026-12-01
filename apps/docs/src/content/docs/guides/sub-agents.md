@@ -118,6 +118,17 @@ For the `spawn-agent` tool, the parent LLM can also pass:
 - `tools` — a whitelist of tool names the sub-agent is allowed to use
 - `role`, `instructions`, `tone` — persona steering applied to the spawned agent
 
+### Which tools a spawned child gets
+
+A `spawn-agent` or `spawn-agents` child spawned **without** a `tools` list inherits exactly the tools its parent may use:
+
+- the parent's `allowedTools`, when the parent set one;
+- otherwise the parent's `builtins` opt-in plus every tool the parent registered, such as custom `.withTools({ tools })` tools and `shell-execute` when the parent has `terminal` on.
+
+The parent's MCP tools reach the child through the parent's connections, as before. Tools that only the parent registered run through the parent's tool service, so the parent's shell command policy still applies to the child's calls. Some tools are never inherited: meta tools (the child has its own), delegation tools (`spawn-agent`, `spawn-agents` and `.withAgentTool()` agents; nesting stays opt-in through `maxRecursionDepth`), and `request_user_input`. A `tools` list on the spawn call narrows the child to those names, as before. Before 0.20, a child spawned without `tools` started with meta tools only.
+
+This applies to dynamic `spawn-agent` children. A `.withAgentTool()` sub-agent uses the `tools` you configure for it.
+
 Implementation reference: `buildParentContextPrefix()`, `MAX_PARENT_CONTEXT_CHARS = 2000`, and `ALWAYS_INCLUDE_TOOLS` in `packages/tools/src/adapters/agent-tool-adapter.ts`.
 
 ---

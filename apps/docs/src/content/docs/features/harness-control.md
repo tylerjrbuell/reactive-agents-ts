@@ -66,9 +66,10 @@ agent.withHarness({
 | Field | Type | Default | Env fallback |
 | --- | --- | --- | --- |
 | `lazyDisclosure` | `boolean` | `true` | `RA_LAZY_TOOLS` (`=0` to disable) |
-| `toolDiscovery` | `boolean` | follows `lazyDisclosure` | `RA_TOOL_DISCOVERY` |
-| `toolIndex` | `boolean` | `false` | `RA_TOOL_INDEX` |
-| `toolIndexMaxEntries` | `number` (unset = tier decides) | unset | `RA_TOOL_INDEX_MAX_ENTRIES` |
+| `toolDiscovery` | `boolean` | `false` (on only under disclosure `"discover"`) | `RA_TOOL_DISCOVERY` |
+| `toolIndex` | `boolean` | `true` (the allocator and its tool index, disclosure `"auto"`) | `RA_TOOL_INDEX` (`=1` on, any other value off) |
+| `toolIndexMaxEntries` | `number` (unset = every indexed tool gets a line) | unset | `RA_TOOL_INDEX_MAX_ENTRIES` |
+| `toolSchemaBudget` | `number` (tokens for the `tools` array per turn; values under 500 clamp to 500) | unset = `contextProfile.toolSchemaBudget`, else `4000` | none; `.withTools({ schemaBudget })` sets it |
 | `verboseRules` | `boolean` | `false` | `RA_VERBOSE_RULES` |
 | `recencyBudgetChars` | `number` (unset = derived from window) | unset | `RA_RECENCY_BUDGET_CHARS` |
 | `toolResultBudgetChars` | `number` (unset = tier table decides) | unset | `RA_TOOL_RESULT_BUDGET_CHARS` |
@@ -248,35 +249,29 @@ policy tracks a run-scoped high-water mark rather than shrinking back down.
 Ships opt-in pending cross-model measurement; see
 `wiki/Research/Harness-Reports/2026-09-15-num-ctx-demand.md`.
 
-Fields whose "unset" state is meaningful (`toolIndexMaxEntries`,
+Fields whose "unset" state is meaningful (`toolIndexMaxEntries`, `toolSchemaBudget`,
 `recencyBudgetChars`, `toolResultBudgetChars`, `promptDumpPathPrefix`) are
 absent from the resolved harness — not `undefined` — when nothing sets them,
 so a fallback distinguishes "no override" from "override of zero."
 
-## Tool disclosure: four postures
+## Tool disclosure modes
 
-:::caution[Not yet wired into resolution — pending a live consumer in a follow-up]
-`toolDisclosureMode` and `fromDisclosureMode()` exist as typed data today,
-but nothing in the resolution pipeline currently reads
-`profile.toolDisclosureMode` and threads it through `fromDisclosureMode()`
-into a resolved harness at any live call site. The table below documents
-what each mode *means* once wired — it is not yet live runtime behavior. The
-tier defaults are declarations of intent, not measured verdicts. Use
-`fromDisclosureMode()` explicitly (as in the worked example further down) if
-you want its effect today; a bare `.withContextProfile({ tier })` does not
-currently apply it for you.
-:::
+Use `.withTools({ disclosure, schemaBudget })` to choose how permitted tools
+are shown. The modes, the budget and how `"auto"` fills it are on
+[Scoping and policy](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown).
+This section maps those modes onto the harness switches above, for code that
+sets the switches directly.
 
-`toolDisclosureMode` (set on a `ContextProfile`, or expanded via
-`fromDisclosureMode()`) is shorthand for three of the mechanism switches
-above — `lazyDisclosure`, `toolDiscovery`, and `toolIndex`:
+`toolDisclosureMode` (set on a `ContextProfile`, or expanded with
+`fromDisclosureMode()`) is shorthand for three switches: `lazyDisclosure`,
+`toolDiscovery` and `toolIndex`.
 
-| Mode | `lazyDisclosure` | `toolDiscovery` | `toolIndex` | Pick this when… |
+| Mode | `.withTools` name | `lazyDisclosure` | `toolDiscovery` | `toolIndex` |
 | --- | --- | --- | --- | --- |
-| `"full"` | off | off | off | The tool catalog is small enough that pruning is pure overhead — every tool stays visible every turn. |
-| `"discover"` | on | on | off | Today's default posture: lazy per-iteration pruning, with the `discover-tools` meta-tool as the escape hatch when the model needs something hidden. |
-| `"index"` | on | off | on | Pruning stays on, but hidden tools get a cheap always-visible name+one-line index instead of a reactive meta-tool round trip. Best for small/local models that don't reliably think to call `discover-tools`. |
-| `"hybrid"` | on | on | on | Large catalogs: a capped index (`toolIndexMaxEntries`) covers the common case, `discover-tools` covers the overflow. |
+| `"auto"` (default on every tier) | `"auto"` | on | off | on |
+| `"full"` | `"all"` | off | off | off |
+| `"discover"` | `"discover"` | on | on | off |
+| `"index"` (deprecated alias of `"auto"`) | `"index"` | on | off | on |
 
 `fromDisclosureMode()` expands a mode into a plain `HarnessConfig`, so you can
 spread it and override any single field:
@@ -288,32 +283,22 @@ import { ReactiveAgents } from "@reactive-agents/runtime"
 const agent = ReactiveAgents.create()
   .withProvider("anthropic")
   .withReasoning()
-  .withHarness({ ...fromDisclosureMode("index"), verboseRules: true })
+  .withHarness({ ...fromDisclosureMode("discover"), verboseRules: true })
 ```
 
-`CONTEXT_PROFILES` sets one of these as the **per-tier default value**
-(again: as typed data, not yet as applied runtime behavior — see the caution
-above):
-
-| Tier | Default mode |
-| --- | --- |
-| `local` | `"index"` |
-| `mid` | `"hybrid"` |
-| `large` | `"discover"` |
-| `frontier` | `"discover"` |
-
-**These four tier defaults are declarations of intent, not measured
-verdicts, pending future ablation-warden measurement.** No cross-tier lift
-data backs them yet — treat them as a reasonable starting posture per tier,
-not a benchmarked recommendation. Once a live consumer exists, an explicit
-`.withHarness({...})` or `toolDisclosureMode` on a `contextProfile` override
-is intended to always win over the tier default; today, use
-`fromDisclosureMode()` explicitly to get any effect at all.
+No tier sets its own mode: `"auto"` is the default on `local`, `mid`, `large`
+and `frontier` alike. On the `local` tier the allocator ships needed tools in
+compact form, which is its only tier-dependent rule. Precedence, highest
+first: `.withTools({ disclosure })`, the switches on `.withHarness()`, the
+`RA_*` environment flags, `contextProfile.toolDisclosureMode`, then the
+default. `contextProfile.toolSchemaBudget` sets a budget below
+`.withTools({ schemaBudget })`.
 
 ## Worked example: a small local model
 
-A 4B–8B Ollama model tends to ignore reactive tool-discovery hints and
-benefits from everything being spelled out up front rather than pruned:
+A 4B–8B Ollama model with a handful of tools can do better with every schema
+spelled out up front. Ask for `"all"` on `.withTools()` and set the other
+switches on `.withHarness()`:
 
 ```ts
 import { ReactiveAgents } from "@reactive-agents/runtime"
@@ -322,21 +307,17 @@ const agent = ReactiveAgents.create()
   .withProvider("ollama")
   .withModel("qwen3:4b")
   .withReasoning()
-  .withTools({ builtins: true })
-  .withContextProfile({ tier: "local" }) // "local" tier's default mode is "index" (data only — not yet applied automatically, see caution above)
+  // Every tool at full schema; the schema budget does not apply.
+  .withTools({ builtins: "read", disclosure: "all" })
+  .withContextProfile({ tier: "local" })
   .withHarness({
-    // Explicitly override the mechanism switches themselves: show everything,
-    // skip both pruning and the index text — the model rarely needs more
-    // than a handful of tools on any given task. (Not a "tier default"
-    // override in the resolution-pipeline sense — that pipeline hook does
-    // not exist yet.)
-    lazyDisclosure: false,
-    toolDiscovery: false,
-    toolIndex: false,
     verboseRules: true, // spell out the ReAct loop instead of assuming it
   })
   .build()
 ```
+
+With a larger tool set, keep the default `"auto"` and lower or raise
+`schemaBudget` instead.
 
 ## What this does not do
 

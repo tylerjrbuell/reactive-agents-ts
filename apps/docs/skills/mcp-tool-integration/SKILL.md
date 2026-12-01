@@ -124,6 +124,21 @@ PID-based naming prevents conflicts when multiple agents run concurrently.
 .withMCP({ name: "secure", endpoint: "https://mcp.example.com/sse", headers: { Authorization: `Bearer ${process.env.API_KEY}` } })
 ```
 
+### Large MCP catalogs: the schema budget
+
+MCP servers can bring dozens of tools, and their schemas dominate each request. The default `disclosure: "auto"` fits them into `schemaBudget` (4,000 tokens per turn by default): the agent's own tools and any tool the run needs ship full, relevant MCP tools ship compact, and the rest become one-line index entries the model can still call by name. Pin a tool the task always needs with `focusedTools`:
+
+```ts
+.withMCP({ name: "notion", endpoint: "https://mcp.notion.com/mcp" })
+.withTools({ focusedTools: ["notion/notion-create-pages"], schemaBudget: 6000 })
+```
+
+`disclosure: "all"` ships every MCP schema in full (no budget); `disclosure: "discover"` hides them until the model calls `discover-tools`.
+
+### Secrets in exported configs
+
+`builder.toConfig()` never returns MCP secrets: `env` and `headers` values, secret stdio args (`--api-key X`, `--token=X`, `sk-`/`ghp_`-style keys) and args that repeat a secret read `[redacted:NAME]`; endpoints lose userinfo and credential query parameters; the OAuth `auth` object and `tokenStore` are dropped (`auth: false` stays). Supply secrets again to build from such a config. `agentConfigToSource` prints markers as `process.env.NAME`, and `agentConfigToAgentSpec` writes them as env references.
+
 ## Container lifecycle
 
 The framework owns container lifecycle:
@@ -151,6 +166,6 @@ The framework owns container lifecycle:
 - Don't hardcode `transport: "streamable-http"` for HTTP-only Docker servers — let auto-detection handle it
 - Container names are PID-scoped — don't try to reference them manually
 - Each agent creates its own containers — 10 parallel agents = 10 container instances
-- MCP tools are discovered at connection time — if the server isn't ready at build time, tool discovery silently fails
+- MCP servers connect during `build()`: a server that cannot connect makes `build()` reject with a typed `MCPConnectionError` (`serverName`, `transport`, `status`, `reason: "auth-required"` when it needs a sign-in). Handle it at `build()`, not `run()`
 - `env` values must be strings — use `process.env.VAR ?? ""` pattern, never pass `undefined`
 - stdio Pattern A requires `-i` in the docker args to keep stdin open; HTTP Pattern B requires `-p PORT:PORT` for host access
