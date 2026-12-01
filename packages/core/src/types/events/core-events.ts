@@ -268,6 +268,12 @@ export type CoreAgentEvent =
        * Absent when the emitter does not have the arguments.
        */
       readonly args?: unknown;
+      /**
+       * `callId` of the `LLMExchangeEmitted` whose response requested this
+       * call (not this event's own tool `callId`). Absent on harness-initiated
+       * calls and on emitters that do not track the producing LLM call.
+       */
+      readonly llmCallId?: string;
     }
   | {
       /**
@@ -297,6 +303,12 @@ export type CoreAgentEvent =
       readonly error?: string;
       /** True iff `result` was truncated by the emitter (size guard for trace bloat). */
       readonly resultTruncated?: boolean;
+      /**
+       * `callId` of the `LLMExchangeEmitted` whose response requested this
+       * call (not this event's own tool `callId`). Absent on harness-initiated
+       * calls and on emitters that do not track the producing LLM call.
+       */
+      readonly llmCallId?: string;
     }
   // ─── Phase completion events (from @reactive-agents/runtime) ───
   | {

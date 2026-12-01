@@ -117,6 +117,17 @@ export type {
   RequirementFact,
 } from "./types/checklist.js";
 export type { LlmCallPurpose } from "./types/llm-purpose.js";
+export type {
+  TokenCountSource,
+  ContextSectionKind,
+  ContextSectionSize,
+  ToolSchemaWireSize,
+  ToolSchemaManifest,
+  ContextItemChangeKind,
+  ContextItemChange,
+  ContextAttribution,
+  ContextWindowSize,
+} from "./types/context-attribution.js";
 export type { StructuredAttemptReport } from "./types/structured-attempt.js";
 export type {
   StructuredOutputReport,

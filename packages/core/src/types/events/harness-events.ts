@@ -2,6 +2,7 @@ import type {
   LlmCallPurpose,
 } from "../llm-purpose.js";
 import type { ContentPartSummary } from "../content.js";
+import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest } from "../context-attribution.js";
 import type { PlanFinding, PlanSource, PlanStep, PlanStepStatus } from "../plan.js";
 import type { StructuredAttemptReport } from "../structured-attempt.js";
 import type { StructuredOutputReport } from "../structured-output-report.js";
@@ -451,6 +452,21 @@ export type HarnessAgentEvent =
       readonly promptPrefixHash?: string;
       /** Stable hash of the ordered wire tool surface (W2). */
       readonly toolSurfaceHash?: string;
+      // ─── Context economy (2026-12-01). All optional: existing producers stay valid. ───
+      /**
+       * Unique id of this call within the run, allocated before the request is
+       * sent. Join key for `llmCallId` on `ToolCallStarted`/`ToolCallCompleted`
+       * and `SignalRenderedEmitted`. Not `LLMRequestCompleted.requestId`, which
+       * repeats when one iteration makes two calls of the same kind. Absent on
+       * producers that do not allocate one.
+       */
+      readonly callId?: string;
+      /** The context window the call ran against, with its source. Absent when the producer did not resolve it. */
+      readonly contextWindow?: ContextWindowSize;
+      /** Per-tool wire sizes of the shipped schemas, with bodies on hash change. Absent when the producer does not measure the wire tools. */
+      readonly toolSchemas?: ToolSchemaManifest;
+      /** Per-section sizes and items lost this iteration. Kernel think calls only; absent on every other call. */
+      readonly context?: ContextAttribution;
       readonly response: {
         readonly content: string;
         readonly truncated?: boolean;
@@ -756,6 +772,11 @@ export interface SignalRenderedEmittedEvent {
   readonly signalId: string;
   readonly renderedInIter: number;
   readonly renderedSection: "guidance";
+  /**
+   * `callId` of the `LLMExchangeEmitted` whose request carried the signal.
+   * Absent when the producer did not allocate a call id before rendering.
+   */
+  readonly llmCallId?: string;
   readonly timestamp: number;
 }
 
