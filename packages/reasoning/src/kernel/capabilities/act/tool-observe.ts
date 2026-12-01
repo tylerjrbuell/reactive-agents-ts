@@ -831,6 +831,8 @@ export function executeToolAndObserve(
       toolCallId: ctx.callId,
       ...(exec.storedKey ? { storedKey: exec.storedKey } : {}),
       ...(exec.extractedFact ? { extractedFact: exec.extractedFact } : {}),
+      // Context attribution (§8): think reads it as a `spilled` change on the next exchange.
+      ...(exec.spilled ? { spilled: exec.spilled } : {}),
       // Typed tool content (Plan 9 Phase 4 stage E): the step text is the text
       // view; the parts ride here to the tool-result message (conversation-assembly).
       ...(exec.parts ? { contentParts: exec.parts } : {}),

@@ -40,3 +40,13 @@ export function hashToolSurface(toolNames: readonly string[] | undefined): strin
   const encoded = (toolNames ?? []).map((n) => `${n.length}:${n}`).join("");
   return hash(encoded);
 }
+
+/**
+ * Hash of the ordered wire tool schema BODIES (context attribution, §8).
+ * Unlike {@link hashToolSurface}, a changed description or parameter changes
+ * the hash, so a manifest can omit unchanged bodies. Order sensitive for the
+ * same reason as the surface hash.
+ */
+export function hashToolSchemaBodies(wireTools: readonly unknown[]): string {
+  return hash(JSON.stringify(wireTools));
+}

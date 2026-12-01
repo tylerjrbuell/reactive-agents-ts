@@ -43,6 +43,12 @@ const SEARCH: ToolSchema = {
   parameters: [{ name: "query", type: "string", required: true, description: "the query" }],
 };
 const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 };
+/** `traceContext.callId` is unique per request by design (context attribution §8); request identity is over the rest. */
+const withoutCallId = (r: CompletionRequest): CompletionRequest => {
+  if (r.traceContext === undefined) return r;
+  const { callId: _id, ...traceContext } = r.traceContext;
+  return { ...r, traceContext };
+};
 const proseEvents: readonly StreamEvent[] = [
   { type: "text_delta", text: "I would search for it." },
   { type: "content_complete", content: "I would search for it.", stopReason: "end_turn" },
@@ -62,7 +68,7 @@ function scriptedLLM(captured: CompletionRequest[], events: readonly StreamEvent
       complete: (_r: CompletionRequest) =>
         Effect.succeed<CompletionResponse>({ content: "", stopReason: "end_turn", usage, model: "test" }),
       stream: (request: CompletionRequest) => {
-        captured.push(request);
+        captured.push(withoutCallId(request));
         return Effect.succeed(Stream.fromIterable(events));
       },
       completeStructured: <A>(_r: StructuredCompletionRequest<A>) => Effect.die("unused"),

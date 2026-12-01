@@ -35,6 +35,7 @@ import type { ReasoningStep } from "../../../types/index.js";
 import { healBriefArgs, healPulseArgs } from "./meta-tool-arg-healing.js";
 import { stageChanges, viewItems, viewOps, type ChecklistRound } from "./checklist-round.js";
 import { handleActivateSkillTool } from "./skill-activation.js";
+import type { ScratchpadSpills } from "./tool-execution.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
 import { emitPlanTodoChurn, judgePlanTodoCall } from "../../policy/plan-todo-churn.js";
 
@@ -45,6 +46,8 @@ export type MetaToolResult = {
   readonly healingApplied?: readonly HealingAction[];
   /** Overrides the observation's default `preserveOnCompaction` (an activated skill body). */
   readonly preserveOnCompaction?: boolean;
+  /** Scratchpad entries the handler's write moved to disk (rides the observation step, context attribution §8). */
+  readonly spilled?: ScratchpadSpills;
 };
 
 export type MetaToolHandler = (

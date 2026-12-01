@@ -24,6 +24,7 @@ import { resolveHarnessConfig } from "../../../harness-config.js";
 import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { isThinkingRunawayRetry } from "./thinking-runaway.js";
 import { sanitizeToolName } from "../attend/context-utils.js";
+import { buildContextAttribution, buildToolSchemaManifest, newLlmCallId, type ThinkAttribution } from "./context-attribution.js";
 import type { CompletionRequest, LLMMessage } from "@reactive-agents/llm-provider";
 
 /** Meta-tools the harness depends on — never shed by the head-truncation ladder. */
@@ -48,6 +49,13 @@ export interface PrepareThinkGatewayCallParams {
    * the thinking allowance (the turn runs with thinking off). Absent otherwise.
    */
   readonly answerOnlyBudget?: true
+  /**
+   * Context attribution (§8): the id think allocated for its request (used by
+   * the first request only; a retry in the same turn gets a fresh id) and the
+   * parts think built. Absent: the request still gets an id and a manifest.
+   */
+  readonly callId?: string
+  readonly attribution?: ThinkAttribution
 }
 
 /**
@@ -270,7 +278,8 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
 
     // Wire-boundary facts (tracing audit L3/L4): recorded from the values just
     // computed above — the SAME ones the request is built from.
-    const shippedNames = (wireTools.length > 0 && context.toolCallingDriver.mode !== "text-parse" ? wireTools : []).map((t) => t.name);
+    const shippedTools = wireTools.length > 0 && context.toolCallingDriver.mode !== "text-parse" ? wireTools : [];
+    const shippedNames = shippedTools.map((t) => t.name);
     state = yield* emitWireRequest(state, {
       provider: input.providerName,
       numCtxSent: demandNumCtx,
@@ -286,6 +295,17 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
       previousShippedTools: state.meta.lastShippedTools,
     });
 
+    // Context attribution (§8), built from the same wire values the request
+    // carries. A retry in this turn finds think's id already used and takes a
+    // fresh one; the changes were reported on the first request.
+    const firstRequest = params.callId !== undefined && state.meta.llmCallId !== params.callId;
+    const callId = firstRequest && params.callId !== undefined ? params.callId : newLlmCallId();
+    const toolSchemas = buildToolSchemaManifest(shippedTools, state.meta.lastToolSchemaHash, wireTokenizerFamily);
+    const attribution = params.attribution
+      ? buildContextAttribution(firstRequest ? params.attribution : { ...params.attribution, changes: [] }, wireMessages, wireTokenizerFamily)
+      : undefined;
+    state = transitionState(state, { meta: { ...state.meta, llmCallId: callId, lastToolSchemaHash: toolSchemas.hash } });
+
     const llmStreamEffect = gatewayStream(llm, gatewayIntent, {
       messages: wireMessages,
       ...(input.modelId ? { model: input.modelId } : {}),
@@ -294,7 +314,13 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
       // Snapshot run correlation into the request so the observable-LLM wrapper
       // (below the kernel) can key the LLMExchange trace to the real run instead
       // of the 'llm-direct'/0 placeholder. Build-time snapshot, FiberRef-free.
-      traceContext: { taskId: state.taskId, iteration: state.iteration },
+      traceContext: {
+        taskId: state.taskId,
+        iteration: state.iteration,
+        callId,
+        toolSchemas,
+        ...(attribution ? { context: attribution } : {}),
+      },
       ...(demandNumCtx !== undefined ? { numCtx: demandNumCtx } : {}),
       // TextParseDriver: pass empty tools array — constrained providers (Anthropic/OpenAI)
       // enforce FC when tools are present, which breaks text-parse mode for local models.

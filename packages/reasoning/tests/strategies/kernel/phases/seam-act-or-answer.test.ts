@@ -65,6 +65,17 @@ const FETCH: ToolSchema = {
 };
 
 const usage = { inputTokens: 10, outputTokens: 5, totalTokens: 15, estimatedCost: 0 };
+/**
+ * Context attribution (§8) is trace-only and varies by position in the run:
+ * `callId` is unique per request and the schema `bodies` ride only on the
+ * run's first request with a given hash. Request identity is over the rest.
+ */
+const withoutCallId = (r: CompletionRequest): CompletionRequest => {
+  if (r.traceContext === undefined) return r;
+  const { callId: _id, toolSchemas, ...traceContext } = r.traceContext;
+  const manifest = toolSchemas === undefined ? {} : { toolSchemas: { hash: toolSchemas.hash, tools: toolSchemas.tools } };
+  return { ...r, traceContext: { ...traceContext, ...manifest } };
+};
 const proseEvents: readonly StreamEvent[] = [
   { type: "text_delta", text: PROSE },
   { type: "content_complete", content: PROSE, stopReason: "end_turn" },
@@ -85,7 +96,7 @@ function scriptedLLM(captured: CompletionRequest[], forced: readonly StreamEvent
       complete: (_r: CompletionRequest) =>
         Effect.succeed<CompletionResponse>({ content: "", stopReason: "end_turn", usage, model: "test" }),
       stream: (request: CompletionRequest) => {
-        captured.push(request);
+        captured.push(withoutCallId(request));
         if (request.toolChoice === "required" && forced === "fail") {
           return Effect.fail(new LLMError({ message: "tool_choice rejected", provider: "anthropic" }));
         }

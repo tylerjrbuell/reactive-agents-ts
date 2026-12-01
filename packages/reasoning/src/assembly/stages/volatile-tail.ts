@@ -1,5 +1,5 @@
 import type { AssemblyCtx } from "../assembly-ctx.js";
-import { pushStage } from "../trace.js";
+import { pushStage, recordContextParts } from "../trace.js";
 import { renderStandingFrame, type StandingFrameSection } from "../standing-frame.js";
 
 /**
@@ -72,10 +72,11 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
     ...c,
     messages,
     standingSections,
-    trace: pushStage(
-      c.trace,
-      "volatileTail",
-      `${standingSections.length} frame section(s) + ${remaining.length} remaining`,
+    // Context attribution (§8): the tail rides inside the last message, so the
+    // kernel subtracts this part from that message's section.
+    trace: recordContextParts(
+      pushStage(c.trace, "volatileTail", `${standingSections.length} frame section(s) + ${remaining.length} remaining`),
+      [{ section: "standing-frame", text }],
     ),
   };
 };

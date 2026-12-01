@@ -43,7 +43,8 @@ import {
   emitContextPressure,
   deriveRequestId,
 } from "./utils/diagnostics.js";
-import { resolveContextWindow } from "./utils/context-window-fallback.js";
+import { resolveContextWindowSize } from "./utils/context-window-fallback.js";
+import { exchangeAttribution, newLlmCallId } from "./utils/exchange-attribution.js";
 import { hashPromptPrefix,hashToolSurface } from "./utils/prefix-hash.js";
 import { FiberRef } from "effect";
 import {
@@ -182,6 +183,17 @@ interface ProviderFacts {
   readonly userNumCtx?: number;
 }
 
+/**
+ * The request as the exchange records it: with a `callId`, allocated here
+ * once per call when the caller sent none (un-mediated calls), so the
+ * success, stream and failure emits of one call share it. Only the emits see
+ * this copy; the inner service gets the caller's request unchanged.
+ */
+function withCallId<R extends CompletionRequest>(request: R): R {
+  if (request.traceContext?.callId !== undefined) return request;
+  return { ...request, traceContext: { ...request.traceContext, callId: newLlmCallId() } };
+}
+
 function emitForRequest(
   request: CompletionRequest,
   responseContent: string,
@@ -225,12 +237,13 @@ function emitForRequestWith(
   // real row resolves (never the conservative fallback window).
   const taskId = request.traceContext?.taskId ?? ambientTaskId;
   const tokensUsed = fullResponse?.usage?.inputTokens ?? 0;
-  const contextWindow = resolveContextWindow(
+  const windowSize = resolveContextWindowSize(
     fullResponse?.resolvedParams?.contextWindow,
     typeof request.model === "object" ? (request.model?.provider ?? providerId) : providerId,
     typeof request.model === "string" ? request.model : (request.model?.model ?? fullResponse?.model),
     provider.userNumCtx,
   );
+  const contextWindow = windowSize?.tokens ?? 0;
   const contextPressure =
     taskId !== undefined && taskId.length > 0 && tokensUsed > 0 && contextWindow > 0
       ? emitContextPressure({ taskId, tokensUsed, contextWindow })
@@ -265,6 +278,9 @@ function emitForRequestWith(
     // this, every `llm-exchange` in a real trace read UNSTAMPED and the harness
     // could only be described as "expensive" with no composition.
     ...(request.purpose ? { purpose: request.purpose } : {}),
+    // Context attribution (§8): the kernel's fields ride verbatim; the window
+    // the caller resolved wins over the one resolved here.
+    ...exchangeAttribution({ ...request.traceContext, contextWindow: request.traceContext?.contextWindow ?? windowSize }),
     temperature: request.temperature,
     maxTokens: request.maxTokens,
     response: {
@@ -431,10 +447,11 @@ export const makeObservableLLM = (
         complete: (request) =>
           Effect.gen(function* () {
             const start = Date.now();
+            const traced = withCallId(request);
             yield* emitLLMRequestStarted(request, "complete", providerId);
             const response = yield* inner.complete(request).pipe(
               Effect.tapError((err) =>
-                emitForRequest(request, "", Date.now() - start, "complete", undefined, facts, describeLlmFailure(err)),
+                emitForRequest(traced, "", Date.now() - start, "complete", undefined, facts, describeLlmFailure(err)),
               ),
             );
             // Run-scoped budget accounting (Issue #231): feed the ambient meter
@@ -450,12 +467,13 @@ export const makeObservableLLM = (
               outputTokens: response.usage?.outputTokens,
               llmCalls: 1,
             });
-            yield* emitForRequest(request, response.content, Date.now() - start, "complete", response, facts);
+            yield* emitForRequest(traced, response.content, Date.now() - start, "complete", response, facts);
             return response;
           }),
         completeStructured: <A>(request: StructuredCompletionRequest<A>) =>
           Effect.gen(function* () {
             const start = Date.now();
+            const traced = withCallId(request);
             yield* emitLLMRequestStarted(request, "completeStructured", providerId);
             // Issue #232 Gap 1 + H3 instrument gap 1 — `completeStructured`
             // returns only the parsed value; the provider reports the summed
@@ -473,7 +491,7 @@ export const makeObservableLLM = (
                 Effect.gen(function* () {
                   const report = yield* readStructuredCallReport;
                   if (hasReportedUsage(report.usage)) yield* addRunSpend(structuredCallSpend(report.usage));
-                  yield* emitForRequest(request, "", Date.now() - start, "completeStructured", structuredExchangeFields(report), facts, describeLlmFailure(err));
+                  yield* emitForRequest(traced, "", Date.now() - start, "completeStructured", structuredExchangeFields(report), facts, describeLlmFailure(err));
                 }),
               ),
             );
@@ -490,7 +508,7 @@ export const makeObservableLLM = (
             // ride the exchange (LLMRequestCompleted carries the real tokens;
             // the bench billed sum reads that event). Nothing reported: unchanged.
             yield* emitForRequest(
-              request,
+              traced,
               json,
               Date.now() - start,
               "completeStructured",
@@ -502,6 +520,7 @@ export const makeObservableLLM = (
         stream: (request) =>
           Effect.gen(function* () {
             const start = Date.now();
+            const traced = withCallId(request);
             // Capture the ambient taskId ONCE here, on the calling fiber,
             // before `inner.stream` returns a Stream whose `Stream.ensuring`
             // finalizer may run on a different fiber. Threading this single
@@ -534,7 +553,7 @@ export const makeObservableLLM = (
             }>({ content: "", toolCalls: [] });
             const innerStream = yield* inner.stream(request).pipe(
               Effect.tapError((err) =>
-                emitForRequestWith(request, "", Date.now() - start, "stream", undefined, ambientTaskId, facts, describeLlmFailure(err)),
+                emitForRequestWith(traced, "", Date.now() - start, "stream", undefined, ambientTaskId, facts, describeLlmFailure(err)),
               ),
             );
             return innerStream.pipe(
@@ -684,7 +703,7 @@ export const makeObservableLLM = (
                   // that opened the START span, so re-reading the FiberRef
                   // here could silently disagree with what START used.
                   yield* emitForRequestWith(
-                    request,
+                    traced,
                     s.content,
                     Date.now() - start,
                     "stream",

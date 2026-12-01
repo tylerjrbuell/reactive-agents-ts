@@ -196,15 +196,15 @@ export function handleActivateSkillTool(
       const previewItems = context.compression.previewItems ?? context.profile.toolResultPreviewItems ?? 3;
       const scratchpad = yield* Ref.get(yield* currentScratchpadStore);
       const compressed = compressToolResult(result.content, tc.name, budgetChars, previewItems, scratchpad);
-      if ((context.compression.autoStore ?? true) && compressed.stored) {
-        setScratchpadBounded(
-          scratchpad,
-          compressed.stored.key,
-          compressed.stored.value,
-          context.input.sessionId ?? "reasoning-session",
-        );
-      }
-      return { content: compressed.content, success: true };
+      const spilled = (context.compression.autoStore ?? true) && compressed.stored
+        ? setScratchpadBounded(
+            scratchpad,
+            compressed.stored.key,
+            compressed.stored.value,
+            context.input.sessionId ?? "reasoning-session",
+          ).spilled
+        : [];
+      return { content: compressed.content, success: true, ...(spilled.length > 0 ? { spilled } : {}) };
     }
     return { content: result.content, success: result.success };
   });

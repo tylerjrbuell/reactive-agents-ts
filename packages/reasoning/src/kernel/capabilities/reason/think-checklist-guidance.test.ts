@@ -64,7 +64,8 @@ const run = async (input: Partial<KernelInput>, state: KernelState = staleState(
   const out = await Effect.runPromise(
     handleThinking(state, ctx({ task: "Do the work.", ...input }, system)).pipe(Effect.provide(makeLLM(sink))),
   );
-  return { request: JSON.stringify(sink.req), system: system.s, out };
+  // `traceContext.callId` is unique per request by design (context attribution §8); identity is over the rest.
+  return { request: JSON.stringify(sink.req, (k, v: unknown) => (k === "callId" ? undefined : v)), system: system.s, out };
 };
 
 const withTodo = { availableToolSchemas: [fileWrite, todo] };

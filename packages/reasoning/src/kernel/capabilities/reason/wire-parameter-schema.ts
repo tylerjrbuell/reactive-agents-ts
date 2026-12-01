@@ -90,12 +90,20 @@ export function wireSchemaCost(
     if (known !== undefined) return known;
     const tokens = options.nativeFC && isHarnessTool(ts)
       ? 0
-      : Effect.runSync(
-          estimateTokenCount([{ role: "user", content: JSON.stringify(toWireTool(ts, profile)) }], options.tokenizerFamily),
-        );
+      : wireEntryTokens(toWireTool(ts, profile), options.tokenizerFamily);
     memo.set(ts, tokens);
     return tokens;
   };
+}
+
+/**
+ * Estimated tokens of one wire entry as shipped: the shared estimator over its
+ * JSON. The ONE per-tool cost function: the schema budget
+ * ({@link wireSchemaCost}) and the per-call tool-schema manifest
+ * (`context-attribution.ts`) both bill through it.
+ */
+export function wireEntryTokens(wire: WireTool, tokenizerFamily?: TokenizerFamily): number {
+  return Effect.runSync(estimateTokenCount([{ role: "user", content: JSON.stringify(wire) }], tokenizerFamily));
 }
 
 /**

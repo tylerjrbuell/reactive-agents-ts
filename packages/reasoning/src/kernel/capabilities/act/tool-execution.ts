@@ -46,6 +46,9 @@ import { getRecoveryHint } from "./recovery-hint.js";
 
 // ── Result type ──────────────────────────────────────────────────────────────
 
+/** Scratchpad entries a write moved to disk (`setScratchpadBounded`); rides the observation step as a `spilled` context change. */
+export type ScratchpadSpills = ReturnType<typeof setScratchpadBounded>["spilled"];
+
 /** The result of executing a single tool call. */
 export interface ToolExecutionResult {
   readonly content: string;
@@ -691,7 +694,7 @@ export function executeNativeToolCall(
     /** Characters the conversation already holds; bounds a full recall read (attend/recall-read.ts). */
     contextUsedChars?: number;
   },
-): Effect.Effect<{ content: string; parts?: readonly ContentPart[]; success: boolean; storedKey?: string; delegatedToolsUsed?: readonly string[]; subAgentLedger?: RunLedger; childEnvelopes?: readonly SubAgentChildEnvelope[]; extractedFact?: string; fullContent?: string }, never> {
+): Effect.Effect<{ content: string; parts?: readonly ContentPart[]; success: boolean; storedKey?: string; delegatedToolsUsed?: readonly string[]; subAgentLedger?: RunLedger; childEnvelopes?: readonly SubAgentChildEnvelope[]; extractedFact?: string; fullContent?: string; spilled?: ScratchpadSpills }, never> {
   return toolService
     .execute({
       toolName: toolCall.name,
@@ -753,6 +756,7 @@ export function executeNativeToolCall(
 
         // Apply result compression for large outputs
         let storedKey: string | undefined;
+        let spilled: ScratchpadSpills = [];
         if (config?.compression && recallRead === undefined) {
           // A recall read gets a window-bounded budget, not the per-result one (R1).
           const budget = toolResultBudget(toolCall.name, config.compression.budget ?? config.profile?.toolResultMaxChars ?? 800, config.profile?.maxTokens);
@@ -762,7 +766,7 @@ export function executeNativeToolCall(
           if (compressed.stored) {
             storedKey = compressed.stored.key;
             if (config.scratchpad) {
-              setScratchpadBounded(config.scratchpad, compressed.stored.key, compressed.stored.value, sessionId);
+              spilled = setScratchpadBounded(config.scratchpad, compressed.stored.key, compressed.stored.value, sessionId).spilled;
             }
           }
 
@@ -788,7 +792,7 @@ export function executeNativeToolCall(
             .trim();
         }
 
-        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent };
+        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent, ...(spilled.length > 0 ? { spilled } : {}) };
       }),
       Effect.catchAll((e) => {
         const msg = e instanceof Error ? e.message : String(e);

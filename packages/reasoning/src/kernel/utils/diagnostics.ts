@@ -20,6 +20,7 @@ import { Effect } from "effect";
 import type { RunContract } from "../contract/run-contract.js";
 import { contentHash } from "../state/signal-ledger.js";
 import { emitThinking } from "./emit-thinking.js";
+import { exchangeAttribution, type ExchangeAttribution } from "./exchange-attribution.js";
 import { EventBus, emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import type { Rationale, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, PriceSource } from "@reactive-agents/core";
 import {
@@ -534,7 +535,7 @@ export { THINKING_EMIT_MAX, emitThinking } from "./emit-thinking.js";
 
 // ── LLMExchange ──────────────────────────────────────────────────────────────
 
-export function emitLLMExchange(args: {
+export function emitLLMExchange(args: ExchangeAttribution & {
   readonly taskId: string;
   readonly iteration: number;
   readonly provider: string;
@@ -683,6 +684,7 @@ export function emitLLMExchange(args: {
         maxTokens: args.maxTokens,
         ...(args.promptPrefixHash ? { promptPrefixHash: args.promptPrefixHash } : {}),
         ...(args.toolSurfaceHash ? { toolSurfaceHash: args.toolSurfaceHash } : {}),
+        ...exchangeAttribution(args),
         response: exchangeResponse,
         timestamp: Date.now(),
       })
@@ -877,6 +879,8 @@ export function emitSignalRendered(args: {
   readonly signalId: string;
   readonly renderedInIter: number;
   readonly renderedSection?: "guidance";
+  /** `callId` of the LLM request that carried the signal (context attribution §8). */
+  readonly llmCallId?: string;
 }): Effect.Effect<void, never> {
   return Effect.gen(function* () {
     const busOpt = yield* Effect.serviceOption(EventBus);
@@ -889,6 +893,7 @@ export function emitSignalRendered(args: {
         signalId: args.signalId,
         renderedInIter: args.renderedInIter,
         renderedSection: args.renderedSection ?? "guidance",
+        ...(args.llmCallId !== undefined ? { llmCallId: args.llmCallId } : {}),
         timestamp: Date.now(),
       })
       .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "reasoning/src/kernel/utils/diagnostics.ts:emitSignalRendered", tag: errorTag(err) })));

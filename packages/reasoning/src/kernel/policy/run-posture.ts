@@ -172,6 +172,8 @@ export function stampPostureRendered(
   state: KernelState,
   signalId: string | undefined,
   renderedText: string | null | undefined,
+  /** `callId` of the request that carries the line (context attribution §8). */
+  llmCallId?: string,
 ): Effect.Effect<KernelState> {
   const entry = signalId === undefined ? undefined : (state.signalLedger ?? []).find((e) => e.signalId === signalId);
   if (!entry || entry.state !== "open" || !renderedText || renderedText.trim().length === 0) return Effect.succeed(state);
@@ -181,6 +183,7 @@ export function stampPostureRendered(
     signalId: entry.signalId,
     renderedInIter: state.iteration,
     renderedSection: "guidance",
+    ...(llmCallId !== undefined ? { llmCallId } : {}),
   }).pipe(
     Effect.as(
       transitionState(state, {

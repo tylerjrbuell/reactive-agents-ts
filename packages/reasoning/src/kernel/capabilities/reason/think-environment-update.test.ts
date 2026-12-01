@@ -51,7 +51,8 @@ const state0 = (): KernelState => ({
 const think = async (input: KernelInput, state: KernelState) => {
   const sink: { req?: unknown } = {};
   const out = await Effect.runPromise(handleThinking(state, ctx(input)).pipe(Effect.provide(makeLLM(sink))));
-  return { request: JSON.stringify(sink.req), out };
+  // `traceContext.callId` is unique per request by design (context attribution §8); identity is over the rest.
+  return { request: JSON.stringify(sink.req, (k, v: unknown) => (k === "callId" ? undefined : v)), out };
 };
 
 const NOTICE = "Environment update since your last turn:\n- Tools: +a, -b.";

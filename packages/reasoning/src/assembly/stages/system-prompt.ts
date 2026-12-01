@@ -1,5 +1,5 @@
 import type { AssemblyCtx } from "../assembly-ctx.js";
-import { pushStage } from "../trace.js";
+import { pushStage, recordContextParts, type ContextPartTrace } from "../trace.js";
 import { buildEnvironmentContext, buildToolReference, buildRules } from "../../context/context-engine.js";
 import { buildSystemPrompt } from "../../kernel/capabilities/attend/context-utils.js";
 import type { ToolSchema, ToolParamSchema } from "../../kernel/capabilities/attend/tool-formatting.js";
@@ -53,12 +53,21 @@ function toToolSchemas(raw: readonly unknown[]): readonly ToolSchema[] {
 export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
   const h = c.harness ?? resolveHarnessConfig();
   const goal = c.log.byKind("goal").at(-1)?.text ?? "";
-  const parts = [buildEnvironmentContext(c.persona.environmentContext)];
+  // Each part is recorded with its section as it is built (context attribution,
+  // §8): `parts` is the rendered order, `named` the same texts labelled.
+  const parts: string[] = [];
+  const named: ContextPartTrace[] = [];
+  const add = (section: ContextPartTrace["section"], text: string, items?: number): void => {
+    parts.push(text);
+    named.push(items === undefined ? { section, text } : { section, text, items });
+  };
+  add("environment", buildEnvironmentContext(c.persona.environmentContext));
   const schemas = toToolSchemas(c.tools.schemas);
   // Persona: custom prompt if set, else tier-adaptive default (incl. CoT).
   // F6: pass real tool availability so a zero-tool run does not receive tool
   // doctrine it cannot act on. Schemas are resolved first purely to feed this.
-  parts.push(
+  add(
+    "persona",
     buildSystemPrompt(goal, c.persona.system || undefined, c.capability.tier, schemas.length > 0),
   );
   // Dialect-blindness fix (2026-08-05): a native-FC model reads its tools from
@@ -67,7 +76,8 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
   // text-parse / weak-FC models, where the prompt is the tools' only channel.
   // Gate: scripts/check-dialect-aware.sh
   if (c.capability.dialect !== "native-fc") {
-    parts.push(
+    add(
+      "tool-index",
       buildToolReference(
         goal,
         schemas,
@@ -98,9 +108,9 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
     if (c.skillsContext.activatedXml) {
       skillParts.push(c.skillsContext.activatedXml);
     }
-    parts.push(skillParts.join("\n"));
+    add("skills", skillParts.join("\n"));
   }
-  if (goal) parts.push(`\nGoal: ${goal}`);
+  if (goal) add("goal", `\nGoal: ${goal}`);
   // F10: the standing frame and the remaining-steps line used to be pushed
   // here. They change every iteration, and everything in this string is inside
   // Anthropic's cached system block, so emitting them here invalidated the
@@ -109,12 +119,12 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
   // `volatile-tail.ts`, after the last breakpoint. Do not move them back.
   // Gate: scripts/check-volatile-placement.sh
   if (h.verboseRules) {
-    parts.push(buildRules(schemas, c.tools.requiredTools, c.capability.tier));
+    add("other", buildRules(schemas, c.tools.requiredTools, c.capability.tier));
   }
   const systemPrompt = parts.join("\n");
   return {
     ...c,
     systemPrompt,
-    trace: pushStage(c.trace, "systemPrompt", "env+persona+tools+goal"),
+    trace: recordContextParts(pushStage(c.trace, "systemPrompt", "env+persona+tools+goal"), named),
   };
 };

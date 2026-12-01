@@ -33,6 +33,14 @@ import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 const DEFAULT_LEDGER_TAP_AGENT_ID = "reasoning-agent";
 
 /**
+ * `{ llmCallId }` of the think request whose response this act round runs
+ * (`state.meta.llmCallId`, set by the gateway preflight; context attribution
+ * §8), else `{}`. A run that never thought leaves the field absent.
+ */
+const llmCallIdOf = (state: KernelState): { readonly llmCallId?: string } =>
+  state.meta.llmCallId !== undefined ? { llmCallId: state.meta.llmCallId } : {};
+
+/**
  * The call's arguments as an object, from `onAction`'s `input`. Every act-phase
  * caller passes `JSON.stringify(<healed call>.arguments)`, so this is the
  * post-heal argument object. Input that is not JSON stays the raw string.
@@ -142,6 +150,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
             iteration: state.iteration,
             args: actionArgs(input),
             ...(opts.rationale ? { rationale: opts.rationale } : {}),
+            ...llmCallIdOf(state),
           }),
         );
       }
@@ -197,6 +206,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
           iteration: state.iteration,
           ...(resolvedArgs !== undefined ? { args: resolvedArgs } : {}),
           ...(success ? { result } : { error: result }),
+          ...llmCallIdOf(state),
         };
         effects.push(publishReasoningStep(eventBus, completed));
       } else {

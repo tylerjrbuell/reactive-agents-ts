@@ -59,6 +59,7 @@ import { emitPostureApplied, isPlanPosture, planPostureGuidanceParts, registerPo
 import { buildPlanProducerContext } from "../../policy/plan-producer-context.js";
 import { planFindingsLine, planTurnGuidance, planTurnTools, reconEligibleSchemas } from "../../policy/plan-recon.js";
 import { provenanceBySanitizedName } from "./wire-facts.js";
+import { newLlmCallId, standingFrameText, takeContextChanges, thinkSystemParts } from "./context-attribution.js";
 import { checklistSystemLine, stepChecklistReminder } from "../reflect/checklist-reminder.js";
 import { stepEnvironmentUpdate } from "../reflect/environment-update.js";
 import { markRendered } from "../../state/signal-ledger.js";
@@ -624,7 +625,9 @@ export function handleThinking(
     // Plan posture suppresses every pending field at render (one posture line
     // instead) — their signals were NOT rendered, so they must not be stamped.
     const pendingRefs = planPosture ? [] : (pending?.pendingSignals ?? []);
-    state = yield* stampPostureRendered(state, postureSignal?.signalId, guidanceText);
+    // Context attribution (§8): the request's id exists before the render stamps that cite it.
+    const llmCallId = newLlmCallId();
+    state = yield* stampPostureRendered(state, postureSignal?.signalId, guidanceText, llmCallId);
     if (pendingRefs.length > 0 && guidanceText && guidanceText.trim().length > 0) {
       for (const ref of pendingRefs) {
         // A withheld turn may render other text in a ref's field: stamp only its own text.
@@ -638,6 +641,7 @@ export function handleThinking(
             signalId: ref.signalId,
             renderedInIter: state.iteration,
             renderedSection: "guidance",
+            llmCallId,
           });
         }
       }
@@ -720,7 +724,10 @@ export function handleThinking(
     const projectedState = state;
     // Lean thinking (harness switch, default OFF): a tool-selection turn on a thinking model asks for thinking off.
     const leanThinking = yield* decideLeanThinking({ state, context, enabled: h.leanThinking === true, toolsWithheld: withholdTools, domainToolsOnWire: llmTools.length });
-    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, toolProvenance: provenanceBySanitizedName(wireToolSchemas), ...(leanThinking || lean.taken ? { thinking: false as const } : {}), ...(lean.taken ? { answerOnlyBudget: true as const } : {}) };
+    const taken = takeContextChanges(state, trace);
+    state = taken.state;
+    const attribution = { systemParts: thinkSystemParts(trace, { driver: driverInstructions, rationale: rationaleInstructions, toolIndex: toolIndexText, checklist: checklistLine, parallelHint }), standingFrame: standingFrameText(trace), guidanceText, changes: taken.changes };
+    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking || lean.taken ? { thinking: false as const } : {}), ...(lean.taken ? { answerOnlyBudget: true as const } : {}) };
     // Act-or-answer (harness switch, default OFF → both calls below are no-ops
     // around callThinkWithRecovery): "proactive" forces the first request
     // of a turn that must act; a prose turn while tool work is outstanding is

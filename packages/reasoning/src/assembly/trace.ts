@@ -1,3 +1,4 @@
+import type { ContextSectionKind } from "@reactive-agents/core";
 import type { ResolvedCapability } from "./capability.js";
 
 export interface MessageTrace {
@@ -58,8 +59,22 @@ export interface PairingTrace {
   readonly recoveredRefs: readonly string[];
 }
 
+/**
+ * One part of the request, recorded where the stage builds it (context
+ * attribution, §8). `text` is the part exactly as rendered, held by reference
+ * so the kernel can size it; it is never emitted. `items` counts the part's
+ * countable entries (skills), when it has any.
+ */
+export interface ContextPartTrace {
+  readonly section: ContextSectionKind;
+  readonly text: string;
+  readonly items?: number;
+}
+
 export interface AssemblyTrace {
   readonly capability: ResolvedCapability;
+  /** System-prompt and standing-frame parts, in build order. Absent when no stage recorded one. */
+  readonly contextParts?: readonly ContextPartTrace[];
   readonly stages: ReadonlyArray<{ name: string; note: string }>;
   readonly messages: readonly MessageTrace[];
   readonly tools: readonly string[];
@@ -88,7 +103,13 @@ export const recordProjection = (t: AssemblyTrace, p: ProjectionTrace): Assembly
   projection: p,
 });
 
-export const recordPairing = (t: AssemblyTrace, p: PairingTrace): AssemblyTrace => ({
+/** Append the request parts a stage built (empty texts are skipped). */
+export const recordContextParts = (t: AssemblyTrace, parts: readonly ContextPartTrace[]): AssemblyTrace => {
+  const kept = parts.filter((p) => p.text.length > 0);
+  return kept.length === 0 ? t : { ...t, contextParts: [...(t.contextParts ?? []), ...kept] };
+};
+
+export const recordPairing =(t: AssemblyTrace, p: PairingTrace): AssemblyTrace => ({
   ...t,
   pairing: p,
 });

@@ -52,6 +52,12 @@ export const StepMetadataSchema = Schema.Struct({
   })),
   /** Scratchpad key for auto-stored compressed tool results */
   storedKey: Schema.optional(Schema.String),
+  /**
+   * Scratchpad entries this observation's write moved to disk
+   * (`setScratchpadBounded`). Think reports each once as a `spilled` change on
+   * the next `llm-exchange` (context attribution, §8).
+   */
+  spilled: Schema.optional(Schema.Array(Schema.Struct({ key: Schema.String, chars: Schema.Number }))),
   /** Links an observation step back to its originating tool call for parallel batch matching */
   toolCallId: Schema.optional(Schema.String),
   /** Distilled key fact extracted from raw tool results — surfaced in the system prompt Prior work section */
