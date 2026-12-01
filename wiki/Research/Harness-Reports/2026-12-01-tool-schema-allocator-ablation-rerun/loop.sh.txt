@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Alternate off/on chunks for one tier until both arms report "all cells done": loop.sh <provider> <model> <k> [maxChunks]
+provider=$1; model=$2; k=$3; max=${4:-40}
+L=$HOME/.cache/ra-ablation-d1/data/loop-$(echo "$model" | tr -c 'a-z0-9\n' '_').log
+offDone=0; onDone=0
+for i in $(seq 1 "$max"); do
+  for arm in off on; do
+    [ "$arm" = off ] && [ $offDone = 1 ] && continue
+    [ "$arm" = on ] && [ $onDone = 1 ] && continue
+    out=$(timeout 595 "$HOME/.cache/ra-ablation-d1/chunk.sh" "$arm" "$provider" "$model" "$k" 2>&1)
+    echo "$out" | cut -c1-300 >> "$L"
+    if echo "$out" | grep -q "all cells done"; then [ "$arm" = off ] && offDone=1 || onDone=1; fi
+    if echo "$out" | grep -q "^VOID"; then echo "VOID seen; stopping" >> "$L"; exit 2; fi
+  done
+  [ $offDone = 1 ] && [ $onDone = 1 ] && { echo "TIER DONE $model" >> "$L"; exit 0; }
+done
+echo "max chunks reached" >> "$L"

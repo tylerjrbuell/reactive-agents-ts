@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# One foreground chunk of the D1 allocator A/B: chunk.sh <arm> <provider> <model> [k]
+set -u
+arm=$1; provider=$2; model=$3; k=${4:-10}
+D=$HOME/.cache/ra-ablation-d1
+ENV=$HOME/Documents/AIProjects/reactive-agents-ts/.env
+{
+  echo "== $(date -Iseconds) chunk $arm $provider $model"
+  echo "load: $(cut -d' ' -f1-3 /proc/loadavg)"
+  echo "ollama ps: $(ollama ps 2>/dev/null | tail -n +2 | awk '{print $1}' | tr '\n' ',')"
+} >> "$D/data/chunks.log"
+cd "$D/$arm/packages/benchmarks/src" || exit 1
+bun --env-file="$ENV" tool-schema-allocator-ablation.ts run --arm "$arm" --provider "$provider" --model "$model" --k "$k" \
+  --out "$D/data/runs.jsonl" --budget-s 585 --trace-root "$D/traces" 2>&1 | grep -a -E "^(on|off|VOID|budget|all cells)" | tee -a "$D/data/chunks.log"

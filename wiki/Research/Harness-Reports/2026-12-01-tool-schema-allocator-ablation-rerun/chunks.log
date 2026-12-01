@@ -1,0 +1,404 @@
+== 2026-12-01T16:20:47-05:00 chunk off openai gpt-4o-mini
+load: 9.12 7.60 4.00
+ollama ps: qwen3:4b,
+off gpt-4o-mini csf-report#0 fail failure 36s turns=6 in/turn=24677 cached=117504 schema/turn=30277 calls=8 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-update#0 PASS success 9s turns=3 in/turn=23048 cached=22400 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#0 fail success 14s turns=4 in/turn=24278 cached=46848 schema/turn=30999 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini ss-mean#0 PASS success 5s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#0 PASS success 4s turns=4 in/turn=421 cached=0 schema/turn=347 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#0 PASS success 3s turns=3 in/turn=463 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini csf-report#1 fail failure 38s turns=6 in/turn=24792 cached=144128 schema/turn=30277 calls=9 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-update#1 PASS success 17s turns=3 in/turn=23081 cached=46336 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#1 fail success 13s turns=4 in/turn=24280 cached=96384 schema/turn=30999 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini ss-mean#1 PASS success 4s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#1 PASS success 4s turns=4 in/turn=421 cached=0 schema/turn=347 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#1 PASS success 4s turns=3 in/turn=464 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini csf-report#2 fail failure 39s turns=6 in/turn=24830 cached=144128 schema/turn=30277 calls=9 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-update#2 PASS success 9s turns=3 in/turn=23066 cached=45696 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#2 fail success 15s turns=4 in/turn=24282 cached=96384 schema/turn=30999 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini ss-mean#2 PASS success 5s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#2 PASS success 4s turns=4 in/turn=422 cached=0 schema/turn=347 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#2 PASS success 3s turns=3 in/turn=464 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+budget reached; next cell csf-report#3
+== 2026-12-01T16:27:19-05:00 chunk on openai gpt-4o-mini
+load: 1.29 4.01 3.70
+ollama ps: qwen3:4b,
+on gpt-4o-mini csf-report#0 PASS success 14s turns=3 in/turn=4635 cached=2688 schema/turn=5586 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#0 PASS success 6s turns=3 in/turn=4266 cached=1792 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#0 fail success 11s turns=4 in/turn=4299 cached=4736 schema/turn=5709 calls=4 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#0 PASS success 5s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-exact#0 PASS success 4s turns=4 in/turn=332 cached=0 schema/turn=191 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#0 PASS success 4s turns=3 in/turn=360 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini csf-report#1 PASS success 14s turns=3 in/turn=4656 cached=12160 schema/turn=5586 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#1 PASS success 10s turns=3 in/turn=4293 cached=10240 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#1 fail success 14s turns=3 in/turn=4540 cached=11648 schema/turn=5953 calls=4 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#1 PASS success 4s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-exact#1 PASS success 7s turns=6 in/turn=409 cached=0 schema/turn=191 calls=6 writes=2 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#1 PASS success 3s turns=3 in/turn=360 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini csf-report#2 PASS success 13s turns=3 in/turn=4655 cached=12928 schema/turn=5586 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#2 PASS success 6s turns=3 in/turn=4267 cached=10240 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#2 fail success 14s turns=4 in/turn=4299 cached=16640 schema/turn=5709 calls=4 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#2 PASS success 4s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-exact#2 PASS success 4s turns=4 in/turn=332 cached=0 schema/turn=191 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#2 PASS success 3s turns=3 in/turn=360 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini csf-report#3 PASS success 16s turns=3 in/turn=4675 cached=12928 schema/turn=5586 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#3 PASS success 9s turns=3 in/turn=4268 cached=10240 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#3 fail success 10s turns=4 in/turn=4361 cached=16512 schema/turn=5709 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#3 PASS success 5s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-exact#3 PASS success 3s turns=4 in/turn=328 cached=0 schema/turn=191 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#3 PASS success 3s turns=3 in/turn=360 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini csf-report#4 PASS success 15s turns=3 in/turn=4338 cached=9344 schema/turn=5586 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#4 PASS success 6s turns=3 in/turn=4265 cached=10240 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#4 fail success 12s turns=4 in/turn=4361 cached=16768 schema/turn=5709 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#4 PASS success 5s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+budget reached; next cell ss-exact#4
+== 2026-12-01T16:31:19-05:00 chunk off openai gpt-4o-mini
+load: 4.80 4.55 3.99
+ollama ps: 
+off gpt-4o-mini csf-report#3 PASS success 38s turns=4 in/turn=23936 cached=89472 schema/turn=30301 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-update#3 PASS success 9s turns=3 in/turn=23080 cached=68096 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#3 fail success 12s turns=4 in/turn=24275 cached=46848 schema/turn=30999 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini ss-mean#3 PASS success 5s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#3 PASS success 4s turns=4 in/turn=421 cached=0 schema/turn=347 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#3 PASS success 3s turns=3 in/turn=463 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini csf-report#4 fail failure 38s turns=6 in/turn=24816 cached=141696 schema/turn=30277 calls=9 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-update#4 PASS success 6s turns=3 in/turn=23051 cached=68096 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#4 fail success 11s turns=4 in/turn=24278 cached=96384 schema/turn=30999 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini ss-mean#4 PASS success 5s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#4 PASS success 7s turns=6 in/turn=484 cached=0 schema/turn=323 calls=6 writes=2 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#4 PASS success 3s turns=3 in/turn=463 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini csf-report#5 fail failure 34s turns=6 in/turn=24770 cached=144128 schema/turn=30277 calls=8 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-update#5 PASS success 7s turns=3 in/turn=23050 cached=68864 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#5 fail success 12s turns=4 in/turn=24220 cached=96384 schema/turn=30999 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini ss-mean#5 PASS success 5s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#5 PASS success 3s turns=4 in/turn=422 cached=0 schema/turn=347 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#5 PASS success 3s turns=3 in/turn=463 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini csf-report#6 PASS success 47s turns=5 in/turn=24174 cached=115328 schema/turn=30286 calls=7 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+budget reached; next cell csf-update#6
+== 2026-12-01T16:35:32-05:00 chunk on openai gpt-4o-mini
+load: 4.12 3.97 3.87
+ollama ps: 
+on gpt-4o-mini ss-exact#4 PASS success 5s turns=4 in/turn=328 cached=0 schema/turn=191 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#4 PASS success 3s turns=3 in/turn=360 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini csf-report#5 PASS success 16s turns=3 in/turn=4658 cached=8576 schema/turn=5586 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#5 PASS success 7s turns=3 in/turn=4264 cached=10240 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#5 fail success 13s turns=4 in/turn=4574 cached=16128 schema/turn=5915 calls=4 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#5 PASS success 4s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-exact#5 PASS success 3s turns=4 in/turn=328 cached=0 schema/turn=191 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#5 PASS success 3s turns=3 in/turn=360 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini csf-report#6 PASS success 14s turns=3 in/turn=4661 cached=12160 schema/turn=5586 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#6 PASS success 6s turns=3 in/turn=4264 cached=12288 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#6 fail success 13s turns=3 in/turn=4543 cached=11648 schema/turn=5953 calls=4 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#6 PASS success 5s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-exact#6 PASS success 3s turns=4 in/turn=332 cached=0 schema/turn=191 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#6 PASS success 3s turns=3 in/turn=360 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini csf-report#7 PASS success 15s turns=3 in/turn=4664 cached=9344 schema/turn=5586 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#7 PASS success 6s turns=3 in/turn=4266 cached=10240 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#7 fail success 11s turns=4 in/turn=4298 cached=14592 schema/turn=5709 calls=4 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#7 PASS success 4s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-exact#7 PASS success 5s turns=5 in/turn=362 cached=0 schema/turn=191 calls=5 writes=2 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#7 PASS success 4s turns=3 in/turn=359 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini csf-report#8 PASS success 16s turns=3 in/turn=4672 cached=12160 schema/turn=5586 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#8 PASS success 6s turns=3 in/turn=4266 cached=10240 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#8 fail success 13s turns=4 in/turn=4574 cached=17792 schema/turn=5915 calls=4 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#8 PASS success 4s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-exact#8 PASS success 5s turns=4 in/turn=332 cached=0 schema/turn=191 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#8 PASS success 3s turns=3 in/turn=359 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini csf-report#9 PASS success 14s turns=3 in/turn=4653 cached=12928 schema/turn=5586 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-update#9 PASS success 6s turns=3 in/turn=4263 cached=12288 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini csf-comment#9 fail success 11s turns=3 in/turn=4551 cached=11648 schema/turn=5953 calls=4 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gpt-4o-mini ss-mean#9 PASS success 4s turns=4 in/turn=458 cached=0 schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+budget reached; next cell ss-exact#9
+== 2026-12-01T16:39:22-05:00 chunk off openai gpt-4o-mini
+load: 7.84 6.96 5.25
+ollama ps: qwen3:4b,
+off gpt-4o-mini csf-update#6 PASS success 12s turns=3 in/turn=23080 cached=22400 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#6 fail success 13s turns=4 in/turn=24280 cached=96384 schema/turn=30999 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini ss-mean#6 PASS success 4s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#6 PASS success 4s turns=4 in/turn=422 cached=0 schema/turn=347 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#6 PASS success 3s turns=3 in/turn=464 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini csf-report#7 fail failure 41s turns=6 in/turn=24811 cached=140544 schema/turn=30277 calls=8 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-update#7 PASS success 10s turns=3 in/turn=23080 cached=68992 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#7 fail success 14s turns=4 in/turn=24290 cached=96384 schema/turn=30999 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini ss-mean#7 PASS success 5s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#7 PASS success 4s turns=4 in/turn=422 cached=0 schema/turn=347 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#7 PASS success 3s turns=3 in/turn=464 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini csf-report#8 fail success 36s turns=4 in/turn=23551 cached=90624 schema/turn=30301 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-update#8 PASS success 10s turns=3 in/turn=23080 cached=68864 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#8 fail success 15s turns=4 in/turn=24283 cached=96384 schema/turn=30999 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini ss-mean#8 PASS success 4s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#8 PASS success 4s turns=4 in/turn=422 cached=0 schema/turn=347 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#8 PASS success 3s turns=3 in/turn=464 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini csf-report#9 PASS success 22s turns=4 in/turn=24174 cached=90752 schema/turn=30301 calls=7 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-update#9 PASS success 9s turns=3 in/turn=23049 cached=68864 schema/turn=30308 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+off gpt-4o-mini csf-comment#9 fail success 14s turns=3 in/turn=24282 cached=71424 schema/turn=31019 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=40
+budget reached; next cell ss-mean#9
+== 2026-12-01T16:43:13-05:00 chunk on openai gpt-4o-mini
+load: 4.28 5.86 5.21
+ollama ps: mimo-v2.6:latest,
+on gpt-4o-mini ss-exact#9 PASS success 5s turns=5 in/turn=362 cached=0 schema/turn=191 calls=5 writes=2 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gpt-4o-mini ss-release#9 PASS success 3s turns=3 in/turn=360 cached=0 schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+all cells done for this arm/model
+== 2026-12-01T16:43:23-05:00 chunk off openai gpt-4o-mini
+load: 3.85 5.72 5.17
+ollama ps: mimo-v2.6:latest,
+off gpt-4o-mini ss-mean#9 PASS success 5s turns=4 in/turn=548 cached=0 schema/turn=383 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-exact#9 PASS success 4s turns=4 in/turn=422 cached=0 schema/turn=347 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+off gpt-4o-mini ss-release#9 PASS success 4s turns=3 in/turn=464 cached=0 schema/turn=368 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=5
+all cells done for this arm/model
+== 2026-12-01T16:43:37-05:00 chunk off gemini gemini-3.5-flash
+load: 3.88 5.63 5.15
+ollama ps: mimo-v2.6:latest,
+off gemini-3.5-flash csf-report#0 fail success 13s turns=3 in/turn=44604 cached=84504 schema/turn=42327 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#0 PASS success 7s turns=3 in/turn=43762 cached=82997 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#0 PASS success 9s turns=4 in/turn=44197 cached=83324 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#0 PASS success 6s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#0 PASS success 3s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-release#0 PASS success 4s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash csf-report#1 fail success 15s turns=3 in/turn=44867 cached=84482 schema/turn=42327 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#1 PASS success 7s turns=3 in/turn=43762 cached=82997 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#1 PASS success 7s turns=4 in/turn=44173 cached=83317 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#1 PASS success 4s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#1 PASS success 4s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-release#1 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash csf-report#2 fail success 16s turns=3 in/turn=44485 cached=84257 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#2 PASS success 8s turns=3 in/turn=43762 cached=82997 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#2 PASS success 7s turns=4 in/turn=44186 cached=83318 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#2 PASS success 4s turns=4 in/turn=582 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#2 PASS success 2s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-release#2 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash csf-report#3 fail success 10s turns=3 in/turn=44442 cached=41292 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#3 PASS success 6s turns=3 in/turn=43762 cached=82997 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#3 PASS success 16s turns=4 in/turn=44180 cached=83318 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#3 PASS success 4s turns=4 in/turn=582 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#3 PASS success 4s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-release#3 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash csf-report#4 fail success 28s turns=7 in/turn=46607 cached=259058 schema/turn=42327 calls=8 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#4 PASS success 10s turns=3 in/turn=43762 cached=82997 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#4 PASS success 7s turns=4 in/turn=44176 cached=83317 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#4 PASS success 8s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#4 PASS success 4s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+budget reached; next cell ss-release#4
+== 2026-12-01T16:47:23-05:00 chunk on gemini gemini-3.5-flash
+load: 4.40 5.33 5.16
+ollama ps: mimo-v2.6:latest,
+on gemini-3.5-flash csf-report#0 PASS success 12s turns=5 in/turn=6891 cached=- schema/turn=5714 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-update#0 PASS success 4s turns=3 in/turn=5961 cached=- schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#0 PASS success 16s turns=4 in/turn=6707 cached=- schema/turn=5915 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#0 PASS success 12s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#0 PASS success 5s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#0 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash csf-report#1 PASS success 22s turns=4 in/turn=6307 cached=- schema/turn=5607 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-update#1 PASS success 6s turns=3 in/turn=5961 cached=6116 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#1 PASS success 16s turns=4 in/turn=6696 cached=- schema/turn=5915 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#1 PASS success 4s turns=4 in/turn=582 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#1 PASS success 3s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#1 PASS success 4s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash csf-report#2 PASS success 12s turns=4 in/turn=7325 cached=- schema/turn=5867 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-update#2 PASS success 5s turns=3 in/turn=5961 cached=6116 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#2 PASS success 6s turns=4 in/turn=6703 cached=6626 schema/turn=5915 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#2 PASS success 7s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#2 PASS success 3s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#2 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash csf-report#3 PASS success 14s turns=5 in/turn=7241 cached=- schema/turn=5769 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-update#3 PASS success 5s turns=3 in/turn=5961 cached=6116 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#3 PASS success 6s turns=4 in/turn=6697 cached=- schema/turn=5915 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#3 PASS success 5s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#3 PASS success 3s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#3 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash csf-report#4 fail timeout 360s turns=3 in/turn=5520 cached=- schema/turn=5196 calls=4 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42 ERR run-timeout
+budget reached; next cell csf-update#4
+== 2026-12-01T16:56:21-05:00 chunk off gemini gemini-3.5-flash
+load: 3.52 5.93 5.45
+ollama ps: qwen3:4b,mimo-v2.6:latest,
+off gemini-3.5-flash ss-release#4 PASS success 6s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash csf-report#5 PASS success 16s turns=6 in/turn=45532 cached=215462 schema/turn=42327 calls=7 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#5 PASS success 7s turns=3 in/turn=43762 cached=82997 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#5 PASS success 8s turns=4 in/turn=44191 cached=83320 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#5 PASS success 4s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#5 PASS success 3s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-release#5 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash csf-report#6 PASS success 17s turns=4 in/turn=45422 cached=127712 schema/turn=42327 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#6 PASS success 7s turns=3 in/turn=43766 cached=83003 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#6 PASS success 7s turns=4 in/turn=44180 cached=83318 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#6 PASS success 10s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#6 PASS success 4s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-release#6 PASS success 7s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash csf-report#7 fail success 13s turns=3 in/turn=44527 cached=84258 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#7 PASS success 7s turns=3 in/turn=43762 cached=82997 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#7 PASS success 8s turns=4 in/turn=44180 cached=83318 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#7 PASS success 5s turns=4 in/turn=582 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#7 PASS success 3s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-release#7 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash csf-report#8 PASS success 15s turns=4 in/turn=45074 cached=128456 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#8 PASS success 7s turns=3 in/turn=43762 cached=82997 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#8 PASS success 8s turns=4 in/turn=44179 cached=83318 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#8 PASS success 5s turns=4 in/turn=582 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#8 PASS success 3s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-release#8 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash csf-report#9 fail success 11s turns=3 in/turn=44395 cached=41292 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-update#9 PASS success 7s turns=3 in/turn=43762 cached=82997 schema/turn=42327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash csf-comment#9 PASS success 8s turns=4 in/turn=44180 cached=83318 schema/turn=42327 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+off gemini-3.5-flash ss-mean#9 PASS success 5s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-exact#9 PASS success 6s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+off gemini-3.5-flash ss-release#9 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+all cells done for this arm/model
+== 2026-12-01T16:59:58-05:00 chunk on gemini gemini-3.5-flash
+load: 3.22 4.35 4.89
+ollama ps: mimo-v2.6:latest,
+on gemini-3.5-flash csf-update#4 PASS success 7s turns=3 in/turn=5962 cached=- schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#4 PASS success 7s turns=4 in/turn=6705 cached=- schema/turn=5915 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#4 PASS success 5s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#4 PASS success 4s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#4 PASS success 4s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash csf-report#5 fail success 17s turns=4 in/turn=5272 cached=- schema/turn=4521 calls=4 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-update#5 PASS success 7s turns=3 in/turn=5961 cached=6116 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#5 PASS success 8s turns=4 in/turn=6708 cached=- schema/turn=5915 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#5 PASS success 5s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#5 PASS success 5s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#5 PASS success 4s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash csf-report#6 fail success 20s turns=4 in/turn=4898 cached=- schema/turn=4189 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-update#6 PASS success 7s turns=3 in/turn=5961 cached=6116 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#6 PASS success 7s turns=4 in/turn=6703 cached=- schema/turn=5915 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#6 PASS success 3s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#6 PASS success 3s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#6 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash csf-report#7 fail success 10s turns=3 in/turn=6102 cached=- schema/turn=5586 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-update#7 PASS success 7s turns=3 in/turn=5962 cached=- schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#7 PASS success 9s turns=4 in/turn=6701 cached=- schema/turn=5915 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#7 PASS success 5s turns=4 in/turn=571 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#7 PASS success 8s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#7 PASS success 4s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash csf-report#8 PASS success 35s turns=5 in/turn=6853 cached=- schema/turn=5714 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-update#8 PASS success 6s turns=3 in/turn=5962 cached=- schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#8 PASS success 7s turns=4 in/turn=6695 cached=- schema/turn=5915 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#8 PASS success 6s turns=4 in/turn=582 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#8 PASS success 4s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#8 PASS success 4s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash csf-report#9 PASS success 12s turns=5 in/turn=6848 cached=- schema/turn=5714 calls=5 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+budget reached; next cell csf-update#9
+== 2026-12-01T17:03:52-05:00 chunk on gemini gemini-3.5-flash
+load: 4.64 5.44 5.29
+ollama ps: qwen3:4b,
+on gemini-3.5-flash csf-update#9 PASS success 7s turns=3 in/turn=5961 cached=6116 schema/turn=6055 calls=3 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash csf-comment#9 PASS success 7s turns=4 in/turn=6678 cached=- schema/turn=5915 calls=6 writes=1 overrun=1 promo=0 stub=0/0/0 disc=0 tools1=42
+on gemini-3.5-flash ss-mean#9 PASS success 13s turns=4 in/turn=582 cached=- schema/turn=227 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-exact#9 PASS success 7s turns=3 in/turn=395 cached=- schema/turn=191 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on gemini-3.5-flash ss-release#9 PASS success 3s turns=3 in/turn=446 cached=- schema/turn=189 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+all cells done for this arm/model
+== 2026-12-01T17:04:36-05:00 chunk off ollama qwen3:4b
+load: 4.33 5.23 5.23
+ollama ps: qwen3:4b,
+off qwen3:4b csf-report#0 fail timeout 360s turns=1 in/turn=5349 cached=- schema/turn=7663 calls=5 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30 ERR run-timeout
+budget reached; next cell csf-update#0
+== 2026-12-01T17:12:57-05:00 chunk on ollama qwen3:4b
+load: 12.77 10.96 7.93
+ollama ps: qwen3:4b,
+on qwen3:4b csf-report#0 PASS success 60s turns=4 in/turn=3935 cached=- schema/turn=3868 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b csf-update#0 PASS success 127s turns=5 in/turn=4863 cached=- schema/turn=5554 calls=4 writes=1 overrun=1 promo=1 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b csf-comment#0 PASS success 40s turns=4 in/turn=5251 cached=- schema/turn=5967 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+budget reached; next cell ss-mean#0
+== 2026-12-01T17:16:44-05:00 chunk off ollama qwen3:4b
+load: 4.49 7.70 7.28
+ollama ps: qwen3:4b,
+off qwen3:4b csf-update#0 PASS success 60s turns=3 in/turn=5774 cached=- schema/turn=7673 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30
+off qwen3:4b csf-comment#0 fail success 51s turns=2 in/turn=6160 cached=- schema/turn=7652 calls=4 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=27
+off qwen3:4b ss-mean#0 PASS success 114s turns=4 in/turn=578 cached=- schema/turn=344 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b ss-exact#0 PASS success 12s turns=4 in/turn=561 cached=- schema/turn=327 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+budget reached; next cell ss-release#0
+== 2026-12-01T17:20:41-05:00 chunk on ollama qwen3:4b
+load: 3.67 5.48 6.45
+ollama ps: qwen3:4b,
+on qwen3:4b ss-mean#0 fail success 66s turns=2 in/turn=550 cached=- schema/turn=264 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-exact#0 PASS success 9s turns=3 in/turn=487 cached=- schema/turn=273 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-release#0 PASS success 21s turns=3 in/turn=532 cached=- schema/turn=274 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b csf-report#1 PASS success 84s turns=5 in/turn=4388 cached=- schema/turn=4137 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b csf-update#1 PASS success 43s turns=3 in/turn=4183 cached=- schema/turn=5130 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b csf-comment#1 PASS success 41s turns=4 in/turn=5251 cached=- schema/turn=5967 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+budget reached; next cell ss-mean#1
+== 2026-12-01T17:25:06-05:00 chunk off ollama qwen3:4b
+load: 5.04 4.88 5.93
+ollama ps: qwen3:4b,
+off qwen3:4b ss-release#0 PASS success 20s turns=3 in/turn=562 cached=- schema/turn=328 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b csf-report#1 fail success 63s turns=3 in/turn=4404 cached=- schema/turn=5114 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30
+off qwen3:4b csf-update#1 PASS success 89s turns=4 in/turn=5865 cached=- schema/turn=7674 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30
+off qwen3:4b csf-comment#1 fail success 65s turns=2 in/turn=6231 cached=- schema/turn=7652 calls=4 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=27
+budget reached; next cell ss-mean#1
+== 2026-12-01T17:29:02-05:00 chunk on ollama qwen3:4b
+load: 5.57 5.12 5.78
+ollama ps: qwen3:4b,
+on qwen3:4b ss-mean#1 fail success 65s turns=2 in/turn=535 cached=- schema/turn=264 calls=2 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-exact#1 PASS success 9s turns=3 in/turn=487 cached=- schema/turn=273 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-release#1 PASS success 17s turns=3 in/turn=532 cached=- schema/turn=274 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b csf-report#2 PASS success 62s turns=4 in/turn=3993 cached=- schema/turn=3868 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b csf-update#2 PASS success 58s turns=3 in/turn=4187 cached=- schema/turn=5130 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b csf-comment#2 PASS success 33s turns=4 in/turn=5242 cached=- schema/turn=5967 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+budget reached; next cell ss-mean#2
+== 2026-12-01T17:33:07-05:00 chunk off ollama qwen3:4b
+load: 3.43 4.07 5.18
+ollama ps: qwen3:4b,
+off qwen3:4b ss-mean#1 PASS success 87s turns=4 in/turn=595 cached=- schema/turn=344 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b ss-exact#1 PASS success 10s turns=3 in/turn=517 cached=- schema/turn=327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b ss-release#1 PASS success 16s turns=3 in/turn=562 cached=- schema/turn=328 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b csf-report#2 fail success 63s turns=2 in/turn=5775 cached=- schema/turn=7671 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30
+off qwen3:4b csf-update#2 PASS success 57s turns=3 in/turn=5782 cached=- schema/turn=7673 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30
+budget reached; next cell csf-comment#2
+== 2026-12-01T17:37:00-05:00 chunk on ollama qwen3:4b
+load: 2.36 3.83 4.90
+ollama ps: qwen3:4b,
+on qwen3:4b ss-mean#2 fail success 44s turns=2 in/turn=550 cached=- schema/turn=264 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-exact#2 PASS success 9s turns=3 in/turn=487 cached=- schema/turn=273 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-release#2 PASS success 18s turns=3 in/turn=532 cached=- schema/turn=274 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b csf-report#3 PASS success 42s turns=4 in/turn=3931 cached=- schema/turn=3868 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b csf-update#3 PASS success 83s turns=5 in/turn=4877 cached=- schema/turn=5554 calls=4 writes=1 overrun=1 promo=1 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b csf-comment#3 PASS success 38s turns=3 in/turn=5166 cached=- schema/turn=5953 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+budget reached; next cell ss-mean#3
+== 2026-12-01T17:40:55-05:00 chunk off ollama qwen3:4b
+load: 2.29 2.90 4.27
+ollama ps: qwen3:4b,
+off qwen3:4b csf-comment#2 fail success 58s turns=2 in/turn=6167 cached=- schema/turn=7652 calls=4 writes=0 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=27
+off qwen3:4b ss-mean#2 fail success 148s turns=4 in/turn=490 cached=- schema/turn=344 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b ss-exact#2 PASS success 10s turns=3 in/turn=517 cached=- schema/turn=327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b ss-release#2 PASS success 29s turns=3 in/turn=562 cached=- schema/turn=328 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+budget reached; next cell csf-report#3
+== 2026-12-01T17:45:01-05:00 chunk on ollama qwen3:4b
+load: 3.32 3.63 4.29
+ollama ps: qwen3:4b,
+on qwen3:4b ss-mean#3 fail success 96s turns=3 in/turn=607 cached=- schema/turn=237 calls=9 writes=2 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-exact#3 PASS success 8s turns=3 in/turn=487 cached=- schema/turn=273 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-release#3 PASS success 17s turns=3 in/turn=532 cached=- schema/turn=274 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b csf-report#4 PASS success 51s turns=4 in/turn=3996 cached=- schema/turn=3868 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b csf-update#4 PASS success 80s turns=4 in/turn=4259 cached=- schema/turn=5144 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+budget reached; next cell csf-comment#4
+== 2026-12-01T17:49:13-05:00 chunk off ollama qwen3:4b
+load: 3.98 3.80 4.19
+ollama ps: qwen3:4b,
+off qwen3:4b csf-report#3 PASS success 62s turns=4 in/turn=5160 cached=- schema/turn=5755 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30
+off qwen3:4b csf-update#3 PASS success 91s turns=4 in/turn=5867 cached=- schema/turn=7674 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30
+off qwen3:4b csf-comment#3 PASS success 44s turns=3 in/turn=6389 cached=- schema/turn=7661 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=27
+off qwen3:4b ss-mean#3 fail success 93s turns=3 in/turn=660 cached=- schema/turn=344 calls=9 writes=2 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+budget reached; next cell ss-exact#3
+== 2026-12-01T17:54:04-05:00 chunk on ollama qwen3:4b
+load: 1.77 2.67 3.62
+ollama ps: qwen3:4b,
+on qwen3:4b csf-comment#4 PASS success 44s turns=4 in/turn=5245 cached=- schema/turn=5967 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=42
+on qwen3:4b ss-mean#4 fail success 138s turns=4 in/turn=544 cached=- schema/turn=223 calls=9 writes=2 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-exact#4 PASS success 12s turns=3 in/turn=487 cached=- schema/turn=273 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+on qwen3:4b ss-release#4 PASS success 33s turns=3 in/turn=532 cached=- schema/turn=274 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=3
+all cells done for this arm/model
+== 2026-12-01T17:57:51-05:00 chunk off ollama qwen3:4b
+load: 3.95 2.77 3.41
+ollama ps: qwen3:4b,
+off qwen3:4b ss-exact#3 PASS success 13s turns=3 in/turn=517 cached=- schema/turn=327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b ss-release#3 PASS success 21s turns=3 in/turn=562 cached=- schema/turn=328 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b csf-report#4 PASS success 55s turns=4 in/turn=5154 cached=- schema/turn=5755 calls=6 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30
+off qwen3:4b csf-update#4 PASS success 75s turns=4 in/turn=5962 cached=- schema/turn=7674 calls=4 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=30
+off qwen3:4b csf-comment#4 PASS success 40s turns=3 in/turn=6388 cached=- schema/turn=7661 calls=5 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=27
+off qwen3:4b ss-mean#4 PASS success 71s turns=3 in/turn=593 cached=- schema/turn=344 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+budget reached; next cell ss-exact#4
+== 2026-12-01T18:02:26-05:00 chunk off ollama qwen3:4b
+load: 2.24 2.47 3.12
+ollama ps: qwen3:4b,
+off qwen3:4b ss-exact#4 PASS success 14s turns=3 in/turn=517 cached=- schema/turn=327 calls=3 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+off qwen3:4b ss-release#4 PASS success 23s turns=3 in/turn=562 cached=- schema/turn=328 calls=2 writes=1 overrun=0 promo=0 stub=0/0/0 disc=0 tools1=4
+all cells done for this arm/model

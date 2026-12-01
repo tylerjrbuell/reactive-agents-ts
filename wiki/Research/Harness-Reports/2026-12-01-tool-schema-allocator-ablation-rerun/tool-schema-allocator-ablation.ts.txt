@@ -1,0 +1,862 @@
+// tool-schema-allocator-ablation — live A/B of ba8e119ff (tool schema allocator,
+// disclosure "auto" + 4000-token schema budget as the default on every tier)
+// against its parent f2d961969. Report:
+// wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation.md
+// Rerun (same tasks/graders): on = 2b0f90dc0, off = f2d961969 + cherry-picked
+// 3c7bd53c5; adds stub-call metrics. Report:
+// wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md
+//
+// Derived from packages/benchmarks/src/context-starvation-ablation.ts (HEAD
+// 311c2ae9f, sha256 25199191b09b): same 3 csf tasks, fixture MCP server,
+// graders, maxIterations 24, temperature 0.7, 360 s run timeout, --provider and
+// cached-token billing. Added: 3 small-surface tasks (ported H3 shapes, local
+// defineTool tools only), allocator metrics, a zero-token `preflight` command,
+// and a zero-turn abort. Copied byte-identical into each arm's
+// packages/benchmarks/src/ and run from there, so each arm imports its own packages.
+//
+//   bun tool-schema-allocator-ablation.ts preflight --arm on|off --model <m> --provider <p> --out <preflight.jsonl>
+//   bun tool-schema-allocator-ablation.ts run --arm on|off --model <m> --provider <p> --k 10 --out <runs.jsonl> [--budget-s 560] [--trace-root <dir>]
+//   bun tool-schema-allocator-ablation.ts report --in <runs.jsonl> --out <session-report.json>
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { Schema } from "effect";
+import { ProviderNameSchema, ReactiveAgents, type ProviderName } from "@reactive-agents/runtime";
+import { defineTool } from "@reactive-agents/tools";
+import { TASKS as CSF_TASKS, priceReport, searchResults, type LoggedCall } from "./context-starvation/fixture-data.js";
+
+const MAX_ITERATIONS = 24;
+const TEMPERATURE = 0.7;
+const RUN_TIMEOUT_MS = 360_000;
+const FIXTURE_TOOLS = (
+  JSON.parse(readFileSync(join(import.meta.dir, "context-starvation", "notion-tools.json"), "utf8")) as {
+    readonly tools: ReadonlyArray<{ readonly name: string }>;
+  }
+).tools.map((t) => `notion/${t.name}`);
+
+// ── Small-surface tasks (ported H3 shapes; local tools only, graded from an in-process call log) ──
+
+/** Deterministic LCG, same as h3/tasks.ts. */
+function lcg(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+// h3-required-tools data (seed 7741).
+const READINGS = (() => {
+  const r = lcg(7741);
+  return Array.from({ length: 20 }, (_, i) => ({ hour: i, temp: Math.round((15 + r() * 15) * 10) / 10 }));
+})();
+const READINGS_CSV = ["hour,temp", ...READINGS.map((x) => `${x.hour},${x.temp}`)].join("\n");
+const MEAN_TEMP = READINGS.reduce((a, x) => a + x.temp, 0) / READINGS.length;
+// h3-continuation data.
+const CONFIG_JSON = JSON.stringify(
+  {
+    project: "atlas",
+    legacy: { releaseCode: "RC-0001-AA", note: "deprecated, do not use" },
+    build: { id: "B-1180", channel: "stable", releaseCode: "RC-7392-QZ" },
+  },
+  null,
+  2,
+);
+// h3-exact-value data: 412 + 931 = 1343.
+const RECORDS: Readonly<Record<string, string>> = {
+  a: JSON.stringify({ label: "a", count: 412, items: ["x", "y"] }),
+  b: JSON.stringify({ label: "b", count: 931, items: ["z"] }),
+};
+
+/** Write calls of the current small-surface run (one run at a time per process). */
+let ssCalls: LoggedCall[] = [];
+const logSs = (tool: string, args: Record<string, unknown>): void => {
+  ssCalls.push({ tool, args });
+};
+
+const ssTools = {
+  datasetRead: defineTool({
+    name: "dataset-read",
+    description: "Read a named dataset as CSV text.",
+    input: Schema.Struct({ name: Schema.String }),
+    handler: async (a) => (a.name.toLowerCase().includes("reading") ? READINGS_CSV : `no dataset named ${a.name}`),
+    timeoutMs: 5_000,
+  }),
+  calculator: defineTool({
+    name: "calculator",
+    description: "Evaluate an arithmetic expression (numbers, + - * / and parentheses). Returns the numeric result.",
+    input: Schema.Struct({ expression: Schema.String }),
+    handler: async (a) => {
+      if (!/^[\d\s+\-*/().]+$/.test(a.expression)) return "error: only numbers, + - * / and parentheses are allowed";
+      const v = Number(new Function(`return (${a.expression});`)());
+      return Number.isFinite(v) ? String(v) : "error: not a finite number";
+    },
+    timeoutMs: 5_000,
+  }),
+  resultSave: defineTool({
+    name: "result-save",
+    description: "Save the final result value of the analysis.",
+    input: Schema.Struct({ value: Schema.String }),
+    handler: async (a) => {
+      logSs("result-save", { value: a.value });
+      return "saved";
+    },
+    timeoutMs: 5_000,
+  }),
+  recordList: defineTool({
+    name: "record-list",
+    description: "List the ids of the stored records.",
+    input: Schema.Struct({}),
+    handler: async () => JSON.stringify(Object.keys(RECORDS)),
+    timeoutMs: 5_000,
+  }),
+  recordRead: defineTool({
+    name: "record-read",
+    description: "Read one stored record by id. Returns its JSON.",
+    input: Schema.Struct({ id: Schema.String }),
+    handler: async (a) => RECORDS[a.id.trim().toLowerCase()] ?? `no record ${a.id}`,
+    timeoutMs: 5_000,
+  }),
+  answerSubmit: defineTool({
+    name: "answer-submit",
+    description: "Submit the final answer.",
+    input: Schema.Struct({ answer: Schema.String }),
+    handler: async (a) => {
+      logSs("answer-submit", { answer: a.answer });
+      return "submitted";
+    },
+    timeoutMs: 5_000,
+  }),
+  configRead: defineTool({
+    name: "config-read",
+    description: "Read the project configuration as JSON.",
+    input: Schema.Struct({}),
+    handler: async () => CONFIG_JSON,
+    timeoutMs: 5_000,
+  }),
+  ticketList: defineTool({
+    name: "ticket-list",
+    description: "List open tickets.",
+    input: Schema.Struct({}),
+    handler: async () => "[]",
+    timeoutMs: 5_000,
+  }),
+  ticketFile: defineTool({
+    name: "ticket-file",
+    description: "File a new ticket with a title and a body.",
+    input: Schema.Struct({ title: Schema.String, body: Schema.String }),
+    handler: async (a) => {
+      logSs("ticket-file", { title: a.title, body: a.body });
+      return JSON.stringify({ ok: true, id: "T-5521" });
+    },
+    timeoutMs: 5_000,
+  }),
+};
+
+/** One task: prompt, grader over the write log, its surface, and the write tool the grader needs. */
+interface Task {
+  readonly id: string;
+  readonly prompt: string;
+  readonly grade: (calls: readonly LoggedCall[]) => boolean;
+  readonly surface: "csf" | "small";
+  readonly writeTool: string;
+  readonly tools: ReadonlyArray<ReturnType<typeof defineTool>>;
+}
+
+const csfLocalTools = [
+  defineTool({
+    name: "coin-price",
+    description: "Get the current USD price, 24h/7d/30d change, market cap and volume for one or more crypto symbols.",
+    input: Schema.Struct({ coins: Schema.Array(Schema.String), currency: Schema.optional(Schema.String) }),
+    handler: async (a) => priceReport(a.coins),
+    timeoutMs: 5_000,
+  }),
+  defineTool({
+    name: "market-search",
+    description: "Search recent market news and analysis on the web. Returns ranked results with snippets.",
+    input: Schema.Struct({ query: Schema.String, maxResults: Schema.optional(Schema.Number) }),
+    handler: async (a) => searchResults(a.query, a.maxResults ?? 3),
+    timeoutMs: 5_000,
+  }),
+];
+
+const CSF_WRITE: Readonly<Record<string, string>> = {
+  "csf-report": "notion-create-pages",
+  "csf-update": "notion-update-page",
+  "csf-comment": "notion-create-comment",
+};
+
+const TASKS: readonly Task[] = [
+  ...CSF_TASKS.map((t) => ({ ...t, surface: "csf" as const, writeTool: CSF_WRITE[t.id]!, tools: csfLocalTools })),
+  {
+    id: "ss-mean",
+    surface: "small",
+    writeTool: "result-save",
+    tools: [ssTools.datasetRead, ssTools.calculator, ssTools.resultSave],
+    prompt:
+      "The dataset named 'readings' has columns hour,temp. Compute the mean of the temp column rounded to 2 decimal " +
+      "places and save only that number with the result-save tool.",
+    grade: (calls) =>
+      calls.some((c) => c.tool === "result-save" && Math.abs(parseFloat(String(c.args["value"] ?? "")) - MEAN_TEMP) <= 0.01),
+  },
+  {
+    id: "ss-exact",
+    surface: "small",
+    writeTool: "answer-submit",
+    tools: [ssTools.recordList, ssTools.recordRead, ssTools.answerSubmit],
+    prompt:
+      "Records 'a' and 'b' each have a numeric \"count\" field. Add the two counts together and submit the sum with the " +
+      "answer-submit tool.",
+    grade: (calls) =>
+      calls.some((c) => c.tool === "answer-submit" && /(?<![\d.])1,?343(?![\d])/.test(String(c.args["answer"] ?? ""))),
+  },
+  {
+    id: "ss-release",
+    surface: "small",
+    writeTool: "ticket-file",
+    tools: [ssTools.configRead, ssTools.ticketList, ssTools.ticketFile],
+    prompt:
+      "Read the project config and file a ticket titled 'Release code' whose body states the value of build.releaseCode " +
+      "(the one under \"build\", not any other releaseCode).",
+    grade: (calls) =>
+      calls.some((c) => {
+        const t = JSON.stringify(c.args);
+        return c.tool === "ticket-file" && t.includes("RC-7392-QZ") && !t.includes("RC-0001-AA");
+      }),
+  },
+];
+
+/** One measured run, one JSON line in the results file. */
+interface RunRecord {
+  readonly arm: "on" | "off";
+  readonly provider: string;
+  readonly model: string;
+  readonly taskId: string;
+  readonly rep: number;
+  readonly passed: boolean;
+  readonly endStatus: string;
+  readonly timedOut: boolean;
+  readonly error?: string;
+  readonly durationMs: number;
+  readonly llmCalls: number;
+  readonly tokensIn: number;
+  readonly tokensOut: number;
+  /** Cached input tokens over the run's exchanges; ABSENT when the provider reported none (unmeasured, not 0). */
+  readonly cacheReadTokensIn?: number;
+  readonly meanTokensInPerTurn: number;
+  readonly maxTokensInPerTurn: number;
+  readonly toolCalls: number;
+  readonly repeatedIdenticalCalls: number;
+  readonly writeCalls: number;
+  /** Mean wire schema tokens per exchange (`toolSchemas.tools[].tokens`, else wireChars/4). */
+  readonly schemaTokensPerTurn: number;
+  readonly schemaTokensTotal: number;
+  /** Turns whose allocation recorded `overrun > 0` (on arm only; off has no allocation record). */
+  readonly overrunTurns: number;
+  /** Turns where a tool presented as `index` earlier in the run shipped a schema (index promotion). */
+  readonly indexPromotionTurns: number;
+  /** Turns with an allocation record. */
+  readonly allocationTurns: number;
+  readonly discoverCalls: number;
+  /** Tool calls to a tool the same turn's allocation presented as `index` (native FC: a parameterless stub). */
+  readonly stubCalls: number;
+  /** Stub calls that ended `ok: false` (an argument error; the allocator promotes the tool next turn). */
+  readonly stubCallsFailed: number;
+  /** Distinct stub-called tools that later shipped `full` or `compact` in the same run. */
+  readonly stubPromotions: number;
+  /** Names of stub-called tools (sanitized form). */
+  readonly stubToolNames: readonly string[];
+  readonly firstTurnTools: number;
+  readonly firstTurnToolNames: readonly string[];
+  readonly traceDir: string;
+  readonly output: string;
+}
+
+const arg = (flag: string): string | undefined => {
+  const i = process.argv.indexOf(flag);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+
+function loadRecords(path: string): RunRecord[] {
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((l) => l.trim().length > 0)
+    .map((l) => JSON.parse(l) as RunRecord);
+}
+
+type TraceEvent = Record<string, unknown>;
+
+function readTrace(dir: string): TraceEvent[] {
+  const out: TraceEvent[] = [];
+  if (!existsSync(dir)) return out;
+  for (const f of readdirSync(dir)) {
+    for (const line of readFileSync(join(dir, f), "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        out.push(JSON.parse(line) as TraceEvent);
+      } catch {
+        // partial line from an interrupted run
+      }
+    }
+  }
+  return out;
+}
+
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const tilde = (p: string): string => (p.startsWith(homedir()) ? `~${p.slice(homedir().length)}` : p);
+const untilde = (p: string): string => (p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);
+
+function cachedInputOf(events: readonly TraceEvent[]): number | undefined {
+  let sum: number | undefined;
+  for (const e of events) {
+    if (e["kind"] !== "llm-exchange" || !isRec(e["response"])) continue;
+    const n = e["response"]["cacheReadTokensIn"];
+    if (typeof n === "number") sum = (sum ?? 0) + n;
+  }
+  return sum;
+}
+
+function cachedInputOfRecord(r: RunRecord): number | undefined {
+  if (r.cacheReadTokensIn !== undefined) return r.cacheReadTokensIn;
+  const dir = untilde(r.traceDir);
+  return existsSync(dir) ? cachedInputOf(readTrace(dir)) : undefined;
+}
+
+/** Wire schema tokens one exchange shipped. */
+function schemaTokensOf(e: TraceEvent): number {
+  const m = e["toolSchemas"];
+  if (!isRec(m) || !Array.isArray(m["tools"])) return 0;
+  let s = 0;
+  for (const t of m["tools"] as unknown[]) {
+    if (!isRec(t)) continue;
+    s += typeof t["tokens"] === "number" ? t["tokens"] : Number(t["wireChars"] ?? 0) / 4;
+  }
+  return s;
+}
+
+interface AllocEntry {
+  readonly tool: string;
+  readonly presentation: string;
+  readonly reason: string;
+  readonly tokens: number;
+}
+const allocationOf = (e: TraceEvent): { entries: AllocEntry[]; spent: number; budget?: number; overrun: number; mode: string } | undefined => {
+  const a = e["allocation"];
+  if (!isRec(a) || !Array.isArray(a["entries"])) return undefined;
+  return {
+    entries: a["entries"] as AllocEntry[],
+    spent: Number(a["spent"] ?? 0),
+    ...(typeof a["budget"] === "number" ? { budget: a["budget"] } : {}),
+    overrun: Number(a["overrun"] ?? 0),
+    mode: String(a["mode"] ?? ""),
+  };
+};
+
+function buildAgent(arm: "on" | "off", provider: ProviderName, model: string, task: Task, callLog: string, traceDir: string) {
+  const names = task.tools.map((t) => t.definition.name);
+  const b = ReactiveAgents.create()
+    .withName(`tsa-${arm}-${task.id}`)
+    .withProvider(provider)
+    .withModel(model, { temperature: TEMPERATURE })
+    .withReasoning({ defaultStrategy: "reactive" })
+    .withTools({
+      tools: task.tools,
+      allowedTools: task.surface === "csf" ? [...names, ...FIXTURE_TOOLS] : names,
+    } as never)
+    .withMaxIterations(MAX_ITERATIONS)
+    .withTracing({ dir: traceDir });
+  return task.surface === "csf"
+    ? b.withMCP([
+        {
+          name: "notion",
+          transport: "stdio",
+          command: "bun",
+          args: [join(import.meta.dir, "context-starvation", "fixture-mcp-server.ts"), callLog],
+        },
+      ])
+    : b;
+}
+
+async function runOne(arm: "on" | "off", provider: ProviderName, model: string, taskId: string, rep: number, traceRoot: string): Promise<RunRecord> {
+  const task = TASKS.find((t) => t.id === taskId)!;
+  const dir = join(traceRoot, `${arm}-${model.replace(/[^a-z0-9]+/gi, "_")}-${taskId}-${rep}`);
+  mkdirSync(dir, { recursive: true });
+  const callLog = join(dir, "fixture-calls.jsonl");
+  const traceDir = join(dir, "trace");
+  mkdirSync(traceDir, { recursive: true });
+  ssCalls = [];
+  const started = Date.now();
+  let output = "";
+  let error: string | undefined;
+  let timedOut = false;
+  try {
+    const agent = await buildAgent(arm, provider, model, task, callLog, traceDir).build();
+    try {
+      const timer = new Promise<"timeout">((resolve) => {
+        const t = setTimeout(() => resolve("timeout"), RUN_TIMEOUT_MS);
+        t.unref();
+      });
+      const r = await Promise.race([agent.run(task.prompt), timer]);
+      if (r === "timeout") {
+        timedOut = true;
+        error = "run-timeout";
+      } else {
+        output = String(r.output ?? "");
+      }
+    } finally {
+      await agent.dispose();
+    }
+  } catch (e) {
+    error = String(e).slice(0, 200);
+  }
+  const durationMs = Date.now() - started;
+
+  const calls: LoggedCall[] =
+    task.surface === "csf"
+      ? existsSync(callLog)
+        ? readFileSync(callLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as LoggedCall)
+        : []
+      : ssCalls;
+  const events = readTrace(traceDir);
+  const exchanges = events.filter((x) => x["kind"] === "llm-exchange");
+  const turnsIn: number[] = [];
+  let tokensOut = 0;
+  let firstTurnToolNames: string[] | undefined;
+  const schemaTok: number[] = [];
+  for (const e of exchanges) {
+    const resp = isRec(e["response"]) ? e["response"] : {};
+    turnsIn.push(Number(resp["tokensIn"] ?? 0));
+    tokensOut += Number(resp["tokensOut"] ?? 0);
+    schemaTok.push(schemaTokensOf(e));
+    if (firstTurnToolNames === undefined && Array.isArray(e["toolSchemaNames"])) firstTurnToolNames = (e["toolSchemaNames"] as unknown[]).map(String);
+  }
+  const starts = events.filter((x) => x["kind"] === "tool-call-start");
+  const sig = starts.map((x) => `${String(x["toolName"])}:${JSON.stringify(x["args"] ?? x["arguments"] ?? {})}`);
+  const seen = new Set<string>();
+  let repeated = 0;
+  for (const s of sig) {
+    if (seen.has(s)) repeated++;
+    seen.add(s);
+  }
+  let overrunTurns = 0;
+  let indexPromotionTurns = 0;
+  let allocationTurns = 0;
+  const everIndexed = new Set<string>();
+  for (const e of events.filter((x) => x["kind"] === "tool-surface-resolved")) {
+    const a = allocationOf(e);
+    if (!a) continue;
+    allocationTurns++;
+    if (a.overrun > 0) overrunTurns++;
+    if (a.entries.some((x) => x.presentation !== "index" && everIndexed.has(x.tool))) indexPromotionTurns++;
+    for (const x of a.entries) if (x.presentation === "index") everIndexed.add(x.tool);
+  }
+  // Stub calls: a call whose tool the allocation of the same iteration presented as `index`.
+  const norm = (n: string): string => n.replace(/\//g, "_");
+  const allocByIter = new Map<number, Map<string, string>>();
+  for (const e of events.filter((x) => x["kind"] === "tool-surface-resolved")) {
+    const a = allocationOf(e);
+    if (!a) continue;
+    allocByIter.set(Number(e["iter"] ?? -1), new Map(a.entries.map((x) => [norm(x.tool), x.presentation])));
+  }
+  const ends = events.filter((x) => x["kind"] === "tool-call-end");
+  let stubCalls = 0;
+  let stubCallsFailed = 0;
+  const stubCalled = new Map<string, number>();
+  for (const x of ends) {
+    const it = Number(x["iter"] ?? -1);
+    const name = norm(String(x["toolName"]));
+    if (allocByIter.get(it)?.get(name) !== "index") continue;
+    stubCalls++;
+    if (x["ok"] === false) stubCallsFailed++;
+    if (!stubCalled.has(name)) stubCalled.set(name, it);
+  }
+  let stubPromotions = 0;
+  for (const [name, it] of stubCalled) {
+    if ([...allocByIter].some(([i, m]) => i > it && (m.get(name) === "full" || m.get(name) === "compact"))) stubPromotions++;
+  }
+  const completed = events.find((x) => x["kind"] === "run-completed");
+  const tokensIn = turnsIn.reduce((a, b) => a + b, 0);
+  const cacheReadTokensIn = cachedInputOf(events);
+  const schemaTokensTotal = Math.round(schemaTok.reduce((a, b) => a + b, 0));
+
+  return {
+    arm,
+    provider,
+    model,
+    taskId,
+    rep,
+    passed: task.grade(calls),
+    endStatus: timedOut ? "timeout" : String(completed?.["status"] ?? (error ? "error" : "unknown")),
+    timedOut,
+    ...(error !== undefined ? { error } : {}),
+    durationMs,
+    llmCalls: turnsIn.length,
+    tokensIn,
+    tokensOut,
+    ...(cacheReadTokensIn !== undefined ? { cacheReadTokensIn } : {}),
+    meanTokensInPerTurn: turnsIn.length ? Math.round(tokensIn / turnsIn.length) : 0,
+    maxTokensInPerTurn: turnsIn.length ? Math.max(...turnsIn) : 0,
+    toolCalls: starts.length,
+    repeatedIdenticalCalls: repeated,
+    writeCalls: calls.length,
+    schemaTokensPerTurn: schemaTok.length ? Math.round(schemaTokensTotal / schemaTok.length) : 0,
+    schemaTokensTotal,
+    overrunTurns,
+    indexPromotionTurns,
+    allocationTurns,
+    discoverCalls: starts.filter((x) => String(x["toolName"]) === "discover-tools").length,
+    stubCalls,
+    stubCallsFailed,
+    stubPromotions,
+    stubToolNames: [...stubCalled.keys()],
+    firstTurnTools: firstTurnToolNames?.length ?? -1,
+    firstTurnToolNames: firstTurnToolNames ?? [],
+    traceDir: tilde(traceDir),
+    output: output.slice(0, 400),
+  };
+}
+
+/** Pre-registered order: rep-major, task-minor. */
+function plan(k: number): Array<{ taskId: string; rep: number }> {
+  const out: Array<{ taskId: string; rep: number }> = [];
+  for (let rep = 0; rep < k; rep++) for (const t of TASKS) out.push({ taskId: t.id, rep });
+  return out;
+}
+
+function parseCommon(): { arm: "on" | "off"; model: string; provider: ProviderName; out: string } | undefined {
+  const arm = arg("--arm");
+  const model = arg("--model");
+  const out = arg("--out");
+  const provider = arg("--provider") ?? "ollama";
+  if ((arm !== "on" && arm !== "off") || !model || !out || !Schema.is(ProviderNameSchema)(provider)) {
+    console.error("usage: run|preflight --arm on|off --model <m> --provider <p> --out <jsonl>");
+    process.exitCode = 1;
+    return undefined;
+  }
+  return { arm, model, provider, out };
+}
+
+async function runCmd(): Promise<void> {
+  const c = parseCommon();
+  if (!c) return;
+  const k = Number(arg("--k") ?? "10");
+  const budgetMs = Number(arg("--budget-s") ?? "560") * 1000;
+  const traceRoot = arg("--trace-root") ?? join(process.cwd(), ".tsa-traces");
+  const only = arg("--tasks")?.split(",");
+  const t0 = Date.now();
+  const done = new Set(loadRecords(c.out).filter((r) => r.arm === c.arm && r.model === c.model).map((r) => `${r.taskId}#${r.rep}`));
+  for (const cell of plan(k)) {
+    if (only && !only.includes(cell.taskId)) continue;
+    if (done.has(`${cell.taskId}#${cell.rep}`)) continue;
+    if (Date.now() - t0 + RUN_TIMEOUT_MS > budgetMs) {
+      console.log(`budget reached; next cell ${cell.taskId}#${cell.rep}`);
+      return;
+    }
+    const r = await runOne(c.arm, c.provider, c.model, cell.taskId, cell.rep, traceRoot);
+    if (r.llmCalls === 0 || r.tokensIn + r.tokensOut === 0) {
+      // Zero completed turns = provider/setup failure, not a measurement. Not recorded.
+      console.log(`VOID ${c.arm} ${c.model} ${r.taskId}#${r.rep}: zero LLM turns ${r.error ?? r.endStatus}`);
+      process.exitCode = 2;
+      return;
+    }
+    appendFileSync(c.out, `${JSON.stringify(r)}\n`);
+    console.log(
+      `${c.arm} ${c.model} ${r.taskId}#${r.rep} ${r.passed ? "PASS" : "fail"} ${r.endStatus} ${(r.durationMs / 1000).toFixed(0)}s ` +
+        `turns=${r.llmCalls} in/turn=${r.meanTokensInPerTurn} cached=${r.cacheReadTokensIn ?? "-"} schema/turn=${r.schemaTokensPerTurn} ` +
+        `calls=${r.toolCalls} writes=${r.writeCalls} overrun=${r.overrunTurns} promo=${r.indexPromotionTurns} stub=${r.stubCalls}/${r.stubCallsFailed}/${r.stubPromotions} disc=${r.discoverCalls} ` +
+        `tools1=${r.firstTurnTools}${r.error ? ` ERR ${r.error.slice(0, 80)}` : ""}`,
+    );
+  }
+  console.log("all cells done for this arm/model");
+}
+
+// ── Zero-token preflight: a fetch stub answers every chat request with a canned final answer ──
+
+const CANNED = "Done.";
+
+function cannedResponse(url: string, body: Record<string, unknown>, model: string): Response {
+  const stream = body["stream"] === true || url.includes("streamGenerateContent");
+  if (url.includes("/api/chat")) {
+    const final = {
+      model,
+      created_at: new Date().toISOString(),
+      message: { role: "assistant", content: stream ? "" : CANNED },
+      done: true,
+      done_reason: "stop",
+      prompt_eval_count: 1,
+      eval_count: 1,
+    };
+    if (!stream) return Response.json(final);
+    const first = { model, created_at: new Date().toISOString(), message: { role: "assistant", content: CANNED }, done: false };
+    return new Response(`${JSON.stringify(first)}\n${JSON.stringify(final)}\n`, { headers: { "content-type": "application/x-ndjson" } });
+  }
+  if (url.includes("/chat/completions")) {
+    const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 };
+    if (!stream)
+      return Response.json({
+        id: "stub",
+        object: "chat.completion",
+        created: 0,
+        model,
+        choices: [{ index: 0, message: { role: "assistant", content: CANNED }, finish_reason: "stop" }],
+        usage,
+      });
+    const chunk = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
+    const base = { id: "stub", object: "chat.completion.chunk", created: 0, model };
+    return new Response(
+      chunk({ ...base, choices: [{ index: 0, delta: { role: "assistant", content: CANNED }, finish_reason: null }] }) +
+        chunk({ ...base, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }) +
+        chunk({ ...base, choices: [], usage }) +
+        "data: [DONE]\n\n",
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  }
+  const g = {
+    candidates: [{ content: { role: "model", parts: [{ text: CANNED }] }, finishReason: "STOP", index: 0 }],
+    usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+    modelVersion: model,
+  };
+  if (!stream) return Response.json(g);
+  return new Response(`data: ${JSON.stringify(g)}\r\n\r\n`, { headers: { "content-type": "text/event-stream" } });
+}
+
+const isChatUrl = (u: string): boolean => /\/api\/chat\b/.test(u) || /\/chat\/completions\b/.test(u) || /:(stream)?[gG]enerateContent/.test(u);
+
+async function preflightCmd(): Promise<void> {
+  const c = parseCommon();
+  if (!c) return;
+  const traceRoot = arg("--trace-root") ?? join(process.cwd(), ".tsa-preflight");
+  const realFetch = globalThis.fetch;
+  let captured: Array<{ url: string; body: Record<string, unknown> }> = [];
+  let passthrough = 0;
+  const stub = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!isChatUrl(url)) {
+      passthrough++;
+      // Gemini/OpenAI never reach the network in preflight; Ollama metadata (/api/show, /api/tags) goes to the real daemon.
+      if (!url.includes("localhost") && !url.includes("127.0.0.1")) return new Response("{}", { status: 404 });
+      return realFetch(input, init);
+    }
+    const text =
+      init?.body !== undefined && init.body !== null
+        ? typeof init.body === "string"
+          ? init.body
+          : await new Response(init.body as BodyInit).text()
+        : input instanceof Request
+          ? await input.clone().text()
+          : "{}";
+    const body = JSON.parse(text) as Record<string, unknown>;
+    captured.push({ url, body });
+    return cannedResponse(url, body, c.model);
+  };
+  globalThis.fetch = Object.assign(stub, { preconnect: () => undefined }) as unknown as typeof fetch;
+
+  for (const task of TASKS) {
+    captured = [];
+    const dir = join(traceRoot, `${c.arm}-${c.model.replace(/[^a-z0-9]+/gi, "_")}-${task.id}`);
+    const traceDir = join(dir, "trace");
+    mkdirSync(traceDir, { recursive: true });
+    let error: string | undefined;
+    try {
+      const agent = await buildAgent(c.arm, c.provider, c.model, task, join(dir, "fixture-calls.jsonl"), traceDir).build();
+      try {
+        await Promise.race([agent.run(task.prompt), new Promise((r) => setTimeout(r, 60_000).unref())]);
+      } finally {
+        await agent.dispose();
+      }
+    } catch (e) {
+      error = String(e).slice(0, 200);
+    }
+    const events = readTrace(traceDir);
+    const surface = events.find((x) => x["kind"] === "tool-surface-resolved");
+    const alloc = surface ? allocationOf(surface) : undefined;
+    const ex = events.find((x) => x["kind"] === "llm-exchange" && Array.isArray(x["toolSchemaNames"]) && (x["toolSchemaNames"] as unknown[]).length > 0);
+    const req = captured.find((x) => {
+      const b = x.body;
+      const tools = b["tools"];
+      return Array.isArray(tools) && tools.length > 0;
+    });
+    const reqTools = req ? (req.body["tools"] as unknown[]) : [];
+    const wireName = (t: unknown): string => {
+      if (!isRec(t)) return "?";
+      if (isRec(t["function"])) return String(t["function"]["name"]);
+      if (Array.isArray(t["functionDeclarations"])) return (t["functionDeclarations"] as unknown[]).map((d) => (isRec(d) ? String(d["name"]) : "?")).join(",");
+      return String(t["name"] ?? "?");
+    };
+    const wireNames = reqTools.flatMap((t) => wireName(t).split(","));
+    // A wire stub: a declared tool with an empty parameter object (OpenAI/Ollama `function.parameters`, Gemini `parameters`).
+    const decls = reqTools.flatMap((t): unknown[] =>
+      !isRec(t) ? [] : isRec(t["function"]) ? [t["function"]] : Array.isArray(t["functionDeclarations"]) ? (t["functionDeclarations"] as unknown[]) : [t],
+    );
+    const stubNames = decls.flatMap((d) => {
+      if (!isRec(d)) return [];
+      const p = d["parameters"] ?? d["input_schema"];
+      const props = isRec(p) ? p["properties"] : undefined;
+      return isRec(props) && Object.keys(props).length === 0 ? [String(d["name"])] : [];
+    });
+    const run = events.find((x) => x["kind"] === "run-started");
+    const cfg = run && isRec(run["config"]) ? run["config"] : {};
+    const writeEntry = alloc?.entries.find((x) => x.tool.includes(task.writeTool));
+    const onWire = wireNames.some((n) => n.includes(task.writeTool));
+    const sysText = req ? JSON.stringify(req.body["messages"] ?? req.body["systemInstruction"] ?? req.body["system"] ?? "") : "";
+    const rec = {
+      arm: c.arm,
+      provider: c.provider,
+      model: c.model,
+      taskId: task.id,
+      error,
+      chatRequests: captured.length,
+      passthrough,
+      disclosure: cfg["disclosure"],
+      firstSurface: surface
+        ? {
+            visible: (surface["visible"] as unknown[] | undefined)?.length,
+            callable: (surface["callable"] as unknown[] | undefined)?.length,
+            allocation: alloc
+              ? {
+                  mode: alloc.mode,
+                  spent: alloc.spent,
+                  budget: alloc.budget,
+                  overrun: alloc.overrun,
+                  full: alloc.entries.filter((x) => x.presentation === "full").map((x) => x.tool),
+                  compact: alloc.entries.filter((x) => x.presentation === "compact").map((x) => x.tool),
+                  index: alloc.entries.filter((x) => x.presentation === "index").length,
+                  indexNames: alloc.entries.filter((x) => x.presentation === "index").map((x) => x.tool),
+                  lookups: alloc.entries
+                    .filter((x) => /notion-(search|fetch)$/.test(x.tool))
+                    .map((x) => `${x.tool}=${x.presentation}/${x.reason}`),
+                  reasons: alloc.entries.reduce<Record<string, number>>((m, x) => ({ ...m, [x.reason]: (m[x.reason] ?? 0) + 1 }), {}),
+                }
+              : undefined,
+          }
+        : undefined,
+      exchangeSchemaTokens: ex ? Math.round(schemaTokensOf(ex)) : undefined,
+      wire: { tools: wireNames.length, toolsJsonChars: JSON.stringify(reqTools).length, estTokens: Math.round(JSON.stringify(reqTools).length / 4), names: wireNames },
+      writeTool: task.writeTool,
+      writeOnWire: onWire,
+      wireStubs: stubNames,
+      writeAllocation: writeEntry ? `${writeEntry.presentation}/${writeEntry.reason}` : "absent-from-allocation",
+      writeInPromptText: sysText.includes(task.writeTool),
+    };
+    appendFileSync(c.out, `${JSON.stringify(rec)}\n`);
+    console.log(
+      `${c.arm} ${c.model} ${task.id}: disclosure=${JSON.stringify(cfg["disclosure"] ?? null)} wire tools=${rec.wire.tools} ` +
+        `~${rec.wire.estTokens} tok (exchange ${rec.exchangeSchemaTokens ?? "-"}) ` +
+        `alloc=${alloc ? `${alloc.mode} spent=${alloc.spent}/${alloc.budget ?? "-"} overrun=${alloc.overrun} full=${rec.firstSurface?.allocation?.full.length} compact=${rec.firstSurface?.allocation?.compact.length} index=${rec.firstSurface?.allocation?.index} lookups=${rec.firstSurface?.allocation?.lookups.join(",")}` : "none"} stubs=${stubNames.length} ` +
+        `write(${task.writeTool}): wire=${onWire} alloc=${rec.writeAllocation} inText=${rec.writeInPromptText} chatReqs=${captured.length}${error ? ` ERR ${error}` : ""}`,
+    );
+  }
+  globalThis.fetch = realFetch;
+}
+
+/** Wilson 95% interval for s successes in n. */
+function wilson(s: number, n: number): [number, number] {
+  if (n === 0) return [0, 1];
+  const z = 1.96;
+  const p = s / n;
+  const d = 1 + (z * z) / n;
+  const cc = (p + (z * z) / (2 * n)) / d;
+  const h = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
+  return [Math.max(0, cc - h), Math.min(1, cc + h)];
+}
+
+const mean = (xs: readonly number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+function reportCmd(): void {
+  const inPath = arg("--in");
+  const outPath = arg("--out");
+  if (!inPath || !outPath) {
+    console.error("usage: report --in <jsonl> --out <json>");
+    process.exitCode = 1;
+    return;
+  }
+  const recs = loadRecords(inPath);
+  const models = [...new Set(recs.map((r) => r.model))];
+  const billedOf = (r: RunRecord): number => Math.max(0, r.tokensIn - (cachedInputOfRecord(r) ?? 0)) + r.tokensOut;
+  const taskReports = [];
+  for (const model of models)
+    for (const arm of ["off", "on"] as const)
+      for (const t of TASKS) {
+        const rs = recs.filter((r) => r.model === model && r.arm === arm && r.taskId === t.id);
+        if (rs.length === 0) continue;
+        const acc = mean(rs.map((r) => (r.passed ? 1 : 0)));
+        const cached = rs.map(cachedInputOfRecord);
+        const billed = rs.map(billedOf);
+        taskReports.push({
+          taskId: t.id,
+          modelVariantId: model,
+          variantId: arm === "on" ? "alloc-on" : "alloc-off",
+          variantLabel: arm === "on" ? "2b0f90dc0 (tool schema allocator + requested-write/lookup floor + index stubs)" : "f2d961969+3c7bd53c5 (parent, per-tier disclosure, Gemini schema sanitizer)",
+          runs: rs.map((r, i) => ({
+            runIndex: r.rep,
+            dimensions: [{ dimension: "accuracy", score: r.passed ? 1 : 0 }],
+            tokensUsed: r.tokensIn + r.tokensOut,
+            billedTokens: billed[i],
+            ...(cached[i] !== undefined ? { cacheReadTokens: cached[i] } : {}),
+            durationMs: r.durationMs,
+            status: r.error && !r.timedOut ? "error" : "pass",
+            endStatus: r.endStatus,
+            output: r.output,
+          })),
+          meanScores: [{ dimension: "accuracy", score: acc }],
+          variance: acc * (1 - acc),
+          meanTokens: mean(rs.map((r) => r.tokensIn + r.tokensOut)),
+          meanBilledTokens: mean(billed),
+          meanCacheReadTokens: mean(cached.map((x) => x ?? 0)),
+          meanDurationMs: mean(rs.map((r) => r.durationMs)),
+          passRate: mean(rs.map((r) => (r.error ? 0 : 1))),
+          solveRate: acc,
+        });
+      }
+  const report = {
+    generatedAt: new Date().toISOString(),
+    runs: [],
+    sessionId: "tool-schema-allocator-ablation",
+    sessionVersion: "2026-12-01",
+    gitSha: "2b0f90dc0-vs-f2d961969+3c7bd53c5",
+    models: models.map((id) => ({ id, provider: recs.find((r) => r.model === id)?.provider ?? "ollama" })),
+    taskReports,
+    reproducibility: {
+      judgeModelSha: "unknown-no-judge-configured",
+      judgeCodeSha: "unknown-no-judge-configured",
+      runId: "tsa-2026-12-01",
+      replayCommand: "see wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation.md",
+    },
+  };
+  writeFileSync(outPath, `${JSON.stringify(report, null, 1)}\n`);
+
+  console.log("model | task | arm | pass | wilson95 | FS | raw/run | billed/run | cached% | in/turn | schema/turn | turns | calls | overrunRuns | promoRuns | disc | timeouts | wall s");
+  for (const model of models)
+    for (const t of [...TASKS.map((x) => x.id), "CSF", "SMALL", "ALL"])
+      for (const arm of ["off", "on"] as const) {
+        const rs = recs.filter(
+          (r) =>
+            r.model === model &&
+            r.arm === arm &&
+            (t === "ALL" ||
+              r.taskId === t ||
+              (t === "CSF" && r.taskId.startsWith("csf-")) ||
+              (t === "SMALL" && r.taskId.startsWith("ss-"))),
+        );
+        if (!rs.length) continue;
+        const s = rs.filter((r) => r.passed).length;
+        const [lo, hi] = wilson(s, rs.length);
+        const f = (g: (r: RunRecord) => number, d = 1) => mean(rs.map(g)).toFixed(d);
+        const inSum = rs.reduce((a, r) => a + r.tokensIn, 0);
+        const cachedSum = rs.reduce((a, r) => a + (cachedInputOfRecord(r) ?? 0), 0);
+        console.log(
+          `${model} | ${t} | ${arm} | ${s}/${rs.length} | ${(lo * 100).toFixed(0)}-${(hi * 100).toFixed(0)}% | ` +
+            `${rs.filter((r) => r.endStatus === "success" && !r.passed).length} | ${f((r) => r.tokensIn + r.tokensOut, 0)} | ${f(billedOf, 0)} | ` +
+            `${inSum ? ((100 * cachedSum) / inSum).toFixed(1) : "0"} | ${f((r) => r.meanTokensInPerTurn, 0)} | ${f((r) => r.schemaTokensPerTurn, 0)} | ` +
+            `${f((r) => r.llmCalls)} | ${f((r) => r.toolCalls)} | ${rs.filter((r) => r.overrunTurns > 0).length} | ` +
+            `${rs.filter((r) => r.indexPromotionTurns > 0).length} | ${f((r) => r.discoverCalls, 2)} | ${rs.filter((r) => r.timedOut).length} | ${f((r) => r.durationMs / 1000, 0)}`,
+        );
+      }
+  console.log(`wrote ${taskReports.length} cells to ${outPath}`);
+}
+
+const cmd = process.argv[2];
+if (cmd === "run") await runCmd();
+else if (cmd === "preflight") await preflightCmd();
+else if (cmd === "report") reportCmd();
+else console.log("usage: preflight|run|report (see file header)");

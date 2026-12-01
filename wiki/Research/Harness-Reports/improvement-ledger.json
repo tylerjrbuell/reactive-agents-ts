@@ -1602,6 +1602,29 @@
       "tokenOverheadPct": -26.13700796252075,
       "rationale": "OPT-IN · 3 tier(s) · -7.2pp lift · -26.1% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
       "status": "opt-in"
+    },
+    {
+      "id": "04f171eb-9b87-4c56-88eb-0344e49b2421",
+      "createdAt": "2026-12-01T23:04:32.570Z",
+      "weakness": "tool schemas are 78-96% of per-iteration input; first allocator A/B (b1a3859f, re-gated REJECT) collapsed csf-update because lookup tools were index lines and index lines are uncallable on native FC",
+      "weaknessRef": "2026-12-01-tool-schema-allocator-ablation-rerun",
+      "hypothesis": "2b0f90dc0: the tool schema allocator (disclosure auto, 4000-token schema budget, default on every tier) with the requested-write + same-server lookup floor and native-FC index stubs cuts billed tokens without losing accuracy; off arm f2d961969 + Gemini sanitizer 3c7bd53c5",
+      "baselineVariantId": "alloc-off",
+      "candidateVariantId": "alloc-on",
+      "decision": "opt-in",
+      "liftPp": 8.888888888888888,
+      "tokenOverheadPct": -42.295138355100896,
+      "rationale": "OPT-IN · 3 tier(s) · 8.9pp lift · -42.3% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "regressionBaseline": {
+        "metric": "accuracy",
+        "baselineVariantId": "alloc-off",
+        "candidateVariantId": "alloc-on",
+        "liftPp": 8.888888888888888,
+        "tokenOverheadPct": -42.295138355100896,
+        "tiersCovered": 3,
+        "pinnedAt": "2026-12-01T23:04:32.570Z"
+      },
+      "status": "opt-in"
     }
   ]
 }
