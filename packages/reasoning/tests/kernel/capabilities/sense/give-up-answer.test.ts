@@ -10,6 +10,7 @@ import {
   isGiveUpAnswer,
   hasGroundedEvidence,
   isHarnessForcedTerminal,
+  decideGiveUpGate,
 } from "../../../../src/kernel/capabilities/sense/give-up-answer.js";
 
 let seq = 0;
@@ -116,5 +117,43 @@ describe("isHarnessForcedTerminal", () => {
     for (const raw of ["end_turn", "llm_end_turn", "final_answer", "final_answer_tool", "content_stable", undefined]) {
       expect(isHarnessForcedTerminal(raw)).toBe(false);
     }
+  });
+});
+
+describe("decideGiveUpGate", () => {
+  const GIVE_UP = "I don't have a tool that connects to your dashboard, so I cannot complete this task.";
+  const base = {
+    text: GIVE_UP,
+    settled: false,
+    rawTerminal: "end_turn",
+    steps: [step("thought")],
+    toolsVisible: true,
+    requiredToolCount: 0,
+    posture: undefined,
+  } as const;
+
+  it("fires on an ungrounded give-up in execute posture", () => {
+    expect(decideGiveUpGate(base)).toEqual({ fires: true, giveUpArm: true });
+  });
+
+  it("plan posture: a give-up phrasing is not an abstention (Cortex 01M7JFQWNG)", () => {
+    expect(decideGiveUpGate({ ...base, posture: "plan" })).toEqual({ fires: false, giveUpArm: false });
+  });
+
+  it("plan posture: a plan on a harness-forced terminal is not an abstention (Cortex 01M6MQ9F9K)", () => {
+    const plan = "Here's the plan:\n1. Get the prices.\n2. Compile a report.";
+    expect(
+      decideGiveUpGate({ ...base, text: plan, rawTerminal: "controller_early_stop:dispatcher_early_stop", posture: "plan" }).fires,
+    ).toBe(false);
+  });
+
+  it("plan posture: a success claim on a harness-forced terminal still fires", () => {
+    const claim = "The message was successfully sent to #general.";
+    expect(decideGiveUpGate({ ...base, text: claim, rawTerminal: "max_iterations", posture: "plan" }).fires).toBe(true);
+  });
+
+  it("never fires on a settled or grounded result", () => {
+    expect(decideGiveUpGate({ ...base, settled: true }).fires).toBe(false);
+    expect(decideGiveUpGate({ ...base, steps: [step("observation", obs("web-search", true))] }).fires).toBe(false);
   });
 });

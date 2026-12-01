@@ -43,12 +43,7 @@ import {
   shouldSynthesizeAbstention,
   withAttemptSummary,
 } from "./abstention-synthesis.js";
-import {
-  hasGroundedEvidence,
-  isGiveUpAnswer,
-  isHarnessForcedTerminal,
-  looksLikeSuccessClaim,
-} from "./give-up-answer.js";
+import { decideGiveUpGate, looksLikeSuccessClaim } from "./give-up-answer.js";
 import {
   capStatusToEnvelope,
   honestEnvelopeMetadata,
@@ -590,19 +585,17 @@ export function finalizeStrategyResult(
         : typeof metaRawTerminal === "string"
           ? metaRawTerminal
           : undefined;
-    const giveUpArm = isGiveUpAnswer(resolvedText);
-    // D-2026-10-29-ABSTAINED-OVERBROAD: with no domain tool offered and none
-    // required, the run had nothing to ground on, so zero evidence is no
-    // signal: a plain Q&A answer on a harness-forced terminal is not an
-    // abstention. A success claim there still is (fabrication net).
-    const nothingToGround = params.toolsVisible === false && requiredTools.length === 0;
-    const harnessForcedArm =
-      isHarnessForcedTerminal(rawTerminal) && (!nothingToGround || looksLikeSuccessClaim(resolvedText));
-    const gateFires =
-      resolved.status !== "failed" &&
-      rawTerminatedBy !== "abstained" &&
-      !hasGroundedEvidence(params.steps) &&
-      (harnessForcedArm || giveUpArm);
+    // The decision (no-tools and plan-posture fences included) lives in
+    // `decideGiveUpGate`; this mint only applies it.
+    const { fires: gateFires, giveUpArm } = decideGiveUpGate({
+      text: resolvedText,
+      settled: resolved.status === "failed" || rawTerminatedBy === "abstained",
+      rawTerminal,
+      steps: params.steps,
+      toolsVisible: params.toolsVisible,
+      requiredToolCount: requiredTools.length,
+      posture: envelope.rails.posture,
+    });
     // (b) content-scrub: on the HARNESS-FORCED arm, ungrounded prose that CLAIMS
     // the task/action was completed (a fabricated success claim, e.g.
     // "successfully sent … 🚀") would ship the lie on an abstained verdict, so it

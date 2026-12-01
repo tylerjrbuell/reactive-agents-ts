@@ -8,7 +8,8 @@ import { describe, it, expect } from "bun:test";
 import { Effect } from "effect";
 import type { ReasoningStep } from "../../../../src/types/step.js";
 import { finalizeStrategyResult } from "../../../../src/kernel/capabilities/sense/finalize-result.js";
-import { provideTestEnvelope } from "../../../../src/kernel/envelope/run-envelope.js";
+import type { RunPosture } from "@reactive-agents/core";
+import { buildRunEnvelope, provideTestEnvelope } from "../../../../src/kernel/envelope/run-envelope.js";
 import { artifactProduced, outputContains } from "../../../../src/kernel/capabilities/verify/post-conditions.js";
 import type { RunAssessment } from "../../../../src/kernel/assessment/assess.js";
 import type { RunContract } from "../../../../src/kernel/contract/run-contract.js";
@@ -55,6 +56,7 @@ function mint(params: {
   kernelMeta?: Record<string, unknown>;
   toolsVisible?: boolean;
   requiredTools?: readonly string[];
+  posture?: RunPosture;
 }) {
   return Effect.runPromise(
     provideTestEnvelope(
@@ -77,6 +79,7 @@ function mint(params: {
           ...(params.rawTerminatedBy !== undefined ? { rawTerminatedBy: params.rawTerminatedBy } : {}),
         },
       }),
+      params.posture !== undefined ? buildRunEnvelope({ posture: params.posture }) : undefined,
     ),
   );
 }
@@ -702,5 +705,104 @@ describe("finalizeStrategyResult: coverage cap exempts ledger-satisfied output r
       kernelMeta: { runContract: OUTPUT_CONTRACT, assessment: assessmentWith(["output:Summary", "answer"]) },
     });
     expect(result.status).toBe("partial");
+  });
+});
+
+// ── Plan posture: the give-up gate does not fail a plan-mode answer ──────────
+// Cortex audit 2026-12-01 (harness:plan-posture-veto/give-up-gate, 5 runs):
+// plan posture withholds every work tool by design, so zero grounded evidence
+// says nothing, and "I can't run that here" is the mode's truth, not a give-up.
+// Before the fix the gate relabelled these plan-mode answers `abstained`
+// (run-completed status=failure). Texts below are the recorded outputs.
+describe("finalizeStrategyResult: plan posture is not an abstention", () => {
+  const md = (r: { metadata: unknown }) => r.metadata as Record<string, unknown>;
+  // 01M7JFQWNG: end_turn, verified, only `todo` visible.
+  const PLAN_CANNOT_ACT =
+    "I don't have access to tools that can reach the internet, your Umami dashboard, or run API queries — my only available tool is `todo` (for tracking steps). So I can't pull your live stats myself.\n\n" +
+    "Here's how I can still help:\n\n**If you paste the data:**\n- Export a CSV/txt of your recent Umami visits from the dashboard's date range, and I'll analyze it.\n\n" +
+    "**If you want me to guide you:**\n1. Log into umami.app\n2. Go to **Analytics → Overview** and pick the last ~7–30 days\n3. Tell me the numbers — I'll help interpret the spike.\n\nWhich would you like to do?";
+  // 01M6MQ9F9K: controller_early_stop:dispatcher_early_stop.
+  const PLAN_STEPS =
+    "Here's the plan to address your request:\n\n1.  Get the current price of BTC, XRP, ETH, and XLM.\n2.  Research market trends for each cryptocurrency.\n3.  Compile the information into a markdown report.";
+  // 01M6JE4XGP: loop_graceful, only `recall` visible.
+  const PLAN_LOOP =
+    "Let me break this down into clear steps and call the appropriate tools:\n\n1. First, I need to gather three facts about octopuses. I'll use the recall tool to search for relevant information.\n\n" +
+    "2. Once I have the facts, I'll need to write them to a file named notes.txt.\n\n3. Finally, I'll verify that the file was created successfully.";
+
+  it("01M7JFQWNG shape: a plan-mode 'cannot act here' answer on end_turn keeps its status and output", async () => {
+    const result = await mint({
+      output: PLAN_CANNOT_ACT,
+      status: "completed",
+      terminatedBy: "end_turn",
+      steps: [step("thought", "plan")],
+      posture: "plan",
+    });
+    expect(md(result).terminatedBy).toBe("end_turn");
+    expect(md(result).abstention).toBeUndefined();
+    expect(result.status).toBe("completed");
+    expect(result.output).toBe(PLAN_CANNOT_ACT);
+  });
+
+  it("01M6MQ9F9K shape: a plan on a dispatcher early stop is not abstained", async () => {
+    const result = await mint({
+      output: PLAN_STEPS,
+      status: "partial",
+      terminatedBy: "end_turn",
+      rawTerminatedBy: "controller_early_stop:dispatcher_early_stop",
+      steps: [step("thought", "plan")],
+      posture: "plan",
+    });
+    expect(md(result).terminatedBy).toBe("end_turn");
+    expect(result.status).not.toBe("abstained");
+    expect(result.output).toBe(PLAN_STEPS);
+  });
+
+  it("01M6JE4XGP shape: a plan on loop_graceful with a meta tool visible is not abstained", async () => {
+    const result = await mint({
+      output: PLAN_LOOP,
+      status: "completed",
+      terminatedBy: "end_turn",
+      rawTerminatedBy: "loop_graceful",
+      steps: [step("thought", "plan")],
+      posture: "plan",
+    });
+    expect(md(result).terminatedBy).toBe("end_turn");
+    expect(result.status).toBe("completed");
+    expect(result.output).toBe(PLAN_LOOP);
+  });
+
+  it("CONTROL: a success claim on a harness-forced plan-mode terminal is still abstained and scrubbed", async () => {
+    const result = await mint({
+      output: "The message was successfully sent to #general. 🚀",
+      status: "partial",
+      terminatedBy: "end_turn",
+      rawTerminatedBy: "max_iterations",
+      steps: [step("thought", "plan")],
+      posture: "plan",
+    });
+    expect(md(result).terminatedBy).toBe("abstained");
+    expect(result.output).toBe("");
+  });
+
+  it("CONTROL: the same 'cannot act' answer outside plan posture is still abstained", async () => {
+    const result = await mint({
+      output: PLAN_CANNOT_ACT,
+      status: "completed",
+      terminatedBy: "end_turn",
+      steps: [step("thought", "plan")],
+    });
+    expect(md(result).terminatedBy).toBe("abstained");
+    expect(result.status).toBe("abstained");
+  });
+
+  it("CONTROL: a plan-shaped answer on a harness-forced execute-posture terminal is still abstained", async () => {
+    const result = await mint({
+      output: PLAN_STEPS,
+      status: "partial",
+      terminatedBy: "end_turn",
+      rawTerminatedBy: "controller_early_stop:dispatcher_early_stop",
+      steps: [step("thought", "plan")],
+    });
+    expect(md(result).terminatedBy).toBe("abstained");
   });
 });

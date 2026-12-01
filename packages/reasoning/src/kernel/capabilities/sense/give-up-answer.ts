@@ -20,6 +20,7 @@
 // output is a give-up AND which grounded nothing: see that gate for the
 // full rationale. Pure; no Effect; no state.
 
+import type { RunPosture } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../../types/step.js";
 import { HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
 import { looksSubstantive } from "../verify/quality-utils.js";
@@ -167,4 +168,49 @@ export function hasGroundedEvidence(steps: readonly ReasoningStep[]): boolean {
     return true;
   }
   return false;
+}
+
+/** What the terminal mint's give-up / fabrication honesty gate reads. */
+export interface GiveUpGateInput {
+  /** The resolved result's output text. */
+  readonly text: string;
+  /** The result already failed or already abstained: its claim is honest, the gate leaves it alone. */
+  readonly settled: boolean;
+  /** The raw kernel terminal (distinguishes harness-forced ends). */
+  readonly rawTerminal: string | undefined;
+  readonly steps: readonly ReasoningStep[];
+  /** Whether any domain tool was visible to the model (`false` = none offered). */
+  readonly toolsVisible: boolean | undefined;
+  readonly requiredToolCount: number;
+  /** The run's posture (`envelope.rails.posture`). */
+  readonly posture: RunPosture | undefined;
+}
+
+/** The gate's decision: does it relabel the run `abstained`, and was the give-up phrasing the reason. */
+export interface GiveUpGateDecision {
+  readonly fires: boolean;
+  readonly giveUpArm: boolean;
+}
+
+/**
+ * The give-up / fabrication honesty gate (consumer: `finalize-result.ts`).
+ * Fires on an unsettled, ungrounded result whose output is a give-up, or whose
+ * terminal was harness-forced.
+ *
+ * Zero grounded evidence is a signal only when the run could have grounded:
+ *  - D-2026-10-29-ABSTAINED-OVERBROAD: no domain tool offered and none required.
+ *  - Plan posture (Cortex audit 2026-12-01, 5 runs): the posture withholds every
+ *    work tool by design, and "I can't run that here" is the mode's truth, so
+ *    the give-up phrasing arm does not apply either. The plan is the deliverable.
+ * On those runs only a success claim on a harness-forced terminal still fires
+ * (nothing ran, so "it was sent" is a fabrication).
+ */
+export function decideGiveUpGate(input: GiveUpGateInput): GiveUpGateDecision {
+  const planPosture = input.posture === "plan";
+  const giveUpArm = !planPosture && isGiveUpAnswer(input.text);
+  const nothingToGround = planPosture || (input.toolsVisible === false && input.requiredToolCount === 0);
+  const harnessForcedArm =
+    isHarnessForcedTerminal(input.rawTerminal) && (!nothingToGround || looksLikeSuccessClaim(input.text));
+  const fires = !input.settled && !hasGroundedEvidence(input.steps) && (harnessForcedArm || giveUpArm);
+  return { fires, giveUpArm };
 }
