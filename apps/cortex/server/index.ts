@@ -56,7 +56,7 @@ import { gatewayRouter } from "./api/gateway.js";
 import { channelHubRouter } from "./api/channel-hub.js";
 import { webhookChannelRouter } from "./api/webhook-channel.js";
 import { ChannelCredentials } from "./services/channel-credentials.js";
-import { dirname } from "node:path";
+import { dirname, resolve as resolvePath, sep } from "node:path";
 import { capabilitiesRouter } from "./api/capabilities.js";
 import { workspaceRouter } from "./api/workspace.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
@@ -334,8 +334,15 @@ export async function startCortexServer(
       }
       return file;
     })
-    .get("/*", ({ set }) => {
+    .get("/*", async ({ set, params }) => {
       if (resolvedConfig.staticAssetsPath) {
+        // Root static files of the built UI (favicon, icons, manifest) are real files, not SPA routes.
+        const root = resolvePath(resolvedConfig.staticAssetsPath);
+        const asset = resolvePath(root, params["*"] ?? "");
+        if (asset !== root && asset.startsWith(root + sep) && /\.[a-z0-9]+$/i.test(asset)) {
+          const file = Bun.file(asset);
+          if (await file.exists()) return file;
+        }
         return Bun.file(`${resolvedConfig.staticAssetsPath}/index.html`);
       }
       set.status = 404;
