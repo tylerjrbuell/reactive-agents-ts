@@ -1,6 +1,7 @@
 /** Shared AgentConfig type and defaults used across Cortex UI */
 import { approvalPolicyFrom, asksBeforeRiskyToolsFrom, defaultApprovalPolicy, type ApprovalPolicyConfig } from "../approval-policy.js";
 import { defaultJudgment, judgmentFrom, type JudgmentFormConfig } from "../judgment-config.js";
+import { normalizeVariables } from "../template/normalize-variables.js";
 import type { ChannelEntry } from "../channels.js";
 import type { GatewayBlock } from "../channel-access.js";
 
@@ -298,6 +299,8 @@ export function hydrateAgentConfig(raw: Record<string, unknown>): AgentConfig {
     documents: jsonText(raw.documents),
     workspace: typeof raw.workspace === "string" ? raw.workspace : "",
     judgment: judgmentFrom(raw.judgment),
+    // A saved or imported file may hold a record, null or a string here; one coercion for every consumer.
+    variables: normalizeVariables(raw.variables),
   };
 }
 

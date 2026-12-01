@@ -82,6 +82,14 @@ export function exportableConfig(config: AgentConfig, defaults: BuilderAgentConf
 }
 
 /**
+ * The name every Export entry point (Saved agents card, Lab header, panel header) gives the
+ * agent: its own name, else the config's `agentName`, else `agent`.
+ */
+export function exportNameOf(name: string | undefined, config: { readonly agentName?: string }): string {
+  return name?.trim() || config.agentName?.trim() || "agent";
+}
+
+/**
  * Body for `POST /api/agent-config/source` and `/file`: the desk-run body (`cortexRunsPostBody`)
  * without the prompt, named `name` (else the config's own agent name). The config goes
  * through {@link exportableConfig} first, so every caller exports the same thing.

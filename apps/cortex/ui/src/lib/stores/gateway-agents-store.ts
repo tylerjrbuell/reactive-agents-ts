@@ -5,6 +5,7 @@
  */
 import { writable, type Readable } from "svelte/store";
 import type { AgentConfig } from "../types/agent-config.js";
+import { normalizeVariables } from "../template/normalize-variables.js";
 
 /** The fetch the store calls (injectable for tests). */
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
@@ -92,7 +93,7 @@ export function createGatewayAgentsStore(serverUrl: string, fetchFn: FetchFn = (
         const agentsRaw = agentsRes.ok ? (await agentsRes.json() as Array<Omit<GatewayRow, "agentType"> & { type?: "gateway" | "ad-hoc" }>) : [];
         const mapped: GatewayRow[] = agentsRaw.map((agent) => ({
           ...agent,
-          config: { ...defaults, ...(agent.config ?? {}) },
+          config: { ...defaults, ...(agent.config ?? {}), variables: normalizeVariables(agent.config?.variables) },
           agentType:
             agent.type === "ad-hoc" || agent.agentId.startsWith("agent-") ? "ad-hoc" : "gateway",
         }));

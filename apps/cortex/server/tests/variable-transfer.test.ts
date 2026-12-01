@@ -413,6 +413,22 @@ describe("agent export and import with variables", () => {
     expect(doc.notInFile.some((n) => n.setting.includes("company"))).toBe(true);
   });
 
+  it("referencedGlobals counts tokens in the agent's text fields, not names listed in `variables`", async () => {
+    mk({ name: "company", value: "Acme" });
+    mk({ name: "region", value: "EU" });
+    mk({ name: "GH", value: SECRET, secret: true });
+    // `company` is only in the prompt, `region` only in a skill-ish text field; `variables` lists neither.
+    const b = body({ taskContext: { note: "serve {{region}}" }, variables: [] });
+    for (const path of ["/file", "/source"]) {
+      const r = JSON.parse((await post(path, b)).text) as { referencedGlobals: { plain: number; secret: number } };
+      expect(r.referencedGlobals).toEqual({ plain: 2, secret: 1 });
+    }
+    // listing the token in `variables` as well does not count it twice
+    const listed = body({ variables: [{ name: "company", type: "string", required: true }] });
+    const r2 = JSON.parse((await post("/file", listed)).text) as { referencedGlobals: { plain: number; secret: number } };
+    expect(r2.referencedGlobals).toEqual({ plain: 1, secret: 1 });
+  });
+
   it("file export with includeVariables bundles in metadata; secret as a name; no value anywhere", async () => {
     mk({ name: "company", value: "Acme" });
     mk({ name: "GH", value: SECRET, secret: true });

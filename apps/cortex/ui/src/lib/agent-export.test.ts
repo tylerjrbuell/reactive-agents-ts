@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import {
   agentExportFilename,
+  exportNameOf,
   agentImportNotes,
   agentSourceBody,
   fetchAgentFile,
@@ -183,5 +184,24 @@ describe("agentImportNotes", () => {
     expect(notes[0]?.label).toContain("Tools defined in code");
     expect(notes[1]?.label).toContain("MCP servers not saved");
     expect(notes[3]?.label).toContain("send run data off this machine");
+  });
+});
+
+describe("exportNameOf: the name every Export entry point gives an agent", () => {
+  it("is the agent's name, else the config's agent name, else 'agent'", () => {
+    expect(exportNameOf(" Researcher ", { ...defaultConfig(), agentName: "own" })).toBe("Researcher");
+    expect(exportNameOf("", { ...defaultConfig(), agentName: " own " })).toBe("own");
+    expect(exportNameOf(undefined, defaultConfig())).toBe("agent");
+  });
+});
+
+describe("a non-array `variables` never reaches the export body malformed", () => {
+  it("a record or string value exports as a clean list", () => {
+    const base = { ...defaultConfig(), provider: "ollama", systemPrompt: "x" };
+    const clean = agentSourceBody(base, "Bot");
+    expect(agentSourceBody({ ...base, variables: { company: "Acme" } } as unknown as AgentConfig, "Bot").variables).toEqual([
+      { name: "company", type: "string", required: false, default: "Acme" },
+    ]);
+    expect(agentSourceBody({ ...base, variables: "company" } as unknown as AgentConfig, "Bot")).toEqual(clean);
   });
 });

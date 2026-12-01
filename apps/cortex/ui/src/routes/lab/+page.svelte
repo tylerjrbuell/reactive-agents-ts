@@ -4,8 +4,9 @@
   import PromptManager from "$lib/components/PromptManager.svelte";
   import AgentExportModal from "$lib/components/AgentExportModal.svelte";
   import AgentImportNotes from "$lib/components/lab/AgentImportNotes.svelte";
-  import { agentImportNotes, importAgentFile, type AgentImportNote } from "$lib/agent-export.js";
-  import { planNeedsAttention, type VariablesPlanView } from "$lib/variables-transfer.js";
+  import { exportNameOf, type AgentImportNote } from "$lib/agent-export.js";
+  import { readAgentImport } from "$lib/agent-import-flow.js";
+  import type { VariablesPlanView } from "$lib/variables-transfer.js";
   import type { AgentConfig } from "$lib/types/agent-config.js";
   import { settings } from "$lib/stores/settings.js";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
@@ -94,16 +95,14 @@
     const file = input.files?.[0];
     if (!file) return;
     void file.text().then(async (text) => {
-      const r = await importAgentFile(text);
+      const r = await readAgentImport(text, builderDefaultsFromSettings());
       if (!r.ok) {
         toast.error("Could not import", `${file.name}: ${r.error}`);
         return;
       }
-      builderConfig = builderConfigFromImport(builderDefaultsFromSettings(), r.value);
+      builderConfig = r.config;
       selectTab("builder");
-      const notes = agentImportNotes(r.value);
-      const plan = r.value.variablesPlan && planNeedsAttention(r.value.variablesPlan) ? r.value.variablesPlan : undefined;
-      if (notes.length > 0 || plan) importNotes = { fileName: file.name, notes, text, ...(plan ? { plan } : {}) };
+      if (r.notes.length > 0 || r.plan) importNotes = { fileName: file.name, notes: r.notes, text, ...(r.plan ? { plan: r.plan } : {}) };
       else toast.success("Agent imported", file.name);
     });
     input.value = "";
@@ -396,7 +395,7 @@
   <PageHeader title="Lab" description="Build an agent, save it, and run it here or as a gateway process.">
     {#snippet actions()}
       <Button variant="ghost" icon="download" onclick={() => importInput?.click()}>Import</Button>
-      <Button variant="ghost" icon="external" onclick={() => (exportTarget = { config: builderConfig, name: builderPersistentName.trim() })}>Export</Button>
+      <Button variant="ghost" icon="external" onclick={() => (exportTarget = { config: builderConfig, name: exportNameOf(builderPersistentName, builderConfig) })}>Export</Button>
       <Button variant="ghost" icon="file" onclick={loadExample}>Load example</Button>
     {/snippet}
   </PageHeader>

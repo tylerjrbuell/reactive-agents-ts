@@ -38,6 +38,18 @@ describe("gateway agents store", () => {
     expect(get(store).agents).toHaveLength(3);
   });
 
+  test("a saved agent whose `variables` is a record or null loads with a list", async () => {
+    const { fn } = fakeFetch({
+      "GET /api/agents": () => ({ body: [
+        { agentId: "gateway-1", name: "g", config: { variables: { company: "Acme" } }, status: "active", runCount: 0 },
+        { agentId: "gateway-2", name: "h", config: { variables: null }, status: "active", runCount: 0 },
+      ] }),
+    });
+    const list = await createGatewayAgentsStore("http://x", fn).load(defaultConfig());
+    expect(list?.[0]?.config.variables.map((v) => v.name)).toEqual(["company"]);
+    expect(list?.[1]?.config.variables).toEqual([]);
+  });
+
   test("a failed load empties the list and reports null", async () => {
     const store = createGatewayAgentsStore("http://x", fakeFetch({ "GET /api/agents": () => "throw" }).fn);
     expect(await store.load(defaultConfig())).toBeNull();

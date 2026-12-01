@@ -14,6 +14,12 @@
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import { toast } from "$lib/stores/toast-store.js";
   import { settings } from "$lib/stores/settings.js";
+  import AgentExportModal from "$lib/components/AgentExportModal.svelte";
+  import AgentImportNotes from "$lib/components/lab/AgentImportNotes.svelte";
+  import { exportNameOf, type AgentImportNote } from "$lib/agent-export.js";
+  import { readAgentImport } from "$lib/agent-import-flow.js";
+  import { builderConfigFromImport, builderDefaults, type BuilderAgentConfig } from "$lib/lab-builder.js";
+  import type { VariablesPlanView } from "$lib/variables-transfer.js";
   import type { AgentConfig } from "$lib/types/agent-config.js";
   import { defaultConfig } from "$lib/types/agent-config.js";
   import { syncVariables, sameVariableNames } from "$lib/template/sync-variables.js";
@@ -47,6 +53,8 @@
 
   interface Props {
     config?: PanelAgentConfig;
+    /** The agent's own name, for Export (else the config's `agentName`). */
+    name?: string;
     /** Whether to show all sections or just inference+strategy */
     compact?: boolean;
     /**
@@ -63,7 +71,7 @@
     /** Lab builder: open another section-nav entry (a cross-section link, e.g. approvals → Execution). */
     onNavigate?: (navEntryId: string) => void;
   }
-  let { config = $bindable(defaultConfig() as PanelAgentConfig), compact = false, toolsToggle, navSection, onNavigate }: Props = $props();
+  let { config = $bindable(defaultConfig() as PanelAgentConfig), name, compact = false, toolsToggle, navSection, onNavigate }: Props = $props();
 
   // Flat sections inside the Lab builder (read once by ConfigSection; the prop never changes for a mounted panel).
   const navMembers = $derived(navSection !== undefined ? builderNavEntry(navSection).sections : null);
@@ -225,15 +233,14 @@
   // ── JSON import / export ───────────────────────────────────────────────
   let fileInput = $state<HTMLInputElement | null>(null);
 
-  function exportConfig() {
-    const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `cortex-agent-config-${config.agentName || "untitled"}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  // Export and Import are the Lab's own: the export dialog (TypeScript / Open Agent Spec) and the
+  // server-read import (`readAgentImport`), so every entry point gives the same result. An old raw
+  // config file still imports (the server reads it as a Lab config).
+  let exportOpen = $state(false);
+  let importNotes = $state<{ fileName: string; notes: AgentImportNote[]; text: string; plan?: VariablesPlanView } | null>(null);
+  const exportName = $derived(exportNameOf(name, config));
+  const asPanel = (c: BuilderAgentConfig) => c as PanelAgentConfig;
+  const exportConfig = () => (exportOpen = true);
 
   function downloadExample() {
     const example = defaultConfig();
@@ -252,20 +259,17 @@
   }
 
   function handleFileImport(e: Event) {
-    const file = (e.target as HTMLInputElement).files?.[0];
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const parsed = JSON.parse(ev.target?.result as string) as Partial<PanelAgentConfig>;
-        config = { ...(defaultConfig() as PanelAgentConfig), ...parsed };
-        toast.success("Config imported", file.name);
-      } catch {
-        toast.error("Invalid config JSON", file.name);
-      }
-    };
-    reader.readAsText(file);
-    if (fileInput) fileInput.value = "";
+    void file.text().then(async (text) => {
+      const r = await readAgentImport(text, builderDefaults(settings.get()));
+      if (!r.ok) return void toast.error("Could not import", `${file.name}: ${r.error}`);
+      config = asPanel(r.config);
+      if (r.notes.length > 0 || r.plan) importNotes = { fileName: file.name, notes: r.notes, text, ...(r.plan ? { plan: r.plan } : {}) };
+      else toast.success("Agent imported", file.name);
+    });
+    input.value = "";
   }
 
   let mcpCatalog = $state<McpCatalogRow[]>([]);
@@ -413,3 +417,18 @@
   {/if}
 
 </div>
+
+{#if exportOpen}
+  <AgentExportModal {config} name={exportName} onClose={() => (exportOpen = false)} />
+{/if}
+
+{#if importNotes}
+  <AgentImportNotes
+    fileName={importNotes.fileName}
+    notes={importNotes.notes}
+    text={importNotes.text}
+    plan={importNotes.plan}
+    onImported={(r) => (config = asPanel(builderConfigFromImport(builderDefaults(settings.get()), r)))}
+    onClose={() => (importNotes = null)}
+  />
+{/if}

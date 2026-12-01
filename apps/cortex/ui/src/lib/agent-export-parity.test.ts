@@ -4,7 +4,7 @@
  * and no AgentConfig field the builder form holds is silently dropped on the way out.
  */
 import { describe, it, expect } from "bun:test";
-import { agentSourceBody } from "./agent-export.js";
+import { agentSourceBody, exportNameOf } from "./agent-export.js";
 import { builderConfigFromAgent, builderDefaults, type BuilderAgentConfig } from "./lab-builder.js";
 import { defaultConfig, type AgentConfig } from "./types/agent-config.js";
 
@@ -162,5 +162,17 @@ describe("no AgentConfig key is silently dropped by the export body", () => {
 
   it("every key on the not-exported list is a real AgentConfig key", () => {
     for (const key of Object.keys(NOT_EXPORTED)) expect(Object.keys(FULL)).toContain(key);
+  });
+});
+
+describe("the panel Export opens the same export as the card and the Lab header", () => {
+  it("one name rule and one body from any entry point", () => {
+    const config = builderConfigFromAgent(DEFAULTS, STORED);
+    const card = agentSourceBody(STORED, exportNameOf("Researcher", config), DEFAULTS);
+    const header = agentSourceBody(config, exportNameOf("Researcher", config), DEFAULTS);
+    const panel = agentSourceBody({ ...config }, exportNameOf("  Researcher ", config), DEFAULTS);
+    expect(header).toEqual(card);
+    expect(panel).toEqual(card);
+    expect(card.agentName).toBe("Researcher");
   });
 });

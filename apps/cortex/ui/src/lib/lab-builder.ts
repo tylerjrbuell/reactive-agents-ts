@@ -2,6 +2,7 @@
  * Lab Builder rules: the builder's config shape, the ad-hoc launch action menu,
  * Edit & Rerun prefill from a run snapshot, and loading a saved agent's config.
  */
+import { normalizeVariables } from "./template/normalize-variables.js";
 import { type AgentConfig, type CortexAgentToolConfig, defaultConfig, hydrateAgentConfig } from "./types/agent-config.js";
 import { formatRelativeTime } from "@reactive-agents/ui-core";
 import { approvalPolicyFrom, asksBeforeRiskyToolsFrom } from "./approval-policy.js";
@@ -187,6 +188,7 @@ export function builderConfigFromAgent(defaults: BuilderAgentConfig, sourceConfi
       ...sourceConfig.dynamicSubAgents,
     },
     taskContext: { ...defaults.taskContext, ...(sourceConfig.taskContext ?? {}) },
+    variables: normalizeVariables(sourceConfig.variables),
     healthCheck: sourceConfig.healthCheck ?? defaults.healthCheck,
     // Stored configs carry the approval gate in the server shape (or the old durableRuns one).
     durableRuns: { enabled: sourceConfig.durableRuns?.enabled !== false },

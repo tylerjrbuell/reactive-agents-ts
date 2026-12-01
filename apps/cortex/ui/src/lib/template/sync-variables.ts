@@ -1,5 +1,6 @@
 import { scanTemplateVars } from "./scan-template-vars.js";
 import type { VariableDef } from "../types/agent-config.js";
+import { normalizeVariables } from "./normalize-variables.js";
 
 /**
  * Derive `config.variables` from the `{{tokens}}` currently present across the
@@ -15,7 +16,7 @@ export function syncVariables(
   config: { variables?: VariableDef[] },
 ): VariableDef[] {
   const found = scanTemplateVars(config);
-  const existing = new Map((config.variables ?? []).map((v) => [v.name, v]));
+  const existing = new Map(normalizeVariables(config.variables).map((v) => [v.name, v]));
   return found.map(
     (name) => existing.get(name) ?? { name, type: "string", required: true },
   );
