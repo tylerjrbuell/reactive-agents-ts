@@ -49,7 +49,8 @@ import { deriveTaskOutcome, deriveMetadataToolCalls, terminalOutcomeFields } fro
 import { resolveReceiptSigningKey, signReceipt } from "../receipt-signing.js";
 import type { TrustReceipt } from "@reactive-agents/core";
 import { readPosture } from "../chat/todo-seed.js";
-import { resolveWorkspaceDir, startRun } from "./start-run.js";
+import { resolveWorkspaceDir, startRun, type RunStateSpec } from "./start-run.js";
+import { reportDiscoveredTools, type DiscoveredToolsOption } from "../chat/discovered-tools-carry.js";
 import { watchRunTerminal } from "./stream-abort-terminal.js";
 import { questionsOfSchema, watchLiveGate } from "./human-gate.js";
 import { holdTextUntilScreened, outputScreenActive } from "./answer-release-gate.js";
@@ -136,7 +137,7 @@ const persistInteractionPause = (params: {
   );
 
 /** Options of `executeStream` — the one declaration the engine service, agent and builder share. */
-export interface ExecuteStreamOptions {
+export interface ExecuteStreamOptions extends DiscoveredToolsOption {
   density?: StreamDensity;
   runController?: RunControllerLike;
   /**
@@ -177,13 +178,17 @@ export const makeExecuteStream =
       return Effect.succeed(EStream.succeed<AgentStreamEvent>({ _tag: "StreamError", cause: workspace.left.message }));
     }
     const workspaceDir = workspace !== undefined && Either.isRight(workspace) ? workspace.right : undefined;
+    const state: RunStateSpec = {
+      ...(options?.runController ? { runController: options.runController } : {}),
+      ...(options?.discoveredTools?.length ? { carriedDiscoveredTools: options.discoveredTools } : {}),
+    };
     // The run's root entry (engine/start-run.ts), opened synchronously here so
     // the caller's file root is captured; the producer daemon forked below
     // inherits the run scope, so runStream() and chat() are covered.
     return startRun({
       context: rootContext(String(task.id), config.agentId),
       ...(workspaceDir !== undefined ? { workspace: workspaceDir } : {}),
-      ...(options?.runController ? { state: { runController: options.runController } } : {}),
+      ...(Object.keys(state).length > 0 ? { state } : {}),
     })(Effect.gen(function* () {
       const queue = yield* Queue.unbounded<AgentStreamEvent>();
       const density = options?.density ?? config.streamDensity ?? "tokens";
@@ -502,6 +507,9 @@ export const makeExecuteStream =
       }
 
       const producerFiber = yield* execute(task).pipe(
+        // Chat carry: hand the run's discovered tools back inside the run scope,
+        // before StreamCompleted is offered (so the next turn sees them).
+        Effect.ensuring(reportDiscoveredTools(options?.onDiscoveredTools)),
         Effect.tap((taskResult) => {
           // Durable HITL: detect if the run paused for approval.
           const gate = (taskResult as { awaitingApprovalFor?: { gateId: string; toolName: string; args: unknown } }).awaitingApprovalFor;

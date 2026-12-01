@@ -32,6 +32,7 @@ import { fetchToolsRegistry } from "./tools-registry.js";
 import { classifyTools } from "./classifier.js";
 import { withDeclaredOutbound } from "../../../../agent/gateway-outbound-requirement.js";
 import { withAttachedMcpTools } from "./mcp-allowlist.js";
+import { pruneDiscoveredTools } from "../../../../chat/discovered-tools-carry.js";
 
 export interface PreLoopDispatchDeps {
   /** Resolved execution context after BOOTSTRAP + skill post-processing. */
@@ -138,6 +139,9 @@ export const runPreLoopDispatch = (
       cachedToolDefs,
       config.forbiddenTools,
     );
+    // Tools carried from earlier chat turns seed the run's discovered set at
+    // run start; drop the ones this run may not use before the first model call.
+    yield* pruneDiscoveredTools({ registered: registeredNames, allowed: effectiveAllowedTools, forbidden: config.forbiddenTools });
     const effectiveFocusedTools = config.focusedTools ?? [];
 
     // ── LLM-based tool classification (required + relevant) ──

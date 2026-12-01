@@ -89,7 +89,7 @@ import {
     type HistoryOverflowHandler,
 } from './chat.js'
 import { ChatEngine, nextSessionId } from './chat/engine.js'
-import { turnCarryMetadata, planPosture, originCarry, seedCarry, type TurnCarryOption, type PostureOption, type OriginOption, type TodoSeedOption } from './chat/todo-seed.js'
+import { turnCarryMetadata, planPosture, originCarry, seedCarry, discoveredToolsCarry, type TurnCarryOption, type PostureOption, type OriginOption, type TodoSeedOption } from './chat/todo-seed.js'
 import { planFacade, executeFacade, type PlanRunOptions, type PlanRunOption, type PlanExecuteOptions } from './agent/plan-facade.js'
 import type { EnvironmentUpdateOption } from './chat/environment-snapshot.js'
 import { makeChatComplete, makeChatPublishMode, makeChatPublishPlan, makeChatPublishTurn, makeChatToolIntent, makeSessionRunStreamTask, makeSessionRunTask, sessionEnvironmentOption, sessionEnvironmentPorts } from './agent/chat-capabilities.js'
@@ -1186,7 +1186,7 @@ export class ReactiveAgent<TOut = unknown> {
                 runController: controller,
                 ...(options?.onRunId !== undefined ? { onRunId: options.onRunId } : {}),
                 ...(this._durableResume?.activeRuns !== undefined ? { activeRuns: this._durableResume.activeRuns } : {}),
-                ...(options?.identity !== undefined ? { identity: options.identity } : {}), ...workspaceCarry(options?.workspace),
+                ...(options?.identity !== undefined ? { identity: options.identity } : {}), ...workspaceCarry(options?.workspace), ...discoveredToolsCarry(options),
             })
         )
         if (signal?.aborted) {

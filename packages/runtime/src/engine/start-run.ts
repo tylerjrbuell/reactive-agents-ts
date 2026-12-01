@@ -41,6 +41,7 @@ import {
 } from "@reactive-agents/core/internal/run-scope";
 import type { RagMemoryStore } from "@reactive-agents/tools";
 import { capturedFileRoot, documentStoreSlot, fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
+import { discoveredToolsBinding } from "../chat/discovered-tools-carry.js";
 
 /**
  * The agent's own document store, provided in the agent's runtime. Read by
@@ -146,6 +147,8 @@ export interface RunStateSpec {
   readonly approvalDecision?: ApprovalDecision;
   readonly interactionResponse?: InteractionResponse;
   readonly recoveredToolEffects?: Map<string, ToolEffectRecord>;
+  /** Tool names discovered in earlier chat turns; seed the run's `discover-tools` set (chat/discovered-tools-carry.ts). */
+  readonly carriedDiscoveredTools?: readonly string[];
 }
 
 const stateBindings = (state: RunStateSpec | undefined): RunBinding[] => {
@@ -157,6 +160,7 @@ const stateBindings = (state: RunStateSpec | undefined): RunBinding[] => {
   if (state.approvalDecision !== undefined) out.push(bindRun(approvalDecisionSlot, state.approvalDecision));
   if (state.interactionResponse !== undefined) out.push(bindRun(interactionResponseSlot, state.interactionResponse));
   if (state.recoveredToolEffects !== undefined) out.push(bindRun(recoveredToolEffectsSlot, state.recoveredToolEffects));
+  out.push(...discoveredToolsBinding(state.carriedDiscoveredTools));
   return out;
 };
 
