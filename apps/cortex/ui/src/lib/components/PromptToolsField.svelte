@@ -1,0 +1,82 @@
+<script lang="ts">
+  /**
+   * The prompt editor's "Tools this prompt brings" picker. Same vocabulary and catalog as the chat
+   * quick bar (toolsets, built-in tools, MCP servers; `chat-quickbar-data.ts`), so a pick here
+   * lands in an agent config exactly as a pick there does (`prompt-attachments.ts`).
+   */
+  import { onMount } from "svelte";
+  import Chip from "$lib/components/kit/Chip.svelte";
+  import { EMPTY_CATALOG, loadQuickbarCatalog, type QuickbarCatalog } from "$lib/chat-quickbar-data.js";
+  import { toolsetChoice, unlistedTools } from "$lib/chat-quickbar.js";
+  import { toggleAttachedServer, toggleAttachedTools, type PromptAttachments } from "$lib/prompt-attachments.js";
+
+  interface Props {
+    value: PromptAttachments;
+    /** DOM id prefix, so a page with two editors stays valid. */
+    id?: string;
+  }
+  let { value = $bindable(), id = "pt" }: Props = $props();
+
+  let catalog = $state<QuickbarCatalog>(EMPTY_CATALOG);
+  let loaded = $state(false);
+  onMount(() => {
+    void loadQuickbarCatalog().then((c) => {
+      catalog = c;
+      loaded = true;
+    });
+  });
+
+  const toolsets = $derived(
+    Object.entries(catalog.toolsets).map(([alias, members]) => ({ alias, choice: toolsetChoice(alias, members, catalog.shellPresets, value.tools) })),
+  );
+  // An attached name no list offers (a removed or switched-off server's tool, an imported name) stays visible and removable.
+  const unlisted = $derived(unlistedTools({ tools: value.tools }, catalog));
+  const unknownServers = $derived(value.mcpServerIds.filter((s) => !catalog.mcpServers.some((m) => m.serverId === s)));
+</script>
+
+<div class="ptf" role="group" aria-labelledby="{id}-label">
+  <span class="lbl" id="{id}-label">Tools this prompt brings</span>
+  <p class="hint">Picking the prompt adds these to the agent's tools; it never removes the ones already selected.</p>
+  {#if !loaded}
+    <p class="hint">Loading tools…</p>
+  {:else}
+    {#if toolsets.length > 0}
+      <div class="row" role="group" aria-label="Toolsets">
+        {#each toolsets as { alias, choice } (alias)}
+          <Chip on={choice.active} icon="tool" title={choice.detail} onclick={() => (value = toggleAttachedTools(value, choice.tokens))}>{alias}</Chip>
+        {/each}
+      </div>
+    {/if}
+    {#if catalog.builtinTools.length > 0}
+      <div class="row" role="group" aria-label="Built-in tools">
+        {#each catalog.builtinTools as t (t.name)}
+          <Chip data on={value.tools.includes(t.name)} onclick={() => (value = toggleAttachedTools(value, [t.name]))}>{t.label}</Chip>
+        {/each}
+      </div>
+    {/if}
+    {#if catalog.mcpServers.length > 0}
+      <div class="row" role="group" aria-label="MCP servers">
+        {#each catalog.mcpServers as s (s.serverId)}
+          <Chip icon="server" on={value.mcpServerIds.includes(s.serverId)} title="Attaches the server with all of its tools" onclick={() => (value = toggleAttachedServer(value, s.serverId))}>{s.name}</Chip>
+        {/each}
+      </div>
+    {/if}
+    {#if unlisted.length > 0 || unknownServers.length > 0}
+      <div class="row" role="group" aria-label="Attached, not in the lists">
+        {#each unlisted as name (name)}
+          <Chip data on icon="x" title="Remove {name}" onclick={() => (value = toggleAttachedTools(value, [name]))}>{name}</Chip>
+        {/each}
+        {#each unknownServers as sid (sid)}
+          <Chip data on icon="x" title="Remove this server (it is switched off or gone)" onclick={() => (value = toggleAttachedServer(value, sid))}>{sid}</Chip>
+        {/each}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .ptf { display: grid; gap: 6px; }
+  .lbl { font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); }
+  .hint { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+</style>

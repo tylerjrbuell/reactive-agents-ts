@@ -6,6 +6,7 @@
    * Create gateway agent. The page runs the action (`onAction`).
    */
   import PromptPickerButton from "$lib/components/PromptPickerButton.svelte";
+  import { offerPromptTools } from "$lib/prompt-tools-offer.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import HighlightedField from "$lib/components/HighlightedField.svelte";
   import Button from "$lib/components/kit/Button.svelte";
@@ -73,8 +74,9 @@
         defaultSaveType="task"
         placement="down"
         title="Insert a saved prompt"
-        onSelect={(body) => {
+        onSelect={(body, prompt) => {
           config = { ...config, prompt: config.prompt ? `${config.prompt}\n${body}` : body };
+          void offerPromptTools(prompt, { getCfg: () => config, apply: (patch) => { config = { ...config, ...patch }; } });
         }}
       />
     </div>

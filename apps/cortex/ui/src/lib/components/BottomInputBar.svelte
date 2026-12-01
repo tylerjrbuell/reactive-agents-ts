@@ -9,6 +9,7 @@
   import { settings } from "$lib/stores/settings.js";
   import AgentConfigPanel from "$lib/components/AgentConfigPanel.svelte";
   import PromptPickerButton from "$lib/components/PromptPickerButton.svelte";
+  import { offerPromptTools } from "$lib/prompt-tools-offer.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
   import { type AgentConfig, defaultConfig } from "$lib/types/agent-config.js";
@@ -97,9 +98,10 @@
         <PromptPickerButton
           types={["task", "snippet"]}
           defaultSaveType="task"
-          onSelect={(body) => {
+          onSelect={(body, prompt) => {
             value = body;
             inputEl?.focus();
+            void offerPromptTools(prompt, { getCfg: () => config, apply: (patch) => { config = { ...config, ...patch }; } });
           }}
         />
       {/if}

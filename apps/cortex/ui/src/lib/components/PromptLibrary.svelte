@@ -9,6 +9,9 @@
     type PromptType,
   } from "$lib/stores/prompt-store.js";
   import { emptyPromptsText, pickerPrompts } from "$lib/prompt-picker.js";
+  import { attachmentCount, attachmentSummary } from "$lib/prompt-attachments.js";
+  import { tooltip } from "$lib/actions/tooltip.js";
+  import Icon from "$lib/components/kit/Icon.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
@@ -16,7 +19,7 @@
   import Select from "$lib/components/kit/Select.svelte";
 
   interface Props {
-    onSelect: (body: string) => void;
+    onSelect: (body: string, prompt: StoredPrompt) => void;
     /** Prompt types listed first (the field's own kinds). Others stay listed after them. */
     types?: PromptType[];
     /** Pre-selected type for the save form (e.g. "system" next to a system-prompt field). */
@@ -72,10 +75,11 @@
   <ul class="list">
     {#each filtered as p (p.id)}
       <li>
-        <button type="button" class="pick" onclick={() => onSelect(p.body)}>
+        <button type="button" class="pick" onclick={() => onSelect(p.body, p)}>
           <span class="pick-h">
             <Badge tone={PROMPT_TYPE_TONE[p.type]}>{PROMPT_TYPE_LABEL[p.type]}</Badge>
             {#if p.name}<span class="name">{p.name}</span>{/if}
+            {#if attachmentCount(p.attachments) > 0}<span class="tools" use:tooltip={attachmentSummary(p.attachments)}><Icon name="tool" size="sm" />{attachmentCount(p.attachments)}</span>{/if}
           </span>
           <span class="snip">{p.body.slice(0, 80)}{p.body.length > 80 ? "…" : ""}</span>
         </button>
@@ -134,6 +138,7 @@
   .pick:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: -2px; }
   .pick-h { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .name { font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tools { display: inline-flex; align-items: center; gap: 3px; flex: none; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
   .snip { font-size: var(--cortex-t-xs); color: var(--cortex-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .none { padding: 8px; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); justify-content: center; }
   .save { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--cortex-line); }

@@ -1,5 +1,6 @@
 import { writable } from "svelte/store";
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
+import { normalizeAttachments, type PromptAttachments } from "$lib/prompt-attachments.js";
 
 export const PROMPT_TYPES = ["system", "persona", "task", "snippet"] as const;
 
@@ -16,6 +17,8 @@ export interface StoredPrompt {
   body: string;
   type: PromptType;
   tags: string;
+  /** Tools and MCP servers picking this prompt prefills (`lib/prompt-attachments.ts`). */
+  attachments: PromptAttachments;
   createdAt: number;
   updatedAt: number;
 }
@@ -25,6 +28,8 @@ export interface PromptSaveInput {
   body: string;
   type?: PromptType;
   tags?: string[];
+  /** Omitted on update = keep what is stored. */
+  attachments?: PromptAttachments;
 }
 
 const store = writable<StoredPrompt[]>([]);
@@ -37,7 +42,9 @@ export const promptStore = {
       const res = await fetch(`${CORTEX_SERVER_URL}/api/prompts`);
       if (res.ok) {
         const data: unknown = await res.json();
-        if (Array.isArray(data)) store.set(data as StoredPrompt[]);
+        if (Array.isArray(data)) {
+          store.set((data as Array<Omit<StoredPrompt, "attachments"> & { attachments?: unknown }>).map((p) => ({ ...p, attachments: normalizeAttachments(p.attachments) })));
+        }
       }
     } catch {
       // ignore — server may not be reachable
@@ -54,6 +61,7 @@ export const promptStore = {
           body: input.body,
           type: input.type ?? "snippet",
           tags: input.tags ?? [],
+          ...(input.attachments ? { attachments: input.attachments } : {}),
         }),
       });
       if (res.ok) await promptStore.load();
@@ -73,6 +81,7 @@ export const promptStore = {
           body: input.body,
           type: input.type ?? "snippet",
           tags: input.tags ?? [],
+          ...(input.attachments ? { attachments: input.attachments } : {}),
         }),
       });
       if (res.ok) await promptStore.load();

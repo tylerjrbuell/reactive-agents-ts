@@ -7,6 +7,7 @@
   import type { Snippet } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import PromptPickerButton from "$lib/components/PromptPickerButton.svelte";
+  import { offerPromptToolsToChat } from "$lib/chat-prompt-tools.js";
   import ChatQueuedRow from "$lib/components/ChatQueuedRow.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import type { composerAction, QueuedMessage } from "$lib/chat-queue.js";
@@ -167,7 +168,10 @@
       <PromptPickerButton
         types={["task", "snippet"]}
         defaultSaveType="task"
-        onSelect={(body) => void insertPrompt(body)}
+        onSelect={(body, prompt) => {
+          void insertPrompt(body);
+          offerPromptToolsToChat(prompt);
+        }}
       />
       {#if sendAction === "stop"}<ChatPauseButton />{/if}
       <button

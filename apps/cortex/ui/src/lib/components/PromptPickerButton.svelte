@@ -2,11 +2,11 @@
   import PromptLibrary from "$lib/components/PromptLibrary.svelte";
   import Tooltip from "$lib/components/Tooltip.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
-  import type { PromptType } from "$lib/stores/prompt-store.js";
+  import type { PromptType, StoredPrompt } from "$lib/stores/prompt-store.js";
 
   interface Props {
-    /** Called with the chosen prompt body. The popover closes itself. */
-    onSelect: (body: string) => void;
+    /** Called with the chosen prompt body and the prompt itself (its attached tools). The popover closes itself. */
+    onSelect: (body: string, prompt: StoredPrompt) => void;
     /** Restrict picker to these prompt types (e.g. ["system","persona"] next to a system-prompt field). */
     types?: PromptType[];
     /** Pre-selected type for the save form. */
@@ -60,9 +60,9 @@
     }
   }
 
-  function choose(body: string) {
+  function choose(body: string, prompt: StoredPrompt) {
     open = false;
-    onSelect(body);
+    onSelect(body, prompt);
   }
 
   // Portal the panel to <body> so it escapes overflow/backdrop-blur clipping.

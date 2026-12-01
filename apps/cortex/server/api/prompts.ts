@@ -6,6 +6,13 @@ const promptTypeSchema = t.Optional(
   t.Union([t.Literal("system"), t.Literal("persona"), t.Literal("task"), t.Literal("snippet")]),
 );
 
+const attachmentsSchema = t.Optional(
+  t.Object({
+    tools: t.Optional(t.Array(t.String())),
+    mcpServerIds: t.Optional(t.Array(t.String())),
+  }),
+);
+
 export const promptRouter = (db: Database) =>
   new Elysia({ prefix: "/api/prompts" })
     .get("/", () => listPrompts(db))
@@ -21,6 +28,7 @@ export const promptRouter = (db: Database) =>
           body: body.body.trim(),
           type: body.type,
           tags: body.tags,
+          attachments: body.attachments,
         });
         return { id };
       },
@@ -30,6 +38,7 @@ export const promptRouter = (db: Database) =>
           body: t.String(),
           type: promptTypeSchema,
           tags: t.Optional(t.Array(t.String())),
+          attachments: attachmentsSchema,
         }),
       },
     )
@@ -46,6 +55,7 @@ export const promptRouter = (db: Database) =>
           body: body.body.trim(),
           type: body.type,
           tags: body.tags,
+          attachments: body.attachments,
         });
         return { ok: true };
       },
@@ -55,6 +65,7 @@ export const promptRouter = (db: Database) =>
           body: t.String(),
           type: promptTypeSchema,
           tags: t.Optional(t.Array(t.String())),
+          attachments: attachmentsSchema,
         }),
       },
     )

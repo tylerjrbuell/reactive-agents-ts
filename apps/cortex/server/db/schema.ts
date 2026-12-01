@@ -265,6 +265,7 @@ export function applySchema(db: Database): void {
       body        TEXT    NOT NULL,
       type        TEXT    NOT NULL DEFAULT 'snippet',
       tags        TEXT    NOT NULL DEFAULT '[]',
+      attachments_json TEXT NOT NULL DEFAULT '{}',
       created_at  INTEGER NOT NULL DEFAULT (unixepoch('now','subsec') * 1000),
       updated_at  INTEGER NOT NULL DEFAULT (unixepoch('now','subsec') * 1000)
     );
@@ -490,6 +491,9 @@ export function applySchema(db: Database): void {
     .map((c) => c.name);
   if (!promptCols.includes("type")) {
     db.exec("ALTER TABLE cortex_prompts ADD COLUMN type TEXT NOT NULL DEFAULT 'snippet'");
+  }
+  if (!promptCols.includes("attachments_json")) {
+    db.exec("ALTER TABLE cortex_prompts ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '{}'");
   }
 
   // Run -> chat session lookup (`chatSessionId` on run summaries): only chat-root events carry a session_id.

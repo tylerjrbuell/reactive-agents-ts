@@ -22,6 +22,9 @@
   import Input from "$lib/components/kit/Input.svelte";
   import Panel from "$lib/components/kit/Panel.svelte";
   import Textarea from "$lib/components/kit/Textarea.svelte";
+  import PromptToolsField from "$lib/components/PromptToolsField.svelte";
+  import { attachmentCount, attachmentSummary, type PromptAttachments } from "$lib/prompt-attachments.js";
+  import { loadQuickbarCatalog } from "$lib/chat-quickbar-data.js";
 
   let prompts = $state<StoredPrompt[]>([]);
   let search = $state("");
@@ -34,13 +37,19 @@
   let editBody = $state("");
   let editType = $state<PromptType>("snippet");
   let editTags = $state("");
+  let editAttachments = $state<PromptAttachments>({ tools: [], mcpServerIds: [] });
   let saving = $state(false);
 
   let deleteTarget = $state<StoredPrompt | null>(null);
 
   const unsubscribe = promptStore.subscribe((p) => (prompts = p));
+  /** Saved server id -> name, so a badge names the server instead of its id. */
+  let serverNames = $state(new Map<string, string>());
   onMount(() => {
     void promptStore.load();
+    void loadQuickbarCatalog().then((c) => {
+      serverNames = new Map([...c.mcpServers, ...(c.disabledMcpServers ?? [])].map((s) => [s.serverId, s.name]));
+    });
     return unsubscribe;
   });
 
@@ -80,6 +89,7 @@
     editBody = "";
     editType = type;
     editTags = "";
+    editAttachments = { tools: [], mcpServerIds: [] };
     editorOpen = true;
   }
 
@@ -89,6 +99,7 @@
     editBody = p.body;
     editType = p.type;
     editTags = parseTags(p.tags).join(", ");
+    editAttachments = { tools: [...p.attachments.tools], mcpServerIds: [...p.attachments.mcpServerIds] };
     editorOpen = true;
   }
 
@@ -100,6 +111,7 @@
       body: editBody.trim(),
       type: editType,
       tags: editTags.split(",").map((t) => t.trim()).filter(Boolean),
+      attachments: editAttachments,
     };
     const ok = editId == null
       ? await promptStore.save(input)
@@ -161,6 +173,7 @@
         <Field id="pm-body" label="Prompt" hint={"{{name}} placeholders resolve where templates do."} class="wide">
           <Textarea id="pm-body" bind:value={editBody} rows={6} placeholder="The prompt text" describedBy="pm-body-hint" />
         </Field>
+        <div class="wide"><PromptToolsField id="pm-tools" bind:value={editAttachments} /></div>
         <Field id="pm-tags" label="Tags" hint="Optional, comma separated." class="wide">
           <Input id="pm-tags" bind:value={editTags} placeholder="research, release" describedBy="pm-tags-hint" />
         </Field>
@@ -191,6 +204,9 @@
             {#each parseTags(p.tags) as tag (tag)}
               <Badge data>{tag}</Badge>
             {/each}
+            {#if attachmentCount(p.attachments) > 0}
+              <Badge data tone="io">{attachmentSummary(p.attachments, (id) => serverNames.get(id) ?? id)}</Badge>
+            {/if}
             <span class="grow"></span>
             <IconButton icon="copy" size="sm" label={`Copy ${p.name || "prompt"}`} onclick={() => void copyBody(p)} />
             <IconButton icon="edit" size="sm" label={`Edit ${p.name || "prompt"}`} onclick={() => openEdit(p)} />

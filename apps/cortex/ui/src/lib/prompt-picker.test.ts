@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { emptyPromptsText, pickerPrompts } from "./prompt-picker.js";
 import type { PromptType, StoredPrompt } from "./stores/prompt-store.js";
 
-const p = (id: number, type: PromptType, name = `p${id}`, body = `body ${id}`): StoredPrompt => ({ id, name, body, type, tags: "", createdAt: id, updatedAt: id });
+const p = (id: number, type: PromptType, name = `p${id}`, body = `body ${id}`): StoredPrompt => ({ id, name, body, type, tags: "", attachments: { tools: [], mcpServerIds: [] }, createdAt: id, updatedAt: id });
 
 describe("pickerPrompts", () => {
   // Regression: a system-prompt field's picker (system, persona) showed "No saved prompts yet"
