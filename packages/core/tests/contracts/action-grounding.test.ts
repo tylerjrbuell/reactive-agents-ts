@@ -57,6 +57,19 @@ describe("requestedChange — imperative mutation intent in the current turn", (
     expect(requestedChange("Could you please fix the failing build?")).toBeDefined();
   });
 
+  it("'change dir' (navigate, i.e. cd) is not a mutation; renaming the dir still is (01M6Q8GS)", () => {
+    // Verbatim task of run 01M6Q8GSPQ3Y526HCCTJCNE3X1 (cortex chat): a false
+    // positive in rax-diagnose's ungrounded-success cause (2026-11-30).
+    const task =
+      "--- Conversation history ---\nUser: how many photos are in my photos dir?\nAssistant: **0**\n\nNo `photos` directory exists in the current sandboxed working directory (which is empty).\n\n--- Current message ---\nCan you change dir?";
+    expect(requestedChange(task)).toBeUndefined();
+    expect(requestedChange("Change directory to src and list the files.")).toBeUndefined();
+    expect(requestedChange("Please change into the photos folder.")).toBeUndefined();
+    expect(requestedChange("Change the dir name to archive.")).toBeDefined();
+    expect(requestedChange("Change dir name to archive.")).toBeDefined();
+    expect(requestedChange("Can you change the config?")).toBeDefined();
+  });
+
   it("a non-text turn passed as '' asks for nothing", () => {
     expect(requestedChange("")).toBeUndefined();
   });
@@ -68,6 +81,20 @@ describe("claimedChange — a completed-change claim in the answer", () => {
     expect(claimedChange("I've fixed the off-by-one in paginate.")).toBeDefined();
     expect(claimedChange("I could not have changed the file without a tool.")).toBeUndefined();
     expect(claimedChange("The bug is in paginate.ts at line 4.")).toBeUndefined();
+  });
+
+  it("an embedded or direct question about what changed is not a claim (01M7TDWE)", () => {
+    // Verbatim final output of run 01M7TDWEHVQZ6M2RBS712EM8KZ (spawn-agent
+    // failed): a false positive in rax-diagnose's ungrounded-success cause.
+    const answer =
+      "I apologize, it seems I made a mistake. I attempted to spawn an agent with a task that requires direct execution of shell commands and file system operations, which I am not equipped to do. My role is to provide information and activate skills, not to directly perform code modifications or run tests.\n\nHowever, I can still guide you through the process of updating the documentation by using the `update-docs` skill. I will break down the `update-docs` skill into actionable steps that you can perform.\n\nLet's start by determining what has changed in the codebase, as outlined in Step 1 of the `update-docs` skill. Please provide the output of the following commands:\n\n1. `git diff --name-only HEAD`\n2. `git diff --stat HEAD`\n3. `bun run repo test`\n\nOnce you provide this information, I can help you categorize the changes and guide you through the subsequent steps of updating the documentation.";
+    expect(claimedChange(answer)).toBeUndefined();
+    expect(claimedChange("Check which were modified since the last commit.")).toBeUndefined();
+    expect(claimedChange("Has the config been updated?")).toBeUndefined();
+    expect(claimedChange("Have you changed the tests?")).toBeUndefined();
+    expect(claimedChange("I changed the config.")).toBeDefined();
+    expect(claimedChange("Here is what was changed: the timeout is now 30s.")).toBeDefined();
+    expect(claimedChange("The config has been updated. What else?")).toBeDefined();
   });
 });
 
@@ -168,6 +195,26 @@ describe("judgeActionGrounding — spike runs (N1)", () => {
     });
     expect(v.grounded).toBe(false);
     if (!v.grounded) expect(v.code).toBe("action-failed");
+  });
+});
+
+describe("judgeActionGrounding — rax-diagnose false positives (2026-11-30)", () => {
+  it("01M6Q8GS: 'Can you change dir?' answered with a no, zero actions => grounded", () => {
+    const v = judgeActionGrounding({
+      task: "--- Current message ---\nCan you change dir?",
+      answer: "**No.** The environment enforces a fixed sandboxed working root.",
+      toolResults: [],
+    });
+    expect(v.grounded).toBe(true);
+  });
+
+  it("01M7TDWE: failed spawn-agent, answer asks what has changed => grounded", () => {
+    const v = judgeActionGrounding({
+      task: "Dispatch a docs warden",
+      answer: "Let's start by determining what has changed in the codebase. Please provide the output.",
+      toolResults: [call("spawn-agent", false)],
+    });
+    expect(v.grounded).toBe(true);
   });
 });
 

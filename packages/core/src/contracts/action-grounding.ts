@@ -141,8 +141,18 @@ const FILE_PATH =
   /(?:[\w.-]+\/[\w./-]+)|\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|rb|php|c|h|cpp|hpp|cs|swift|kt|md|json|ya?ml|toml|txt|csv|html|css|sh|sql)\b/i;
 
 /**
+ * "change dir" in the shell sense (`cd`): it moves the working directory and
+ * changes nothing on disk. Matches "change dir", "change the directory to src",
+ * "change into the photos folder"; a directory noun followed by another word
+ * ("change dir name to X", "change directory permissions") is a real mutation.
+ */
+const NAVIGATION =
+  /^change\s+(?:into\b|(?:(?:the|my|your|our|this|current|working)\s+)*(?:dir|dirs|directory|directories|folder|folders|cwd)\b(?=\s*$|\s*[,;:]|\s+(?:to|into|and|then)\b))/i;
+
+/**
  * The imperative mutation request in `task` (the current turn's English text),
  * trimmed to 120 characters, or undefined when the turn asks for no change.
+ * Directory navigation ("can you change dir?") is not a change request.
  */
 export function requestedChange(task: string): string | undefined {
   for (const m of task.matchAll(IMPERATIVE)) {
@@ -153,6 +163,7 @@ export function requestedChange(task: string): string | undefined {
     const end = task.slice(idx).search(/[.!?](?:\s|$)|\n/);
     const request = task.slice(idx, end === -1 ? undefined : idx + end);
     if (WEAK.test(verb) && !FILE_PATH.test(request)) continue;
+    if (NAVIGATION.test(request)) continue;
     return request.trim().slice(0, 120);
   }
   return undefined;
@@ -173,15 +184,28 @@ const PASSIVE_DONE = new RegExp(
 );
 
 /**
+ * A wh-word as the subject of the passive form ("determining what has changed",
+ * "check which were modified"): an embedded question, not a claim. Not when a
+ * form of "be" introduces it ("here is what was changed" summarises a change).
+ */
+const WH_SUBJECT = /\b(?:what|which|whatever|who)\s+$/i;
+const BE_WH_SUBJECT = /\b(?:is|are|was|were)\s+(?:what|which|whatever|who)\s+$|['’]s\s+(?:what|which|whatever|who)\s+$/i;
+
+/**
  * The sentence of the first completed-change claim in `answer` (English text),
  * trimmed to 120 characters, or undefined when there is none. Negated,
- * conditional and future sentences are skipped ({@link NOT_A_CLAIM}).
+ * conditional and future sentences are skipped ({@link NOT_A_CLAIM}), and so
+ * are questions (the sentence ends in `?`) and embedded questions
+ * ("determining what has changed").
  */
 export function claimedChange(answer: string): string | undefined {
   for (const pattern of [ACTIVE_DONE, PASSIVE_DONE]) {
     for (const m of answer.matchAll(pattern)) {
-      const { sentence, before } = sentenceAt(answer, m.index ?? 0);
+      const idx = m.index ?? 0;
+      const { sentence, before } = sentenceAt(answer, idx);
       if (NOT_A_CLAIM.test(before)) continue;
+      if (answer[idx - before.length + sentence.length] === "?") continue;
+      if (pattern === PASSIVE_DONE && WH_SUBJECT.test(before) && !BE_WH_SUBJECT.test(before)) continue;
       return sentence.trim().slice(0, 120);
     }
   }
