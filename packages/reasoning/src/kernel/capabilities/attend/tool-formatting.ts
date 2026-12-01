@@ -364,15 +364,15 @@ export function filterToolsByRelevance(
       // Check 2: distinctive slug parts (non-generic action verbs) match raw task words.
       // Uses raw task words — NOT expanded keywords — to avoid matching all tools in a
       // namespace just because the task mentions the namespace (e.g. "GitHub").
-      const rawTaskWords = new Set(taskWords);
-      const allSlugParts = localSlugSpaced.split(/\s+/);
-      const distinctiveParts = allSlugParts.filter(
-        (sp) => sp.length > 3 && !GENERIC_SLUG_TOKENS.has(sp),
-      );
+      // A slug part that repeats the namespace ("notion" in notion/notion-search)
+      // is not distinctive either (2026-12-01: a task naming Notion marked all 77
+      // Notion tools relevant). Plurals match their singular ("pages" ~ "page").
+      const distinctiveParts = namespacedSlugParts(tool.name).filter(isDistinctiveSlugPart);
       // If the tool has distinctive parts, require at least one to be in the task.
       // If all parts are generic (e.g. "get_data"), fall back to full-slug verbatim.
+      const stemmedWords = stemmedTaskWords(taskLower);
       const slugPartsMatch = distinctiveParts.length > 0
-        ? distinctiveParts.some((sp) => rawTaskWords.has(sp))
+        ? distinctiveParts.some((sp) => stemmedWords.has(stemWord(sp)))
         : false;
       (fullSlugMatch || slugPartsMatch ? primary : secondary).push(tool);
     } else {
@@ -412,6 +412,75 @@ export function filterToolsByRelevance(
   }
 
   return { primary, secondary };
+}
+
+/** Singular form for matching: "pages" -> "page". Words of 4 chars or less stay ("news", "data"). */
+function stemWord(word: string): string {
+  return word.length > 4 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
+}
+
+/** The task's words, split on any non-alphanumeric run and stemmed. */
+function stemmedTaskWords(taskLower: string): ReadonlySet<string> {
+  return new Set(taskLower.split(/[^a-z0-9]+/).filter((w) => w.length > 0).map(stemWord));
+}
+
+/** A slug part that can mark a tool relevant on its own (not a generic verb or noun). */
+const isDistinctiveSlugPart = (part: string): boolean => part.length > 3 && !GENERIC_SLUG_TOKENS.has(part);
+
+/**
+ * The local slug's words of a namespaced tool, minus any word that repeats the
+ * namespace: `notion/notion-create-pages` -> `["create", "pages"]`. The
+ * namespace is the server, so it says nothing about which of its tools fits.
+ */
+function namespacedSlugParts(name: string): readonly string[] {
+  const lower = name.toLowerCase();
+  const segments = lower.split("/");
+  const slug = segments.pop() ?? "";
+  const namespaceWords = new Set(segments.flatMap((s) => s.split(/[-_\s]+/)));
+  return slug.split(/[-_\s]+/).filter((p) => p.length > 0 && !namespaceWords.has(p));
+}
+
+/**
+ * Action verbs among the generic slug words. A verb the task shares with a
+ * slug ("Get the prices" vs `get-users`) says what kind of call, not which
+ * tool, so it only orders tools that have other evidence.
+ */
+const ACTION_VERB_SLUG_TOKENS = new Set([
+  "list", "get", "create", "update", "delete", "add", "set", "check",
+  "find", "fetch", "read", "write", "send", "push", "pull", "make", "edit",
+  "open", "close", "move", "copy", "show", "view", "search", "request", "review", "reply",
+]);
+
+/**
+ * Tools ranked by keyword relevance to the task, most relevant first. Score:
+ * a tool {@link filterToolsByRelevance} marks primary gets 4, then each slug
+ * word the task contains (namespace words excluded, plurals matched to
+ * singulars, 3+ chars) adds 2, or 1 for an action verb ("create", "get").
+ * A tool whose only evidence is action verbs is left out, as is a tool with
+ * none. Ties keep catalog order. Deterministic, no LLM, slug words only. The
+ * schema budget fills by this order so a needed large tool is never passed
+ * over for small, unrelated ones.
+ */
+export function rankToolsByRelevance(
+  taskDescription: string,
+  schemas: readonly ToolSchema[],
+): readonly ToolSchema[] {
+  const words = stemmedTaskWords(taskDescription.toLowerCase());
+  const primary = new Set(filterToolsByRelevance(taskDescription, schemas).primary);
+  const score = (tool: ToolSchema): { readonly total: number; readonly verbOnly: boolean } => {
+    const parts = tool.name.includes("/")
+      ? namespacedSlugParts(tool.name)
+      : tool.name.toLowerCase().split(/[-_\s]+/);
+    const matched = parts.filter((p) => p.length >= 3 && words.has(stemWord(p)));
+    const verbOnly = !primary.has(tool) && matched.every((p) => ACTION_VERB_SLUG_TOKENS.has(p));
+    const total = (primary.has(tool) ? 4 : 0) + matched.reduce((n, p) => n + (ACTION_VERB_SLUG_TOKENS.has(p) ? 1 : 2), 0);
+    return { total, verbOnly };
+  };
+  return schemas
+    .map((tool, index) => ({ tool, index, ...score(tool) }))
+    .filter((r) => r.total > 0 && !r.verbOnly)
+    .sort((a, b) => b.total - a.total || a.index - b.index)
+    .map((r) => r.tool);
 }
 
 // ── Tool Result Compression ───────────────────────────────────────────────────

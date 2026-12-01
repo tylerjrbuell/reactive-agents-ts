@@ -4,8 +4,83 @@
 // schema path), so a field added to `ToolParameter` cannot drop here. This
 // module only applies the compact-profile rule.
 
+import { Effect } from "effect";
 import { toParameterJsonSchema, type ParameterJsonSchema } from "@reactive-agents/tools";
-import { toToolParameter, type ToolParamSchema } from "../attend/tool-formatting.js";
+import { estimateTokenCount, type TokenizerFamily } from "@reactive-agents/llm-provider";
+import {
+  compactToolDescription,
+  toToolParameter,
+  type CompactDescriptionMode,
+  type ToolParamSchema,
+  type ToolSchema,
+} from "../attend/tool-formatting.js";
+import { sanitizeToolName } from "../attend/context-utils.js";
+import { META_TOOLS } from "../../state/kernel-constants.js";
+import type { SchemaBudget } from "../../../assembly/capability.js";
+
+/** How the active profile renders a tool on the wire (think.ts's `toWireTool` inputs). */
+export interface WireToolProfile {
+  /** Compact profiles ("names-only"/"names-and-types", the local tier) strip description prose. */
+  readonly compactProfile: boolean;
+  /** What a compact profile keeps of a description (`harness.compactCallConstraints`). */
+  readonly compactMode: CompactDescriptionMode;
+}
+
+/** One provider `tools:` entry, exactly as think.ts ships it. */
+export interface WireTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Record<string, unknown>;
+}
+
+/**
+ * The provider wire entry for one kernel tool schema under `profile`: the
+ * sanitized name, the profile's description, and an object input schema built
+ * by {@link buildWireParameterSchema}. Byte-identical to the entry think.ts's
+ * `toWireTool` builds (pinned by tests/kernel/tool-schema-budget.test.ts), so
+ * the schema budget bills what ships.
+ */
+export function toWireTool(ts: ToolSchema, profile: WireToolProfile): WireTool {
+  return {
+    name: sanitizeToolName(ts.name),
+    description: profile.compactProfile ? compactToolDescription(ts, profile.compactMode) : ts.description,
+    inputSchema: {
+      type: "object" as const,
+      properties: Object.fromEntries(
+        (ts.parameters ?? []).map((p) => [p.name, buildWireParameterSchema(p, profile.compactProfile)]),
+      ),
+      required: (ts.parameters ?? []).filter((p) => p.required).map((p) => p.name),
+    },
+  };
+}
+
+/** True when a tool is a harness affordance, which native FC keeps off the wire (think.ts `baseWireToolSchemas`). */
+export const isHarnessTool = (ts: ToolSchema): boolean =>
+  ts.scope === "harness" || (ts.scope !== "domain" && META_TOOLS.has(ts.name));
+
+/**
+ * The schema budget's unit: one tool's wire entry for the active profile, in
+ * tokens from the shared estimator (`estimateTokenCount`, the same arithmetic
+ * the head-truncation guard bills the `tools:` array with). On native FC a
+ * harness tool does not ship, so it costs 0. Memoized per schema object.
+ */
+export function wireSchemaCost(
+  profile: WireToolProfile,
+  options: { readonly tokenizerFamily?: TokenizerFamily; readonly nativeFC: boolean },
+): SchemaBudget<ToolSchema>["cost"] {
+  const memo = new WeakMap<ToolSchema, number>();
+  return (ts) => {
+    const known = memo.get(ts);
+    if (known !== undefined) return known;
+    const tokens = options.nativeFC && isHarnessTool(ts)
+      ? 0
+      : Effect.runSync(
+          estimateTokenCount([{ role: "user", content: JSON.stringify(toWireTool(ts, profile)) }], options.tokenizerFamily),
+        );
+    memo.set(ts, tokens);
+    return tokens;
+  };
+}
 
 /**
  * Build the wire JSON-schema fragment for a single tool parameter. Compact

@@ -28,7 +28,9 @@ import { asksForComputedAggregate, withComputeToolSchema, COMPUTE_TOOL } from ".
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
-import { DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET, toolSchemaBudgetChars } from "../../../assembly/capability.js";
+import { DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET, toolSchemaBudgetTokens } from "../../../assembly/capability.js";
+import { resolveCapability as resolveModelCapability } from "@reactive-agents/llm-provider";
+import { wireSchemaCost } from "./wire-parameter-schema.js";
 
 /** Explicit param surface for {@link resolveThinkToolSurface}. */
 export interface ResolveThinkSurfaceParams {
@@ -223,11 +225,23 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       withheld,
       ...(stableList && state.meta.stableToolList !== undefined ? { pin: state.meta.stableToolList } : {}),
       // Index-mode schema budget: the same window and output reserve the
-      // projection's capability is resolved with (from-kernel-state.ts).
-      schemaBudgetChars: toolSchemaBudgetChars(
-        resolveEffectiveNumCtx(profile) ?? DEFAULT_PROJECTION_WINDOW,
-        PROJECTION_OUTPUT_BUDGET,
-      ),
+      // projection's capability is resolved with (from-kernel-state.ts),
+      // billed in wire tokens of what ships: the active profile's wire entry
+      // (think.ts `toWireTool` rule), through the shared token estimator with
+      // the model's tokenizer family (the head-truncation guard's arithmetic).
+      schemaBudget: {
+        tokens: toolSchemaBudgetTokens(resolveEffectiveNumCtx(profile) ?? DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET),
+        cost: wireSchemaCost(
+          {
+            compactProfile: profile.toolSchemaDetail === "names-only" || profile.toolSchemaDetail === "names-and-types",
+            compactMode: h.compactCallConstraints === true ? "constraints" : "none",
+          },
+          {
+            tokenizerFamily: resolveModelCapability(input.providerName ?? "", input.modelId ?? "").tokenizerFamily,
+            nativeFC: context.toolCallingDriver.mode === "native-fc",
+          },
+        ),
+      },
     });
     // Run posture (plan): the model is OFFERED only the posture-allowed surface.
     // `universe` stays whole on purpose — a call to a withheld tool must still

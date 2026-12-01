@@ -10,7 +10,8 @@
  */
 
 import { compactToolDescription, type ToolSchema } from "../attend/tool-formatting.js";
-import { fillWithinChars } from "../../../assembly/capability.js";
+import { fillWithinBudget, type SchemaBudget } from "../../../assembly/capability.js";
+import { isHarnessTool } from "./wire-parameter-schema.js";
 
 /**
  * Lightweight tool index (2026-08-19, RA_TOOL_INDEX — see
@@ -30,20 +31,25 @@ function cappedHiddenTools(
   universe: readonly ToolSchema[],
   visible: readonly ToolSchema[],
   maxEntries?: number,
-  budgetChars?: number,
+  budget?: SchemaBudget<ToolSchema>,
 ): { readonly promoted: readonly ToolSchema[]; readonly listed: readonly ToolSchema[]; readonly overflow: number } {
   const visibleNames = new Set(visible.map((ts) => ts.name));
-  const hidden = universe.filter((ts) => !visibleNames.has(ts.name));
+  // Harness tools are never indexed: a hidden one is hidden by its own offer
+  // rule (`recall` before anything is stored), and promoting it would put a
+  // harness tool in a native-FC slot (2026-12-01: `recall` rode the wire this
+  // way on turn 1 of the context-starvation bench, past both rules).
+  const hidden = universe.filter((ts) => !visibleNames.has(ts.name) && !isHarnessTool(ts));
   const capped = maxEntries && maxEntries > 0 && hidden.length > maxEntries
     ? hidden.slice(0, maxEntries)
     : hidden;
   // Schema budget (index mode, `ResolvedToolSurface.indexBudgetChars`): promote
-  // compact schemas while they fit; the rest of the capped set is listed by
+  // compact schemas while they fit, billed by the budget's own wire-token
+  // cost of the promoted schema; the rest of the capped set is listed by
   // name and one line. No budget: every capped tool is promoted (as before).
-  const promoted = budgetChars === undefined
+  const promoted = budget === undefined
     ? capped
     : (() => {
-        const fit = new Set(fillWithinChars(capped.map(promote), 0, budgetChars).map((ts) => ts.name));
+        const fit = new Set(fillWithinBudget(capped.map(promote), 0, budget, "skip").map((ts) => ts.name));
         return capped.filter((ts) => fit.has(ts.name));
       })();
   const promotedNames = new Set(promoted.map((ts) => ts.name));
@@ -94,10 +100,10 @@ export function buildToolIndexCallableSchemas(
   universe: readonly ToolSchema[],
   visible: readonly ToolSchema[],
   maxEntries?: number,
-  /** Schema chars left for promotion (`ResolvedToolSurface.indexBudgetChars`); absent: no cap. */
-  budgetChars?: number,
+  /** Wire-token budget left for promotion (`ResolvedToolSurface.indexBudgetChars`); absent: no cap. */
+  budget?: SchemaBudget<ToolSchema>,
 ): readonly ToolSchema[] {
-  const { promoted } = cappedHiddenTools(universe, visible, maxEntries, budgetChars);
+  const { promoted } = cappedHiddenTools(universe, visible, maxEntries, budget);
   // The shared trimmer (2026-11-10): first sentence plus the sentences that
   // limit a parameter's values. First-sentence-only dropped "type is one of
   // ..." from every promoted tool.
@@ -118,8 +124,8 @@ export function buildToolIndexText(
    * Undefined/0 ⇒ no cap ("index" mode's unbounded behavior).
    */
   maxEntries?: number,
-  /** Schema chars left for promotion (`ResolvedToolSurface.indexBudgetChars`); absent: no cap. */
-  budgetChars?: number,
+  /** Wire-token budget left for promotion (`ResolvedToolSurface.indexBudgetChars`); absent: no cap. */
+  budget?: SchemaBudget<ToolSchema>,
 ): string {
   // Fix (2026-08-19, found live investigating why `index` mode cost MORE
   // per tool than `full` mode despite carrying LESS information per tool):
@@ -136,7 +142,7 @@ export function buildToolIndexText(
   // schema, so it gets the one prose line here (name + first sentence). A call
   // by name resolves (the resolver heals against `universe`) and, once used,
   // the tool is visible with its full schema on the next turn.
-  const { listed, overflow } = cappedHiddenTools(universe, visible, maxEntries, budgetChars);
+  const { listed, overflow } = cappedHiddenTools(universe, visible, maxEntries, budget);
   const parts: string[] = [];
   if (listed.length > 0) {
     parts.push(

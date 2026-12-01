@@ -10,7 +10,8 @@
 // and the model re-fetched prices it had already read (crypto-price x6).
 //
 // Rule pinned here (one budget rule, no per-model branch): in index mode the
-// visible schemas fit `toolSchemaBudgetChars(window, outputBudget)`. When the
+// visible schemas fit `toolSchemaBudgetTokens(window, outputBudget)`, billed in
+// wire tokens of what ships (`wireSchemaCost`, since 2026-12-01). When the
 // configured surface does not fit, the allowlist bounds permission, not
 // visibility: the needed set (required, relevant, used, discovered, builtin
 // floor, meta) keeps full schemas, then hidden tools are promoted as compact
@@ -35,12 +36,14 @@ import { noopHooks, type KernelContext, type KernelState } from "../../src/kerne
 import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
 import { resolveHarnessConfig, fromDisclosureMode } from "../../src/harness-config.js";
 import {
-  schemaChars,
-  toolSchemaBudgetChars,
-  MIN_TOOL_SCHEMA_BUDGET_CHARS,
+  budgetCost,
+  toolSchemaBudgetTokens,
+  MIN_TOOL_SCHEMA_BUDGET_TOKENS,
   PROJECTION_OUTPUT_BUDGET,
+  type SchemaBudget,
 } from "../../src/assembly/capability.js";
-import type { ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
+import { toWireTool, wireSchemaCost, type WireToolProfile } from "../../src/kernel/capabilities/reason/wire-parameter-schema.js";
+import { compactToolDescription, type ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 
 /** The trace's allowlisted domain tools (run-started.config.builder.tools.allowedNames). */
 const NOTION = [
@@ -77,7 +80,11 @@ const TASK =
   "Find the current price of the major crypto currencies (BTC ,XRP, ETH, XLM) and research each currency market trends then create a new Notion page with the markdown report in it";
 
 const INDEX = resolveHarnessConfig(fromDisclosureMode("index"));
-const BUDGET = toolSchemaBudgetChars(32_768, PROJECTION_OUTPUT_BUDGET);
+// The end-to-end turn below runs the mid profile (full wire detail) on native FC
+// with no provider named, so the wire unit is the full entry, no tokenizer family.
+const WIRE_PROFILE: WireToolProfile = { compactProfile: false, compactMode: "none" };
+const budgetOf = (tokens: number): SchemaBudget<ToolSchema> => ({ tokens, cost: wireSchemaCost(WIRE_PROFILE, { nativeFC: true }) });
+const BUDGET = budgetOf(toolSchemaBudgetTokens(32_768, PROJECTION_OUTPUT_BUDGET));
 
 const base = {
   finalAnswerSchema: simple("final-answer", "Emit the final answer"),
@@ -95,7 +102,8 @@ const base = {
   harness: INDEX,
 };
 
-const total = (xs: readonly ToolSchema[]) => xs.reduce((n, t) => n + schemaChars(t), 0);
+/** Wire tokens of a set, in the budget's unit. */
+const total = (xs: readonly ToolSchema[]) => budgetCost(xs, BUDGET);
 const names = (xs: readonly ToolSchema[]) => xs.map((t) => t.name);
 
 describe("index mode: the tool surface fits its share of the input budget", () => {
@@ -103,15 +111,15 @@ describe("index mode: the tool surface fits its share of the input budget", () =
     ...base,
     augmented: [...DOMAIN, ...META],
     allowedTools: ALLOWED,
-    schemaBudgetChars: BUDGET,
+    schemaBudget: BUDGET,
   });
 
   it("the trace's configured surface is over budget (fixture sanity)", () => {
-    expect(total([...DOMAIN, ...META])).toBeGreaterThan(BUDGET);
+    expect(total([...DOMAIN, ...META])).toBeGreaterThan(BUDGET.tokens);
   });
 
   it("visible schemas fit the budget; the allowlist is not a visibility reason", () => {
-    expect(total(surface.visible)).toBeLessThanOrEqual(BUDGET);
+    expect(total(surface.visible)).toBeLessThanOrEqual(BUDGET.tokens);
     expect(surface.visible.length).toBeLessThan(DOMAIN.length);
     for (const t of surface.visible) expect(surface.reasons.get(t.name)).not.toContain("allowed-floor");
   });
@@ -125,7 +133,7 @@ describe("index mode: the tool surface fits its share of the input budget", () =
   it("promoted compact schemas stay within the rest of the budget; every other hidden tool is in the index by name", () => {
     expect(surface.indexBudgetChars).toBeDefined();
     const promoted = buildToolIndexCallableSchemas(surface.universe, surface.visible, undefined, surface.indexBudgetChars);
-    expect(total(surface.visible) + total(promoted)).toBeLessThanOrEqual(BUDGET);
+    expect(total(surface.visible) + total(promoted)).toBeLessThanOrEqual(BUDGET.tokens);
     const text = buildToolIndexText(surface.universe, surface.visible, undefined, surface.indexBudgetChars);
     const shown = new Set([...names(surface.visible), ...names(promoted)]);
     const indexed = DOMAIN.filter((t) => !shown.has(t.name));
@@ -150,7 +158,7 @@ describe("index mode: the tool surface fits its share of the input budget", () =
       augmented: [...DOMAIN, ...META],
       allowedTools: ALLOWED,
       toolsUsed: ["notion/notion-create-pages", "crypto-price"],
-      schemaBudgetChars: BUDGET,
+      schemaBudget: BUDGET,
     });
     expect(names(next.visible)).toContain("notion/notion-create-pages");
     expect(names(next.visible)).toContain("crypto-price");
@@ -164,17 +172,17 @@ describe("controls: the budget changes nothing that fits", () => {
       ...base,
       augmented: [...small, ...META],
       allowedTools: names(small),
-      schemaBudgetChars: BUDGET,
+      schemaBudget: BUDGET,
     });
     for (const t of small) expect(names(r.visible)).toContain(t.name);
     expect(buildToolIndexText(r.universe, r.visible, undefined, r.indexBudgetChars)).toBe("");
   });
 
   it("a 2,048-token window (unknown model) still ships a small set: the budget has a floor", () => {
-    const tiny = toolSchemaBudgetChars(2048, PROJECTION_OUTPUT_BUDGET);
-    expect(tiny).toBe(MIN_TOOL_SCHEMA_BUDGET_CHARS);
+    const tiny = toolSchemaBudgetTokens(2048, PROJECTION_OUTPUT_BUDGET);
+    expect(tiny).toBe(MIN_TOOL_SCHEMA_BUDGET_TOKENS);
     const tool = simple("seam_marker_tool", "A marker tool");
-    const r = resolveToolSurface({ ...base, taskText: "say hi", augmented: [tool, ...META], allowedTools: [tool.name], schemaBudgetChars: tiny });
+    const r = resolveToolSurface({ ...base, taskText: "say hi", augmented: [tool, ...META], allowedTools: [tool.name], schemaBudget: budgetOf(tiny) });
     expect(names(r.visible)).toContain("seam_marker_tool");
   });
 
@@ -184,11 +192,11 @@ describe("controls: the budget changes nothing that fits", () => {
       taskText: "say hi",
       augmented: [...NOTION.map(mcp), ...META],
       allowedTools: NOTION,
-      schemaBudgetChars: BUDGET,
+      schemaBudget: BUDGET,
     });
     const domain = r.visible.filter((t) => t.name.startsWith("notion/"));
     expect(domain.length).toBeGreaterThan(0);
-    expect(total(r.visible)).toBeLessThanOrEqual(BUDGET);
+    expect(total(r.visible)).toBeLessThanOrEqual(BUDGET.tokens);
   });
 
   it("no budget given: the allowlist floor is unchanged (all 36 visible as allowed-floor)", () => {
@@ -204,7 +212,7 @@ describe("controls: the budget changes nothing that fits", () => {
       lazyMode: false,
       augmented: [...DOMAIN, ...META],
       allowedTools: ALLOWED,
-      schemaBudgetChars: BUDGET,
+      schemaBudget: BUDGET,
     });
     for (const t of DOMAIN) expect(names(r.visible)).toContain(t.name);
     expect(r.indexBudgetChars).toBeUndefined();
@@ -260,9 +268,22 @@ describe("end to end: the wire request in index mode with the trace's 40-tool al
     const request = await captureWire();
     const wire = (request.tools ?? []) as readonly { name: string }[];
     expect(wire.length).toBeLessThan(DOMAIN.length);
-    // The budget is billed in ToolSchema JSON chars; the wire shape (inputSchema
-    // wrapper, sanitized names) differs by a few percent.
-    expect(JSON.stringify(request.tools).length).toBeLessThanOrEqual(BUDGET * 1.05);
+    // The budget bills what ships: every wire entry is byte-identical to the
+    // budget unit's `toWireTool` of its kernel schema (a visible schema, or a
+    // promoted one with its summary description), so the billed total is the
+    // wire's own total, and it fits the budget.
+    const kernelByWire = new Map([...DOMAIN, ...META].map((t) => [toWireTool(t, WIRE_PROFILE).name, t]));
+    let billed = 0;
+    for (const entry of request.tools ?? []) {
+      const kernel = kernelByWire.get(entry.name);
+      expect(kernel).toBeDefined();
+      const visible = toWireTool(kernel!, WIRE_PROFILE);
+      const promoted = { ...kernel!, description: compactToolDescription(kernel!, "summary") };
+      const asPromoted = toWireTool(promoted, WIRE_PROFILE);
+      expect([JSON.stringify(visible), JSON.stringify(asPromoted)]).toContain(JSON.stringify(entry));
+      billed += BUDGET.cost(JSON.stringify(entry) === JSON.stringify(visible) ? kernel! : promoted);
+    }
+    expect(billed).toBeLessThanOrEqual(BUDGET.tokens);
     const sanitized = new Set(wire.map((t) => t.name));
     const missing = DOMAIN.filter((t) => !sanitized.has(t.name) && !sanitized.has(t.name.replace(/\//g, "_")));
     expect(missing.length).toBeGreaterThan(0);

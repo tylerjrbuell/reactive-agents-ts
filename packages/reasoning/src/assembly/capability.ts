@@ -111,40 +111,69 @@ export const PROJECTION_OUTPUT_BUDGET = 2000;
 export const TOOL_SCHEMA_SHARE = 0.25;
 
 /**
- * Chars of tool schema a request may carry in index mode: {@link TOOL_SCHEMA_SHARE}
- * of the input budget (`window - outputBudget` tokens, 4 chars per token, the
- * proxy assembly uses everywhere). The one formula behind the tool surface's
- * schema budget and the index's promotion cap.
+ * Tokens of tool schema a request may carry in index mode: {@link TOOL_SCHEMA_SHARE}
+ * of the input budget (`window - outputBudget` tokens). The one formula behind
+ * the tool surface's schema budget and the index's promotion cap. Billed
+ * against the wire schema that ships ({@link SchemaBudget.cost}), never the
+ * kernel `ToolSchema` JSON: that object carries full descriptions and an MCP
+ * parameter's nested schema twice, and measured 6.5x the compact wire, so a
+ * budget billed in it shipped about 5% of the window instead of 25%
+ * (wiki/Experiments/2026-12-01-tool-context-spikes.md).
  */
-export function toolSchemaBudgetChars(window: number, outputBudget: number): number {
-  return Math.max(MIN_TOOL_SCHEMA_BUDGET_CHARS, Math.floor(Math.max(0, window - outputBudget) * TOOL_SCHEMA_SHARE * 4));
+export function toolSchemaBudgetTokens(window: number, outputBudget: number): number {
+  return Math.max(MIN_TOOL_SCHEMA_BUDGET_TOKENS, Math.floor(Math.max(0, window - outputBudget) * TOOL_SCHEMA_SHARE));
 }
 
 /**
- * Floor of the schema budget (about 2K tokens: the healthy 13-tool run above
- * shipped 2.4K). A window at or under the 2,000-token output reserve (an
- * unknown model resolves 2,048) would otherwise get a budget of almost zero
- * and no tool would ship with its schema.
+ * Floor of the schema budget (the healthy 13-tool run above shipped about 2.4K
+ * tokens). A window at or under the 2,000-token output reserve (an unknown
+ * model resolves 2,048) would otherwise get a budget of almost zero and no
+ * tool would ship with its schema.
  */
-export const MIN_TOOL_SCHEMA_BUDGET_CHARS = 8000;
+export const MIN_TOOL_SCHEMA_BUDGET_TOKENS = 2000;
 
-/** Size of one tool schema in the same chars proxy compaction bills schemas by. */
-export function schemaChars(schema: unknown): number {
-  return JSON.stringify(schema).length;
+/**
+ * A tool-schema budget and the unit it is billed in: `cost` is one tool's size
+ * as it ships on the wire for the active profile, in estimated tokens
+ * (`wireSchemaCost`, kernel/capabilities/reason/wire-parameter-schema.ts).
+ */
+export interface SchemaBudget<T = unknown> {
+  /** Tokens left to spend. */
+  readonly tokens: number;
+  /** Wire tokens one tool costs (0 for a tool that does not ship). */
+  readonly cost: (tool: T) => number;
+}
+
+/** Total wire tokens of `tools` under `budget`'s unit. */
+export function budgetCost<T>(tools: readonly T[], budget: SchemaBudget<T>): number {
+  return tools.reduce((n, t) => n + budget.cost(t), 0);
 }
 
 /**
- * Greedy fill: the `candidates` (in order) that fit in `budgetChars` after
- * `spentChars`, skipping any one that does not fit. Deterministic.
+ * Greedy fill over `candidates` (in order) within `budget.tokens` after
+ * `spent`. `"skip"` passes over a candidate that does not fit and keeps
+ * trying smaller ones; `"prefix"` stops at the first that does not fit, so a
+ * lower-ranked candidate never takes the place of a higher-ranked one.
+ * Deterministic.
  */
-export function fillWithinChars<T>(candidates: readonly T[], spentChars: number, budgetChars: number): readonly T[] {
-  let spent = spentChars;
-  return candidates.filter((c) => {
-    const size = schemaChars(c);
-    if (spent + size > budgetChars) return false;
-    spent += size;
-    return true;
-  });
+export function fillWithinBudget<T>(
+  candidates: readonly T[],
+  spent: number,
+  budget: SchemaBudget<T>,
+  mode: "skip" | "prefix",
+): readonly T[] {
+  let used = spent;
+  const kept: T[] = [];
+  for (const c of candidates) {
+    const size = budget.cost(c);
+    if (used + size > budget.tokens) {
+      if (mode === "prefix") break;
+      continue;
+    }
+    used += size;
+    kept.push(c);
+  }
+  return kept;
 }
 
 export function resolveCapability(input: CapabilityInput): ResolvedCapability {
