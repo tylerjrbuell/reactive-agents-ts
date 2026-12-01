@@ -27,6 +27,7 @@ import {
 } from "../../../kernel/state/kernel-constants.js";
 import { canSubstitute } from "./tool-substitution.js";
 import { brokenTools, type BrokenTool } from "./tool-health.js";
+import { isArgumentValidationError } from "../../capabilities/act/recovery-hint.js";
 
 export type ToolFailureRecovery = {
   readonly failedUnresolved: readonly string[];
@@ -51,6 +52,14 @@ export type ToolFailureRecovery = {
    * "retry" for these.
    */
   readonly broken?: readonly BrokenTool[];
+  /**
+   * Subset of `failedUnresolved` whose most-recent failure rejected the call's
+   * ARGUMENTS ({@link isArgumentValidationError}). The tool works; the
+   * arguments do not fit it. Such a tool never seeds `alternativeCandidates`:
+   * recorded run 01M8QTCZ80WW9NVSETNA2QCXP3 (2026-12-01) was steered from a
+   * rejected notion-create-pages call to notion-update-page, which cannot create.
+   */
+  readonly argumentRejected?: readonly string[];
 };
 
 export type RecoverySteeringKind = "stall" | "loop";
@@ -249,6 +258,13 @@ export function getToolFailureRecoveryFromSteps(
     }
   }
 
+  // Rejected arguments are fixed on the same tool, never by another one.
+  const argumentRejected = failedUnresolved.filter((name) =>
+    isArgumentValidationError(lastErrorByTool.get(name) ?? ""),
+  );
+  const argumentRejectedSet = new Set(argumentRejected);
+  const substitutable = failedUnresolved.filter((name) => !argumentRejectedSet.has(name));
+
   const failedUnresolvedSet = new Set(failedUnresolved);
   const requiredStillNeededSet = new Set(requiredStillNeeded);
   // An alternate is named to the model as a substitute for the failed tool, so
@@ -257,7 +273,7 @@ export function getToolFailureRecoveryFromSteps(
   // for corrected arguments on the failed tool instead.
   const alternativeCandidates = candidatePool.filter((name) => {
     if (failedUnresolvedSet.has(name)) return false;
-    if (!failedUnresolved.some((failed) => canSubstitute(failed, name))) return false;
+    if (!substitutable.some((failed) => canSubstitute(failed, name))) return false;
     return requiredStillNeededSet.has(name) || !successful.has(name);
   });
 
@@ -267,6 +283,7 @@ export function getToolFailureRecoveryFromSteps(
     policyBlocked,
     policyErrors,
     broken: brokenTools(steps).filter((b) => failedUnresolvedSet.has(b.toolName)),
+    argumentRejected,
   };
 }
 

@@ -35,7 +35,7 @@ import {
 import type { ResultCompressionConfig, SubAgentChildEnvelope } from "@reactive-agents/tools";
 import { evaluateTransform } from "../../utils/tool-parsing.js";
 import type { RunLedger } from "../../ledger/run-ledger.js";
-import { compressToolResult, nextToolResultKey, toolResultBudget } from "../attend/tool-formatting.js";
+import { compressToolResult, nextToolResultKey, toolResultBudget, type ToolSchema } from "../attend/tool-formatting.js";
 import { gatewayComplete } from "../../llm-gateway.js";
 import { extractThinkingSafeContent } from "../../utils/stream-parser.js";
 import type { ToolServiceInstance } from "../../../kernel/state/kernel-state.js";
@@ -676,6 +676,11 @@ export function executeNativeToolCall(
      */
     exposedToolNames?: ReadonlySet<string>;
     /**
+     * The called tool's schema as exposed to the model this turn. A failure
+     * that rejected the call's arguments shows this parameter shape in its hint.
+     */
+    toolSchema?: ToolSchema;
+    /**
      * Optional caller-supplied transform applied to the raw stringified tool
      * result BEFORE normalizeObservation/compression. plan-execute binds its
      * `sanitizeToolOutput` here so action-tool args/recipients are stripped
@@ -812,7 +817,7 @@ export function executeNativeToolCall(
         // context — steps and control flow cannot make it smarter, a better
         // tool_result can.
         return Effect.succeed({
-          content: `[Tool error: ${msg}${getRecoveryHint(toolCall.name, msg, config?.exposedToolNames)}]`,
+          content: `[Tool error: ${msg}${getRecoveryHint(toolCall.name, msg, config?.exposedToolNames, config?.toolSchema)}]`,
           success: false,
         });
       }),

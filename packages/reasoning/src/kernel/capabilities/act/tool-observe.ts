@@ -698,6 +698,7 @@ export function executeToolAndObserve(
     // ── 4. Execute + observe (shared core) ───────────────────────────────────
     yield* emitLog({ _tag: "tool_call", tool: toolName, iteration: ctx.iteration, timestamp: new Date() });
     const startMs = Date.now();
+    const calledSchema = ctx.schemas?.find((s) => s.name === toolName);
     const exec = yield* executeNativeToolCall(
       toolService.value,
       { id: ctx.callId, name: toolName, arguments: args },
@@ -715,6 +716,8 @@ export function executeToolAndObserve(
         // Absent schemas ⇒ empty set ⇒ hints name no tool, which is the safe
         // direction (see getRecoveryHint).
         exposedToolNames: new Set((ctx.schemas ?? []).map((s) => s.name)),
+        // The called tool's exposed schema: a rejected-arguments hint shows it.
+        ...(calledSchema !== undefined ? { toolSchema: calledSchema } : {}),
       },
     );
     const durationMs = Date.now() - startMs;

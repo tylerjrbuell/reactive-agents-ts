@@ -105,7 +105,9 @@ describe("WIRING: the recovery hint reaches the native-FC path", () => {
     // It didn't. `executeNativeToolCall` returned a bare `[Tool error: ${msg}]`
     // while `getRecoveryHint` sat unused except on the legacy driver.
     const nativeBranch = toolExec.slice(toolExec.indexOf("export function executeNativeToolCall"));
-    expect(nativeBranch).toMatch(/getRecoveryHint\(toolCall\.name, msg, config\?\.exposedToolNames\)/);
+    // The exposed-tool-names argument is required; a further argument (the
+    // failing tool's schema, for validation errors) may follow it.
+    expect(nativeBranch).toMatch(/getRecoveryHint\(toolCall\.name, msg, config\?\.exposedToolNames[,)]/);
   });
 
   it("the hint reads the EXPOSED schema, never the registry", () => {

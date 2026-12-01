@@ -216,6 +216,59 @@ export function formatToolSchemaCompact(tool: ToolSchema, callConstraints = fals
   return `- ${tool.name}(${params})${suffix}`;
 }
 
+/** Character cap on {@link formatToolParametersForRecovery}: a hint, not a manual. */
+const RECOVERY_SCHEMA_MAX_CHARS = 600;
+/** Nesting depth rendered below a top-level parameter (array items, object properties). */
+const RECOVERY_SCHEMA_MAX_DEPTH = 2;
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** One nested JSON Schema node as `type`, plus enum values, array items and object properties. */
+function renderSchemaNode(node: Readonly<Record<string, unknown>>, depth: number): string {
+  const variants = Array.isArray(node.anyOf) ? node.anyOf : Array.isArray(node.oneOf) ? node.oneOf : undefined;
+  if (typeof node.type !== "string" && variants !== undefined && variants.length > 0) {
+    return variants.map((v) => (isRecord(v) ? renderSchemaNode(v, depth) : "any")).join(" | ");
+  }
+  const type = typeof node.type === "string" ? node.type : "any";
+  const values = Array.isArray(node.enum) ? node.enum.filter((v): v is string => typeof v === "string") : [];
+  const head = values.length > 0 ? `${type} (one of: ${values.join("|")})` : type;
+  if (depth >= RECOVERY_SCHEMA_MAX_DEPTH) return head;
+  if (isRecord(node.items)) return `${head} of ${renderSchemaNode(node.items, depth + 1)}`;
+  if (!isRecord(node.properties)) return head;
+  const required = new Set(Array.isArray(node.required) ? node.required.filter((r): r is string => typeof r === "string") : []);
+  const fields = Object.entries(node.properties).map(([name, child]) => {
+    const rendered = isRecord(child) ? renderSchemaNode(child, depth + 1) : "any";
+    return `${name}: ${rendered}${required.has(name) ? ", required" : ""}`;
+  });
+  return fields.length > 0 ? `${head} {${fields.join("; ")}}` : head;
+}
+
+/**
+ * A tool's parameter shape for a validation-failure recovery hint: every
+ * parameter's name, type, required marker and enum values, plus the shape of
+ * array items and object properties two levels down. Capped at 600 chars.
+ *
+ * Recorded run 01M8QTCZ80WW9NVSETNA2QCXP3 (2026-12-01): the hint after a
+ * rejected `notion-create-pages` call showed no parameters, so the retry was
+ * another guess. The element shape of `pages` was the thing the model had wrong.
+ */
+export function formatToolParametersForRecovery(tool: ToolSchema): string {
+  if (tool.parameters.length === 0) return `${tool.name} takes no parameters`;
+  const params = tool.parameters.map((p) => {
+    const required = p.required === true ? ", required" : "";
+    // A verbatim JSON Schema (MCP registration) is the whole truth when present.
+    const verbatim: unknown = "jsonSchema" in p ? p.jsonSchema : undefined;
+    if (isRecord(verbatim)) return `${p.name} (${renderSchemaNode(verbatim, 0)}${required})`;
+    const values = p.enum !== undefined && p.enum.length > 0 ? `, one of: ${p.enum.join("|")}` : "";
+    const nested = p.items !== undefined ? ` of ${renderSchemaNode(p.items, 1)}` : "";
+    return `${p.name} (${p.type}${required}${values})${nested}`;
+  });
+  const text = `${tool.name} parameters: ${params.join("; ")}`;
+  return text.length > RECOVERY_SCHEMA_MAX_CHARS ? `${text.slice(0, RECOVERY_SCHEMA_MAX_CHARS - 1)}…` : text;
+}
+
 /**
  * Micro tool format — name and description only, no parameters. ~8 tokens per tool.
  * Used for collapsed/inactive tools in tier-compressed system prompts.

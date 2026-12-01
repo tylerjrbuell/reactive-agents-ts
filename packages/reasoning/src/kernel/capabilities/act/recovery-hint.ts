@@ -10,6 +10,8 @@
  * that file under the 1,000-LOC new-giant bar.
  */
 
+import { formatToolParametersForRecovery, type ToolSchema } from "../attend/tool-formatting.js";
+
 /** The recovery tool a failed file path points at, when the agent has it. */
 const LIST_DIRECTORY_TOOL = "list-directory";
 
@@ -57,6 +59,38 @@ function isMissingPathError(msg: string): boolean {
 const FILE_PATH_TOOLS: ReadonlySet<string> = new Set(["file-read", "file-write", "file-edit"]);
 
 /**
+ * Error shapes that mean "the tool (or its server) rejected the call's
+ * ARGUMENTS": the tools package's input validator, zod-style MCP server
+ * validation, JSON-RPC -32602. Narrower than the hint's broad validation arm
+ * on purpose ("authentication required" is not an argument error).
+ */
+const ARGUMENT_VALIDATION_PATTERN = new RegExp(
+  [
+    "input validation",
+    "validation (?:error|failed)",
+    "invalid (?:arguments?|input|params?|parameters?)",
+    "missing required (?:parameter|argument|field|property)",
+    "unrecognized key",
+    "unknown (?:parameter|argument|property)",
+    "parameter \"[^\"]+\" (?:expected|must be)",
+    "expected [a-z\"]+, (?:got|received)",
+    "does not match (?:the )?schema",
+    "-32602",
+  ].join("|"),
+  "i",
+);
+
+/**
+ * True when a tool error says the call's arguments were rejected: the tool
+ * exists and works, the arguments do not fit its schema. The fix is corrected
+ * arguments on the SAME tool. Read by the recovery hint (show the schema) and
+ * by the repeated-failure redirect (never steer such a failure to another tool).
+ */
+export function isArgumentValidationError(errorMsg: string): boolean {
+  return ARGUMENT_VALIDATION_PATTERN.test(errorMsg);
+}
+
+/**
  * Map common tool error patterns to actionable recovery hints.
  * Helps the LLM understand what went wrong and how to fix it.
  *
@@ -68,6 +102,8 @@ const FILE_PATH_TOOLS: ReadonlySet<string> = new Set(["file-read", "file-write",
  * @param toolName - The tool whose call failed.
  * @param errorMsg - The tool's error text, as the model will see it.
  * @param exposedTools - Names the model may actually call (the EXPOSED schema, not the registry).
+ * @param toolSchema - The failing tool's schema as exposed to the model this turn, when known.
+ *   An argument-validation error then shows the tool's parameter shape.
  * @returns A hint prefixed with " → ", or "" when no hint helps.
  */
 export function getRecoveryHint(
@@ -75,11 +111,20 @@ export function getRecoveryHint(
   errorMsg: string,
   /** Names the model may actually call — the EXPOSED schema, not the registry. */
   exposedTools?: ReadonlySet<string>,
+  toolSchema?: ToolSchema,
 ): string {
   const msg = errorMsg.toLowerCase();
 
   // The tool already said how to recover; add nothing.
   if (errorAlreadyTeaches(msg)) return "";
+
+  // Rejected arguments: show the tool's own parameter shape next to the error.
+  // "Review the expected parameters above" pointed at nothing the model could
+  // use: recorded run 01M8QTCZ80WW9NVSETNA2QCXP3 (2026-12-01) retried
+  // notion-create-pages with a second wrong guess.
+  if (toolSchema !== undefined && isArgumentValidationError(errorMsg)) {
+    return ` → Check argument format against ${formatToolParametersForRecovery(toolSchema)}. Fix the arguments to match and call ${toolName} again.`;
+  }
 
   // File not found. "Verify the file exists" was advice the model could not
   // act on: there was no way to look. Point at the tool that can — but ONLY if
