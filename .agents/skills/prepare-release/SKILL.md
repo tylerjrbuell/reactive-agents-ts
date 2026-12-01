@@ -116,8 +116,11 @@ For each `NEW:` name, the **owner** decides how it gets created (agents never `n
 precedent is `@reactive-agents/judgment`: a `0.0.0-stage` placeholder published by the owner before
 the v0.17.0 tag, then the CI token published 0.17.0 over it. Packages first published in May
 (`compose`, `observe`, `replay`, `diagnose`) were created by CI directly, so whether the current
-`NPM_TOKEN` can create names depends on how the token was issued; when unsure, pre-stage. Record the
-decision in the release audit.
+`NPM_TOKEN` can create names depends on how the token was issued (a granular token limited to selected
+packages cannot). Letting CI try is safe: publish order is topological, so a refused new name stops the
+run before its dependents (`runtime`, `reactive-agents`), `npm i reactive-agents` keeps resolving the
+previous release, and re-running `bun scripts/release.ts <version>` resumes after the fix. Record the
+decision in the release audit and watch the publish run.
 
 ## Step 7: Push `main`, then tag and push — this triggers the release
 
