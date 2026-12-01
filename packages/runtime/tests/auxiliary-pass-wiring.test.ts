@@ -20,6 +20,7 @@ import { defaultReactiveAgentsConfig } from "../src/types.js";
 import type { ExecutionContext, ReactiveAgentsConfig } from "../src/types.js";
 import type { ReasoningServiceLike } from "../src/engine/types-reasoning.js";
 import { makeExecutionContext, makeTask } from "../src/testing/index.js";
+import { agentWorkspaceContextLayer, WORKSPACE_CONTEXT_KEYS } from "../src/engine/workspace-context.js";
 
 type ExecuteRequest = Parameters<ReasoningServiceLike["execute"]>[0];
 
@@ -241,5 +242,51 @@ describe("auxiliary passes declare themselves on the envelope (review C1)", () =
     );
     expect(seen.length).toBe(0);
     expect(String(retried.metadata.lastResponse)).toContain("Could not complete the task");
+  });
+});
+
+// The post-think hooks re-run reasoning with the SAME `Environment:` block the
+// main think pass sends (`reasoning-think.ts`, `verification-think-retry.ts`
+// both call `runEnvironmentContext`). Before 2026-12-01 `buildExecuteRequest`
+// omitted `environmentContext`, so `.withEnvironment()` keys and
+// `.withTools({ workspaceContext: true })` vanished from every continuation
+// (N3 finding). Cutting the field from `buildExecuteRequest` fails both tests.
+describe("harness hook continuations carry the run's Environment block", () => {
+  const envConfig = (): ReactiveAgentsConfig =>
+    baseConfig({
+      environmentContext: { Region: "eu-west" },
+      outputValidator: () => ({ valid: false, feedback: "add detail" }),
+      outputValidatorOptions: { maxRetries: 1 },
+    });
+  const runHooks = (seen: ExecuteRequest[]) =>
+    runReasoningHarnessHooks(makeCtx(), {
+      config: envConfig(),
+      task,
+      cacheHit: false,
+      reasoningOpt: { _tag: "Some", value: recordingService(seen) },
+      availableToolNames: [],
+      availableToolSchemas: [],
+      allToolSchemas: [],
+      effectiveRequiredTools: undefined,
+      effectiveRequiredToolQuantities: undefined,
+      classifiedRelevantTools: undefined,
+      taskCategory: "general",
+      resolvedCalibration: undefined,
+      obs: null,
+    });
+
+  it("a .withEnvironment() key reaches the continuation request", async () => {
+    const seen: ExecuteRequest[] = [];
+    await Effect.runPromise(runHooks(seen));
+    expect(seen.length).toBe(1);
+    expect(seen[0]!.environmentContext?.Region).toBe("eu-west");
+  });
+
+  it("workspaceContext on: the workspace keys ride the continuation request too", async () => {
+    const seen: ExecuteRequest[] = [];
+    await Effect.runPromise(runHooks(seen).pipe(Effect.provide(agentWorkspaceContextLayer)));
+    expect(seen.length).toBe(1);
+    expect(seen[0]!.environmentContext?.Region).toBe("eu-west");
+    expect(typeof seen[0]!.environmentContext?.[WORKSPACE_CONTEXT_KEYS.root]).toBe("string");
   });
 });

@@ -37,6 +37,7 @@ import { buildRunEnvelopeFromConfig } from "../../run-envelope-config.js";
 import { registeredApprovalTools } from "../../registered-approval-tools.js";
 import { absorbedLedgerMetadata } from "../../run-ledger-scope.js";
 import { addedRunKernelTurns, passKernelTurns, readRunKernelTurns } from "../../run-kernel-turns.js";
+import { runEnvironmentContext } from "../../workspace-context.js";
 
 /** Parameter shape accepted by ReasoningService.execute(). */
 type ReasoningExecuteRequest = Parameters<ReasoningServiceLike["execute"]>[0];
@@ -135,6 +136,11 @@ export const runReasoningHarnessHooks = (
       runTask: extractTaskText(task.input),
       gatedTools: yield* registeredApprovalTools(config),
     });
+    // Same `Environment:` block as the main think pass (reasoning-think.ts):
+    // `.withEnvironment()` keys plus workspace context when opted in.
+    const environmentContext = yield* runEnvironmentContext(
+      config.environmentContext as Record<string, string> | undefined,
+    );
 
     // Common request builder for the three "continue working" style hooks.
     const buildExecuteRequest = (
@@ -151,6 +157,7 @@ export const runReasoningHarnessHooks = (
       contextProfile: config.contextProfile,
       providerName: String(config.provider ?? ""),
       systemPrompt: config.systemPrompt,
+      environmentContext,
       taskId: ctx.taskId,
       resultCompression: config.resultCompression,
       agentId: config.agentId,
