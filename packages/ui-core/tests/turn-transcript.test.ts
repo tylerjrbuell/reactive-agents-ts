@@ -169,3 +169,78 @@ describe("buildTurnTranscript", () => {
     expect(shape(buildTurnTranscript(steps, { pending: lead }))).toEqual(["prose:Searching.", "tools:Ran 2 tools", `answer:${lead}`]);
   });
 });
+
+describe("transcript never repeats itself (thinking vs prose, prose vs answer)", () => {
+  const THINK = 'The user is asking "How do I enable durable runs?" Let me search the docs.';
+  const search = { id: "s", name: "search_docs", status: "done" as const, iteration: 1 };
+
+  test("narration that repeats the step's thinking is not shown again as prose", () => {
+    // Stored shape: `thought` = thinking + narration; the narration field carries the thinking text too.
+    const stored = {
+      reasoningSteps: [
+        { iteration: 1, thought: `${THINK}\n\n${THINK}`, narration: THINK, thinking: THINK },
+        { iteration: 2, thought: "Durable runs are on.", narration: "Durable runs are on." },
+      ],
+      toolCalls: [search],
+    };
+    const t = persistedTurnTranscriptOf(stored, "Enable durable runs with .withDurableRuns().");
+    expect(t.filter((s) => s.kind === "prose").map((s) => s.text)).toEqual([]);
+    expect(t.filter((s) => s.kind === "thinking")).toHaveLength(1);
+  });
+
+  test("narration that starts with the step's thinking keeps only the new prose", () => {
+    const stored = {
+      reasoningSteps: [{ iteration: 1, thought: "x", narration: `${THINK}\n\nSearching the durable runs page now.`, thinking: THINK }],
+      toolCalls: [search],
+    };
+    const prose = persistedTurnTranscriptOf(stored, "Use .withDurableRuns().").filter((s) => s.kind === "prose");
+    expect(prose.map((s) => s.text)).toEqual(["Searching the durable runs page now."]);
+  });
+
+  test("narration inside another step's thinking is not repeated as prose", () => {
+    const stored = {
+      reasoningSteps: [
+        { iteration: 1, thought: "", thinking: `${THINK} Then I will read the page.` },
+        { iteration: 2, thought: "", narration: "Let me search the docs.", thinking: "ok" },
+      ],
+      toolCalls: [search, { id: "f", name: "fetch", status: "done" as const, iteration: 2 }],
+    };
+    expect(persistedTurnTranscriptOf(stored, "Done.").filter((s) => s.kind === "prose")).toEqual([]);
+  });
+
+  test("the last iteration's text is the answer: a short narration the answer restates renders once", () => {
+    const stored = {
+      reasoningSteps: [{ iteration: 1, thought: "t\n\nok", narration: "ok", thinking: "t" }],
+      toolCalls: [],
+    };
+    for (const answer of ["ok", "Ok.", "**ok**", "ok\n\nThat is all."]) {
+      const t = persistedTurnTranscriptOf(stored, answer);
+      expect(t.filter((s) => s.kind === "prose")).toEqual([]);
+      expect(t.filter((s) => s.kind === "answer")).toHaveLength(1);
+    }
+  });
+
+  test("a final no-tool step's narration is dropped while the live preview holds it", () => {
+    const steps = buildTurnSteps({
+      iterations: [{ iteration: 1, narration: "Checking." }, { iteration: 2, narration: "Durable runs persist state." }],
+      calls: [{ id: "x", name: "search_docs", status: "done", iteration: 1 }],
+    });
+    expect(shape(buildTurnTranscript(steps, { pending: "Durable runs persist state across restarts." }))).toEqual([
+      "prose:Checking.",
+      "tools:Ran 1 tool",
+      "answer:Durable runs persist state across restarts.",
+    ]);
+  });
+
+  test("between-tool narration that is not the answer stays visible", () => {
+    const stored = {
+      reasoningSteps: [
+        { iteration: 1, thought: "", narration: "Searching the docs.", thinking: THINK },
+        { iteration: 2, thought: "", narration: "Found the page, reading it." },
+      ],
+      toolCalls: [search, { id: "f", name: "fetch", status: "done" as const, iteration: 2 }],
+    };
+    const prose = persistedTurnTranscriptOf(stored, "Use .withDurableRuns().").filter((s) => s.kind === "prose");
+    expect(prose.map((s) => s.text)).toEqual(["Searching the docs.", "Found the page, reading it."]);
+  });
+});

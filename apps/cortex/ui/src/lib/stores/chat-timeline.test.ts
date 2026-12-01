@@ -134,6 +134,24 @@ describe("turnTranscript thinking pill", () => {
   });
 });
 
+describe("turnTranscript never repeats text (stored chat turn)", () => {
+  const think = 'The user is asking "How do I enable durable runs?" Let me search the docs.';
+
+  test("thinking is not repeated as prose, and the final text renders once (prose xor answer)", () => {
+    const t = turnTranscript({
+      reasoningSteps: [
+        { iteration: 1, maxIterations: 5, thought: `${think}\n\n${think}`, narration: think, thinking: think },
+        { iteration: 2, maxIterations: 5, thought: "t\n\nok", narration: "ok", thinking: "t" },
+      ],
+      toolCalls: [{ id: "c1", name: "search_docs", status: "done", iteration: 1 }] as never,
+      content: "ok",
+      streaming: false,
+    });
+    expect(t.filter((s) => s.kind === "prose")).toEqual([]);
+    expect(t.filter((s) => s.kind === "answer")).toHaveLength(1);
+  });
+});
+
 describe("leaked reasoning with no reported channel (gemini 'thought ...' preface)", () => {
   const raw = "thought The user wants a markdown report. I will outline it.\nHere's the plan:\n1. Overview\n2. Risks";
 

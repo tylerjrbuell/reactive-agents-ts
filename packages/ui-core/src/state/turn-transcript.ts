@@ -97,6 +97,9 @@ export type TranscriptSegment<C extends StepCall = StepCall> =
 
 const norm = (text: string | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
 
+/** Comparison key: case, whitespace and markdown/punctuation insensitive, so `**ok**` and `Ok.` match `ok`. */
+const loose = (text: string | undefined): string => (text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const toolsSegment = <C extends StepCall>(steps: readonly TurnStep<C>[]): TranscriptTools<C> => {
@@ -167,9 +170,20 @@ export function buildTurnTranscript<C extends StepCall>(
   const thinkingText = [...steps.map((s) => s.thinking), finalSplit?.reasoning, pendingSplit?.reasoning]
     .filter((t): t is string => !!t && t.trim().length > 0)
     .join("\n\n");
-  const closing = norm(answerText ?? pendingText);
-  const restatesAnswer = (n: string): boolean =>
-    closing.length > 0 && (n === closing || (n.length > 40 && closing.includes(n)));
+  const closing = loose(answerText ?? pendingText);
+  const restatesAnswer = (text: string, isLastTextOnly: boolean): boolean => {
+    const n = loose(text);
+    // The last iteration (no tool call) IS the final text: the answer segment shows it, so it is never also prose.
+    if (closing.length > 0 && isLastTextOnly) return true;
+    return closing.length > 0 && (n === closing || (n.length > 40 && closing.includes(n)));
+  };
+  // Thinking already shown in the Thinking pill: a prose line the thinking holds is a repeat.
+  const thinkingNorms = new Set(steps.map((s) => loose(s.thinking)).filter((t) => t.length > 0));
+  const thinkingAll = loose(thinkingText);
+  const restatesThinking = (text: string): boolean => {
+    const n = loose(text);
+    return thinkingNorms.has(n) || (n.length >= 20 && thinkingAll.includes(n));
+  };
 
   const out: TranscriptSegment<C>[] = [];
   if (thinkingText.length > 0) out.push({ kind: "thinking", key: "thinking", text: thinkingText, live: opts.live === true });
@@ -179,15 +193,16 @@ export function buildTurnTranscript<C extends StepCall>(
     if (run.length > 0) out.push(toolsSegment(run));
     run = [];
   };
-  for (const step of steps) {
+  steps.forEach((step, i) => {
     const n = norm(step.narration);
-    if (n.length > 0 && !seen.has(n) && !restatesAnswer(n)) {
+    const lastTextOnly = i === steps.length - 1 && step.calls.length === 0;
+    if (n.length > 0 && !seen.has(n) && !restatesAnswer(n, lastTextOnly) && !restatesThinking(n)) {
       seen.add(n);
       flush();
       out.push({ kind: "prose", key: `p${step.key}`, text: step.narration!.trim(), iteration: step.iterations[0] ?? 0, step: step.n });
     }
     if (step.calls.length > 0) run.push(step);
-  }
+  });
   flush();
   if (answerText !== undefined) out.push({ kind: "answer", key: "answer", text: answerText, final: true });
   else if (pendingText !== undefined) out.push({ kind: "answer", key: "answer", text: pendingText, final: false });

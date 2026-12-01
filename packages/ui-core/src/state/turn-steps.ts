@@ -197,6 +197,10 @@ export function buildTurnSteps<C extends StepCall>(input: {
     const n = i + 1;
     const thinking = g.thinking.join("\n\n") || undefined;
     let narration = g.narration.join("\n\n") || undefined;
+    // Narration that leads with this step's own thinking (legacy `thought` = thinking + narration): keep the rest.
+    if (narration !== undefined && thinking !== undefined && narration.startsWith(thinking)) {
+      narration = narration.slice(thinking.length).trim() || undefined;
+    }
     let sameAsStep: number | undefined;
     const nNarr = norm(narration);
     const nThink = norm(thinking);
