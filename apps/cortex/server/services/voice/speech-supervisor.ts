@@ -21,6 +21,9 @@
  * - a container that carries the name but not an allowlisted image is never touched (not started,
  *   stopped or removed); one with an allowlisted image is Cortex's own, so on another port or image
  *   it is removed (`docker rm -f cortex-speaches`) and created again (models stay in the cache volume);
+ * - a GPU container that will not start (stale CDI spec, driver mismatch; `speech-failure.ts` classifies
+ *   docker's stderr): hardware `auto` removes it and runs the CPU image once, reporting `fallback`; `cuda`
+ *   stops with a plain sentence; an explicit Retry while on the fallback tries the GPU image again;
  * - single-flight, 3 attempts with exponential backoff, then `failed` until Retry;
  * - docker's stderr never leaves here beyond a scrubbed 300-character tail.
  *
@@ -31,6 +34,7 @@
  */
 import { execFile } from "node:child_process";
 import { diskFullSentence, isDiskFullText, MIN_FREE_FOR_DOWNLOAD_BYTES, parseDfAvailableBytes } from "./speech-disk.js";
+import { classifyDockerStartFailure, cudaFailureSentence, fallbackFor, type SpeechFallback } from "./speech-failure.js";
 import { applyLocalSpeechConfig, type LocalSpeechConfigPatch } from "./local-speech-config.js";
 import { NO_LOCAL_ENDPOINT, resolveSpeechTarget, type SpeechTarget } from "./speech-target.js";
 import type { LocalSpeechDevice, VoiceSettings } from "./voice-settings.js";
@@ -115,6 +119,11 @@ export interface SpeechStatus {
    * computer's), at the last measure; `null` = not measured (no own running container, or docker not allowed).
    */
   readonly cache: { readonly freeBytes: number; readonly checkedAt: number } | null;
+  /**
+   * Hardware `auto` could not start the GPU container and runs the CPU image instead: why, and the fix.
+   * `null` otherwise. An explicit Retry tries the GPU image again.
+   */
+  readonly fallback: SpeechFallback | null;
 }
 
 /** A refusal sentence, or the status after the action started. */
@@ -220,6 +229,8 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
   let inflight: Promise<SpeechStatus> | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let cache: { freeBytes: number; checkedAt: number } | null = null;
+  /** Set while the server runs on the CPU image because the GPU container would not start (device `auto` only). */
+  let fallback: SpeechFallback | null = null;
   const DISK_GAP_MS = 60_000;
 
   const keepRunning = (): boolean => deps.settings.get().localSpeech.keepRunning;
@@ -245,6 +256,7 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
       device: settings.localSpeech.device,
       running: serverUp,
       cache,
+      fallback,
     };
   }
 
@@ -333,24 +345,52 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
         return "Docker lists no NVIDIA runtime, so the GPU image cannot reach the GPU. Choose CPU or Auto, or install the NVIDIA Container Toolkit, then press Retry.";
       }
     }
-    const image = gpu ? SPEECH_IMAGES.cuda : SPEECH_IMAGES.cpu;
-    const args = [
-      "run",
-      "--detach",
-      "--name",
-      SPEECH_CONTAINER,
-      "--restart",
-      "unless-stopped",
-      "--publish",
-      `127.0.0.1:${target.port}:${INNER_PORT}`,
-      "--volume",
-      `${SPEECH_CACHE_VOLUME}:${CACHE_MOUNT}`,
-      ...(gpu ? ["--gpus", "all"] : []),
-      image,
-    ];
-    // An image pull can take minutes.
-    const run = await deps.docker.run(args, 15 * 60_000);
-    return run.code === 0 ? undefined : dockerProblem(run);
+    const run = await runContainer(target, gpu);
+    if (run.code === 0) {
+      if (gpu) fallback = null;
+      return undefined;
+    }
+    if (gpu) {
+      const cls = classifyDockerStartFailure(`${run.stderr}\n${run.stdout}`);
+      if (cls === "gpu-mount" || cls === "gpu-runtime") return gpuFailed(target, cls, device);
+    }
+    return dockerProblem(run);
+  }
+
+  /** `docker run` the speech container on the GPU image (`gpu`) or the CPU image. An image pull can take minutes. */
+  function runContainer(target: Target, gpu: boolean): Promise<DockerResult> {
+    return deps.docker.run(
+      [
+        "run",
+        "--detach",
+        "--name",
+        SPEECH_CONTAINER,
+        "--restart",
+        "unless-stopped",
+        "--publish",
+        `127.0.0.1:${target.port}:${INNER_PORT}`,
+        "--volume",
+        `${SPEECH_CACHE_VOLUME}:${CACHE_MOUNT}`,
+        ...(gpu ? ["--gpus", "all"] : []),
+        gpu ? SPEECH_IMAGES.cuda : SPEECH_IMAGES.cpu,
+      ],
+      15 * 60_000,
+    );
+  }
+
+  /**
+   * The GPU container would not start (runc leaves the failed one behind, so it is removed first).
+   * `auto`: one attempt on the CPU image, with the reason kept for the UI. `cuda`: stop with a plain
+   * sentence. No loop: a failing CPU attempt is just a failure.
+   */
+  async function gpuFailed(target: Target, cls: "gpu-mount" | "gpu-runtime", device: LocalSpeechDevice): Promise<string | undefined> {
+    const rm = await deps.docker.run(["rm", "--force", SPEECH_CONTAINER], 60_000);
+    if (rm.code !== 0) return dockerProblem(rm);
+    if (device !== "auto") return cudaFailureSentence(cls);
+    const cpu = await runContainer(target, false);
+    if (cpu.code !== 0) return dockerProblem(cpu);
+    fallback = fallbackFor(cls);
+    return undefined;
   }
 
   /** Remove Cortex's own container and create it again (port or image changed). Callers check `ownImage` first. */
@@ -361,7 +401,7 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
   }
 
   /** Start, re-create or create the container. Returns a problem sentence, or undefined when docker accepted the start. */
-  async function bringUp(target: Target): Promise<string | undefined> {
+  async function bringUp(target: Target, fresh = false): Promise<string | undefined> {
     const device = deps.settings.get().localSpeech.device;
     const found = await inspect();
     if (found === "missing") return create(target, device);
@@ -369,10 +409,16 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
     if (!ownImage(found.image)) {
       return `A container named ${SPEECH_CONTAINER} already exists but is not the Cortex speech server (its image is not one Cortex runs), so Cortex leaves it alone. Remove or rename it: docker rm -f ${SPEECH_CONTAINER}`;
     }
-    if (!ownBinding(found.bindings, target.port) || !fitsDevice(found.image, device)) return recreate(target, device);
+    // `fresh` (a Retry on GPU while on the CPU fallback): re-create so the GPU image is tried again.
+    if (fresh || !ownBinding(found.bindings, target.port) || !fitsDevice(found.image, device)) return recreate(target, device);
     if (!found.running) {
       const s = await deps.docker.run(["start", SPEECH_CONTAINER], 60_000);
-      if (s.code !== 0) return dockerProblem(s);
+      if (s.code !== 0) {
+        const cls = classifyDockerStartFailure(`${s.stderr}\n${s.stdout}`);
+        // An existing GPU container that no longer starts (driver updated since): same handling as a failed create.
+        if ((cls === "gpu-mount" || cls === "gpu-runtime") && found.image === SPEECH_IMAGES.cuda) return gpuFailed(target, cls, device);
+        return dockerProblem(s);
+      }
     }
     await ensurePolicy(found);
     return undefined;
@@ -471,14 +517,14 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
     return status();
   }
 
-  async function run(target: Target): Promise<SpeechStatus> {
+  async function run(target: Target, gpuRetry = false): Promise<SpeechStatus> {
     lastCheckAt = now();
     if (phase !== "ready") set("checking", "Checking the local speech server.");
-    let up = await healthy(target);
+    let up = gpuRetry ? false : await healthy(target);
     serverUp = up;
     if (!up) {
       set("starting", "Starting the local speech server.");
-      const problem = await bringUp(target);
+      const problem = await bringUp(target, gpuRetry);
       if (problem !== undefined) return fail(problem);
       up = await waitHealthy(target);
       serverUp = up;
@@ -494,7 +540,7 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
     lastError = null;
     nextAttemptAt = 0;
     serverUp = true;
-    set("ready", "The local speech server is running.");
+    set("ready", fallback === null ? "The local speech server is running." : "The local speech server is running on CPU.");
     return status();
   }
 
@@ -612,6 +658,7 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
       if (!next.changed) return { ok: true, status: status() };
       if (!deps.settings.set(next.settings)) return { ok: false, error: "Could not save the setting." };
       reset();
+      fallback = null;
       serverUp = null;
       const found = await inspect();
       const ownRunning = isInspected(found) && ownImage(found.image) && found.running;
@@ -624,6 +671,13 @@ export function createSpeechSupervisor(deps: SpeechSupervisorDeps): SpeechSuperv
     retry() {
       attempts = 0;
       nextAttemptAt = 0;
+      if (fallback !== null) {
+        // Running on CPU after a GPU failure: Retry tries the GPU image again (after joining work in flight).
+        const target = resolveSpeechTarget(deps.settings.get());
+        if (!target.ok) return Promise.resolve(status());
+        fallback = null;
+        return exclusive(() => run(target, true));
+      }
       if (keepRunning()) return ensure("manual");
       const target = resolveSpeechTarget(deps.settings.get());
       return target.ok ? launch(target) : Promise.resolve(status());

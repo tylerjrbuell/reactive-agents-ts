@@ -14,9 +14,11 @@
   import Input from "$lib/components/kit/Input.svelte";
   import Select from "$lib/components/kit/Select.svelte";
   import Switch from "$lib/components/kit/Switch.svelte";
+  import SpeechFallbackNotice from "./SpeechFallbackNotice.svelte";
   import {
     cacheLine,
     canRetry,
+    canRetryGpu,
     canStart,
     canStop,
     DEVICE_OPTIONS,
@@ -103,6 +105,15 @@
   const stop = () => act("Could not stop the speech server", () => v.api.localStop());
   const retry = () => act("Could not retry", () => v.api.localEnsure());
 
+  async function copyCommand(command: string) {
+    try {
+      await navigator.clipboard.writeText(command);
+      toast.success("Copied", "Command copied to clipboard");
+    } catch {
+      toast.error("Copy failed");
+    }
+  }
+
   async function applyConfig() {
     if (status === null || portError !== null) return;
     const port = Number(portDraft.trim());
@@ -136,6 +147,9 @@
       {#if canStop(status)}<Button size="sm" disabled={busy} onclick={() => void stop()}>Stop server</Button>{/if}
       {#if canRetry(status)}<Button size="sm" variant="ghost" disabled={busy} onclick={() => void retry()}>Retry</Button>{/if}
     </div>
+    {#if status.fallback}
+      <SpeechFallbackNotice fallback={status.fallback} canRetry={canRetryGpu(status)} {busy} onretry={() => void retry()} oncopy={(c) => void copyCommand(c)} />
+    {/if}
     {#if status.phase === "failed" && status.lastError}<p class="ls-err" data-testid="local-speech-error">{status.lastError}</p>{/if}
     <!-- A failure already names a full disk with the free space; the cache line would repeat it. -->
     {#if cache && status.phase !== "failed"}<p class={cache.low ? "ls-err" : "ls-msg"} data-testid="local-speech-cache">{cache.text}</p>{/if}

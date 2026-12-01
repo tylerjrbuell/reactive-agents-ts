@@ -31,6 +31,26 @@ export interface LocalSpeechStatus {
   readonly running: boolean | null;
   /** Free space in the model cache as the container sees it (Docker's disk), at the last measure; `null` = not measured. */
   readonly cache: { readonly freeBytes: number; readonly checkedAt: number } | null;
+  /** Hardware Auto could not start the GPU container, so the CPU image runs: why, and the fix. `null` = no fallback. */
+  readonly fallback: LocalSpeechFallback | null;
+}
+
+/** The server's CPU-fallback notice (`SpeechFallback` in `server/services/voice/speech-failure.ts`). */
+export interface LocalSpeechFallback {
+  readonly from: "cuda";
+  readonly reason: string;
+  readonly fix: string;
+}
+
+function fallbackOf(v: unknown): LocalSpeechFallback | null {
+  if (!isRecord(v) || typeof v.reason !== "string" || typeof v.fix !== "string" || v.reason === "") return null;
+  return { from: "cuda", reason: v.reason, fix: v.fix };
+}
+
+/** The shell command inside a fix sentence (first `backticked` span), for the Copy button, or `null`. */
+export function fixCommand(fix: string): string | null {
+  const m = /`([^`]+)`/.exec(fix);
+  return m?.[1] ?? null;
 }
 
 /** Below this the server refuses a model download (`MIN_FREE_FOR_DOWNLOAD_BYTES` in `server/services/voice/speech-disk.ts`). */
@@ -90,6 +110,7 @@ export function parseLocalSpeechStatus(v: unknown): LocalSpeechStatus | null {
     device: isDevice(v.device) ? v.device : "auto",
     running: typeof v.running === "boolean" ? v.running : null,
     cache: cacheOf(v.cache),
+    fallback: fallbackOf(v.fallback),
   };
 }
 
@@ -159,3 +180,6 @@ export function nextPollMs(s: LocalSpeechStatus | null): number | null {
 
 /** Retry is offered after a failure (with keep-running off it starts the server again). */
 export const canRetry = (s: LocalSpeechStatus): boolean => s.eligible && s.phase === "failed";
+
+/** "Retry on GPU" is offered while the server runs on the CPU fallback and nothing is in progress. */
+export const canRetryGpu = (s: LocalSpeechStatus): boolean => s.eligible && s.fallback !== null && !isWorking(s.phase) && s.phase !== "stopping";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cacheLine, formatBytes, LOW_CACHE_BYTES, canRetry, canStart, canStop, DEVICE_OPTIONS, isWorking, nextPollMs, parseLocalSpeechStatus, phaseLabel, phaseTone, portProblem, serverLine, type LocalSpeechStatus } from "./local-speech.js";
+import { canRetryGpu, fixCommand, cacheLine, formatBytes, LOW_CACHE_BYTES, canRetry, canStart, canStop, DEVICE_OPTIONS, isWorking, nextPollMs, parseLocalSpeechStatus, phaseLabel, phaseTone, portProblem, serverLine, type LocalSpeechStatus } from "./local-speech.js";
 import { voiceApi } from "./voice-api.js";
 
 const status = (over: Partial<LocalSpeechStatus> = {}): LocalSpeechStatus => ({
@@ -16,7 +16,35 @@ const status = (over: Partial<LocalSpeechStatus> = {}): LocalSpeechStatus => ({
   device: "auto",
   running: true,
   cache: null,
+  fallback: null,
   ...over,
+});
+
+const FALLBACK = {
+  from: "cuda",
+  reason: "GPU container failed to start (NVIDIA driver/library mismatch?). Running on CPU.",
+  fix: "Reboot, then run `sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml`, then press Retry on GPU.",
+} as const;
+
+describe("CPU fallback", () => {
+  test("parses the notice; a malformed one is null", () => {
+    expect(parseLocalSpeechStatus({ phase: "ready", fallback: FALLBACK })?.fallback).toEqual(FALLBACK);
+    expect(parseLocalSpeechStatus({ phase: "ready", fallback: null })?.fallback).toBeNull();
+    expect(parseLocalSpeechStatus({ phase: "ready" })?.fallback).toBeNull();
+    expect(parseLocalSpeechStatus({ phase: "ready", fallback: { reason: 3, fix: "x" } })?.fallback).toBeNull();
+  });
+
+  test("the copyable command is the first backticked span", () => {
+    expect(fixCommand(FALLBACK.fix)).toBe("sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml");
+    expect(fixCommand("Reboot, then Retry.")).toBeNull();
+  });
+
+  test("Retry on GPU is offered on the fallback only, and not while working", () => {
+    expect(canRetryGpu(status())).toBe(false);
+    expect(canRetryGpu(status({ fallback: FALLBACK }))).toBe(true);
+    expect(canRetryGpu(status({ fallback: FALLBACK, phase: "starting" }))).toBe(false);
+    expect(canRetryGpu(status({ fallback: FALLBACK, eligible: false }))).toBe(false);
+  });
 });
 
 describe("model cache line", () => {
