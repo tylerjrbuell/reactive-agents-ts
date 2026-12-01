@@ -11,6 +11,7 @@
   import BoundedText from "$lib/components/BoundedText.svelte";
   import GuardedMarkdown from "$lib/components/GuardedMarkdown.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
+  import Button from "$lib/components/kit/Button.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import { formatSize } from "$lib/text-budget.js";
@@ -28,8 +29,10 @@
     /** Safety events in this loop (ui-core `SafetyLoopMark`), shown as a badge on the row. */
     safety?: SafetyLoopMark;
     onToggle: () => void;
+    /** Open the LLM call inspector on this loop's call; absent when the loop recorded none. */
+    onInspect?: () => void;
   }
-  let { frame: f, expanded, selected = false, safety, onToggle }: Props = $props();
+  let { frame: f, expanded, selected = false, safety, onToggle, onInspect }: Props = $props();
 
   const isFinal = $derived(f.kind === "final");
   const toolGroups = $derived(groupToolNames(f.toolsThisStep ?? []));
@@ -107,6 +110,10 @@
       {/if}
 
       {#if f.rawResponse}{@render section("Raw model response", f.rawResponse, "Raw response copied")}{/if}
+
+      {#if onInspect && !isFinal}
+        <div><Button size="sm" icon="eye" onclick={onInspect}>Inspect LLM call</Button></div>
+      {/if}
 
       {#if f.messages?.length}
         <section class="part">

@@ -22,6 +22,7 @@
   import RunLiveToolCalls from "$lib/components/run/RunLiveToolCalls.svelte";
   import CompareWithPicker from "$lib/components/run/CompareWithPicker.svelte";
   import { causeOpenByDefault } from "$lib/run-cause.js";
+  import { loopCallIds } from "$lib/llm-call-inspection.js";
   import TracePanel from "$lib/components/TracePanel.svelte";
   import RunFinalDeliverable from "$lib/components/RunFinalDeliverable.svelte";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
@@ -213,6 +214,9 @@
   // "Why it ended" step links: select the loop and ask the trace to open and show its row.
   let traceFocus = $state<{ loop: number } | null>(null);
   const traceLoops = $derived(new Set($traceStore.filter((f) => f.kind !== "final").map((f) => f.iteration)));
+  // "Inspect call" links (cause evidence) open the LLM call inspector the trace panel hosts.
+  let traceInspect = $state<{ loop: number } | null>(null);
+  const callLoops = $derived(new Set(loopCallIds($timelineStore).keys()));
   /** The header's safety count: open the Safety tab and bring the inspector into view (it stacks under the trace below 1360px). */
   function openSafety() {
     tab = "safety";
@@ -511,10 +515,12 @@
         defaultOpen={causeOpenByDefault($runStore.status, ending?.ending)}
         loops={traceLoops}
         onSelectLoop={focusLoop}
+        {callLoops}
+        onInspectLoop={(loop) => (traceInspect = { loop })}
       />
       <RunLiveToolCalls events={$runStore.events} live={!isRunSettled($runStore.status)} />
       <!-- The Answer panel above shows the final answer, so the trace does not open it again. -->
-      <TracePanel autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} safetyMarks={safetySummary.byLoop} />
+      <TracePanel autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} />
     </div>
     <RunInspector
       bind:tab

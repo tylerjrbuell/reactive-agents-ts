@@ -40,6 +40,19 @@ The **Trace** panel is a step-debugger for the agent's reasoning, with two tabs:
 
 Both views replay from the SQLite event log; the timeline also follows replay scrub.
 
+### Inspect an LLM call
+
+**Inspect call** (on an expanded Model call row in the Timeline, **Inspect LLM call** on an expanded loop, and **Inspect call** beside a "Why it ended" step) opens a side drawer with one model call in full. The same drawer opens from the run view and from the chat trace. It shows:
+
+-   the call's purpose, model, tokens, cache hit, latency, cost and temperature, with **Call 3 of 9** and a mark when the call changed since the last comparable one;
+-   the **response**: its text, the tool calls it asked for, why it stopped, and any provider error;
+-   the **tools the model could call** (the schema names sent with the call), what was added or removed since the last call, and why the tool surface resolved that way;
+-   the **harness signals** the model saw (recovery nudges, redirects, guard messages), where each came from, whether it was rendered into the prompt, and whether the model followed it;
+-   the **system prompt**, with the lines that changed since the last call, and the **message thread**;
+-   the tools the harness ran after the call.
+
+Step between calls with **J** and **K** or the left and right arrow keys; **Esc** closes. Long prompts open as a preview with **Show more** and **Copy all**. A trace recorded by an older version, or with a field missing, shows "not recorded" for that part instead of failing. Tool schemas are traced by name only, so the drawer shows names, not parameter shapes.
+
 ## Inspector
 
 Beside the trace on wide windows (under it below 1360px), a tab list:

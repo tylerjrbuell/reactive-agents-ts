@@ -28,8 +28,11 @@
     /** 1-based loops that have a trace row, so only those steps link. */
     loops: ReadonlySet<number>;
     onSelectLoop: (loop: number) => void;
+    /** Loops that have an LLM call to inspect (`loopCallIds` keys); with `onInspectLoop`, evidence in them gets an "Inspect call" link. */
+    callLoops?: ReadonlySet<number>;
+    onInspectLoop?: (loop: number) => void;
   }
-  const { runId, settled, defaultOpen, loops, onSelectLoop }: Props = $props();
+  const { runId, settled, defaultOpen, loops, onSelectLoop, callLoops, onInspectLoop }: Props = $props();
 
   const uid = $props.id();
   let report = $state<RunCauseReport | null>(null);
@@ -99,6 +102,7 @@
                 {#if report.attribution.divergenceLoop !== undefined && loops.has(report.attribution.divergenceLoop)}
                   {@const n = report.attribution.divergenceLoop}
                   <button type="button" class="link" onclick={() => onSelectLoop(n)}>Went wrong in loop {n}</button>
+                  {#if onInspectLoop && callLoops?.has(n)}<button type="button" class="link" onclick={() => onInspectLoop(n)}>Inspect its call</button>{/if}
                 {/if}
               </dd>
               {#if report.attribution.target?.kind === "file"}
@@ -129,6 +133,7 @@
                     <button type="button" class="step linked" onclick={() => onSelectLoop(n)}>
                       <span class="where">Loop {n}</span><span class="detail">{s.detail}</span><code class="ev">{s.key}</code>
                     </button>
+                    {#if onInspectLoop && callLoops?.has(n)}<button type="button" class="link inspect" onclick={() => onInspectLoop(n)}>Inspect call</button>{/if}
                   {:else}
                     <div class="step">
                       <span class="where">{s.loop === null ? "Run" : `Loop ${s.loop}`}</span><span class="detail">{s.detail}</span><code class="ev">{s.key}</code>
@@ -184,6 +189,7 @@
   .missing { padding-left: 18px; list-style: disc; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
   .link { padding: 0; border: 0; background: none; color: var(--cortex-accent); font: inherit; font-size: var(--cortex-t-xs); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   .link:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }
+  .inspect { margin: 0 0 0 8px; padding: 2px 0; }
   .foot { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   @container trace (max-width: 30rem) { .ev { display: none; } }
   @media (max-width: 640px) { .ev { display: none; } .body { padding-left: 16px; } }

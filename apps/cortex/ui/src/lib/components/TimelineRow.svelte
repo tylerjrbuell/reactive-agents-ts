@@ -7,8 +7,16 @@
    */
   import type { TimelineRow } from "../stores/timeline-filter.js";
   import BoundedText from "$lib/components/BoundedText.svelte";
-  interface Props { row: TimelineRow; expanded: boolean; onToggle: () => void; }
-  let { row, expanded, onToggle }: Props = $props();
+  import Button from "$lib/components/kit/Button.svelte";
+  interface Props {
+    row: TimelineRow;
+    expanded: boolean;
+    onToggle: () => void;
+    /** Open the LLM call inspector on this row's call (llm-exchange rows only). */
+    onInspect?: (seq: number) => void;
+  }
+  let { row, expanded, onToggle, onInspect }: Props = $props();
+  let showRaw = $state(false);
 
   // llm-exchange cache hit ratio for the collapsed badge (real cost signal).
   const cache = $derived.by(() => {
@@ -43,6 +51,13 @@
         {/if}
       {/each}
       {#if row.reasoning.messages}<span class="m">{row.reasoning.messages.length} messages</span>{/if}
+    {:else if row.trace?.kind === "llm-exchange"}
+      <!-- An LLM call opens the inspector (prompt, tools, signals, diff) instead of dumping raw JSON. -->
+      <div class="call">
+        {#if onInspect}<Button size="sm" icon="eye" onclick={() => onInspect(row.seq)}>Inspect call</Button>{/if}
+        <button type="button" class="rawbtn" onclick={() => (showRaw = !showRaw)} aria-expanded={showRaw}>{showRaw ? "Hide" : "Show"} raw event</button>
+      </div>
+      {#if showRaw}<BoundedText text={JSON.stringify(row.trace, null, 2)} preview={3000} maxHeight="16rem" />{/if}
     {:else if row.trace}
       <BoundedText text={JSON.stringify(row.trace, null, 2)} preview={3000} maxHeight="16rem" />
     {/if}
@@ -60,5 +75,9 @@
   .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
   .m { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .detail { display: grid; gap: 8px; margin: 0 16px 8px 30px; padding-left: 10px; border-left: 1px solid var(--cortex-line); }
+  .call { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .rawbtn { padding: 0; border: 0; background: none; color: var(--cortex-text-3); font: inherit; font-size: var(--cortex-t-xs); cursor: pointer; text-decoration: underline; }
+  .rawbtn:hover { color: var(--cortex-text-2); }
+  .rawbtn:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; border-radius: 4px; }
   h4 { margin: 0 0 2px; font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text-2); }
 </style>

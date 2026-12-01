@@ -13,6 +13,8 @@
   import TimelineRow from "./TimelineRow.svelte";
   import TraceFrameCard from "./TraceFrameCard.svelte";
   import TimelineFilterChips from "./TimelineFilterChips.svelte";
+  import LlmCallDrawer from "./llm-call/LlmCallDrawer.svelte";
+  import { loopCallIds } from "$lib/llm-call-inspection.js";
   import { DEFAULT_VISIBLE, filterRows, countByCategory, type TimelineCategory } from "../stores/timeline-filter.js";
   import type { TimelineGroup } from "../stores/timeline-store.js";
   import { tabId, tabPanelId } from "$lib/tablist.js";
@@ -37,6 +39,8 @@
     focus?: { readonly loop: number } | null;
     /** Safety marks by loop (ui-core `safetySummaryOf(...).byLoop`): a badge on each loop row where something stepped in. */
     safetyMarks?: ReadonlyMap<number, SafetyLoopMark>;
+    /** Open the LLM call inspector on this loop's call (a new object each request, like `focus`). */
+    inspect?: { readonly loop: number } | null;
   }
 
   // Default `[]` alone is inferred as `never[]` and breaks element typing in `{#each}`.
@@ -52,7 +56,17 @@
     embedded = false,
     focus = null,
     safetyMarks,
+    inspect = null,
   }: Props = $props();
+
+  // ── LLM call inspector (one drawer for the run view and the chat trace) ──
+  let inspecting = $state<number | null>(null);
+  const loopCalls = $derived(loopCallIds(timeline));
+  $effect(() => {
+    if (!inspect) return;
+    const id = untrack(() => loopCalls.get(inspect.loop));
+    if (id !== undefined) inspecting = id;
+  });
 
   let panelEl = $state<HTMLElement | null>(null);
 
@@ -155,7 +169,7 @@
       {#each visibleGroups as g (g.iteration)}
         <div class="loop-h">Loop {g.iteration}</div>
         {#each g.rows as r (r.id)}
-          <TimelineRow row={r} expanded={expandedTimeline.includes(r.id)} onToggle={() => toggleTimelineRow(r.id)} />
+          <TimelineRow row={r} expanded={expandedTimeline.includes(r.id)} onToggle={() => toggleTimelineRow(r.id)} onInspect={(seq) => (inspecting = seq)} />
         {/each}
       {/each}
       {#if visibleGroups.length === 0}
@@ -171,11 +185,14 @@
           selected={frame?.iteration === f.iteration && frame?.kind === f.kind}
           safety={f.kind === "final" ? undefined : safetyMarks?.get(f.iteration)}
           onToggle={() => toggleRow(idx)}
+          onInspect={loopCalls.has(f.iteration) ? () => (inspecting = loopCalls.get(f.iteration) ?? null) : undefined}
         />
       {/each}
     {/if}
   </div>
 </section>
+
+<LlmCallDrawer {timeline} openId={inspecting} loading={status === "loading"} onselect={(id) => (inspecting = id)} onclose={() => (inspecting = null)} />
 
 <style>
   .trace {
