@@ -41,11 +41,56 @@ describe("ServerDetail sign-in", () => {
     expect(text(html)).toContain("Cancel");
   });
 
-  test("a failure the server refused for lack of a login offers Sign in instead of the raw error", async () => {
+  test("a failure the server refused for lack of a login shows the OAuth bar, not the raw error", async () => {
     const t = text(await detail(row({ lastStatus: "error", lastError: "Sign-in required (HTTP 401): Streamable HTTP error: Error POSTing to endpoint:" }), { auth: auth({ authRequired: true }) }));
     expect(t).toContain("Sign-in required");
     expect(t).toContain("asks you to sign in");
     expect(t).not.toContain("Error POSTing");
+  });
+});
+
+describe("one sign-in surface", () => {
+  /** Buttons labelled exactly "Sign in". */
+  const signInButtons = (html: string): number => (html.replace(/<!--[^]*?-->/g, "").match(/>\s*Sign in\s*<\/button>/g) ?? []).length;
+  const authErr = { lastStatus: "error" as const, lastError: "Sign-in required (HTTP 401): Streamable HTTP error" };
+
+  test("auth-required failure with the OAuth bar: one Sign in button, no red card", async () => {
+    const html = await detail(row(authErr), { auth: auth({ authRequired: true }) });
+    expect(html).toContain('data-testid="server-sign-in"');
+    expect(html).not.toContain('data-testid="server-failed-card"');
+    expect(signInButtons(html)).toBe(1);
+    expect(text(html)).not.toContain("Sign in, then Retry");
+  });
+
+  test("timed-out sign-in: plain reason in the bar, one Sign in, no raw framework line", async () => {
+    const signIn = { phase: "failed" as const, error: 'MCP login "notion" failed: OAuth login timed out after 300000ms waiting for the browser redirect', at: NOW };
+    const html = await detail(row(authErr), { auth: auth({ authRequired: true, signIn }) });
+    expect(text(html)).toContain("Sign-in timed out after 5 minutes. Try again.");
+    expect(text(html)).not.toContain("300000ms");
+    expect(html).not.toContain('data-testid="server-failed-card"');
+    expect(signInButtons(html)).toBe(1);
+  });
+
+  test("pending and signed in: no card and no Sign in button", async () => {
+    const pending = await detail(row(authErr), { auth: auth({ authRequired: true, signIn: { phase: "pending", authorizationUrl: "http://127.0.0.1:9/a", startedAt: NOW } }) });
+    expect(pending).not.toContain('data-testid="server-failed-card"');
+    expect(signInButtons(pending)).toBe(0);
+    const done = await detail(row({ lastStatus: "ok" }), { auth: auth({ state: "signed-in" }) });
+    expect(done).not.toContain('data-testid="server-failed-card"');
+    expect(signInButtons(done)).toBe(0);
+  });
+
+  test("a failure that is not about sign-in keeps the card with Retry and Edit config", async () => {
+    const t = text(await detail(row({ lastStatus: "error", lastError: "connect ECONNREFUSED" }), { auth: auth() }));
+    expect(t).toContain("connect ECONNREFUSED");
+    expect(t).toContain("Retry");
+    expect(t).toContain("Edit config");
+  });
+
+  test("no sign-in capability (no auth state): the card shows the stored failure and offers no Sign in", async () => {
+    const html = await detail(row(authErr), {});
+    expect(html).toContain('data-testid="server-failed-card"');
+    expect(signInButtons(html)).toBe(0);
   });
 });
 

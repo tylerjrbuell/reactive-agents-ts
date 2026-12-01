@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { authActions, authChip, authDetail, draftFromLogin, loginLabel, loginsReplyOf, serverAuthOf, signInPending, visibleLogins, type McpServerAuth } from "./mcp-oauth-view.js";
+import { signInFailureText, authActions, authChip, authDetail, draftFromLogin, loginLabel, loginsReplyOf, serverAuthOf, signInPending, visibleLogins, type McpServerAuth } from "./mcp-oauth-view.js";
 import { testOutcomeText } from "./mcp-servers-view.js";
 
 const NOW = 2_000_000_000_000;
@@ -17,6 +17,17 @@ describe("authChip", () => {
   });
 });
 
+describe("signInFailureText", () => {
+  test("timeout, cancel, refusal, no answer and unknown causes read in plain words", () => {
+    expect(signInFailureText('MCP login "notion" failed: OAuth login timed out after 300000ms waiting for the browser redirect')).toBe("Sign-in timed out after 5 minutes. Try again.");
+    expect(signInFailureText("OAuth login timed out after 60000ms")).toBe("Sign-in timed out after 1 minute. Try again.");
+    expect(signInFailureText("Sign-in was cancelled.")).toBe("Sign-in was cancelled.");
+    expect(signInFailureText("The authorization server did not answer in time.")).toBe("The authorization server did not answer in time. Try again.");
+    expect(signInFailureText('MCP login "x" failed: registration endpoint missing')).toBe("Sign-in failed: registration endpoint missing");
+    expect(signInFailureText('MCP login "x" failed:')).toBe("Sign-in failed. Try again.");
+  });
+});
+
 describe("authActions / authDetail", () => {
   test("absent: Sign in; signed in: Sign out; pending: Cancel only; expired: both", () => {
     expect(authActions(auth())).toEqual({ signIn: true, cancel: false, signOut: false });
@@ -27,7 +38,9 @@ describe("authActions / authDetail", () => {
 
   test("detail words: pending points at the browser, a failure shows its reason, expired says whether it renews", () => {
     expect(authDetail(auth({ signIn: pending }), NOW)).toContain("browser");
-    expect(authDetail(auth({ signIn: { phase: "failed", error: "MCP login failed: denied", at: NOW } }), NOW)).toBe("MCP login failed: denied");
+    expect(authDetail(auth({ signIn: { phase: "failed", error: "MCP login failed: denied", at: NOW } }), NOW)).toBe("The sign-in was refused. Try again, and approve access in the browser.");
+    const raw = 'MCP login "notion" failed: OAuth login timed out after 300000ms waiting for the browser redirect';
+    expect(authDetail(auth({ signIn: { phase: "failed", error: raw, at: NOW } }), NOW)).toBe("Sign-in timed out after 5 minutes. Try again.");
     expect(authDetail(auth({ state: "expired", hasRefreshToken: true }), NOW)).toContain("renews");
     expect(authDetail(auth({ state: "signed-in", scopes: ["read"] }), NOW)).toContain("Scopes: read");
     expect(signInPending(auth({ signIn: pending }))).toBe(true);

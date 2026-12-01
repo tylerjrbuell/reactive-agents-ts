@@ -51,10 +51,30 @@ export function authChip(auth: McpServerAuth | undefined): { readonly label: str
   return null;
 }
 
+/**
+ * A failed sign-in in plain words. The server stores the framework's text (`MCP login "x" failed:
+ * OAuth login timed out after 300000ms waiting for the browser redirect`); this maps the known
+ * reasons (timed out, cancelled, refused, no answer) and for anything else shows the cause with the
+ * framework's `MCP login "..." failed:` lead removed. The input is already scrubbed server-side.
+ */
+export function signInFailureText(raw: string): string {
+  const text = raw.trim();
+  const timeout = /timed out after (\d+)\s*ms/i.exec(text);
+  if (timeout) {
+    const minutes = Math.round(Number(timeout[1]) / 60_000);
+    return minutes >= 1 ? `Sign-in timed out after ${minutes} ${minutes === 1 ? "minute" : "minutes"}. Try again.` : "Sign-in timed out. Try again.";
+  }
+  if (/cancel/i.test(text)) return "Sign-in was cancelled.";
+  if (/access_denied|denied|refused|rejected/i.test(text)) return "The sign-in was refused. Try again, and approve access in the browser.";
+  if (/did not answer in time/i.test(text)) return "The authorization server did not answer in time. Try again.";
+  const cause = text.replace(/^MCP login\s+"[^"]*"\s+failed:\s*/i, "").replace(/^MCP login failed:\s*/i, "").trim();
+  return cause === "" ? "Sign-in failed. Try again." : `Sign-in failed: ${cause}`;
+}
+
 /** The one-line detail under the sign-in actions. */
 export function authDetail(auth: McpServerAuth, now: number): string {
   if (auth.signIn?.phase === "pending") return "Finish in the browser tab that opened, on the computer running Cortex.";
-  if (auth.signIn?.phase === "failed" && auth.state === "absent") return auth.signIn.error;
+  if (auth.signIn?.phase === "failed" && auth.state === "absent") return signInFailureText(auth.signIn.error);
   if (auth.state === "signed-in") {
     const until = auth.expiresAt !== undefined ? `Token renews ${formatRelativeTime(auth.expiresAt, now)}` : "Signed in";
     return auth.scopes.length > 0 ? `${until}. Scopes: ${auth.scopes.join(", ")}` : until;

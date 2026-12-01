@@ -36,7 +36,7 @@
     signOutServer,
     type ApiCtx,
   } from "$lib/tools-page-data.js";
-  import { draftFromLogin, signInPending, SIGN_IN_POLL_MS, type McpLoginsReply, type McpServerAuth, type McpUnusedLogin } from "$lib/mcp-oauth-view.js";
+  import { draftFromLogin, signInFailureText, signInPending, SIGN_IN_POLL_MS, type McpLoginsReply, type McpServerAuth, type McpUnusedLogin } from "$lib/mcp-oauth-view.js";
   import { EMPTY_MCP_DRAFT, buildMcpPayload, mcpDraftFromRow, mcpDraftJsonError, type McpDraft, type McpListRow, type McpToolDetail, type secretsPayload } from "$lib/tool-workshop.js";
 
   interface Props {
@@ -272,7 +272,7 @@
       setAuth(row.serverId, auth);
       if (signInPending(auth)) return;
       if (auth.state === "signed-in") signedIn(row);
-      else if (auth.signIn?.phase === "failed") toast.error("Sign-in failed", auth.signIn.error);
+      else if (auth.signIn?.phase === "failed") toast.error("Sign-in failed", signInFailureText(auth.signIn.error));
     }, SIGN_IN_POLL_MS);
     return () => clearInterval(timer);
   });

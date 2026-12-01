@@ -93,11 +93,11 @@
       <p>This server is switched off. An agent never starts it, so its tools are not offered anywhere.</p>
       <Button size="sm" onclick={() => onToggleEnabled(true)}>Enable</Button>
     </div>
-  {:else if failure}
+  {:else if failure && !wantsSignIn}
+    <!-- One sign-in surface: when the OAuth bar above asks for sign-in, this card stays out (Test and Edit are in the header). -->
     <div class="sd-card bad" role="alert" data-testid="server-failed-card">
-      <p class="sd-why">{wantsSignIn ? "This server asks you to sign in before it answers. Sign in, then Retry." : failure}</p>
+      <p class="sd-why">{failure}</p>
       <div class="sd-card-actions">
-        {#if wantsSignIn}<Button size="sm" variant="primary" disabled={authBusy} onclick={onSignIn}>Sign in</Button>{/if}
         <Button size="sm" icon="retry" disabled={testing} onclick={onTest}>Retry</Button>
         <Button size="sm" icon="edit" onclick={onEdit}>Edit config</Button>
       </div>
