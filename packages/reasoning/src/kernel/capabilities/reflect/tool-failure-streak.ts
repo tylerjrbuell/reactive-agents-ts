@@ -15,7 +15,9 @@
  * failed in one batch of 11 and read as a 2-streak, which fired the redirect.
  */
 import type { KernelMessage } from "../../state/kernel-message.js";
+import { contentText } from "@reactive-agents/core";
 import { normalizeArgsHash } from "../../../assembly/gather-dedup.js";
+import { isArgumentValidationError } from "../act/recovery-hint.js";
 
 /** The trailing same-tool failure streak; `toolName` is undefined when `count` is 0. */
 export interface ToolFailureStreak {
@@ -29,6 +31,12 @@ export interface ToolFailureStreak {
    * post-nudge calls had changed arguments, as the nudge asks).
    */
   readonly failedArgsKeys: readonly string[];
+  /**
+   * The latest failure in the streak rejected the call's arguments
+   * ({@link isArgumentValidationError}): the fix is corrected arguments on the
+   * same tool, so RI's redirect must not steer to another tool.
+   */
+  readonly argumentsRejected?: true;
 }
 
 /** Key-order-insensitive identity of a call's arguments (same tool + same key = identical call). */
@@ -45,6 +53,7 @@ export function toolFailureStreak(messages: readonly KernelMessage[]): ToolFailu
   let toolName: string | undefined;
   let batchCounted = false;
   const failedCallIds = new Set<string>();
+  let argumentsRejected = false;
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
     if (m.role === "assistant") {
@@ -53,7 +62,10 @@ export function toolFailureStreak(messages: readonly KernelMessage[]): ToolFailu
     }
     if (m.role !== "tool_result" || m.refused) continue;
     if (!m.isError) break;
-    if (toolName === undefined) toolName = m.toolName;
+    if (toolName === undefined) {
+      toolName = m.toolName;
+      argumentsRejected = isArgumentValidationError(contentText(m.content));
+    }
     if (m.toolName !== toolName) break;
     failedCallIds.add(m.toolCallId);
     if (!batchCounted) {
@@ -68,5 +80,5 @@ export function toolFailureStreak(messages: readonly KernelMessage[]): ToolFailu
       if (failedCallIds.has(call.id)) failedArgsKeys.push(toolCallArgsKey(call.arguments));
     }
   }
-  return { count, toolName, failedArgsKeys };
+  return { count, toolName, failedArgsKeys, ...(argumentsRejected ? { argumentsRejected: true as const } : {}) };
 }

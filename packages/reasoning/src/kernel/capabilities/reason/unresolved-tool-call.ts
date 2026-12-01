@@ -273,7 +273,14 @@ function withoutDeliverable(steps: readonly ReasoningStep[]): readonly Reasoning
  * second refusal there terminates honestly (`tool_call_unresolved`), like a
  * third shaped reply.
  */
-export function refuseWithheldToolCall(state: KernelState, turn: UnresolvedTurn, content: string, struck: boolean) {
+export function refuseWithheldToolCall(
+  state: KernelState,
+  turn: UnresolvedTurn,
+  content: string,
+  struck: boolean,
+  /** Names of the refused calls as sent (empty when only text-extracted ids are known). */
+  refusedCalls: readonly string[] = [],
+) {
   return Effect.gen(function* () {
     const strike = unresolvedStrikesOf(state) + (struck ? 1 : 0);
     yield* emit(state, "withheld-call-refused", strike, "tool call on a tools-withheld turn refused (not executed)");
@@ -281,7 +288,7 @@ export function refuseWithheldToolCall(state: KernelState, turn: UnresolvedTurn,
       steps: [
         ...withoutDeliverable(turn.newSteps),
         ...(struck ? [makeStep("thought", content, UNRESOLVED_STEP_META)] : []),
-        makeStep("observation", WITHHELD_CALL_REFUSAL, { frameworkInstrumentation: GUARD_OBSERVATION_TAG }),
+        makeStep("observation", WITHHELD_CALL_REFUSAL, { frameworkInstrumentation: GUARD_OBSERVATION_TAG, refusedCalls: [...refusedCalls] }),
       ],
       tokens: turn.newTokens,
       inputTokens: turn.newInputTokens,
@@ -296,6 +303,62 @@ export function refuseWithheldToolCall(state: KernelState, turn: UnresolvedTurn,
       pendingGuidance: contributeGuidance(stepped.pendingGuidance, [{ kind: "errorRecovery", text: AFTER_REFUSAL_INSTRUCTION }]),
     });
   });
+}
+
+/**
+ * The instruction a re-asked answer turn renders (its `errorRecovery`): the
+ * previous answer turn was spent on a refused tool call.
+ */
+export const ANSWER_TURN_REASK_INSTRUCTION =
+  "Your last reply called a tool, but tools are not available on this turn, so that call did not run. " +
+  "Reply in plain text only: no tool call and no JSON. " +
+  "Write the answer from the tool results you already have, and do not claim that call's action was done.";
+
+const isRefusalStep = (s: ReasoningStep | undefined): boolean =>
+  s?.type === "observation" && s.content === WITHHELD_CALL_REFUSAL && s.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG;
+
+/**
+ * Answer-turn slips: exit-gate answer turns (records with `answerTurnAt`) the
+ * model spent on a tool call, refused by {@link refuseWithheldToolCall}. Only
+ * the answer turn's own reply counts (its first thought, followed by the
+ * refusal); `latest` = the most recent gate record is a slipped answer turn.
+ */
+export function answerTurnSlips(steps: readonly ReasoningStep[]): {
+  readonly count: number;
+  readonly latest: boolean;
+  /** Step indexes of the slips' refusal observations. */
+  readonly refusals: readonly number[];
+} {
+  const refusals: number[] = [];
+  let latest = false;
+  let open = false;
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i]!;
+    const record = s.metadata?.exitGate;
+    if (record !== undefined) {
+      open = record.answerTurnAt !== undefined;
+      latest = false;
+    } else if (open && s.type === "thought") {
+      open = false;
+      if (isRefusalStep(steps[i + 1])) {
+        refusals.push(i + 1);
+        latest = true;
+      }
+    } else if (s.type === "action") open = false;
+  }
+  return { count: refusals.length, latest, refusals };
+}
+
+/**
+ * True when the latest answer turn was the run's FIRST slip: the exit gate
+ * re-asks it once (coverage map 2026-12-01, Cortex 01M8QV2GWRTQ8D5SPDABCDEAE5:
+ * the write had landed, the answer turn got a tool call, and the next stall
+ * ended the run with no answer). A second slip falls back to the gate's
+ * existing decision.
+ */
+export function answerTurnReaskDue(steps: readonly ReasoningStep[]): boolean {
+  const slips = answerTurnSlips(steps);
+  return slips.latest && slips.count === 1;
 }
 
 /** Consecutive empty-content "Continue working" nudges at the tail (moved verbatim from the dispatcher). */

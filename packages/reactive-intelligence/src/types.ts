@@ -213,7 +213,14 @@ export type ControllerDecision =
    * Fired 30 times across the lh-a0 + H3 traces (2026-11-06), every time as an
    * early-stop before the first-fire fix.
    */
-  | { readonly decision: "tool-failure-redirect"; readonly failingTool: string; readonly streakCount: number; readonly reason: string };
+  | {
+      readonly decision: "tool-failure-redirect";
+      readonly failingTool: string;
+      readonly streakCount: number;
+      readonly reason: string;
+      /** The failures rejected the arguments: the redirect keeps the model on the same tool. */
+      readonly argumentsRejected?: true;
+    };
 
 /**
  * Controller output that is NOT an intervention: never dispatched, never logged
@@ -284,6 +291,14 @@ export type ControllerEvalParams = {
    * whose key is listed is an identical retry of a failed call.
    */
   readonly failingArgsKeys?: readonly string[];
+  /**
+   * The latest failure in the streak rejected the call's arguments: the tool
+   * exists and works, the arguments do not fit its schema. Classified by the
+   * kernel (`isArgumentValidationError` in @reactive-agents/reasoning, which
+   * this package does not depend on). tool-failure-redirect then asks for
+   * corrected arguments on the SAME tool, never another tool.
+   */
+  readonly failingArgumentsRejected?: true;
   /**
    * The tool calls the model emitted this turn that have not run yet (the
    * kernel observer evaluates after think, before act, and after act). The

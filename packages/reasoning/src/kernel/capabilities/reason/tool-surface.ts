@@ -412,10 +412,9 @@ export interface ResolvedToolSurface {
   /**
    * Schema budget left for the tool index to promote hidden tools as compact
    * schemas (schema budget minus the visible set, in the same wire-token
-   * unit). Present only when the index-mode schema budget applies. The name
-   * predates the token unit; it is kept because think.ts's call sites read it.
+   * unit). Present only when the index-mode schema budget applies.
    */
-  readonly indexBudgetChars?: SchemaBudget<ToolSchema>;
+  readonly indexBudget?: SchemaBudget<ToolSchema>;
 }
 
 /** First-match visibility reason for a tool that survived resolution. */
@@ -701,7 +700,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     callable,
     reasons,
     ...(schemaBudget !== undefined
-      ? { indexBudgetChars: { tokens: Math.max(0, schemaBudget.tokens - budgetCost(visible, schemaBudget)), cost: schemaBudget.cost } }
+      ? { indexBudget: { tokens: Math.max(0, schemaBudget.tokens - budgetCost(visible, schemaBudget)), cost: schemaBudget.cost } }
       : {}),
   };
 }

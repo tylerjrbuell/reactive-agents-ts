@@ -224,3 +224,42 @@ describe("(r2) a suppressed redirect is not a prior fire", () => {
     expect(await observerSequence([identical, identical], [belowFloor, context])).toEqual([[], ["append-system-nudge"]]);
   });
 });
+
+// Coverage map 2026-12-01 (OPEN #5): the redirect told the model "try a
+// different approach or tool" after argument-validation errors, contradicting
+// the kernel's recovery steer (a591f253e: rejected arguments are fixed on the
+// SAME tool; Notion trace 01M8QTCZ80WW9NVSETNA2QCXP3 was steered from
+// notion-create-pages to notion-update-page). The kernel classifies the error
+// (isArgumentValidationError, reasoning package) and passes
+// `failingArgumentsRejected`; RI does not depend on reasoning.
+//
+// RED-ON-CUT (shown during the mission 2026-12-01, then restored): drop the
+// `failingArgumentsRejected` branch in the evaluator: (v) fails (the reason
+// and the nudge offer "a different tool").
+describe("(v) an argument-validation streak keeps the model on the same tool", () => {
+  const rejected: ControllerEvalParams = { ...base, failingToolName: "notion-create-pages", failingArgumentsRejected: true };
+
+  it("(v) the decision and the nudge ask for corrected arguments on the same tool, never another tool", async () => {
+    const decision = evaluateToolFailureStreak(rejected)!;
+    expect(decision.argumentsRejected).toBe(true);
+    expect(decision.reason).toContain("corrected arguments");
+    expect(decision.reason).not.toMatch(/different (approach or )?tool/i);
+    const text = ((await fire(decision, [])).patches[0] as { text: string }).text;
+    expect(text).toContain('"notion-create-pages"');
+    expect(text).toContain("corrected arguments");
+    expect(text).not.toMatch(/different tool/i);
+  });
+
+  it("(v-control) any other failure keeps the alternate-tool redirect", async () => {
+    const decision = evaluateToolFailureStreak(base)!;
+    expect(decision.argumentsRejected).toBeUndefined();
+    const text = ((await fire(decision, [])).patches[0] as { text: string }).text;
+    expect(text).toContain("a different tool");
+  });
+
+  it("(v-stop) an ignored argument redirect still escalates to an early-stop", async () => {
+    const decision = evaluateToolFailureStreak(rejected)!;
+    const out = await fire(decision, [`tool-failure-redirect: ${decision.reason}`]);
+    expect(out.patches.map((p) => p.kind)).toEqual(["early-stop"]);
+  });
+});

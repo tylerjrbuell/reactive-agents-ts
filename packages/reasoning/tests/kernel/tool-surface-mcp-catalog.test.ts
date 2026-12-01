@@ -150,7 +150,7 @@ function turnOne(prompt: string, window?: number) {
     harness: resolveHarnessConfig(fromDisclosureMode("index")),
     schemaBudget: budget,
   });
-  const promoted = buildToolIndexCallableSchemas(surface.universe, surface.visible, undefined, surface.indexBudgetChars);
+  const promoted = buildToolIndexCallableSchemas(surface.universe, surface.visible, undefined, surface.indexBudget);
   const wire = [...surface.visible, ...promoted];
   return { surface, promoted, wire, wireTokens: shippedTokens(wire), budget };
 }

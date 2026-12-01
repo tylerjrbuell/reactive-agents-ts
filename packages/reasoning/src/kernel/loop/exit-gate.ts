@@ -75,6 +75,7 @@ import { makeStep } from "../capabilities/sense/step-utils.js";
 import { authorityOf } from "../capabilities/decide/authority.js";
 import { deliverableTextOf } from "../capabilities/reason/assistant-turn.js";
 import { unresolvedThoughtSet } from "../capabilities/reflect/unresolved-steps.js";
+import { answerTurnReaskDue } from "../capabilities/reason/unresolved-tool-call.js";
 import { detectContinuationIntent } from "../capabilities/verify/quality-utils.js";
 import { verifyDelivery } from "../capabilities/verify/delivery-authority.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
@@ -82,6 +83,7 @@ import { terminate, type TerminateOptions, type TerminateReason } from "./termin
 import { missingRequiredToolsForInput } from "./runner-helpers/state-queries.js";
 import { inspectDecline, type DeclineCheck } from "./honest-decline-exit.js";
 import { basisOfOutstanding, classifyContractOutstanding } from "./contract-outstanding.js";
+import { advisoryWork, blockingWork, openWork } from "./open-work.js";
 import { unavailableRequiredTools, unavailableToolItem } from "./runner-helpers/tool-health.js";
 import {
   assembleDeliverable,
@@ -305,15 +307,16 @@ export function contractOutstanding(
 }
 
 /**
- * Deterministic list of what is still unfinished if the run ended now with `d`.
- * Empty = the deliverable decision passes and the exit may be accepted.
+ * Deterministic list of what is still unfinished if the run ended now with `d`:
+ * the blocking open work (`open-work.ts`, the one predicate) plus the answer
+ * gap. Empty = the deliverable decision passes and the exit may be accepted.
  */
 export function outstandingItems(
   state: KernelState,
   input: KernelInput,
   d: Deliverable,
 ): readonly string[] {
-  const out = contractOutstanding(state, input, deliverableToContent(d));
+  const out = blockingWork(openWork(state, input, deliverableToContent(d))).map((i) => i.text);
   // A verified declared artifact IS the answer (the file landed): the shape of
   // the accompanying text is then not an outstanding item.
   if (!deliverableEvidenceVerified(state.ledger)) {
@@ -722,8 +725,8 @@ export function proposeExit(args: {
       ...unavailableLines,
       ...(proposal.outstanding ?? []),
     ];
-    const classified = classifyContractOutstanding(state, args.input, deliverableToContent(judged));
-    const outstandingBasis = basisOfOutstanding(outstanding, classified, unavailableLines);
+    const work = openWork(state, args.input, deliverableToContent(judged));
+    const outstandingBasis = basisOfOutstanding(outstanding, { blocking: blockingWork(work), advisory: [] }, unavailableLines);
     const unmeetableOnly = unavailableLines.length > 0 && outstanding.every((item) => unavailableLines.includes(item));
     // A guard stopping a run whose model honestly declined over an input that
     // always errored: an abstention with the model's text, not a failure.
@@ -742,9 +745,9 @@ export function proposeExit(args: {
       }));
     }
     const progress = writeProgressArgs(state);
-    // Only the answer is missing (no required tool, no unmet delivery
-    // condition): a denial is an answer turn, and the next think call withholds tools.
-    const answerOnly = classified.blocking.length === 0;
+    // Only the answer is missing (open-work.ts: no open work of any basis): a
+    // denial is an answer turn, and the next think call withholds tools.
+    const answerOnly = work.length === 0;
     const history = gateHistory(state.steps, args.maxIterations); // a spent cap's reservation does not count (resume)
     const decision = disposeExit({
       ...(progress === undefined
@@ -761,7 +764,8 @@ export function proposeExit(args: {
       answerOnly,
       unmeetableOnly,
       budgetAnswerTurn: args.input.harness?.budgetAnswerTurn === true,
-      answerTurnGiven: history.some((s) => s.metadata?.exitGate?.answerTurnAt !== undefined),
+      // An answer turn spent on a refused tool call was never answered: re-asked once.
+      answerTurnGiven: history.some((s) => s.metadata?.exitGate?.answerTurnAt !== undefined) && !answerTurnReaskDue(history),
     });
     const progressDenial = decision === "deny-once" && exitDeniedBefore(history) && progress?.writeProgress === true;
     const answerTurn = decision === "deny-once" && answerOnly;
@@ -771,7 +775,7 @@ export function proposeExit(args: {
       reason: progressDenial ? `${PROGRESS_DENIAL_REASON}:${proposal.reason}` : proposal.reason,
       outstanding,
       outstandingBasis,
-      ...(classified.advisory.length > 0 ? { advisory: classified.advisory } : {}),
+      ...(advisoryWork(work).length > 0 ? { advisory: advisoryWork(work) } : {}),
       ...(progress === undefined ? {} : { writesSatisfied: progress.met }),
       ...(answerTurn ? { answerTurnAt: state.llmCalls ?? 0 } : {}),
     };

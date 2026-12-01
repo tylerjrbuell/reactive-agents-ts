@@ -46,7 +46,6 @@ import { contentText } from "@reactive-agents/core";
 import type { KernelState, KernelContext } from "../../../kernel/state/kernel-state.js";
 import type { ContextProfile } from "../../../context/context-profile.js";
 import { transitionState, asKernelStateLike } from "../../../kernel/state/kernel-state.js";
-import { sanitizeToolName } from "../attend/context-utils.js";
 import { shouldInjectDriverInstructions } from "../decide/tool-gating.js";
 import { emitToolSurfaceResolved, emitProjectionRendered, emitSignalRendered, emitSignalEffect } from "../../utils/diagnostics.js";
 import { emitCuratorDecisions } from "./curator-decisions.js";
@@ -70,9 +69,9 @@ import { buildToolIndexText, buildToolIndexCallableSchemas } from "./tool-index-
 import { buildThinkProviderRequest } from "./build-think-provider-request.js";
 import { emitToolResultPairing, guidanceForProjectedThread } from "./tool-result-pairing.js";
 import { resolveThinkToolSurface } from "./resolve-think-surface.js";
-import { emitToolsWithheld, guidanceForToolsWithheld, refuseWithheldToolCall, shouldWithholdTools, withheldTurnCalledTool } from "./unresolved-tool-call.js";
+import { answerTurnSlips, emitToolsWithheld, guidanceForToolsWithheld, refuseWithheldToolCall, shouldWithholdTools, withheldTurnCalledTool } from "./unresolved-tool-call.js";
 import { answerTurnPending, emitAnswerTurn, guidanceForAnswerTurn } from "./answer-turn.js";
-import { buildWireParameterSchema } from "./wire-parameter-schema.js";
+import { toWireTool as toWireToolFor } from "./wire-parameter-schema.js";
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
 import { decideLeanThinking } from "./lean-thinking.js";
 import { decideLeanFinalTurn, guidanceForLeanFinalTurn } from "./lean-final-turn.js";
@@ -214,7 +213,7 @@ export function handleThinking(
     state = lean.state;
     const withholdTools = struck || answerTurn || lean.taken;
     const turnGuidance: PendingGuidance = { ...(pending ?? {}), environmentUpdate: envStep.notice, checklistReminder };
-    const guidance = struck ? guidanceForToolsWithheld(turnGuidance) : answerTurn ? guidanceForAnswerTurn(turnGuidance) : lean.taken ? guidanceForLeanFinalTurn(turnGuidance) : turnGuidance;
+    const guidance = struck ? guidanceForToolsWithheld(turnGuidance) : answerTurn ? guidanceForAnswerTurn(turnGuidance, answerTurnSlips(state.steps).count > 0) : lean.taken ? guidanceForLeanFinalTurn(turnGuidance) : turnGuidance;
     let loopDetectedMessage: string | undefined;
     if (guidance.loopDetected && pipeline) {
       const defaultNudge = LOOP_DETECTED_DEFAULT;
@@ -541,7 +540,7 @@ export function handleThinking(
           toolIndexUniverse(toolSurface, input),
           toolSurface.visible,
           profile.toolIndexMaxEntries ?? h.toolIndexMaxEntries,
-          toolSurface.indexBudgetChars,
+          toolSurface.indexBudget,
         )
       : "";
 
@@ -678,7 +677,7 @@ export function handleThinking(
           toolIndexUniverse(toolSurface, input),
           toolSurface.visible,
           profile.toolIndexMaxEntries ?? h.toolIndexMaxEntries,
-          toolSurface.indexBudgetChars,
+          toolSurface.indexBudget,
         )
       : [];
     const wireToolSchemas = indexPromotedSchemas.length === 0
@@ -691,34 +690,20 @@ export function handleThinking(
         ];
     if (struck) yield* emitToolsWithheld(state);
     if (answerTurn) yield* emitAnswerTurn(state);
-    const toWireTool = (ts: ToolSchema) => ({
-      name: sanitizeToolName(ts.name),
-      // W2d 2.4 (FC payload honesty): on compact profiles
-      // ("names-only"/"names-and-types" — the local tier) the profile has
-      // ALREADY declared this model cannot afford description prose, yet the
-      // wire `tools:` array kept shipping it — measured ~4,000 corrected
-      // tokens ≈49% of an 8K window, ~80% of that descriptions. The wire
-      // array now honors the SAME semantics as the prompt-text stripper
-      // above (description cleared, not a second stripper): name, types,
-      // required list and enum values are KEPT; description strings are
-      // dropped. Full-detail profiles (mid/large/frontier) are
-      // byte-unchanged — big models keep tool fidelity. With
-      // compactCallConstraints the compact description keeps only value
-      // constraints (ablation 2026-11-10).
-      description: compactProfile ? compactToolDescription(ts, compactMode) : ts.description,
-      inputSchema: {
-        type: "object" as const,
-        properties: Object.fromEntries(
-          (ts.parameters ?? []).map((p) => [
-            p.name,
-            buildWireParameterSchema(p, compactProfile),
-          ]),
-        ),
-        required: (ts.parameters ?? [])
-          .filter((p) => p.required)
-          .map((p) => p.name),
-      } as Record<string, unknown>,
-    });
+    // One wire builder (wire-parameter-schema.ts `toWireTool`), also the schema budget's unit.
+    // W2d 2.4 (FC payload honesty): on compact profiles
+    // ("names-only"/"names-and-types" — the local tier) the profile has
+    // ALREADY declared this model cannot afford description prose, yet the
+    // wire `tools:` array kept shipping it — measured ~4,000 corrected
+    // tokens ≈49% of an 8K window, ~80% of that descriptions. The wire
+    // array now honors the SAME semantics as the prompt-text stripper
+    // above (description cleared, not a second stripper): name, types,
+    // required list and enum values are KEPT; description strings are
+    // dropped. Full-detail profiles (mid/large/frontier) are
+    // byte-unchanged — big models keep tool fidelity. With
+    // compactCallConstraints the compact description keeps only value
+    // constraints (ablation 2026-11-10).
+    const toWireTool = (ts: ToolSchema) => toWireToolFor(ts, { compactProfile, compactMode });
     const llmTools = withholdTools ? [] : wireToolSchemas.map(toWireTool);
 
     // The ledger is final for this pass once render stamps land above; later
@@ -773,7 +758,7 @@ export function handleThinking(
     if (response._tag === "handled") return keepLedger(response.state);
     // A tool call on a tools-withheld turn never runs (unresolved-tool-call.ts).
     if (withheldTurnCalledTool(withholdTools, response.assistantTurn.meta, stream.accumulatedToolCalls)) {
-      return keepLedger(yield* refuseWithheldToolCall(response.state, response, response.thought, struck));
+      return keepLedger(yield* refuseWithheldToolCall(response.state, response, response.thought, struck, stream.accumulatedToolCalls.map((c) => c.name)));
     }
 
     // Shared turn context for the dispatch + oracle stages.

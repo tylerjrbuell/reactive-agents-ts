@@ -17,6 +17,7 @@ import { emitHarnessSignalInjected } from "../../utils/diagnostics.js";
 import type { KernelState } from "../../state/kernel-state.js";
 import type { PendingGuidance } from "../../state/guidance-channel.js";
 import { lastExitGateRecord } from "../../loop/exit-gate.js";
+import { ANSWER_TURN_REASK_INSTRUCTION } from "./unresolved-tool-call.js";
 
 /** True when this think call is the exit gate's answer turn (tools withheld for it). */
 export function answerTurnPending(state: KernelState): boolean {
@@ -32,11 +33,13 @@ export function answerTurnPending(state: KernelState): boolean {
  * The guidance an answer turn renders: the gate's own hint (what to write) plus
  * the facts about the last turn. Every kind that could steer toward a tool call
  * is dropped — the call has no tools (the N1 lesson: never "call X" with zero
- * schemas).
+ * schemas). `reasked`: an earlier answer turn was spent on a refused tool call
+ * (`answerTurnSlips`), so this one also says to reply in plain text.
  */
-export function guidanceForAnswerTurn(g: PendingGuidance): PendingGuidance {
+export function guidanceForAnswerTurn(g: PendingGuidance, reasked = false): PendingGuidance {
   return {
     ...(g.qualityGateHint ? { qualityGateHint: g.qualityGateHint } : {}),
+    ...(reasked ? { errorRecovery: ANSWER_TURN_REASK_INSTRUCTION } : {}),
     ...(g.environmentUpdate ? { environmentUpdate: g.environmentUpdate } : {}),
     ...(g.pendingSignals ? { pendingSignals: g.pendingSignals } : {}),
   };

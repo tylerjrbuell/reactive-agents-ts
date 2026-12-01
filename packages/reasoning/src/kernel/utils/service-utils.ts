@@ -83,6 +83,9 @@ type ReactiveControllerInstance = {
     /** Mirrors reactive-intelligence/src/types.ts ControllerEvalParams.failingArgsKeys —
      *  canonical-argument keys of the failed calls in the streak. */
     readonly failingArgsKeys?: readonly string[];
+    /** Mirrors reactive-intelligence/src/types.ts ControllerEvalParams.failingArgumentsRejected —
+     *  the latest failure rejected the call's arguments (kernel-classified). */
+    readonly failingArgumentsRejected?: true;
     /** Mirrors reactive-intelligence/src/types.ts ControllerEvalParams.pendingToolCalls
      *  (2026-11-06) — the batch emitted by think and not yet run by act, as
      *  (name, canonical-args key) identities. Empty when nothing is pending. */

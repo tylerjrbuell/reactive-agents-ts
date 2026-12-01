@@ -42,7 +42,6 @@ import { transitionState, type KernelInput, type KernelState } from "../state/ke
 import { contributeGuidance } from "../state/guidance-channel.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
 import {
-  contractOutstanding,
   emitDisposition,
   gateContent,
   gateStep,
@@ -52,7 +51,7 @@ import {
 } from "./exit-gate.js";
 import { wrapUpReserve, WRAP_UP_RESERVE_GUARD } from "./wrap-up-reserve.js";
 import { assembleDeliverable, collectValidatedObservations } from "./runner-helpers/deliverable.js";
-import { requestedActionTools, succeededToolNames } from "../capabilities/verify/claimed-actions.js";
+import { openWork } from "./open-work.js";
 
 /** The guard name the reservation's trace event carries. */
 export const BUDGET_ANSWER_TURN_GUARD = "budget_answer_turn";
@@ -93,20 +92,18 @@ export function budgetAnswerTurnRecord(
 
 /**
  * The judged deliverable when no TOOL work is left, so only the answer can be
- * outstanding: the run holds validated tool evidence, the contract has no
- * blocking item (a required tool, a write target), and no action the task asks
- * for is undone. Undefined otherwise. Pure. Shared by the budget answer turn
- * and the lean final turn (`reason/lean-final-turn.ts`).
+ * outstanding: the run holds validated tool evidence and the one open-work
+ * predicate (`open-work.ts`, also the exit gate's `answerOnly`) finds nothing
+ * open: no blocking contract item, open todo row, undone requested action
+ * ("file a report using the report tool"), or owed call that failed or was
+ * refused. Undefined otherwise. Pure. Shared by the budget answer turn and the
+ * lean final turn (`reason/lean-final-turn.ts`).
  */
 export function toolWorkSettled(state: KernelState, input: KernelInput): Deliverable | undefined {
   if (collectValidatedObservations(state).length === 0) return undefined; // no evidence to answer from
   const judged = assembleDeliverable(state);
-  // Tool work left (a required tool, a write target): the call keeps its tools.
-  if (contractOutstanding(state, input, deliverableToContent(judged)).length > 0) return undefined;
-  // An answer-only contract can miss an action the task asks for ("file a
-  // report using the report tool"): while one is undone, the call keeps its tools.
-  const tools = (input.availableToolSchemas ?? []).map((t) => t.name);
-  if (requestedActionTools(input.task, tools, succeededToolNames(state.steps)).length > 0) return undefined;
+  // Work left: the call keeps its tools.
+  if (openWork(state, input, deliverableToContent(judged)).length > 0) return undefined;
   return judged;
 }
 

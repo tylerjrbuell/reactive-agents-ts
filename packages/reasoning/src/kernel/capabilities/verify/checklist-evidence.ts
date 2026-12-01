@@ -215,6 +215,19 @@ export function reconcileChecklistAtTerminal(ledger: RunLedger | undefined, iter
   return [...evidence, ...inferredFacts, ...answerFacts];
 }
 
+/**
+ * Own rows that would still be owed work if the run ended now: open after the
+ * terminal reconciliation (tool evidence, the shared checklist inference), with
+ * hint-less answer rows ({@link isAnswerRow}) left out because the answer itself
+ * delivers them. Plan rows and sub-agent rows are excluded. Read by the
+ * open-work predicate (`loop/open-work.ts`). Pure.
+ */
+export function rowsOwedWork(ledger: RunLedger | undefined): readonly AdvisoryItem[] {
+  const base = ledger ?? [];
+  const settled = recordChecklistItems(base, reconcileChecklistAtTerminal(base, 0));
+  return openRows(foldAdvisory(ownChecklistFacts(settled))).filter((i) => i.tool !== undefined || !isAnswerRow(i.title));
+}
+
 /** The run's todo outcome, as relayed on `metadata.extensions.checklist`. */
 export interface ChecklistReconciliation {
   readonly total: number;

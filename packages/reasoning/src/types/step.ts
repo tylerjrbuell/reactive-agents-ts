@@ -89,6 +89,12 @@ export const StepMetadataSchema = Schema.Struct({
    */
   frameworkInstrumentation: Schema.optional(Schema.String),
   /**
+   * Tool names a tools-withheld turn called anyway (refused, never run;
+   * `reason/unresolved-tool-call.ts`), as the model sent them. A refused
+   * non-read call stays outstanding until that tool succeeds later.
+   */
+  refusedCalls: Schema.optional(Schema.Array(Schema.String)),
+  /**
    * Spec §5b — a harness intervention recorded on the step that carried it
    * (gate redirect, recovery nudge, guard fire, strategy switch, the piece-1
    * lexical-proposal rejection). Aggregated onto `result.receipt.interventions[]`

@@ -226,6 +226,7 @@ export function runReactiveObserver(
           count: consecutiveToolFailures,
           toolName: failingToolName,
           failedArgsKeys: failingArgsKeys,
+          argumentsRejected: failingArgumentsRejected,
         } = toolFailureStreak(s.messages);
         // The batch the model just emitted, not yet run by act (this observer
         // runs after think too), always passed: empty means nothing is pending
@@ -253,6 +254,7 @@ export function runReactiveObserver(
           consecutiveToolFailures: consecutiveToolFailures > 0 ? consecutiveToolFailures : undefined,
           failingToolName,
           failingArgsKeys,
+          ...(failingArgumentsRejected ? { failingArgumentsRejected } : {}),
           pendingToolCalls,
           // FM-A3 backstop — empty-output invariant for RI early-stop.
           hasUserOutput: typeof s.output === "string" && s.output.trim().length > 0,

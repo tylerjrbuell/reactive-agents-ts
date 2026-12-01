@@ -45,6 +45,17 @@ export function evaluateToolFailureStreak(
     if (!pendingOnTool.some((c) => failed.has(c.argsKey))) return null;
   }
 
+  // Rejected arguments are fixed on the same tool, never by another one
+  // (kernel recovery steer a591f253e; coverage map 2026-12-01 OPEN #5).
+  if (params.failingArgumentsRejected === true) {
+    return {
+      decision: "tool-failure-redirect",
+      failingTool: failingToolName,
+      streakCount: consecutiveToolFailures,
+      reason: `"${failingToolName}" rejected its arguments ${consecutiveToolFailures} consecutive times — retry it with corrected arguments`,
+      argumentsRejected: true,
+    };
+  }
   return {
     decision: "tool-failure-redirect",
     failingTool: failingToolName,

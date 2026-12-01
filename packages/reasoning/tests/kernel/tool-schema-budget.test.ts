@@ -131,10 +131,10 @@ describe("index mode: the tool surface fits its share of the input budget", () =
   });
 
   it("promoted compact schemas stay within the rest of the budget; every other hidden tool is in the index by name", () => {
-    expect(surface.indexBudgetChars).toBeDefined();
-    const promoted = buildToolIndexCallableSchemas(surface.universe, surface.visible, undefined, surface.indexBudgetChars);
+    expect(surface.indexBudget).toBeDefined();
+    const promoted = buildToolIndexCallableSchemas(surface.universe, surface.visible, undefined, surface.indexBudget);
     expect(total(surface.visible) + total(promoted)).toBeLessThanOrEqual(BUDGET.tokens);
-    const text = buildToolIndexText(surface.universe, surface.visible, undefined, surface.indexBudgetChars);
+    const text = buildToolIndexText(surface.universe, surface.visible, undefined, surface.indexBudget);
     const shown = new Set([...names(surface.visible), ...names(promoted)]);
     const indexed = DOMAIN.filter((t) => !shown.has(t.name));
     expect(indexed.length).toBeGreaterThan(0);
@@ -175,7 +175,7 @@ describe("controls: the budget changes nothing that fits", () => {
       schemaBudget: BUDGET,
     });
     for (const t of small) expect(names(r.visible)).toContain(t.name);
-    expect(buildToolIndexText(r.universe, r.visible, undefined, r.indexBudgetChars)).toBe("");
+    expect(buildToolIndexText(r.universe, r.visible, undefined, r.indexBudget)).toBe("");
   });
 
   it("a 2,048-token window (unknown model) still ships a small set: the budget has a floor", () => {
@@ -202,7 +202,7 @@ describe("controls: the budget changes nothing that fits", () => {
   it("no budget given: the allowlist floor is unchanged (all 36 visible as allowed-floor)", () => {
     const r = resolveToolSurface({ ...base, augmented: [...DOMAIN, ...META], allowedTools: ALLOWED });
     for (const t of DOMAIN) expect(r.reasons.get(t.name)).toBe("visible: allowed-floor");
-    expect(r.indexBudgetChars).toBeUndefined();
+    expect(r.indexBudget).toBeUndefined();
   });
 
   it("index off (full mode): the budget does not apply", () => {
@@ -215,7 +215,7 @@ describe("controls: the budget changes nothing that fits", () => {
       schemaBudget: BUDGET,
     });
     for (const t of DOMAIN) expect(names(r.visible)).toContain(t.name);
-    expect(r.indexBudgetChars).toBeUndefined();
+    expect(r.indexBudget).toBeUndefined();
   });
 });
 

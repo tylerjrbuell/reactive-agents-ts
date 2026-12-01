@@ -37,11 +37,17 @@ export const toolFailureRedirectHandler: InterventionHandler<"tool-failure-redir
     // A failure is often recoverable (missing file, bad arguments): do not
     // claim the tool is unavailable or order a final answer. Point at the
     // error and ask for a changed approach.
-    const text =
-      `"${decision.failingTool}" has failed ${decision.streakCount} times in a row. ` +
-      `Stop retrying that call. Read the error above, then change your approach: ` +
-      `different arguments, a different tool, or the next step of the task. ` +
-      `If you have the evidence you need, answer from it.`
+    // Rejected arguments: the tool works, so the fix is corrected arguments on
+    // the same tool (never another tool; kernel recovery steer a591f253e).
+    const text = decision.argumentsRejected === true
+      ? `"${decision.failingTool}" rejected its arguments ${decision.streakCount} times in a row. ` +
+        `Stop retrying the same call. Read the error above and call "${decision.failingTool}" again ` +
+        `with corrected arguments that match its parameters. ` +
+        `If you have the evidence you need, answer from it.`
+      : `"${decision.failingTool}" has failed ${decision.streakCount} times in a row. ` +
+        `Stop retrying that call. Read the error above, then change your approach: ` +
+        `different arguments, a different tool, or the next step of the task. ` +
+        `If you have the evidence you need, answer from it.`
     return Effect.succeed({
       applied: true,
       patches: [{ kind: "append-system-nudge" as const, text }],

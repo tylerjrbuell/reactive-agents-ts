@@ -42,7 +42,7 @@ function cappedHiddenTools(
   const capped = maxEntries && maxEntries > 0 && hidden.length > maxEntries
     ? hidden.slice(0, maxEntries)
     : hidden;
-  // Schema budget (index mode, `ResolvedToolSurface.indexBudgetChars`): promote
+  // Schema budget (index mode, `ResolvedToolSurface.indexBudget`): promote
   // compact schemas while they fit, billed by the budget's own wire-token
   // cost of the promoted schema; the rest of the capped set is listed by
   // name and one line. No budget: every capped tool is promoted (as before).
@@ -100,7 +100,7 @@ export function buildToolIndexCallableSchemas(
   universe: readonly ToolSchema[],
   visible: readonly ToolSchema[],
   maxEntries?: number,
-  /** Wire-token budget left for promotion (`ResolvedToolSurface.indexBudgetChars`); absent: no cap. */
+  /** Wire-token budget left for promotion (`ResolvedToolSurface.indexBudget`); absent: no cap. */
   budget?: SchemaBudget<ToolSchema>,
 ): readonly ToolSchema[] {
   const { promoted } = cappedHiddenTools(universe, visible, maxEntries, budget);
@@ -124,7 +124,7 @@ export function buildToolIndexText(
    * Undefined/0 ⇒ no cap ("index" mode's unbounded behavior).
    */
   maxEntries?: number,
-  /** Wire-token budget left for promotion (`ResolvedToolSurface.indexBudgetChars`); absent: no cap. */
+  /** Wire-token budget left for promotion (`ResolvedToolSurface.indexBudget`); absent: no cap. */
   budget?: SchemaBudget<ToolSchema>,
 ): string {
   // Fix (2026-08-19, found live investigating why `index` mode cost MORE

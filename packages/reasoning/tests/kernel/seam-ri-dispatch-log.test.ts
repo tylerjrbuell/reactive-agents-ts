@@ -117,11 +117,14 @@ describe("(R2) the decision log records only applied decisions", () => {
 });
 
 describe("(R1) pending batch and failed calls as (name, canonical args) identities", () => {
-  const failedTurn = (id: string, path: string): KernelMessage[] => [
+  const failedTurn = (id: string, path: string, error = "ENOENT"): KernelMessage[] => [
     { role: "assistant", content: "", toolCalls: [{ id, name: "file-read", arguments: { path, encoding: "utf8" } }] },
-    { role: "tool_result", toolCallId: id, toolName: "file-read", content: "ENOENT", isError: true },
+    { role: "tool_result", toolCallId: id, toolName: "file-read", content: error, isError: true },
   ];
-  const capture = async (pending: readonly { name: string; arguments: Record<string, unknown> }[] | undefined) => {
+  const capture = async (
+    pending: readonly { name: string; arguments: Record<string, unknown> }[] | undefined,
+    error = "ENOENT",
+  ) => {
     let captured: Record<string, unknown> = {};
     const services = makeStrategyServices({
       entropySensor: Option.some(entropySensor),
@@ -133,7 +136,7 @@ describe("(R1) pending batch and failed calls as (name, canonical args) identiti
       }),
     });
     const state = stateWith({
-      messages: [...failedTurn("a", "clean.csv"), ...failedTurn("b", "by-region.json")],
+      messages: [...failedTurn("a", "clean.csv", error), ...failedTurn("b", "by-region.json", error)],
       meta: {
         entropy: { modelId: "test", entropyHistory: [entropyScore] },
         ...(pending ? { pendingNativeToolCalls: pending.map((c, i) => ({ id: `p${i}`, ...c })) } : {}),
@@ -165,6 +168,16 @@ describe("(R1) pending batch and failed calls as (name, canonical args) identiti
   it("(R1-empty) nothing pending (post-act, or a no-tool turn) is passed as an explicit empty batch", async () => {
     expect((await capture(undefined))["pendingToolCalls"]).toEqual([]);
     expect((await capture([]))["pendingToolCalls"]).toEqual([]);
+  });
+
+  // Coverage map 2026-12-01 OPEN #5: RI's redirect keeps the model on the
+  // same tool for rejected arguments; the kernel classifies with the one
+  // isArgumentValidationError (RI does not depend on reasoning).
+  // RED-ON-CUT (2026-12-01, restored): drop the `failingArgumentsRejected`
+  // spread in reflect/reactive-observer.ts: (A) fails.
+  it("(A) an argument-rejection streak is passed as failingArgumentsRejected; any other failure is not", async () => {
+    expect((await capture(undefined, 'Parameter "path" expected string, got number'))["failingArgumentsRejected"]).toBe(true);
+    expect((await capture(undefined))["failingArgumentsRejected"]).toBeUndefined();
   });
 });
 
