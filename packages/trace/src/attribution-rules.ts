@@ -8,7 +8,10 @@
 //
 //   harness:tool-not-offered    the model asked for a tool (natively or printed as a JSON
 //                               call) that the request it answered did not offer, and
-//                               the tool never ran; the run failed on top of it
+//                               the tool never ran; the run failed on top of it (a
+//                               turn the harness withheld tools from on purpose excluded)
+//   harness:answer-turn-tool-call  the model called a tool on the exit gate's tools-free
+//                               answer turn; refused, and the run failed with no later turn
 //   harness:refusal-counted-as-repeat  the repetition guard replaced a FIRST call on a
 //                               target with its notice (its count included calls that
 //                               never ran), so a failing file was never written or a
@@ -49,11 +52,41 @@ const askedTools = (x: LLMExchangeEvent): readonly string[] => x.purpose !== "th
   ]),
 ].filter((n) => !isMeta(n));
 
+/** Which deliberate withhold a `harness-signal-injected` records (`metadata.kind`), if any. */
+const withholdKind = (e: TraceEvent): "answer-turn" | "tools-withheld" | undefined => {
+  if (e.kind !== "harness-signal-injected") return undefined;
+  const k = str(e.metadata, "kind");
+  return k === "answer-turn" || k === "tools-withheld" ? k : undefined;
+};
+
+/**
+ * Think exchanges the harness made with tools withheld ON PURPOSE, by `seq`:
+ * the exit gate's answer turn (`exit-gate-answer-turn`, `metadata.kind:
+ * "answer-turn"`) and the unresolved-tool-call guard's strike-2 withhold
+ * (`metadata.kind: "tools-withheld"`). think.ts emits the signal just before
+ * the call, so the turn is the first exchange after it.
+ */
+export const withheldTurns = (f: Facts): ReadonlyMap<number, "answer-turn" | "tools-withheld"> => {
+  const out = new Map<number, "answer-turn" | "tools-withheld">();
+  for (const e of f.ev) {
+    const k = withholdKind(e);
+    if (k === undefined) continue;
+    const x = f.exchanges.find((y) => y.seq > e.seq);
+    if (x !== undefined && x.purpose === "think") out.set(x.seq, k);
+  }
+  return out;
+};
+
 /**
  * The model asked for a tool the request it answered did not offer (not in the
  * exchange's `toolSchemaNames`), the tool never ran in the run, and the run
  * failed (2026-11-06 tool-surface spike, D1: `model:tool-protocol` blamed the
  * model for printing a `file-write` call when no tool was on the wire).
+ *
+ * A turn the harness withheld tools from on purpose (see {@link withheldTurns})
+ * is not a surface gap and never fires here (2026-12-01 coverage map, OPEN #1:
+ * 4 Cortex answer turns read as tool-not-offered); the answer turn has its own
+ * rule, {@link ruleAnswerTurnToolCall}.
  *
  * Fires only when that turn was offered no domain tool at all, or the trace
  * shows the tool exists for this run (offered on another turn, on a resolved
@@ -69,7 +102,9 @@ export const ruleToolNotOffered: Rule = ({ f }) => {
     ...f.requiredTools,
     ...f.ev.flatMap((e) => (e.kind === "tool-surface-resolved" ? [...e.visible, ...e.callable, ...e.reasons.map((r) => r.tool)] : [])),
   ]);
+  const withheld = withheldTurns(f);
   for (const x of f.exchanges) {
+    if (withheld.has(x.seq)) continue;
     const offered = x.toolSchemaNames;
     const domainOffered = offered.filter((n) => !isMeta(n)).length;
     const missing = askedTools(x).filter((n) => !offered.includes(n) && !ran.has(n));
@@ -83,6 +118,46 @@ export const ruleToolNotOffered: Rule = ({ f }) => {
         ...(f.completed ? [ev1(f.completed, `${name} never ran; run ended status=${f.completed.status} terminatedBy=${f.terminatedBy ?? "?"}`)] : []),
       ],
       needs: known ? [] : ["a tool-surface-resolved entry for registered tools the builtins opt-in dropped (the trace cannot show the tool exists)"],
+    };
+  }
+  return undefined;
+};
+
+// ─── harness:answer-turn-tool-call ──────────────────────────────────────────
+
+/**
+ * The exit gate withheld tools for its answer turn, the model replied with a
+ * tool call instead of the answer, nothing ran, and the run failed with no
+ * later think turn (2026-12-01 coverage map, OPEN #1: mimo-v2.6 in Cortex, 6+
+ * runs, `stall_deliverable` after a write had already succeeded).
+ *
+ * The model's call broke the turn's instruction, but the run's failure is the
+ * harness's: it granted one tools-free turn, refused the call, and failed the
+ * run instead of answering from the evidence it held (owner rule: a failure
+ * the harness could have recovered from is the harness's, as with
+ * `harness:forcing-unused`). Decisive when a domain tool had run successfully
+ * before the answer turn (there was evidence to answer from); otherwise
+ * `probable`.
+ */
+export const ruleAnswerTurnToolCall: Rule = ({ f }) => {
+  for (const [seq, kind] of withheldTurns(f)) {
+    if (kind !== "answer-turn") continue;
+    const x = f.exchanges.find((y) => y.seq === seq)!;
+    const asked = askedTools(x);
+    if (asked.length === 0) continue;
+    if (f.exchanges.some((y) => y.seq > seq && y.purpose === "think")) continue;
+    const before = f.toolEnds.filter((t) => t.seq < seq && !isMeta(t.toolName) && executedOk(t));
+    const refused = f.ev.find((e) => e.kind === "harness-signal-injected" && e.seq > seq && str(e.metadata, "kind") === "withheld-call-refused");
+    const ran = [...new Set(before.map((t) => t.toolName))];
+    return {
+      reason: "harness:answer-turn-tool-call",
+      evidence: [
+        ev1(x, `answer turn (tools withheld by the exit gate): the model called ${asked.join(", ")}${(x.response.toolCalls ?? []).length > 0 ? " natively" : " (printed as a JSON call)"} instead of answering`),
+        ...(refused ? [ev1(refused, "the call was refused, not executed")] : []),
+        ...(before.length > 0 ? [ev1(before.at(-1)!, `${before.length} domain tool call(s) had succeeded before the answer turn (${clip(ran.join(", "), 120)})`)] : []),
+        ...(f.completed ? [ev1(f.completed, `no later turn; run ended status=${f.completed.status} terminatedBy=${f.terminatedBy ?? "?"}`)] : []),
+      ],
+      needs: before.length > 0 ? [] : ["a successful domain tool result before the answer turn (evidence the answer could have been written from)"],
     };
   }
   return undefined;

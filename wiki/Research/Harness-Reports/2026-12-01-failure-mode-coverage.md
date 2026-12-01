@@ -102,3 +102,29 @@ Each scenario replaces the external write with a local stub tool. The stub keeps
 - This map measures nothing about the new code beyond the one anecdote marked as such. "FIXED" means a pinned change addresses the recorded root cause, not that the failure rate dropped.
 - Most `cortex-chat` runs on 11-17 and 11-19 come from a few repeated prompts: crypto report, umami stats, gh-cli repo info. Their counts measure retries of one session, not independent failures.
 - A pin that cites a trace id still replays a reduced shape, not the full recorded run. Mechanism pins do not touch the recorded trace at all.
+
+## Addendum (2026-12-01): instrument fix for the answer-turn shape (OPEN #1, instrument half)
+
+`harness:tool-not-offered` no longer fires on a turn where the harness withheld tools on purpose. The trace signal is a `harness-signal-injected` just before the think call. `metadata.kind: "answer-turn"` (origin `exit-gate-answer-turn`) marks the exit gate's answer turn. `metadata.kind: "tools-withheld"` marks the strike-2 withhold of the unresolved-tool-call guard. Traces from 11-17 carry the same signal, so old and new traces read alike.
+
+The answer-turn shape has its own reason: **`harness:answer-turn-tool-call`** (`packages/trace/src/attribution-rules.ts`, `ruleAnswerTurnToolCall`). It fires when the model's reply on the answer turn asked for a tool, and no later think turn followed in a failed run. It is decisive when a domain tool had succeeded before the answer turn; otherwise it is `probable`.
+
+The bucket stays **harness**. The model broke the turn's instruction. The harness then failed the run instead of answering from the evidence it held, and in 01M8QV2G and 01M8QWXE that evidence included a successful `notion-update-page`. This follows the `harness:forcing-unused` rule: a failure the harness could have recovered from is the harness's.
+
+Pins: `packages/trace/tests/attribution-answer-turn.test.ts`. It replays 01M8QV2G and 01M8QWXE as trimmed fixtures with workspace ids scrubbed. The D1 synthetic (a zero-tool turn with no withhold signal) still reads `tool-not-offered`. Both answer-turn pins read `harness:stall-after-work` with only the exclusion in place, and `tool-not-offered` before the change.
+
+`attribute --all` over the same 598 runs, trace dist rebuilt:
+
+| reason | before | after |
+|---|---|---|
+| harness:tool-not-offered | 6 | 2 |
+| harness:stall-after-work | 4 | 3 |
+| harness:answer-turn-tool-call | 0 | 5 |
+| verdict totals (harness / model / environment / unattributed) | 46 / 27 / 115 / 12 | 46 / 27 / 115 / 12 |
+
+Changed runs:
+- 01M8QV2G, 01M8QVSD and 01M8QWXE were `tool-not-offered` (decisive). They now read `answer-turn-tool-call` (decisive).
+- 01M8QX2A was `tool-not-offered` (probable). It now reads `answer-turn-tool-call` (decisive).
+- 01M7N2EMH2 was `stall-after-work` (probable). It now reads `answer-turn-tool-call` (decisive).
+
+The 2 remaining `tool-not-offered` runs are the subagent pair in OPEN #6. Those are real surface gaps with no withhold signal. 01M7MXP263 stays `stall-after-work`: its answer turn produced text and the run went on.

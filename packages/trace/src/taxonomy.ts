@@ -41,6 +41,7 @@ export const TURN_LEVEL_REASONS = [
   "harness:honest-decline-mislabeled",
   "model:fabrication-vetoed",
   "harness:tool-surface",
+  "harness:answer-turn-tool-call",
   "harness:tool-not-offered",
   "harness:contradictory-guidance",
   "harness:subpass-abstained",

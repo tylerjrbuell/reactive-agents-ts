@@ -40,7 +40,10 @@
 //                               entities (`output-not-fabricated-*`) and no grader passed
 //                               the run
 //   harness:tool-surface        a contract-required tool was hidden from the model
-//   harness:tool-not-offered [r] the model asked for a tool its request did not offer
+//   harness:answer-turn-tool-call [r] the model called a tool on the exit gate's tools-free
+//                               answer turn; refused, and the run failed with no later turn
+//   harness:tool-not-offered [r] the model asked for a tool its request did not offer (not
+//                               on a turn the harness withheld tools from on purpose)
 //   harness:contradictory-guidance [g]  the deciding turn told the model to call a tool
 //                               its request offered no schema for, and the model tried
 //   harness:subpass-abstained   a kernel pass abstained before its first LLM call and the
@@ -124,7 +127,7 @@ import {
   type Meta, type Facts, type Divergence, type RequestView, type Presence, type Ctx, type Hit, type Rule,
 } from "./attribution-facts.js";
 import {
-  ruleToolNotOffered, ruleRefusalCountedAsRepeat, ruleRefusalCountedAsRepeatProbable, ruleEvidenceWithheld,
+  ruleAnswerTurnToolCall, ruleToolNotOffered, ruleRefusalCountedAsRepeat, ruleRefusalCountedAsRepeatProbable, ruleEvidenceWithheld,
   rulePlanFanoutBlob, ruleOfferAcceptedAsDone, ruleEvidenceNotGathered,
 } from "./attribution-rules.js";
 import { ruleContradictoryGuidance } from "./attribution-guidance.js";
@@ -687,7 +690,7 @@ const ruleForcingUnused: Rule = forcingUnused([ruleIgnoredGuidance, ruleEvidence
 
 const RULES: readonly Rule[] = [
   // Ground truth first: a passing grader outranks the run's own verifier veto (false-veto before fabrication-vetoed).
-  ruleFalseVeto, ruleHonestDecline, ruleFabricationVetoed, ruleToolSurface, ruleToolNotOffered, ruleContradictoryGuidance, ruleSubpassAbstained,
+  ruleFalseVeto, ruleHonestDecline, ruleFabricationVetoed, ruleToolSurface, ruleAnswerTurnToolCall, ruleToolNotOffered, ruleContradictoryGuidance, ruleSubpassAbstained,
   ruleToolCallDropped, ruleRefusalCountedAsRepeat, ruleContentRefused, ruleUnrepairedContent, ruleToolCallCorrupted, rulePlanFanoutBlob, rulePrematureStop,
   ruleCompletenessBlind, ruleOfferAcceptedAsDone, ruleEvidenceWithheld, ruleEvidenceTruncated, ruleEvidenceMissing,
   ruleMisleadingGuidance, ruleForcingUnused, ruleIgnoredGuidance, ruleEvidenceNotGathered, ruleHadEvidence, ruleRefusalCountedAsRepeatProbable,
