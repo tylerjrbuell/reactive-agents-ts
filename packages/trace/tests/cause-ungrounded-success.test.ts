@@ -57,6 +57,44 @@ describe("analyzeCause — ungrounded-success (spike pins)", () => {
   });
 });
 
+// Cortex pins (2026-12-01). Fixtures keep the run-started task, contract,
+// tool surface, tool calls (results clipped to 120 chars), the terminal guards
+// and run-completed (output clipped to 200 chars); config, wire and LLM events
+// are dropped. Task: "... then create a markdown report in a new Notion page".
+//   01M8R0GZ  no page-writing tool on the surface, 8 web-search calls, report in chat
+//   01M8QTCZ  crypto-price + web-search ok, notion/notion-create-pages failed twice
+//             (argument validation), dispatcher early stop, report in chat
+describe("analyzeCause — ungrounded-success on non-file targets (Cortex pins)", () => {
+  it("01M8R0GZ: a page request answered in chat from reads alone is ungrounded-success/no-action", async () => {
+    const c = analyzeCause(await fixture("cortex-notion-no-write-tool-answer-in-chat"));
+    expect(c.runId).toBe("01M8R0GZ8TD537S4GS161SNCJW");
+    expect(c).toMatchObject({ cause: "ungrounded-success", subCause: "no-action", confidence: "probable" });
+    const text = c.evidence.map((e) => e.detail).join("\n");
+    expect(text).toContain("create a markdown report in a new notion page");
+    expect(text).toContain("8 non-action call(s) (web-search)");
+    expect(c.missing.join("\n")).toContain("declared tool effects");
+  });
+
+  it("01M8QTCZ: the failed page writes are action-failed once the run's other success is a read", async () => {
+    // crypto-price is a built-in read (mutatesExternalState: false) that core's
+    // READ_ONLY_TOOLS does not list yet; this pins the verdict without it.
+    const t = await fixture("cortex-notion-write-failed-answer-in-chat");
+    const events = t.events.filter((e) => !((e.kind === "tool-call-start" || e.kind === "tool-call-end") && e.toolName === "crypto-price"));
+    const c = analyzeCause({ runId: t.runId, events });
+    expect(c).toMatchObject({ cause: "ungrounded-success", subCause: "action-failed" });
+    const text = c.evidence.map((e) => e.detail).join("\n");
+    expect(text).toContain("create a markdown report in a new Notion page");
+    expect(text).toContain("0 succeeded, 2 failed or refused");
+  });
+
+  // Known gap: core's READ_ONLY_TOOLS omits crypto-price, so its success
+  // grounds the run. When core lists it, this starts passing: turn it into `it`.
+  it.failing("01M8QTCZ as recorded reads ungrounded-success/action-failed (needs crypto-price in core READ_ONLY_TOOLS)", async () => {
+    const c = analyzeCause(await fixture("cortex-notion-write-failed-answer-in-chat"));
+    expect(c).toMatchObject({ cause: "ungrounded-success", subCause: "action-failed" });
+  });
+});
+
 describe("attributeFailure — ungrounded-success is a harness failure", () => {
   it("01M8QJCB attributes to harness:ungrounded-success, not not-failed", async () => {
     const a = attributeFailure(await fixture("coding-spike-ungrounded-no-call"));
@@ -130,6 +168,10 @@ describe("analyzeCause — ungrounded-success edges", () => {
   it("a utility call (origin cortex-utility) is not judged: its task is a harness prompt (01M7699B)", () => {
     const s = mk({ ...base(-1), kind: "run-started", task: "Summarize. If a heading is empty, replace it with your content: None.", model: "m", provider: "ollama", config: {}, origin: "cortex-utility" });
     expect(analyzeCause(run([s, ...done("## Goal\n- None.")])).cause).toBe("none");
+  });
+
+  it("a surface-less trace stays file-centric: a page request with only reads is not judged", () => {
+    expect(analyzeCause(run([started("Create a report in a new page."), ...tool("web-search", true), ...done("# Report")])).cause).toBe("none");
   });
 
   it("only the current turn of a chat task is read", () => {

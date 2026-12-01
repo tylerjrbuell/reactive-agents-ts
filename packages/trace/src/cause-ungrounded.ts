@@ -25,6 +25,7 @@ import type {
   RunCompletedEvent,
   RunStartedEvent,
   ToolCallEvent,
+  ToolSurfaceResolvedEvent,
   TraceEvent,
 } from "./events.js";
 
@@ -46,6 +47,29 @@ export interface UngroundedInput {
   readonly isMeta: (toolName: string) => boolean;
   /** True for a utility call (`run-started.origin` in cause.ts `UTILITY_ORIGINS`): its task is a harness prompt, not a request. */
   readonly utility: boolean;
+  /** The segment's events (read for `tool-surface-resolved`). */
+  readonly ev: readonly TraceEvent[];
+}
+
+/**
+ * The run's mutating tools as the trace shows them, for the judge's
+ * `mutatingTools`: every tool the run could call (`tool-surface-resolved.callable`
+ * on any turn) or did call or had refused, kept when core's `isActionTool` says
+ * it can act. The trace records no per-tool effect (`mutatesExternalState`), so
+ * an unclassified tool counts as mutating, the same reading the kernel's
+ * open-work predicate gives an unclassified schema. Undefined when the run
+ * recorded no tool surface: the judge then stays file-centric, as before.
+ *
+ * Why (2026-12-01, Cortex run 01M8QTCZ80WW9NVSETNA2QCXP3): without the list the
+ * judge only counts a request that names a file, so "create a markdown report
+ * in a new Notion page" was no request and the run whose two page writes failed
+ * read `cause=none`.
+ */
+function surfaceMutatingTools(f: UngroundedInput, refused: readonly string[]): readonly string[] | undefined {
+  const surfaces = f.ev.filter((e): e is ToolSurfaceResolvedEvent => e.kind === "tool-surface-resolved");
+  if (surfaces.length === 0) return undefined;
+  const names = new Set([...surfaces.flatMap((s) => s.callable), ...f.toolEnds.map((t) => t.toolName), ...refused]);
+  return [...names].filter(isActionTool);
 }
 
 /** Separator the runtime puts between inlined chat history and the current message (`withHistoryBlock`). */
@@ -77,7 +101,10 @@ const ev1 = (e: TraceEvent, detail: string): CauseEvidence => ({ eventKind: e.ki
  * `--- Current message ---` marker), the shipped output
  * (`run-completed.output`), every `tool-call-end` as `{toolName, success: ok !== false}`
  * (an end with no `ok` reads as success: lenient) and every tool-gate refusal
- * (`guard-fired{guard:"tool-gate"}`, `metadata.toolName`) as `{refused: true}`.
+ * (`guard-fired{guard:"tool-gate"}`, `metadata.toolName`) as `{refused: true}`,
+ * and, when the run recorded a tool surface, `mutatingTools` from
+ * {@link surfaceMutatingTools} (so a request aimed at a page, issue or message
+ * counts, not only one that names a file).
  * Not judged: a run with real calls whose outcome the trace never recorded (more
  * starts or ledger invocations than ends and refusals), and a utility call (its
  * task is a harness prompt). The marker fallback and the utility skip each
@@ -101,13 +128,15 @@ export function ungroundedSuccess(f: UngroundedInput): UngroundedVerdict | undef
   ];
   const task = s.task.slice(currentTurnStart(s.task, f.contract?.currentTurn?.offset));
   const answer = c.output ?? "";
-  const verdict = judgeActionGrounding({ task, answer, toolResults: results });
+  const mutatingTools = surfaceMutatingTools(f, refusals.map((r) => r.name));
+  const verdict = judgeActionGrounding({ task, answer, toolResults: results, ...(mutatingTools !== undefined ? { mutatingTools } : {}) });
   if (verdict.grounded) return undefined;
 
-  const actionRefusals = refusals.filter((r) => isActionTool(r.name));
-  const nonAction = f.toolEnds.filter((t) => !isActionTool(t.toolName)).map((t) => t.toolName);
+  const isAction = (name: string): boolean => (mutatingTools === undefined ? isActionTool(name) : mutatingTools.includes(name));
+  const actionRefusals = refusals.filter((r) => isAction(r.name));
+  const nonAction = f.toolEnds.filter((t) => !isAction(t.toolName)).map((t) => t.toolName);
   const nonActionNames = [...new Set(nonAction)];
-  const asked = requestedChange(task);
+  const asked = requestedChange(task, mutatingTools);
   const claim = claimedChange(answer);
   const evidence: CauseEvidence[] = [];
   if (asked !== undefined) evidence.push(ev1(s, `the task asks for a change: "${asked}"`));
@@ -124,6 +153,9 @@ export function ungroundedSuccess(f: UngroundedInput): UngroundedVerdict | undef
     subCause: verdict.code,
     confidence: g !== undefined ? "decisive" : "probable",
     evidence,
-    missing: g !== undefined ? [] : ["eval-graded (the change request and claim are read from English task and output text; a grader verdict would confirm the change never landed)"],
+    missing: [
+      ...(g !== undefined ? [] : ["eval-graded (the change request and claim are read from English task and output text; a grader verdict would confirm the change never landed)"]),
+      ...(mutatingTools !== undefined ? ["declared tool effects (mutatesExternalState per tool): the trace records none, so every tool core does not list as read-only counted as mutating"] : []),
+    ],
   };
 }
