@@ -22,6 +22,7 @@ import type {
 } from "../src/types.js";
 import { evaluateLiftGate, projectTierEvidence } from "../src/gate/gate.js";
 import { DEFAULT_LIFT_POLICY } from "../src/gate/types.js";
+import { formatGateReceipt } from "../src/gate/receipt.js";
 
 // ── fixture builders (copied verbatim from gate.test.ts, not exported there) ─
 function scores(accuracy: number): DimensionScore[] {
@@ -193,6 +194,28 @@ describe("billed token leg", () => {
     );
 
     expect(evidence!.cacheHitRate).toBeCloseTo(0.3, 2); // 12000 / 40000
+  });
+
+  // The per-tier `tok` column must show the leg the tier was SCORED on, like
+  // the AGGREGATE headline. It printed raw (+33.3%) on a billed-scored PASS
+  // (-6.7%), so the column contradicted the verdict beside it.
+  const tierRowOf = (policy: typeof DEFAULT_LIFT_POLICY): string => {
+    const receipt = formatGateReceipt(evaluateLiftGate(cachingArm(), "base", "cand", policy), policy);
+    const row = receipt.split("\n").find((l) => l.trimStart().startsWith("haiku"));
+    if (row === undefined) throw new Error("no tier row");
+    return row;
+  };
+
+  it("receipt tier row prints the billed leg when scoring billed", () => {
+    const row = tierRowOf(DEFAULT_LIFT_POLICY);
+    expect(row).toContain("-6.7%");
+    expect(row).not.toContain("+33.3%");
+  });
+
+  it("receipt tier row prints the raw leg when scoring raw", () => {
+    const row = tierRowOf({ ...DEFAULT_LIFT_POLICY, tokenLeg: "raw" });
+    expect(row).toContain("+33.3%");
+    expect(row).not.toContain("-6.7%");
   });
 });
 

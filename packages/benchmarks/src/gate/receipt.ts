@@ -22,7 +22,9 @@ function tierRow(t: TierEvidence, policy: LiftPolicy): string {
   const base = (t.baselineMetric * 100).toFixed(1);
   const cand = (t.candidateMetric * 100).toFixed(1);
   const lift = `${t.liftPp >= 0 ? "+" : ""}${t.liftPp.toFixed(1)}pp`;
-  const tok = `${t.tokenOverheadPct >= 0 ? "+" : ""}${t.tokenOverheadPct.toFixed(1)}%`;
+  // The `tok` column shows the leg the tier was SCORED on, like the AGGREGATE
+  // headline; the sub-line below prints both legs.
+  const tok = fmtPct(scoredTokenOverheadPct(t, policy));
   const row = `  ${t.tier.padEnd(18)} ${base.padStart(6)}  ${cand.padStart(6)}  ${lift.padStart(8)}  ${tok.padStart(8)}  ${verdict}`;
   // Both legs on every receipt. A reader must be able to see WHY a verdict
   // differs from a pre-amendment one without re-running anything.

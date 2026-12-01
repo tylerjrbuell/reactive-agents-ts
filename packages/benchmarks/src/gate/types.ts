@@ -378,7 +378,7 @@ export interface GateVerdict {
  * disagree with the decision, with nothing on the page to say so.
  */
 export function scoredTokenOverheadPct(
-  aggregate: GateVerdict["aggregate"],
+  aggregate: Pick<GateVerdict["aggregate"], "tokenOverheadPct" | "billedTokenOverheadPct">,
   policy: LiftPolicy,
 ): number {
   return policy.tokenLeg === "raw"
