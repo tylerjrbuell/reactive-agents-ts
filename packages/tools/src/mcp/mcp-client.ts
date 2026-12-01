@@ -1044,8 +1044,8 @@ export const makeMCPClient = Effect.gen(function* () {
       }));
     }
     return Effect.tryPromise({
-      try: async () => {
-        const mapped = mapMcpToolResult(await conn.client.callTool({ name: toolName, arguments: args }));
+      try: async (signal) => { // interrupt aborts the request; the SDK sends notifications/cancelled
+        const mapped = mapMcpToolResult(await conn.client.callTool({ name: toolName, arguments: args }, undefined, { signal }));
         if (mapped.kind === "error") throw new Error(mapped.text || `MCP tool "${toolName}" returned an error`);
         return mapped.value;
       },

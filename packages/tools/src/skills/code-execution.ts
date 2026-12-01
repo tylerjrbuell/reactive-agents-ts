@@ -518,8 +518,8 @@ export const codeExecuteHandler = (
         };
       }
 
-      // The code runs in its own process group; the timeout kills the group,
-      // so a child it spawned cannot hold stdout open past the kill.
+      // The code runs in its own process group; the timeout or a cancelled
+      // tool call kills the group, so a child it spawned cannot outlive it.
       const run = await runProcessGroup({
         // Python: -B no .pyc files, -s no user site-packages, -u unbuffered stdout
         // (output printed before a timeout kill is kept).
@@ -534,6 +534,7 @@ export const codeExecuteHandler = (
           ...(language === "python" ? { PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1", PYTHONUNBUFFERED: "1" } : {}),
         },
         timeoutMs,
+        signal,
       }).finally(() => {
         try { unlinkSync(tmpFile); } catch { /* best-effort cleanup */ }
       });

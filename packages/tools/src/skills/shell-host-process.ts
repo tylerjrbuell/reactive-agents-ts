@@ -72,6 +72,8 @@ export interface HostShellRequest {
   readonly gitReadOnly?: boolean;
   /** Commands the shell may run; gh / gws credentials are forwarded only if granted. */
   readonly granted?: ReadonlyArray<string>;
+  /** Tool-call cancellation: abort kills the shell's process group at once. */
+  readonly signal?: AbortSignal;
 }
 
 /** Raw process outcome, before truncation. */
@@ -198,6 +200,7 @@ export async function runHostShell(req: HostShellRequest): Promise<HostShellResu
       cwd: req.cwd,
       env: buildHostShellEnv(req.path, home, git, req.granted),
       timeoutMs: req.timeoutMs,
+      ...(req.signal !== undefined ? { signal: req.signal } : {}),
     });
   } finally {
     if (git !== undefined) rmSync(git.dir, { recursive: true, force: true });

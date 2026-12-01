@@ -540,7 +540,7 @@ export function shellExecuteHandler(
           timeoutMs,
           homeInCwd: config?.cwd === undefined,
           gitConfig: config?.inheritGitConfig === true,
-          gitReadOnly: config?.gitReadOnly === true, granted: allowedCommands,
+          gitReadOnly: config?.gitReadOnly === true, granted: allowedCommands, signal, // cancel kills the group
         });
 
         // ── 8. Truncation (stdout + stderr): shell-host-process.ts ──
