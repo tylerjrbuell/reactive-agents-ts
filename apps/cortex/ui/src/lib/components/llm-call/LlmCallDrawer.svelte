@@ -9,7 +9,7 @@
    */
   import Overlay from "$lib/components/kit/Overlay.svelte";
   import { portal } from "$lib/actions/portal.js";
-  import { buildCallInspections, tracedEventsOf, type CallInspection } from "$lib/llm-call-inspection.js";
+  import { inspectionsOf, type BuiltInspections } from "$lib/call-inspections-memo.js";
   import type { TimelineGroup } from "$lib/stores/timeline-store.js";
   import LlmCallInspector from "./LlmCallInspector.svelte";
 
@@ -24,16 +24,12 @@
     /** The model's context window in tokens, when known. */
     contextWindow?: number | undefined;
   }
+  const EMPTY: BuiltInspections = { calls: [], error: "" };
   const { timeline, openId, loading = false, onselect, onclose, contextWindow }: Props = $props();
 
-  const built = $derived.by((): { calls: readonly CallInspection[]; error: string } => {
-    if (openId === null) return { calls: [], error: "" };
-    try {
-      return { calls: buildCallInspections(tracedEventsOf(timeline)), error: "" };
-    } catch (e) {
-      return { calls: [], error: e instanceof Error ? e.message : String(e) };
-    }
-  });
+  // `isOpen` is its own derived so stepping between calls (openId changes, open does not) rebuilds nothing.
+  const isOpen = $derived(openId !== null);
+  const built = $derived(isOpen ? inspectionsOf(timeline) : EMPTY);
   const at = $derived(built.calls.find((c) => c.id === openId));
   const title = $derived(at ? `LLM call ${at.position} of ${built.calls.length}` : "LLM call");
 </script>

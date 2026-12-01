@@ -10,6 +10,7 @@ import { effectiveBound, planBudgetEffective } from "../plan-budget.js";
 import { abortStatusOf } from "../run-live-status.js";
 import { deskInterruptToast, interruptAnswerOf, type InterruptAnswer } from "../run-controls.js";
 import { toast } from "./toast-store.js";
+import { eventDedupeKey } from "../event-key.js";
 
 /**
  * `stopped`: ended from outside (desk Stop, or a chat turn stopped or left mid-run).
@@ -178,7 +179,8 @@ export interface RunState {
   readonly continuedFrom?: string;
 }
 
-const DEFAULT_VITALS: RunVitals = {
+/** The vitals of a run before any event has landed. */
+export const DEFAULT_VITALS: RunVitals = {
   entropy: 0,
   trajectory: "EXPLORING",
   tokensUsed: 0,
@@ -395,12 +397,8 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
   let runStartMs = Date.now();
   const seenEventKeys = new Set<string>();
 
-  function eventKey(msg: CortexLiveMsg): string {
-    return `${msg.ts}|${msg.type}|${JSON.stringify(msg.payload)}`;
-  }
-
   function applyEvent(msg: CortexLiveMsg) {
-    const key = eventKey(msg);
+    const key = eventDedupeKey(msg);
     if (seenEventKeys.has(key)) return;
     seenEventKeys.add(key);
     state.update((s) => {

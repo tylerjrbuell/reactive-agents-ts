@@ -148,6 +148,8 @@
 <style>
   .frame { border-bottom: 1px solid var(--cortex-line); }
   .frame:last-child { border-bottom: 0; }
+  /* Off-screen loops skip layout and paint; auto keeps the last measured height so the scrollbar does not jump. */
+  .frame { content-visibility: auto; contain-intrinsic-size: auto 56px; }
   .frame.selected .row { box-shadow: inset 2px 0 0 var(--cortex-accent); }
   /* Wide: label | summary + tools | stats. Narrow (the Inspector, see the
      container query below): label and stats share the first line, the

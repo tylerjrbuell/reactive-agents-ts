@@ -7,7 +7,8 @@
    * is attribution from `lib/context-attribution.ts`: estimated until the framework
    * records exact section counts. "Inspect call" hands the call to the host's drawer.
    */
-  import { buildCallInspections, tracedEventsOf, type CallInspection } from "$lib/llm-call-inspection.js";
+  import type { CallInspection } from "$lib/llm-call-inspection.js";
+  import { inspectionsOf } from "$lib/call-inspections-memo.js";
   import { attributeContext, contextFindings, contextTimeline, type ContextFinding, type RecordedContextSource } from "$lib/context-attribution.js";
   import type { TimelineGroup } from "$lib/stores/timeline-store.js";
   import ContextBreakdown from "./ContextBreakdown.svelte";
@@ -29,13 +30,7 @@
   }
   const { timeline, window, recorded, loading = false, live = false, onInspect }: Props = $props();
 
-  const built = $derived.by((): { calls: readonly CallInspection[]; error: string } => {
-    try {
-      return { calls: buildCallInspections(tracedEventsOf(timeline)), error: "" };
-    } catch (e) {
-      return { calls: [], error: e instanceof Error ? e.message : String(e) };
-    }
-  });
+  const built = $derived(inspectionsOf(timeline));
   const tl = $derived(contextTimeline(built.calls, window, recorded));
   const findings = $derived(contextFindings(built.calls, window, recorded));
   let pickedId = $state<number | null>(null);

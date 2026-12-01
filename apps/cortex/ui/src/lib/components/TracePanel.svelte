@@ -14,6 +14,8 @@
   import TraceFrameCard from "./TraceFrameCard.svelte";
   import TimelineFilterChips from "./TimelineFilterChips.svelte";
   import LlmCallDrawer from "./llm-call/LlmCallDrawer.svelte";
+  import VirtualList from "./VirtualList.svelte";
+  import { flattenTimeline } from "$lib/timeline-items.js";
   import { loopCallIds } from "$lib/llm-call-inspection.js";
   import { DEFAULT_VISIBLE, filterRows, countByCategory, type TimelineCategory } from "../stores/timeline-filter.js";
   import type { TimelineGroup } from "../stores/timeline-store.js";
@@ -85,6 +87,8 @@
   const visibleGroups = $derived(
     timeline.map((g) => ({ iteration: g.iteration, rows: filterRows(g.rows, active) })).filter((g) => g.rows.length > 0),
   );
+  const timelineItems = $derived(flattenTimeline(visibleGroups));
+  const expandedTimelineSet = $derived(new Set(expandedTimeline));
   function toggleCat(c: TimelineCategory) {
     const next = new Set(active);
     if (next.has(c)) next.delete(c);
@@ -169,12 +173,16 @@
 
   <div class="body" role="tabpanel" id={tabPanelId(ID, view)} aria-labelledby={tabId(ID, view)}>
     {#if view === "timeline"}
-      {#each visibleGroups as g (g.iteration)}
-        <div class="loop-h">Loop {g.iteration}</div>
-        {#each g.rows as r (r.id)}
-          <TimelineRow row={r} expanded={expandedTimeline.includes(r.id)} onToggle={() => toggleTimelineRow(r.id)} onInspect={(seq) => (inspecting = seq)} onInspectLoop={r.harness && loopCalls.has(r.harness.loop) ? (l) => (inspecting = loopCalls.get(l) ?? null) : undefined} />
-        {/each}
-      {/each}
+      <VirtualList items={timelineItems} label="Trace events" estimate={28}>
+        {#snippet item(it)}
+          {#if it.kind === "head"}
+            <div class="loop-h">Loop {it.iteration}</div>
+          {:else}
+            {@const r = it.row}
+            <TimelineRow row={r} expanded={expandedTimelineSet.has(r.id)} onToggle={() => toggleTimelineRow(r.id)} onInspect={(seq) => (inspecting = seq)} onInspectLoop={r.harness && loopCalls.has(r.harness.loop) ? (l) => (inspecting = loopCalls.get(l) ?? null) : undefined} />
+          {/if}
+        {/snippet}
+      </VirtualList>
       {#if visibleGroups.length === 0}
         <p class="empty">No events match the active filters.</p>
       {/if}
@@ -230,10 +238,8 @@
   /* Unbounded: the rows set the height (the page scrolls). Bounded: they scroll inside. */
   .body { flex: none; }
   .bounded .body { flex: 1; min-height: 0; overflow-y: auto; }
+  /* A loop header is its own list item (the list is windowed), so it scrolls with the rows rather than sticking. */
   .loop-h {
-    position: sticky;
-    top: 0;
-    z-index: 1;
     padding: 6px 16px;
     border-bottom: 1px solid var(--cortex-line);
     background: var(--cortex-surface-1);

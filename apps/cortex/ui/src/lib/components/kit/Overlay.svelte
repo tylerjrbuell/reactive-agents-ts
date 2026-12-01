@@ -86,8 +86,8 @@
     inset: 0;
     border: 0;
     padding: 0;
-    background: rgb(var(--cortex-canvas-rgb) / 0.7);
-    backdrop-filter: blur(2px);
+    /* No backdrop blur: it re-blurs the whole viewport whenever anything behind animates or scrolls (costly in Firefox); a denser scrim reads the same. */
+    background: rgb(var(--cortex-canvas-rgb) / 0.82);
     cursor: default;
   }
   .cx-overlay-panel {
