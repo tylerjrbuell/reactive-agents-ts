@@ -1,37 +1,12 @@
 /**
- * Model-written acknowledgement ports for routed channel sessions (`ack.source: "model"`).
- *
- * Two optional ports back the router's model-ack path:
- *  - narration: text the agent streams before its first tool call, forwarded to `turn.onProgress`;
- *  - acknowledge: one tiny tool-less completion, run beside the turn (not through the chat engine's
- *    per-session turn gate) and never recorded in session history.
- *
- * Sender text reaches the model as user-role content only; the system prompt is fixed here.
+ * Narration port for routed channel sessions (`ack.source: "narration"`): text the agent streams
+ * before its first tool call is forwarded to `turn.onProgress`. No ack source runs a completion of
+ * its own; the narration is the agent's own turn.
  */
-import { Effect } from "effect";
-import type { RoutedSession, RoutedTurn } from "@reactive-agents/channels";
-import { makeChatComplete } from "./chat-capabilities.js";
 import { makeSessionHistoryStore } from "./session-store.js";
 import type { AgentStreamEvent } from "../stream-types.js";
 import type { ReactiveAgentBuilder } from "../builder.js";
 import type { ChannelAgentHandle } from "./channel-router-resolver.js";
-
-/** Token budget for the acknowledgement completion: one short sentence. */
-export const ACK_MAX_TOKENS = 80;
-
-/**
- * The widened result of `RoutedSession["acknowledge"]` (text plus why it is unusable). Derived
- * from the channels port type: the channels package does not re-export `AckPortResult`.
- */
-type AckPortResult = Effect.Effect.Success<ReturnType<NonNullable<RoutedSession["acknowledge"]>>>;
-type AckPortObject = Exclude<AckPortResult, string>;
-
-/** Why a model ack came back unusable (the router then sends the canned text). The router owns `timeout`. */
-export type AckFallbackReason = Exclude<NonNullable<AckPortObject["fallbackReason"]>, "timeout">;
-
-const ACK_SYSTEM_PROMPT =
-  "You are replying in a chat. The user's message follows. Write ONE short sentence (under 20 words) " +
-  "telling them you are starting on it. Do not answer the request, do not ask questions, no markdown.";
 
 /**
  * Environment line every channel-routed agent gets, so the default narration ack has pre-tool text
@@ -84,44 +59,13 @@ export const drainWithNarration = async (
 };
 
 /**
- * `RoutedSession["acknowledge"]` over a plain completion. Returns `{ text }` on success; an
- * unusable result is `{ text: "", fallbackReason }` (`thinking_only`, `empty`, `error`) so the
- * router can report why it sent the canned text. Extended thinking is switched off for the call:
- * a thinking model otherwise spends the router's few-second bound (and the token budget) reasoning
- * before any visible text.
- */
-export const makeAcknowledge =
-  (complete: NonNullable<ChannelAgentHandle["complete"]>): NonNullable<RoutedSession["acknowledge"]> =>
-  (turn: RoutedTurn) =>
-    Effect.tryPromise({
-      try: () =>
-        complete({
-          systemPrompt: ACK_SYSTEM_PROMPT,
-          messages: [{ role: "user", content: turn.text }],
-          budgetTokens: ACK_MAX_TOKENS,
-          thinking: false,
-          purpose: "ack",
-        }),
-      catch: (cause) => cause,
-    }).pipe(
-      Effect.map((r): AckPortObject => {
-        const text = r.message.trim();
-        if (text.length > 0) return { text };
-        const reason: AckFallbackReason = (r.thinking ?? "").trim().length > 0 ? "thinking_only" : "empty";
-        return { text: "", fallbackReason: reason };
-      }),
-      Effect.orElseSucceed((): AckPortObject => ({ text: "", fallbackReason: "error" })),
-    );
-
-/**
- * Adapt a built agent to a `ChannelAgentHandle`, adding the side-completion port
- * (`complete`) that `makeAcknowledge` needs. Use when wiring a custom channel resolver.
+ * Adapt a built agent to a `ChannelAgentHandle`, adding the persisted-history port
+ * (`clearSessionHistory`). Use when wiring a custom channel resolver.
  */
 export const toChannelHandle = (agent: Awaited<ReturnType<ReactiveAgentBuilder["build"]>>): ChannelAgentHandle => ({
   agentId: agent.agentId,
   dispose: () => agent.dispose(),
   session: (options) => agent.session(options),
   run: (text) => agent.run(text),
-  complete: makeChatComplete(agent.runtime),
   clearSessionHistory: makeSessionHistoryStore(agent.runtime, agent.agentId).clear,
 });

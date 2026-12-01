@@ -1,4 +1,5 @@
 import { Effect, Either, Schema } from "effect";
+import { modelAckRetiredNotice } from "./ack.js";
 import { RouteSpec, RoutingError, type RouteAck, type RouteSpecInput } from "./types.js";
 
 /** `platform:userId` with a non-empty platform and id. */
@@ -15,7 +16,6 @@ const MAX_RESET_COMMANDS = 5;
 const MAX_ACK_AFTER_MS =120_000;
 const MAX_BATCH_WINDOW_MS = 30_000;
 const MAX_MIN_GAP_MS = 60_000;
-const MAX_ACK_MODEL_TIMEOUT_MS = 30_000;
 const MAX_ACK_TEXT = 200;
 const MAX_ACK_TEXTS = 10;
 
@@ -23,9 +23,6 @@ const MAX_ACK_TEXTS = 10;
 const ackProblem = (ack: RouteAck): string | undefined => {
   if (ack.afterMs !== undefined && !(Number.isInteger(ack.afterMs) && ack.afterMs >= 0 && ack.afterMs <= MAX_ACK_AFTER_MS)) {
     return `ack.afterMs must be an integer from 0 to ${MAX_ACK_AFTER_MS}`;
-  }
-  if (ack.modelTimeoutMs !== undefined && !(Number.isInteger(ack.modelTimeoutMs) && ack.modelTimeoutMs >= 1 && ack.modelTimeoutMs <= MAX_ACK_MODEL_TIMEOUT_MS)) {
-    return `ack.modelTimeoutMs must be an integer from 1 to ${MAX_ACK_MODEL_TIMEOUT_MS}`;
   }
   if (ack.text !== undefined) {
     const texts = typeof ack.text === "string" ? [ack.text] : ack.text;
@@ -103,7 +100,8 @@ export const validateRoute = (
 
 /**
  * Decode and validate routes. Duplicate ids are rejected. Fails with a typed {@link RoutingError}
- * naming the first offending route; the error never echoes message text.
+ * naming the first offending route; the error never echoes message text. A route with the retired
+ * `ack.source: "model"` is valid (it runs as `narration`) and logs one notice per process.
  */
 export const validateRoutes = (
   input: ReadonlyArray<RouteSpecInput>,
@@ -126,7 +124,8 @@ export const validateRoutes = (
       if (problem) return Effect.fail(problem);
       out.push(route);
     }
-    return Effect.succeed(out);
+    const retiredModelAck = out.some((r) => r.ack !== undefined && r.ack !== false && r.ack.source === "model");
+    return retiredModelAck ? Effect.as(modelAckRetiredNotice.emit, out) : Effect.succeed(out);
   });
 
 /**

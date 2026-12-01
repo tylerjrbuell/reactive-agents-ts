@@ -9,7 +9,7 @@
 import { Effect, Option, type ManagedRuntime } from 'effect'
 import { ToolService } from '@reactive-agents/tools'
 import type { EnvironmentSnapshotInput } from '../chat/environment-snapshot.js'
-import { EMPTY_COST_SUM, EventBus, addCost, emitErrorSwallowed, errorTag, generateTaskId, type LlmCallPurpose, type RunOrigin, type RunPosture } from '@reactive-agents/core'
+import { EMPTY_COST_SUM, EventBus, addCost, emitErrorSwallowed, errorTag, generateTaskId, type RunOrigin, type RunPosture } from '@reactive-agents/core'
 import { originCarry, planPosture, seedCarry, snapshotToTodoSeed, type TodoSeedOption } from '../chat/todo-seed.js'
 import { watchChecklist, type PlanRuntime } from './plan-watch.js'
 import { workspaceCarry, type WorkspaceOption } from '../engine/start-run.js'
@@ -27,15 +27,6 @@ import type { TaskInput } from './task-input.js'
 /** The services the chat capabilities run against (contravariant: any richer runtime fits). */
 type ChatRuntime = ManagedRuntime.ManagedRuntime<LLMService | EventBus, never>
 
-type ChatEngineComplete = ChatEngineCapabilities['complete']
-/**
- * `complete` plus a per-call `thinking` override in and the emitted `thinking` text out (engine
- * ignores both), and an optional `purpose` stamped on the traced `llm-exchange` (default `'synthesize'`).
- */
-export type ChatComplete = (
-    params: Parameters<ChatEngineComplete>[0] & { thinking?: boolean; purpose?: LlmCallPurpose },
-) => Promise<Awaited<ReturnType<ChatEngineComplete>> & { thinking?: string }>
-
 /**
  * Plain conversational completion (no tools) through the LLM gateway.
  *
@@ -46,7 +37,7 @@ export type ChatComplete = (
  * `StreamCompleted` with `success: false`.
  */
 export const makeChatComplete =
-    (runtime: ChatRuntime): ChatComplete =>
+    (runtime: ChatRuntime): ChatEngineCapabilities['complete'] =>
     async (params) => {
         const response = await runFacadeEffect(
             runtime,
@@ -54,19 +45,17 @@ export const makeChatComplete =
                 const llm = yield* LLMService
                 return yield* gatewayComplete(
                     llm,
-                    { purpose: params.purpose ?? 'synthesize', budgetTokens: params.budgetTokens ?? 4096 },
+                    { purpose: 'synthesize', budgetTokens: params.budgetTokens ?? 4096 },
                     {
                         messages: params.messages,
                         systemPrompt: params.systemPrompt,
                         // No temperature: the agent's configured default applies, as on run().
-                        ...(params.thinking !== undefined ? { thinking: params.thinking } : {}),
                     },
                 )
             }),
         )
         return {
             message: response.content,
-            ...(response.thinking ? { thinking: response.thinking } : {}),
             tokens: response.usage?.totalTokens,
             ...(typeof response.usage?.inputTokens === 'number'
                 ? { inputTokens: response.usage.inputTokens }

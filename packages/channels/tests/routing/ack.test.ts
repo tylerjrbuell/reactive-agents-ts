@@ -1,10 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { Effect, TestClock, TestContext } from "effect";
+import { Effect, Logger, TestClock, TestContext } from "effect";
 import type { AgentEvent } from "@reactive-agents/core";
 import type { ChannelAdapter } from "../../src/adapter.js";
 import { TelegramChannelAdapter } from "../../src/adapters/telegram.js";
 import { channelError } from "../../src/errors.js";
-import { MAX_MODEL_ACK_CHARS, type AckPortResult, pickAckText, resolveAck, sanitizeAckText, stripSentNarration } from "../../src/routing/ack.js";
+import {
+  MAX_ACK_CHARS,
+  MODEL_ACK_RETIRED_NOTICE,
+  makeOnceNotice,
+  modelAckRetiredNotice,
+  pickAckText,
+  resolveAck,
+  sanitizeAckText,
+  stripSentNarration,
+} from "../../src/routing/ack.js";
 import { makeMemoryLeases } from "../../src/routing/lease.js";
 import { makeRouteMeter } from "../../src/routing/meter.js";
 import { createChannelRouter, type ChannelRouterOptions } from "../../src/routing/router.js";
@@ -60,6 +69,9 @@ const runRouter = <A>(
       Effect.zipRight(createChannelRouter({ ...opts, leases: makeMemoryLeases() }), body),
     ).pipe(Effect.provide(TestContext.TestContext)),
   );
+
+const ackEvents = (events: AgentEvent[]) =>
+  events.filter((e): e is Extract<AgentEvent, { _tag: "ChannelTurnAcknowledged" }> => e._tag === "ChannelTurnAcknowledged");
 
 describe("route ack", () => {
   test("a quick turn gets no ack message; typing started at once", async () => {
@@ -201,12 +213,15 @@ describe("route ack", () => {
   });
 });
 
-/** Agent that pushes narration `narrate` ms into a `ms` turn; `acknowledge` is the optional model port. */
-const modelAgent = (opts: {
+/**
+ * Agent that pushes narration `narrate` ms into a `ms` turn. Its session also offers the legacy
+ * `acknowledge` side completion (resolvers built before the `model` source was retired still do);
+ * `calls.ack` counts every call, so a pin can prove the router never makes one.
+ */
+const narratingAgent = (opts: {
   ms: number;
   narrate?: ReadonlyArray<{ at: number; text: string }>;
-  acknowledge?: () => Effect.Effect<AckPortResult, never>;
-  calls?: { ack: number; history: string[] };
+  calls?: { ack: number };
   /** Final answer text. Default "final". */
   answer?: string;
 }): AgentResolver => ({
@@ -221,404 +236,101 @@ const modelAgent = (opts: {
             turn.onProgress?.(n.text);
           }
           yield* Effect.sleep(opts.ms - at);
-          opts.calls?.history.push("final");
           return { text: opts.answer ?? "final" };
         }),
-      ...(opts.acknowledge
-        ? {
-            acknowledge: () => {
-              if (opts.calls) opts.calls.ack += 1;
-              return opts.acknowledge!();
-            },
-          }
-        : {}),
+      acknowledge: () =>
+        Effect.sync(() => {
+          if (opts.calls) opts.calls.ack += 1;
+          return "side completion answered the question";
+        }),
       close: Effect.void,
     }),
 });
 
-describe("route ack: source model", () => {
-  const modelRoute = (ack: object = {}) => route({ ack: { source: "model", ...ack } as RouteSpecInput["ack"] });
-  const ackEvents = (events: AgentEvent[]) =>
-    events.filter((e): e is Extract<AgentEvent, { _tag: "ChannelTurnAcknowledged" }> => e._tag === "ChannelTurnAcknowledged");
+/** Sent texts with the time each went out, plus the ack events, for one route over `horizon` ms. */
+const timeline = async (ack: RouteSpecInput["ack"], agent: Parameters<typeof narratingAgent>[0], horizon: number) => {
+  const t = withTyping();
+  const events: AgentEvent[] = [];
+  const sent: Array<readonly [number, string]> = [];
+  await runRouter(
+    {
+      channels: [t.adapter],
+      routes: [route({ ack })],
+      agents: narratingAgent(agent),
+      eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
+    },
+    Effect.gen(function* () {
+      t.inner.push(env());
+      for (let at = 0; at <= horizon; at += 500) {
+        yield* advance(at === 0 ? 0 : 500);
+        for (const text of t.texts().slice(sent.length)) sent.push([at, text]);
+      }
+    }),
+  );
+  return { sent, acks: ackEvents(events), pulses: t.pulses.length };
+};
 
-  test("narration produced before afterMs is the ack, sent at afterMs, not earlier", async () => {
-    const t = withTyping();
-    const events: AgentEvent[] = [];
-    const calls = { ack: 0, history: [] as string[] };
-    await runRouter(
-      {
-        channels: [t.adapter],
-        routes: [modelRoute()],
-        agents: modelAgent({
-          ms: 10_000,
-          narrate: [{ at: 1000, text: "**Looking** up the *weather*" }],
-          acknowledge: () => Effect.succeed("port text"),
-          calls,
-        }),
-        eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-      },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(3999);
-        expect(t.texts()).toEqual([]);
-        yield* advance(1);
-        expect(t.texts()).toEqual(["Looking up the weather"]);
-        expect(calls.ack).toBe(1); // prefetched at turn start; narration still wins
-        yield* advance(6000);
-        expect(t.texts()).toEqual(["Looking up the weather", "final"]);
-        expect(ackEvents(events).map((e) => e.source)).toEqual(["narration"]);
-      }),
-    );
-  });
+describe("route ack: retired source model", () => {
+  const scenarios: ReadonlyArray<{ name: string; agent: Parameters<typeof narratingAgent>[0]; ack?: object }> = [
+    { name: "narration then a long turn", agent: { ms: 30_000, narrate: [{ at: 1000, text: "**Checking** the weather." }, { at: 3000, text: "Again." }] } },
+    { name: "no narration, slow turn", agent: { ms: 60_000 } },
+    { name: "no narration, fast turn", agent: { ms: 5000 } },
+    { name: "unusable narration, then usable", agent: { ms: 10_000, narrate: [{ at: 500, text: " ** " }, { at: 1500, text: "Looking." }] } },
+    { name: "narration repeated by the answer", agent: { ms: 5000, narrate: [{ at: 1000, text: "Looking." }], answer: "Looking.\n\nDone." } },
+    { name: "explicit afterMs, text and modelTimeoutMs", agent: { ms: 10_000 }, ack: { afterMs: 4000, text: "Hang on", modelTimeoutMs: 500 } },
+  ];
 
-  test("no narration: the acknowledge port text is the ack", async () => {
-    const t = withTyping();
-    const events: AgentEvent[] = [];
-    await runRouter(
-      {
-        channels: [t.adapter],
-        routes: [modelRoute()],
-        agents: modelAgent({ ms: 10_000, acknowledge: () => Effect.succeed("One moment, checking.") }),
-        eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-      },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(4000);
-        expect(t.texts()).toEqual(["One moment, checking."]);
-        yield* advance(6000);
-        expect(t.texts()).toEqual(["One moment, checking.", "final"]);
-        expect(ackEvents(events).map((e) => e.source)).toEqual(["model"]);
-      }),
-    );
-  });
+  for (const s of scenarios) {
+    test(`behaves exactly like narration and never calls a completion: ${s.name}`, async () => {
+      const calls = { ack: 0 };
+      const asNarration = await timeline({ ...s.ack, source: "narration" } as RouteSpecInput["ack"], s.agent, 70_000);
+      const asModel = await timeline({ ...s.ack, source: "model" } as RouteSpecInput["ack"], { ...s.agent, calls }, 70_000);
+      expect(asModel).toEqual(asNarration);
+      expect(calls.ack).toBe(0);
+      for (const e of asModel.acks) {
+        expect(e.source).not.toBe("model");
+        expect(e.ackFallbackReason).toBeUndefined();
+        expect(e.ackLatencyMs).toBeUndefined();
+      }
+    });
+  }
 
-  test("port slower than modelTimeoutMs falls back to canned", async () => {
-    const t = withTyping();
-    const events: AgentEvent[] = [];
-    await runRouter(
-      {
-        channels: [t.adapter],
-        routes: [modelRoute({ modelTimeoutMs: 500 })],
-        agents: modelAgent({ ms: 10_000, acknowledge: () => Effect.zipRight(Effect.sleep(5000), Effect.succeed("late")) }),
-        eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-      },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(4000);
-        expect(t.texts()).toEqual([]);
-        yield* advance(500);
-        expect(t.texts()).toEqual(["On it..."]);
-        yield* advance(6000);
-        expect(t.texts()).toEqual(["On it...", "final"]);
-        expect(ackEvents(events).map((e) => e.source)).toEqual(["canned"]);
-      }),
-    );
-  });
-
-  test("port defect or empty text falls back to canned", async () => {
-    for (const acknowledge of [() => Effect.die("boom") as Effect.Effect<string, never>, () => Effect.succeed("  **  ")]) {
-      const t = withTyping();
-      await runRouter(
-        { channels: [t.adapter], routes: [modelRoute()], agents: modelAgent({ ms: 8000, acknowledge }) },
-        Effect.gen(function* () {
-          t.inner.push(env());
-          yield* advance(4000);
-          expect(t.texts()).toEqual(["On it..."]);
-          yield* advance(4000);
-          expect(t.texts()).toEqual(["On it...", "final"]);
-        }),
-      );
+  test("the narration and canned sources never call the legacy acknowledge port either", async () => {
+    for (const ack of [{}, canned]) {
+      const calls = { ack: 0 };
+      await timeline(ack, { ms: 30_000, narrate: [{ at: 1000, text: "Looking." }], calls }, 31_000);
+      expect(calls.ack).toBe(0);
     }
   });
 
-  test("each fallback reason surfaces as ackFallbackReason; model success and canned routes carry none", async () => {
-    const cases: ReadonlyArray<{ name: string; ack?: object; port: () => Effect.Effect<AckPortResult, never>; reason: string | undefined; source: string }> = [
-      { name: "timeout", ack: { modelTimeoutMs: 500 }, port: () => Effect.zipRight(Effect.sleep(5000), Effect.succeed("late")), reason: "timeout", source: "canned" },
-      { name: "defect", port: () => Effect.die("boom") as Effect.Effect<string, never>, reason: "error", source: "canned" },
-      { name: "port error", port: () => Effect.succeed({ text: "", fallbackReason: "error" as const }), reason: "error", source: "canned" },
-      { name: "thinking_only", port: () => Effect.succeed({ text: "", fallbackReason: "thinking_only" as const }), reason: "thinking_only", source: "canned" },
-      { name: "empty object", port: () => Effect.succeed({ text: "", fallbackReason: "empty" as const }), reason: "empty", source: "canned" },
-      { name: "empty string", port: () => Effect.succeed(""), reason: "empty", source: "canned" },
-      { name: "sanitized to nothing", port: () => Effect.succeed("  **  "), reason: "empty", source: "canned" },
-      { name: "success object", port: () => Effect.succeed({ text: "Checking now." }), reason: undefined, source: "model" },
-      { name: "success string", port: () => Effect.succeed("Checking now."), reason: undefined, source: "model" },
-    ];
-    for (const c of cases) {
-      const t = withTyping();
-      const events: AgentEvent[] = [];
-      await runRouter(
-        {
-          channels: [t.adapter],
-          routes: [modelRoute(c.ack)],
-          agents: modelAgent({ ms: 10_000, acknowledge: c.port }),
-          eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-        },
-        Effect.gen(function* () {
-          t.inner.push(env());
-          yield* advance(5000);
-          const [e] = ackEvents(events);
-          expect(e?.source, c.name).toBe(c.source);
-          expect(e?.ackFallbackReason, c.name).toBe(c.reason);
-          expect("ackFallbackReason" in (e ?? {}), c.name).toBe(c.reason !== undefined);
-        }),
-      );
-    }
+  test("resolveAck maps model to narration with narration defaults", () => {
+    expect(resolveAck({ source: "model" })).toEqual(resolveAck({ source: "narration" }));
+    expect(resolveAck({ source: "model", modelTimeoutMs: 500 })).toEqual(resolveAck({}));
   });
 
-  test("event text is the ack actually sent, per source; fallback carries the canned text, never the inbound message", async () => {
-    const inbound = "please check the weather";
-    const cases: ReadonlyArray<{ name: string; route: RouteSpecInput; agent: Parameters<typeof modelAgent>[0]; at: number; source: string; text: string }> = [
-      { name: "canned", route: route({ ack: { ...canned, text: "Working" } }), agent: { ms: 10_000 }, at: 4000, source: "canned", text: "Working" },
-      { name: "model", route: modelRoute(), agent: { ms: 10_000, acknowledge: () => Effect.succeed("**One** moment.") }, at: 4000, source: "model", text: "One moment." },
-      { name: "model route, narration", route: modelRoute(), agent: { ms: 10_000, narrate: [{ at: 1000, text: "*Looking* it up" }] }, at: 4000, source: "narration", text: "Looking it up" },
-      { name: "narration source", route: route({ ack: {} }), agent: { ms: 10_000, narrate: [{ at: 1000, text: "**Checking** now." }] }, at: 1000, source: "narration", text: "Checking now." },
-      { name: "fallback", route: modelRoute({ text: "Hang on" }), agent: { ms: 10_000, acknowledge: () => Effect.succeed({ text: "", fallbackReason: "thinking_only" as const }) }, at: 4000, source: "canned", text: "Hang on" },
-    ];
-    for (const c of cases) {
-      const t = withTyping();
-      const events: AgentEvent[] = [];
-      await runRouter(
-        {
-          channels: [t.adapter],
-          routes: [c.route],
-          agents: modelAgent(c.agent),
-          eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-        },
-        Effect.gen(function* () {
-          t.inner.push(env({ text: inbound }));
-          yield* advance(c.at);
-          const [e] = ackEvents(events);
-          expect(e?.source, c.name).toBe(c.source);
-          expect(e?.text, c.name).toBe(c.text);
-          expect(t.texts()[0], c.name).toBe(c.text); // the event names what the sender actually got
-          expect(e?.text, c.name).not.toBe(inbound);
-        }),
-      );
-    }
+  test("validateRoutes accepts a saved model route and logs the retirement notice", async () => {
+    const out = await Effect.runPromise(validateRoutes([route({ ack: { source: "model", modelTimeoutMs: 99_999 } })], () => "scripted"));
+    expect(out).toHaveLength(1);
+    expect(modelAckRetiredNotice.fired).toBe(true);
   });
 
-  test("narration and canned-source routes carry no ackFallbackReason", async () => {
-    for (const mode of ["narration", "canned"] as const) {
-      const t = withTyping();
-      const events: AgentEvent[] = [];
-      await runRouter(
-        {
-          channels: [t.adapter],
-          routes: [mode === "canned" ? route({ ack: canned }) : modelRoute()],
-          agents: modelAgent({ ms: 10_000, narrate: [{ at: 1000, text: "Looking" }], acknowledge: () => Effect.succeed("") }),
-          eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-        },
-        Effect.gen(function* () {
-          t.inner.push(env());
-          yield* advance(4000);
-          const [e] = ackEvents(events);
-          expect(e?.source).toBe(mode);
-          expect("ackFallbackReason" in (e ?? {})).toBe(false);
-        }),
-      );
-    }
-  });
-
-  test("no narration and no port: canned", async () => {
-    const t = withTyping();
-    await runRouter(
-      { channels: [t.adapter], routes: [modelRoute()], agents: slowAgent(8000) },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(4000);
-        expect(t.texts()).toEqual(["On it..."]);
-      }),
+  test("a once-notice logs one warning per process however often it runs", async () => {
+    const logs: string[] = [];
+    const capture = Logger.replace(
+      Logger.defaultLogger,
+      Logger.make(({ message, logLevel }) => void logs.push(`${logLevel.label}:${String(Array.isArray(message) ? message.join(" ") : message)}`)),
     );
-  });
-
-  test("source canned ignores narration and the port", async () => {
-    const t = withTyping();
-    const calls = { ack: 0, history: [] as string[] };
-    await runRouter(
-      {
-        channels: [t.adapter],
-        routes: [route({ ack: canned })],
-        agents: modelAgent({ ms: 8000, narrate: [{ at: 100, text: "narrated" }], acknowledge: () => Effect.succeed("port"), calls }),
-      },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(4000);
-        expect(t.texts()).toEqual(["On it..."]);
-        expect(calls.ack).toBe(0);
-      }),
-    );
-  });
-
-  test("narration after the ack went out is dropped: still exactly one ack; quick turn gets none", async () => {
-    const t = withTyping();
-    const events: AgentEvent[] = [];
-    await runRouter(
-      {
-        channels: [t.adapter],
-        routes: [modelRoute()],
-        agents: modelAgent({ ms: 10_000, narrate: [{ at: 6000, text: "too late" }] }),
-        eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-      },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(4000);
-        yield* advance(6000);
-        expect(t.texts()).toEqual(["On it...", "final"]);
-        expect(ackEvents(events).length).toBe(1);
-      }),
-    );
-    const quick = withTyping();
-    await runRouter(
-      {
-        channels: [quick.adapter],
-        routes: [modelRoute()],
-        agents: modelAgent({ ms: 1000, narrate: [{ at: 500, text: "hi" }], acknowledge: () => Effect.succeed("port") }),
-      },
-      Effect.gen(function* () {
-        quick.inner.push(env());
-        yield* advance(20_000);
-        expect(quick.texts()).toEqual(["final"]);
-      }),
-    );
-  });
-
-  test("prefetch: a 5s port with afterMs 4000 / timeout 3000 is the model ack, sent at 5000", async () => {
-    const t = withTyping();
-    const events: AgentEvent[] = [];
-    await runRouter(
-      {
-        channels: [t.adapter],
-        routes: [modelRoute({ modelTimeoutMs: 3000 })],
-        agents: modelAgent({ ms: 20_000, acknowledge: () => Effect.zipRight(Effect.sleep(5000), Effect.succeed("Warm now.")) }),
-        eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-      },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(4999);
-        expect(t.texts()).toEqual([]);
-        yield* advance(1);
-        expect(t.texts()).toEqual(["Warm now."]);
-        expect(ackEvents(events).map((e) => [e.source, e.ackFallbackReason])).toEqual([["model", undefined]]);
-        expect(ackEvents(events).map((e) => e.ackLatencyMs)).toEqual([5000]);
-      }),
-    );
-  });
-
-  test("ackLatencyMs: success reports the port duration, timeout the bound from port start, narration/canned omit it", async () => {
-    const latencies = async (opts: { acknowledge?: () => Effect.Effect<AckPortResult>; narrate?: boolean; source?: "canned" }) => {
-      const t = withTyping();
-      const events: AgentEvent[] = [];
-      await runRouter(
-        {
-          channels: [t.adapter],
-          routes: [opts.source === "canned" ? route({ ack: canned }) : modelRoute({ modelTimeoutMs: 3000 })],
-          agents: modelAgent({
-            ms: 30_000,
-            ...(opts.narrate ? { narrate: [{ at: 1000, text: "Looking now." }] } : {}),
-            ...(opts.acknowledge ? { acknowledge: opts.acknowledge } : {}),
-          }),
-          eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-        },
-        Effect.gen(function* () {
-          t.inner.push(env());
-          yield* advance(8000);
-        }),
-      );
-      return ackEvents(events).map((e) => [e.source, e.ackLatencyMs]);
-    };
-    expect(await latencies({ acknowledge: () => Effect.zipRight(Effect.sleep(1200), Effect.succeed("Quick.")) })).toEqual([["model", 1200]]);
-    expect(await latencies({ acknowledge: () => Effect.zipRight(Effect.sleep(20_000), Effect.succeed("late")) })).toEqual([["canned", 7000]]);
-    expect(await latencies({ narrate: true, acknowledge: () => Effect.succeed("unused") })).toEqual([["narration", undefined]]);
-    expect(await latencies({ source: "canned", acknowledge: () => Effect.succeed("unused") })).toEqual([["canned", undefined]]);
-  });
-
-  test("prefetch: a 20s port falls back to canned with timeout at afterMs + modelTimeoutMs", async () => {
-    const t = withTyping();
-    const events: AgentEvent[] = [];
-    await runRouter(
-      {
-        channels: [t.adapter],
-        routes: [modelRoute({ modelTimeoutMs: 3000 })],
-        agents: modelAgent({ ms: 30_000, acknowledge: () => Effect.zipRight(Effect.sleep(20_000), Effect.succeed("late")) }),
-        eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
-      },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(6999);
-        expect(t.texts()).toEqual([]);
-        yield* advance(1);
-        expect(t.texts()).toEqual(["On it..."]);
-        expect(ackEvents(events).map((e) => [e.source, e.ackFallbackReason])).toEqual([["canned", "timeout"]]);
-      }),
-    );
-  });
-
-  test("prefetch: a turn that ends before afterMs sends no ack and cancels the port call", async () => {
-    const t = withTyping();
-    let finished = false;
-    await runRouter(
-      {
-        channels: [t.adapter],
-        routes: [modelRoute()],
-        agents: modelAgent({
-          ms: 1000,
-          acknowledge: () => Effect.zipRight(Effect.sleep(3000), Effect.sync(() => ((finished = true), "late"))),
-        }),
-      },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(30_000);
-        expect(t.texts()).toEqual(["final"]);
-        expect(finished).toBe(false);
-      }),
-    );
-  });
-
-  test("a port that outlives the turn is interrupted: no ack after the final reply", async () => {
-    const t = withTyping();
-    await runRouter(
-      {
-        channels: [t.adapter],
-        routes: [modelRoute({ modelTimeoutMs: 10_000 })],
-        agents: modelAgent({ ms: 5000, acknowledge: () => Effect.zipRight(Effect.sleep(8000), Effect.succeed("late")) }),
-      },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(5000);
-        yield* advance(20_000);
-        expect(t.texts()).toEqual(["final"]);
-      }),
-    );
-  });
-
-  test("the ack is not agent history: the router never writes it through the session", async () => {
-    const t = withTyping();
-    const sent: string[] = [];
-    const agents: AgentResolver = {
-      open: () =>
-        Effect.succeed({
-          send: (turn) => Effect.zipRight(Effect.sleep(8000), Effect.sync(() => (sent.push(turn.text), { text: "final" }))),
-          acknowledge: () => Effect.succeed("model ack"),
-          close: Effect.void,
-        }),
-    };
-    await runRouter(
-      { channels: [t.adapter], routes: [modelRoute()], agents },
-      Effect.gen(function* () {
-        t.inner.push(env());
-        yield* advance(8000);
-        expect(t.texts()).toEqual(["model ack", "final"]);
-        expect(sent.length).toBe(1);
-      }),
-    );
+    const notice = makeOnceNotice(MODEL_ACK_RETIRED_NOTICE);
+    expect(notice.fired).toBe(false);
+    await Effect.runPromise(Effect.all([notice.emit, notice.emit, notice.emit]).pipe(Effect.provide(capture)));
+    expect(logs).toEqual([`WARN:${MODEL_ACK_RETIRED_NOTICE}`]);
+    expect(notice.fired).toBe(true);
   });
 });
 
 describe("route ack: source narration (the default)", () => {
-  const ackEvents = (events: AgentEvent[]) =>
-    events.filter((e): e is Extract<AgentEvent, { _tag: "ChannelTurnAcknowledged" }> => e._tag === "ChannelTurnAcknowledged");
   const run = async (opts: {
-    agent: Parameters<typeof modelAgent>[0];
+    agent: Parameters<typeof narratingAgent>[0];
     ack?: RouteSpecInput["ack"];
     t?: ReturnType<typeof withTyping> & { adapter: ChannelAdapter };
     body: (t: ReturnType<typeof withTyping>, events: AgentEvent[]) => Effect.Effect<void>;
@@ -629,7 +341,7 @@ describe("route ack: source narration (the default)", () => {
       {
         channels: [t.adapter],
         routes: [route({ ack: opts.ack ?? {} })],
-        agents: modelAgent(opts.agent),
+        agents: narratingAgent(opts.agent),
         eventBus: { publish: (e) => Effect.sync(() => void events.push(e)) },
       },
       Effect.gen(function* () {
@@ -640,12 +352,11 @@ describe("route ack: source narration (the default)", () => {
   };
 
   test("first narration is forwarded at once, exactly once; later narration dropped; no model side call", async () => {
-    const calls = { ack: 0, history: [] as string[] };
+    const calls = { ack: 0 };
     await run({
       agent: {
         ms: 30_000, // runs past afterMs (20 s): the canned line must not follow the narration
         narrate: [{ at: 1000, text: "**Checking** the weather." }, { at: 3000, text: "Now the forecast." }],
-        acknowledge: () => Effect.succeed("port text"),
         calls,
       },
       body: (t, events) =>
@@ -700,9 +411,9 @@ describe("route ack: source narration (the default)", () => {
   });
 
   test("no narration and a slow turn: the canned line exactly once at afterMs, no model side call", async () => {
-    const calls = { ack: 0, history: [] as string[] };
+    const calls = { ack: 0 };
     await run({
-      agent: { ms: 60_000, acknowledge: () => Effect.succeed("port text"), calls },
+      agent: { ms: 60_000, calls },
       body: (t, events) =>
         Effect.gen(function* () {
           yield* advance(19_999);
@@ -761,16 +472,14 @@ describe("route ack: source narration (the default)", () => {
     });
   });
 
-  test("explicit model source still calls the acknowledge port", async () => {
-    const calls = { ack: 0, history: [] as string[] };
+  test("source canned ignores narration", async () => {
     await run({
-      ack: { source: "model" },
-      agent: { ms: 10_000, acknowledge: () => Effect.succeed("Model ack."), calls },
+      ack: canned,
+      agent: { ms: 8000, narrate: [{ at: 100, text: "narrated" }] },
       body: (t) =>
         Effect.gen(function* () {
           yield* advance(4000);
-          expect(t.texts()).toEqual(["Model ack."]);
-          expect(calls.ack).toBe(1);
+          expect(t.texts()).toEqual(["On it..."]);
         }),
     });
   });
@@ -804,9 +513,8 @@ describe("route ack: config", () => {
   test("defaults and rotation are deterministic", () => {
     expect(resolveAck(undefined)).toBeUndefined();
     expect(resolveAck(false)).toBeUndefined();
-    expect(resolveAck({})).toEqual({ afterMs: 20_000, texts: ["Still working on it…"], typing: true, source: "narration", modelTimeoutMs: 12_000 });
-    expect(resolveAck(canned)).toEqual({ afterMs: 4000, texts: ["On it..."], typing: true, source: "canned", modelTimeoutMs: 12_000 });
-    expect(resolveAck({ source: "model" })).toMatchObject({ afterMs: 4000, texts: ["On it..."], source: "model" });
+    expect(resolveAck({})).toEqual({ afterMs: 20_000, texts: ["Still working on it…"], typing: true, source: "narration" });
+    expect(resolveAck(canned)).toEqual({ afterMs: 4000, texts: ["On it..."], typing: true, source: "canned" });
     expect(resolveAck({ afterMs: 9000, text: "Hang on" })).toMatchObject({ afterMs: 9000, texts: ["Hang on"], source: "narration" });
     expect(pickAckText(["a", "b", "c"], "m1")).toBe(pickAckText(["a", "b", "c"], "m1"));
   });
@@ -828,11 +536,10 @@ describe("route ack: config", () => {
     }
   });
 
-  test("source and modelTimeoutMs bounds", async () => {
-    expect((await check({ source: "model", modelTimeoutMs: 1 }))._tag).toBe("Success");
-    expect((await check({ source: "model", modelTimeoutMs: 30_000 }))._tag).toBe("Success");
-    for (const bad of [{ source: "llm" }, { modelTimeoutMs: 0 }, { modelTimeoutMs: 30_001 }, { modelTimeoutMs: 1.5 }]) {
-      expect((await check(bad))._tag).toBe("Failure");
+  test("source must be a known literal; the ignored modelTimeoutMs never fails a saved config", async () => {
+    expect((await check({ source: "llm" }))._tag).toBe("Failure");
+    for (const ok of [{ source: "model" }, { source: "model", modelTimeoutMs: 0 }, { modelTimeoutMs: 30_001 }]) {
+      expect((await check(ok))._tag).toBe("Success");
     }
   });
 
@@ -841,7 +548,7 @@ describe("route ack: config", () => {
     expect(sanitizeAckText("```ts\ncode\n```")).toBeUndefined();
     expect(sanitizeAckText("   ")).toBeUndefined();
     const long = sanitizeAckText("a".repeat(500)) ?? "";
-    expect(long.length).toBe(MAX_MODEL_ACK_CHARS);
+    expect(long.length).toBe(MAX_ACK_CHARS);
   });
 
   test("webhook routes reject ack", async () => {

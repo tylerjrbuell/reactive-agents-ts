@@ -179,7 +179,7 @@ export type { ToolDisclosure, ResolvedDisclosure, DisclosureSource } from "./eng
 
 export type { ChannelsConfig } from "./channels-config.js";
 export type { ChannelAgentFactory, ChannelAgentHandle } from "./agent/channel-router-resolver.js";
-export { toChannelHandle, makeAcknowledge, drainWithNarration } from "./agent/channel-ack-ports.js";
+export { toChannelHandle, drainWithNarration } from "./agent/channel-ack-ports.js";
 export type { StreamedTurn } from "./agent/channel-ack-ports.js";
 
 // ─── Streaming ───

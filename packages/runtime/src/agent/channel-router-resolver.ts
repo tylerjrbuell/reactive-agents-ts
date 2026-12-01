@@ -9,7 +9,7 @@
  * message into one user string.
  */
 import { Cause, Effect } from "effect";
-import { emitErrorSwallowed, errorTag, type LlmCallPurpose } from "@reactive-agents/core";
+import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { RoutingError } from "@reactive-agents/channels";
 import type { AgentResolver, OpenSessionRequest, RoutedReply, RoutedSession } from "@reactive-agents/channels";
 import type { ReactiveAgentBuilder } from "../builder.js";
@@ -17,7 +17,7 @@ import { narrowToolSurface } from "./channel-tool-narrowing.js";
 import { asBuilderState } from "../builder/withers/_state.js";
 import { applyWithEnvironment } from "../builder/withers/identity-surface.js";
 import { installConversationTools, type TurnSlot } from "./channel-turn-boundary.js";
-import { CHANNEL_NARRATION_ENVIRONMENT, drainWithNarration, makeAcknowledge, toChannelHandle } from "./channel-ack-ports.js";
+import { CHANNEL_NARRATION_ENVIRONMENT, drainWithNarration, toChannelHandle } from "./channel-ack-ports.js";
 import type { AgentStreamEvent } from "../stream-types.js";
 
 /** Builds a fresh builder for a route target; called once per (routeId, role). */
@@ -36,19 +36,6 @@ export interface ChannelAgentHandle {
       options: { readonly density: "full"; readonly signal?: AbortSignal },
     ) => AsyncIterable<AgentStreamEvent>;
   };
-  /**
-   * Optional side completion (no tools, no history, outside the session's turn gate). Present means
-   * the session offers `acknowledge` for `ack.source: "model"` routes.
-   */
-  readonly complete?: (params: {
-    readonly systemPrompt: string;
-    readonly messages: ReadonlyArray<{ readonly role: "user" | "assistant"; readonly content: string }>;
-    readonly budgetTokens: number;
-    /** Per-call extended-thinking override; `false` = no thinking this call. */
-    readonly thinking?: boolean;
-    /** What the call is for, stamped on its traced `llm-exchange`. Default `"synthesize"`. */
-    readonly purpose?: LlmCallPurpose;
-  }) => Promise<{ readonly message: string; readonly thinking?: string }>;
   /**
    * Optional. Empties the PERSISTED history of one session id (rejects when the store fails).
    * Without it, `reset` only clears the in-memory session.
@@ -192,7 +179,6 @@ export const makeChannelAgentResolver = (options: ChannelAgentResolverOptions): 
             },
             catch: turnFailed,
           }),
-        ...(agent.complete ? { acknowledge: makeAcknowledge(agent.complete) } : {}),
         // Per-conversation only (stateless has no history). `end()` flushes then clears the in-memory
         // history; the persisted copy is then emptied so a reopen, even after a restart, starts empty.
         // The close-time `end()` then saves the (now empty) history, which stays empty.

@@ -3,7 +3,6 @@ import type { Effect, Scope } from "effect";
 import type { ChannelIdentity, DeliveryReceipt } from "../adapter.js";
 import type { ChannelError } from "../errors.js";
 import type { Attachment, InboundMessage } from "../types.js";
-import type { AckPortResult } from "./ack.js";
 import type { InboxCounts, RouterInbox } from "./inbox.js";
 import type { OutboxCounts, RouterOutbox } from "./outbox.js";
 import type { FollowUpPort, RouterTimers, TimerCounts } from "./timers.js";
@@ -50,12 +49,12 @@ export type RouteMatch = Schema.Schema.Type<typeof RouteMatch>;
 export const RouteAck = Schema.Struct({
   /**
    * Ms a turn must still be running before the canned message is sent. Default 20 000 for the
-   * `narration` source, 4000 for `canned` and `model`.
+   * `narration` source, 4000 for `canned`.
    */
   afterMs: Schema.optional(Schema.Number),
   /**
    * The canned text, or several to rotate through. Default `"Still working on it…"` for the
-   * `narration` source, `"On it..."` for `canned` and `model`.
+   * `narration` source, `"On it..."` for `canned`.
    */
   text: Schema.optional(Schema.Union(Schema.String, Schema.Array(Schema.String))),
   /** Show a typing indicator from the start of the turn, when the adapter supports it. Default true. */
@@ -65,12 +64,13 @@ export const RouteAck = Schema.Struct({
    * - `"narration"` (default): the agent's own first pre-tool narration, forwarded the moment it
    *   arrives; if nothing went out by `afterMs`, the canned `text` once. No extra model call.
    * - `"canned"`: the fixed `text` at `afterMs`.
-   * - `"model"` (opt-in): at `afterMs`, narration if any, else the session's optional `acknowledge`
-   *   port (a second, history-less completion beside the turn), else the canned text.
-   * The router never calls a model itself.
+   * - `"model"`: **deprecated**, accepted so saved configs still load. Behaves exactly like
+   *   `"narration"` (same defaults, no side completion) and logs one notice per process. It used to
+   *   make a second, history-less completion that small models answered instead of acknowledging.
+   * No source makes a model call.
    */
   source: Schema.optional(Schema.Literal("canned", "narration", "model")),
-  /** With `source: "model"`: ms the `acknowledge` port may take before the canned text is used. 1..30 000, default 12 000. */
+  /** @deprecated Ignored. Belonged to the retired `source: "model"`; accepted so saved configs still load. */
   modelTimeoutMs: Schema.optional(Schema.Number),
 });
 /** See {@link RouteAck}. */
@@ -206,12 +206,11 @@ export interface RoutedTurn {
   readonly message: InboundMessage;
   readonly taskId: string;
   /**
-   * Present only on routes with `ack.source: "narration"` or `"model"`. A resolver calls it with the
-   * agent's own pre-tool narration text (for example the text it wrote before its first tool call).
-   * `narration`: the router sends the first usable text at once, sanitized. `model`: it uses the
-   * latest text pushed before the ack delay. Either way it drops anything pushed after the ack went
-   * out, and does not repeat that narration at the start of the final answer. Never throws; text is
-   * never recorded as history by the router.
+   * Present only on routes with `ack.source: "narration"` (the default; the retired `"model"` maps
+   * to it). A resolver calls it with the agent's own pre-tool narration text (for example the text
+   * it wrote before its first tool call). The router sends the first usable text at once,
+   * sanitized, drops anything pushed after the ack went out, and does not repeat that narration at
+   * the start of the final answer. Never throws; text is never recorded as history by the router.
    */
   readonly onProgress?: (text: string) => void;
   /**
@@ -236,16 +235,6 @@ export interface RoutedReply {
 /** A live conversation with one (route, role) agent. */
 export interface RoutedSession {
   readonly send: (turn: RoutedTurn) => Effect.Effect<RoutedReply, RoutingError>;
-  /**
-   * Optional. With `ack.source: "model"` the router calls this once, started with the turn
-   * (concurrent with `send`), and sends the text as the acknowledgement unless narration exists.
-   * Text only, one short line, must not touch the session history of the running turn. At
-   * `ack.afterMs` the router uses the result if ready, else waits up to `ack.modelTimeoutMs`
-   * from `afterMs`, then falls back to the canned text. Return a bare string, or
-   * `{ text, fallbackReason }` to say why the text is unusable (`empty`, `thinking_only`, `error`);
-   * the router reports it on `ChannelTurnAcknowledged.ackFallbackReason` (it records a timeout itself).
-   */
-  readonly acknowledge?: (turn: RoutedTurn) => Effect.Effect<AckPortResult, never>;
   /**
    * Optional. Called when a route owner sends a reset command (`/new`), before `close`. A resolver that
    * keeps conversation history outside the session object (a chat store keyed by `conversationKey`)

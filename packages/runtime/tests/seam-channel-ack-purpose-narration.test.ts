@@ -1,14 +1,12 @@
 // Run: bun test packages/runtime/tests/seam-channel-ack-purpose-narration.test.ts
 //
-// Seam pin: (1) the model ack side call is a traced llm-exchange stamped purpose "ack" (not
-// "synthesize"); (2) every channel-routed agent's system prompt carries the one-line narration
-// instruction so the default narration ack has pre-tool text to forward, and a plain (non-channel)
-// agent's does not.
+// Seam pin: every channel-routed agent's system prompt carries the one-line narration instruction
+// so the narration ack has pre-tool text to forward, and a plain (non-channel) agent's does not.
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import type { OpenSessionRequest, RoutedTurn } from "@reactive-agents/channels";
 import { makeChannelAgentResolver } from "../src/agent/channel-router-resolver.js";
-import { CHANNEL_NARRATION_ENVIRONMENT, makeAcknowledge, toChannelHandle } from "../src/agent/channel-ack-ports.js";
+import { CHANNEL_NARRATION_ENVIRONMENT, toChannelHandle } from "../src/agent/channel-ack-ports.js";
 import { ReactiveAgents } from "../src/builder.js";
 
 type Agent = Awaited<ReturnType<ReturnType<typeof ReactiveAgents.create>["build"]>>;
@@ -54,20 +52,7 @@ const recordExchanges = async (agent: Agent) => {
   return seen;
 };
 
-describe("channel ack purpose + narration nudge", () => {
-  test("the model ack publishes an llm-exchange with purpose 'ack'", async () => {
-    const agent = await ReactiveAgents.create()
-      .withName("ack-purpose")
-      .withProvider("test")
-      .withTestScenario([{ text: "On it." }])
-      .build();
-    const seen = await recordExchanges(agent);
-    const out = await Effect.runPromise(makeAcknowledge(toChannelHandle(agent).complete!)(turn()));
-    expect(out).toEqual({ text: "On it." });
-    expect(seen.map((s) => s.purpose)).toEqual(["ack"]);
-    await agent.dispose();
-  });
-
+describe("channel narration nudge", () => {
   test("the nudge is one short domain-neutral line", () => {
     expect(Object.values(CHANNEL_NARRATION_ENVIRONMENT)).toEqual([NUDGE]);
   });

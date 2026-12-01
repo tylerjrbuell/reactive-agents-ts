@@ -1,4 +1,4 @@
-import { Clock, Deferred, Effect, Either, Exit, Scope } from "effect";
+import { Deferred, Effect, Either, Exit, Scope } from "effect";
 import type { AgentEvent } from "@reactive-agents/core";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { channelSenderKey } from "@reactive-agents/gateway";
@@ -12,7 +12,7 @@ import {
 import type { ChannelError } from "../errors.js";
 import type { InboundMessage } from "../types.js";
 import { AdapterHub } from "./adapter-hub.js";
-import { chooseAckText, pickAckText, resolveAck, sanitizeAckText, stripSentNarration, withTurnAck, type AckPortResult, type ChosenAck } from "./ack.js";
+import { pickAckText, resolveAck, sanitizeAckText, stripSentNarration, withTurnAck } from "./ack.js";
 import { ConversationPolicy, combineMessages, type RunningTurn, type TurnEntry } from "./conversation-policy.js";
 import { InboxTracker } from "./inbox-tracker.js";
 import type { InboxCounts } from "./inbox.js";
@@ -754,9 +754,8 @@ export class RouterEngine {
       };
       const sentAck: { narration?: string } = {}; // narration the sender already got as the ack
       const attempt = yield* Effect.either(
-        self.acknowledged(route, role, adapterId, msg, taskId, simulated, baseTurn, sentAck, (turn, noteSession) => Effect.gen(function* () {
+        self.acknowledged(route, role, adapterId, msg, taskId, simulated, baseTurn, sentAck, (turn) => Effect.gen(function* () {
           const entry = yield* self.session(key, route, role, adapterId, msg, simulated);
-          noteSession(entry.session);
           const send = entry.session.send(turn);
           const bounded = self.deps.strict
             ? send.pipe(
@@ -823,10 +822,10 @@ export class RouterEngine {
 
   /**
    * Wrap a running turn with the route's acknowledgement (typing pulse, then at most one message:
-   * narration as it arrives, or a canned/model text at `ack.afterMs`). Records sent narration in
+   * narration as it arrives, or the canned text at `ack.afterMs`). Records sent narration in
    * `sentAck` so the final reply does not repeat it. Off for simulations, `ack: false`/absent, and unregistered adapters. The ack goes
    * straight to the adapter, never through the session, so it is not agent history; a failed ack
-   * is swallowed (`ErrorSwallowed`) and never fails the turn.
+   * is swallowed (`ErrorSwallowed`) and never fails the turn. No source makes a model call.
    */
   private acknowledged<A, E>(
     route: RouteSpec,
@@ -837,12 +836,11 @@ export class RouterEngine {
     simulated: boolean,
     baseTurn: RoutedTurn,
     sentAck: { narration?: string },
-    run: (turn: RoutedTurn, noteSession: (session: RoutedSession) => void) => Effect.Effect<A, E>,
+    run: (turn: RoutedTurn) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E> {
     const ack = resolveAck(route.ack);
-    if (!ack || simulated || !this.hub.has(adapterId)) return run(baseTurn, () => undefined);
-    // Per-turn closure state: the latest narration, the live session, and whether the ack already went out.
-    let narration: string | undefined;
+    if (!ack || simulated || !this.hub.has(adapterId)) return run(baseTurn);
+    // Per-turn closure state: whether the ack already went out.
     let sealed = false;
     const firstNarration = Effect.runSync(Deferred.make<string>()); // `narration` source: first usable text
     const turn: RoutedTurn =
@@ -850,7 +848,6 @@ export class RouterEngine {
         ? baseTurn
         : { ...baseTurn, onProgress: (text) => {
             if (sealed || typeof text !== "string") return;
-            narration = text;
             if (sanitizeAckText(text) !== undefined) Effect.runSync(Deferred.succeed(firstNarration, text));
           } };
     const conversation = {
@@ -858,18 +855,10 @@ export class RouterEngine {
       ...(typeof msg.metadata["threadId"] === "string" ? { threadId: msg.metadata["threadId"] } : {}),
     };
     const pulse = this.hub.typingPulse(adapterId, conversation);
-    // Model-ack prefetch: the port call starts with the turn (once the session is known), so a cold
-    // model gets afterMs + modelTimeoutMs of wall time. The result waits in `prefetched`.
-    const sessionReady = Effect.runSync(Deferred.make<RoutedSession>());
-    const prefetched = Effect.runSync(Deferred.make<AckPortResult>());
-    let noPort = false;
-    let portStartedAt: number | undefined;
-    let portFinishedAt: number | undefined;
-    const deliverAck = (chosen: ChosenAck, ackLatencyMs?: number) => Effect.gen(this, function* () {
-      if (chosen.source === "narration") sentAck.narration = narration;
-      yield* this.reply(adapterId, msg, chosen.text, taskId, route);
-      // `text` is the outbound ack actually sent (after a fallback: the canned text), never the inbound message.
-      yield* this.emit({ _tag: "ChannelTurnAcknowledged", routeId: route.id, role, source: chosen.source, text: chosen.text, ...(ackLatencyMs !== undefined ? { ackLatencyMs } : {}),...(chosen.fallbackReason ? { ackFallbackReason: chosen.fallbackReason } : {}), simulated });
+    const deliverAck = (text: string, source: "canned" | "narration") => Effect.gen(this, function* () {
+      yield* this.reply(adapterId, msg, text, taskId, route);
+      // `text` is the outbound ack actually sent, never the inbound message.
+      yield* this.emit({ _tag: "ChannelTurnAcknowledged", routeId: route.id, role, source, text, simulated });
     }).pipe(
       Effect.catchAll((error) => emitErrorSwallowed({ site: "channels/src/routing/engine.ts:ack", tag: errorTag(error) })),
     );
@@ -879,48 +868,17 @@ export class RouterEngine {
       Effect.flatMap(restore(Deferred.await(firstNarration)), (raw) => {
         if (sealed) return Effect.void;
         sealed = true;
-        narration = raw;
-        return deliverAck({ text: sanitizeAckText(raw) ?? raw, source: "narration" });
+        sentAck.narration = raw;
+        return deliverAck(sanitizeAckText(raw) ?? raw, "narration");
       }),
     );
-    const background: Effect.Effect<void> | undefined =
-      ack.source === "narration" ? forwardNarration
-      : ack.source === "model"
-        ? Effect.gen(function* () {
-            const s = yield* Deferred.await(sessionReady);
-            const port = s.acknowledge?.(turn);
-            if (port === undefined) { noPort = true; return; }
-            portStartedAt = yield* Clock.currentTimeMillis;
-            const result = yield* port.pipe(
-              Effect.catchAllCause(() => Effect.succeed<AckPortResult>({ text: "", fallbackReason: "error" })),
-            );
-            portFinishedAt = yield* Clock.currentTimeMillis;
-            yield* Deferred.succeed(prefetched, result);
-          })
-        : undefined;
-    const noteSession = (s: RoutedSession): void => {
-      Effect.runSync(Deferred.succeed(sessionReady, s));
-    };
-    const turnEffect = run(turn, noteSession);
-    const sendAck = Effect.gen(this, function* () {
-      if (sealed) return; // narration already went out
+    const sendAck = Effect.suspend(() => {
+      if (sealed) return Effect.void; // narration already went out
       sealed = true; // one ack only: narration pushed from here on is dropped
-      const chosen = yield* chooseAckText({
-        ack,
-        canned: pickAckText(ack.texts, msg.id),
-        narration: () => narration,
-        acknowledge: () => (noPort ? undefined : Deferred.await(prefetched)),
-      });
-      // Model-ack latency: port start to its result, or to now when it timed out. Narration and
-      // canned-only acks made no model attempt, so they carry none.
-      const now = yield* Clock.currentTimeMillis;
-      const ackLatencyMs =
-        chosen.source !== "narration" && portStartedAt !== undefined
-          ? Math.max(0, (portFinishedAt ?? now) - portStartedAt)
-          : undefined;
-      yield* deliverAck(chosen, ackLatencyMs);
+      return deliverAck(pickAckText(ack.texts, msg.id), "canned");
     });
-    return withTurnAck(turnEffect, { ack, pulse: pulse?.pipe(Effect.ignore), sendAck, ...(background ? { background } : {}) });
+    const background = ack.source === "narration" ? { background: forwardNarration } : {};
+    return withTurnAck(run(turn), { ack, pulse: pulse?.pipe(Effect.ignore), sendAck, ...background });
   }
 
   /** Reply through the same adapter. A failed delivery is already counted and published by `deliver`. */
