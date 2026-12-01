@@ -10,7 +10,7 @@ export type LabTab = "builder" | "agents" | "status" | "channels" | "skills" | "
  */
 export const LAB_TABS: readonly { readonly id: LabTab; readonly label: string }[] = [
   { id: "builder", label: "Builder" },
-  { id: "agents", label: "Saved agents" },
+  { id: "agents", label: "Agents" },
   { id: "status", label: "Gateway" },
   { id: "channels", label: "Channels" },
   { id: "skills", label: "Skills" },

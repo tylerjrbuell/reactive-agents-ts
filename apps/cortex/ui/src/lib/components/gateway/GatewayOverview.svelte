@@ -88,7 +88,7 @@
     >
       {#snippet actions()}
         <Button variant="primary" onclick={onOpenBuilder}>Open the Builder</Button>
-        <Button variant="ghost" onclick={onOpenAgents}>Saved agents</Button>
+        <Button variant="ghost" onclick={onOpenAgents}>Agents</Button>
       {/snippet}
     </EmptyState>
   {:else}

@@ -5,7 +5,7 @@ describe("lab tabs", () => {
   test("tab bar order and labels", () => {
     expect(LAB_TABS.map((t) => `${t.id}:${t.label}`)).toEqual([
       "builder:Builder",
-      "agents:Saved agents",
+      "agents:Agents",
       "status:Gateway",
       "channels:Channels",
       "skills:Skills",
