@@ -109,13 +109,13 @@ describe("a user stop or pause leaves the run continuable", () => {
       expect(await stopped).toBe(true);
       const runId = first.runId!;
       expect(agent.activeRunIds()).toEqual([]);
-      // A user stop is an honest partial: not a success, the answer so far shipped, the stop named.
+      // A user stop before the model wrote any text (owner decision 2026-12-01):
+      // failed with the stop named, and no raw tool result shipped as the output.
       expect(first.success).toBe(false);
-      expect(first.outcome).toBe("partial");
+      expect(first.outcome).toBe("failed");
       expect(first.metadata?.outstandingCriteria).toContain("stopped_by_request");
-      expect(first.output.length).toBeGreaterThan(0);
-      // `error` carries the partial's detail note, never an exception; the answer so far stays in `output`.
-      expect(first.error).toContain("stopped_by_request");
+      expect(first.output).toBe("");
+      expect(first.error).toContain("stop_requested");
 
       const row = await rowOf(agent, runId);
       expect(row?.status).toBe("stopped");

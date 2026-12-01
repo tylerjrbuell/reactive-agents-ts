@@ -148,8 +148,8 @@ const STEPS: { readonly [K in KernelTerminalStepName]: TerminalStep } = {
     ),
   // §8.5 non-authoritative termination → harness deliverable.
   "non-final-answer-deliverable": (state) => Effect.succeed(applyNonFinalAnswerDeliverable({ state })),
-  // §8.7 output ownership consolidation + §8.8 empty-output fallback.
-  "output-ownership": (state) => applyOutputOwnershipCluster({ state }),
+  // §8.7 output ownership consolidation + §8.8 empty-output fallback (a user stop keeps only model text).
+  "output-ownership": (state, ctx) => applyOutputOwnershipCluster({ state, isUserStop: ctx.fences.isUserStop }),
   // §9.0 terminal verifier gate (D1 grounding / D2 scaffold-leak repairs, handoff).
   "verify-gate": (state, ctx) =>
     runTerminalVerifierGate({

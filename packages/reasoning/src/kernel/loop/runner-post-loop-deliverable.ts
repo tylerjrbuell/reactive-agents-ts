@@ -179,12 +179,22 @@ export function applyNonFinalAnswerDeliverable(args: {
   return state;
 }
 
-/** §8.7 + §8.8 — output-ownership consolidation + empty-output fallback. */
+/**
+ * §8.7 + §8.8 — output-ownership consolidation + empty-output fallback.
+ *
+ * A person's stop (`isUserStop`) keeps only the model's own words: §8.7 may
+ * fill an empty output from the model's latest deliverable text (even one the
+ * exit gate blocked), and §8.8 never assembles a tool artifact. With no model
+ * text the output stays empty and the stop reason carries the result (Cortex
+ * audit 2026-12-01: a stop shipped a wiki file and raw JSON as the answer).
+ */
 export function applyOutputOwnershipCluster(args: {
   readonly state: KernelState;
+  readonly isUserStop: boolean;
 }): Effect.Effect<KernelState, never, never> {
   return Effect.gen(function* () {
     let state = args.state;
+    const { isUserStop } = args;
 
     // ── 8.7. Output ownership consolidation ──────────────────────────────────
     // The kernel must own the final output. Strategy adapters (reactive.ts,
@@ -206,7 +216,9 @@ export function applyOutputOwnershipCluster(args: {
     // unconsumed-evidence check from 68e0b0d5 — never ran on this path. Skip
     // here when unconsumed evidence exists and there are grounded observations
     // to fall back to, so §8.8 gets the case instead.
+    // A user stop never reaches §8.8, so it never stands aside for it.
     const skip87ForUnconsumedEvidence =
+      !isUserStop &&
       findUnconsumedStoredKeys(state.steps).length > 0 &&
       countDeliverableCandidates(state) > 0;
     if (state.status === "done" && !state.output && !skip87ForUnconsumedEvidence) {
@@ -243,6 +255,7 @@ export function applyOutputOwnershipCluster(args: {
     // output, so it can never override a path that already produced output).
     if (
       state.status === "done" &&
+      !isUserStop &&
       !state.output &&
       countDeliverableCandidates(state) > 0
     ) {
