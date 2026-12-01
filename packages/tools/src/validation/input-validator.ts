@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import type { ToolDefinition, ToolParameter } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { healEnumArg } from "../skills/arg-healing.js";
+import { jsonSchemaSingleType } from "../mcp/input-schema-parameters.js";
 
 /** Placeholder value for a parameter in an example call, by declared type. */
 const exampleValue = (param: ToolParameter): unknown => {
@@ -178,9 +179,12 @@ export const validateToolInput = (
         }
       }
 
-      // Type check
+      // Type check. A multi-type JSON Schema (`anyOf` over types, a `type`
+      // array) has no single declared type to check against.
       const actualType = Array.isArray(value) ? "array" : typeof value;
+      const multiType = param.jsonSchema !== undefined && jsonSchemaSingleType(param.jsonSchema) === undefined;
       if (
+        !multiType &&
         actualType !== param.type &&
         !(param.type === "object" && actualType === "object")
       ) {
@@ -193,6 +197,27 @@ export const validateToolInput = (
             received: actualType,
           }),
         );
+      }
+
+      // Object items: an element that is not an object (`pages: ["title"]`
+      // where each page is `{ properties, content }`) fails here with the item
+      // index, before the call reaches the tool. Primitive item types are left
+      // to each tool's own healing.
+      if (param.type === "array" && param.items?.type === "object" && Array.isArray(value)) {
+        const bad = value.findIndex((e) => typeof e !== "object" || e === null || Array.isArray(e));
+        if (bad >= 0) {
+          const got = Array.isArray(value[bad]) ? "array" : value[bad] === null ? "null" : typeof value[bad];
+          const keys = Object.keys(param.items.properties ?? {}).join(", ");
+          return yield* Effect.fail(
+            new ToolValidationError({
+              message: `Parameter "${param.name}" expects an array of objects${keys ? ` with keys {${keys}}` : ""}; item ${bad} is ${got}.`,
+              toolName: definition.name,
+              parameter: param.name,
+              expected: "object[]",
+              received: `${got} at index ${bad}`,
+            }),
+          );
+        }
       }
 
       // Enum check. A case/whitespace variant, or a word in the parameter's

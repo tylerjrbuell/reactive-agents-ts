@@ -111,6 +111,8 @@ describe("ToolParameter projection drift", () => {
     default: { excluded: "applied by input-validator, not sent to the model" },
     // Closed off-enum heal table for the input validator.
     aliases: { excluded: "applied by input-validator, not sent to the model" },
+    // Replaces the whole derived projection (pinned in tests/mcp-input-schema-seam.test.ts).
+    jsonSchema: { excluded: "sent verbatim in place of the derived schema, never as its own key" },
   } as const satisfies Record<keyof ToolParameter, { carried: string } | { excluded: string }>;
 
   it("the map covers exactly the ToolParameterSchema fields", () => {

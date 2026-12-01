@@ -173,6 +173,8 @@ export {
   type FileContentBranch,
   type ParameterJsonSchema,
 } from "./function-calling/parameter-json-schema.js";
+/** MCP `inputSchema` (JSON Schema) to `ToolParameter[]`: the one converter, schema kept verbatim per parameter. */
+export { mcpInputSchemaToParameters } from "./mcp/input-schema-parameters.js";
 
 // ─── Execution ───
 export { makeSandbox } from "./execution/sandbox.js";

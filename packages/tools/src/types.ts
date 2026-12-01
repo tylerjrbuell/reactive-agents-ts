@@ -111,6 +111,13 @@ export const ToolParameterSchema = Schema.Struct({
    * @example `"file-content"`
    */
   semantic: Schema.optional(Schema.Literal("file-content")),
+  /**
+   * The parameter's full JSON Schema, sent to the model verbatim (its own
+   * `description` replaced by {@link description}). Set by MCP registration
+   * (`mcpInputSchemaToParameters`) so nested shapes, `anyOf`/`oneOf` and
+   * array item objects survive. A multi-type schema skips the validator's type check.
+   */
+  jsonSchema: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.Unknown })),
 });
 
 /**

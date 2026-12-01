@@ -26,35 +26,7 @@ import { ToolApprovalGate, definitionRequiresApproval } from "./governance/tool-
 import { annotateToolNameCorrection } from "./registry/resolve-tool-name.js";
 import { classifyMCPToolMutation } from "./mcp/read-only-classification.js";
 import { jsonSchemaToTypeString } from "./mcp/output-schema-type.js";
-
-/**
- * Maps an MCP tool's raw JSON Schema `type` string onto `ToolParameter`'s
- * narrower set. JSON Schema distinguishes `"integer"` from `"number"`;
- * `ToolParameter`'s own doc comment says `"number"` already covers "integer
- * or float" — so `"integer"` folds into it rather than failing schema
- * validation. Found live (2026-09-17) against Google Home MCP, whose real
- * tool schemas use `"integer"` for several parameters — every such tool
- * failed to register at all before this normalization existed. Anything
- * else unrecognized (e.g. a JSON Schema `type` array, or `"null"`) falls
- * back to `"string"`, the most permissive representation, rather than
- * crashing registration over a single odd parameter.
- */
-function normalizeJsonSchemaType(
-  type: string | undefined,
-): "string" | "number" | "boolean" | "object" | "array" {
-  switch (type) {
-    case "integer":
-      return "number";
-    case "string":
-    case "number":
-    case "boolean":
-    case "object":
-    case "array":
-      return type;
-    default:
-      return "string";
-  }
-}
+import { mcpInputSchemaToParameters } from "./mcp/input-schema-parameters.js";
 
 // ─── Service Tag ───
 
@@ -564,25 +536,7 @@ export const ToolServiceLive = Layer.effect(
           const toolName = server.tools[i];
           const schema = schemas[i];
 
-          // Convert inputSchema.properties to parameters array
-          const parameters: import("./types.js").ToolParameter[] = [];
-          if (schema?.inputSchema) {
-            const props = schema.inputSchema.properties as
-              | Record<string, { type?: string; description?: string }>
-              | undefined;
-            const required = (schema.inputSchema.required as string[]) ?? [];
-            if (props) {
-              for (const [name, prop] of Object.entries(props)) {
-                parameters.push({
-                  name,
-                  type: normalizeJsonSchemaType(prop.type),
-                  description: prop.description ?? "",
-                  required: required.includes(name),
-                });
-              }
-            }
-          }
-
+          const parameters = mcpInputSchemaToParameters(schema?.inputSchema);
           const mutates = classifyMCPToolMutation(config, toolName, schema?.annotations);
           const returnType = jsonSchemaToTypeString(schema?.outputSchema);
           yield* registry.register(

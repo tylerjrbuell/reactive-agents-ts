@@ -48,6 +48,8 @@ export type ParameterJsonSchema = {
   readonly properties?: Readonly<Record<string, never>>;
   readonly items?: ItemsSchema;
   readonly additionalProperties?: { readonly type: "string" | "number" | "boolean" };
+  /** Other JSON Schema keywords, carried from a verbatim `ToolParameter.jsonSchema`. */
+  readonly [keyword: string]: unknown;
 };
 
 /** Object items with no `properties` and no `additionalProperties` get `properties: {}`. */
@@ -72,8 +74,15 @@ const completeItems = (items: ItemsSchema): ItemsSchema =>
  *
  * `name` and `required` belong to the parent object schema; `default` is
  * applied by the input validator and not sent to the model.
+ *
+ * A parameter with `jsonSchema` (MCP tools) is sent as that schema verbatim,
+ * with its `description` replaced by `p.description`; nothing is derived.
  */
 export function toParameterJsonSchema(p: ToolParameter): ParameterJsonSchema {
+  if (p.jsonSchema) {
+    const { description: _server, ...verbatim } = p.jsonSchema;
+    return { ...verbatim, description: p.description };
+  }
   const fileContent = p.semantic === "file-content";
   return {
     ...(fileContent ? { anyOf: FILE_CONTENT_ANY_OF } : { type: p.type }),
