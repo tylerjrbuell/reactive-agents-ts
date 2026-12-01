@@ -30,6 +30,15 @@ describe("updateVitals", () => {
     expect(updateVitals(base, msg("AgentStarted", { provider: "test", model: "m" }), 0).disclosure).toBeUndefined();
   });
 
+  it("records the extra directories a run had (run-started.config.builder.tools.additionalRoots)", () => {
+    const config = { builder: { tools: { additionalRoots: [{ path: "/data", access: "read-write" }, { path: "/home/u/Downloads", access: "read" }] } } };
+    expect(updateVitals(base, msg("AgentStarted", { provider: "test", model: "m", config }), 0).extraRoots).toEqual([
+      { path: "/data", access: "read-write" },
+      { path: "/home/u/Downloads", access: "read" },
+    ]);
+    expect(updateVitals(base, msg("AgentStarted", { provider: "test", model: "m", config: { builder: {} } }), 0).extraRoots).toBeUndefined();
+  });
+
   it("carries the allocator's schemaBudget when the run recorded one", () => {
     const v = updateVitals(base, msg("AgentStarted", { provider: "test", model: "m", config: { disclosure: { mode: "auto", source: "default", schemaBudget: 4000 } } }), 0);
     expect(v.disclosure).toEqual({ mode: "auto", source: "default", schemaBudget: 4000 });

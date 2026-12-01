@@ -10,6 +10,7 @@ import { expandToolsetNames } from "./custom-toolsets.js";
 import { approvalPolicyOf } from "./approval-policy.js";
 import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
 import { parseCortexPersona } from "./cortex-persona.js";
+import { parseCortexAdditionalRoots } from "./cortex-additional-roots.js";
 import { CAPABILITY_GROUP_IDS } from "./session-capabilities.js";
 
 function asFiniteNumber(v: unknown): number | undefined {
@@ -201,6 +202,11 @@ export function normalizeCortexAgentConfig(raw: Record<string, unknown>): Record
   const ws = asNonEmptyString(raw.workspace);
   if (ws !== undefined) out.workspace = ws;
   else delete out.workspace;
+
+  // Extra directories beside the workspace (`withTools({ additionalRoots })`); wider access is an explicit opt-in.
+  const roots = parseCortexAdditionalRoots(raw.additionalRoots);
+  if (roots !== undefined) out.additionalRoots = roots;
+  else delete out.additionalRoots;
 
   // Generic framework-config overrides (type-introspected renderer); only a plain object is kept.
   if (!raw.rawConfig || typeof raw.rawConfig !== "object" || Array.isArray(raw.rawConfig) || Object.keys(raw.rawConfig).length === 0) {

@@ -7,6 +7,7 @@
    */
   import ConfigSection from "../ConfigSection.svelte";
   import ShellWorkspaceFields from "$lib/components/ShellWorkspaceFields.svelte";
+  import { rootsSummary } from "$lib/additional-roots.js";
   import type { PanelAgentConfig } from "../types.js";
 
   interface Props {
@@ -20,7 +21,7 @@
 
 <ConfigSection id="shell" icon="shell" title="Shell and workspace" {open} {onToggle}>
   {#snippet head()}
-    <span class="truncate">{config.terminalTools ? "Full host shell" : "No full shell"}{config.workspace ? ` · ${config.workspace}` : ""}</span>
+    <span class="truncate">{config.terminalTools ? "Full host shell" : "No full shell"}{config.workspace ? ` · ${config.workspace}` : ""}{(config.additionalRoots ?? []).length > 0 ? ` · ${rootsSummary(config.additionalRoots ?? [])}` : ""}</span>
   {/snippet}
   <ShellWorkspaceFields bind:config {shellPresets} />
 </ConfigSection>

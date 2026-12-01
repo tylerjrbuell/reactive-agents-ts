@@ -21,6 +21,7 @@
  */
 import type { AgentConfig } from "@reactive-agents/runtime";
 import { parseCortexPersona, peelLegacyInstructions } from "./cortex-persona.js";
+import { parseCortexAdditionalRoots } from "./cortex-additional-roots.js";
 
 /** A saved Cortex MCP server, as far as matching a file's server needs. */
 export interface SavedMcpServerRef {
@@ -65,6 +66,11 @@ function toolFields(config: AgentConfig, fields: Obj, raw: Obj, exclude: Readonl
   if (typeof tools.workspace === "string") {
     fields.workspace = tools.workspace;
     delete tools.workspace;
+  }
+  const roots = parseCortexAdditionalRoots(tools.additionalRoots);
+  if (roots) {
+    fields.additionalRoots = roots;
+    delete tools.additionalRoots;
   }
   const terminal = tools.terminal;
   if (terminal === true) {

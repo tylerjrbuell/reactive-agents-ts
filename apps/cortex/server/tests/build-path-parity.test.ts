@@ -42,7 +42,7 @@ const PARAM_KEYS: Record<keyof BuildCortexAgentParams, true> = {
   metaTools: true, observability: true, timeout: true, retryPolicy: true, fallbacks: true,
   verificationStep: true, runtimeVerification: true, terminalTools: true,
   terminalShellAdditionalCommands: true, terminalShellAllowedCommands: true, terminalShellOptions: true,
-  workspace: true, tracing: true, observabilityVerbosity: true, strategySwitching: true, harness: true,
+  workspace: true, additionalRoots: true, tracing: true, observabilityVerbosity: true, strategySwitching: true, harness: true,
   auditRationale: true, memory: true, contextSynthesis: true, guardrails: true, persona: true,
   testScenario: true, streaming: true, outputSchema: true, outputSchemaOnParseFail: true,
   documents: true, budget: true, grounding: true, fabricationGuard: true, modelRouting: true,
@@ -121,6 +121,7 @@ const fixture = (): Record<string, unknown> => ({
   terminalShellAllowedCommands: "ls, cat",
   terminalShellOptions: { cwd: "sub", timeoutMs: 9000, maxOutputChars: 800, commandAccess: ["github"], sandbox: "docker" },
   workspace: dir,
+  additionalRoots: [{ path: "/data", access: "read-write" }, { path: "~/Downloads" }],
   taskContext: { project: "acme" },
   healthCheck: true,
   memory: { working: true, episodic: false, semantic: false },
@@ -236,6 +237,7 @@ describe("three-path build parity (runner / chat / gateway)", () => {
       expect(p.outputSchemaOnParseFail).toBe("throw");
       expect(p.strategy).toBe("plan-execute-reflect");
       expect(p.maxIterations).toBe(7);
+      expect(p.additionalRoots).toEqual([{ path: "/data", access: "read-write" }, { path: "~/Downloads" }]);
       expect(p.terminalTools).toBe(true);
       expect(p.documents).toEqual([{ source: "notes", content: "inline doc" }]);
       // Skill pins and the global flag reach the builder on every path (pins are names).

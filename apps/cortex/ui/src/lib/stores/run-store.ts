@@ -12,6 +12,7 @@ import { createRunControls } from "./run-control.js";
 import { controlFactsOf } from "../run-control-events.js";
 import { isTraceOnlyRun, traceOnlyPatch } from "./trace-only-run.js";
 import { eventDedupeKey } from "../event-key.js";
+import { runRootsOf, type ExtraRoot } from "../additional-roots.js";
 
 /**
  * `stopped`: ended from outside (desk Stop, or a chat turn stopped or left mid-run).
@@ -101,6 +102,8 @@ export interface RunVitals {
   readonly switchedStrategy?: string;
   /** Resolved tool disclosure and the layer that decided it — from `AgentStarted.config.disclosure` (run-started.config). */
   readonly disclosure?: { readonly mode: string; readonly source: string; /** Tokens per turn the allocator ran against (absent on older runs). */ readonly schemaBudget?: number };
+  /** Extra directories the run had beside its workspace — from `AgentStarted.config.builder.tools.additionalRoots` (absolute paths); absent when none. */
+  readonly extraRoots?: readonly ExtraRoot[];
   /** `AgentCompleted.outcome.toleratedBy` — set only when the runtime shipped success over a kernel `partial`. */
   readonly toleratedBy?: string;
   /** `AgentCompleted.outcome.statusReason` — why the runtime shipped its final status. */
@@ -250,6 +253,7 @@ function foldVitals(v: RunVitals, msg: CortexLiveMsg, runStartMs: number): RunVi
         provider: typeof p.provider === "string" && p.provider ? p.provider : v.provider,
         model:    typeof p.model    === "string" && p.model    ? p.model    : v.model,
         ...readDisclosure(p),
+        ...(runRootsOf(p.config).length > 0 ? { extraRoots: runRootsOf(p.config) } : {}),
       };
     case "LLMRequestCompleted": {
       const inHalf = typeof p.tokensIn === "number" ? p.tokensIn : undefined;

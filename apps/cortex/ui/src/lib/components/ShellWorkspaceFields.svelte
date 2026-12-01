@@ -5,6 +5,7 @@
    * Tools section, whose field styles cascade in via `.agent-config-panel`.
    */
   import WorkspaceField from "$lib/components/WorkspaceField.svelte";
+  import AdditionalRootsField from "$lib/components/AdditionalRootsField.svelte";
   import Select from "$lib/components/kit/Select.svelte";
   import ShellCommandsField from "$lib/components/ShellCommandsField.svelte";
   import {
@@ -38,6 +39,15 @@
   <WorkspaceField id="acp-workspace" value={config.workspace ?? ""} onChange={(p) => (config = { ...config, workspace: p })} />
   <p class="acp-hint leading-relaxed">
     File tools read and write inside this directory, and the shell runs in it. Empty: file tools use the server's directory and the shell gets a fresh /tmp sandbox.
+  </p>
+</div>
+<div class="acp-field">
+  <label for="acp-extra-roots" class="config-label mb-0 text-[11px]">Extra directories</label>
+  <AdditionalRootsField id="acp-extra-roots" roots={config.additionalRoots ?? []} onChange={(next) => (config = { ...config, additionalRoots: next })} />
+  <p class="acp-hint leading-relaxed">
+    Folders the agent may use besides its workspace, by file tools and the shell. The workspace itself is always read and write; each extra folder is read only unless you choose
+    Read and write. Nothing outside the workspace and this list is reachable. See
+    <a class="acp-link" href="https://docs.reactiveagents.dev/guides/tools/scoping-and-policy/#extra-directories-additionalroots" target="_blank" rel="noreferrer">Extra directories</a>.
   </p>
 </div>
 <div

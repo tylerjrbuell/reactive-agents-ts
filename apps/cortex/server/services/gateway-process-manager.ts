@@ -19,6 +19,7 @@ import { getGatewayAgents, getGatewayAgent, updateGatewayAgent, upsertRun, updat
 import { getEnabledMcpConfigsByIds } from "../db/mcp-queries.js";
 import { structuredOutputExtractedEvent } from "./structured-output-event.js";
 import { runCostSettled } from "./run-cost-settled.js";
+import { parseCortexAdditionalRoots } from "./cortex-additional-roots.js";
 import {
   coerceTaskContextRecord,
   normalizeCortexAgentConfig,
@@ -93,6 +94,7 @@ export function gatewayConfigToBuildParams(input: {
   const shellAdditional = str(config.terminalShellAdditionalCommands);
   const shellAllowed = str(config.terminalShellAllowedCommands);
   const workspace = str(config.workspace);
+  const additionalRoots = parseCortexAdditionalRoots(config.additionalRoots);
   const gateway = parseCortexGatewayConfig(config.gateway);
   const maxTokens = posNum(config.maxTokens);
   const numCtx = posNum(config.numCtx);
@@ -159,6 +161,7 @@ export function gatewayConfigToBuildParams(input: {
     ...(durableRuns ? { durableRuns } : {}),
     ...(approvalPolicy ? { approvalPolicy } : {}),
     ...(workspace ? { workspace } : {}),
+    ...(additionalRoots ? { additionalRoots } : {}),
     ...(terminalShellOptions ? { terminalShellOptions } : {}),
     ...(gateway ? { gateway } : {}),
   };

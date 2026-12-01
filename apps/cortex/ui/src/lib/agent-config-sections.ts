@@ -59,10 +59,10 @@ export const AGENT_CONFIG_SECTIONS: readonly AgentConfigSection[] = [
     id: "tools",
     label: "Tools",
     icon: "construction",
-    keywords: "web search file read write code mcp registry construction shell terminal host execute risk allowlist approval approve deny gate pause",
+    keywords: "web search file read write code mcp registry construction shell terminal host execute risk allowlist approval approve deny gate pause extra directories additional roots",
     // Shell and workspace (split out as its own Lab entry) are Tools fields in the panel.
     // Approvals gate tool calls, so they live here.
-    configPaths: ["tools.allowedTools", "tools.disclosure", "tools.schemaBudget", "tools.terminal", "tools.workspace", "tools.webSearch", "mcpServers", "approvalPolicy"],
+    configPaths: ["tools.allowedTools", "tools.disclosure", "tools.schemaBudget", "tools.terminal", "tools.workspace", "tools.additionalRoots", "tools.webSearch", "mcpServers", "approvalPolicy"],
   },
   {
     id: "subagents",
@@ -205,7 +205,7 @@ export const BUILDER_NAV: readonly BuilderNavEntry[] = [
   { id: "variables", label: "Variables", icon: "code", description: "Named values the agent's prompts fill in at run time.", sections: ["variables"], keywords: "variables template placeholders params inputs {{ }}" },
   { id: "reasoning", label: "Reasoning", icon: "strategy", description: "How the agent plans, how many loops it may take, and how it checks its work.", sections: ["strategy"], keywords: "" },
   { id: "tools", label: "Tools", icon: "tool", description: "What the agent can call (built-in tools, MCP servers, meta tools) and which calls wait for your approval.", sections: ["tools", "metatools"], keywords: "disclosure" },
-  { id: "shell", label: "Shell and workspace", icon: "shell", description: "Where the agent works and which programs it may run.", sections: ["shell"], keywords: "shell terminal workspace folder directory cwd sandbox allowlist commands git gh host execute" },
+  { id: "shell", label: "Shell and workspace", icon: "shell", description: "Where the agent works and which programs it may run.", sections: ["shell"], keywords: "shell terminal workspace folder directory cwd sandbox allowlist commands git gh host execute extra directories additional roots read-only read write access downloads outside other folders" },
   { id: "subagents", label: "Sub-agents", icon: "agents", description: "Agents this one can hand work to: named ones, local or remote, and ones it spawns while it runs.", sections: ["subagents"], keywords: "" },
   { id: "skills", label: "Skills", icon: "book", description: "SKILL.md folders the agent can load while it works.", sections: ["skills"], keywords: "" },
   { id: "memory", label: "Memory", icon: "folder", description: "What the agent remembers within a run and across runs, and the documents it can search.", sections: ["memory"], keywords: "" },

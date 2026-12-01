@@ -59,6 +59,7 @@ GIANT_BAR=800
 #     moved to chat-turn-cost.ts directReplyMetadata.
 #   2026-11-30 instanceof *Error 38->37: cortex per-user state work (audit S7 follow-up).
 #   2026-12-01 chat-session-service.ts 1441->1414: persona mapping moved to cortex-persona.ts.
+#   2026-12-01 chat-session-service.ts 1414->1410: chat tool layer moved to chat-tool-layer.ts.
 #   2026-12-01 api/chat.ts 834->764 (under 800, ledger entry removed): session create moved to chat-session-config.ts.
 #   2026-12-01 runner-service.ts 835->765 (under 800, ledger entry removed): run controls moved to desk-run-control.ts.
 SERVER_ANY_BASELINE=0
@@ -75,7 +76,7 @@ BUN_SQLITE_BASELINE=49
 # (new giants are forbidden at birth). Keep NO '#' characters inside the array literal: the
 # self-test patches this block by regex.
 SIZE_LEDGER=(
-  "server/services/chat-session-service.ts:1414"
+  "server/services/chat-session-service.ts:1410"
   "ui/src/lib/components/ChatPanel.svelte:898"
 )
 

@@ -16,6 +16,7 @@
   import ModelLink from "$lib/components/ModelLink.svelte";
   import type { RunStatus, RunVitals } from "$lib/stores/run-store.js";
   import { loopsVitalLabel, trajectoryView } from "$lib/run-view.js";
+  import { accessLabel, accessOf, rootsSummary } from "$lib/additional-roots.js";
 
   interface Props {
     vitals: RunVitals;
@@ -45,6 +46,9 @@
       : "Tokens used this run",
   );
   const trend = $derived(trajectoryView(vitals.trajectory));
+  // Directories the run could use beside its workspace, so "this run could write here" is visible.
+  const extra = $derived(vitals.extraRoots ?? []);
+  const extraTitle = $derived(`Beside its workspace this run could use: ${extra.map((r) => `${r.path} (${accessLabel(accessOf(r)).toLowerCase()})`).join(", ")}`);
   // Run average over every LLM call (ui-core throughputOfCalls); `~` when a call had no first-token time.
   const speed = $derived(throughputView(throughputOfCalls(vitals.llmCalls ?? [])));
 </script>
@@ -94,6 +98,9 @@
       <Chip title="Tool disclosure: how permitted tools are shown to the model (decided by {vitals.disclosure.source}); never which are permitted">
         Tools: {vitals.disclosure.mode} · {vitals.disclosure.source}{vitals.disclosure.schemaBudget === undefined ? "" : ` · ${vitals.disclosure.schemaBudget} tok budget`}
       </Chip>
+    {/if}
+    {#if extra.length > 0}
+      <Chip icon="folder" title={extraTitle}>{rootsSummary(extra)}</Chip>
     {/if}
   </div>
 </div>

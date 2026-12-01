@@ -113,6 +113,7 @@ function toolsDraft(params: BuildCortexAgentParams): Record<string, unknown> | u
         ? { allowedTools: migrateLegacyCliToolNames(params.tools) }
         : {}),
     ...(workspace ? { workspace } : {}),
+    ...(params.additionalRoots && params.additionalRoots.length > 0 ? { additionalRoots: params.additionalRoots } : {}),
     ...(shell ? { terminal: shellTerminalOption(params) } : {}),
   };
   return Object.keys(out).length > 0 ? out : undefined;

@@ -115,6 +115,10 @@ export const AgentConfigBodyFields = {
   terminalShellOptions: t.Optional(TerminalShellOptionsBody),
   /** Absolute existing directory for file tools + shell (`.withTools({ workspace })`); "" clears it (chat PATCH). */
   workspace: t.Optional(t.String()),
+  /** Extra directories beside the workspace (`.withTools({ additionalRoots })`); `[]` clears them (chat PATCH). */
+  additionalRoots: t.Optional(
+    t.Array(t.Object({ path: t.String(), access: t.Optional(t.Union([t.Literal("read"), t.Literal("read-write")])) })),
+  ),
   taskContext: t.Optional(t.Record(t.String(), t.String())),
   healthCheck: t.Optional(t.Boolean()),
   memory: t.Optional(

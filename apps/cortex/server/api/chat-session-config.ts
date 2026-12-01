@@ -94,6 +94,7 @@ export function chatSessionConfigOfBody(body: ChatSessionBody): Record<string, u
     ...(body.retryPolicy?.enabled === true ? { retryPolicy: body.retryPolicy } : {}),
     ...(body.terminalShellOptions ? { terminalShellOptions: body.terminalShellOptions } : {}),
     ...(body.workspace ? { workspace: body.workspace } : {}),
+    ...(body.additionalRoots?.length ? { additionalRoots: body.additionalRoots } : {}),
     ...(body.rawConfig && Object.keys(body.rawConfig).length > 0 ? { rawConfig: body.rawConfig } : {}),
     ...(body.durableRuns?.enabled !== undefined ? { durableRuns: body.durableRuns } : {}),
     // normalizeCortexAgentConfig moves a legacy durableRuns gate here.

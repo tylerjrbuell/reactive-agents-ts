@@ -17,6 +17,7 @@ import { readRunTraceFile } from "../services/run-trace-file.js";
 import { readTraceOnlyRun } from "../services/trace-only-run.js";
 import { makeRunCauseReader, type RunCauseReader } from "../services/run-cause.js";
 import { checkWorkspaceDir } from "../services/workspace-dir.js";
+import { parseCortexAdditionalRoots } from "../services/cortex-additional-roots.js";
 import { checkInteractionAnswer, questionsOfPending } from "../services/interaction-answers.js";
 import { AgentConfigBodyFields } from "./agent-config-body.js";
 import { strategyConflictBodyOf } from "../services/strategy-conflict-guard.js";
@@ -63,6 +64,7 @@ function pickTierModels(
 export function runBodyToLaunchParams(b: Static<typeof RunConfigBody>, workspace: string | undefined): LaunchParams {
   const parsedDocuments = parseDocumentSpecs(b.documents);
   const shellOptions = parseCortexShellOptions(b.terminalShellOptions);
+  const additionalRoots = parseCortexAdditionalRoots(b.additionalRoots);
   const agentTools = parseAgentToolEntries(b.agentTools);
   const variables = parseVariableDefs(b.variables);
   const tierModels = pickTierModels(b.modelRouting?.tierModels);
@@ -143,6 +145,7 @@ export function runBodyToLaunchParams(b: Static<typeof RunConfigBody>, workspace
     ...(durableRuns ? { durableRuns } : {}),
     ...(approvalPolicy ? { approvalPolicy } : {}),
     ...(workspace ? { workspace } : {}),
+    ...(additionalRoots ? { additionalRoots } : {}),
     ...(shellOptions ? { terminalShellOptions: shellOptions } : {}),
   };
 }

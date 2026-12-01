@@ -21,6 +21,7 @@ import type {
 } from "./cortex-agent-config.js";
 import { buildCortexAgent, type BuildCortexAgentParams, type MCPServerConfig } from "./build-cortex-agent.js";
 import type { CortexJudgmentConfig } from "./cortex-judgment.js";
+import type { CortexAdditionalRoot } from "./cortex-additional-roots.js";
 import { resolveLaunch, unresolvedMessage, type VariableDef } from "./global-variables.js";
 import type { CortexApprovalPolicy } from "./approval-policy.js";
 import type { ReactiveAgent, ResumeRunOptions } from "@reactive-agents/runtime";
@@ -69,6 +70,8 @@ export interface LaunchParams {
   readonly terminalShellOptions?: CortexShellOptions;
   /** Agent working directory (`.withTools({ workspace })`), already checked by the route. */
   readonly workspace?: string;
+  /** Extra directories beside the workspace (`.withTools({ additionalRoots })`). */
+  readonly additionalRoots?: readonly CortexAdditionalRoot[];
   readonly observabilityVerbosity?: "off" | "minimal" | "normal" | "verbose";
   /** Injected into reasoning via builder `withTaskContext`. */
   readonly taskContext?: Record<string, string>;
@@ -203,6 +206,7 @@ export function launchParamsToBuildParams(
     ...(params.durableRuns?.enabled ? { durableRuns: params.durableRuns } : {}),
     ...(params.approvalPolicy ? { approvalPolicy: params.approvalPolicy } : {}),
     ...(params.workspace ? { workspace: params.workspace } : {}),
+    ...(params.additionalRoots && params.additionalRoots.length > 0 ? { additionalRoots: params.additionalRoots } : {}),
     ...(params.terminalShellOptions ? { terminalShellOptions: params.terminalShellOptions } : {}),
     ...(params.testScenario && params.testScenario.length > 0
       ? { testScenario: [...params.testScenario] }

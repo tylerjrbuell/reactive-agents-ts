@@ -1,0 +1,66 @@
+---
+title: Tools, shell and workspace
+description: >-
+  The Lab's Tools settings: MCP servers and sign-in, custom tools, the host shell, workspace and extra directories, and web search providers.
+sidebar:
+  order: 7
+---
+
+import { Aside } from "@astrojs/starlight/components";
+import CortexShot from "../../../../components/CortexShot.astro";
+
+This page is part of the [Lab builder](/features/cortex/lab-builder/). It covers everything under **Tools** in the Builder and the chat config panel: allowed tools, MCP servers and their sign-in, custom tools, the host shell, the workspace and extra directories, and web search providers. Named bundles of tools are on [Toolsets](/features/cortex/toolsets/).
+
+**Allowed tools** are chosen in the Lab Builder **Tools** section: quick toggles for common builtins, MCP tools from your saved servers, plus an **Additional allowed tools** field for exact IDs (Lab custom tools, less common builtins). Optional `additionalToolNames` is merged with the toggle list at run time.
+
+**Tools > Servers** is a list of your saved servers with a state chip (**Checking…**, **Connected**, **Failed**, **Disabled**, **Not checked**), the tool count and when it was last checked. The three Tools tabs share one layout: a list column (search and the tab's one action in its header, then a count) beside the detail pane, and the first item is shown when nothing is picked. When the tab opens, Cortex checks in the background every enabled server that was never checked or was last checked over 10 minutes ago: two at a time, each limited to 15 seconds (a slow first start can read **Failed** with "timed out"; **Test** allows much longer), and the result is saved so the next visit shows it without checking again. **Recheck all** (in the list header) checks every enabled server now; disabled servers are never started. A disabled server is also never offered to an agent: it is missing from the Builder and chat tool lists, the `/mcp` menu, the quick bar and the plan step tool dropdown, and shows only here and in **Catalog and test** (with a **Disabled** badge, still testable). A saved agent or chat that still lists one shows "Uses a disabled server (skipped)" with an **Enable** button, and its selected tools stay listed under **Also selected** so you can remove them. **Add server** opens a menu: **Quick line** (paste `npx -y @scope/server` or a URL), **Form** (command or URL, headers, environment, options) or **Import JSON** (an `mcpServers` block). Pick a server to see its detail:
+
+- **Test** connects and shows the tool count or the reason it failed, right there. It does not change the saved tool list. **Refresh tools** lists the tools again and stores them. The **Enabled** switch turns the server off without removing it. **Edit** opens the form; **Remove** asks first.
+- **Tools** tab: each cached tool, with its input schema on hover and a **Read-only** chip when the server's read-only option covers it. The filter shows all tools, the read-only ones, or the rest.
+- **Options** tab: **Read-only tools** and **Trust the server's read-only hints**.
+- **Credentials** tab: environment variables and headers as write-only rows. A stored key shows **Set**; type a new value to replace it, or remove the row to delete the key. Values are never shown again.
+- A failed server shows its last error (credentials removed) with **Retry** and **Edit config**.
+
+**Tools > Custom tools** lists the Lab's own tools. **New tool** and **Edit** share one editor: a kebab-case name, a description and parameter rows, with a preview of the stored JSON. A custom tool can be switched off, deleted or tried in place. **Tools > Toolsets** holds your own named tool bundles; see [Toolsets](/features/cortex/toolsets/). **Tools > Catalog and test** keeps the full catalog; a tool of a disabled server shows **Disabled** but can still be tested.
+
+In the Builder's **Tools** section (and the chat panel's), saved servers appear as one attach list. Beside it, a strip says what the current selection allows: read-only MCP tools, tools that ask before running, and the shell. It links to **Tools > Servers**.
+
+A saved MCP server keeps its last connection result (`Connected`, `Failed` with the reason, or `Not checked`), can be tested without changing its tool list (`POST /api/mcp-servers/:id/test`; the page's background checks add `?timeoutMs=15000`, and only one test of a server runs at a time), and can be switched off (`PATCH /api/mcp-servers/:id/enabled`): an agent that still lists a disabled server never starts it, on chat, desk runs, gateway agents and channel routes. Refresh tools also stores each tool's input schema (`GET /api/mcp-servers/:id/tools`). A custom tool's name, description and parameters can be edited in place (`PATCH /api/tools/lab-custom/:id`); renaming does not rewrite agents that list the old name.
+
+Attaching an MCP server makes all of its tools available; each server in the attach list opens to a searchable checklist to expose only some (see [Toolsets](/features/cortex/toolsets/#pick-individual-mcp-tools)). The MCP server form and the server's **Options** tab also have **Read-only** (off, all tools, or named tools) and **Trust server annotations**. Read-only marks tools as non-mutating so they stay available to read-only senders and to read-only satisfiability checks; trusting annotations honors the server's own read-only hints. Both are your declaration as the operator: a server cannot make itself read-only unless you trust its annotations.
+
+### MCP sign-in (OAuth)
+
+An enabled HTTP server (`streamable-http` or `sse`) with an endpoint can sign in from its detail pane in **Tools > Servers**, when it has no `Authorization` header and its auth is empty or `authorization_code`. Cortex runs the framework's own sign-in (`mcpLogin`, see [MCP OAuth](/guides/tools/mcp-oauth/)) and stores the login in the same place as [`rax mcp login`](/reference/cli/#rax-mcp) (`~/.reactive-agents/mcp-auth/`), so one login serves Cortex, `rax` and every agent that connects to that URL. No page or API response carries a token.
+
+<CortexShot id="tools-lab-sign-in" variant="crop" />
+
+- **Status chip** (in the list and the detail pane): **Signed in**, **Sign-in expired**, **Sign-in required** (the last Test or Refresh failed because the server wants a login) or **Waiting for sign-in**. A line under it says when the token renews and which scopes it has.
+- **Sign in** opens the server's sign-in page in a new tab; the **Open the sign-in page** link stays on the page in case a pop-up blocker stopped it. The pane updates on its own when the sign-in finishes, fails or times out (5 minutes unless the auth JSON sets `timeoutMs`). **Cancel** stops a pending sign-in; **Sign out** revokes the login where the server supports it and deletes it locally. An expired login offers **Sign in again**.
+- A server that failed because it wants a login shows **Sign in** next to **Retry** on its error card. Calling one of its tools in **Catalog and test** says to sign in under Tools.
+- **Signed in with rax** (below the server list) lists logins on this computer that no saved server uses yet, for example ones made with `rax mcp login`. **Add** opens the server form with the name, URL and transport filled in; nothing secret is copied.
+- **Auth JSON** in the server form sets the server's `auth`: `authorization_code` (optionally a static `clientId` / `clientSecret`, `scope` or `redirectPort`), or machine credentials with `client_credentials` or `private_key_jwt`, which never open a browser and have no **Sign in** button. `false` never reuses a stored login. Leave it empty to use a login from **Sign in** or `rax mcp login`.
+
+**Limit: sign-in completes only on the computer running Cortex.** The sign-in page redirects to a loopback listener (`127.0.0.1`) that the framework opens on the Cortex host; Cortex has no callback route of its own. With a remote Cortex, the browser on your computer cannot reach that listener, so the sign-in does not finish. Run `rax mcp login <name>` (or `rax mcp login --url <endpoint>`) on the Cortex host instead; Cortex and its agents use that login.
+
+**Host shell (`shell-execute`)** is **off by default**. When you enable it in **Tools**, Cortex registers the framework terminal tool with the default allowlist/blocklist. The shell options below all map to one `ShellExecuteConfig`:
+
+| Option | What it does |
+| ------ | ------------ |
+| **Allowed commands** | The exact commands the agent may run, as removable chips, starting from the framework defaults. Add a command by name, or use a quick-add button (JavaScript, Python, Web, Archives, Environment) to add an opt-in group's commands. Opt-in commands are marked with a risk note. Commands added to the defaults are saved as `additionalCommands`; removing a default saves the whole list as `allowedCommands`. Configs saved with the old command groups (`commandAccess`) load into the same list. |
+| **Runs on** | This machine, or a Docker sandbox with no host files (`sandbox`). |
+| **Shell directory** | Directory commands start in, relative to the workspace (`cwd`). |
+| **Timeout** / **Output cap** | Per-command time limit and output size; 0 keeps the framework default (30 s, 4,000 chars). |
+| **Allow a shell directory outside the workspace** | Lifts the workspace confinement for `cwd` (`allowUnsafeCwd`). |
+
+**Workspace** (top of **Tools**) sets `.withTools({ workspace })`: file tools read and write inside that directory and the shell runs in it. Type a path or press **Browse** to pick one from suggestions or a folder browser (directory names only; hidden folders behind a toggle). Leave it empty and file tools use the server's directory while the shell gets a fresh `/tmp` sandbox.
+
+**Extra directories** (under **Workspace**) sets `.withTools({ additionalRoots })`: folders the agent may use besides its workspace, each **Read only** (the default) or **Read and write**. The workspace itself is always read and write. Type a path (`/data`, or `~/Downloads`, which expands to your home folder) or press **Browse**, then choose the access and press **Add**. A writable folder shows a **Can change files** badge, and nothing outside the workspace and this list is reachable, so wider access is an explicit choice made per agent. An empty, repeated, relative or `~user` path is flagged under its row. The list applies to desk runs, gateway agents (such as a Telegram agent) and a chat bound to a saved agent, and it round-trips through Save, Export as code and agent files. A path the framework rejects when the agent is built shows as the build error. The run view's vitals line shows the directories the run actually had (**2 extra directories (1 writable)**; hover for the paths), read from the run's recorded configuration. See [Extra directories](/guides/tools/scoping-and-policy/#extra-directories-additionalroots) for the rules the harness applies. A chat that is not bound to an agent has no control for this yet; set it on the agent instead.
+
+A chat with tools turned off gets none of these: no shell, no workspace, no shell options, whatever its saved config holds.
+
+**Web search providers** (in **Tools**, in the builder and the chat config panel) pick which search backends the `web-search` tool tries and in what order: click Tavily, Brave Search, Serper, Keenable or DuckDuckGo in the order you want; the number on a chip is its place, and a provider you leave out is never tried. With none picked the framework's default chain applies (every provider that has a key, then DuckDuckGo). It is saved as `tools.webSearch.providers`. The keys themselves come from Settings · Web search or the server's environment.
+
+<Aside type="caution">
+**Use host shell only at your own risk.** Allowlists limit which executables may run; blocklists catch many dangerous patterns, but this is still real command execution on your host. Prefer `code-execute` or a Docker sandbox from your application when exposing agents to untrusted prompts. See [Security hardening](/guides/security-hardening/) and the shell execution docs / consumer skill for configuration details.
+</Aside>

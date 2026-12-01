@@ -21,6 +21,7 @@ export type { MCPServerConfig } from "@reactive-agents/runtime";
 import type { DocumentSpec } from "@reactive-agents/runtime";
 import { ensureParentDirForFile } from "./ensure-log-path.js";
 import type { CortexPersonaParams } from "./cortex-persona.js";
+import type { CortexAdditionalRoot } from "./cortex-additional-roots.js";
 import {
   type CortexAgentToolEntry,
   type CortexShellOptions,
@@ -109,6 +110,11 @@ export interface BuildCortexAgentParams {
    * `shell-execute` runs in it. Must be an existing directory or the build throws `ToolsOptionError`.
    */
   readonly workspace?: string;
+  /**
+   * Extra directories beside the workspace (`.withTools({ additionalRoots })`), each `read` (default)
+   * or `read-write`. Paths stay as typed; the framework expands `~` and rejects a bad entry at build.
+   */
+  readonly additionalRoots?: readonly CortexAdditionalRoot[];
   /** JSONL run-trace persistence: `{ dir }` writes `<runId>.jsonl` there; `false` turns it off; absent keeps the framework default. */
   readonly tracing?: { readonly dir: string } | false;
   readonly observabilityVerbosity?: "off" | "minimal" | "normal" | "verbose";

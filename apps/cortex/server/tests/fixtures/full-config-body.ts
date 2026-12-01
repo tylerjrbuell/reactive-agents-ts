@@ -52,6 +52,8 @@ export const FULL_CONFIG_BODY = {
   judgment:           { enabled: true as const, backend: "ollama" as const, model: "nimble", timeoutMs: 20000, keepAlive: "5m" },
   /** Working directory for file tools + shell — must exist (checked by the route). */
   workspace:          tmpdir(),
+  /** Extra directories beside the workspace — `.withTools({ additionalRoots })` */
+  additionalRoots:    [{ path: "/data", access: "read-write" as const }, { path: "~/Downloads" }],
   terminalShellOptions: { cwd: "sub", allowUnsafeCwd: true, timeoutMs: 9000, maxOutputChars: 800, commandAccess: ["github"], sandbox: "docker" } satisfies CortexShellOptions,
   guardrails:         { enabled: true, injection: true, pii: false, toxicity: true, customBlocklist: ["secret"] },
   durableRuns:        { enabled: true },

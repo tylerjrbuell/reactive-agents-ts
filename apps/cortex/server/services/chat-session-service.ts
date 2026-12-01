@@ -41,10 +41,10 @@ import {
   mergeCortexAllowedTools,
   coerceTaskContextRecord,
   normalizeCortexAgentConfig,
-  parseCortexShellOptions,
   parseCortexSkillsConfig,
   parseDocumentSpecs,
 } from "./cortex-agent-config.js";
+import { chatToolLayerParams } from "./chat-tool-layer.js";
 import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
 import { parseCortexPersona, personaToConfig } from "./cortex-persona.js";
 import { migrateChatSkillsConfig, skillRootOf } from "./workspace-skills.js";
@@ -1313,11 +1313,8 @@ let tokensUsed = 0;
     const durableRuns = effectiveDurableRuns(agentConfig, { eligible: enableTools });
     // The approval gate guards tool calls: a tools-off chat calls none, so it gets none.
     const approvalPolicy = enableTools ? effectiveApprovalPolicy(agentConfig) : undefined;
-    // Workspace + shell options are tool-layer settings: a tools-off chat must not get a tool layer.
-    const workspace = enableTools && typeof agentConfig.workspace === "string" && agentConfig.workspace.trim() !== ""
-      ? agentConfig.workspace.trim()
-      : undefined;
-    const terminalShellOptions = enableTools ? parseCortexShellOptions(agentConfig.terminalShellOptions) : undefined;
+    // Workspace, extra directories and shell options are tool-layer settings: none for a tools-off chat.
+    const toolLayer = chatToolLayerParams(agentConfig, enableTools);
 
     return {
       agentName: `chat-${sessionId.slice(0, 8)}`,
@@ -1387,8 +1384,7 @@ let tokensUsed = 0;
       rawConfig: { userInteraction: true, ...rawConfig },
       ...(durableRuns ? { durableRuns } : {}),
       ...(approvalPolicy ? { approvalPolicy } : {}),
-      ...(workspace ? { workspace } : {}),
-      ...(terminalShellOptions ? { terminalShellOptions } : {}),
+      ...toolLayer,
       ...(typeof agentConfig.minIterations === "number" && agentConfig.minIterations > 0
         ? { minIterations: agentConfig.minIterations }
         : {}),

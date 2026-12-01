@@ -5,6 +5,7 @@
 import { shellOptionsBody, type AgentConfig } from "./types/agent-config.js";
 import { approvalPolicyBody, askBeforeRiskyBody } from "./approval-policy.js";
 import { judgmentBodyOf } from "./judgment-config.js";
+import { rootsBody } from "./additional-roots.js";
 
 function shellExecuteActive(cfg: AgentConfig): boolean {
   return cfg.terminalTools === true || cfg.tools.includes("shell-execute");
@@ -86,6 +87,7 @@ export function cortexRunsPostBody(
       ? { terminalShellOptions: shellOptionsBody(cfg.terminalShellOptions) }
       : {}),
     ...((cfg.workspace ?? "").trim() !== "" ? { workspace: cfg.workspace.trim() } : {}),
+    ...(rootsBody(cfg.additionalRoots) ? { additionalRoots: rootsBody(cfg.additionalRoots) } : {}),
     ...(cfg.additionalToolNames.trim() !== ""
       ? { additionalToolNames: cfg.additionalToolNames.trim() }
       : {}),

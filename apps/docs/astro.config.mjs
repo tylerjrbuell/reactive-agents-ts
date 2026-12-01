@@ -407,6 +407,7 @@ export default defineConfig({
                                 { label: 'Goals, plans and loops', link: 'features/cortex/goals-plans-loops/' },
                                 { label: 'Run view and traces', link: 'features/cortex/run-view-and-traces/' },
                                 { label: 'Lab builder', link: 'features/cortex/lab-builder/' },
+                                { label: 'Tools, shell and workspace', link: 'features/cortex/tools-and-workspace/' },
                                 { label: 'Toolsets', link: 'features/cortex/toolsets/' },
                                 { label: 'Variables', link: 'features/cortex/variables/' },
                                 { label: 'Gateway and channels', link: 'features/cortex/gateway-and-channels/' },

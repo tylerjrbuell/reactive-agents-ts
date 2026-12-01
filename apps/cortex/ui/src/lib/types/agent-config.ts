@@ -2,6 +2,7 @@
 import { approvalPolicyFrom, asksBeforeRiskyToolsFrom, defaultApprovalPolicy, type ApprovalPolicyConfig } from "../approval-policy.js";
 import { defaultJudgment, judgmentFrom, type JudgmentFormConfig } from "../judgment-config.js";
 import { normalizeVariables } from "../template/normalize-variables.js";
+import { rootsFrom, type ExtraRoot } from "../additional-roots.js";
 import type { ChannelEntry } from "../channels.js";
 import type { GatewayBlock } from "../channel-access.js";
 
@@ -159,6 +160,11 @@ export interface AgentConfig {
    * `shell-execute` runs in it (`.withTools({ workspace })`). "" = none.
    */
   workspace: string;
+  /**
+   * Extra directories beside the workspace (`.withTools({ additionalRoots })`), each `read` (default)
+   * or `read-write`. Paths stay as typed (`~/Downloads` expands on the server). Empty = workspace only.
+   */
+  additionalRoots: ExtraRoot[];
   /**
    * Extra tool IDs merged into {@link tools} when launching (comma or newline separated).
    * Use for Lab custom tools, `http-get`, or any registered name not shown as a quick pick.
@@ -323,6 +329,7 @@ export function hydrateAgentConfig(raw: Record<string, unknown>): AgentConfig {
     harness: jsonText(raw.harness),
     documents: jsonText(raw.documents),
     workspace: typeof raw.workspace === "string" ? raw.workspace : "",
+    additionalRoots: rootsFrom(raw.additionalRoots),
     judgment: judgmentFrom(raw.judgment),
     // A saved or imported file may hold a record, null or a string here; one coercion for every consumer.
     variables: normalizeVariables(raw.variables),
@@ -367,6 +374,7 @@ export function defaultConfig(): AgentConfig {
     terminalShellAllowedCommands: "",
     terminalShellOptions: defaultShellOptions(),
     workspace: "",
+    additionalRoots: [],
     additionalToolNames: "",
     mcpServerIds: [],
     agentTools: [],
