@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  ACK_DEFAULTS_BY_SOURCE,
   addSenderChips,
   draftFromRoute,
   draftProblems,
@@ -165,12 +166,37 @@ describe("routesToAgent", () => {
 });
 
 describe("telegram acknowledgement default", () => {
-  it("a new Telegram draft starts with a model ack; other channels start off", () => {
+  it("a new Telegram draft starts with a narration ack; other channels start off", () => {
     const tg = newDraft("ch-1", "gw-1", "telegram");
-    expect([tg.ackOn, tg.ackSource]).toEqual([true, "model"]);
-    expect(routeFromDraft({ ...tg, id: "r" }).ack).toMatchObject({ source: "model" });
+    expect([tg.ackOn, tg.ackSource]).toEqual([true, "narration"]);
+    expect(routeFromDraft({ ...tg, id: "r" }).ack).toMatchObject({ source: "narration" });
     const sig = newDraft("ch-1", "gw-1", "signal");
     expect([sig.ackOn, sig.ackSource]).toEqual([false, "canned"]);
+  });
+
+  it.each(["canned", "narration", "model"] as const)("the %s source survives draft -> route -> draft", (source) => {
+    const d = { ...newDraft("ch-1", "gw-1"), id: "r", ackOn: true, ackSource: source };
+    const wire = routeFromDraft(d);
+    expect(wire.ack).toMatchObject({ source });
+    expect(draftFromRoute(wire).ackSource).toBe(source);
+  });
+
+  it("a saved route with source model is shown and saved unchanged", () => {
+    const route: HubRouteWire = { ...saved, ack: { source: "model", afterMs: 3000, modelTimeoutMs: 5000, typing: true } };
+    const d = draftFromRoute(route);
+    expect([d.ackOn, d.ackSource, d.ackModelTimeoutMs]).toEqual([true, "model", "5000"]);
+    expect(routeFromDraft(d).ack).toEqual({ source: "model", afterMs: 3000, modelTimeoutMs: 5000, typing: true });
+  });
+
+  it("per-source defaults: narration waits 20s and says Still working on it", () => {
+    expect(ACK_DEFAULTS_BY_SOURCE.narration).toEqual({ afterMs: 20_000, text: "Still working on it…" });
+    expect(ACK_DEFAULTS_BY_SOURCE.canned).toEqual({ afterMs: 4000, text: "On it..." });
+    expect(ACK_DEFAULTS_BY_SOURCE.model).toEqual({ afterMs: 4000, text: "On it..." });
+  });
+
+  it("the model wait is only checked and saved on the model source", () => {
+    const d = { ...newDraft("ch-1", "gw-1"), id: "r", ackOn: true, ackSource: "narration" as const, ackModelTimeoutMs: "0" };
+    expect(routeFromDraft(d).ack).not.toHaveProperty("modelTimeoutMs");
   });
 });
 

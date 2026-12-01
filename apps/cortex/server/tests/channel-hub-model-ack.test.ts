@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
 import { Effect, Layer } from "effect";
 import type { RouteSpecInput } from "@reactive-agents/channels";
+import type { AgentEvent } from "@reactive-agents/core";
 import { applySchema } from "../db/schema.js";
 import { createGatewayAgent } from "../db/queries.js";
 import { getRoute, replaceRoute, routeToSpecInput } from "../db/channel-hub-queries.js";
@@ -113,16 +114,17 @@ describe("model-written acknowledgement", () => {
 
 describe("default ack for new routes", () => {
   const base: RouteSpecInput = { id: "r", match: { channelId: CH }, target: { agentId: AGENT } };
-  it("a Telegram route with no ack gets source model; an explicit ack (even false) is kept; other platforms are untouched", () => {
-    expect(withDefaultAck(base, "telegram").ack).toEqual({ source: "model" });
+  it("a Telegram route with no ack gets source narration; an explicit ack (even false or source model) is kept; other platforms are untouched", () => {
+    expect(withDefaultAck(base, "telegram").ack).toEqual({ source: "narration" });
+    expect(withDefaultAck({ ...base, ack: { source: "model" } }, "telegram").ack).toEqual({ source: "model" });
     expect(withDefaultAck({ ...base, ack: false }, "telegram").ack).toBe(false);
     expect(withDefaultAck({ ...base, ack: { text: "Hi" } }, "telegram").ack).toEqual({ text: "Hi" });
     expect(withDefaultAck(base, "signal")).toBe(base);
     expect(withDefaultAck(base, "webhook")).toBe(base);
   });
-  it("migration gives a Telegram route the model ack", () => {
+  it("migration gives a Telegram route the narration ack", () => {
     const plan = planMigration([{ agentId: AGENT, name: "Bot", status: "active", agentType: "gateway", config: savedConfig() }]);
-    expect(plan.routes[0]?.spec.ack).toEqual({ source: "model" });
+    expect(plan.routes[0]?.spec.ack).toEqual({ source: "narration" });
   });
 });
 
@@ -145,6 +147,28 @@ describe("activity feed", () => {
     expect(ok?.detail).toBe("acknowledged (model, owner; 5.8s)");
     expect(ok?.ackLatencyMs).toBe(5800);
     expect(fell?.detail).toBe("acknowledged (canned, owner; model ack fell back: timeout after 12.0s)");
+  });
+
+  it("shows the text sent and its source when the event carries it or the route's canned text is known", () => {
+    const canned = { ack: { source: "canned", text: "Hold on" } };
+    const t = new HubActivityTracker(() => 1, () => undefined, undefined, (routeId) => (routeId === "c" ? canned.ack : routeId === "d" ? { source: "narration" } : undefined));
+    t.observe({ _tag: "ChannelTurnAcknowledged", routeId: "r", role: "owner", source: "narration", text: "Checking the docs first." } as AgentEvent);
+    t.observe({ _tag: "ChannelTurnAcknowledged", routeId: "c", role: "owner", source: "canned" });
+    t.observe({ _tag: "ChannelTurnAcknowledged", routeId: "d", role: "owner", source: "canned" });
+    t.observe({ _tag: "ChannelTurnAcknowledged", routeId: "r", role: "owner", source: "narration" });
+    const [bare, def, cannedRow, narrated] = t.snapshot();
+    expect(narrated?.detail).toBe('acknowledged (narration, owner): "Checking the docs first."');
+    expect(cannedRow?.detail).toBe('acknowledged (canned, owner): "Hold on"');
+    expect(def?.detail).toBe('acknowledged (canned, owner): "Still working on it…"');
+    expect(bare?.detail).toBe("acknowledged (narration, owner)");
+  });
+
+  it("truncates long ack text", () => {
+    const t = new HubActivityTracker(() => 1);
+    t.observe({ _tag: "ChannelTurnAcknowledged", routeId: "r", role: "owner", source: "narration", text: "x".repeat(200) } as AgentEvent);
+    const [a] = t.snapshot();
+    expect(a?.detail.length).toBeLessThan(130);
+    expect(a?.detail).toContain("…");
   });
 
   it.each(["timeout", "empty", "thinking_only", "error"] as const)("shows why a model ack fell back: %s", (reason) => {

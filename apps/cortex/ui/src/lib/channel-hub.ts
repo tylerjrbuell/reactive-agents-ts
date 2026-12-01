@@ -24,9 +24,12 @@ export interface AckWire {
   afterMs?: number;
   text?: string | string[];
   typing?: boolean;
-  source?: "canned" | "model";
+  source?: AckSource;
   modelTimeoutMs?: number;
 }
+
+/** Where an acknowledgement message comes from (`RouteAck.source`). */
+export type AckSource = "canned" | "narration" | "model";
 
 /** A route as `GET /api/channels` returns it (the framework's encoded `RouteSpec`; defaults may be absent). */
 export interface HubRouteWire {
@@ -72,6 +75,26 @@ export interface HubRouteWire {
 export const DEFAULT_PER_SENDER_PER_HOUR = 6;
 /** The acknowledgement defaults the router applies (shown as placeholders). */
 export const ACK_DEFAULTS = { afterMs: 4000, text: "On it...", modelTimeoutMs: 12_000 } as const;
+/** The three ack sources as the editor offers them, recommended first. */
+export const ACK_SOURCE_OPTIONS: readonly { readonly value: AckSource; readonly label: string; readonly description?: string }[] = [
+  { value: "narration", label: "Narration (recommended)", description: "No extra model call" },
+  { value: "canned", label: "Canned text" },
+  { value: "model", label: "Model-written (extra model call)", description: "May cost a few tokens" },
+];
+/** What each source does, shown under the select. */
+export const ackSourceHint = (source: AckSource): string => {
+  if (source === "narration") {
+    return `Typing indicator plus the agent's own first line before it uses tools; one "${ACK_DEFAULTS_BY_SOURCE.narration.text}" after ${ACK_DEFAULTS_BY_SOURCE.narration.afterMs / 1000}s if nothing was sent.`;
+  }
+  if (source === "model") return "The agent's own narration if it has said something, else a one-line model call (an extra call, a few tokens), else the text below.";
+  return "The fixed text below, once, after the delay.";
+};
+/** The delay and canned text the framework applies per source: narration waits longer and its text is a fallback. */
+export const ACK_DEFAULTS_BY_SOURCE: Readonly<Record<AckSource, { readonly afterMs: number; readonly text: string }>> = {
+  narration: { afterMs: 20_000, text: "Still working on it…" },
+  canned: { afterMs: ACK_DEFAULTS.afterMs, text: ACK_DEFAULTS.text },
+  model: { afterMs: ACK_DEFAULTS.afterMs, text: ACK_DEFAULTS.text },
+};
 /** `ack.modelTimeoutMs` bounds the framework enforces. */
 export const MODEL_TIMEOUT_RANGE = { min: 1, max: 30_000 } as const;
 
@@ -103,13 +126,13 @@ export interface RouteDraft extends ResetDraft, TurnLimitDraft, BatchingDraft, P
   ackAfterMs: string;
   ackText: string;
   ackTyping: boolean;
-  ackSource: "canned" | "model";
+  ackSource: AckSource;
   ackModelTimeoutMs: string;
 }
 
 /**
  * A fresh draft: access closed, read-only senders. Acknowledgement is off, except on a Telegram channel
- * where it starts on with the model as the source (the server applies the same default to a route created
+ * where it starts on with narration as the source (the server applies the same default to a route created
  * without an `ack`: `services/channel-ack-default.ts`).
  */
 export function newDraft(channelId = "", agentId = "", platform?: string): RouteDraft {
@@ -137,7 +160,7 @@ export function newDraft(channelId = "", agentId = "", platform?: string): Route
     ackAfterMs: "",
     ackText: "",
     ackTyping: true,
-    ackSource: telegram ? "model" : "canned",
+    ackSource: telegram ? "narration" : "canned",
     ackModelTimeoutMs: "",
     ...resetDraftFromWire(undefined),
     ...turnLimitDraftFromWire({}),
@@ -176,7 +199,8 @@ export function draftFromRoute(r: HubRouteWire): RouteDraft {
     ackAfterMs: num(ack?.afterMs),
     ackText: Array.isArray(text) ? text.join("\n") : (text ?? ""),
     ackTyping: ack?.typing !== false,
-    ackSource: ack?.source ?? "canned",
+    // An absent source is the framework default, narration; a saved route keeps whatever it chose.
+    ackSource: ack?.source ?? "narration",
     ackModelTimeoutMs: num(ack?.modelTimeoutMs),
     ...resetDraftFromWire(r.resetCommands),
     ...turnLimitDraftFromWire(r),

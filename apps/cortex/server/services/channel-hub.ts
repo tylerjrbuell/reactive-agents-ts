@@ -262,6 +262,7 @@ export class ChannelHub {
         return typeof limit === "number" ? limit : undefined;
       },
       this.activityStore,
+      (routeId) => getRoute(this.opts.db, routeId)?.body.ack,
     );
   }
 

@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
-   * A route's turn acknowledgement: a typing indicator at once and one short message if a turn runs
-   * long, then the final reply. Off by default. The text is fixed config, never agent output (with
-   * "model" the router uses the agent's own narration, else a one-line model call, else this text).
+   * A route's turn acknowledgement: a typing indicator at once and one short message, then the final
+   * reply. Off by default, except a new Telegram route. Three sources: narration (the agent's own first
+   * line before it uses tools, the recommended one), canned text, or a model-written line (an extra call).
+   * The fixed text is config, never agent output.
    * Edits the `ack*` fields of the draft; rules live in `lib/channel-hub.ts`.
    */
-  import { ACK_DEFAULTS, MODEL_TIMEOUT_RANGE, type RouteDraft } from "$lib/channel-hub.js";
+  import { ACK_DEFAULTS, ACK_DEFAULTS_BY_SOURCE, ACK_SOURCE_OPTIONS, ackSourceHint, MODEL_TIMEOUT_RANGE, type RouteDraft } from "$lib/channel-hub.js";
   import Field from "$lib/components/kit/Field.svelte";
   import Input from "$lib/components/kit/Input.svelte";
   import Select from "$lib/components/kit/Select.svelte";
@@ -16,6 +17,7 @@
     draft: RouteDraft;
   }
   let { draft = $bindable() }: Props = $props();
+  const defaults = $derived(ACK_DEFAULTS_BY_SOURCE[draft.ackSource]);
 </script>
 
 <fieldset class="ack">
@@ -23,15 +25,15 @@
   <Switch id="ack-on" label="Acknowledge" hint="While the agent works, show typing and send one short message if it takes a while." bind:checked={draft.ackOn} />
   {#if draft.ackOn}
     <div class="ack-grid">
-      <Field id="ack-after" label="Send after (ms)" hint="Default {ACK_DEFAULTS.afterMs}. The message is skipped if the reply is faster.">
-        <Input id="ack-after" mono inputmode="numeric" bind:value={draft.ackAfterMs} placeholder={String(ACK_DEFAULTS.afterMs)} describedBy="ack-after-hint" />
+      <Field id="ack-after" label={draft.ackSource === "narration" ? "Fallback after (ms)" : "Send after (ms)"} hint={draft.ackSource === "narration" ? "Default {defaults.afterMs}. The canned text goes out once if the agent said nothing by then; nothing is sent if the reply is faster." : "Default {defaults.afterMs}. The message is skipped if the reply is faster."}>
+        <Input id="ack-after" mono inputmode="numeric" bind:value={draft.ackAfterMs} placeholder={String(defaults.afterMs)} describedBy="ack-after-hint" />
       </Field>
-      <Field id="ack-source" label="Message comes from" hint={draft.ackSource === "model" ? "The agent's own narration if it has said something, else a one-line model call, else the text below." : "The fixed text below."}>
+      <Field id="ack-source" label="Message comes from" hint={ackSourceHint(draft.ackSource)}>
         <Select
           id="ack-source"
           bind:value={draft.ackSource}
-          options={[{ value: "canned", label: "Fixed text" }, { value: "model", label: "Written by the model", description: "May cost a few tokens" }]}
-          onchange={(v) => (draft.ackSource = v === "model" ? "model" : "canned")}
+          options={[...ACK_SOURCE_OPTIONS]}
+          onchange={(v) => (draft.ackSource = v === "model" || v === "narration" ? v : "canned")}
           describedBy="ack-source-hint"
         />
       </Field>
@@ -40,8 +42,8 @@
           <Input id="ack-wait" mono inputmode="numeric" bind:value={draft.ackModelTimeoutMs} placeholder={String(ACK_DEFAULTS.modelTimeoutMs)} describedBy="ack-wait-hint" />
         </Field>
       {/if}
-      <Field id="ack-text" label="Fixed text" hint="One per line to rotate. Default: {ACK_DEFAULTS.text}" class="ack-wide">
-        <Textarea id="ack-text" rows={2} bind:value={draft.ackText} placeholder={ACK_DEFAULTS.text} describedBy="ack-text-hint" />
+      <Field id="ack-text" label={draft.ackSource === "narration" ? "Fallback text" : "Fixed text"} hint="One per line to rotate. Default: {defaults.text}" class="ack-wide">
+        <Textarea id="ack-text" rows={2} bind:value={draft.ackText} placeholder={defaults.text} describedBy="ack-text-hint" />
       </Field>
     </div>
     <Switch id="ack-typing" label="Show the typing indicator" hint="From the start of the turn, where the platform supports it." bind:checked={draft.ackTyping} />

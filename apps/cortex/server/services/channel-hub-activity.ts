@@ -3,7 +3,9 @@
  *
  * The router publishes `ChannelRouteMatched`, `ChannelRouteDenied`, `ChannelUnrouted`,
  * `ChannelTurnStarted/Completed/Dropped` and `ChannelOwnershipChanged`. None carries message text or
- * a secret, and neither does this feed: it keeps classifications, route ids and counts. Pure, with an
+ * a secret, and neither does this feed: it keeps classifications, route ids and counts. The one text it
+ * may show is the short ack line that went out (the event's `text` if the framework adds one, else the
+ * route's own canned text). Pure, with an
  * injected clock, so a scripted event list pins it.
  */
 import type { AgentEvent } from "@reactive-agents/core";
@@ -47,20 +49,47 @@ export interface HubActivityStore {
 const LIMIT = 50;
 const zero: RouteCounters = { matched: 0, denied: 0, answered: 0, failed: 0, dropped: 0, costUsd: 0 };
 
-/** Plain-words ack line: source, role, latency (seconds, 1 decimal) and why a model ack fell back. */
-const ackDetail = (event: {
-  readonly source?: string | undefined;
-  readonly role: string;
-  readonly ackFallbackReason?: string | undefined;
-  readonly ackLatencyMs?: number | undefined;
-}): string => {
+/** Longest ack text kept in a feed line. */
+const ACK_TEXT_MAX = 80;
+/** The framework's canned defaults: the narration source falls back to "Still working on it…", the others to "On it...". */
+const CANNED_DEFAULT = { narration: "Still working on it…", other: "On it..." } as const;
+
+const clip = (t: string): string => {
+  const one = t.replace(/\s+/g, " ").trim();
+  return one.length > ACK_TEXT_MAX ? `${one.slice(0, ACK_TEXT_MAX - 1).trimEnd()}…` : one;
+};
+
+/**
+ * The text an ack sent, when known: the event's own `text` if the framework carries one, else the
+ * route's canned text for a canned send (a single string, or the framework default; a rotating list is unknown).
+ */
+const ackTextOf = (event: object, source: string, savedAck: unknown): string | undefined => {
+  if ("text" in event && typeof event.text === "string" && event.text.trim() !== "") return clip(event.text);
+  if (source !== "canned" || savedAck === undefined || savedAck === null || savedAck === false || typeof savedAck !== "object") return undefined;
+  const custom = "text" in savedAck ? savedAck.text : undefined;
+  if (typeof custom === "string" && custom.trim() !== "") return clip(custom);
+  if (Array.isArray(custom) && custom.length > 0) return undefined;
+  const routeSource = "source" in savedAck ? savedAck.source : undefined;
+  return routeSource === "canned" || routeSource === "model" ? CANNED_DEFAULT.other : CANNED_DEFAULT.narration;
+};
+
+/** Plain-words ack line: source, role, latency (seconds, 1 decimal), why a model ack fell back, then the text sent when known. */
+const ackDetail = (
+  event: {
+    readonly source?: string | undefined;
+    readonly role: string;
+    readonly ackFallbackReason?: string | undefined;
+    readonly ackLatencyMs?: number | undefined;
+  },
+  text?: string,
+): string => {
   const parts: string[] = [event.source ?? "canned", event.role];
   const head = parts.join(", ");
   const latency = event.ackLatencyMs !== undefined ? `${(event.ackLatencyMs / 1000).toFixed(1)}s` : undefined;
   const tail = event.ackFallbackReason
     ? `model ack fell back: ${event.ackFallbackReason}${latency ? ` after ${latency}` : ""}`
     : latency;
-  return `acknowledged (${head}${tail ? `; ${tail}` : ""})`;
+  return `acknowledged (${head}${tail ? `; ${tail}` : ""})${text ? `: "${text}"` : ""}`;
 };
 
 /** Folds router events; one instance per hub run. */
@@ -74,6 +103,8 @@ export class HubActivityTracker {
     private readonly now: () => number = Date.now,
     private readonly turnTimeoutMsOf: (routeId: string) => number | undefined = () => undefined,
     private readonly store?: HubActivityStore,
+    /** A route's saved `ack` as stored, so a canned send can show the text that went out. */
+    private readonly savedAckOf: (routeId: string) => unknown = () => undefined,
   ) {
     // Seed from what an earlier run recorded; live events add to it.
     if (store) {
@@ -144,7 +175,7 @@ export class HubActivityTracker {
         this.note({
           kind: "acknowledged",
           routeId: event.routeId,
-          detail: ackDetail(event),
+          detail: ackDetail(event, ackTextOf(event, event.source ?? "canned", this.savedAckOf(event.routeId))),
           ...(event.ackFallbackReason ? { ackFallbackReason: event.ackFallbackReason } : {}),
           ...(event.ackLatencyMs !== undefined ? { ackLatencyMs: event.ackLatencyMs } : {}),
           simulated: event.simulated,

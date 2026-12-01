@@ -102,7 +102,7 @@ If a channel is saved for an account the hub already holds, the page says so and
 | Open to anyone | Any sender on the channel can talk. Requires all three caps. |
 | Sender tools | What non-owners get: Read-only (the default), Only these tools, or The agent's full tools. |
 | Caps | Cost per day in USD, turns per hour for the route, turns per sender per hour (default 6 when empty) and max iterations per turn. |
-| Acknowledge slow turns | Off by default except on a new Telegram route (model-written); see below. |
+| Acknowledge slow turns | Off by default except on a new Telegram route (narration); see below. |
 | Turn limit, Tell the sender when a turn fails | How many seconds one turn may run (empty = 120) and whether the sender gets a fixed failure message (on by default); see "When a turn fails". |
 | Batch window, While a turn is running | Batch window (milliseconds, 0 to 30000, empty or 0 = off) joins messages one sender sends in a burst into one turn. While a turn is running chooses what a new message in that conversation does: wait its turn (default), join the running turn, or stop it and restart from the combined messages. Both are hidden on webhook routes. |
 | Start-over commands | `/new` and `/reset` by default. When a route owner sends one as the whole message, that conversation starts fresh and its saved history is cleared; the agent never sees the command. Leave blank for the default, list your own, or turn it off. Other senders' `/new` is ordinary text. |
@@ -127,12 +127,17 @@ The Gateway tab reports a channel the hub hosts from the hub's live status: its 
 
 Adding an owner, turning on **Open to anyone** or choosing **The agent's full tools** widens access. The editor asks through a confirm dialog that names the change, sends the matching `confirm` tokens, and the server records the change in the audit trail. If the server finds a widening change the editor did not predict, it answers 409 and the same dialog opens. The server refuses to save an open route without caps. Nothing a sender writes can add an owner or change a route.
 
-**Acknowledgements.** With **Acknowledge** on, the route shows a typing indicator where the platform supports it (Telegram does) and sends one short message if the turn is still running after the delay (default 4000 ms). **Message comes from** has two values:
+**Acknowledgements.** With **Acknowledge** on, the route shows a typing indicator where the platform supports it (Telegram does) and sends one short message per turn at most. **Message comes from** has three values:
 
-- Fixed text: your text, one entry per line to rotate. The default is "On it...".
-- Written by the model: the agent's own narration if it already said something before a tool call, otherwise a one-line model call (it may cost a few tokens), otherwise the fixed text. **Wait for the model** bounds that call (1 to 30000 ms, default 12000, counted from the moment the acknowledgement is due); when it runs out, the fixed text is sent.
+- Narration (recommended, the default for a new Telegram route): the typing indicator, plus the agent's own first line before it uses tools, forwarded the moment it arrives. No extra model call. If the agent has said nothing by the delay (default 20000 ms), the fallback text goes out once, "Still working on it…". The final reply drops a repeated copy of the narration.
+- Canned text: your text, one entry per line to rotate, sent once after the delay (default 4000 ms). The default is "On it...".
+- Model-written (an extra model call): the agent's own narration if it already said something before a tool call, otherwise a one-line model call without the conversation history, otherwise the canned text. It may cost a few tokens and can arrive seconds before the real answer. **Wait for the model** bounds that call (1 to 30000 ms, default 12000, counted from the moment the acknowledgement is due); when it runs out, the canned text is sent.
+
+A route saved with the model source keeps it; Cortex never changes a stored source.
 
 The acknowledgement is not part of the conversation history. See [Acknowledging slow turns](/guides/messaging-channels/#acknowledging-slow-turns) for the framework side.
+
+An acknowledgement row in the activity feed names its source and, where Cortex knows it, the text that went out (shortened): `acknowledged (canned, owner): "On it..."`, or `acknowledged (narration, owner): "Checking the docs first."` when the framework reports the narration. A narration or model-written ack shows only its source until the framework event carries the sent text. Older rows keep the old wording.
 
 When a model-written acknowledgement falls back to the canned text, the activity feed shows why (`timeout`, `empty`, `thinking_only` or `error`), for example `acknowledged (canned, owner; model ack fell back: thinking_only)`. The line also shows how long the acknowledgement took, in seconds: `acknowledged (model, owner; 5.8s)`, or `acknowledged (canned, owner; model ack fell back: timeout after 12.0s)`.
 
