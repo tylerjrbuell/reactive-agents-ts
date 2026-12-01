@@ -1,19 +1,19 @@
 <script lang="ts">
   /**
-   * Continue for an interrupted chat turn (stopped or paused by you, loop guard, budget,
+   * The next step for an interrupted chat turn (stopped or paused by you, loop guard, budget,
    * timeout, error). When the latest assistant turn is a run that failed or was stopped and
    * the session's durable store holds a resumable run, the stop is shown under the thread
-   * with a note field, a step grant and Continue. Continue calls the
-   * framework's `resumeRun` through the server as a live turn: the thread fills in while the
-   * run works (`chatStore.resumeActiveTurn` attaches to it). A streamed turn carries no run stamp, so the
+   * with the actions that fit why it stopped (`lib/resume-offer.ts`). Resume / Continue call the
+   * framework's `resumeRun` through the server as a live turn (`resumeChatRun`): the thread fills
+   * in while the run works. Retry runs the turn again. The offered run is also published so a
+   * bare "continue" in the composer resumes it. A streamed turn carries no run stamp, so the
    * stored run is looked up after each turn ends. Rules: `lib/loop-stop-resume.ts`.
    */
   import { chatStore } from "$lib/stores/chat-store.js";
-  import { toast } from "$lib/stores/toast-store.js";
   import { continueOffer } from "$lib/stores/chat-continue-offer.js";
+  import { resumeChatRun, resumeOffer } from "$lib/stores/chat-resume-offer.js";
   import ContinueStopped from "$lib/components/ContinueStopped.svelte";
   import {
-    startChatContinue,
     continueTarget,
     continueKindOf,
     fetchChatResumable,
@@ -24,8 +24,10 @@
 
   interface Props {
     sessionId: string;
+    /** Run the latest turn again (the card's Retry). */
+    onRetry?: (() => void) | undefined;
   }
-  const { sessionId }: Props = $props();
+  const { sessionId, onRetry }: Props = $props();
 
   const turns = $derived($chatStore.activeSessionId === sessionId ? $chatStore.activeTurns : []);
   const sending = $derived($chatStore.sending);
@@ -71,32 +73,26 @@
     return () => continueOffer.set(undefined);
   });
 
+  // Publish the run so a bare "continue" typed in the composer resumes it (chat-resume-offer.ts).
+  $effect(() => {
+    resumeOffer.set(target && kind ? { sessionId, runId: target.runId, kind } : undefined);
+    return () => resumeOffer.set(undefined);
+  });
+
   async function onContinue(runId: string, body: ContinueBody): Promise<void> {
     busyRun = runId;
     error = undefined;
-    // The run goes on in the background as the session's turn; the page attaches to it, so the
-    // reply fills in live (tool calls as they happen) with Stop and Pause working, and the
-    // finished exchange is read back when it ends. No silent wait.
-    const out = await startChatContinue(sessionId, runId, body);
-    if (!out.ok) {
-      busyRun = undefined;
-      error = out.error;
-      return;
-    }
-    resumable = [];
-    const attached = await chatStore.resumeActiveTurn(sessionId);
+    // The same path the composer uses: the run goes on as the session's live turn.
+    const out = await resumeChatRun(sessionId, runId, body);
     busyRun = undefined;
-    if (!attached) {
-      // The run ended before the page could attach: its stored exchange is in the history.
-      toast.info("The run continued", "Its reply is in the thread.");
-      await chatStore.refreshActive();
-    }
+    if (out.ok) resumable = [];
+    else error = out.error;
   }
 </script>
 
 {#if target && kind}
   <div class="card rail rail-attention" data-testid="chat-continue" data-run-id={target.runId}>
-    <ContinueStopped {kind} stop={target.stop} busy={busyRun === target.runId} {error} onContinue={(b) => void onContinue(target.runId, b)} />
+    <ContinueStopped {kind} stop={target.stop} busy={busyRun === target.runId} {error} onContinue={(b) => void onContinue(target.runId, b)} {onRetry} />
   </div>
 {:else if hint}
   <p class="hint" data-testid="chat-continue-hint">{hint}</p>

@@ -24,7 +24,7 @@ export function interruptToast(kind: "pause" | "stop", answer: InterruptAnswer, 
   const done = kind === "pause" ? "Paused" : "Stopped";
   if (!answer.ok) return { tone: "warning", title: `Could not ${kind} the run`, detail: "The server did not answer. Try again." };
   if (answer.stopped === false) return { tone: "warning", title: "Nothing was running", detail: "The run had already ended." };
-  if (answer.persisted) return { tone: "success", title: done, detail: `Continue picks up where it left off, ${where}.` };
+  if (answer.persisted) return { tone: "success", title: done, detail: `${kind === "pause" ? "Resume" : "Continue"} picks up where it left off, ${where}.` };
   return {
     tone: "warning",
     title: "Stopped",

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { chatStore, type ChatTurn } from "$lib/stores/chat-store.js";
-  import { toast } from "$lib/stores/toast-store.js";
+  import { toast } from "$lib/stores/toast-store.js"; import { resumeOnBareContinue } from "$lib/stores/chat-resume-offer.js";
   import { promptStore } from "$lib/stores/prompt-store.js"; import { requestPromptPick } from "$lib/stores/prompt-pick-request.js";
   import ChatDocumentFailures from "$lib/components/ChatDocumentFailures.svelte";
   import ChatTodoDock from "$lib/components/ChatTodoDock.svelte";
@@ -189,7 +189,7 @@
       return;
     }
     if (route.kind === "message") message = "";
-    await dispatch(text);
+    if (!(route.kind === "message" && (await resumeOnBareContinue(text)))) await dispatch(text); // bare "continue" resumes the offered run
     inputEl?.focus();
   }
 

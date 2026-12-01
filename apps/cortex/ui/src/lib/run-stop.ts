@@ -80,7 +80,7 @@ function loopHeadline(reason: string): string {
  */
 function budgetHeadline(reason: string): string {
   const r = reason.toLowerCase();
-  if (/max[_ -]?iterations?|\biterations?\b/.test(r)) return "The run reached its iteration limit before it finished. Continue gives it more.";
+  if (/max[_ -]?iterations?|\biterations?\b/.test(r)) return "The run reached its iteration limit before it finished. Adjust lets it continue with more iterations.";
   if (/cost|token|spend|budget|usd|dollar/.test(r)) return "The run reached its spending (or token) limit before it finished.";
   return "The run reached a limit before it finished.";
 }
@@ -91,7 +91,7 @@ export function stopHeadline(kind: RunStopKind, stop?: Pick<StopWire, "reason">)
     case "user-stopped":
       return "You stopped this run. It can pick up where it left off.";
     case "user-paused":
-      return "You paused this run. It can pick up where it left off.";
+      return "You paused this run. Resume picks it up where it left off.";
     case "loop":
       return loopHeadline(stop?.reason ?? "");
     case "budget":

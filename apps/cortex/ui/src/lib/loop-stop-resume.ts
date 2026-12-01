@@ -50,7 +50,7 @@ export const MAX_EXTRA_ITERATIONS = 100;
 /** The iteration grant a person typed, or why it is not usable. */
 export type ParsedExtra = { readonly ok: true; readonly value: number } | { readonly ok: false; readonly error: string };
 
-/** Parse the "more steps" field: empty means the default; otherwise a whole number from 1 to the limit. */
+/** Parse the "more iterations" field: empty means the default; otherwise a whole number from 1 to the limit. */
 export function parseExtraIterations(text: string): ParsedExtra {
   const t = text.trim();
   if (t === "") return { ok: true, value: DEFAULT_EXTRA_ITERATIONS };
@@ -126,8 +126,8 @@ export function loopStopHint(
     return "A loop guard stopped this run. To be able to continue a run like this, turn on Durable runs with /durable.";
   }
   if (last.runFailed?.interruptedBy === "user") {
-    if (last.runFailed.userInterrupt === "pause") return "You paused this reply and there is no saved run to continue from. Turn on Durable runs with /durable to pause and continue a reply.";
-    return "You stopped this reply and there is no saved run to continue from. Turn on Durable runs with /durable to pause and continue a reply.";
+    if (last.runFailed.userInterrupt === "pause") return "You paused this reply and there is no saved run to resume from. Turn on Durable runs with /durable to pause and resume a reply.";
+    return "You stopped this reply and there is no saved run to continue from. Turn on Durable runs with /durable to stop and continue a reply.";
   }
   return undefined;
 }

@@ -54,7 +54,7 @@ describe("stop headline", () => {
     expect(stopHeadline("user-stopped")).toContain("You stopped this run");
     expect(stopHeadline("user-paused")).toContain("You paused this run");
     expect(stopHeadline("budget")).toBe("The run reached a limit before it finished.");
-    expect(stopHeadline("budget", { reason: "max_iterations" })).toBe("The run reached its iteration limit before it finished. Continue gives it more.");
+    expect(stopHeadline("budget", { reason: "max_iterations" })).toBe("The run reached its iteration limit before it finished. Adjust lets it continue with more iterations.");
     expect(stopHeadline("budget", { reason: "Reached max iterations (10)" })).toContain("iteration limit");
     expect(stopHeadline("budget", { reason: "cost_limit" })).toContain("spending (or token) limit");
     expect(stopHeadline("budget", { reason: "token budget exceeded" })).toContain("spending (or token) limit");

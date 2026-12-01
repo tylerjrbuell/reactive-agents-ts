@@ -134,16 +134,16 @@ export function endingBadge(r: TurnRunEnding): { readonly label: string; readonl
       // The user's own stop is a partial result they chose, not a warning.
       if (r.interruptedBy === "user") {
         return r.userInterrupt === "pause"
-          ? { label: "paused by you", tone: "quiet", title: "You paused this reply; the answer so far is shown. Continue picks it up where it left off." }
-          : { label: "stopped by you", tone: "quiet", title: "You stopped this reply; the answer so far is shown. Retry runs it again." };
+          ? { label: "paused by you", tone: "quiet", title: "You paused this reply; the answer so far is shown. Resume picks it up where it left off." }
+          : { label: "stopped by you", tone: "quiet", title: "You stopped this reply; the answer so far is shown. Continue picks it up where it left off; Retry runs it again." };
       }
       return { label: "partial", tone: "warn", title: `The run stopped${how} with a draft and unfinished items, listed below.` };
     case "interrupted":
       if (r.interruptedBy === "user" && r.userInterrupt === "pause") {
-        return { label: "paused", tone: "quiet", title: "You paused this reply before it finished. Continue picks it up where it left off." };
+        return { label: "paused", tone: "quiet", title: "You paused this reply before it finished. Resume picks it up where it left off." };
       }
       return r.interruptedBy === "user"
-        ? { label: "stopped", tone: "quiet", title: "You stopped this reply before it finished. Retry runs it again." }
+        ? { label: "stopped", tone: "quiet", title: "You stopped this reply before it finished. Continue picks it up where it left off; Retry runs it again." }
         : { label: "interrupted", tone: "warn", title: "The reply was cut off before it finished; the cause is below. Retry runs it again." };
     default:
       return { label: "did not finish", tone: "error", title: `The run did not finish${how}; no answer was given. The cause is below; open the trace for detail.` };

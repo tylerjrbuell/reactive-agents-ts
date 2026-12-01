@@ -179,7 +179,7 @@
       {/each}
     {/if}
     <ChatApprovalCards {sessionId} />
-    <ChatContinueCard {sessionId} />
+    <ChatContinueCard {sessionId} onRetry={() => void onRerun()} />
     {#each liveOrphans as approval (approval.runId)}
       <ChatLiveApproval {approval} />
     {/each}
