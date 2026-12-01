@@ -542,6 +542,44 @@ export type CoreAgentEvent =
     }
   | {
       /**
+       * A run stopped at a human gate (a tool approval or a pending
+       * `request_user_input` interaction) and will resume later. Not a
+       * terminal outcome: the run neither succeeded nor failed, and the
+       * resumed segment emits its own terminal event. Forwarded to the
+       * `run-paused` trace event so traces and `rax-diagnose` do not read the
+       * paused segment as incomplete. Distinct from `AgentPaused`, which is
+       * the kill-switch pause (`ReactiveAgent.pause()`).
+       */
+      readonly _tag: "RunPaused";
+      /** Unique task identifier matching AgentStarted */
+      readonly taskId: string;
+      /** Agent identifier */
+      readonly agentId: string;
+      /** Which gate paused the run: a tool approval or a user interaction. */
+      readonly gate: "approval" | "interaction";
+      /** The gated tool's name. Present only when `gate` is `"approval"`. */
+      readonly toolName?: string;
+      /**
+       * The requested interaction's kind (`form`, `choice`, `confirmation`, or
+       * a custom kind). Present only when `gate` is `"interaction"`.
+       */
+      readonly interactionKind?: string;
+      /**
+       * Reasoning iterations completed when the run paused (the same count as
+       * `AgentCompleted.totalIterations`).
+       */
+      readonly iteration: number;
+      /** Milliseconds from the segment's start to the pause. */
+      readonly durationMs: number;
+      /** Unix timestamp in milliseconds. */
+      readonly timestamp: number;
+      /** Delegation-tree correlation, mirroring `AgentStarted`. */
+      readonly rootRunId?: string;
+      readonly parentRunId?: string;
+      readonly depth?: number;
+    }
+  | {
+      /**
        * Agent execution completed.
        * Fired at the very end of ReactiveAgent.run() or agent.execute(), after all cleanup.
        * Bookend pair with AgentStarted.
