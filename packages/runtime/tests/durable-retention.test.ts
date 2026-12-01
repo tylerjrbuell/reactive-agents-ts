@@ -209,5 +209,7 @@ describe("size measurement: 10-turn tool session", () => {
     const after = await sizeAfter(undefined, true);
     console.log(`runs.db 10 turns: before=${before} bytes, after(default retention)=${after} bytes`);
     expect(after).toBeLessThan(before);
-  });
+    // 20 store opens + 60 x 100 KB checkpoints: ~0.1 s alone, but it hit the
+    // 5 s default under CI-mirror load (2026-12-01). Explicit, like the e2e file.
+  }, 30_000);
 });

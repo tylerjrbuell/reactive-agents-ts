@@ -1,0 +1,104 @@
+/**
+ * The tools a `spawn-agent` child inherits from its parent.
+ *
+ * The spawn tool tells the model the child "inherits all parent capabilities"
+ * and that `tools` defaults to "all parent tools". Until 2026-12-01 the child
+ * got none of them. Built-ins are opt-in per agent, the child's light runtime
+ * had no opt-in, and parent tools that are neither built-in nor MCP (custom
+ * tools, the terminal `shell-execute`) were never proxied. A child spawned
+ * without `tools` started with meta tools only (runs 01M7TDTVQ1, 01M7TDWKV9:
+ * `visible: ["activate-skill"]`) and could only abstain.
+ *
+ * The rule: a child inherits exactly what the parent may use. With a parent
+ * `allowedTools` list, that list. Without one, the parent's `builtins` opt-in
+ * plus every tool the parent registered. Never inherited: meta tools (the
+ * child has its own), delegation tools (delegation stays flat unless
+ * `maxRecursionDepth` opts in), and `request_user_input` (the child's ask-user
+ * rail is its own). An explicit `tools` list on the spawn call still narrows.
+ */
+import { META_TOOLS } from "@reactive-agents/core";
+import {
+  BUILTIN_TOOL_NAMES,
+  REQUEST_USER_INPUT_TOOL_NAME,
+  resolveBuiltinSelection,
+} from "@reactive-agents/tools";
+import { SUBAGENT_TOOL_NAMES } from "../../subagent-telemetry.js";
+import { builtinsAsList } from "../builtins-option.js";
+import type { ToolsOptions } from "../types.js";
+
+/** The parent's tool configuration a spawned child inherits from. */
+export interface ParentToolSurface {
+  /** Parent `.withTools({ allowedTools })`: a hard restriction when set. */
+  readonly allowedTools?: readonly string[];
+  /** Parent `.withTools({ builtins })` opt-in. */
+  readonly builtins?: ToolsOptions["builtins"];
+  /** Parent `.withAgentTool` names: delegation tools, never inherited. */
+  readonly agentToolNames?: readonly string[];
+}
+
+/** A tool the parent's ToolService lists. */
+export interface ParentListedTool {
+  readonly name: string;
+  readonly source?: string;
+}
+
+/** Names the parent's `allowedTools` permits, aliases expanded; `undefined` = no restriction. */
+const allowedSet = (surface: ParentToolSurface): ReadonlySet<string> | undefined => {
+  const allowed = surface.allowedTools;
+  if (allowed === undefined) return undefined;
+  const own = new Set(surface.agentToolNames ?? []);
+  return new Set([...allowed, ...resolveBuiltinSelection(allowed.filter((n) => !own.has(n))).names]);
+};
+
+/**
+ * The built-ins the parent may use, so the child may too. The child registers
+ * built-ins itself; these names only have to reach its allowlist. Pure.
+ */
+export const inheritedBuiltinNames = (surface: ParentToolSurface): readonly string[] => {
+  const allowed = allowedSet(surface);
+  if (allowed !== undefined) return [...BUILTIN_TOOL_NAMES].filter((n) => allowed.has(n));
+  const opted = builtinsAsList(surface.builtins);
+  if (opted === true) return [...BUILTIN_TOOL_NAMES];
+  if (!Array.isArray(opted)) return [];
+  return [...resolveBuiltinSelection(opted).names].filter((n) => BUILTIN_TOOL_NAMES.has(n));
+};
+
+/**
+ * The parent tools the child lacks and must reach through the parent's
+ * ToolService: neither built-in nor MCP (MCP tools are proxied separately), not
+ * meta, not delegation, not ask-user, and permitted by the parent. Pure.
+ */
+export const inheritableParentTools = <T extends ParentListedTool>(
+  listed: readonly T[],
+  surface: ParentToolSurface,
+): T[] => {
+  const allowed = allowedSet(surface);
+  const delegation = new Set(surface.agentToolNames ?? []);
+  return listed.filter(
+    (d) =>
+      d.source !== "mcp" &&
+      !d.name.includes("/") &&
+      !BUILTIN_TOOL_NAMES.has(d.name) &&
+      !META_TOOLS.has(d.name) &&
+      !SUBAGENT_TOOL_NAMES.has(d.name) &&
+      !delegation.has(d.name) &&
+      d.name !== REQUEST_USER_INPUT_TOOL_NAME &&
+      (allowed === undefined || allowed.has(d.name)),
+  );
+};
+
+/**
+ * The child's allowlist when the spawn call gave no `tools`. Nothing inherited:
+ * `scoped` unchanged (the pre-2026-12-01 surface). Otherwise the inherited
+ * names join the MCP tools the child already had: the relevance-scoped set when
+ * one was computed, else every proxied MCP tool. Pure.
+ */
+export const inheritedChildAllowedTools = (args: {
+  readonly scoped: readonly string[] | undefined;
+  readonly mcpNames: readonly string[];
+  readonly inherited: readonly string[];
+}): readonly string[] | undefined => {
+  if (args.inherited.length === 0) return args.scoped;
+  const base = args.scoped !== undefined && args.scoped.length > 0 ? args.scoped : args.mcpNames;
+  return [...new Set([...base, ...args.inherited])];
+};

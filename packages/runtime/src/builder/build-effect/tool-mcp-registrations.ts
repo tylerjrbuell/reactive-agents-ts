@@ -213,6 +213,12 @@ export const buildToolMcpRegistrations = (
               maxRecursionDepth,
               getParentToolService: () => parentToolServiceRef,
               mcpServers: deps.mcpServers as MCPServerConfig[],
+              // A child spawned without `tools` inherits the parent's tools.
+              parentToolSurface: {
+                allowedTools: deps.toolsOptions?.allowedTools,
+                builtins: deps.toolsOptions?.builtins,
+                agentToolNames: deps.agentTools.map((a) => a.name),
+              },
               parentReasoningOptions: deps.parentReasoningOptions,
               parentEnableGuardrails: deps.parentEnableGuardrails,
               parentEnableObservability: deps.parentEnableObservability,

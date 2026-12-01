@@ -37,7 +37,8 @@ export interface SubAgentToolResolution {
 /**
  * The tool names a light-runtime child can have: the built-ins, the framework
  * meta-tools, the always-included tools, and the parent tools proxied into it
- * (its MCP tools). Parent custom tools are not proxied, so they are not here.
+ * (its MCP tools, plus the parent's own tools it permits; see
+ * sub-agent-inherited-tools.ts).
  */
 export const subAgentToolUniverse = (
   proxiedNames: Iterable<string> = [],

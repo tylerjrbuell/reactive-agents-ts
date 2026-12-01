@@ -40,6 +40,12 @@ import {
   withSubAgentToolNote,
 } from "./sub-agent-tool-names.js";
 import { subAgentMemoryId } from "./sub-agent-memory-id.js";
+import {
+  inheritableParentTools,
+  inheritedBuiltinNames,
+  inheritedChildAllowedTools,
+  type ParentToolSurface,
+} from "./sub-agent-inherited-tools.js";
 export { buildSubAgentLogPrefix };
 
 /** Per-execution shared handles resolved from the parent's ambient context. */
@@ -105,7 +111,7 @@ export interface SubAgentTaskArgs {
   tools?: string[];
 }
 
-/** MCP tool definition shape proxied from the parent's ToolService. */
+/** Tool definition shape proxied from the parent's ToolService (MCP or the parent's own tools). */
 interface ParentMcpToolDef {
   readonly name: string;
   readonly source?: string;
@@ -173,6 +179,12 @@ export interface SubAgentExecutorDeps extends ParentSafetyRails {
   readonly getParentToolService: () => unknown | null;
   /** Configured MCP servers (used to gate proxy setup). */
   readonly mcpServers: ReadonlyArray<MCPServerConfig>;
+  /**
+   * Parent tool config a child spawned without `tools` inherits
+   * (sub-agent-inherited-tools.ts). Absent = only built-ins named on the spawn
+   * call and proxied MCP tools reach the child.
+   */
+  readonly parentToolSurface?: ParentToolSurface;
   /** Inherited reasoning options. */
   readonly parentReasoningOptions: ReasoningOptions | undefined;
   /** Inherited guardrails toggle. */
@@ -367,6 +379,7 @@ export const buildSubAgentTask = (
         maxRecursionDepth,
         getParentToolService,
         mcpServers,
+        parentToolSurface,
         parentReasoningOptions,
         parentEnableGuardrails,
         parentEnableObservability,
@@ -431,11 +444,14 @@ export const buildSubAgentTask = (
       // List the parent's already-connected tools and register proxy handlers
       // that route calls through the parent's ToolService (no duplicate Docker).
       let parentMcpToolDefs: ParentMcpToolDef[] = [];
+      // Parent tools that are neither built-in nor MCP (custom tools, the
+      // terminal shell), proxied the same way (sub-agent-inherited-tools.ts).
+      let parentOwnToolDefs: ParentMcpToolDef[] = [];
       // False while MCP servers are configured but their tools could not be
       // listed: names are then passed through, never dropped as unknown.
       let childToolNamesKnown = mcpServers.length === 0;
       const parentToolServiceRef = getParentToolService();
-      if (parentToolServiceRef && mcpServers.length > 0) {
+      if (parentToolServiceRef && (mcpServers.length > 0 || parentToolSurface !== undefined)) {
         const listed = yield* Effect.either(
           (
             parentToolServiceRef as {
@@ -450,16 +466,20 @@ export const buildSubAgentTask = (
           parentMcpToolDefs = listed.right.filter(
             (m) => m.source === "mcp" || m.name?.includes("/"),
           );
+          if (parentToolSurface !== undefined) {
+            parentOwnToolDefs = inheritableParentTools(listed.right, parentToolSurface);
+          }
           childToolNamesKnown = true;
         }
         // Left ⇒ parent tools unavailable — sub-agent gets built-ins only.
       }
+      const proxiedToolDefs = [...parentMcpToolDefs, ...parentOwnToolDefs];
 
       // Resolve the requested names against the tools the child will have
       // (`umami_get_website_stats` → `umami/get_website_stats`) before they
       // become its allowlist and required tools. Nothing resolves ⇒ do not
       // start a child that could only fail with an empty toolbox.
-      const childUniverse = subAgentToolUniverse(parentMcpToolDefs.map((m) => m.name));
+      const childUniverse = subAgentToolUniverse(proxiedToolDefs.map((m) => m.name));
       const toolResolution =
         t.tools !== undefined && childToolNamesKnown
           ? resolveSubAgentToolNames(t.tools, childUniverse)
@@ -502,11 +522,25 @@ export const buildSubAgentTask = (
           ? { tools: subRequiredToolNames, adaptive: false, maxRetries: 2 }
           : undefined;
 
+      // No `tools` on the spawn call ⇒ the child inherits the parent's tool
+      // surface (allowed, never required). An explicit list narrows instead.
+      const childAllowed =
+        t.tools === undefined && parentToolSurface !== undefined
+          ? inheritedChildAllowedTools({
+              scoped: subAllowed,
+              mcpNames: parentMcpToolDefs.map((m) => m.name),
+              inherited: [
+                ...inheritedBuiltinNames(parentToolSurface),
+                ...parentOwnToolDefs.map((m) => m.name),
+              ],
+            })
+          : subAllowed;
+
       const childReasoning = childReasoningOptions(
         parentReasoningOptions,
         childHasDiscoverableTools({
-          allowedTools: subAllowed,
-          proxiedToolCount: parentMcpToolDefs.length,
+          allowedTools: childAllowed,
+          proxiedToolCount: proxiedToolDefs.length,
           hasSpawnTools: maxRecursionDepth !== undefined && childCtx.depth < maxDepth,
         }),
       );
@@ -526,7 +560,7 @@ export const buildSubAgentTask = (
         systemPrompt: composedSystemPrompt,
         enableReasoning: true,
         enableTools: true,
-        allowedTools: subAllowed,
+        allowedTools: childAllowed,
         requiredTools: subRequiredTools,
         reasoningOptions: childReasoning,
         enableGuardrails: parentEnableGuardrails,
@@ -574,7 +608,7 @@ export const buildSubAgentTask = (
       // free of any nested-spawn side effects.
       const registerChildSpawn =
         maxRecursionDepth !== undefined && childCtx.depth < maxDepth;
-      const needsMcp = parentMcpToolDefs.length > 0 && parentToolServiceRef;
+      const needsProxy = proxiedToolDefs.length > 0 && parentToolServiceRef;
 
       // D-2026-10-29-CHILD-COST: captures the child's run meter so a child
       // that FAILS (no result to read) still folds its full spend.
@@ -586,7 +620,7 @@ export const buildSubAgentTask = (
         const subEngine = yield* ExecutionEngine;
         yield* Effect.forEach(spendProbe.hooks, (h) => subEngine.registerHook(h), { discard: true });
 
-        if (needsMcp || registerChildSpawn) {
+        if (needsProxy || registerChildSpawn) {
           const subToolsMod = yield* Effect.promise(
             () => import("@reactive-agents/tools"),
           );
@@ -603,10 +637,10 @@ export const buildSubAgentTask = (
               }
             >);
 
-          if (needsMcp) {
-            for (const toolDef of parentMcpToolDefs) {
-              // Proxy handler routes calls to the parent's live MCP connection,
-              // in the child's fiber (no detached runPromise).
+          if (needsProxy) {
+            for (const toolDef of proxiedToolDefs) {
+              // Proxy handler routes calls to the parent's live tool (MCP
+              // connection or own handler), in the child's fiber.
               const proxyHandler = (
                 args: Record<string, unknown>,
               ): Effect.Effect<unknown> =>
