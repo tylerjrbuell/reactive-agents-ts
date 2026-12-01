@@ -147,7 +147,6 @@ const PURPOSE_DEFAULT_CLASS: Record<LlmPurpose, BudgetClass> = {
   extract: "standard",
   classify: "terse",
   verify: "terse",
-  ack: "terse", // channel router's short model-written acknowledgement
 };
 
 /**

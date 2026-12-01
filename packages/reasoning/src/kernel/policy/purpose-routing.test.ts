@@ -15,10 +15,6 @@ describe("mapPurposeToTier", () => {
     expect(mapPurposeToTier("extract")).toBe("cheap");
   });
 
-  test("the channel router's ack side call routes to the cheap tier", () => {
-    expect(mapPurposeToTier("ack")).toBe("cheap");
-  });
-
   test("deliverable-shaping purposes route to the strong tier", () => {
     expect(mapPurposeToTier("think")).toBe("strong");
     expect(mapPurposeToTier("plan")).toBe("strong");
@@ -34,7 +30,6 @@ describe("mapPurposeToTier", () => {
       "extract",
       "classify",
       "verify",
-      "ack",
     ];
     for (const p of purposes) {
       expect(["cheap", "strong"]).toContain(mapPurposeToTier(p));

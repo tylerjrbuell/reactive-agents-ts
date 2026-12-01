@@ -53,10 +53,6 @@ describe("resolveOutputBudget", () => {
     expect(resolveOutputBudget({ purpose: "verify" })).toBe(THINKING_SAFE_MIN_TOKENS);
   });
 
-  test("purpose default: the channel router's ack side call gets the terse class", () => {
-    expect(resolveOutputBudget({ purpose: "ack" })).toBe(THINKING_SAFE_MIN_TOKENS);
-  });
-
   test("class table: terse=2048, standard=4096, generous=8192", () => {
     expect(resolveOutputBudget({ purpose: "synthesize", budgetClass: "terse" })).toBe(2048);
     expect(resolveOutputBudget({ purpose: "classify", budgetClass: "standard" })).toBe(4096);

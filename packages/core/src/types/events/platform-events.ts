@@ -303,17 +303,32 @@ export type PlatformAgentEvent =
       readonly simulated?: boolean;
     }
   | {
-      /** The router sent a route's acknowledgement message while a slow turn was still running. Carries no text. */
+      /** The router sent a route's acknowledgement message while a slow turn was still running. */
       readonly _tag: "ChannelTurnAcknowledged";
       /** Id of the route whose turn was acknowledged. */
       readonly routeId: string;
       /** Role the sender resolved to on this route. */
       readonly role: string;
-      /** Where the ack text came from: fixed config, the agent's pre-tool narration, or the model port. Absent on older emitters (canned). */
+      /**
+       * Where the ack text came from: fixed config (`"canned"`) or the agent's pre-tool
+       * narration (`"narration"`). Absent on older emitters (canned).
+       *
+       * `"model"` is deprecated: no producer emits it since the model-written ack was
+       * retired (75a165cc9). It stays in the union only so v0.19.1 consumers compile, and
+       * will be removed in the next breaking release.
+       */
       readonly source?: "canned" | "narration" | "model";
-      /** Why canned text was sent although the route asked for a model-written ack. Absent otherwise. */
+      /**
+       * Why canned text was sent although the route asked for a model-written ack.
+       * @deprecated No producer since the model-written ack was retired (75a165cc9); always
+       * absent. Removal planned for the next breaking release.
+       */
       readonly ackFallbackReason?: "timeout" | "empty" | "thinking_only" | "error";
-      /** Milliseconds from the model-ack call start to the port result or timeout. Absent when no model ack was attempted (canned or narration source). */
+      /**
+       * Milliseconds from the model-ack call start to the port result or timeout.
+       * @deprecated No producer since the model-written ack was retired (75a165cc9); always
+       * absent. Removal planned for the next breaking release.
+       */
       readonly ackLatencyMs?: number;
       /**
        * The acknowledgement text actually sent to the channel (agent- or config-authored

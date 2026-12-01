@@ -56,7 +56,8 @@ describe("channel router event contract pins", () => {
     expect(legacy._tag === "ChannelTurnAcknowledged" ? legacy.text : "x").toBeUndefined();
   });
 
-  test("LlmCallPurpose includes 'ack' for the model-written channel acknowledgement", () => {
+  test("LlmCallPurpose has no 'ack': the retired model-ack side call left no producer", () => {
+    // @ts-expect-error "ack" was the retired model-ack side call's purpose (never released).
     const purpose: LlmCallPurpose = "ack";
     expect(purpose).toBe("ack");
   });
