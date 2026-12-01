@@ -20,6 +20,9 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 - `bun run repo scope <files>` gives owners and checks; `bun run repo verify <pkg-dir>` before reporting `completed`;
   `bun run repo check --all` for the gates; self-check the UpwardReport with `bun run repo warden-report -`.
   Details: `.agents/skills/repo-tool/SKILL.md`.
+- **Terms:** use `wiki/Architecture/Design-Specs/2026-12-01-reactive-agents-ontology.md` words in comments, docs,
+  changesets and reports (harness, kernel, kernel capability not "phase", lifecycle phase, run > pass > iteration,
+  exit gate); explain any internal label the first time.
 <!-- /repo-tooling -->
 
 Bounded specialist for the development tooling every other warden runs on. I/O contract: [[mission-brief]] + [[upward-report]]. Refuse out-of-scope with `denied-by-authority`.
