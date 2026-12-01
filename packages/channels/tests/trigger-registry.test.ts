@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { TriggerRegistry } from "../src/services/trigger-registry.js";
-import type { InboundMessage, TriggerDefinition } from "../src/types.js";
+import type {
+  InboundMessage,
+  TriggerAgentConfig,
+  TriggerDefinition,
+  TriggerPersona,
+  TriggerPersonaResponseStyle,
+} from "../src/types.js";
 
 const makeMsg = (overrides: Partial<InboundMessage> = {}): InboundMessage => ({
   id: "msg-1",
@@ -121,5 +127,45 @@ describe("TriggerRegistry", () => {
     expect(r.evaluate(makeMsg({ content: "z" }))).toEqual(t);
     r.unregister("t1");
     expect(r.evaluate(makeMsg({ content: "z" }))).toBeNull();
+  });
+});
+
+describe("TriggerAgentConfig.persona carries the full persona", () => {
+  test("every persona field survives registration and default-agent lookup", () => {
+    const persona: TriggerPersona = {
+      name: "Ada",
+      role: "Support agent",
+      background: "Ten years of billing support",
+      instructions: "Answer in two sentences",
+      tone: "friendly",
+      traits: ["curious", "direct"],
+      responseStyle: "bullet-points",
+    };
+    const r = new TriggerRegistry();
+    const t: TriggerDefinition = {
+      id: "p1",
+      name: "persona",
+      match: { type: "keyword", patterns: ["help"] },
+      agent: { persona },
+    };
+    r.register(t);
+    r.setDefaultAgent({ persona });
+    expect(r.evaluate(makeMsg({ content: "help" }))?.agent.persona).toEqual(persona);
+    expect(r.getDefaultAgent()?.persona).toEqual(persona);
+  });
+
+  test("an instructions-only persona (pre-traits config) is still valid", () => {
+    const legacy: TriggerAgentConfig = { persona: { instructions: "Be brief" } };
+    const r = new TriggerRegistry();
+    r.setDefaultAgent(legacy);
+    expect(r.getDefaultAgent()?.persona).toEqual({ instructions: "Be brief" });
+  });
+
+  test("responseStyle accepts only the runtime's three styles", () => {
+    const styles: readonly TriggerPersonaResponseStyle[] = ["prose", "bullet-points", "structured"];
+    expect(styles).toHaveLength(3);
+    // @ts-expect-error -- "haiku" is not an accepted response style
+    const bad: TriggerPersona = { responseStyle: "haiku" };
+    expect(String(bad.responseStyle)).toBe("haiku");
   });
 });

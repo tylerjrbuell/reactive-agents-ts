@@ -131,14 +131,34 @@ export type TriggerMatchCondition =
   | { readonly type: "webhook"; readonly path: string }
   | { readonly type: "custom"; readonly evaluate: (msg: InboundMessage) => boolean };
 
+/** Reply format a trigger persona asks for: `"prose"`, `"bullet-points"` or `"structured"`. */
+export type TriggerPersonaResponseStyle = "prose" | "bullet-points" | "structured";
+
+/**
+ * Persona of a trigger-spawned agent. Structurally identical to the runtime's
+ * `AgentPersona` / `PersonaConfigSchema` (channels cannot import runtime: runtime
+ * depends on channels). The runtime composes it into the system prompt the same
+ * way `.withPersona()` does; this package only carries it.
+ */
+export interface TriggerPersona {
+  /** Display name of the agent. */
+  readonly name?: string;
+  /** What the agent does ("Role:" section). */
+  readonly role?: string;
+  /** Background or expertise ("Background:" section). */
+  readonly background?: string;
+  /** Behavioral instructions ("Instructions:" section). */
+  readonly instructions?: string;
+  /** Tone guidance, e.g. "concise" ("Tone:" section). */
+  readonly tone?: string;
+  /** Character traits, e.g. ["curious", "direct"] ("Traits:" section). */
+  readonly traits?: readonly string[];
+  /** Reply format ("Response style:" section). */
+  readonly responseStyle?: TriggerPersonaResponseStyle;
+}
+
 export interface TriggerAgentConfig {
-  readonly persona?: {
-    name?: string;
-    role?: string;
-    background?: string;
-    instructions?: string;
-    tone?: string;
-  };
+  readonly persona?: TriggerPersona;
   readonly tools?: readonly string[];
   readonly reasoning?: "reactive" | "plan-execute" | "tree-of-thought" | "reflexion" | "adaptive";
   readonly model?: string;
