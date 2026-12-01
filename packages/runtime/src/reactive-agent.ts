@@ -1132,7 +1132,7 @@ export class ReactiveAgent<TOut = unknown> {
             stop: (opts?: { reason?: string }) => controller.stop('user-stopped', opts?.reason),
             terminate: (opts?: { reason?: string }) => controller.terminate(opts?.reason),
             status: () => controller.status(),
-            inspect: () => controller.inspect(),
+            inspect: () => controller.inspect(), controlEvents: () => controller.controlEvents(),
         }) as RunHandle;
     }
 

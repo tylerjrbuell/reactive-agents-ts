@@ -187,7 +187,7 @@ export type { StreamedTurn } from "./agent/channel-ack-ports.js";
 export type { AgentStreamEvent, StreamDensity } from "./stream-types.js";
 export { AgentStream, AgentStreamCollectError } from "./agent-stream.js";
 export { RunController } from "./run-controller.js";
-export type { RunHandle, RunStatus, RunControllerLike } from "./run-controller.js";
+export type { RunHandle, RunStatus, RunControllerLike, RunControlEvent, RunControlKind } from "./run-controller.js";
 
 // ─── Conversation to-do list (persist between chat turns) ───
 export { snapshotToTodoSeed } from "./chat/todo-seed.js";

@@ -830,6 +830,8 @@ export const makeExecuteStream =
             Fiber.poll(producerFiber).pipe(
               Effect.flatMap((ended) =>
                 Fiber.interrupt(producerFiber).pipe(
+                  // The run's work (an in-flight model call or tool included) is cut: terminate took effect.
+                  Effect.zipRight(Effect.sync(() => { if (options.runController instanceof RunController) options.runController.markControlApplied("terminate"); })),
                   Effect.zipRight(
                     Option.isNone(ended) && durableInstalled !== undefined
                       ? Effect.promise(() => durableInstalled!.interrupt(asked ?? "user-stopped", asked ?? "terminated").catch(() => undefined))

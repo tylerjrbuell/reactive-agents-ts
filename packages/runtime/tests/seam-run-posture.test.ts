@@ -36,7 +36,7 @@ function handle(): RunHandle {
     yield { _tag: "StreamCompleted", output: "ok", taskId: "t", metadata: { duration: 0, cost: 0, tokensUsed: 1, stepsCount: 1 } };
   }
   return Object.assign(g(), {
-    pause: () => {}, resume: () => {}, stop: () => {}, terminate: () => {}, status: () => "running", inspect: () => undefined,
+    pause: () => {}, resume: () => {}, stop: () => {}, terminate: () => {}, status: () => "running", inspect: () => undefined, controlEvents: () => [],
   });
 }
 

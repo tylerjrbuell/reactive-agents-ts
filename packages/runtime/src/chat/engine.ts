@@ -495,7 +495,7 @@ export class ChatEngine {
       stop: (opts?: { reason?: string }) => inner.handle?.stop(opts),
       terminate: (opts?: { reason?: string }) => inner.handle?.terminate(opts),
       status: () => inner.handle?.status() ?? ("running" as const),
-      inspect: () => inner.handle?.inspect(),
+      inspect: () => inner.handle?.inspect(), controlEvents: () => inner.handle?.controlEvents() ?? [],
     });
   }
 

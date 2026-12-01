@@ -287,7 +287,39 @@ export type RunHandle = AsyncGenerator<AgentStreamEvent> & {
      * (nothing has called `noteCheckpoint` yet); never throws.
      */
     inspect(): RunInspection | undefined;
+    /**
+     * Every pause/stop/terminate request on this run and when it took effect,
+     * in order: {@link RunControlEvent}. An applied event's `latencyMs` is the
+     * measured time from the request to the run honoring it.
+     */
+    controlEvents(): readonly RunControlEvent[];
 };
+
+/** The three control verbs whose request and effect are timestamped. */
+export type RunControlKind = "pause" | "stop" | "terminate";
+
+/**
+ * One entry of a run's control timeline ({@link RunController.controlEvents}).
+ * `RunControlRequested` is recorded when the verb is called and changes the
+ * run's status (a repeated or no-op verb records nothing).
+ * `RunControlApplied` is recorded once per request, when the run honors it:
+ * pause when the run freezes (no next step starts), stop when the loop takes
+ * its stop exit, terminate when the run's work is interrupted.
+ * Times are epoch milliseconds.
+ */
+export type RunControlEvent =
+    | {
+          readonly _tag: "RunControlRequested";
+          readonly kind: RunControlKind;
+          readonly requestedAt: number;
+      }
+    | {
+          readonly _tag: "RunControlApplied";
+          readonly kind: RunControlKind;
+          readonly requestedAt: number;
+          readonly appliedAt: number;
+          readonly latencyMs: number;
+      };
 
 export type RunStatus =
     | "running"
@@ -329,6 +361,11 @@ export interface RunInspection {
  *   resume()    — continue from paused state
  *   stop()      — graceful: run synthesis, emit StreamCompleted
  *   terminate() — hard: abort fiber, emit StreamCancelled
+ *
+ * Every pause/stop/terminate is timestamped when requested and when applied
+ * ({@link RunController.controlEvents}, {@link RunController.onControl}).
+ * {@link RunController.interruption} settles the moment one is requested, so
+ * in-flight work can be raced against it.
  */
 export class RunController implements RunControllerLike { // RunControllerLike from @reactive-agents/core
     private _status: RunStatus = "running";
@@ -382,11 +419,14 @@ export class RunController implements RunControllerLike { // RunControllerLike f
         this._pausePromise = new Promise<void>((resolve) => {
             this._pauseResolve = resolve;
         });
+        this._requestControl("pause");
     }
 
     resume(): void {
         if (this._status !== "paused") return;
         this._status = "running";
+        // A pause lifted before the run froze was never applied.
+        this._unapplied.delete("pause");
         this._pauseResolve?.();
         this._pauseResolve = null;
         this._pausePromise = null;
@@ -436,6 +476,7 @@ export class RunController implements RunControllerLike { // RunControllerLike f
         this._status = "stopped";
         // Release any pending pause so checkpoint() can observe the stop
         this._releaseAnyPause();
+        this._requestControl("stop");
         // A run waiting for a person (engine/human-gate.ts) gives up its wait.
         for (const listener of [...this._stopListeners]) listener();
     }
@@ -460,9 +501,104 @@ export class RunController implements RunControllerLike { // RunControllerLike f
      */
     terminate(reason?: string): void {
         if (reason !== undefined) this._reason = reason;
+        const wasOpen = this._status !== "terminated" && this._status !== "completed";
         this._status = "terminated";
         this._abortController.abort();
         this._releaseAnyPause();
+        if (wasOpen) this._requestControl("terminate");
+    }
+
+    private readonly _controlEvents: RunControlEvent[] = [];
+    private readonly _controlListeners = new Set<(event: RunControlEvent) => void>();
+    /** Requests not yet applied: kind to its `requestedAt`. */
+    private readonly _unapplied = new Map<RunControlKind, number>();
+    private readonly _interruptListeners = new Set<{
+        readonly pause: boolean;
+        readonly listener: (kind: RunControlKind) => void;
+    }>();
+
+    /** The run's control timeline so far, oldest first. */
+    controlEvents(): readonly RunControlEvent[] {
+        return [...this._controlEvents];
+    }
+
+    /**
+     * Call `listener` with each control event as it is recorded. Returns the
+     * unsubscribe. A throwing listener is ignored; it never breaks the verb.
+     */
+    onControl(listener: (event: RunControlEvent) => void): () => void {
+        this._controlListeners.add(listener);
+        return () => {
+            this._controlListeners.delete(listener);
+        };
+    }
+
+    /**
+     * Call `listener` once, as soon as a stop or terminate is requested (and a
+     * pause, when `opts.pause`), synchronously if one already stands. Returns
+     * the unsubscribe. In-flight work races this to honor a request mid-call
+     * instead of at the next checkpoint, e.g. inside `Effect.async`:
+     * `Effect.async((resume) => Effect.sync(ctl.onInterruption((k) => resume(Effect.succeed(k)))))`.
+     */
+    onInterruption(listener: (kind: RunControlKind) => void, opts?: { readonly pause?: boolean }): () => void {
+        const pause = opts?.pause === true;
+        const standing = this._standingInterruption(pause);
+        if (standing !== undefined) {
+            listener(standing);
+            return () => undefined;
+        }
+        const entry = { pause, listener };
+        this._interruptListeners.add(entry);
+        return () => {
+            this._interruptListeners.delete(entry);
+        };
+    }
+
+    /**
+     * Record that a requested `kind` took effect now. Once per request; a kind
+     * with no open request records nothing. The controller marks pause and
+     * stop itself at {@link checkpoint}; the streaming engine marks terminate
+     * when it has interrupted the run's work.
+     */
+    markControlApplied(kind: RunControlKind): void {
+        const requestedAt = this._unapplied.get(kind);
+        if (requestedAt === undefined) return;
+        this._unapplied.delete(kind);
+        const appliedAt = Date.now();
+        this._recordControl({ _tag: "RunControlApplied", kind, requestedAt, appliedAt, latencyMs: appliedAt - requestedAt });
+    }
+
+    private _standingInterruption(includePause: boolean): RunControlKind | undefined {
+        if (this._status === "terminated") return "terminate";
+        if (this._stopRequested) return "stop";
+        if (includePause && this._status === "paused") return "pause";
+        return undefined;
+    }
+
+    private _requestControl(kind: RunControlKind): void {
+        const requestedAt = Date.now();
+        this._unapplied.set(kind, requestedAt);
+        this._recordControl({ _tag: "RunControlRequested", kind, requestedAt });
+        for (const entry of [...this._interruptListeners]) {
+            if (kind === "pause" && !entry.pause) continue;
+            this._interruptListeners.delete(entry);
+            try {
+                entry.listener(kind);
+            } catch {
+                // An interruption listener's bug must not break the verb.
+            }
+        }
+    }
+
+    private _recordControl(event: RunControlEvent): void {
+        this._controlEvents.push(event);
+        for (const listener of [...this._controlListeners]) {
+            try {
+                listener(event);
+            } catch {
+                // Observers never break control.
+            }
+        }
     }
 
     markCompleted(): void {
@@ -482,12 +618,16 @@ export class RunController implements RunControllerLike { // RunControllerLike f
      */
     async checkpoint(): Promise<{ stop: true; terminate?: boolean } | undefined> {
         if (this._pausePromise) {
+            // The freeze takes hold here: no next step starts until resume().
+            this.markControlApplied("pause");
             await this._pausePromise;
         }
         if (this._status === "terminated") {
+            this.markControlApplied("terminate");
             return { stop: true, terminate: true };
         }
         if (this._stopRequested) {
+            this.markControlApplied("stop");
             return { stop: true };
         }
         return undefined;

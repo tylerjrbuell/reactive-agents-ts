@@ -34,7 +34,7 @@ function makeStubHandle(events: readonly AgentStreamEvent[]): RunHandle {
     stop: (_opts?: { reason?: string }) => {},
     terminate: (_opts?: { reason?: string }) => {},
     status: () => "running",
-    inspect: () => undefined,
+    inspect: () => undefined, controlEvents: () => [],
   });
 }
 

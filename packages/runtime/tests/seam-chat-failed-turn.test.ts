@@ -53,7 +53,7 @@ function stubHandle(events: readonly AgentStreamEvent[]): RunHandle {
     stop: (_o?: { reason?: string }) => {},
     terminate: (_o?: { reason?: string }) => {},
     status: () => "running" as const,
-    inspect: () => undefined,
+    inspect: () => undefined, controlEvents: () => [],
   });
 }
 
