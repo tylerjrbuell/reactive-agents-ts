@@ -75,7 +75,7 @@
         <Badge data>{call.model ?? "model not recorded"}</Badge>
         {#if call.provider}<Badge data>{call.provider}</Badge>{/if}
         <Badge data>in {num(call.usage.tokensIn)} / out {num(call.usage.tokensOut)}</Badge>
-        {#if cachePct !== null}<Badge data>cache {cachePct}%</Badge>{/if}
+        {#if cachePct !== null}<Badge data>cached {num(call.usage.cacheReadTokensIn)} ({cachePct}%)</Badge>{/if}
         {#if call.usage.durationMs !== undefined}<Badge data>{call.usage.durationMs.toLocaleString()} ms</Badge>{/if}
         {#if call.usage.costUsd !== undefined}<Badge data>${call.usage.costUsd.toFixed(4)}</Badge>{/if}
         {#if call.temperature !== undefined}<Badge data>temp {call.temperature}</Badge>{/if}

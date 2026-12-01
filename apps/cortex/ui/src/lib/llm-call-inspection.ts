@@ -12,6 +12,7 @@
 import type { TraceEvent } from "@reactive-agents/trace";
 import { isAux } from "./stores/timeline-filter.js";
 import type { TimelineGroup } from "./stores/timeline-store.js";
+import { laneFromPurpose, readRecordedCallData, type RecordedCallData } from "./recorded-call-data.js";
 
 /** One trace event with the identity the run view and the chat trace both agree on. */
 export interface TracedEvent {
@@ -120,6 +121,8 @@ export interface CallInspection {
   readonly signals: readonly InspectedSignal[];
   readonly toolSurface?: InspectedToolSurface | undefined;
   readonly toolRuns: readonly InspectedToolRun[];
+  /** Per-call data the framework records (sections, window, schemas, changes, callId); `undefined` on older traces. */
+  readonly recorded?: RecordedCallData | undefined;
 }
 
 // ── tolerant readers ────────────────────────────────────────────────────────
@@ -204,13 +207,13 @@ const signalKey = (id: string | undefined, kind: string, origin: string, preview
  * - A tool run belongs to the latest main call before it.
  */
 export function buildCallInspections(events: readonly TracedEvent[]): CallInspection[] {
-  const renderedIn = new Map<string, { iter: number; section?: string | undefined }>();
+  const renderedIn = new Map<string, { iter: number; section?: string | undefined; llmCallId?: string | undefined }>();
   const effectOf = new Map<string, string>();
   for (const { event } of events) {
     const e = asObj(event) ?? {};
     const id = str(e.signalId);
     if (!id) continue;
-    if (event.kind === "signal-rendered") renderedIn.set(id, { iter: num(e.renderedInIter) ?? -1, section: str(e.renderedSection) });
+    if (event.kind === "signal-rendered") renderedIn.set(id, { iter: num(e.renderedInIter) ?? -1, section: str(e.renderedSection), llmCallId: str(e.llmCallId) });
     else if (event.kind === "signal-effect") {
       const r = str(e.response);
       if (r) effectOf.set(id, r);
@@ -223,8 +226,18 @@ export function buildCallInspections(events: readonly TracedEvent[]): CallInspec
   events.forEach((t, i) => {
     if (t.event.kind !== "llm-exchange") return;
     callIdx.push(i);
-    isMain.set(i, !isAux(t.event));
+    // The recorded purpose decides the lane; prompt sniffing is the fallback for traces without one.
+    const byPurpose = laneFromPurpose(asObj(t.event)?.purpose);
+    isMain.set(i, byPurpose !== undefined ? byPurpose === "main" : !isAux(t.event));
   });
+  // Recorded per-call data (callId, sections, window, schemas), and callId -> event index for the id joins.
+  const recordedList = readRecordedCallData(callIdx.map((i) => events[i]?.event));
+  const recordedAt = new Map<number, RecordedCallData | undefined>(callIdx.map((i, n) => [i, recordedList[n]]));
+  const indexByCallId = new Map<string, number>();
+  for (const i of callIdx) {
+    const cid = recordedAt.get(i)?.callId;
+    if (cid !== undefined && !indexByCallId.has(cid)) indexByCallId.set(cid, i);
+  }
   const mainIdx = callIdx.filter((i) => isMain.get(i));
   const firstMainOfIter = new Map<number, number>();
   for (const i of mainIdx) {
@@ -243,7 +256,7 @@ export function buildCallInspections(events: readonly TracedEvent[]): CallInspec
     const preview = str(e.contentPreview) ?? "";
     const key = signalKey(id, kind, origin, preview);
     const render = id ? renderedIn.get(id) : undefined;
-    const target = (render ? firstMainOfIter.get(render.iter) : undefined) ?? nextMainAfter(i);
+    const target = (render?.llmCallId !== undefined ? indexByCallId.get(render.llmCallId) : undefined) ?? (render ? firstMainOfIter.get(render.iter) : undefined) ?? nextMainAfter(i);
     if (target === undefined) return;
     const sig: InspectedSignal = {
       id: key,
@@ -279,9 +292,10 @@ export function buildCallInspections(events: readonly TracedEvent[]): CallInspec
   const ownerOf = (i: number): number | undefined => [...mainIdx].reverse().find((m) => m < i);
   events.forEach((t, i) => {
     if (t.event.kind !== "tool-call-start" && t.event.kind !== "tool-call-end") return;
-    const owner = ownerOf(i);
-    if (owner === undefined) return;
     const e = asObj(t.event) ?? {};
+    const llmCallId = str(e.llmCallId);
+    const owner = (llmCallId !== undefined ? indexByCallId.get(llmCallId) : undefined) ?? ownerOf(i);
+    if (owner === undefined) return;
     const name = str(e.toolName) ?? "unknown";
     const runs = runsByCall.get(owner) ?? [];
     if (t.event.kind === "tool-call-start") {
@@ -329,6 +343,7 @@ export function buildCallInspections(events: readonly TracedEvent[]): CallInspec
       signals: signalsByCall.get(i) ?? [],
       toolSurface: main ? surfaceFor(i, t.iteration) : undefined,
       toolRuns: runsByCall.get(i) ?? [],
+      recorded: recordedAt.get(i),
     };
   });
 }

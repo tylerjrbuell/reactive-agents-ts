@@ -19,6 +19,7 @@ export const SECTION_COLOR: Readonly<Record<ContextSectionId, string>> = {
   history: "var(--cortex-text-2)",
   toolResults: "var(--cortex-bad)",
   modelTurns: "var(--cortex-line-strong)",
+  other: "var(--cortex-mk-lilac)",
 };
 
 /** Token counts as short text: 950, 1.2k, 12k. */

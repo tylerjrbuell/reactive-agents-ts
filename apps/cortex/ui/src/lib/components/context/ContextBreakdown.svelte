@@ -20,14 +20,30 @@
   const segments = $derived(donutSegments(a.sections, R));
   let active = $state<ContextSectionId | null>(null);
   const shown = $derived(active ? a.sections.find((s) => s.id === active) : undefined);
-  const SOURCE_WHY = "The trace records the text the model was sent, not a count per section, so these numbers are estimated at about 4 characters per token. They are recorded numbers once the framework reports them.";
+  const SOURCE_WHY = "This trace has no per-section sizes, so these numbers are estimated from the recorded text at about 4 characters per token.";
+  const RECORDED_WHY = "Section sizes were recorded for this call and scaled so the slices add up to the input tokens the provider reported. Providers report one input count per call, never one per section.";
+  const MIXED_WHY = "Some slices rest on recorded sizes and some only on a characters-per-token estimate. Slices marked ~ are estimated.";
+  const WINDOW_SOURCE = {
+    provider: "Window as sent to the provider",
+    capability: "Window from the model's capability row",
+    declared: "Window you declared on the model",
+    inferred: "Window inferred from context pressure",
+  } as const;
 </script>
 
 <div class="bd" data-testid="context-breakdown">
   <div class="top">
-    {#if a.estimated}<span use:tooltip={SOURCE_WHY}><Badge tone="warn">estimated</Badge></span>{:else}<Badge tone="ok">recorded</Badge>{/if}
+    {#if a.basis === "recorded"}<span use:tooltip={RECORDED_WHY}><Badge tone="ok">recorded</Badge></span>
+    {:else if a.basis === "mixed"}<span use:tooltip={MIXED_WHY}><Badge tone="warn">partly estimated</Badge></span>
+    {:else}<span use:tooltip={SOURCE_WHY}><Badge tone="warn">estimated</Badge></span>{/if}
     {#if a.reportedIn !== undefined && a.usedSource === "recorded"}
       <span class="note">Provider reported {a.reportedIn.toLocaleString()} input tokens</span>
+    {/if}
+    {#if a.cachedIn !== undefined}
+      <span class="note" data-testid="context-cached">{a.cachedIn.toLocaleString()} cached{a.reportedIn ? ` (${formatShare(a.cachedIn / a.reportedIn)})` : ""}</span>
+    {/if}
+    {#if a.window !== undefined && a.windowSource}
+      <span class="note" data-testid="context-window-source">{WINDOW_SOURCE[a.windowSource]}</span>
     {/if}
   </div>
 
@@ -64,7 +80,7 @@
               {#if s.source === "not-recorded"}
                 <span class="val nr" use:tooltip={s.note ?? "Not recorded in this trace."}>not recorded</span>
               {:else}
-                <span class="val">{s.clipped ? "≥ " : ""}{formatTokens(s.tokens)} <span class="pc">{formatShare(s.share)}</span></span>
+                <span class="val">{s.clipped ? "≥ " : a.basis === "mixed" && s.source === "estimated" ? "~" : ""}{formatTokens(s.tokens)} <span class="pc">{formatShare(s.share)}</span></span>
               {/if}
             </button>
           </li>

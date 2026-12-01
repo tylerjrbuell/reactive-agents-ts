@@ -3,6 +3,7 @@ import type { TraceEvent } from "@reactive-agents/trace";
 import type { ConvMessage } from "./trace-store.js";
 
 import { isHarnessEvent, type HarnessRow } from "../harness-rows.js";
+import { laneFromPurpose } from "../recorded-call-data.js";
 
 /** `harness` = the harness stepped in (streaks, redirects, early stops, loop guards, verifier; `lib/harness-rows.ts`). */
 export type TimelineCategory = "reasoning" | "llm" | "tool" | "control" | "harness" | "aux";
@@ -58,6 +59,9 @@ export function isAux(trace: TraceEvent): boolean {
   if (isRoutineGuard(trace)) return true;
   if (trace.kind !== "llm-exchange") return false;
   const t = trace as Extract<TraceEvent, { kind: "llm-exchange" }>;
+  // The recorded purpose is authoritative; the sniffing below is the fallback for traces without one.
+  const lane = laneFromPurpose(t.purpose);
+  if (lane !== undefined) return lane === "aux";
   if (t.requestKind === "completeStructured") return true;
   const sys = (t.systemPrompt ?? "").toLowerCase();
   return AUX_SYSTEM_PROMPT_MARKERS.some((m) => sys.includes(m));

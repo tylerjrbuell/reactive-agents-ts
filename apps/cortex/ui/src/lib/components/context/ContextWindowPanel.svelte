@@ -11,7 +11,9 @@
   import { inspectionsOf } from "$lib/call-inspections-memo.js";
   import { attributeContext, contextFindings, contextTimeline, type ContextFinding, type RecordedContextSource } from "$lib/context-attribution.js";
   import type { TimelineGroup } from "$lib/stores/timeline-store.js";
+  import { contextChangeTimeline } from "$lib/recorded-call-data.js";
   import ContextBreakdown from "./ContextBreakdown.svelte";
+  import ContextChanges from "./ContextChanges.svelte";
   import ContextFindings from "./ContextFindings.svelte";
   import ContextTimelineChart from "./ContextTimelineChart.svelte";
 
@@ -42,6 +44,8 @@
   });
   const attribution = $derived(picked ? attributeContext(picked, window, recorded) : undefined);
 
+  const changeGroups = $derived(contextChangeTimeline(built.calls));
+
   const inspectFinding = (f: ContextFinding) => onInspect({ id: f.callId, iteration: f.iteration });
 </script>
 
@@ -63,6 +67,7 @@
       <button type="button" class="lnk" onclick={() => onInspect({ id: picked.id, iteration: picked.iteration })}>Inspect call</button>
     </p>
     <ContextBreakdown {attribution} />
+    <ContextChanges groups={changeGroups} {onInspect} />
   {/if}
 </section>
 

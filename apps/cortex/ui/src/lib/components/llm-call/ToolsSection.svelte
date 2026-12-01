@@ -6,6 +6,7 @@
    */
   import Badge from "$lib/components/kit/Badge.svelte";
   import NotRecorded from "./NotRecorded.svelte";
+  import ToolSchemaList from "./ToolSchemaList.svelte";
   import type { CallDiff, CallInspection } from "$lib/llm-call-inspection.js";
 
   interface Props { call: CallInspection; diff: CallDiff | null }
@@ -16,7 +17,9 @@
 </script>
 
 <div class="stack">
-  {#if !names}
+  {#if call.recorded?.toolSchemas && call.recorded.toolSchemas.tools.length > 0}
+    <ToolSchemaList schemas={call.recorded.toolSchemas} />
+  {:else if !names}
     <NotRecorded what="The tool list" />
   {:else if names.length === 0}
     <p class="meta">No tools were offered on this call.</p>

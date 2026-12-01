@@ -15,6 +15,7 @@
  * very same view models flip `source` to `recorded` with no UI change.
  */
 import type { CallInspection } from "./llm-call-inspection.js";
+import { apportionRecorded, type RecordedWindow } from "./recorded-call-data.js";
 
 /** Characters per token for the estimate. Rough for English; code and non-Latin text run denser (more tokens). */
 export const ESTIMATE_CHARS_PER_TOKEN = 4;
@@ -38,7 +39,7 @@ export const DOMINANT_RESULT_SHARE = 0.4;
 export const DOMINANT_RESULT_MIN_TOKENS = 1000;
 
 /** Every section of the window, in display order. */
-export type ContextSectionId = "system" | "guidance" | "skills" | "memory" | "tools" | "history" | "toolResults" | "modelTurns";
+export type ContextSectionId = "system" | "guidance" | "skills" | "memory" | "tools" | "history" | "toolResults" | "modelTurns" | "other";
 
 /** How a number was obtained: from recorded counts, from an estimate over recorded text, or not at all. */
 export type AttributionSource = "estimated" | "recorded" | "not-recorded";
@@ -67,13 +68,17 @@ export const CONTEXT_SECTION_LABELS: Readonly<Record<ContextSectionId, string>> 
   history: "Conversation history",
   toolResults: "Tool results",
   modelTurns: "Model turns",
+  other: "Other",
 };
 const ORDER = Object.keys(CONTEXT_SECTION_LABELS) as ContextSectionId[];
 
-/** Exact per-section tokens a framework event would carry (the adapter seam). */
+/** Per-section tokens a framework event carries (the adapter seam). */
 export interface RecordedSection {
   readonly id: ContextSectionId;
   readonly tokens: number;
+  /** `estimated` when the figure rests only on a chars-based estimate; default `recorded`. */
+  readonly source?: "recorded" | "estimated" | undefined;
+  readonly note?: string | undefined;
 }
 /** Returns exact section counts for a call, or `undefined` when none were recorded for it. */
 export type RecordedContextSource = (call: CallInspection) => readonly RecordedSection[] | undefined;
@@ -90,6 +95,12 @@ export interface ContextAttribution {
   readonly usedSource: "recorded" | "estimated";
   /** The model's window; `undefined` degrades to absolute tokens. */
   readonly window?: number | undefined;
+  /** Where `window` came from: the call's recorded `contextWindow`, or `inferred` from context-pressure events / the host. */
+  readonly windowSource?: "provider" | "capability" | "declared" | "inferred" | undefined;
+  /** Input tokens served from the provider's prompt cache; `undefined` when the provider did not report it (not 0). */
+  readonly cachedIn?: number | undefined;
+  /** Provenance of the slices that hold tokens: all recorded, all estimated, or a mix. */
+  readonly basis: "recorded" | "estimated" | "mixed";
   /** `used / window`, or `undefined` without a window. May exceed 1. */
   readonly windowShare?: number | undefined;
   readonly sections: readonly ContextSection[];
@@ -148,17 +159,56 @@ function estimateSections(call: CallInspection): Record<ContextSectionId, RawSec
 
 function finishSections(raw: Record<ContextSectionId, RawSection>): ContextSection[] {
   const total = ORDER.reduce((n, id) => n + raw[id].tokens, 0);
-  return ORDER.map((id): ContextSection => {
+  return ORDER.filter((id) => id !== "other" || raw[id].tokens > 0).map((id): ContextSection => {
     const r = raw[id];
     return { id, label: CONTEXT_SECTION_LABELS[id], tokens: r.tokens, share: total > 0 ? r.tokens / total : 0, source: r.source, clipped: r.clipped, note: r.note };
   });
 }
 
-/** Sections from a recorded source: exact counts for the ids it names, the rest `not-recorded`. */
+/** Sections from a recorded source: counts for the ids it names (each `recorded` or `estimated`), the rest `not-recorded`. */
 function recordedSections(rows: readonly RecordedSection[]): ContextSection[] {
   const raw = Object.fromEntries(ORDER.map((id) => [id, { tokens: 0, source: "not-recorded", clipped: false } satisfies RawSection])) as Record<ContextSectionId, RawSection>;
-  for (const r of rows) if (finite(r.tokens)) raw[r.id] = { tokens: raw[r.id].source === "recorded" ? raw[r.id].tokens + r.tokens : r.tokens, source: "recorded", clipped: false };
+  for (const r of rows) {
+    if (!finite(r.tokens)) continue;
+    const prev = raw[r.id];
+    const source: AttributionSource = r.source === "estimated" || prev.source === "estimated" ? "estimated" : "recorded";
+    raw[r.id] = { tokens: prev.source === "not-recorded" ? r.tokens : prev.tokens + r.tokens, source, clipped: false, ...(r.note ? { note: r.note } : {}) };
+  }
   return finishSections(raw);
+}
+
+/**
+ * The framework's own per-call record as a `RecordedContextSource`: section kinds mapped to slices
+ * (`SECTION_KIND_TO_SLICE`), the shipped tool schemas as `tools`, all scaled to the provider's
+ * `tokensIn` (`apportionRecorded`). `undefined` for calls without recorded sections (older traces).
+ */
+export const recordedFromCall: RecordedContextSource = (call) => {
+  const slices = apportionRecorded(call.recorded, call.usage.tokensIn);
+  if (!slices) return undefined;
+  const rows: RecordedSection[] = slices.map((s) => ({ id: s.slice, tokens: s.tokens, source: s.source }));
+  const has = (id: ContextSectionId): boolean => rows.some((r) => r.id === id);
+  // Slices this call genuinely did not carry are a recorded zero, not "not recorded".
+  for (const id of ["system", "guidance", "skills", "memory", "history", "toolResults"] as const) if (!has(id)) rows.push({ id, tokens: 0, source: "recorded" });
+  if (!has("tools") && call.recorded?.toolSchemas) rows.push({ id: "tools", tokens: 0, source: "recorded" });
+  rows.push({ id: "modelTurns", tokens: 0, source: "recorded", note: "Model turns are counted in conversation history." });
+  return rows;
+};
+
+/** The call's window with its source: its recorded `contextWindow`, else the host-supplied fallback. */
+function windowFor(call: CallInspection, fallback: number | undefined): { window: number | undefined; source: ContextAttribution["windowSource"] } {
+  const rec = call.recorded?.window;
+  if (rec) return { window: rec.tokens, source: rec.source };
+  const w = validWindow(fallback);
+  return { window: w, source: w !== undefined ? "inferred" : undefined };
+}
+
+/** The latest main call's recorded window, which beats the one inferred from `ContextPressure`. */
+export function recordedWindowOf(calls: readonly CallInspection[]): RecordedWindow | undefined {
+  for (let i = calls.length - 1; i >= 0; i -= 1) {
+    const c = calls[i];
+    if (c && c.lane === "main" && c.recorded?.window) return c.recorded.window;
+  }
+  return undefined;
 }
 
 /**
@@ -167,13 +217,15 @@ function recordedSections(rows: readonly RecordedSection[]): ContextSection[] {
  * empty call yields zeros, never NaN.
  */
 export function attributeContext(call: CallInspection, window?: number, recorded?: RecordedContextSource): ContextAttribution {
-  const rec = recorded?.(call);
+  const rec = recorded?.(call) ?? recordedFromCall(call);
   const sections = rec ? recordedSections(rec) : finishSections(estimateSections(call));
   const total = sections.reduce((n, s) => n + s.tokens, 0);
   const reportedIn = finite(call.usage.tokensIn) && call.usage.tokensIn > 0 ? call.usage.tokensIn : undefined;
   const used = reportedIn ?? total;
-  const w = validWindow(window);
+  const { window: w, source: windowSource } = windowFor(call, window);
   const top = total > 0 ? sections.reduce((a, b) => (b.tokens > a.tokens ? b : a)) : undefined;
+  const held = sections.filter((s) => s.tokens > 0 && s.source !== "not-recorded");
+  const basis = held.length > 0 && held.every((s) => s.source === "recorded") ? "recorded" : held.some((s) => s.source === "recorded") ? "mixed" : "estimated";
   return {
     callId: call.id,
     total,
@@ -181,9 +233,12 @@ export function attributeContext(call: CallInspection, window?: number, recorded
     used,
     usedSource: reportedIn !== undefined ? "recorded" : "estimated",
     window: w,
+    windowSource,
     windowShare: w !== undefined ? used / w : undefined,
+    cachedIn: finite(call.usage.cacheReadTokensIn) ? call.usage.cacheReadTokensIn : undefined,
     sections,
     top,
+    basis,
     estimated: sections.every((s) => s.source !== "recorded"),
   };
 }
@@ -208,7 +263,7 @@ export interface ContextTimeline {
 
 /** One point per main-lane call, in order. Aux calls (classifier, structured output) are separate windows and left out. */
 export function contextTimeline(calls: readonly CallInspection[], window?: number, recorded?: RecordedContextSource): ContextTimeline {
-  const w = validWindow(window);
+  const w = validWindow(recordedWindowOf(calls)?.tokens ?? window);
   const points = calls
     .filter((c) => c.lane === "main")
     .map((c): ContextTimelinePoint => ({ callId: c.id, position: c.position, iteration: c.iteration, attribution: attributeContext(c, w, recorded) }));
