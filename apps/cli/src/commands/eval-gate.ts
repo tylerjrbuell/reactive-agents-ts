@@ -6,6 +6,7 @@
 // statically-imported workspace package — but benchmarks is private.
 type GateVerdict = import("@reactive-agents/benchmarks").GateVerdict;
 type LiftPolicy = import("@reactive-agents/benchmarks").LiftPolicy;
+type RecordGateParams = import("@reactive-agents/benchmarks").RecordGateParams;
 import { readFile } from "node:fs/promises";
 import { fail, info } from "../ui.js";
 
@@ -24,6 +25,34 @@ export function decideExitCode(verdict: GateVerdict, activations?: number): numb
   if (verdict.aggregate.tiersCovered === 0 || activations === 0) return 2;
   if (verdict.decision === "reject") return 1;
   return 0;
+}
+
+/**
+ * Ledger params for one gate run. The entry records the overhead on the token
+ * leg the verdict was scored under (`policy.tokenLeg`), so `--token-leg raw
+ * --ledger` books the raw figure, not the billed default.
+ */
+export function gateLedgerParams(p: {
+  readonly id: string;
+  readonly createdAt: string;
+  readonly weakness: string;
+  readonly weaknessRef?: string;
+  readonly hypothesis: string;
+  readonly policy: LiftPolicy;
+  readonly verdict: GateVerdict;
+  readonly activations?: number;
+}): RecordGateParams {
+  return {
+    id: p.id,
+    createdAt: p.createdAt,
+    weakness: p.weakness,
+    ...(p.weaknessRef ? { weaknessRef: p.weaknessRef } : {}),
+    hypothesis: p.hypothesis,
+    metric: p.policy.metric,
+    verdict: p.verdict,
+    ...(p.activations !== undefined ? { activations: p.activations } : {}),
+    tokenLeg: p.policy.tokenLeg,
+  };
 }
 
 export async function runEvalGate(args: string[]): Promise<void> {
@@ -136,16 +165,19 @@ export async function runEvalGate(args: string[]): Promise<void> {
   const ledgerPath = get("--ledger");
   if (ledgerPath) {
     const ledger = await loadLedger(ledgerPath);
-    const updated = recordGateOutcome(ledger, {
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
-      weakness: get("--weakness") ?? `${candidate} vs ${baseline}`,
-      ...(get("--weakness-ref") ? { weaknessRef: get("--weakness-ref") as string } : {}),
-      hypothesis: get("--hypothesis") ?? candidate,
-      metric: policy.metric,
-      verdict,
-      ...(activations !== undefined ? { activations } : {}),
-    });
+    const updated = recordGateOutcome(
+      ledger,
+      gateLedgerParams({
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+        weakness: get("--weakness") ?? `${candidate} vs ${baseline}`,
+        weaknessRef: get("--weakness-ref"),
+        hypothesis: get("--hypothesis") ?? candidate,
+        policy,
+        verdict,
+        activations,
+      }),
+    );
     await saveLedger(ledgerPath, updated);
     console.log(info(`Recorded to improvement ledger: ${ledgerPath} (${updated.entries.length} entries)`));
   }

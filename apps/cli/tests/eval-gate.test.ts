@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { decideExitCode } from "../src/commands/eval-gate.js";
+import { DEFAULT_LIFT_POLICY, emptyLedger, recordGateOutcome, type LiftPolicy } from "@reactive-agents/benchmarks";
+import { decideExitCode, gateLedgerParams } from "../src/commands/eval-gate.js";
 
 function verdict(decision: "default-on" | "opt-in" | "reject", tiersCovered: number) {
   return {
@@ -12,6 +13,25 @@ function verdict(decision: "default-on" | "opt-in" | "reject", tiersCovered: num
     candidateVariantId: "c",
   };
 }
+
+describe("gateLedgerParams: ledger records the scored token leg", () => {
+  // raw +10% vs billed +50%: the two legs must be distinguishable in the entry.
+  const v = {
+    ...verdict("opt-in", 2),
+    aggregate: { liftPp: 5, tokenOverheadPct: 10, billedTokenOverheadPct: 50, tiersCovered: 2 },
+  };
+  const params = (policy: LiftPolicy) =>
+    gateLedgerParams({ id: "e1", createdAt: "2026-12-01T00:00:00.000Z", weakness: "w", hypothesis: "h", policy, verdict: v });
+
+  it("--token-leg raw --ledger records the raw overhead", () => {
+    const ledger = recordGateOutcome(emptyLedger(), params({ ...DEFAULT_LIFT_POLICY, tokenLeg: "raw" }));
+    expect(ledger.entries[0]?.tokenOverheadPct).toBe(10);
+  });
+  it("default policy records the billed overhead", () => {
+    const ledger = recordGateOutcome(emptyLedger(), params(DEFAULT_LIFT_POLICY));
+    expect(ledger.entries[0]?.tokenOverheadPct).toBe(50);
+  });
+});
 
 describe("decideExitCode", () => {
   it("exits 1 on reject", () => {
