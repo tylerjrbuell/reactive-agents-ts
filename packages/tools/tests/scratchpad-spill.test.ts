@@ -84,3 +84,37 @@ describe("setScratchpadBounded", () => {
     rmSync(blockedPath, { force: true });
   });
 });
+
+// Per-call context attribution records a `spilled` ContextItemChange; the
+// write must report what it spilled so the kernel need not re-scan the map.
+describe("setScratchpadBounded result", () => {
+  it("returns the spilled key and its size when the write spills", () => {
+    const scratchpad = new Map<string, string>();
+    const bigValue = "z".repeat(200);
+    const result = setScratchpadBounded(scratchpad, "_tool_result_7", bigValue, NAMESPACE, 10);
+    expect(result.spilled).toEqual([{ key: "_tool_result_7", chars: 200 }]);
+    expect(scratchpad.get("_tool_result_7")!.startsWith("[SPILLED_TO_DISK:")).toBe(true);
+  });
+
+  it("returns nothing spilled when the value stays in memory", () => {
+    const scratchpad = new Map<string, string>();
+    const result = setScratchpadBounded(scratchpad, "k1", "small", NAMESPACE, 1000);
+    expect(result.spilled).toEqual([]);
+  });
+
+  it("returns nothing spilled when the disk write fails and falls back to memory", () => {
+    const unwritableNamespace = `${NAMESPACE}-unwritable-result`;
+    const parentDir = join(homedir() || ".", ".reactive-agents", "spill");
+    mkdirSync(parentDir, { recursive: true });
+    const blockedPath = join(parentDir, unwritableNamespace);
+    writeFileSync(blockedPath, "blocking file");
+    try {
+      const scratchpad = new Map<string, string>();
+      const result = setScratchpadBounded(scratchpad, "k1", "y".repeat(200), unwritableNamespace, 10);
+      expect(result.spilled).toEqual([]);
+      expect(scratchpad.get("k1")).toBe("y".repeat(200));
+    } finally {
+      rmSync(blockedPath, { force: true });
+    }
+  });
+});

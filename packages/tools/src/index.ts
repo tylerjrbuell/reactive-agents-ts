@@ -160,6 +160,7 @@ export {
   resolveScratchpadValue,
   DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES,
 } from "./scratchpad-spill.js";
+export type { ScratchpadWriteResult, SpilledScratchpadEntry } from "./scratchpad-spill.js";
 
 // ─── Function Calling ───
 export {

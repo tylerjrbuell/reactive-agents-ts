@@ -47,6 +47,26 @@ function aggregateBytes(scratchpad: ReadonlyMap<string, string>): number {
   return total;
 }
 
+/** One entry written to disk instead of the in-memory scratchpad. */
+export type SpilledScratchpadEntry = {
+  /** Scratchpad key whose value now lives on disk (the map holds a marker). */
+  readonly key: string;
+  /** Length of the spilled value in UTF-16 code units (`value.length`). */
+  readonly chars: number;
+};
+
+/**
+ * Result of {@link setScratchpadBounded}: the entries this write spilled.
+ * Empty when the value stayed in memory (under threshold, or the disk write
+ * failed and fell back to memory). Lets the caller record a `spilled`
+ * context change without re-inspecting the map.
+ */
+export type ScratchpadWriteResult = {
+  readonly spilled: readonly SpilledScratchpadEntry[];
+};
+
+const NOTHING_SPILLED: ScratchpadWriteResult = { spilled: [] };
+
 /**
  * Set a scratchpad entry, spilling to disk instead of growing the in-memory
  * map once the aggregate size would exceed `thresholdBytes`. `namespace`
@@ -61,6 +81,9 @@ function aggregateBytes(scratchpad: ReadonlyMap<string, string>): number {
  * memory-usage optimization is not worth killing the run. Falls back to
  * keeping the value in memory (over the threshold, just this once) rather
  * than throwing.
+ *
+ * Returns the spilled entries (at most one per call); callers that ignore the
+ * result keep working unchanged.
  */
 export function setScratchpadBounded(
   scratchpad: Map<string, string>,
@@ -68,11 +91,11 @@ export function setScratchpadBounded(
   value: string,
   namespace: string,
   thresholdBytes: number = DEFAULT_SCRATCHPAD_SPILL_THRESHOLD_BYTES,
-): void {
+): ScratchpadWriteResult {
   const projected = aggregateBytes(scratchpad) + Buffer.byteLength(value, "utf8");
   if (projected <= thresholdBytes) {
     scratchpad.set(key, value);
-    return;
+    return NOTHING_SPILLED;
   }
   try {
     const path = spillPath(namespace, key);
@@ -82,8 +105,10 @@ export function setScratchpadBounded(
     chmodSync(spillDir(namespace), 0o700); // tighten dirs/files left by older versions
     chmodSync(path, 0o600);
     scratchpad.set(key, `${SPILL_MARKER_PREFIX}${path}]`);
+    return { spilled: [{ key, chars: value.length }] };
   } catch {
     scratchpad.set(key, value);
+    return NOTHING_SPILLED;
   }
 }
 
