@@ -47,6 +47,16 @@ When the listening or reading endpoint points at a local Speaches server (a `loc
 
 Cortex manages only its own container, `cortex-speaches`, published on `127.0.0.1` only. A Speaches container you made yourself is never started, stopped or removed. When Cortex is reachable from other machines without an access token, these controls are refused.
 
+### Disk space for models
+
+Speech models live in the container's model cache, which is on Docker's own disk. On Docker Desktop that disk has a fixed size, so it can fill up while your computer still has plenty of space.
+
+- **Free space line.** While the server is up, Settings · Voice shows "Model cache: … free on Docker's disk." Cortex measures it inside its own `cortex-speaches` container (`df`), at most once a minute, and only where this Cortex is allowed to run Docker.
+- **Under 1 GiB free, downloads are refused.** The line turns into a warning, and Cortex does not start a model download: the suggested models are a few hundred MB (Kokoro, `faster-whisper-small`) and the large Whisper models about 3 GB, so a download would most likely fail part way.
+- **A full disk is named.** When a download or a Docker call fails with "no space left on device" (or the server fails while the cache is nearly full), the status says Docker's disk is full, with the free space the container sees, instead of a raw error.
+
+To fix it, raise the disk limit in Docker Desktop (Settings, Resources), or check `docker system df` and run `docker system prune`. Without `--volumes`, prune keeps volumes, so downloaded models stay. Then press **Retry**.
+
 To run Speaches by hand instead, start the container (`ghcr.io/speaches-ai/speaches:latest-cuda`, or the CPU image `latest-cpu`) on port 8000, then download the models you use; Speaches does not preload any, and an undownloaded model answers 404 "Model … is not installed locally":
 
 ```bash
