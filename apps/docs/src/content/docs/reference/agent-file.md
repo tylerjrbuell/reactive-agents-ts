@@ -368,7 +368,7 @@ Read the file before you pass `--trust-file`: its commands run with your user's 
 - If no environment or saved key for the provider would be sent to the file's URL, `rax` applies it and prints a notice naming the endpoint.
 - If a key would be sent there, `rax` exits `2` and names the endpoint. Pass `--allow-file-endpoint` to accept it (`rax` then prints the endpoint on stderr), or set the variable yourself.
 
-For other providers `llm_config.url` is not applied, and a warning says so. Other exit codes and the process contract: [`rax run`](/reference/cli/#rax-run).
+For other providers `llm_config.url` is not applied, and a warning says so. Other exit codes and the process contract: [`rax run`](/reference/cli/run/#exit-codes).
 
 ## Export and import in Cortex
 

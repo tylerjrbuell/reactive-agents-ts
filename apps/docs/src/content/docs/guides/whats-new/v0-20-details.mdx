@@ -38,7 +38,7 @@ The headline, breaking changes, upgrade checklist and security list for v0.20.0 
 - **Built-in tool schemas need no repair.** A default `withTools` agent no longer logs `tool-schema-repaired toolName=file-write` on its first run, and `defineTool` object parameters no longer trigger the warning either. See [Custom Tools](/guides/tools/custom-tools/).
 - **Provider log lines go to stderr.** The `tool-schema-repaired` warning and the Ollama streaming path's `content-part-degraded` warning print as a logfmt line on stderr. They used to go through `console.log`, which broke piped output and MCP stdio serving. See [Serve an agent over MCP](/guides/serve-over-mcp/).
 - **No false durable-run warning.** `.withDurableRuns()` without `.withReasoning()` no longer warns that the run will not checkpoint. Every run goes through the kernel, so those runs checkpoint and resume like any other. See [Durable Execution](/guides/durable-execution/).
-- **`rax run < task.txt` reads the file.** With stdin redirected from a file, `rax run` read an empty task under Bun and exited `2`. See [`rax run`](/reference/cli/#rax-run).
+- **`rax run < task.txt` reads the file.** With stdin redirected from a file, `rax run` read an empty task under Bun and exited `2`. See [`rax run`](/reference/cli/run/).
 - **A failed MCP connect's `cause` chain is redacted** the same way as its message, and `isHttpsOrLoopback` returns `false` for a string that is not a URL and counts `http://[::1]` as loopback. See [Connection failures](/guides/tools/mcp-tools/#connection-failures).
 
 ## Cortex

@@ -121,4 +121,4 @@ The host starts `rax` without a terminal, so an agent file that starts local com
 | `1` | The agent failed to build or the server could not start (for example the port is in use, or a non-loopback `RA_MCP_HOST` without `RA_MCP_TOKEN`) |
 | `2` | Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, `--port` with `--transport stdio`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, an `RA_MCP_ALLOWED_HOSTS` entry with a port, or an agent file problem (including a file that needs `--trust-file` off a terminal, or a file endpoint that would receive your key without `--allow-file-endpoint`) |
 
-The rest of the [`rax run` process contract](/reference/cli/#rax-run) (pause, inspect, outcome exit codes) does not apply to `rax serve`.
+The rest of the [`rax run` process contract](/reference/cli/run/) (pause, inspect, outcome exit codes) does not apply to `rax serve`.

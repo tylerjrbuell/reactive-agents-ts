@@ -4,8 +4,8 @@ description: 'Command reference for Rax, the CLI for Reactive Agents.'
 topic: cli
 related:
   - guides/cli-artisan
+  - reference/cli/run
   - reference/cli/diagnose
-  - guides/tools/mcp-oauth
   - guides/durable-execution
 ---
 
@@ -100,85 +100,16 @@ Create Agent (Interactive)
 
 ### `rax run`
 
-Run an agent with a one-shot prompt. The process follows the agent process contract: the answer goes to stdout, logs go to stderr, signals control the run, and the exit code says how it ended.
-
-```bash
-rax run [prompt] [--agent <file> [--trust-file] [--allow-file-endpoint]]
-          [--provider anthropic|openai|gemini|groq|xai|ollama|litellm|test] [--model <model>] [--name <name>] [--tools] [--reasoning] [--mcp-config <path>]
-          [--events jsonl] [--durable] [--test-scenario <path>]
-          [--stream] [--cortex] [--verbose|-v] [--quiet|-q]
-```
-
-The prompt is every word that is not a flag. Without one, `rax run` reads the prompt from stdin when stdin is piped:
-
-```bash
-echo "List the files in this folder" | rax run --tools
-```
-
-| Flag | Behavior |
-| --- | --- |
-| `--agent <file>` | Runs an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file. See [Run an agent file](#run-an-agent-file). |
-| `--trust-file` | Runs an agent file or MCP config (`.rax/mcp.json`, `--mcp-config`) that starts local commands (stdio MCP servers), calls remote agents (`agentTools[].remoteUrl`), gives the model a shell (`tools.terminal`) or reads values from your environment. Without it, `rax` asks on a terminal and exits `2` elsewhere. It also keeps the file's telemetry and Cortex URL, which are dropped otherwise (a `y` at the prompt does not keep them). See [Files that run commands](/reference/agent-file/#files-that-run-commands). |
-| `--allow-file-endpoint` | Lets the agent file's `llm_config.url` receive your API key. Without it, `rax` exits `2` when a key would be sent there. See [The file's model endpoint](/reference/agent-file/#the-files-model-endpoint). |
-| `--provider <name>` | LLM provider. Default `anthropic`. |
-| `--model <model>` | Model identifier. |
-| `--name <name>` | Agent name. Default `cli-agent`. |
-| `--tools` | Enables the built-in tools (files, web, code), equivalent to `.withTools({ builtins: true })`. |
-| `--reasoning` | Enables reasoning strategies (`.withReasoning()`). |
-| `--mcp-config <path>` | MCP server config JSON. Without it, `rax run` loads `.rax/mcp.json` from the current directory when that file exists. Either file's stdio servers need `--trust-file` or a `y` at the terminal prompt; off a terminal without the flag, `rax run` exits `2` and starts nothing. Nothing is remembered between runs. HTTP and SSE servers need no trust. See [Files that run commands](/reference/agent-file/#files-that-run-commands). |
-| `--events jsonl` | Writes every run event to stdout as one JSON line, ending with the terminal event (`StreamCompleted`, `StreamError` or `StreamCancelled`). Implies `--quiet`. `jsonl` is the only format. Cannot be combined with `--stream`. |
-| `--durable` | Records the run durably (`.withDurableRuns()`), so [`rax ps`](#rax-ps) and [`rax attach`](#rax-attach) see it. The run id is printed on stderr. |
-| `--test-scenario <path>` | A JSON array of scripted turns (`{ "text" }`, `{ "json" }`, `{ "toolCall" }`, `{ "toolCalls" }` or `{ "error" }`) for `--provider test`. With any other provider it is a usage error. |
-| `--stream` | Streams tokens to the terminal and turns off the live status line. |
-| `--quiet`, `-q` | Prints only the output and turns off the live status line. |
-| `--verbose`, `-v` | Shows phase-by-phase execution details, including when output is piped (not a TTY). |
-
-**stdout and stderr.** stdout carries only the answer, or the token stream with `--stream`, or the event lines with `--events jsonl`. Status, warnings, errors and the metrics summary go to stderr, so `rax run "..." > answer.txt` captures the answer alone.
-
-**Signals.** While the run is going, `rax run` maps OS signals onto the run's controls:
-
-| Signal | Effect |
-| --- | --- |
-| `SIGTERM` | Stops gracefully: the agent answers with what it has, and the process exits with the run's outcome. |
-| `SIGTERM` a second time | Terminates the run now. Exits `143`. |
-| `SIGINT` (Ctrl-C) | Terminates the run now. Exits `130`. |
-| `SIGTSTP` / `SIGCONT` | Pauses at the next iteration / resumes. |
-| `SIGUSR2` | Prints a JSON snapshot of the run (`status` and `inspection`) on stderr. The run continues. |
-
-`SIGTSTP`, `SIGCONT` and `SIGUSR2` are POSIX only. If a terminated run does not end within 5 seconds, the process exits anyway with `130` or `143`.
-
-**Exit codes.**
-
-| Code | Meaning |
-| --- | --- |
-| `0` | The run completed with an answer. |
-| `1` | The run failed, was cancelled, or ended without a result. Also: the agent failed to build (for example an [MCP server that cannot connect](/guides/tools/mcp-tools/#connection-failures)). |
-| `2` | Usage or configuration error, before the run starts: an unknown flag or value, a missing value, `--stream` with `--events`, a missing provider API key, no prompt, an unreadable `--mcp-config` or `--test-scenario`, or any `--agent` file problem (including a file that needs `--trust-file` off a terminal, and a file endpoint that would receive your key without `--allow-file-endpoint`). |
-| `3` | The agent abstained: it declined to answer instead of guessing. The reason is printed on stderr. |
-| `4` | A `--durable` run paused, awaiting approval or an answer to a question. It is not a failure: the run is checkpointed, and stderr prints the command to continue it, `rax attach <runId>`. |
-| `130` | Terminated by `SIGINT`. |
-| `143` | Terminated by a second `SIGTERM`. |
-
-The code comes from the run's typed outcome, never from the answer text.
-
-**API keys.** `rax run` reads the provider's key from its environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, ...) first, else from the key saved with [`rax keys set <provider>`](/reference/cli/keys/). With neither, it exits `2` and names both fixes.
-
-#### Run an agent file
-
-```bash
-rax run --agent helper.agent.json "Plan a trip"
-rax run --agent helper.agent.json "Plan a trip" --model gpt-4o-mini
-```
-
-An agent file is untrusted input. Before the agent is built, `rax` checks what the file runs ([`--trust-file`](/reference/agent-file/#files-that-run-commands)) and where your API key would go ([`--allow-file-endpoint`](/reference/agent-file/#the-files-model-endpoint)). Every agent file problem exits `2` before the agent is built. Overrides, warnings and both checks: [Run a file from the CLI](/reference/agent-file/#run-a-file-from-the-cli).
-
-**`--cortex`:** Enables `.withCortex()` on the builder so run lifecycle events are sent to a local **Cortex** companion studio (WebSocket ingest). Cortex is available as a public npm package (`@reactive-agents/cortex`). For npm-installed CLI: `bun add @reactive-agents/cortex && rax cortex`. For repo contributors: `bun cortex` (runs from source with hot reload). Set `CORTEX_URL` to the HTTP base (default `http://127.0.0.1:4321`).
-
-**Example:**
+Run an agent with a one-shot prompt, or a prompt piped on stdin. The process follows the agent process contract: the answer goes to stdout, logs go to stderr, signals control the run, and the exit code says how it ended.
 
 ```bash
 rax run "Explain quantum computing" --provider anthropic --model claude-sonnet-4-6
+echo "List the files in this folder" | rax run --tools
+rax run --agent helper.agent.json "Plan a trip"
+rax run --tools --workspace ./my-app --terminal --approve ask "Fix the failing test"
 ```
+
+`--workspace`, `--terminal` and `--approve` scope the tools and gate mutating calls; `rax run` never asks for approval on the terminal unless you pass `--approve ask`. Options, agent files, signals and exit codes: [rax run](/reference/cli/run/).
 
 ### `rax demo`
 
