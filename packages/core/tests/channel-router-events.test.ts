@@ -2,6 +2,7 @@ import { describe, test, expect } from "bun:test";
 import { Effect } from "effect";
 import { EventBus, EventBusLive } from "../src/services/event-bus.js";
 import type { AgentEvent } from "../src/types/agent-event.js";
+import type { LlmCallPurpose } from "../src/types/llm-purpose.js";
 
 describe("channel router event contract pins", () => {
   test("EventBus delivers typed router events", async () => {
@@ -39,5 +40,24 @@ describe("channel router event contract pins", () => {
       { _tag: "ChannelDeliveryFailed", adapterId: "a", kind: "conflict", retryable: false },
     ];
     expect(events).toHaveLength(7);
+  });
+
+  test("ChannelTurnAcknowledged carries the sent ack text, optional for older emitters", () => {
+    const withText: AgentEvent = {
+      _tag: "ChannelTurnAcknowledged",
+      routeId: "r",
+      role: "owner",
+      source: "narration",
+      text: "Checking the repo now.",
+    };
+    const legacy: AgentEvent = { _tag: "ChannelTurnAcknowledged", routeId: "r", role: "owner" };
+    const text = withText._tag === "ChannelTurnAcknowledged" ? withText.text : undefined;
+    expect(text).toBe("Checking the repo now.");
+    expect(legacy._tag === "ChannelTurnAcknowledged" ? legacy.text : "x").toBeUndefined();
+  });
+
+  test("LlmCallPurpose includes 'ack' for the model-written channel acknowledgement", () => {
+    const purpose: LlmCallPurpose = "ack";
+    expect(purpose).toBe("ack");
   });
 });

@@ -315,6 +315,13 @@ export type PlatformAgentEvent =
       readonly ackFallbackReason?: "timeout" | "empty" | "thinking_only" | "error";
       /** Milliseconds from the model-ack call start to the port result or timeout. Absent when no model ack was attempted (canned or narration source). */
       readonly ackLatencyMs?: number;
+      /**
+       * The acknowledgement text actually sent to the channel (agent- or config-authored
+       * outbound text, never the sender's inbound message). After a fallback this is the
+       * canned text, not the failed model output. Absent on older emitters and when the
+       * emitter withholds it.
+       */
+      readonly text?: string;
       /** True when produced by a router simulation (dry run). */
       readonly simulated?: boolean;
     }

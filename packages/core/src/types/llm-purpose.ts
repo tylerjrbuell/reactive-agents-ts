@@ -22,6 +22,10 @@
  * Recording it on the trace is what makes token spend attributable to a
  * SUBSYSTEM rather than to "the harness" — without it a run reports a total and
  * no composition.
+ *
+ * `"ack"` is the channel router's opt-in model-written acknowledgement (route
+ * ack source `"model"`): a short side call sent to the user before the agent's
+ * turn runs. Harness-internal, like every purpose except `"think"`.
  */
 export type LlmCallPurpose =
   | "think"
@@ -29,7 +33,8 @@ export type LlmCallPurpose =
   | "synthesize"
   | "extract"
   | "classify"
-  | "verify";
+  | "verify"
+  | "ack";
 
 /**
  * Provider reasoning ("thinking") for one LLM exchange, published so a UI can

@@ -39,13 +39,15 @@ export interface ModelRoutingPool {
 /**
  * Purposes that run on the CHEAP tier — the "gathering" auxiliary calls: small
  * routing/labelling decisions (`classify`) and structured extraction from text
- * / observation summarisation (`extract`). Everything else — `think` (main-loop
+ * / observation summarisation (`extract`), plus the channel router's short
+ * model-written acknowledgement (`ack`). Everything else — `think` (main-loop
  * reasoning), `plan`, `synthesize`, `verify` — is deliverable-shaping work that
  * stays on the STRONG tier.
  */
 const CHEAP_PURPOSES: ReadonlySet<LlmPurpose> = new Set<LlmPurpose>([
   "classify",
   "extract",
+  "ack",
 ]);
 
 /** Deterministic purpose→tier mapping. Pure; same purpose → same tier. */
