@@ -34,7 +34,7 @@ import {
     widenNumPredictForThinking,
 } from './ollama-thinking.js'
 import { mapStopReason } from '../params/stop-reason.js'
-import { emitContentDegradations } from '../content-parts.js'
+import { emitContentDegradations, reportContentDegradations } from '../content-parts.js'
 import { OLLAMA_INPUT_MODALITIES, ollamaContentPolicy, toOllamaMessages } from './ollama-messages.js'
 import { ollamaToolRequestFields, parseOllamaForcedToolCall, parseToolCalls, toOllamaTools, withOllamaForcedToolStream } from './ollama-tools.js'
 import { isToolCallRequired } from '../tool-protocol.js'
@@ -650,9 +650,9 @@ export const LocalProviderLive = Layer.effect(
                                 const capability =
                                     await resolveOllamaCapability(model, endpoint, ollamaKey)
                                 const numCtx = resolveOllamaNumCtx(request, config, capability)
-                                // Inside async: emit on the default runtime (same channel as tool-schema-repaired).
+                                // Inside async: no caller fiber, so report on stderr (same channel as tool-schema-repaired).
                                 const wire = toOllamaMessages(request.messages, ollamaContentPolicy(capability))
-                                Effect.runSync(emitContentDegradations('ollama', model, wire.degraded))
+                                reportContentDegradations('ollama', model, wire.degraded)
                                 const msgs = [...wire.messages]
                                 if (request.systemPrompt) {
                                     msgs.unshift({ role: 'system', content: request.systemPrompt })

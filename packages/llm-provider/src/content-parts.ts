@@ -12,6 +12,7 @@ import type { Capability } from "./capability.js";
 import type { InputModality } from "./capabilities.js";
 import type { ContentBlock, ImageSource } from "./content-blocks.js";
 import type { LLMMessage } from "./types.js";
+import { runLogOnStderr } from "./stderr-log.js";
 
 // Provider-boundary handling of non-text content parts (Plan 9 Phase 4 stage C).
 //
@@ -477,3 +478,20 @@ export const emitContentDegradations = (
       ),
     { discard: true },
   );
+
+/**
+ * Synchronous form of {@link emitContentDegradations} for code with no caller
+ * fiber (the Ollama stream's async body). Records render on stderr, never
+ * stdout (the default logger's `console.log` would corrupt piped output).
+ *
+ * @param provider — provider name
+ * @param model — model id
+ * @param degraded — parts degraded while mapping this request
+ */
+export const reportContentDegradations = (
+  provider: string,
+  model: string,
+  degraded: readonly DegradedPart[],
+): void => {
+  if (degraded.length > 0) runLogOnStderr(emitContentDegradations(provider, model, degraded));
+};

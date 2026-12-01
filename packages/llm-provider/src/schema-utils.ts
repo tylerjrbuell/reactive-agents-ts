@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runLogOnStderr } from "./stderr-log.js";
 
 /**
  * Shared schema utilities for provider adapters.
@@ -251,7 +252,9 @@ const reportedRepairs = new Set<string>();
  * Normalize a tool's input schema and, on first sighting of a given
  * (tool, repairs) pair in this process, emit one structured
  * `tool-schema-repaired` warning (annotations: `toolName`, `repairs`) through
- * the Effect logger. Returns only the normalized schema. No console.
+ * the Effect logger, rendered on stderr (`runLogOnStderr`): this runs outside
+ * any caller runtime, and the default logger would write it to stdout.
+ * Returns only the normalized schema.
  */
 export const normalizeToolSchemaFor = (
   toolName: string,
@@ -262,7 +265,7 @@ export const normalizeToolSchemaFor = (
     const key = `${toolName}\u0000${JSON.stringify(repairs)}`;
     if (!reportedRepairs.has(key)) {
       reportedRepairs.add(key);
-      Effect.runSync(
+      runLogOnStderr(
         Effect.logWarning("tool-schema-repaired").pipe(
           Effect.annotateLogs({ event: "tool-schema-repaired", toolName, repairs: JSON.stringify(repairs) }),
         ),
