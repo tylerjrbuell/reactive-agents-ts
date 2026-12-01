@@ -168,6 +168,7 @@
       <PromptPickerButton
         types={["task", "snippet"]}
         defaultSaveType="task"
+        fillVariables
         onSelect={(body, prompt) => {
           void insertPrompt(body);
           offerPromptToolsToChat(prompt);

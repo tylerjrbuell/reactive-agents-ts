@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PromptFillDialog from "$lib/components/PromptFillDialog.svelte";
+  import { resolvePickedPrompt } from "$lib/prompt-variables.js";
   import PromptLibrary from "$lib/components/PromptLibrary.svelte";
   import Tooltip from "$lib/components/Tooltip.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -14,8 +16,11 @@
     /** Preferred placement relative to the button; auto-flips if there is no room. */
     placement?: "up" | "down";
     title?: string;
+    /** Ask for each `{{name}}` in a picked body before `onSelect` runs (cancel selects nothing). */
+    fillVariables?: boolean;
   }
   let {
+    fillVariables = false,
     onSelect,
     types = [],
     defaultSaveType = "snippet",
@@ -60,9 +65,16 @@
     }
   }
 
-  function choose(body: string, prompt: StoredPrompt) {
+  let fill = $state<{ names: string[]; defaults: Record<string, string>; settle: (v: Record<string, string> | null) => void } | null>(null);
+
+  async function choose(body: string, prompt: StoredPrompt) {
     open = false;
-    onSelect(body, prompt);
+    if (!fillVariables) return onSelect(body, prompt);
+    const text = await resolvePickedPrompt(body, {
+      ask: (names, defaults) => new Promise((settle) => (fill = { names, defaults, settle })),
+    });
+    fill = null;
+    if (text !== null) onSelect(text, prompt);
   }
 
   // Portal the panel to <body> so it escapes overflow/backdrop-blur clipping.
@@ -119,4 +131,8 @@
   >
     <PromptLibrary onSelect={choose} {types} {defaultSaveType} />
   </div>
+{/if}
+
+{#if fill}
+  <PromptFillDialog names={fill.names} defaults={fill.defaults} onconfirm={(v) => fill?.settle(v)} oncancel={() => fill?.settle(null)} />
 {/if}

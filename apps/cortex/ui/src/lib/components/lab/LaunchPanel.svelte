@@ -73,6 +73,7 @@
         types={["task", "snippet"]}
         defaultSaveType="task"
         placement="down"
+        fillVariables
         title="Insert a saved prompt"
         onSelect={(body, prompt) => {
           config = { ...config, prompt: config.prompt ? `${config.prompt}\n${body}` : body };

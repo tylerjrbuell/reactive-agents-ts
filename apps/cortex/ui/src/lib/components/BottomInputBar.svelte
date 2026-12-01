@@ -98,6 +98,7 @@
         <PromptPickerButton
           types={["task", "snippet"]}
           defaultSaveType="task"
+          fillVariables
           onSelect={(body, prompt) => {
             value = body;
             inputEl?.focus();
