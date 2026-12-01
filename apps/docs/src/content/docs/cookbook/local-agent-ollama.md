@@ -108,7 +108,7 @@ Scope tools with `.withTools({ allowedTools: [...] })`. A 4B model picks the rig
 
 Small models need leaner prompts and a sized context window. Two methods do the heavy lifting.
 
-**Context profile** — `.withContextProfile({ tier: "local" })` switches on lean prompts, aggressive history compaction, and 800-character tool-result truncation. Without it the framework defaults to the verbose `"large"` tier, which wastes tokens and confuses small models.
+**[Context profile](/concepts/how-it-fits/#context-profile)** — `.withContextProfile({ tier: "local" })` switches on lean prompts, aggressive history compaction, and 800-character tool-result truncation. Without it the framework defaults to the verbose `"large"` tier, which wastes tokens and confuses small models.
 
 **Context window** — pass the object form of `.withModel()` to set Ollama's `num_ctx` exactly. The profile tunes *how* the prompt is built; `numCtx` sets *how much* context Ollama allocates.
 

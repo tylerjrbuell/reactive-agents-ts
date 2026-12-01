@@ -12,15 +12,19 @@ related:
   - features/harness-control
 ---
 
-The Composable Kernel Architecture separates *how a reasoning step works* (the kernel) from *when and how many times it runs* (the strategy). This makes reasoning algorithms swappable, testable in isolation, and extensible without touching core framework code.
+The Composable Kernel Architecture separates *how one iteration works* (the [kernel step](/concepts/how-it-fits/#kernel-step)) from *when and how many times it runs* (the [strategy](/concepts/how-it-fits/#strategy)). There is one [kernel](/concepts/how-it-fits/#kernel), the reasoning loop every looping strategy runs on; strategies configure it. This makes reasoning algorithms swappable, testable in isolation, and extensible without touching core framework code.
 
 ## The Three-Layer Model
 
 ```
-Strategy (policy: when to run, how many times, what config)
-    └── KernelRunner (universal loop: tool guard, EventBus wiring, state transitions)
-            └── ThoughtKernel (algorithm: one step — thought → action → observation)
+Strategy (policy: how many passes, in what shape, what config)
+    └── KernelRunner (the kernel loop: guards, EventBus wiring, state transitions)
+            └── ThoughtKernel (kernel step: one iteration — thought → action → observation)
 ```
+
+:::note[Two meanings of `Phase`]
+In the code on this page, the `Phase` type is a **kernel step function**: one pluggable piece of a kernel step. It is not one of the 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase) that [lifecycle hooks](/guides/hooks/) attach to. The ten folders under `kernel/capabilities/` are [kernel capabilities](/concepts/how-it-fits/#kernel-capability), also not phases.
+:::
 
 **Before this architecture:** Each strategy owned its own execution loop. `reactive.ts` was 905 lines. Tool call handling, EventBus wiring, and observation formatting were duplicated across 5 files.
 
@@ -28,7 +32,7 @@ Strategy (policy: when to run, how many times, what config)
 
 ## ThoughtKernel
 
-A `ThoughtKernel` is the contract for a single reasoning step. It is exported from `@reactive-agents/reasoning` — so is `Phase`, `KernelContext`, `Guard`, `MetaToolHandler`, and `makeKernel` — which means every extension point on this page compiles against the published package:
+A `ThoughtKernel` is the contract for a single kernel step: one [iteration](/concepts/how-it-fits/#iteration), state in and state out. It is exported from `@reactive-agents/reasoning` — so is `Phase`, `KernelContext`, `Guard`, `MetaToolHandler`, and `makeKernel` — which means every extension point on this page compiles against the published package:
 
 ```typescript
 import { Effect } from "effect";
@@ -78,7 +82,7 @@ type StateShape = Pick<
 ```
 
 - `steps` is the observability record (`ReasoningStep[]`); `messages` is the LLM conversation thread (assistant turns + tool results), compacted with a sliding window.
-- `ledger` is the append-only event store the meta-loop projects from; `steps` stays authoritative for now, with the ledger as a queryable mirror.
+- `ledger` is the append-only event store the [harness decision pipeline](/concepts/architecture/#how-the-harness-decides) reads from; `steps` stays authoritative for now, with the ledger as a queryable mirror.
 - `status` is a closed union: `"thinking" | "acting" | "observing" | "done" | "failed" | "evaluating"` (plus harness-set values).
 
 `KernelState` also carries `scratchpad: ReadonlyMap<string, string>`, used internally to sync compressed tool-result storage with the **`recall`** meta-tool. Application docs treat **`recall`** as the user-facing working-memory API — not that map.
@@ -173,12 +177,12 @@ The runner handles these steps internally:
 5. **KernelContext assembly** — freezes a single context object for the entire execution
 6. **Initial state creation** — calls `initialKernelState(options)` with `status: "thinking"`
 7. **Main loop** — calls `kernel(state, context)` until `done`, `failed`, or `maxIterations` reached
-8. **Guards** — required-tools availability (pre-loop), loop detection, fabrication/contract terminal checks
+8. **Guards and the exit gate** — required-tools availability (pre-loop), loop detection, and the [exit gate](/concepts/how-it-fits/#exit-gate)'s fabrication and contract checks
 9. **Terminal hooks + return** — fires `onDone` or `onError`, returns the final `KernelState`
 
-### Using the built-in ReAct kernel
+### Using the built-in kernel step
 
-The built-in `reactKernel` implements the Think → Act → Observe step contract and is the default kernel used by all strategies. Both it and the phase-level assembler are public:
+The built-in `reactKernel` implements the Think → Act → Observe step contract and is the default kernel step used by all looping strategies. Both it and the assembler, `makeKernel`, are public:
 
 ```typescript
 import {
@@ -187,11 +191,11 @@ import {
   type ThoughtKernel,
 } from "@reactive-agents/reasoning";
 
-// The built-in single-step ReAct kernel (equivalent to makeKernel()):
+// The built-in kernel step (equivalent to makeKernel()):
 const builtin: ThoughtKernel = reactKernel;
 
-// Or assemble one yourself from a Phase pipeline — pass your own think/act
-// phases, or take the defaults:
+// Or assemble one yourself from kernel step functions — pass your own
+// think/act functions, or take the defaults:
 const assembled: ThoughtKernel = makeKernel();
 ```
 
@@ -309,7 +313,7 @@ const use = Effect.gen(function* () {
 
 ### Writing and registering a custom kernel
 
-`ThoughtKernel`, `KernelState`, `KernelContext`, `Phase`, and `makeKernel` are published exports of `@reactive-agents/reasoning`. The one piece that remains framework-internal is `transitionState()` — custom phases build the next state by spreading, which is exactly what it does internally:
+`ThoughtKernel`, `KernelState`, `KernelContext`, `Phase`, and `makeKernel` are published exports of `@reactive-agents/reasoning`. The one piece that remains framework-internal is `transitionState()` — custom kernel step functions build the next state by spreading, which is exactly what it does internally:
 
 ```typescript
 import { Effect } from "effect";
@@ -322,7 +326,7 @@ import {
   type Phase,
 } from "@reactive-agents/reasoning";
 
-// A minimal single-shot think phase: one LLM call, then done.
+// A minimal single-shot think step function: one LLM call, then done.
 const oneShotThink: Phase = (state: KernelState, context: KernelContext) =>
   Effect.gen(function* () {
     const llm = yield* LLMService;
@@ -342,9 +346,9 @@ const oneShotThink: Phase = (state: KernelState, context: KernelContext) =>
     };
   });
 
-// Assemble a ThoughtKernel from phases. The default pipeline is
-// [think, act]; here the one-shot replaces the think phase and a no-op
-// act phase finishes the tuple.
+// Assemble a ThoughtKernel from kernel step functions. The default list
+// is [think, act]; here the one-shot replaces think and a no-op act
+// finishes the tuple.
 const act: Phase = (state) => Effect.succeed(state);
 const oneShotKernel = makeKernel({ phases: [oneShotThink, act] });
 
@@ -364,6 +368,6 @@ const setup = Effect.gen(function* () {
 | Tool execution duplicated ×5 | `tool-execution.ts` — shared once |
 | EventBus wiring scattered across 5 strategy files | `kernel-hooks.ts` — single source |
 | Double `ToolCallCompleted` metrics in MetricsCollector | Fixed — `KernelHooks.onObservation` is the only publisher |
-| Hard to add a new strategy | Implement a `Phase` / `ThoughtKernel`, `makeKernel({ phases })`, register via `StrategyRegistry` |
+| Hard to add a new strategy | Implement kernel step functions (`Phase`) or a `ThoughtKernel`, `makeKernel({ phases })`, register via `StrategyRegistry` |
 | `KernelState` was mutable | Immutable — spread produces each new state (`transitionState()` wraps this internally) |
-| No terminal-truth enforcement | Contract-driven terminal gates (required-tools, fabrication guard) reject ungrounded final answers |
+| No terminal-truth enforcement | The contract-driven exit gate (required tools, fabrication guard) rejects ungrounded final answers |

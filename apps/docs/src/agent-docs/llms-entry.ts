@@ -81,7 +81,7 @@ export interface LlmsEntryInput {
 
 /** Plugin `description` option: one paragraph, numbers from metrics.json only. */
 export function llmsDescription(providers: number): string {
-  return `Reactive Agents is an open-source TypeScript agent harness. The same agent code runs on local Ollama models through frontier APIs (${providers} built-in providers), and every run produces a trace you can diagnose and an evidence receipt that grades how the answer was produced. Built on Effect-TS; runs on Bun (recommended) or Node 22.5+.`;
+  return `Reactive Agents is an open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. The same agent code runs on local Ollama models through frontier APIs (${providers} built-in providers), and every run produces a trace you can diagnose and an evidence receipt that grades how the answer was produced. Built on Effect-TS; runs on Bun (recommended) or Node 22.5+.`;
 }
 
 /** Plugin `details` option: agent guidance, starting points, page index. */

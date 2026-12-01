@@ -1,6 +1,6 @@
 ---
 /**
- * RunPhases — the 12-phase execution engine, annotated with what actually
+ * RunPhases — the run lifecycle (12 lifecycle phases), annotated with what actually
  * fired for the SAME golden run shown in the hero/receipt/debrief sections.
  *
  * Only 7 of 12 phases fire for this run's config (no guardrails, cost
@@ -15,7 +15,7 @@ const DESCRIPTIONS: Record<string, string> = {
     guardrail: 'Block injection, PII, toxicity pre-LLM',
     'cost-route': 'Pick cheapest capable model tier',
     'strategy-select': 'ReAct · Reflexion · Plan-Execute · ToT',
-    think: 'LLM reasoning pass (one per model turn in the loop)',
+    think: 'Model turn (once per kernel iteration)',
     act: 'Tool execution + healing pipeline',
     observe: 'Append tool results, curate context',
     verify: 'Entropy, fact decomposition, NLI check',
@@ -30,7 +30,7 @@ const firedCount = phases.filter((p) => p.fired).length
 ---
 
 <p class="ra-flow-legend">
-    12-phase lifecycle · <span>↻</span> runs inside the loop body · this run's
+    Run lifecycle (12 lifecycle phases) · <span>↻</span> runs inside the loop body · this run's
     real activity: <b>{firedCount}/{phases.length} phases fired</b>
 </p>
 

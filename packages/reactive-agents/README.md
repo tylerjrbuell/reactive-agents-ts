@@ -2,7 +2,7 @@
 
 **Agents you can control, audit and improve.**
 
-> An open-source TypeScript agent harness for controllable execution, end-to-end observability, and reliable runs on local models and frontier APIs.
+> An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs.
 
 > **Stability:** stable. `ReactiveAgents.create()` and the `.with*()` chain are tier-1 stable; where a single export is less settled than its package it carries an `@unstable` JSDoc tag, and the tier itself is recorded in the stability reference.
 
@@ -12,15 +12,15 @@
 
 [Documentation](https://docs.reactiveagents.dev/) · [Discord](https://discord.gg/Mp99vQam3Q) · [GitHub](https://github.com/tylerjrbuell/reactive-agents-ts) · [Changelog](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/CHANGELOG.md)
 
-`reactive-agents` is the umbrella package: one install, one fluent builder, and the core `@reactive-agents/*` layers re-exported behind it. Built on Effect-TS with schema-validated boundaries and tagged errors. Optional capabilities (memory, guardrails, cost routing, durability) only run when you add them with a `.with*()` call; Reactive Intelligence is on by default.
+`reactive-agents` is the umbrella package: one install, one fluent builder, and the core `@reactive-agents/*` layers re-exported behind it. Built on Effect-TS with schema-validated boundaries and tagged errors. Optional capabilities (memory, guardrails, cost routing, durability) only run when you add them with a `.with*()` call. Reactive Intelligence is on by default; experimental — its configuration and behavior may change between minor releases.
 
 ## What's different about Reactive Agents
 
-- **The same code runs on a local or a hosted model.** A 4B Ollama model or Claude, GPT or Gemini: only the model line changes. Per-model context profiles, tool-call healing ([`packages/tools/src/healing`](https://github.com/tylerjrbuell/reactive-agents-ts/tree/main/packages/tools/src/healing)), output verification and a single termination check ([`terminate.ts`](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/packages/reasoning/src/kernel/loop/terminate.ts)) do the adapting. [See the demo](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/local-vs-frontier.ts).
+- **The same code runs on a local or a hosted model.** A 4B Ollama model or Claude, GPT or Gemini: only the model line changes. Per-model context profiles, tool-call healing ([`packages/tools/src/healing`](https://github.com/tylerjrbuell/reactive-agents-ts/tree/main/packages/tools/src/healing)), output verification and a single exit gate ([`terminate.ts`](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/packages/reasoning/src/kernel/loop/terminate.ts)) do the adapting. [See the demo](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/local-vs-frontier.ts).
 - **A receipt for every run.** Each run returns a claim-to-evidence record with a verdict. Ed25519 signing is off by default: add `.withReceiptSigning()` or set `RA_RECEIPT_KEY`. [Receipt schema](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/packages/core/src/types/receipt.ts).
-- **Failed runs explain themselves.** Every run writes a trace, and `rax-diagnose cause <runId>` names why it failed. Each of the 12 execution phases ([`packages/runtime/src/engine`](https://github.com/tylerjrbuell/reactive-agents-ts/tree/main/packages/runtime/src/engine)) has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax-diagnose](https://docs.reactiveagents.dev/reference/cli/diagnose/) · [Snapshot & replay](https://docs.reactiveagents.dev/features/snapshot-replay/).
+- **Failed runs explain themselves.** Every run writes a trace, and `rax diagnose cause <runId>` names why it failed. Each of the 12 lifecycle phases of a run ([`packages/runtime/src/engine`](https://github.com/tylerjrbuell/reactive-agents-ts/tree/main/packages/runtime/src/engine)) has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax diagnose](https://docs.reactiveagents.dev/reference/cli/diagnose/) · [Snapshot & replay](https://docs.reactiveagents.dev/features/snapshot-replay/).
 - **Runs can survive a crash.** Opt in with `.withDurableRuns()`: the run checkpoints each step and a fresh process resumes it. [Durable execution](https://docs.reactiveagents.dev/guides/durable-execution/) · [demo](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/durable-resume.ts).
-- **Quiet and private by default.** No telemetry unless you opt in (`DO_NOT_TRACK` always wins), and output is quiet when piped. Memory, guardrails, cost routing and durability run only when you add them with a `.with*()` call ([builder](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/packages/runtime/src/builder.ts)). The entropy sensor (Reactive Intelligence) is on by default and sends no data anywhere. [Observability](https://docs.reactiveagents.dev/features/observability/).
+- **Quiet and private by default.** No telemetry unless you opt in (`DO_NOT_TRACK` always wins), and output is quiet when piped. Memory, guardrails, cost routing and durability run only when you add them with a `.with*()` call ([builder](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/packages/runtime/src/builder.ts)). Reactive Intelligence, the harness layer that watches entropy and progress signals and intervenes, is on by default and sends no data anywhere. [Observability](https://docs.reactiveagents.dev/features/observability/).
 - **A local studio, no hosted dashboard.** Cortex shows runs live, lets you inspect traces and build agents, all on your machine. [Cortex docs](https://docs.reactiveagents.dev/features/cortex/).
 
 Docs: https://docs.reactiveagents.dev/
@@ -91,7 +91,7 @@ for await (const event of agent.runStream("Analyze this dataset", { signal: cont
 }
 ```
 
-Hook any lifecycle phase (`before`, `after` or `on-error` on each of the 12 phases). `think`, `act` and `observe` fire once per kernel turn and receive `{ phase, iteration, state }`; the other phases receive the `ExecutionContext`:
+Hook any lifecycle phase (`before`, `after` or `on-error` on each of the 12 phases). `think`, `act` and `observe` fire once per kernel iteration and receive `{ phase, iteration, state }`; the other phases receive the `ExecutionContext`:
 
 ```ts
 import { Effect } from "effect";
@@ -105,7 +105,7 @@ const hooked = await ReactiveAgents.create()
     phase: "act",
     timing: "after",
     handler: (ctx) => {
-      // think/act/observe fire per kernel turn with { phase, iteration, state }
+      // think/act/observe fire per kernel iteration with { phase, iteration, state }
       if (!("metadata" in ctx)) {
         console.log(`Tools used so far: ${[...ctx.state.toolsUsed]}`);
       }

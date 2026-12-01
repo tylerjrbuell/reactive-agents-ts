@@ -92,7 +92,7 @@ const PHASE_LABEL: Record<string, string> = {
                                 )}
                             </div>
                         ) : e.detail && 'thought' in e.detail && !e.detail.thought ? (
-                            // A reasoning pass with no thought text (thinking off: the model went straight
+                            // A kernel iteration with no thought text (thinking off: the model went straight
                             // to a tool call). Plain tick naming the call, no empty expander.
                             <div class="ra-replay-tick ra-replay-tick--stack" data-line={i}>
                                 <p class="ra-replay-tick-line">
@@ -121,7 +121,7 @@ const PHASE_LABEL: Record<string, string> = {
                                         ))}
                                     </div>
                                 ) : 'engineWrapper' in e.detail ? (
-                                    <pre class="ra-replay-detail" data-replay-detail hidden>outer engine wrapper: the execution engine brackets the whole kernel loop in one coarse think phase, so this tick opens before the kernel bootstraps and closes after it completes. Every reasoning pass below runs inside it.</pre>
+                                    <pre class="ra-replay-detail" data-replay-detail hidden>outer engine wrapper: the execution engine brackets the whole kernel loop in one coarse think phase, so this tick opens before the kernel bootstraps and closes after it completes. Every kernel iteration below runs inside it.</pre>
                                 ) : (
                                     <pre class="ra-replay-detail" data-replay-detail hidden>{e.detail.thought}</pre>
                                 )}

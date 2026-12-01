@@ -57,7 +57,7 @@ const agent = await ReactiveAgents.create()
   .build();
 ```
 
-Rationale is an **audit feature, not a performance one** — the per-tool-call `<rationale>` block is pure decode/token cost with no quality benefit (ablation: enabling it added ~20–27% output tokens / latency on rationale-emitting local models, flat quality). Turn it on when you need an auditable "why" trail in the debrief; leave it off for lowest cost/latency.
+Rationale is an **audit feature, not a performance one** — the per-tool-call `<rationale>` block is pure decode/token cost with no quality benefit (ablation, runs with and without it compared: enabling it added ~20–27% output tokens / latency on rationale-emitting local models, flat quality). Turn it on when you need an auditable "why" trail in the debrief; leave it off for lowest cost/latency.
 
 Two things the flag does **not** change:
 
@@ -162,8 +162,6 @@ rax diagnose debrief latest
 rax diagnose debrief <runId> --json
 ```
 
-The legacy standalone bin `rax-diagnose debrief …` continues to work as well.
-
 Example output:
 
 ```text
@@ -181,7 +179,7 @@ Debrief: run abc-123
 └─ Verdict: success | 1500 tok | 2500ms
 ```
 
-Unlike `rax-diagnose replay`, which is event-centric and shows every event in the trace, `debrief` is decision-centric: it drops events that carry no rationale signal so reviewers see the audit trail, not the raw firehose.
+Unlike `rax diagnose replay`, which is event-centric and shows every event in the trace, `debrief` is decision-centric: it drops events that carry no rationale signal so reviewers see the audit trail, not the raw firehose.
 
 ## Explaining a failed run: `cause` and `attribute`
 
@@ -200,7 +198,7 @@ rax diagnose attribute --all ./traces   # tally reasons across many runs
 For custom dashboards or LLM-as-judge debriefing, read the structured shape
 straight off the run result — no trace file required. `result.debrief` carries
 the decision path, termination, and assumptions (see the next section). For a
-saved `.jsonl` trace, the `rax-diagnose debrief <trace>` CLI renders the same
+saved `.jsonl` trace, the `rax diagnose debrief <trace>` CLI renders the same
 decision-centric view. `analyzeCause(trace)`, `attributeFailure(trace)` and
 `mechanismActivity(trace)` from `@reactive-agents/trace` return the `cause` and
 `attribute` results as data.
@@ -214,7 +212,7 @@ decision-centric view. `analyzeCause(trace)`, `attributeFailure(trace)` and
 | `tool-selection`                       | Model emitted `<rationale>` block for a tool call             |
 | `curator-{kept\|dropped\|compressed\|marked-untrusted}` | `CuratorDecisionEmitted` event from context curator |
 | `strategy-switch:{from}→{to}`          | `StrategySwitched` event from the strategy evaluator         |
-| `reactive-{early-stop\|branch\|compress\|switch-strategy\|attribute}` | `ReactiveDecision` event from RI dispatcher |
+| `reactive-{early-stop\|branch\|compress\|switch-strategy\|attribute}` | `ReactiveDecision` event from the RI controller |
 | `termination:{reason}`                 | `KernelStateSnapshotEmitted` event with `terminationRationale` |
 
 Example:

@@ -49,13 +49,13 @@ const secs = (ms: number): string => `+${(ms / 1000).toFixed(1)}s`
     </div>
 
     <p class="ra-failrun-cap">
-        <code>rax-diagnose cause</code> on this run's trace, verbatim:
+        <code>rax diagnose cause</code> on this run's trace, verbatim:
     </p>
     <pre class="ra-failrun-term"><code>{diagnose.cause}</code></pre>
 
     {diagnose.attribute && (
         <details class="ra-failrun-attr">
-            <summary>Also: the <code>rax-diagnose attribute</code> output</summary>
+            <summary>Also: the <code>rax diagnose attribute</code> output</summary>
             <p class="ra-failrun-cap">
                 The tool's own output, verbatim. It reads this as a probable premature stop because it cannot know the cap was set low on purpose.
             </p>
@@ -65,7 +65,7 @@ const secs = (ms: number): string => `+${(ms / 1000).toFixed(1)}s`
 
     <figcaption class="ra-failrun-cap">
         A failed run still returns a receipt with verdict <code>{r.verdict}</code>, not a plausible-looking answer.
-        <a href="/reference/cli/diagnose/">How rax-diagnose works →</a>
+        <a href="/reference/cli/diagnose/">How rax diagnose works →</a>
     </figcaption>
 </figure>
 

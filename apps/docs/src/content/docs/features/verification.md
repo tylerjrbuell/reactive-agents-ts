@@ -17,7 +17,9 @@ The verification layer fact-checks agent outputs before they reach the user.
 
 ## One gate, two depths
 
-Every run passes through a **single result boundary** that grades the shipped
+[Verification](/concepts/how-it-fits/#verification) checks the final output
+before the [exit gate](/concepts/how-it-fits/#exit-gate) accepts it. Every
+[run](/concepts/how-it-fits/#run) passes through a **single result boundary** that grades the shipped
 answer — there is one verifier verdict per run (`receipt.verifierVerdict`,
 visible in traces as the terminal `verdict-emitted` event), not a stack of
 parallel judges:
@@ -193,10 +195,10 @@ const verificationLayer = createVerificationLayer({
 ## Integration with Execution Engine
 
 Verification runs at the **result boundary** — the single gate every run
-passes through after the Think/Act/Observe loop completes. When the
-verification score and risk level are computed, they're stored in the execution context metadata — accessible via lifecycle hooks (note: engine-level `verify`
-phase hooks fire; kernel harness-pipeline `verify` hooks have no emit site —
-no killswitch registers them — so pipeline-level verify hooks silently never
+passes through after the kernel's think/act/observe iterations complete. When the
+verification score and risk level are computed, they're stored in the execution context metadata — accessible via lifecycle hooks (note: hooks on the `verify` [lifecycle phase](/concepts/how-it-fits/#lifecycle-phase)
+fire; a `verify` [harness hook](/concepts/how-it-fits/#harness-hooks) has no emit site —
+no killswitch registers it — so harness-hook-level verify handlers silently never
 run):
 
 ```typescript

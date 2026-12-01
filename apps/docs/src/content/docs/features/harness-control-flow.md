@@ -1,8 +1,8 @@
 ---
 title: Harness Control Flow
 description: >-
-  How the kernel's entropy sensor, reactive controller, and calibration system
-  work together to guide agent reasoning.
+  How Reactive Intelligence's entropy sensor, RI controller, and calibration
+  system work together inside the harness to guide agent reasoning.
 sidebar:
   order: 11
 topic: reasoning
@@ -11,10 +11,10 @@ related:
   - reference/harness-tags
 ---
 
-The harness control flow is the real-time feedback loop that monitors and steers agent reasoning. It connects three systems — the **entropy sensor**, the **reactive controller**, and the **calibration store** — into a single evaluation pipeline that runs after every kernel iteration.
+The harness control flow is the real-time feedback loop that monitors and steers agent reasoning. It is how [Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence), one layer of the [harness](/concepts/how-it-fits/#harness), watches a run and intervenes. It connects three systems — the **entropy sensor**, the **RI controller**, and the **calibration store** — into a single evaluation pipeline that runs after every kernel [iteration](/concepts/how-it-fits/#iteration).
 
 ```
-  Kernel Step → Entropy Sensor → Score History → Controller → Decisions
+  Kernel iteration → Entropy Sensor → Score History → Controller → Decisions
                    (5 sources)                    (10 evaluators)
                        ↓                               ↓
                  Calibration Store ←─── Learning Engine
@@ -23,13 +23,13 @@ The harness control flow is the real-time feedback loop that monitors and steers
 
 ## Pipeline Overview
 
-After each Think/Act/Observe cycle, the **reactive observer** (`reactive-observer.ts`) runs two phases:
+After each iteration (think, act, observe), the **reactive observer** (`reactive-observer.ts`) runs two steps:
 
 1. **Entropy scoring** — the latest thought is scored across 5 sources (token, structural, semantic, behavioral, context pressure). The composite score and trajectory are appended to `entropyHistory`.
 
 2. **Controller evaluation** — the controller receives the full entropy history and calibrated thresholds, then runs 10 decision evaluators to determine whether action is needed.
 
-This happens automatically when `.withReactiveIntelligence()` is enabled.
+Reactive Intelligence is on by default; experimental — its configuration and behavior may change between minor releases. Tune it with `.withReactiveIntelligence({...})` (see [Configuration](#configuration)).
 
 ## Calibration Flow
 
@@ -80,7 +80,7 @@ eventBus.subscribe("CalibrationDrift", (event) => {
 
 ## Controller Evaluators
 
-The reactive controller runs 10 decision evaluators in sequence. Each evaluator examines entropy signals and may produce a decision:
+The RI controller runs 10 decision evaluators in sequence. Each evaluator examines entropy signals and may produce a decision:
 
 | Evaluator | Decision | Trigger |
 |-----------|----------|---------|
@@ -100,10 +100,10 @@ The reactive controller runs 10 decision evaluators in sequence. Each evaluator 
 Controller decisions are:
 
 1. **Published** as `ReactiveDecision` events on the EventBus for observability.
-2. **Stored** on `KernelState.meta.controllerDecisions` for the termination oracle.
+2. **Stored** on `KernelState.meta.controllerDecisions` for the [exit gate](/concepts/how-it-fits/#exit-gate).
 3. **Accumulated** in `controllerDecisionLog` for the `pulse` meta-tool to report.
 
-The termination oracle checks for `early-stop` decisions and signals the kernel runner to exit the loop, potentially saving multiple iterations.
+The exit gate checks for `early-stop` decisions and ends the kernel loop, potentially saving multiple iterations.
 
 ## Configuration
 

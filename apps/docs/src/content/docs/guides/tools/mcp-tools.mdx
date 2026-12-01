@@ -343,7 +343,7 @@ For MCP tools the mapping is: a trusted `readOnlyHint: true` (or an operator `re
 
 The effect also decides whether an approval policy gates the tool. With any `.withApprovalPolicy()` set, an MCP tool whose effect is `write` (`destructiveHint: true` or `readOnlyHint: false`) is gated automatically, even from an untrusted server. A `read` tool is not gated. An `unknown` tool is not gated by default, the same rule as a custom tool without `requiresApproval`. To gate one, name it in the policy's `tools` by its prefixed name (`"github/create_issue"`, that is `server/tool`), or match it with a `requireFor` predicate on `toolName`.
 
-The gate reads the live tool registry on each reasoning pass, so it covers every tool the MCP servers listed. Before 0.19, MCP tools were never gated automatically. The full list of what a policy gates is in [Human-in-the-Loop Approval](/guides/durable-hitl/#what-a-policy-gates).
+The gate reads the live tool registry on each kernel pass, so it covers every tool the MCP servers listed. Before 0.19, MCP tools were never gated automatically. The full list of what a policy gates is in [Human-in-the-Loop Approval](/guides/durable-hitl/#what-a-policy-gates).
 
 ## Cleanup
 

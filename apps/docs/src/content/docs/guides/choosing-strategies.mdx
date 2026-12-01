@@ -16,7 +16,7 @@ related:
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Reactive Agents ships eight reasoning strategies. Picking the right one has a significant impact on token usage, latency, and answer quality. This is the one page that explains what each strategy does and how to choose between them. Other pages (the [Reasoning guide](../reasoning/), [Local Models](../local-models/), [Choosing a Stack](../choosing-a-stack/)) summarize and link here.
+Reactive Agents ships eight reasoning strategies. A [strategy](/concepts/how-it-fits/#strategy) does not bring its own loop: it decides how many [passes](/concepts/how-it-fits/#pass) of the [kernel](/concepts/how-it-fits/#kernel) to run and in what shape (`direct` makes a single model call with no kernel loop). Picking the right one has a significant impact on token usage, latency, and answer quality. This is the one page that explains what each strategy does and how to choose between them. Other pages (the [Reasoning guide](../reasoning/), [Local Models](../local-models/), [Choosing a Stack](../choosing-a-stack/)) summarize and link here.
 
 <Aside type="tip" title="If you don't want to think about it">
 Use **Adaptive** — it auto-selects per task: `reasoning: { defaultStrategy: "adaptive" }` (declarative) or `.withReasoning({ defaultStrategy: "adaptive" })` (builder). Or use the default **ReAct** — it works for ~80% of agent workloads. Only switch to one of the others when you have a specific reason from the decision tree below.
@@ -139,7 +139,7 @@ Generates a structured JSON plan before taking any action, then executes each st
 - Produces structured, auditable output
 - Plans are persisted in SQLite for inspection and replay
 
-**Loop:** **Plan** (numbered, typed steps) → **Execute** each step (direct tool call, single LLM analysis, or a scoped ReAct kernel) → **Reflect** against the plan → **Refine** with a revised plan if gaps remain.
+**Loop:** **Plan** (numbered, typed steps) → **Execute** each step (direct tool call, single LLM analysis, or a scoped kernel pass) → **Reflect** against the plan → **Refine** with a revised plan if gaps remain.
 
 **Options** (under `strategies.planExecute`, builder-only): `maxRefinements` (default 2), `reflectionDepth` (`"shallow"` or `"deep"`, default `"deep"`), `stepRetries` (default 1), `stepKernelMaxIterations` (derived as `max(5, ceil(runMaxIterations / planLength))` unless set) and `planMode` (`"linear"` or `"dag"`, default `"linear"`). The plan schema, cross-step references, error recovery and persistence are documented in [Reasoning: Structured Plan Engine](../reasoning/#structured-plan-engine).
 
@@ -232,7 +232,7 @@ A single LLM call with no reasoning loop — no think/act/observe cycle, no tool
 The LLM generates a TypeScript IIFE that runs inside a Worker-thread sandbox. Tools are exposed as normal async functions and called directly in generated code — no JSON tool-call schema round-trip per call.
 
 **Strengths:**
-- Multi-tool orchestration expressed as control flow (loops, conditionals) instead of N sequential tool-call turns
+- Multi-tool orchestration expressed as control flow (loops, conditionals) instead of N sequential tool-call iterations
 - Handles pure computation tasks with no tools at all
 
 **Requirements:** A model capable of generating syntactically valid TypeScript. Experimental — API surface and sandboxing behavior may still change. See [Code-Action](/features/code-action/) for the full sandbox model.
@@ -243,7 +243,7 @@ The LLM generates a TypeScript IIFE that runs inside a Worker-thread sandbox. To
 
 When you enable strategy switching, the framework monitors execution and can automatically switch to a different strategy mid-run if the current one appears to be stuck.
 
-Strategy switching is **off by default**. You turn it on with `enableStrategySwitching: true`. It was on by default until we measured it. In the 2026-11-05 ablation on local models (qwen3:4b, cogito:8b), switching gave no measurable accuracy gain: -6.2pp, which is inside the noise. It also added 28% more billed tokens, and 41% more on one task. None of the 14 runs that switched in the follow-up went on to solve the task. Turn it on if your own measurements show it helps on your workload.
+Strategy switching is **off by default**. You turn it on with `enableStrategySwitching: true`. It was on by default until we measured it. In the 2026-11-05 ablation (the same tasks run with and without switching) on local models (qwen3:4b, cogito:8b), switching gave no measurable accuracy gain: -6.2pp, which is inside the noise. It also added 28% more billed tokens, and 41% more on one task. None of the 14 runs that switched in the follow-up went on to solve the task. Turn it on if your own measurements show it helps on your workload.
 
 <Tabs syncKey="syntax">
   <TabItem label="Declarative">

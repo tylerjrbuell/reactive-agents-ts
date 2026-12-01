@@ -173,7 +173,7 @@ Every path in a command, including a redirect target, must stay inside the worki
 
 ### Describe the workspace to the model (`workspaceContext`)
 
-`workspaceContext: true` adds a short description of the working directory to the `Environment:` block of the system prompt at each run start. The model then sees where it is, what the project contains and which scripts it declares, without spending tool calls to find out. Off by default; an ablation decides any default change.
+`workspaceContext: true` adds a short description of the working directory to the `Environment:` block of the system prompt at each run start. The model then sees where it is, what the project contains and which scripts it declares, without spending tool calls to find out. Off by default; an ablation (runs with and without it, compared) decides any default change.
 
 ```typescript
 import { ReactiveAgents } from "reactive-agents";

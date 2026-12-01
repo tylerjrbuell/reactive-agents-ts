@@ -16,7 +16,7 @@ related:
 > **Not the `plan-execute-reflect` strategy.** This page covers `agent.plan()` and `agent.execute(plan)`, an experimental way to review a plan before it runs. The `plan-execute-reflect` reasoning strategy is a different feature: see [Choosing a Strategy](/guides/choosing-strategies/).
 
 Some tasks deserve a look before they run. `agent.plan(input)` reasons through
-the task **without running any capability tool** and returns a `Plan`: a goal and
+the task **without running any tool that does work** and returns a `Plan`: a goal and
 an ordered list of steps. You can show it, edit it, store it, and then run it with
 `agent.execute(plan)`. The run starts from that list and the result reports which
 steps got done.
@@ -45,7 +45,7 @@ A plan is the agent's advisory checklist, not a second store. A step that names 
 
 ## `agent.plan(input, options?)`
 
-Runs the task under **plan posture**. Only the planning tools are offered: `todo` (when the agent has it), `brief` and `final-answer`. Every capability tool is refused, so a plan run never writes, fetches or executes anything.
+Runs the task under **plan posture**. Only the planning tools are offered: `todo` (when the agent has it), `brief` and `final-answer`. Every other tool (built-in, custom, MCP or sub-agent) is refused, so a plan run never writes, fetches or executes anything.
 
 The returned plan always has steps. If the model records a `todo` list, that list is the plan. If it only writes the plan as prose, the harness reads the numbered or bulleted step lines from the reply and records them (`source: "harness-derived"`, step ids `"1"` to `"n"`). If the reply holds no steps at all, `plan()` rejects with `PlanNoStepsError`, which carries the `goal` and the `reply`.
 
@@ -116,7 +116,7 @@ for await (const e of session.runStream("go", { density: "full" })) { /* seeded 
 
 ## Plan tool catalog
 
-Plan posture names the tools execution will have, by name (MCP tools grouped by server), so steps can say `tool: name`. A step's tool hint rides the plan into the seeded checklist, so the execute run can tell when a step's named tool has succeeded. It is on by default; the 2026-11-16 ablation measured no lift and no harm (+5.6 and +11.1pp on two local models, within noise, at roughly 8 to 11% more billed tokens). Turn it off with the harness config or the environment:
+Plan posture names the tools execution will have, by name (MCP tools grouped by server), so steps can say `tool: name`. A step's tool hint rides the plan into the seeded checklist, so the execute run can tell when a step's named tool has succeeded. It is on by default; the 2026-11-16 ablation (runs with and without it, compared) measured no lift and no harm (+5.6 and +11.1pp on two local models, within noise, at roughly 8 to 11% more billed tokens). Turn it off with the harness config or the environment:
 
 ```ts
 const agent = await ReactiveAgents.create()

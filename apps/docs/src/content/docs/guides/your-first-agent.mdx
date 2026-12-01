@@ -210,7 +210,7 @@ legacy asymmetry noted at the end. Read the fields in this order:
    `final_answer`, `max_iterations`, `guard_stop`, `end_turn`, `llm_error`, or
    `abstained`. `guard_stop` means a harness guard (loop, stall, low progress)
    stopped a failed run before the iteration cap; the guard's own reason is the
-   `AgentCompleted` event's `terminationReason` (or run `rax-diagnose cause`). When `abstained`, `result.abstention`
+   `AgentCompleted` event's `terminationReason` (or run `rax diagnose cause`). When `abstained`, `result.abstention`
    carries the reason and what was missing.
 4. **`result.goalAchieved`** — the semantic readout: `true` delivered a final
    answer, `false` exhausted/errored/declined, `null` ambiguous (the model
@@ -265,7 +265,7 @@ const agent = await ReactiveAgents.create()
     phase: "think",
     timing: "after",
     handler: (ctx) => {
-      // think hooks receive { phase, iteration, state } on each kernel turn (no ctx.metadata)
+      // think hooks receive { phase, iteration, state } on each kernel iteration (no ctx.metadata)
       if (!("metadata" in ctx)) {
         console.log(`[think] turn ${ctx.iteration}, tokens so far: ${ctx.state.tokens}`);
       }
@@ -333,7 +333,7 @@ test("answers deterministically", async () => {
   />
   <LinkCard
     title="Architecture"
-    description="The full layer system, 12-phase lifecycle, and the kernel structure."
+    description="The full layer system, the run lifecycle, and the kernel structure."
     href="../../concepts/architecture/"
   />
 </CardGrid>

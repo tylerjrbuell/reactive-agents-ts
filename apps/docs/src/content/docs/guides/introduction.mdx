@@ -1,9 +1,9 @@
 ---
 title: Introduction
 description: >-
-  Agents you can control, audit and improve. A composable TypeScript agent
-  harness framework for building reliable LLM agents — the same code from a
-  local 4B model to frontier APIs, on a typed, observable 12-phase engine.
+  Agents you can control, audit and improve. An open-source TypeScript
+  framework for building agents, built on a controllable, observable harness
+  that runs reliably on local models and frontier APIs.
 sidebar:
   order: 1
 topic: getting-started
@@ -15,7 +15,11 @@ related:
 
 import { Aside, Card, CardGrid, LinkCard, Tabs, TabItem } from '@astrojs/starlight/components';
 
-**Agents you can control, audit and improve.** Reactive Agents builds TypeScript agents that can finish the job on a 4B local model or a frontier API, with an evidence receipt for every run (Ed25519-signable) and a trace you can diagnose a failed run from. It's built on [Effect-TS](https://effect.website), so the runtime is type-safe, observable, and composable end to end.
+**Agents you can control, audit and improve.** Reactive Agents is an open-source TypeScript framework for building agents, built on a controllable, observable [harness](/concepts/how-it-fits/#harness) that runs reliably on local models and frontier APIs. The same agent can finish the job on a 4B local model or a frontier API, with an evidence receipt for every run (Ed25519-signable) and a trace you can diagnose a failed run from. It's built on [Effect-TS](https://effect.website), so the runtime is type-safe, observable, and composable end to end.
+
+<Aside type="note" title="Terms used in these docs">
+You build an **agent** with the builder. The agent runs a task as a **run**. The **runtime** takes each run through 12 **lifecycle phases**, and inside them the **harness** governs the model's work: a **strategy** drives the **kernel**, the one reasoning loop, one **iteration** (model turn) at a time until the **exit gate** ends the run. Every term is defined in [How Reactive Agents fits together](/concepts/how-it-fits/) and listed in the [glossary](/reference/glossary/).
+</Aside>
 
 <Aside type="tip" title="At a glance">
 Every prompt, tool call, and reasoning step is a **typed event you can subscribe to** — no hidden prompts, no proprietary loop. A self-healing tool layer repairs malformed tool calls before they fail, so the *same code* runs on a local 4B Ollama model and on Claude, GPT, or Gemini.
@@ -38,14 +42,14 @@ Reactive Agents solves each of these with a layered, composable architecture:
 |---------|----------|
 | No type safety | Effect-TS schemas validate every boundary |
 | Monolithic | Layer system — enable only what you need |
-| Opaque | 12-phase execution engine with lifecycle hooks |
+| Opaque | A run lifecycle of 12 phases with hooks, typed events and a trace for every run |
 | Unsafe | Built-in guardrails, verification, and cost controls |
 
 ## What makes it different
 
 <CardGrid>
   <Card title="Transparent harness" icon="magnifier">
-    Every one of the 12 phases emits typed events with `before` / `after` / `on-error` hooks. System prompts are readable templates, not buried strings. Raw provider clients ship standalone — skip the harness entirely if you want.
+    Every one of the 12 lifecycle phases emits typed events with `before` / `after` / `on-error` hooks. System prompts are readable templates, not buried strings. Raw provider clients ship standalone — skip the harness entirely if you want.
   </Card>
   <Card title="Reliable on local models" icon="setting">
     A 4-stage healing pipeline repairs malformed tool calls on the fly — deterministic string/type fixes instead of an LLM reprompt — so local Ollama models can run the same tool-calling loop as frontier APIs.
@@ -92,15 +96,15 @@ const agent = await ReactiveAgents.create()
   </TabItem>
 </Tabs>
 
-### 12-Phase Execution Engine
+### The run lifecycle (12 lifecycle phases)
 
-Every agent task flows through a deterministic lifecycle:
+Every run flows through a deterministic lifecycle of 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase):
 
 1. **Bootstrap** — Load memory context
 2. **Guardrail** — Safety checks on input
 3. **Cost Route** — Select optimal model tier
 4. **Strategy Select** — Choose reasoning strategy
-5. **Think** — LLM completion (one or more iterations)
+5. **Think** — model turn (once per kernel [iteration](/concepts/how-it-fits/#iteration))
 6. **Act** — Tool execution
 7. **Observe** — Append tool results to context
 8. **Verify** — Fact-check output (entropy, decomposition, NLI)
@@ -109,7 +113,7 @@ Every agent task flows through a deterministic lifecycle:
 11. **Audit** — Emit audit events (tokens, cost, strategy, duration)
 12. **Complete** — Return final result with metadata
 
-Each phase supports `before`, `after`, and `on-error` lifecycle hooks.
+Each phase supports `before`, `after`, and `on-error` [lifecycle hooks](../hooks/). Think, act and observe repeat inside the harness: the [kernel](/concepts/how-it-fits/#kernel) runs one iteration at a time until the [exit gate](/concepts/how-it-fits/#exit-gate) decides the run is done.
 
 ### Interaction Modes (standalone package)
 
@@ -129,6 +133,6 @@ It is used directly, not through `createAgent` or the builder: `createInteractio
 <CardGrid>
   <LinkCard title="Quickstart" description="Build your first agent in 5 minutes — provider key + 3 lines." href="../quickstart/" />
   <LinkCard title="Installation" description="Set up your project (Bun or Node.js 22.5+)." href="../installation/" />
-  <LinkCard title="Architecture" description="Understand the composable layer system." href="../../concepts/architecture/" />
+  <LinkCard title="How It Fits Together" description="The one picture: harness, strategy, kernel, iteration, gates." href="../../concepts/how-it-fits/" />
   <LinkCard title="Typed Structured Output" description="Turn any agent into a typed extractor — new in v0.12." href="../structured-output/" />
 </CardGrid>

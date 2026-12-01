@@ -196,6 +196,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/404/` | keep | self | (framework) | Starlight-owned 404; excluded from orphan checks |
 | `/concepts/agent-lifecycle/` | keep | self | Concepts | 0 inbound content links; link from architecture and hooks |
 | `/concepts/architecture/` | keep | self | Concepts | absorbs concepts/layer-system |
+| `/concepts/how-it-fits/` | keep | self | Concepts | ontology page (2026-12-01) |
 | `/concepts/composable-kernel/` | keep | self | Concepts |  |
 | `/concepts/decision-tracing/` | keep | self | Concepts | canonical for "why did this run end" |
 | `/concepts/effect-ts/` | keep | self | Concepts |  |
@@ -223,6 +224,8 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/features/code-action/` | keep | self | Build > Capabilities |  |
 | `/features/cortex/` | keep | self | Cortex | top-level group instead of nested under How It Works |
 | `/features/cortex/approvals-and-questions/` | keep | self | Cortex |  |
+| `/features/cortex/toolsets/` | new | self | Cortex | custom toolsets (2026-12-01) |
+| `/features/cortex/variables/` | new | self | Cortex | variables and secrets (2026-12-01) |
 | `/features/cortex/chat-and-composer/` | split (DONE 2026-11-17) | self (hub) | Cortex | hub 617 words (router, slash commands at a glance); children below |
 | `/features/cortex/chat-and-composer/sessions-and-turns/` | new | self | Cortex | turn transcript, run endings, cost, goals and to-do, failed turns, rich answers, environment changes |
 | `/features/cortex/chat-and-composer/composer-and-config/` | new | self | Cortex | composer chips, quick bar and Config popover, skills, documents, @ tagging, attachments |
@@ -334,6 +337,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/reference/builder-api/reasoning-and-tools/` | new | self | Reference > Builder API | withReasoning, withTools, meta-tools, skills, option shapes |
 | `/reference/builder-api/safety-and-quality/` | new | self | Reference > Builder API | guardrails, contracts, verification, judgment, approval, durable runs |
 | `/reference/cheatsheet/` | keep | self | Reference |  |
+| `/reference/glossary/` | keep | self | Reference | ontology glossary (2026-12-01) |
 | `/reference/cli/` | split (DONE 2026-11-17) | self | Rax CLI | 1.9k words; `rax diagnose` moved to a child, heading kept as a pointer; listed once, in the Rax CLI group |
 | `/guides/serve-over-mcp/` | new | self | Build > Connect | serve an agent to MCP hosts: agent.serveMCP(), rax serve --protocol mcp, host config, security, limits |
 | `/reference/cli/keys/` | new | self | Rax CLI | rax keys set/list/remove, IN USE column, key precedence (env > stored), REACTIVE_AGENTS_KEYS_DIR, store files, exit codes; split from reference/cli 2026-11-30 to keep it under 3,500 words |

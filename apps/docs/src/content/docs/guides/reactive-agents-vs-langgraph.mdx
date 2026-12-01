@@ -29,7 +29,7 @@ are covered in the [Builder API reference](/reference/builder-api/).
 | Compile-time type safety | End-to-end: typed errors, schema-validated boundaries | TypeScript types on state via annotations |
 | Prebuilt agent loop | `.withReasoning()` + 8 strategies | `createReactAgent` prebuilt |
 | Reasoning strategies built in | ReAct, Blueprint, Reflexion, Plan-Execute, Tree-of-Thought, Adaptive, Direct, Code-Action | ReAct prebuilt; others authored as custom graphs |
-| Custom control flow | 12-phase engine + per-phase hooks | Arbitrary node/edge graphs (very flexible) |
+| Custom control flow | Fixed run lifecycle (12 lifecycle phases) + per-phase hooks | Arbitrary node/edge graphs (very flexible) |
 | Local model parity | First-class (Ollama 4B+, same code as frontier) | Via provider integrations (e.g. `ChatOllama`) |
 | Providers | Anthropic, OpenAI, Gemini, Groq, xAI, Ollama, LiteLLM (40+), Test | Any LangChain `Chat*` model integration |
 | Tools | MCP-native, typed `ToolDefinition` | `tool()` + ToolNode; MCP via adapters |
@@ -53,7 +53,7 @@ Reactive Agents is built on Effect-TS, so service boundaries, tool I/O, and hook
 
 ### Control flow model
 
-This is the central philosophical split. LangGraph asks you to **draw the machine**: declare a state object, add nodes (functions that read/write state), and connect them with edges (including conditional edges that branch on state). That is enormously flexible — cycles, branches, subgraphs, and human pauses are all first-class — and it is the right tool when your control flow is genuinely a custom graph. Reactive Agents instead gives you a **fixed 12-phase execution engine** (`bootstrap → guardrail → cost-route → strategy-select → think → act → observe → verify → memory-flush → cost-track → audit → complete`) with `before`/`after`/`on-error` hooks at each phase, plus a choice of reasoning strategy. You compose behavior by adding layers rather than authoring the graph. Less raw flexibility, less wiring.
+This is the central philosophical split. LangGraph asks you to **draw the machine**: declare a state object, add nodes (functions that read/write state), and connect them with edges (including conditional edges that branch on state). That is enormously flexible — cycles, branches, subgraphs, and human pauses are all first-class — and it is the right tool when your control flow is genuinely a custom graph. Reactive Agents instead gives you a **fixed run lifecycle of 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase)** (`bootstrap → guardrail → cost-route → strategy-select → think → act → observe → verify → memory-flush → cost-track → audit → complete`) with `before`/`after`/`on-error` hooks at each phase, plus a choice of reasoning strategy. You compose behavior by adding layers rather than authoring the graph. Less raw flexibility, less wiring.
 
 ### Model support & local models
 

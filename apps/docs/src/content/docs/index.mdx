@@ -1,9 +1,9 @@
 ---
 title: Reactive Agents
-description: Agents you can control, audit and improve. An open-source TypeScript agent harness for controllable execution, end-to-end observability, and reliable runs on local models and frontier APIs.
+description: Agents you can control, audit and improve. An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs.
 template: splash
 hero:
-    tagline: 'Agents you can control, audit and improve. An open-source TypeScript agent harness for controllable execution, end-to-end observability, and reliable runs on local models and frontier APIs.'
+    tagline: 'Agents you can control, audit and improve. An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs.'
     image:
         file: ../../assets/logo-dark.svg
     actions:
@@ -72,9 +72,9 @@ import demoGif from '../../assets/local-vs-frontier.gif'
 
 - **The same code runs on a local or a hosted model.** A 4B Ollama model or Claude, GPT or Gemini: only the model line changes. Per-model context profiles, tool-call healing, output verification and a single termination check do the adapting. [See the demo](/guides/examples/#demos).
 - **A receipt for every run.** Each run returns a claim-to-evidence record with a verdict. Ed25519 signing is off by default: add `.withReceiptSigning()` or set `RA_RECEIPT_KEY`. [Builder reference](/reference/builder-api/safety-and-quality/).
-- **Failed runs explain themselves.** Every run writes a trace, and `rax-diagnose cause <runId>` names why it failed. Each of the 12 execution phases has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax-diagnose](/reference/cli/diagnose/) · [Snapshot & replay](/features/snapshot-replay/).
+- **Failed runs explain themselves.** Every run writes a trace, and `rax diagnose cause <runId>` names why it failed. Each of the 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase) of a run has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax diagnose](/reference/cli/diagnose/) · [Snapshot & replay](/features/snapshot-replay/).
 - **Runs can survive a crash.** Opt in with `.withDurableRuns()`: the run checkpoints each step and a fresh process resumes it. [Durable execution](/guides/durable-execution/).
-- **Quiet and private by default.** No telemetry unless you opt in (`DO_NOT_TRACK` always wins), and output is quiet when piped. Memory, guardrails, cost routing and durability run only when you add them with a `.with*()` call. The entropy sensor (Reactive Intelligence) is on by default and sends no data anywhere. [Observability](/features/observability/).
+- **Quiet and private by default.** No telemetry unless you opt in (`DO_NOT_TRACK` always wins), and output is quiet when piped. Memory, guardrails, cost routing and durability run only when you add them with a `.with*()` call. [Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence), the harness layer that watches entropy and progress signals and intervenes, is on by default (experimental) and sends no data anywhere. [Observability](/features/observability/).
 - **A local studio, no hosted dashboard.** Cortex shows runs live, lets you inspect traces and build agents, all on your machine. [Cortex](/features/cortex/).
 
 </div>
@@ -106,7 +106,7 @@ import demoGif from '../../assets/local-vs-frontier.gif'
             <div class="ra-stat">
                 <span class="ra-stat-icon">🔁</span>
                 <span class="ra-stat-value">{metrics.phases}</span>
-                <span class="ra-stat-label">Execution Phases</span>
+                <span class="ra-stat-label">Lifecycle Phases</span>
             </div>
         </div>
     </div>
@@ -123,13 +123,13 @@ import demoGif from '../../assets/local-vs-frontier.gif'
 
 No script, no actor. This plays back one real live run on `gemma4:e4b`, a ~4B-class local model with no API key, paced from its actual timing: the task it got, every phase and tool call it made in order, and what it produced. Everything below this point (phases fired, the trust receipt, the debrief) is synthesized from this exact same run.
 
-Watch the third reasoning pass: after writing `data.json`, the model put the report in its reply instead of writing `./report.md` and tried to finish. The exit gate refused the answer because the file was still outstanding, and the model wrote it on the next pass. That is the harness catching a premature answer; this run was picked as the median of three by wall time, not for that moment.
+Watch the third [iteration](/concepts/how-it-fits/#iteration) (model turn): after writing `data.json`, the model put the report in its reply instead of writing `./report.md` and tried to finish. The [exit gate](/concepts/how-it-fits/#exit-gate) refused the answer because the file was still outstanding, and the model wrote it on the next iteration. That is the harness catching a premature answer; this run was picked as the median of three by wall time, not for that moment.
 
 <RunReplay />
 
 ### And when it fails
 
-Runs fail too. Here is the same agent with its iteration budget cut to force a failure, and what `rax-diagnose cause` reports about it.
+Runs fail too. Here is the same agent with its iteration budget cut to force a failure, and what `rax diagnose cause` reports about it.
 
 <RunFailed />
 
@@ -166,7 +166,7 @@ Click a screenshot to enlarge it.
 
 ## Every phase, visible
 
-The engine has 12 phases. Here's exactly which ones fired **for the run above**, and which stayed off because nothing in the config asked for them. Composable means opt-in, not "always-on and hidden."
+The runtime takes every run through 12 lifecycle phases. Here's exactly which ones fired **for the run above**, and which stayed off because nothing in the config asked for them. Composable means opt-in, not "always-on and hidden."
 
 <RunPhases />
 
@@ -208,7 +208,7 @@ The receipt grades the evidence trail. The debrief explains the reasoning, inclu
 
 ## Reliable across every model tier
 
-That run above was local. Swap one line and the identical code finishes the same class of task on a frontier model: **tool-call healing, verification, and a single-owner termination oracle** make the harness the reliable part, not the model.
+That run above was local. Swap one line and the identical code finishes the same class of task on a frontier model: **tool-call healing, verification, and a single exit gate** make the harness the reliable part, not the model.
 
 <img
   src={demoGif.src}
@@ -338,7 +338,7 @@ This is **harness engineering**, and there are three honest paths:
 
 <div class="ra-harness-pick">
     <Card title="Use a transparent harness ← Reactive Agents" icon="approve-check">
-        Every phase emits typed events. The 12-phase pipeline exposes
+        Every lifecycle phase emits typed events and exposes
         before/after/on-error hooks; system prompts are readable templates,
         not buried strings; raw provider clients ship standalone so you
         can skip the harness entirely. Components like the healing pipeline,
@@ -349,7 +349,7 @@ This is **harness engineering**, and there are three honest paths:
     </Card>
 </div>
 
-If you're going to spend the time anyway, spend it on **your agent's logic** — not on rebuilding tool-call recovery, context curation, and termination oracles for the third time this year.
+If you're going to spend the time anyway, spend it on **your agent's logic** — not on rebuilding tool-call recovery, context curation, and stop logic for the third time this year.
 
   </div>
 </div>
@@ -384,8 +384,8 @@ If you're going to spend the time anyway, spend it on **your agent's logic** —
         call.
     </Card>
     <Card title="Guaranteed termination" icon="approve-check">
-        All 12 phases route stop decisions through a single-owner termination
-        arbitrator, with a loop detector and iteration cap built in. A CI lint
+        Every run ends at a single exit gate, the one place that decides a
+        pass is done, with a loop detector and iteration cap built in. A CI lint
         guard prevents new bypass paths. Agents finish cleanly instead of
         hanging or looping.
     </Card>
@@ -422,7 +422,7 @@ Everything below backs the six points above: the same code on any model tier, a 
         no hidden coupling, no surprise state, no wasted resources.
     </Card>
     <Card title="Observable Execution Engine" icon="magnifier">
-        **12-phase deterministic lifecycle** with `before` / `after` /
+        **Deterministic run lifecycle of 12 phases** with `before` / `after` /
         `on-error` hooks per phase. Every phase emits spans, metrics, and
         EventBus events. You see what your agent decided, why, in what order, at
         what cost — no manual instrumentation required.
@@ -611,7 +611,7 @@ Shape any agent signal — system prompts, tool results, nudges, lifecycle event
 
 ## Flight Recorder — Snapshot, Replay & Diagnose
 
-Every run is a recording. Re-run any recorded trace **deterministically** with prompt or model overrides — tool results held constant — so you can prove *what* your agent did and *why*, then bisect a regression against the exact same inputs. `rax-diagnose` reads the structured trace and root-causes failures from data, not log-spelunking. Local-first and Reactive-Agents-native: the receipts live with you, not in a vendor's funnel.
+Every run is a recording. Re-run any recorded trace **deterministically** with prompt or model overrides — tool results held constant — so you can prove *what* your agent did and *why*, then bisect a regression against the exact same inputs. `rax diagnose` reads the structured trace and root-causes failures from data, not log-spelunking. Local-first and Reactive-Agents-native: the receipts live with you, not in a vendor's funnel.
 
 → [Snapshot & Replay](/features/snapshot-replay) · [rax CLI](/reference/cli)
 
@@ -640,7 +640,7 @@ Interactive prompts guide you through template (`minimal`, `with-tools`, `stream
 
 ## Architecture at a Glance
 
-<p class="ra-flow-legend">12-phase lifecycle · phases marked <span>↻ </span>run inside the loop body</p>
+<p class="ra-flow-legend">Run lifecycle (12 lifecycle phases) · phases marked <span>↻ </span>run inside the loop body</p>
 
 <div class="ra-flow-grid">
   <div class="ra-phase">
@@ -661,7 +661,7 @@ Interactive prompts guide you through template (`minimal`, `with-tools`, `stream
   </div>
   <div class="ra-phase" data-loop="1">
     <span class="ra-phase-num">05</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">think</p><p class="ra-phase-desc">LLM reasoning pass (one per model turn in the loop)</p></div>
+    <div class="ra-phase-body"><p class="ra-phase-name">think</p><p class="ra-phase-desc">Model turn (once per kernel iteration)</p></div>
   </div>
   <div class="ra-phase" data-loop="1">
     <span class="ra-phase-num">06</span>
@@ -692,6 +692,8 @@ Interactive prompts guide you through template (`minimal`, `with-tools`, `stream
     <div class="ra-phase-body"><p class="ra-phase-name">complete</p><p class="ra-phase-desc">Build AgentResult with full metadata</p></div>
   </div>
 </div>
+
+Inside the loop body, the [harness](/concepts/how-it-fits/#harness) runs the [kernel](/concepts/how-it-fits/#kernel) one iteration at a time until the exit gate ends the run. [How Reactive Agents fits together &rarr;](/concepts/how-it-fits/)
 
 [See full installation guide &rarr;](guides/installation/)
 

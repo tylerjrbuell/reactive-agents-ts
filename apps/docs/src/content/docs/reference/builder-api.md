@@ -317,7 +317,7 @@ await using agent = await ReactiveAgents.create()
     phase: "think",
     timing: "after",
     handler: (ctx) => {
-      // think receives { phase, iteration, state } per kernel turn
+      // think receives { phase, iteration, state } per kernel iteration
       if (!("metadata" in ctx)) {
         console.log(`Iteration ${ctx.iteration}, tokens: ${ctx.state.tokens}`);
       }

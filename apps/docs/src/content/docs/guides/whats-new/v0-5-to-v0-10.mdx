@@ -35,7 +35,7 @@ The biggest release since v0.9 — `0.10.0` through `0.10.6`, shipped over four 
 #### Production safety hardened
 
 - **`@reactive-agents/diagnose`** — Standalone npm package detects system-prompt, API-key, credential, and internal-instruction leaks in any output. Deterministic regex-based detection with false-positive filters — no extra LLM call.
-- **Single-owner termination** — All 12 phases route stop decisions through one arbitrator. CI lint guard prevents future bypass paths. Agents always finish cleanly, never get stuck.
+- **Single-owner termination** — All 12 phases route stop decisions through one arbitrator. CI lint guard prevents future bypass paths. Agents always finish cleanly, never get stuck. *(Clarification, 2026-12: the arbitrator is the kernel's [exit gate](/concepts/how-it-fits/#exit-gate). Every stop decision inside the kernel loop goes through it; the 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase) of a run do not each make stop decisions.)*
 
 #### Better runtime + tooling
 

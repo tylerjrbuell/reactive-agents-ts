@@ -107,7 +107,7 @@ const agent = await ReactiveAgents.create()
 | `.withRetryPolicy({ maxRetries, backoffMs })` | Retry on transient LLM failures |
 | `.withFallbacks({ providers })` | Ordered provider cascade — falls back to the next provider on any error |
 | `.withErrorHandler(fn)` | Global error callback |
-| `.withMinIterations(n)` | Continue until the run reaches N kernel turns (`metadata.iterations`); stops early if a continuation adds no turn |
+| `.withMinIterations(n)` | Continue until the run reaches N kernel iterations (`metadata.iterations`); stops early if a continuation adds no iteration |
 | `.withVerificationStep({ mode: "reflect" })` | LLM self-review; on a REVISE verdict it re-runs once with the feedback so the answer is actually revised |
 | `.withOutputValidator(fn)` | Retry until output passes a predicate |
 | `.withCustomTermination(fn)` | User-defined "done" check |
@@ -316,22 +316,22 @@ Full reference: [CLI Commands](/reference/cli/).
 
 ## Mental model
 
-**A `ReactiveAgent` is a runtime built from composable `Layer`s.** Each `.with*()` adds a Layer. `build()` composes them into the `ExecutionEngine`'s 12-phase lifecycle. `agent.run()` flows a task through all 12 phases. Hooks intercept any phase. Events fire from every phase. No singletons, no global state — each agent is its own isolated runtime.
+**A `ReactiveAgent` is a runtime built from composable `Layer`s.** Each `.with*()` adds a Layer. `build()` composes them into the `ExecutionEngine`'s run lifecycle (12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase)). `agent.run()` flows a task through all 12 phases. Hooks intercept any phase. Events fire from every phase. No singletons, no global state — each agent is its own isolated runtime.
 
 ```
 .withProvider() · .withReasoning() · .withTools() · .withMemory()
                           ↓
                   build() composes Layers
                           ↓
-                   12-phase ExecutionEngine
+        ExecutionEngine (12 lifecycle phases)
                           ↓
                 bootstrap → guardrail → cost-route → strategy-select
                           ↓
-                       ⟲ think → act → observe ⟲
+                       ⟲ think → act → observe ⟲   (one kernel iteration each loop)
                           ↓
                   verify → memory-flush → cost-track → audit → complete
                           ↓
                       AgentResult
 ```
 
-For the deep dive, see [Architecture](/concepts/architecture/) and [Layer System](/concepts/layer-system/).
+For the deep dive, see [How It Fits Together](/concepts/how-it-fits/), [Architecture](/concepts/architecture/) and [Layer System](/concepts/layer-system/). Every term is in the [Glossary](/reference/glossary/).

@@ -37,7 +37,7 @@ const agent = await ReactiveAgents.create()
     hallucinationThreshold: 0.15,  // flag if hallucination score > 0.15
     passThreshold: 0.75,           // reject outputs scoring below 0.75
   })
-  .withVerificationStep({ mode: "reflect" })  // add a reflection phase at the end
+  .withVerificationStep({ mode: "reflect" })  // add a reflection pass at the end
   .build();
 ```
 
@@ -66,7 +66,7 @@ const agent = await ReactiveAgents.create()
 ### withVerificationStep() — post-reasoning verification pass
 
 ```ts
-// Adds a dedicated verification phase after the main reasoning loop:
+// Adds a dedicated verification pass after the main kernel loop:
 
 .withVerificationStep({ mode: "reflect" })
 // Agent reflects on its own output for accuracy and completeness.
@@ -162,7 +162,7 @@ const rubric = {
 
 - `.withOutputSchema()` accepts a JSON Schema as well as an Effect Schema; the run reports how the object was obtained (structured output report events). Never treat a missing `result.object` as a pass.
 - `withVerification()` adds LLM calls — each verification check costs additional tokens; `multiSource` is the most expensive option (disabled by default)
-- `withVerificationStep()` is separate from `withVerification()` — one adds a reasoning phase, the other adds runtime output checks; they can be used together
+- `withVerificationStep()` is separate from `withVerification()` — one adds a kernel pass, the other adds runtime output checks; they can be used together
 - `passThreshold: 0.7` is conservative — lower it (e.g., 0.6) for creative tasks where strict factual grounding is not required
 - Eval scoring via `@reactive-agents/eval` uses an LLM judge — the scoring model must be separate from the agent under test for unbiased results
 - `hallucinationDetection: true` adds significant latency — only enable it for high-stakes outputs

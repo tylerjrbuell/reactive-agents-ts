@@ -353,7 +353,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 
 | Method | Default | Description |
 |--------|---------|-------------|
-| `.withReasoning(options?)` | disabled | Strategies, ICS (`synthesis`, `synthesisModel`, …), strategy switching, `adaptive`, per-strategy bundles (may include e.g. `kernelMaxIterations` on `reflexion`). See [Reasoning](/guides/reasoning/) and [Builder API](/reference/builder-api/) |
+| `.withReasoning(options?)` | disabled | Strategies, Intelligent Context Synthesis (`synthesis`, `synthesisModel`, …), strategy switching, `adaptive`, per-strategy bundles (may include e.g. `kernelMaxIterations` on `reflexion`). See [Reasoning](/guides/reasoning/) and [Builder API](/reference/builder-api/) |
 
 ### Tools & context
 

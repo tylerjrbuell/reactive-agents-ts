@@ -1,0 +1,237 @@
+---
+title: How Reactive Agents fits together
+description: >-
+  The one picture of Reactive Agents: builder, agent, run, runtime, harness,
+  strategy, kernel, iteration, guards and gates, Reactive Intelligence and
+  observability, with one definition per term.
+topic: concepts
+related:
+  - reference/glossary
+  - concepts/architecture
+  - concepts/agent-lifecycle
+  - concepts/composable-kernel
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Reactive Agents is an open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. This page is the one place its terms are defined. Other pages link here the first time they use a term; the [glossary](/reference/glossary/) lists every term in one line.
+
+## The picture
+
+```text
+Reactive Agents (the framework)
+└─ Builder ── builds ──> Agent
+                          └─ runs a Task as a Run (or a Chat as Turns in a Session)
+                              └─ Runtime: the run lifecycle (12 lifecycle phases)
+                                  └─ Harness: everything that governs the model work in a run
+                                      ├─ Strategy: decides how many kernel passes and in what shape
+                                      │   └─ Kernel: the one reasoning loop
+                                      │       └─ Iteration: one model turn, built from kernel capabilities
+                                      │           sense · comprehend · attend · recall · reason · decide · act · verify · reflect · learn
+                                      ├─ Context: context assembly, context profile, compaction, tool surface
+                                      ├─ Guards and gates: guards per iteration; approval gate; the exit gate ends the run
+                                      ├─ Reactive Intelligence: the controller that watches signals and intervenes
+                                      └─ Verification, judgment, grounding
+Observability spans all of it: events, traces, receipts, rax diagnose.
+Cortex is the local studio; rax is the CLI.
+```
+
+Read it top down. You configure an agent with the builder. The agent runs a task as a run. The runtime takes each run through its lifecycle, and inside that lifecycle the harness governs what the model does: which strategy, how the kernel loops, what context and tools the model sees, which checks can stop it, and when the run is done.
+
+## Product and building
+
+### Reactive Agents
+
+The open-source TypeScript framework for building agents (`reactive-agents`, `@reactive-agents/*`). Its core is the [harness](#harness). The harness is part of the framework, not the product's name.
+
+### Builder
+
+The typed, chainable configuration API that produces an agent: `ReactiveAgents.create()` returns a `ReactiveAgentBuilder`, and `.withTools()`, `.withPersona()` and the other `.with*()` methods configure it. See the [Builder API reference](/reference/builder-api/).
+
+### Agent
+
+A built, runnable instance (`ReactiveAgent`). It runs tasks and chats.
+
+### Runtime
+
+The layer that executes agents (`@reactive-agents/runtime`, `ExecutionEngine`, `ChatEngine`): services, layers and the [run lifecycle](#lifecycle-phase). The runtime hosts the harness; it is not the harness.
+
+## Units of work
+
+### Task
+
+What the agent is asked to do.
+
+### Run
+
+One execution of a task, from start to its terminal outcome (`runId`, `RunHandle`). A run has exactly one outcome: success, partial, failed or aborted.
+
+### Session and turn
+
+A chat session (`ChatEngine`) is a sequence of **turns**. A turn is one user message and the agent's reply; a turn may contain a run. See [Chat and sessions](/cookbook/chat-and-sessions/).
+
+### Pass
+
+One execution of the [kernel](#kernel) loop inside a run. A ReAct run has one pass; plan-execute runs one pass per plan step.
+
+### Iteration
+
+One model turn inside a pass: the model thinks, then the harness acts on the result. Limits such as `maxIterations` count iterations summed across all passes of a run.
+
+### Step
+
+The recorded observation of what happened in an iteration (`ReasoningStep`: thought, action, observation). A step in a plan is a **plan step**, which is a different thing.
+
+## Runtime lifecycle
+
+### Lifecycle phase
+
+One of the 12 ordered phases the runtime takes a run through (`LifecyclePhase`): bootstrap, guardrail, cost-route, strategy-select, think, act, observe, verify, memory-flush, cost-track, audit, complete. [Lifecycle hooks](/guides/hooks/) attach to these phases. The details are in [Agent lifecycle](/concepts/agent-lifecycle/).
+
+The think, act, observe and verify lifecycle phases are the hook points around the kernel's iterations. The kernel's `act` and `verify` [capabilities](#kernel-capability) are the code that runs inside them. When both appear on one page, "the act phase" means the lifecycle hook point and "the act capability" means the kernel code.
+
+## The harness layer
+
+### Harness
+
+Everything that governs the model's work inside a run: the [strategy](#strategy), the [kernel](#kernel), [context](#context-and-tools), the [tool surface](#tool-surface), [guards and gates](#guards-and-gates), [Reactive Intelligence](#reactive-intelligence) and [verification](#verification). You configure it with `.withHarness()` and the domain methods (`.withReasoning()`, `.withTools()`, `.withVerification()`, …). The harness is not the whole framework, and it does not include the provider clients, which ship standalone. See the [harness control surface](/features/harness-control/).
+
+### Harness hooks
+
+The pipeline (`HarnessPipeline`) that lets you observe and adjust harness behavior at named points, called tags. Harness hooks are a way into the harness, not the harness itself. See the [harness tag reference](/reference/harness-tags/).
+
+## The kernel layer
+
+### Kernel
+
+The one reasoning loop every looping strategy runs on (`reactKernel`, `KernelState`). It repeats [iterations](#iteration) until the [exit gate](#exit-gate) ends the pass. There is one kernel; strategies configure it. See [Composable kernel](/concepts/composable-kernel/).
+
+### Kernel step
+
+The contract for one iteration: state in, state out (`ThoughtKernel`). A custom kernel implements this contract. A kernel step is assembled from kernel step functions.
+
+### Kernel step function
+
+The function type for one pluggable piece of a kernel step. `makeKernel()` takes a list of them; the default list is think, then act.
+
+### Kernel capability
+
+One of the ten things an iteration is built from: sense, comprehend, attend, recall, reason, decide, act, verify, reflect, learn (`kernel/capabilities/*` in the source). Kernel capabilities are not lifecycle phases.
+
+## The strategy layer
+
+### Strategy
+
+The policy over the kernel: how many passes and in what shape (`ReasoningStrategy`, `StrategyRegistry`). The built-in strategies are `reactive` (ReAct), `plan-execute-reflect`, `reflexion`, `tree-of-thought`, `adaptive` (routes among the others), `blueprint`, `code-action` and `direct` (a single model call with no kernel loop). The looping strategies do not each have their own loop; they configure the same kernel. See [Reasoning strategies](/guides/reasoning/).
+
+## Context and tools
+
+### Context profile
+
+Per-model-tier defaults for context and tools (`ContextProfile`): `local`, `mid`, `large`, `frontier`. See [Context engineering](/guides/context-engineering/).
+
+### Context assembly
+
+Building the prompt for one iteration from the run's state. It decides what history, references and open requirements the model sees.
+
+### Compaction
+
+Shrinking older history when the context window fills, leaving digests in its place.
+
+### Tool surface
+
+The tools offered to the model on one iteration.
+
+### Tool disclosure
+
+How the permitted tools are presented to the model: `.withTools({ disclosure })` takes `"auto"` (default), `"all"` or `"discover"`. Disclosure never changes which tools may run. See [Scoping and policy](/guides/tools/scoping-and-policy/).
+
+### Tool schema allocator
+
+The part of the harness that sizes the tool surface to `schemaBudget`, the token budget for tool schemas on one iteration.
+
+### Built-in tools and meta tools
+
+Built-in tools do work (`file-read`, `web-search`, …). Meta tools steer the run itself (`final-answer`, `todo`, `recall`, …). See [Built-in tools](/guides/tools/built-in-tools/).
+
+## Guards and gates
+
+### Guard
+
+A check inside the kernel that can block or redirect an action on one iteration, such as a duplicate tool call, a loop or a tool policy violation.
+
+### Gate
+
+A decision point that can stop a run from progressing until a condition holds. There are two public gates: the [approval gate](#approval-gate) and the [exit gate](#exit-gate).
+
+### Approval gate
+
+Waits for a person to approve a risky action before it runs. See [Human-in-the-loop approval](/guides/durable-hitl/).
+
+### Exit gate
+
+The single place that decides a pass is done and with what outcome. It reads open work, evidence and verification. When it refuses an answer, the run continues on what is still outstanding; the `ExitGateDecision` event records why (see [Streaming](/features/streaming/)).
+
+### Guardrails
+
+Safety checks on inputs and outputs: prompt injection, PII, toxicity (`GuardrailService`, `.withGuardrails()`). Guardrails are not kernel guards. See [Guardrails](/guides/guardrails/).
+
+### Run envelope
+
+The resolved, read-only settings a run carries (`RunEnvelope`): rails such as the run posture, required tools and focused tools.
+
+### Run posture
+
+The run's stance toward finishing (`RunPosture`). For example, under plan posture the plan's rows are the deliverable.
+
+## Signals and intervention
+
+### Reactive Intelligence
+
+The harness layer that watches signals during a run, such as entropy and progress, and intervenes: it can stop early, redirect the model or switch strategy (`@reactive-agents/reactive-intelligence`). Its decision-maker is the **RI controller**. Reactive Intelligence is on by default and experimental: its configuration and behavior may change between minor releases. See [Reactive Intelligence](/features/reactive-intelligence/).
+
+## Quality
+
+### Verification
+
+Checks the final output before the exit gate accepts it. See [Verification](/features/verification/).
+
+### Judgment
+
+Pluggable judges (rule, LLM, local model) that verification and evals call (`JudgmentService`). See [Judgment layer](/features/judgment-layer/).
+
+### Grounding
+
+Whether a claimed result or action is backed by tool evidence from this run.
+
+## Observability
+
+### Events
+
+The typed stream every layer publishes (`EventBus`, `AgentEvent`). See [Observability](/features/observability/).
+
+### Trace
+
+The recorded event log of one run, as JSONL. Traces are replayable; see [Snapshot and replay](/features/snapshot-replay/).
+
+### Receipt
+
+A signed summary of what a run did and why it ended (`TrustReceipt`). See [AgentResult and debrief](/reference/builder-api/agent-result/).
+
+### rax diagnose
+
+The command that explains a recorded run: `rax diagnose cause <run>`. See the [rax diagnose reference](/reference/cli/diagnose/).
+
+## Apps
+
+### Cortex
+
+The local studio app for building, chatting with and inspecting agents. See [Cortex Studio](/features/cortex/).
+
+### rax
+
+The command-line tool. See [Meet Rax CLI](/guides/cli-artisan/).
+
+<Aside type="note" title="Contributing">
+These definitions follow the project's ratified ontology. Changing a term here means changing it on every public page, in the consumer skills and in the READMEs.
+</Aside>

@@ -602,8 +602,8 @@ the run's extraction is `result.objectReport`. At density `"full"`,
   Schema inputs (Zod/Valibot/ArkType) get provenance and confidence scoring, but
   requirement-tracking and surgical re-extraction of missing required fields are
   Effect-Schema-only today.
-- **`abstainBelow` and grounded-default routing are opt-in** pending cross-tier
-  ablation (project lift rule). Auto-mode selects `grounded` only when the fast
+- **`abstainBelow` and grounded-default routing are opt-in** pending a cross-tier
+  ablation (runs with and without them on several model tiers, compared). Auto-mode selects `grounded` only when the fast
   path is not applicable.
 - **`runStream()` carries `object` only with a per-turn `outputSchema`**, and
   `resumeRun()` results never do. Use `run()` or `streamObject()` with the

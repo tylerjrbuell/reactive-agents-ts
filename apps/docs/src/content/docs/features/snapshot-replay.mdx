@@ -111,8 +111,6 @@ rax diagnose replay-run r-abc123
 
 Full re-execution from the CLI requires a builder factory and is API-only in v0.11. Use `rax diagnose replay-run --json` to pipe metadata into a script.
 
-The legacy standalone bin `rax-diagnose replay-run <runId>` continues to work for backwards compatibility.
-
 ## Determinism guarantee
 
 With no overrides AND `temperature: 0` AND a deterministic provider (e.g. the `test` provider with a scripted scenario), a replay produces an identical output to the recorded run — proven end to end by `packages/replay/src/e2e.test.ts`, which asserts `result.diff.identical === true` after a no-override replay through a full builder integration test.

@@ -81,20 +81,20 @@ Auto-checkpoint captures successful non-meta tool observations. It is a safety n
 
 ### Tool schemas: the largest part of each request
 
-Tool schemas often take most of a turn's input. `.withTools({ disclosure, schemaBudget })` sizes them:
+Tool schemas often take most of an iteration's input (an iteration is one model turn). `.withTools({ disclosure, schemaBudget })` sizes them:
 
 ```ts
 .withTools({
   disclosure: "auto",   // default on every tier
-  schemaBudget: 4000,   // tokens for the tools array per turn (default; integer >= 500)
+  schemaBudget: 4000,   // tokens for the tools array per iteration (default; integer >= 500)
   focusedTools: ["web-search"], // always shipped in full
 })
 ```
 
 - `"auto"`: needed tools (required, focused, already called, discovered, the agent's own `defineTool` tools and opted-in built-ins) ship full even over the budget; a tool whose last call failed argument validation ships full next turn; other tools ship compact (no descriptions; types, `required`, enums and constraints kept) by task relevance while they fit; the rest are one-line tool-index entries the model can call by name. On the `local` tier needed tools ship compact.
-- `"all"`: every tool full, budget ignored. `"discover"`: no domain schemas until the model calls `discover-tools` (an extra turn).
+- `"all"`: every tool full, budget ignored. `"discover"`: no domain schemas until the model calls `discover-tools` (an extra iteration).
 - `"index"` is a deprecated alias of `"auto"`. Frontier and large tiers used to default to `discover`; set `disclosure: "discover"` to keep that.
-- Each turn's `tool-surface-resolved` trace event carries `allocation` (per-tool `presentation`, `reason`, `tokens`, plus `spent`, `budget`, `overrun`); `run-started.config.disclosure` records `{ mode, source, schemaBudget }`.
+- Each iteration's `tool-surface-resolved` trace event carries `allocation` (per-tool `presentation`, `reason`, `tokens`, plus `spent`, `budget`, `overrun`); `run-started.config.disclosure` records `{ mode, source, schemaBudget }`.
 - Token savings are an estimate from replayed runs, not measured live. Do not promise a number.
 
 ### Cross-session memory with `.withMemory()`
@@ -133,7 +133,7 @@ The debrief has its own switch, independent of memory. Unset, it follows `.withM
 | Method | Key params | Notes |
 |--------|-----------|-------|
 | `.withTools({ allowedTools })` | include `"checkpoint"`, `"recall"`, `"find"` | Checkpoint is a built-in meta-tool |
-| `.withTools({ disclosure, schemaBudget })` | `"auto"` (default) \| `"all"` \| `"discover"`; budget default 4000 | Sizes the tools array per turn; `schemaBudget` < 500 or non-integer throws `ToolsOptionError` |
+| `.withTools({ disclosure, schemaBudget })` | `"auto"` (default) \| `"all"` \| `"discover"`; budget default 4000 | Sizes the tools array per iteration; `schemaBudget` < 500 or non-integer throws `ToolsOptionError` |
 | `.withMemory(opts?)` | `{ tier: "enhanced", dbPath }` | Episodic + semantic memory persist across sessions |
 | `.withReasoning({ maxIterations })` | number | Lower = tighter loops = less context pressure |
 | `.withSystemPrompt(s)` | string | Instruct agent to use checkpoint tool proactively |

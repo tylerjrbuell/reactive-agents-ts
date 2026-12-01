@@ -153,7 +153,7 @@ The signature certifies **provenance**: *this receipt, for this run, untampered*
 
 ## The evidence ledger
 
-The receipt, the deliverable check, the terminal gate, and the `rax diagnose replay` view are all **projections of one substrate**: the run's append-only evidence ledger. It is the second node of the reasoning [meta-loop DAG](/concepts/architecture/#the-meta-loop) (`Contract → Ledger → Assessment → Control → Actuators → Projector`) and the single source of run history — populated on every run (every run goes through the kernel, with or without `.withReasoning()`), no opt-in required.
+The receipt, the deliverable check, the [exit gate](/concepts/how-it-fits/#exit-gate), and the `rax diagnose replay` view are all **projections of one substrate**: the run's append-only evidence ledger. It is the second stage of the [harness decision pipeline](/concepts/architecture/#how-the-harness-decides) (`Contract → Ledger → Assessment → Control → Effects → Context assembly`) and the single source of run history — populated on every run (every run goes through the kernel, with or without `.withReasoning()`), no opt-in required.
 
 Each entry is a typed, plain-data **fact** with a dense, monotonic, append-assigned `seq` (its stable address) and the `iteration` it was recorded at. There are twelve fact families:
 
@@ -176,7 +176,7 @@ Each entry is a typed, plain-data **fact** with a dense, monotonic, append-assig
 
 ## Run assessment
 
-Between the ledger and the loop's control decisions sits **run assessment** — one *pure function*, recomputed each iteration, that answers *where does this run stand?* from `contract × ledger × budget`. It is the perception node of the meta-loop DAG. It never mutates state, never appends to the ledger, and never reads loop-control state beyond its three inputs.
+Between the ledger and the loop's control decisions sits **run assessment** — one *pure function*, recomputed each iteration, that answers *where does this run stand?* from `contract × ledger × budget`. It is the perception stage of the harness decision pipeline. It never mutates state, never appends to the ledger, and never reads loop-control state beyond its three inputs.
 
 The result is cached on the kernel state and emitted every iteration as an `AssessmentEmitted` event (on the EventBus, and in the trace `rax diagnose replay` reads). It carries:
 
@@ -190,7 +190,7 @@ The result is cached on the kernel state and emitted every iteration as an `Asse
 | `deliverables` | declared deliverables partitioned into produced / missing (the same data the receipt's `deliverables[]` reports) |
 | `health` | windowed run-health signals (repeated failures, stalls) |
 
-Assessment is **default-on**: it runs on every kernel run that compiled a contract (all of them). What is opt-in is the *reaction* to it — [`.withLongHorizon()`](/reference/builder-api/) turns the pace band into budget-aware actions, and [`.withAdaptiveHarness()`](/reference/builder-api/) recompiles the harness plan from the assessment on a cadence (deepen scaffolding when the run struggles, lean when it flows). Both only *read* the assessment; the assessment itself is always computed and always traced. `.withAdaptiveHarness()` remains experimental — its cross-tier ablation was inconclusive, so it is not default-on.
+Assessment is **default-on**: it runs on every kernel run that compiled a contract (all of them). What is opt-in is the *reaction* to it — [`.withLongHorizon()`](/reference/builder-api/) turns the pace band into budget-aware actions, and [`.withAdaptiveHarness()`](/reference/builder-api/) recompiles the harness plan from the assessment on a cadence (deepen scaffolding when the run struggles, lean when it flows). Both only *read* the assessment; the assessment itself is always computed and always traced. `.withAdaptiveHarness()` remains experimental — in a cross-tier ablation (runs with and without it on several model tiers) the result was inconclusive, so it is not default-on.
 
 ## CLI: `rax ps` and `rax attach`
 

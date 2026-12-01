@@ -20,6 +20,26 @@ Produce a complete, correctly-ordered builder chain with the right `.withX()` ca
 - When unsure which methods are available or what their params are
 - When upgrading from an older API version
 
+## Terms
+
+Copied from the glossary (https://docs.reactiveagents.dev/reference/glossary/).
+
+- **Run**: one execution of a task, with exactly one outcome (success, partial, failed, aborted).
+- **Pass**: one execution of the kernel loop inside a run; plan-execute runs one pass per plan step.
+- **Iteration**: one model turn inside a pass; `maxIterations` counts iterations across all passes.
+- **Lifecycle phase**: one of the 12 ordered phases of the run lifecycle; `.withHook()` attaches here.
+- **Harness**: everything that governs the model's work inside a run; `.withHarness()` and the domain `.with*()` methods configure it.
+- **Harness hooks**: named points (tags) where `.compose()` observes and adjusts harness behavior.
+- **Kernel**: the one reasoning loop every looping strategy runs on.
+- **Strategy**: the policy over the kernel: how many passes and in what shape.
+- **Context profile**: per-model-tier defaults for context and tools (`local`, `mid`, `large`, `frontier`).
+- **Tool disclosure**: how permitted tools are presented (`auto`, `all`, `discover`); never changes what may run.
+- **Guard**: a kernel check that can block or redirect an action on one iteration.
+- **Approval gate**: waits for a person to approve a risky action.
+- **Exit gate**: the single place that decides a pass is done and with what outcome.
+- **Guardrails**: safety checks on inputs and outputs (injection, PII, toxicity); not kernel guards.
+- **Reactive Intelligence**: the harness layer that watches run signals and intervenes through the RI controller; on by default, experimental.
+
 ## Two syntaxes, one API
 
 The declarative `createAgent(config)` front door and this fluent builder are the
@@ -166,7 +186,7 @@ const agent = await ReactiveAgents.create()
 
 ## Run input
 
-**Plan then execute.** `await agent.plan(input)` runs the task under plan posture (planning tools only, no capability tools) and returns a typed `Plan` (`{ id, goal, steps: [{ id, title, tool?, status }], createdAt, source }`) that always has steps or rejects with `PlanNoStepsError`. `agent.execute(plan)` and `agent.run(input, { plan })` run seeded from the plan's checklist and return `result.plan` with each step's final status. Chat sessions: `session.plan` (read) and `session.setPlan(planOrSteps)` (edit before switching `session.setMode("execute")`). Events: `PlanRecorded`, `PlanStepStatusChanged`. Plan guidance lists the execute-phase tools by default; `.withHarness({ planToolCatalog: false })` (or `RA_PLAN_TOOL_CATALOG=0`) turns it off. Opt-in (off by default): `.withHarness({ planBudget: true })` (or `RA_PLAN_BUDGET=1`) raises a plan-seeded run's iteration bound to fit the unchecked steps (cap min(60, 3x configured)). `RA_WRAPUP_RESERVE=1` opts in to a wrap-up reserve. `agent.execute(plan, { strategy? })` picks the executor: explicit `strategy` (`"blueprint"` | `"plan-execute-reflect"`), else the agent's own strategy if it is one of those, else `blueprint` for a plan with `dependsOn`/`args`, else the seeded loop; an invalid plan (bad decode, unknown/self/cyclic `dependsOn`) rejects `PlanInvalidError` before the run. Seeded-plan kill switches, default on: `.withHarness({ autoTick: false })` (`RA_AUTO_TICK=0`), `.withHarness({ bookkeepingRefund: false })` (`RA_BOOKKEEPING_REFUND=0`).
+**Plan then execute.** `await agent.plan(input)` runs the task under plan posture (planning tools only, no tools that do work) and returns a typed `Plan` (`{ id, goal, steps: [{ id, title, tool?, status }], createdAt, source }`) that always has steps or rejects with `PlanNoStepsError`. `agent.execute(plan)` and `agent.run(input, { plan })` run seeded from the plan's checklist and return `result.plan` with each step's final status. Chat sessions: `session.plan` (read) and `session.setPlan(planOrSteps)` (edit before switching `session.setMode("execute")`). Events: `PlanRecorded`, `PlanStepStatusChanged`. Plan guidance lists the execute-phase tools by default; `.withHarness({ planToolCatalog: false })` (or `RA_PLAN_TOOL_CATALOG=0`) turns it off. Opt-in (off by default): `.withHarness({ planBudget: true })` (or `RA_PLAN_BUDGET=1`) raises a plan-seeded run's iteration bound to fit the unchecked steps (cap min(60, 3x configured)). `RA_WRAPUP_RESERVE=1` opts in to a wrap-up reserve. `agent.execute(plan, { strategy? })` picks the executor: explicit `strategy` (`"blueprint"` | `"plan-execute-reflect"`), else the agent's own strategy if it is one of those, else `blueprint` for a plan with `dependsOn`/`args`, else the seeded loop; an invalid plan (bad decode, unknown/self/cyclic `dependsOn`) rejects `PlanInvalidError` before the run. Seeded-plan kill switches, default on: `.withHarness({ autoTick: false })` (`RA_AUTO_TICK=0`), `.withHarness({ bookkeepingRefund: false })` (`RA_BOOKKEEPING_REFUND=0`).
 
 **Continue a loop-stopped run.** On a `.withDurableRuns()` agent, a run a loop guard stopped has `result.runId`, `result.loopStop` (`reason`, `repeatedTool`, `toolsDone`, `unfinished`, `iteration`) and `result.resumable`; `listRuns()` rows and tool-path `ChatReply`s carry the same. `await agent.resumeRun(runId, { note?, extraIterations? })` continues it from the final checkpoint with corrective guidance and a fresh iteration budget (default 10); completed tool steps are not re-run. Any durable run that did not complete is resumable the same way (user stop or pause, error, spent budget, timeout, crash): the row carries a typed `stop` (`kind`: user-paused, user-stopped, error, crash, loop, budget, timeout) and `status` paused/stopped/failed. `agent.pauseRun(runId)` / `agent.stopRun(runId)` end a live run at the next iteration boundary (a running tool finishes and is journaled); `agent.activeRunIds()` lists live runs. A stopped run returns `success: false`, `outcome: "partial"` (outstanding `stopped_by_request`) with the answer so far in `output`; resume continues from the kernel's checkpoint. Options on an already completed run fail `RunNotResumableError`.
 

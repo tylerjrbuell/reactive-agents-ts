@@ -1,8 +1,8 @@
 ---
 title: Agent Lifecycle
 description: >-
-  The 12-phase execution engine that powers every agent — now fully wired to all
-  services.
+  The run lifecycle: the 12 lifecycle phases the runtime takes every run
+  through, each wired to its service when enabled.
 topic: concepts
 related:
   - concepts/architecture
@@ -10,7 +10,7 @@ related:
   - reference/builder-api/observability-and-lifecycle
 ---
 
-Every task an agent processes flows through a deterministic 12-phase lifecycle. This is the core of the ExecutionEngine — and every phase is wired to its corresponding service when enabled.
+Every [run](/concepts/how-it-fits/#run) flows through a deterministic run lifecycle of 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase). The [runtime](/concepts/how-it-fits/#runtime)'s `ExecutionEngine` drives it, and every phase is wired to its corresponding service when enabled. The lifecycle hosts the [harness](/concepts/how-it-fits/#harness): the think, act and observe phases repeat once per kernel iteration.
 
 ## Phase Diagram
 
@@ -90,25 +90,18 @@ Requires: `.withCostTracking()`
 
 ### 4. Strategy Select
 
-Chooses how the agent will reason:
-- If `.withReasoning()` is enabled, uses the configured strategy (ReAct, Reflexion, etc.)
-- Otherwise defaults to a direct LLM loop with tool calling support
+Chooses the [strategy](/concepts/how-it-fits/#strategy) for the run: the strategy configured with `.withReasoning()` (ReAct, Reflexion, etc.), a strategy picked by the strategy selector when one is wired, or `reactive` (ReAct) by default.
 
-### 5. Think / Act / Observe (Agent Loop)
+### 5. Think / Act / Observe (the kernel loop)
 
-The core reasoning loop, which runs differently based on strategy:
+Here the runtime hands the run to the [harness](/concepts/how-it-fits/#harness). The strategy runs the [kernel](/concepts/how-it-fits/#kernel), the one reasoning loop, one [iteration](/concepts/how-it-fits/#iteration) at a time:
 
-**With Reasoning (ReAct example):**
-- **Think**: LLM generates thoughts and actions
-- **Act**: Actions parsed, tools executed via ToolService
-- **Observe**: Real tool results fed back as observations
-- Loop until `FINAL ANSWER:` or max iterations
+- **Think**: the model reads the assembled context and replies with a thought, tool calls or an answer
+- **Act**: tool calls are checked by [guards](/concepts/how-it-fits/#guard), healed if malformed, and executed via ToolService
+- **Observe**: tool results are added to the run's history as observations
+- The loop repeats until the [exit gate](/concepts/how-it-fits/#exit-gate) accepts an answer or `maxIterations` is reached
 
-**Without Reasoning (Direct LLM):**
-- **Think**: LLM called with messages + tool definitions
-- **Act**: If `stopReason: "tool_use"`, tools executed
-- **Observe**: Tool results appended to message history
-- Loop until LLM returns without requesting tools
+Every run goes through the kernel, with or without `.withReasoning()`. A strategy with several [passes](/concepts/how-it-fits/#pass) (plan-execute runs one per plan step) repeats this loop per pass, and `maxIterations` counts iterations across all of them. The think, act and observe lifecycle phases are the hook points around these iterations; the kernel's own act and verify [capabilities](/concepts/how-it-fits/#kernel-capability) are the code that runs inside them.
 
 **Token tracking**: After each LLM call, `response.usage.totalTokens` is accumulated in the execution context.
 
@@ -240,7 +233,7 @@ agent.withHook({
   phase: "think",
   timing: "before",
   handler: (ctx) => {
-    // think receives { phase, iteration, state } per kernel turn; engine phases get the full ExecutionContext
+    // think receives { phase, iteration, state } per kernel iteration; engine phases get the full ExecutionContext
     if (!("metadata" in ctx)) {
       console.log(`Iteration ${ctx.iteration}, tokens: ${ctx.state.tokens}`);
     }

@@ -1,6 +1,6 @@
 ---
 title: Harness Tag Reference
-description: 'Complete catalog of harness emission tags, payloads, and contexts (Wave A–D)'
+description: 'Catalog of harness hook tags, payloads, and contexts'
 sidebar:
   order: 11
 topic: config-reference
@@ -9,9 +9,9 @@ related:
   - features/harness-control
 ---
 
-Harness tags are the interception points that `.compose()` blocks can observe and reshape. Each tag has a typed payload and a typed context.
+Harness tags are the named points where [harness hooks](/concepts/how-it-fits/#harness-hooks) attach: `.compose()` blocks can observe and reshape what the [harness](/concepts/how-it-fits/#harness) does there. Each tag has a typed payload and a typed context. Harness hooks are different from [lifecycle hooks](/guides/hooks/), which attach to the 12 lifecycle phases of a run.
 
-> **Note:** This catalog covers the Wave A–D tag set (7 tags). The full v0.12 catalog will expand to 24+ tags via build-time codegen.
+> **Note:** This catalog covers the tags defined in `@reactive-agents/core` today.
 
 ## Tag Catalog
 

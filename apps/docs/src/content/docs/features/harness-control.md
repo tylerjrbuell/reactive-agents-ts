@@ -2,7 +2,7 @@
 title: Harness Control Surface
 description: >-
   Typed, per-agent configuration for the harness mechanisms that decide how
-  much the harness spends per model turn and how much it hides from the model.
+  much the harness spends per iteration and how much it hides from the model.
 sidebar:
   order: 23
 topic: reasoning
@@ -12,8 +12,10 @@ related:
   - reference/compose-api
 ---
 
-`.withHarness({...})` is the typed control surface for the harness
-mechanisms — tool disclosure, discovery, the tool index, verbose rules, stable
+The [harness](/concepts/how-it-fits/#harness) is everything that governs the
+model's work inside a run: strategy, kernel, context, tool surface, guards and
+gates, Reactive Intelligence and verification. `.withHarness({...})` is the
+typed control surface for its mechanisms — tool disclosure, discovery, the tool index, verbose rules, stable
 tool surface, context budgets, thought continuity, observe symmetry, rationale
 audit, and the Tree-of-Thought explore budget. Before this surface existed,
 every one of these mechanisms was reachable only through a process-global
@@ -69,7 +71,7 @@ agent.withHarness({
 | `toolDiscovery` | `boolean` | `false` (on only under disclosure `"discover"`) | `RA_TOOL_DISCOVERY` |
 | `toolIndex` | `boolean` | `true` (the allocator and its tool index, disclosure `"auto"`) | `RA_TOOL_INDEX` (`=1` on, any other value off) |
 | `toolIndexMaxEntries` | `number` (unset = every indexed tool gets a line) | unset | `RA_TOOL_INDEX_MAX_ENTRIES` |
-| `toolSchemaBudget` | `number` (tokens for the `tools` array per turn; values under 500 clamp to 500) | unset = `contextProfile.toolSchemaBudget`, else `4000` | none; `.withTools({ schemaBudget })` sets it |
+| `toolSchemaBudget` | `number` (tokens for the `tools` array per iteration; values under 500 clamp to 500) | unset = `contextProfile.toolSchemaBudget`, else `4000` | none; `.withTools({ schemaBudget })` sets it |
 | `verboseRules` | `boolean` | `false` | `RA_VERBOSE_RULES` |
 | `recencyBudgetChars` | `number` (unset = derived from window) | unset | `RA_RECENCY_BUDGET_CHARS` |
 | `toolResultBudgetChars` | `number` (unset = tier table decides) | unset | `RA_TOOL_RESULT_BUDGET_CHARS` |
@@ -95,8 +97,8 @@ agent.withHarness({
 evidence and only the answer is missing, the last think call its iteration
 budget allows ships with no tools, so the model writes its answer instead of a
 tool call nobody would answer. The harness never writes the answer, and a run
-with no evidence still fails. A guard stop (such as the dispatcher early-stop)
-that would end such a run without an answer also gets this one turn.
+with no evidence still fails. A stop (such as the RI controller's early stop)
+that would end such a run without an answer also gets this one answer iteration.
 
 `leanFinalTurn` (opt-in): once the run's declared tool work is done and only
 the answer is left, the next call ships with no tools and thinking off.
@@ -111,14 +113,14 @@ listed as `unresolved` on `result.metadata.extensions.checklist`.
 while its results still add information: `ceil(maxIterations * iterationFraction)`
 iterations' worth of calls, or a plain `maxCalls` count, which wins.
 
-`actOrAnswer: true` handles a turn where the model replies without calling a
+`actOrAnswer: true` handles an iteration where the model replies without calling a
 tool while tool work is still outstanding (a required tool not yet called, a
 delivery condition only a tool can meet, or a plan step's declared tool). The
-harness asks once more in the same turn with `toolChoice: "required"`; a tool
-call it gets back runs as that turn's call.
+harness asks once more in the same iteration with `toolChoice: "required"`; a tool
+call it gets back runs as that iteration's call.
 
-`actOrAnswer: "proactive"` skips the wasted turn: when tool work is
-outstanding, the first request of the turn already requires a tool call
+`actOrAnswer: "proactive"` skips the wasted request: when tool work is
+outstanding, the first request of the iteration already requires a tool call
 (`final-answer` stays available, so the model can still finish). It is not
 applied right after a failed tool call, so the model can change approach, and
 not on Anthropic models with thinking, where forcing a call switches thinking
@@ -134,7 +136,8 @@ Each run's stall and forced-call counts feed the local observations
 calibration learns from (and the community telemetry report, when enabled).
 
 All modes need native function calling. Experimental and off by default; any
-default change goes through an ablation measurement.
+default change goes through an ablation measurement (the same tasks run with
+and without the switch, and the results compared).
 
 `inputCoverage: true` adds one completion requirement per input the task
 lists (a file path or URL it names that is not a deliverable): the run may not
@@ -204,7 +207,7 @@ change verb ("Fix the grammar in this sentence: ...") fails when file or other
 action tools are on and the model answers in text without calling one.
 
 **`verifyCommand`** (`RA_VERIFY_COMMAND`, for example `"bun test"`) runs after
-a run that made at least one successful action call. The terminal gate runs the
+a run that made at least one successful action call. The [exit gate](/concepts/how-it-fits/#exit-gate) runs the
 command through the registered `shell-execute` tool, with the same allowlist,
 sandbox and working directory as the model's own calls. A non-zero exit fails
 the run, and the end of the command's output becomes the reason on
@@ -225,24 +228,24 @@ text is not recorded in traces. In an agent config, set both under
 
 `parallelToolHint` is on by default. It adds one sentence to the system
 prompt asking the model to make independent tool calls together in one reply;
-the kernel already runs every call of a reply before the next turn. By
+the kernel already runs every call of a reply before the next iteration. By
 default (`true`) the sentence is added only for models whose calibration rates
 parallel tool calls `reliable`. `"always"` adds it for any model.
 `.withHarness({ parallelToolHint: false })` or `RA_PARALLEL_TOOL_HINT=0` turns
 it off. The default mid, large and frontier system prompts already end with
 this sentence, so in practice it changes the local tier and custom system
 prompts; it is never added twice. It is not added with text-parse tool
-calling, on a turn without tools, under plan posture, or when parallel tool
-calls are turned off. Each turn it renders records a `harness-signal-injected`
+calling, on an iteration without tools, under plan posture, or when parallel tool
+calls are turned off. Each iteration it renders records a `harness-signal-injected`
 event with origin `parallel-tool-hint`. Measured effect (2026-11-18 ablation,
 two local Ollama models, gemma4:e4b and cogito:14b): the same pass rate, 37%
-fewer turns and 33% to 39% fewer billed tokens, almost all of it on one
+fewer iterations and 33% to 39% fewer billed tokens, almost all of it on one
 multi-tool task. Wall time barely moves on Ollama, which generates batched
 calls one after another, so the saving is mostly prompt re-reads, not decode
 time. Not yet measured on hosted providers.
 
 `numCtxPolicy: "demand"` opts a run in to sizing Ollama's `num_ctx` to the
-assembled prompt each turn instead of a fixed per-model value (D-2026-07-30-I).
+assembled prompt each iteration instead of a fixed per-model value (D-2026-07-30-I).
 It only affects requests where `providerName === "ollama"` and only ever
 GROWS within a run — Ollama reloads the model on any `num_ctx` change, so the
 policy tracks a run-scoped high-water mark rather than shrinking back down.
@@ -333,5 +336,5 @@ With a larger tool set, keep the default `"auto"` and lower or raise
 ## What's Next
 
 - [Harness Control Flow](/features/harness-control-flow/) — the entropy sensor and reactive controller mechanics this config surface tunes
-- [Reasoning](/guides/reasoning/) — how tool disclosure mode changes what a strategy sees each turn
+- [Reasoning](/guides/reasoning/) — how tool disclosure mode changes what a strategy sees each iteration
 - [Local Models](/guides/local-models/) — where the tightest disclosure postures matter most

@@ -16,9 +16,30 @@ After loading this skill you know: (1) what the framework does, (2) the canonica
 
 ## Framework overview
 
-Reactive Agents is an Effect-TS layered runtime for building autonomous AI agents in TypeScript. Agents are composed via a fluent `ReactiveAgentBuilder` — each `.withX()` call wires in an optional capability layer. The runtime ships as focused `@reactive-agents/*` packages covering reasoning, memory, tools, MCP, guardrails, identity, observability, orchestration, cost, verification, eval, A2A networking, and web framework integrations (React, Vue, Svelte).
+Reactive Agents is an open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. It is an Effect-TS layered runtime. Agents are composed via a fluent `ReactiveAgentBuilder` — each `.withX()` call wires in an optional capability layer. The runtime ships as focused `@reactive-agents/*` packages covering reasoning, memory, tools, MCP, guardrails, identity, observability, orchestration, cost, verification, eval, A2A networking, and web framework integrations (React, Vue, Svelte).
 
 Eight LLM providers are supported: `anthropic`, `openai`, `gemini`, `groq`, `xai`, `ollama`, `litellm`, and `test`.
+
+## Terms
+
+One name per concept (full definitions: https://docs.reactiveagents.dev/concepts/how-it-fits/, one-liners: https://docs.reactiveagents.dev/reference/glossary/).
+
+- **Builder**: the typed, chainable API (`ReactiveAgents.create().with*()`) that produces an agent.
+- **Run**: one execution of a task, with exactly one outcome (success, partial, failed, aborted).
+- **Session and turn**: a chat session is a sequence of turns; a turn is one user message and the agent's reply.
+- **Pass**: one execution of the kernel loop inside a run; plan-execute runs one pass per plan step.
+- **Iteration**: one model turn inside a pass; `maxIterations` counts iterations across all passes.
+- **Lifecycle phase**: one of the 12 ordered phases of the run lifecycle; `.withHook()` attaches here.
+- **Harness**: everything that governs the model's work inside a run: strategy, kernel, context, tools, guards and gates, Reactive Intelligence, verification.
+- **Kernel**: the one reasoning loop every looping strategy runs on.
+- **Strategy**: the policy over the kernel: how many passes and in what shape.
+- **Guard**: a kernel check that can block or redirect an action on one iteration.
+- **Approval gate**: waits for a person to approve a risky action.
+- **Exit gate**: the single place that decides a pass is done and with what outcome.
+- **Guardrails**: safety checks on inputs and outputs (injection, PII, toxicity); not kernel guards.
+- **Reactive Intelligence**: the harness layer that watches run signals and intervenes through the RI controller; on by default, experimental.
+- **Built-in tools and meta tools**: built-in tools do work; meta tools (`final-answer`, `todo`, `recall`, …) steer the run.
+- **rax diagnose**: the command that explains a recorded run (`rax diagnose cause <run>`).
 
 ## Two syntaxes, one API
 
@@ -45,7 +66,7 @@ const agent = await createAgent({
 
 const result = await agent.run("Your task here");
 console.log(result.output);
-console.log(result.metadata.iterations, result.metadata.strategyUsed); // iterations = kernel turns
+console.log(result.metadata.iterations, result.metadata.strategyUsed); // iterations = kernel iterations across all passes
 ```
 
 ### Same agent — fluent builder
@@ -110,7 +131,7 @@ builder.buildEffect()                        // returns Effect<ReactiveAgent> fo
 
 - `.build()` is async — always `await` it; forgetting causes silent "agent is undefined" errors
 - `.withProvider()` is required — there is no default provider
-- `.withTools()` with no args registers the built-ins but hides them from the model (and logs a "no capability tools" warning if nothing else is configured). Opt in with `.withTools({ builtins: true })` for the 5 standard tools (`web-search`, `http-get`, `file-read`, `file-write`, `code-execute`) or `builtins: [...]` for a subset. `code-execute` runs JavaScript/TypeScript (Bun) or Python 3 (`language: "python"`, host `python3`; `print()` the answer) as a host subprocess in `/tmp` with a minimal env; it is not isolated unless `RA_SANDBOX=docker`. Shell execution is **opt-in only** via `.withTools({ terminal: true })`; use `allowedTools` to restrict standard tools
+- `.withTools()` with no args registers the built-ins but hides them from the model (and logs a build warning that the agent has no tools that do work if nothing else is configured). Opt in with `.withTools({ builtins: true })` for the 5 standard tools (`web-search`, `http-get`, `file-read`, `file-write`, `code-execute`) or `builtins: [...]` for a subset. `code-execute` runs JavaScript/TypeScript (Bun) or Python 3 (`language: "python"`, host `python3`; `print()` the answer) as a host subprocess in `/tmp` with a minimal env; it is not isolated unless `RA_SANDBOX=docker`. Shell execution is **opt-in only** via `.withTools({ terminal: true })`; use `allowedTools` to restrict standard tools
 - Strategy name is `"plan-execute-reflect"` — **not** `"plan-execute"` (throws `StrategyNotFoundError`)
 - Memory tiers are `"standard"` and `"enhanced"` — **not** `"1"` and `"2"` (those are deprecated)
 - `"groq"` and `"openrouter"` are not valid provider names — use `"litellm"` for proxy/router providers

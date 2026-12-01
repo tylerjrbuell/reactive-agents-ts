@@ -214,7 +214,7 @@ Define behavioral boundaries for agents using topic-level constraints:
 
 ## How It Works in the Execution Engine
 
-Guardrails run during **Phase 2** of the 12-phase execution lifecycle:
+Guardrails run during the `guardrail` [lifecycle phase](/concepts/how-it-fits/#lifecycle-phase), phase 2 of the run's 12. Guardrails check inputs and outputs; they are not the kernel's per-iteration [guards](/concepts/how-it-fits/#guard).
 
 ```text
 1. Bootstrap → 2. GUARDRAIL → 3. Cost Route → ...

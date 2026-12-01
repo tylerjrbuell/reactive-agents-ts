@@ -42,7 +42,7 @@ export default defineConfig({
         starlight({
             title: 'Reactive Agents',
             description:
-                'TypeScript agents that can finish the job on a 4B local model or a frontier API, with an evidence receipt for every run (Ed25519-signable) and a trace you can diagnose a failed run from. Built on Effect-TS.',
+                'An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. Every run gets an evidence receipt and a trace you can diagnose. Built on Effect-TS.',
             social: [
                 {
                     icon: 'github',
@@ -518,6 +518,10 @@ export default defineConfig({
                     collapsed: true,
                     items: [
                         {
+                            label: 'How It Fits Together',
+                            link: 'concepts/how-it-fits/',
+                        },
+                        {
                             label: 'Architecture',
                             link: 'concepts/architecture/',
                         },
@@ -579,6 +583,7 @@ export default defineConfig({
                     label: 'Reference',
                     collapsed: true,
                     items: [
+                        { label: 'Glossary', link: 'reference/glossary/' },
                         { label: 'Cheatsheet', link: 'reference/cheatsheet/' },
                         {
                             label: 'Builder API',

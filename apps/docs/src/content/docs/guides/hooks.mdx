@@ -1,6 +1,6 @@
 ---
 title: Lifecycle Hooks
-description: Intercept and extend the 12-phase execution engine with custom hooks
+description: Intercept and extend the run lifecycle (12 lifecycle phases) with custom hooks
 sidebar:
   order: 16
 topic: agents
@@ -11,7 +11,7 @@ related:
 
 # Lifecycle Hooks
 
-Every agent execution flows through a deterministic 12-phase lifecycle. Hooks let you intercept any phase to add logging, metrics, validation, or custom behavior.
+Every [run](/concepts/how-it-fits/#run) flows through a deterministic run lifecycle of 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase). Hooks let you intercept any lifecycle phase to add logging, metrics, validation, or custom behavior. To adjust the [harness](/concepts/how-it-fits/#harness) itself at named points (prompts, nudges, tool results), use [harness hooks](/reference/harness-tags/) instead.
 
 Hook handlers are functions, and functions aren't serializable — so hooks have no declarative `createAgent(config)` equivalent and are registered on the builder only.
 
@@ -54,7 +54,7 @@ observe. Throwing (or a rejected promise / failed Effect) raises a `HookError`.
 | `guardrail` | Input safety check | Log blocked inputs, custom filtering |
 | `cost-route` | Model tier selection | Override routing decisions |
 | `strategy-select` | Strategy selection | Log which strategy was chosen |
-| `think` | Each reasoning iteration | Progress logging, custom metrics |
+| `think` | Each kernel [iteration](/concepts/how-it-fits/#iteration) | Progress logging, custom metrics |
 | `act` | Tool execution | Tool call tracking, audit logging |
 | `observe` | Process tool results | Result validation, caching |
 | `verify` | Output fact-checking | Custom verification logic |
@@ -89,13 +89,13 @@ The handler receives the current `ExecutionContext`. Return the (possibly modifi
 
 Agent-visible working memory is the **`recall`** meta-tool (Conductor's Suite), not a field on this context.
 
-### Per-turn phases receive a different context
+### Per-iteration phases receive a different context
 
-`think`, `act` and `observe` are fired by the reasoning kernel once per turn. A hook on one of these phases receives `{ phase, iteration, state }`, not an `ExecutionContext`: there is no `ctx.metadata`, `ctx.toolResults` or `ctx.cost`. Read the turn number from `ctx.iteration`, and the run so far from `ctx.state` (`steps`, `toolsUsed`, `tokens`, `taskId`, `status`, `output`). Every other phase is fired once by the engine with the `ExecutionContext` described above.
+`think`, `act` and `observe` are fired by the [kernel](/concepts/how-it-fits/#kernel) once per iteration (one model turn). A hook on one of these phases receives `{ phase, iteration, state }`, not an `ExecutionContext`: there is no `ctx.metadata`, `ctx.toolResults` or `ctx.cost`. Read the iteration number from `ctx.iteration`, and the run so far from `ctx.state` (`steps`, `toolsUsed`, `tokens`, `taskId`, `status`, `output`). Every other phase is fired once by the engine with the `ExecutionContext` described above.
 
-A run that uses the reasoning kernel gets no synthetic `act` or `observe` fire after the kernel finishes; those hooks fire only for real turns. Each phase has one firing owner, so `bootstrap` fires once per run and `complete` `before` hooks run before `complete` `after` hooks.
+A run gets no synthetic `act` or `observe` fire after the kernel finishes; those hooks fire only for real iterations. The `act` lifecycle phase is the hook point; the kernel's act [capability](/concepts/how-it-fits/#kernel-capability) is the code that runs inside it. Each phase has one firing owner, so `bootstrap` fires once per run and `complete` `before` hooks run before `complete` `after` hooks.
 
-`result.metadata.iterations` is the run's kernel turn count (summed over every reasoning pass). `result.metadata.stepsCount` is larger on tool runs because thought, action and observation each count as a step.
+`result.metadata.iterations` is the run's iteration count, summed over every [pass](/concepts/how-it-fits/#pass). `result.metadata.stepsCount` is larger on tool runs because thought, action and observation each count as a step.
 
 ## Ordering
 

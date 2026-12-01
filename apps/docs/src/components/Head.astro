@@ -44,7 +44,7 @@ const ogImage = new URL("/og-default.png", site).href;
 const title = data.title ?? "Reactive Agents";
 const description =
   data.description ??
-  "A composable TypeScript framework for building reliable LLM agents on a harness you fully control. The same code runs the full agent loop from a local 4B model to frontier APIs, with tool-call healing, verification, and durable crash-resume on a typed, observable 12-phase engine.";
+  "An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs.";
 
 const publisher = {
   "@type": "Organization",
@@ -97,7 +97,7 @@ const software = {
   applicationCategory: "DeveloperApplication",
   operatingSystem: "Cross-platform (Node.js, Bun)",
   description:
-    "A composable TypeScript framework for building reliable LLM agents on a harness you fully control. The same code runs the full agent loop from a local 4B model to frontier APIs, with tool-call healing, output verification, and durable crash-resume on a typed, observable 12-phase engine. Built on Effect-TS, MCP-native.",
+    "An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. Tool-call healing, output verification and durable crash-resume; built on Effect-TS, MCP-native.",
   url: "https://reactiveagents.dev",
   downloadUrl: "https://www.npmjs.com/package/reactive-agents",
   installUrl: "https://www.npmjs.com/package/reactive-agents",
@@ -110,7 +110,7 @@ const software = {
   keywords:
     "TypeScript AI agent framework, LLM agents, agent harness, local model agents, Ollama tool calling, Effect-TS, MCP, ReAct, observable agents, LangChain alternative",
   featureList: [
-    "Transparent 12-phase execution engine with per-phase before/after/on-error hooks",
+    "Transparent run lifecycle of 12 phases with per-phase before/after/on-error hooks",
     "Self-healing tool calls that repair malformed output from smaller models",
     "Same code runs on a local 4B model or a frontier API",
     "Composable opt-in capability layers (memory, guardrails, reasoning, cost)",

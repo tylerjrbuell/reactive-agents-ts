@@ -181,7 +181,7 @@ Once an agent has any approval policy, these calls wait for approval:
   `requiresApproval: true`.
 
 MCP tools, sub-agent tools and `registerTool()` tools are registered after
-`build()`, so each reasoning pass reads the live tool registry and adds them to
+`build()`, so each kernel [pass](/concepts/how-it-fits/#pass) reads the live tool registry and adds them to
 the gated set. This holds under every strategy and in both `block` and `detach`
 mode. An agent with no approval policy gates nothing.
 

@@ -33,7 +33,7 @@ They are frequently **complementary, not strictly either/or**. Plenty of teams u
 | UI streaming primitives | SSE + `@reactive-agents/{react,vue,svelte}` adapters | ✅ first-party `useChat` / `useCompletion` (React, Vue, Svelte, Angular) |
 | Text + structured output | ✅ `.withOutputSchema(zod)` → `result.object` | ✅ `generateObject` / `streamObject` |
 | Tool calling | ✅ + MCP-native | ✅ `tool()` + MCP support |
-| Agent loop / multi-step | ✅ 12-phase deterministic engine | ✅ `ToolLoopAgent`, `stopWhen`, `prepareStep` |
+| Agent loop / multi-step | ✅ Deterministic run lifecycle (12 lifecycle phases) | ✅ `ToolLoopAgent`, `stopWhen`, `prepareStep` |
 | Reasoning strategies | ✅ 8 (ReAct, Blueprint, Reflexion, Plan-Execute, Tree-of-Thought, Adaptive, Direct, Code-Action) | — ¹ |
 | Memory (multi-layer) | ✅ 4-layer (working/semantic/episodic/procedural) | — ¹ |
 | Guardrails | ✅ built-in | — ¹ |
@@ -53,7 +53,7 @@ The cleanest way to think about it:
 
 - **The Vercel AI SDK gives you primitives.** `generateText` / `streamText` for model calls, `tool()` for function definitions, `generateObject` / `streamObject` for schema-constrained output, `useChat` for UI, and — as of AI SDK 5/6 — agent loop primitives (`ToolLoopAgent`, `stopWhen`, `prepareStep`) that run a tool-calling loop for you. You assemble these into whatever shape your app needs.
 
-- **Reactive Agents gives you a harness.** It owns the agent loop end-to-end: a deterministic 12-phase execution engine, pluggable reasoning strategies, memory, guardrails, cost governance, durability, and observability — exposed through a fluent builder so you configure behavior instead of wiring it.
+- **Reactive Agents gives you a framework built on a [harness](/concepts/how-it-fits/#harness).** It owns the agent loop end-to-end: a deterministic run lifecycle of 12 phases, pluggable reasoning strategies, memory, guardrails, cost governance, durability, and observability — exposed through a fluent builder so you configure behavior instead of wiring it.
 
 These layers stack cleanly. A very common pattern: **use the AI SDK's `useChat` and SSE rendering on the front end, and a harness for the agent loop on the back end.** Reactive Agents emits SSE (`AgentStream.toSSE()`) and ships `@reactive-agents/react` / `vue` / `svelte` adapters precisely so it can feed UIs — including ones built with AI-SDK-style streaming patterns.
 
@@ -61,7 +61,7 @@ These layers stack cleanly. A very common pattern: **use the AI SDK's `useChat` 
 
 If your "agent" is one model call plus a short tool loop, the AI SDK's primitives are likely all you need. The harness layer earns its keep when the loop grows up:
 
-- **Deterministic 12-phase execution engine** — every run flows through the same observable phases, with hooks at each boundary, so behavior is inspectable and reproducible rather than ad hoc.
+- **Deterministic run lifecycle (12 lifecycle phases)** — every run flows through the same observable phases, with hooks at each boundary, so behavior is inspectable and reproducible rather than ad hoc.
 - **Eight reasoning strategies**, selectable per agent instead of hand-rolled: ReAct, Blueprint, Reflexion, Plan-Execute, Tree-of-Thought, Adaptive, Direct, and Code-Action (experimental).
 - **Four-layer memory** — working, semantic, episodic, and procedural memory as a first-class subsystem.
 - **Guardrails** — input/output validation and policy enforcement built into the loop.

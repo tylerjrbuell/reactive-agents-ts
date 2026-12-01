@@ -56,7 +56,7 @@ Turns on one session are serialized. If you call `session.chat()` (or stream a t
 
 ## Routing: Direct vs. Tool Path
 
-Routing follows the agent's **capability**, not the message wording. An agent with any capability tool (a custom tool, an MCP server, a sub-agent, the terminal, an opted-in built-in, or documents) sends every message through the tool loop, so "what is the price of bitcoin?" reaches the price tool. The model can still answer a plain message directly via `final-answer` in one iteration. An agent with no capability tools stays on the direct LLM path.
+Routing follows the agent's **capability**, not the message wording. An agent with any tool that does work (a custom tool, an MCP server, a sub-agent, the terminal, an opted-in built-in, or documents; [meta tools](/concepts/how-it-fits/#built-in-tools-and-meta-tools) do not count) sends every message through the tool loop, so "what is the price of bitcoin?" reaches the price tool. The model can still answer a plain message directly via `final-answer` in one iteration. An agent with no such tools stays on the direct LLM path.
 
 ```typescript
 const agent = await ReactiveAgents.create()

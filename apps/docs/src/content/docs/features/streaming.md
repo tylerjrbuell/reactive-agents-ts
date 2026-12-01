@@ -89,7 +89,7 @@ These events are only emitted when density is `"full"`:
 |-------|-------|-------------|
 | `PhaseStarted` | `{ phase, timestamp }` | A lifecycle phase (bootstrap, think, act, etc.) started. |
 | `PhaseCompleted` | `{ phase, durationMs }` | A lifecycle phase completed with its duration. |
-| `ThoughtEmitted` | `{ content, iteration }` | The model's own reasoning for one kernel turn. The same for every strategy: a strategy's control steps (plan generation, reflection verdicts) are not thoughts. Plans arrive as `ChecklistUpdated` plan rows, goal checks as `ExitGateDecision`. |
+| `ThoughtEmitted` | `{ content, iteration }` | The model's own reasoning for one kernel iteration. The same for every strategy: a strategy's control steps (plan generation, reflection verdicts) are not thoughts. Plans arrive as `ChecklistUpdated` plan rows, goal checks as `ExitGateDecision`. |
 | `ExitGateDecision` | `{ decision, outstanding, iteration }` | An exit gate did not simply accept the answer. `"repair"`: the exit was denied once and the run continues on `outstanding`. `"handoff"`: the run stops with items unfinished and returns a labelled partial. `"accept-unfinished"`: the run stops on its honest failure, naming what stayed outstanding. One shape for the kernel and every strategy; a clean accept emits nothing. |
 | `ToolCallStarted` | `{ toolName, callId, args? }` | A tool call began execution. `args` holds the arguments it runs with (after repair) when the emitter has them, so a UI can show a long-running call before it finishes. |
 | `StructuredOutputReported` | `{ taskId, strategy?, report }` | A structured-output extraction finished. `report` says how the value was obtained or why extraction failed. See [Extraction provenance](/guides/structured-output/#extraction-provenance-extractstructuredoutput). |
@@ -99,7 +99,7 @@ These events are only emitted when density is `"full"`:
 
 ### Live checklist
 
-At full density the stream carries a live checklist, a projection of the same contract and ledger facts the terminal gate judges. Each snapshot has two kinds of rows:
+At full density the stream carries a live checklist, a projection of the same contract and ledger facts the exit gate judges. Each snapshot has two kinds of rows:
 
 - **Requirement rows** come from the run's contract. Their status is gate truth: pending, done, or blocked (with a reason). Only these decide whether the checklist is "done".
 - **Advisory rows** are the to-do items the model writes with the opt-in `todo` meta-tool. They show progress but never count toward done-ness: a model ticking every advisory item does not complete the run.

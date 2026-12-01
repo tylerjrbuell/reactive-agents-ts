@@ -81,7 +81,7 @@ harness.on(
 - Return `null` → **suppresses** the emission (removed from pipeline)
 - Multiple transforms on same tag chain in order: broadest pattern first, most-specific last
 
-**Example — suppress all nudges in a bare-LLM ablation:**
+**Example — suppress all nudges for a bare-LLM baseline run:**
 ```ts
 harness.on('nudge.*', () => null)
 ```
@@ -116,7 +116,7 @@ harness.tap('**', (payload, ctx) => {
 
 ## `harness.before(phase, fn)` — Phase Pre-Hook
 
-Run before a kernel phase. Can abort or skip the iteration.
+Run before a [lifecycle phase](/concepts/how-it-fits/#lifecycle-phase) (`phase` is one of the 12 lifecycle phase names; `think`, `act` and `observe` fire once per kernel iteration). Can abort or skip the iteration.
 
 **Signature:**
 {/* docs-skip-typecheck */}
@@ -149,7 +149,7 @@ harness.before('think', (ctx) => {
 
 ## `harness.after(phase, fn)` — Phase Post-Hook
 
-Run after a kernel phase completes. Same signature as `.before()` but fires after.
+Run after a lifecycle phase completes. Same signature as `.before()` but fires after.
 
 ## `harness.onError(phase, fn)` — Error Hook
 

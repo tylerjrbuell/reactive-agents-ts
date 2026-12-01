@@ -295,7 +295,9 @@ npx tsx --env-file=.env src/agent.ts
 
 ## 5. Add Capabilities
 
-The canonical composition path is a `HarnessProfile` preset — `lean()`,
+The canonical composition path is a `HarnessProfile` preset, a ready-made
+configuration of the [harness](/concepts/how-it-fits/#harness) (everything that
+governs the model's work in a run) — `lean()`,
 `balanced()`, or `intelligent()`. On the builder, pass the preset to
 `.withProfile(...)`; declaratively, the same presets are the `profile` config
 key (`"lean" | "balanced" | "intelligent"`).
@@ -333,9 +335,9 @@ const agent = await ReactiveAgents.create()
 Pick the preset that matches the workload:
 
 - **`HarnessProfile.lean()`** (`profile: "lean"`) — model + nothing else. Latency- and
-  cost-sensitive paths; benchmark ablations.
+  cost-sensitive paths; benchmark baselines.
 - **`HarnessProfile.balanced()`** (`profile: "balanced"`) — today's production defaults
-  (memory + reactive intelligence + verifier). Strategy switching is opt-in:
+  (memory + [Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence), experimental + verifier). Strategy switching is opt-in:
   `.withReasoning({ enableStrategySwitching: true })`.
 - **`HarnessProfile.intelligent()`** (`profile: "intelligent"`) — balanced + skill persistence
   for cross-session compounding learning.
