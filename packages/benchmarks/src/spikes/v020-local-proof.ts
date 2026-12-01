@@ -49,6 +49,9 @@ export interface ProofCell {
   readonly traceFile: string | null
   readonly outputHead: string
   readonly startedAt: string
+  /** Contention check taken right before this cell (absent on cells from runs before 2026-12-01). */
+  readonly preflightOk?: boolean
+  readonly preflightFindings?: ReadonlyArray<string>
 }
 
 export interface ProofResults {
@@ -137,6 +140,8 @@ if (import.meta.main) {
             if (!c.ok && !allowed) { console.error(text); process.exit(2) }
             if (!c.ok) console.error(text)
           }
+          // Per-cell contention flag (recorded, never gating): the chunk preflight above gates.
+          const cellCheck = await checkContention(tiers.map((t) => H3_TIERS[t]!.model))
           const traceDir = join(traceRoot, tier.replace(/[^\w.-]/g, "_"), variant.id, task!.id, `run${run}`)
           mkdirSync(traceDir, { recursive: true })
           process.env.REACTIVE_AGENTS_TRACE_DIR = traceDir
@@ -167,11 +172,13 @@ if (import.meta.main) {
             traceFile,
             outputHead: (r0?.output ?? "").slice(0, 300),
             startedAt,
+            preflightOk: cellCheck.ok,
+            preflightFindings: cellCheck.findings,
           }
           results = { ...results, cells: [...results.cells, cell] }
           persist(out, results)
           ran++
-          console.error(`[proof] ${cellId} solved=${cell.solved} acc=${cell.accuracy ?? "-"} ${cell.status} it=${cell.iterations} ${cell.billedTokens ?? cell.tokens}tok ${(cell.durationMs / 1000).toFixed(0)}s surface=${cell.toolSurface.join("/")} elapsed=${((Date.now() - started) / 1000).toFixed(0)}s`)
+          console.error(`[proof] ${cellId} solved=${cell.solved} acc=${cell.accuracy ?? "-"} ${cell.status} it=${cell.iterations} ${cell.billedTokens ?? cell.tokens}tok ${(cell.durationMs / 1000).toFixed(0)}s surface=${cell.toolSurface.join("/")} preflight=${cell.preflightOk ? "ok" : "CONTENDED"} elapsed=${((Date.now() - started) / 1000).toFixed(0)}s`)
         }
       }
   console.error(`[proof] ran=${ran} remaining=${remaining}`)

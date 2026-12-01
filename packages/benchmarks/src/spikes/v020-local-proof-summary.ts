@@ -84,6 +84,17 @@ const verdict = disjoint && rate(p.ra) > rate(p.base) && raAtLeastEachModel
     : "NO CLAIM OF DIFFERENCE (rule 4)"
 console.log(`\nDecision: ${verdict}. pooled RA ${p.ra.pass}/${p.ra.n} ${ci(p.ra.pass, p.ra.n)} vs plain ${p.base.pass}/${p.base.n} ${ci(p.base.pass, p.base.n)}; disjoint=${disjoint}; RA>=base on each model=${raAtLeastEachModel}`)
 console.log(`Cost ratio RA/plain: mean billed tokens x${(p.ra.tokMean / p.base.tokMean).toFixed(2)}, median wall x${(p.ra.wallMed / p.base.wallMed).toFixed(2)}`)
+// Per-cell contention flags (cells recorded since 2026-12-01). Sensitivity is descriptive:
+// the decision above always uses every cell.
+const flagged = sel((c) => c.preflightOk === false)
+if (cells.some((c) => c.preflightOk !== undefined)) {
+  console.log(`\nPer-cell preflight: ${flagged.length}/${cells.length} cells contended (${RA} ${flagged.filter((c) => c.arm === RA).length}, ${BASE} ${flagged.filter((c) => c.arm === BASE).length})`)
+  for (const c of flagged) console.log(`  - ${c.cellId}: ${(c.preflightFindings ?? []).join("; ")}`)
+  const clean = (arm: string): Agg => agg(sel((c) => c.arm === arm && c.preflightOk !== false))
+  const cr = clean(RA)
+  const cb = clean(BASE)
+  console.log(`Sensitivity, uncontended cells only: ${RA} ${cr.pass}/${cr.n} ${ci(cr.pass, cr.n)} vs ${BASE} ${cb.pass}/${cb.n} ${ci(cb.pass, cb.n)}; disjoint=${intervalsDisjoint(wilson(cr.pass, cr.n), wilson(cb.pass, cb.n))}`)
+}
 const surfaces = (arm: string): string => [...new Set(sel((c) => c.arm === arm).map((c) => `${c.taskId}: ${c.toolSurface.join(", ") || "(none recorded)"}`))].sort().join("; ")
 console.log(`\nVisible tools ${RA}: ${surfaces(RA)}`)
 console.log(`Visible tools ${BASE}: ${surfaces(BASE)}`)
