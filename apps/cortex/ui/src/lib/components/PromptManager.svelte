@@ -7,6 +7,7 @@
     PROMPT_TYPE_LABEL,
     PROMPT_TYPE_TONE,
     type StoredPrompt,
+    type PromptSaveInput,
     type PromptType,
   } from "$lib/stores/prompt-store.js";
   import { toast } from "$lib/stores/toast-store.js";
@@ -17,14 +18,10 @@
   import Chip from "$lib/components/kit/Chip.svelte";
   import Select from "$lib/components/kit/Select.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
-  import Field from "$lib/components/kit/Field.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
-  import Input from "$lib/components/kit/Input.svelte";
-  import Panel from "$lib/components/kit/Panel.svelte";
-  import Textarea from "$lib/components/kit/Textarea.svelte";
-  import PromptToolsField from "$lib/components/PromptToolsField.svelte";
-  import PromptRunSettingsField from "$lib/components/PromptRunSettingsField.svelte";
-  import { attachmentCount, attachmentSummary, normalizeAttachments, type PromptAttachments } from "$lib/prompt-attachments.js";
+  import PromptEditorDrawer from "$lib/components/prompt-editor/PromptEditorDrawer.svelte";
+  import { attachmentCount, attachmentSummary } from "$lib/prompt-attachments.js";
+  import { tagsOf as parseTags } from "$lib/prompt-editor-state.js";
   import { loadQuickbarCatalog } from "$lib/chat-quickbar-data.js";
   import { PROMPT_SORTS, sortPrompts, usageHint, type PromptSort } from "$lib/prompt-usage.js";
 
@@ -32,15 +29,8 @@
   let search = $state("");
   let typeFilter = $state<PromptType | "all">("all");
 
-  // ── Editor state (null id = creating new) ─────────────────────────────
-  let editorOpen = $state(false);
-  let editId = $state<number | null>(null);
-  let editName = $state("");
-  let editBody = $state("");
-  let editType = $state<PromptType>("snippet");
-  let editTags = $state("");
-  let editAttachments = $state<PromptAttachments>({ tools: [], mcpServerIds: [] });
-  let saving = $state(false);
+  /** The open editor drawer (its state lives in `PromptEditorDrawer`); `prompt: null` writes a new one. */
+  let editor = $state<{ prompt: StoredPrompt | null; type: PromptType } | null>(null);
 
   let deleteTarget = $state<StoredPrompt | null>(null);
 
@@ -78,55 +68,16 @@
   const TYPE_LABEL = PROMPT_TYPE_LABEL;
   const TYPE_TONE = PROMPT_TYPE_TONE;
 
-  function parseTags(raw: string): string[] {
-    try {
-      const v: unknown = JSON.parse(raw);
-      return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-    } catch {
-      return [];
-    }
-  }
+  const openCreate = (type: PromptType = "snippet") => (editor = { prompt: null, type });
+  const openEdit = (p: StoredPrompt) => (editor = { prompt: p, type: p.type });
 
-  function openCreate(type: PromptType = "snippet") {
-    editId = null;
-    editName = "";
-    editBody = "";
-    editType = type;
-    editTags = "";
-    editAttachments = { tools: [], mcpServerIds: [] };
-    editorOpen = true;
-  }
-
-  function openEdit(p: StoredPrompt) {
-    editId = p.id;
-    editName = p.name;
-    editBody = p.body;
-    editType = p.type;
-    editTags = parseTags(p.tags).join(", ");
-    editAttachments = normalizeAttachments(p.attachments);
-    editorOpen = true;
-  }
-
-  async function save() {
-    if (!editBody.trim()) return;
-    saving = true;
-    const input = {
-      name: editName || "Untitled",
-      body: editBody.trim(),
-      type: editType,
-      tags: editTags.split(",").map((t) => t.trim()).filter(Boolean),
-      attachments: editAttachments,
-    };
-    const ok = editId == null
-      ? await promptStore.save(input)
-      : await promptStore.update(editId, input);
-    saving = false;
-    if (ok) {
-      editorOpen = false;
-      toast.success(editId == null ? "Prompt saved" : "Prompt updated");
-    } else {
-      toast.error("Save failed");
-    }
+  /** Save for the drawer: it closes itself on `true` and stays open (with its own note) on `false`. */
+  async function saveFromEditor(input: PromptSaveInput): Promise<boolean> {
+    const id = editor?.prompt?.id ?? null;
+    const ok = id == null ? await promptStore.save(input) : await promptStore.update(id, input);
+    if (ok) toast.success(id == null ? "Prompt saved" : "Prompt updated");
+    else toast.error("Save failed");
+    return ok;
   }
 
   async function confirmDelete() {
@@ -168,38 +119,6 @@
     <Button variant="primary" icon="plus" onclick={() => openCreate(typeFilter === "all" ? "snippet" : typeFilter)}>New prompt</Button>
   </div>
 
-  {#if editorOpen}
-    <Panel class="pm-editor">
-      <div class="ed-grid">
-        <Field id="pm-name" label="Name">
-          <Input id="pm-name" bind:value={editName} placeholder="Untitled" />
-        </Field>
-        <Field id="pm-type" label="Type">
-          <Select
-            id="pm-type"
-            value={editType}
-            options={PROMPT_TYPES.map((ty) => ({ value: ty, label: TYPE_LABEL[ty] }))}
-            onchange={(v) => (editType = PROMPT_TYPES.find((ty) => ty === v) ?? editType)}
-          />
-        </Field>
-        <Field id="pm-body" label="Prompt" hint={"{{name}} placeholders resolve where templates do."} class="wide">
-          <Textarea id="pm-body" bind:value={editBody} rows={6} placeholder="The prompt text" describedBy="pm-body-hint" />
-        </Field>
-        <div class="wide"><PromptToolsField id="pm-tools" bind:value={editAttachments} /></div>
-        <div class="wide"><PromptRunSettingsField id="pm-run" bind:value={editAttachments} /></div>
-        <Field id="pm-tags" label="Tags" hint="Optional, comma separated." class="wide">
-          <Input id="pm-tags" bind:value={editTags} placeholder="research, release" describedBy="pm-tags-hint" />
-        </Field>
-      </div>
-      <div class="ed-actions">
-        <Button variant="ghost" onclick={() => (editorOpen = false)}>Cancel</Button>
-        <Button variant="primary" icon="check" onclick={() => void save()} disabled={saving || !editBody.trim()}>
-          {saving ? "Saving…" : editId == null ? "Create prompt" : "Save changes"}
-        </Button>
-      </div>
-    </Panel>
-  {/if}
-
   <div class="list">
     {#if filtered.length === 0}
       <EmptyState
@@ -233,6 +152,18 @@
   </div>
 </div>
 
+{#if editor}
+  {#key editor.prompt?.id ?? "new"}
+    <PromptEditorDrawer
+      prompt={editor.prompt}
+      initialType={editor.type}
+      serverLabel={(id) => serverNames.get(id) ?? id}
+      onSave={saveFromEditor}
+      onclose={() => (editor = null)}
+    />
+  {/key}
+{/if}
+
 {#if deleteTarget}
   <ConfirmModal
     title="Delete prompt"
@@ -251,10 +182,6 @@
   .n { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-3); }
   .grow { flex: 1; }
   .bar :global(.sort) { width: 8.5rem; }
-  :global(.pm-editor) { flex: none; }
-  .ed-grid { display: grid; grid-template-columns: 1fr 12rem; gap: 12px 16px; }
-  .ed-grid :global(.wide) { grid-column: 1 / -1; }
-  .ed-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
   .list { flex: 1; min-height: 0; overflow-y: auto; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-width: 1280px; }
   .item { padding: 12px 14px; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-panel); background: var(--cortex-surface-1); display: grid; gap: 6px; }

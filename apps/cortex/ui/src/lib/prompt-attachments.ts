@@ -101,7 +101,7 @@ export function toggleAttachedServer(a: PromptAttachments, serverId: string): Pr
 }
 
 /** The run hints in words (`strategy x`, `model m`, `skills a, b`), in the order a pick applies them. */
-function runHintWords(a: PromptRunHints): string[] {
+export function runHintWords(a: PromptRunHints): string[] {
   const skills = a.skills ? [...a.skills.activate, ...a.skills.paths] : [];
   return [
     ...(a.strategy ? [`strategy ${a.strategy}`] : []),
