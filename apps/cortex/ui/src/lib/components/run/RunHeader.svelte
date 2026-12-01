@@ -49,6 +49,8 @@
      * "Pausing…" / "Stopping…" / "Terminating…" and is off, Terminate stays the way out, and `note` explains a long wait.
      */
     control?: { readonly kind: ControlKind; readonly note: string | null };
+    /** What the framework reported once a control landed ("Stopped in 230 ms"): from its `RunControlApplied` event. */
+    controlApplied?: string;
     /**
      * Set while the run waits on approvals: the header offers Approve / Deny in
      * place of the live controls (the run is paused at the gate, not working). One
@@ -153,6 +155,7 @@
       <Button size="sm" variant="danger" icon={c === "terminate" ? "clock" : undefined} disabled={c === "terminate"} aria-busy={c === "terminate"} onclick={p.onTerminate}>{c === "terminate" ? controlLabel("terminate") : "Terminate"}</Button>
       <span class="ctl-note" role="status" aria-live="polite" data-testid="run-control-note">{p.control?.note ?? ""}</span>
     {/if}
+    {#if p.controlApplied}<span class="ctl-note" role="status" data-testid="run-control-applied">{p.controlApplied}</span>{/if}
     {#if p.status !== "live" && p.status !== "loading"}
       <Button icon="chat" disabled={p.busy.chat} onclick={p.onContinueInChat}>{p.busy.chat ? "Opening…" : "Continue in chat"}</Button>
     {/if}

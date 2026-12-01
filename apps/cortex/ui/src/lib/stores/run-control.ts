@@ -17,6 +17,7 @@ import {
   type PendingControl,
   type RunControlEventFacts,
 } from "../run-control-state.js";
+import { appliedOf, type AppliedControl } from "../run-control-events.js";
 import { toast } from "./toast-store.js";
 
 /** What a run's controls need from their host. */
@@ -31,6 +32,8 @@ export interface RunControlDeps {
 /** The run's controls: `pending` is what the header draws; `onStatus` / `onControlEvent` reconcile it. */
 export interface RunControls {
   readonly pending: Readable<PendingControl | null>;
+  /** The last control the framework reported as applied (`RunControlApplied`), with its latency; cleared by the next click. */
+  readonly applied: Readable<AppliedControl | null>;
   pause(): Promise<void>;
   stop(): Promise<void>;
   terminate(): Promise<void>;
@@ -45,11 +48,22 @@ const VERB: Record<ControlKind, string> = { pause: "pause", stop: "stop", termin
 export function createRunControls(deps: RunControlDeps): RunControls {
   const now = deps.now ?? Date.now;
   const pending = writable<PendingControl | null>(null);
+  const applied = writable<AppliedControl | null>(null);
+
+  /** A control that was pending has landed (the run's status or the framework's Applied event said so). */
+  function landed(before: PendingControl | null): void {
+    // A Pause / Stop of a durable run that has now landed: the run was saved, so Continue works.
+    if (before?.durable === true && before.kind !== "terminate") {
+      const t = deskInterruptToast(before.kind, { ok: true, persisted: true });
+      toast.success(t.title, t.detail);
+    }
+  }
 
   async function send(kind: ControlKind): Promise<void> {
     const before = get(pending);
     const next = beginControl(before, kind, now());
     if (next === null) return; // a repeat click: dropped
+    applied.set(null);
     pending.set(next);
     const rollback = (): void => pending.set(before);
     try {
@@ -82,6 +96,7 @@ export function createRunControls(deps: RunControlDeps): RunControls {
 
   return {
     pending: { subscribe: pending.subscribe },
+    applied: { subscribe: applied.subscribe },
     pause: () => send("pause"),
     stop: () => send("stop"),
     terminate: () => send("terminate"),
@@ -90,14 +105,17 @@ export function createRunControls(deps: RunControlDeps): RunControls {
       const after = settleControl(before, status);
       if (after === before) return;
       pending.set(after);
-      // A Pause / Stop of a durable run that has now landed: the run was saved, so Continue works.
-      if (before?.durable === true && before.kind !== "terminate") {
-        const t = deskInterruptToast(before.kind, { ok: true, persisted: true });
-        toast.success(t.title, t.detail);
-      }
+      landed(before);
     },
     onControlEvent(ev) {
-      pending.update((p) => applyControlEvent(p, ev));
+      const before = get(pending);
+      const after = applyControlEvent(before, ev);
+      const done = appliedOf(ev);
+      // The framework's own word that the run honoured the control ends the pending state and carries the latency.
+      if (done !== null) applied.set(done);
+      if (after === before) return;
+      pending.set(after);
+      if (done !== null) landed(before);
     },
   };
 }

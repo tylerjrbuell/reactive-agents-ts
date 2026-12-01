@@ -35,7 +35,10 @@ The **Trace** panel is a step-debugger for the agent's reasoning, with two tabs:
     reasoning steps (thought / action / observation), **LLM exchanges** (system
     prompt, full message thread, native tool calls, token counts, and Anthropic
     prompt-cache hit %), tool calls, **strategy switches**, **verifier verdicts**,
-    and guard firings. Filter chips (`Reasoning`, `Model calls`, `Tools`, `Control`,
+    guard firings, and **run control**: a Pause, Stop or Terminate shows a
+    "requested" row and an "applied" row with their timestamps and how long the
+    run took to honor it (a request the run never applied reads "not applied").
+    Filter chips (`Reasoning`, `Model calls`, `Tools`, `Control`,
     `Harness`, `Internal`) mute or reveal categories, each with its row count —
     internal calls (intent classifier, structured plan-gen) are hidden by default
     and one click away. The timeline reuses the same `TraceEvent` model as the

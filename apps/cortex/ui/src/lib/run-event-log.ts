@@ -7,6 +7,7 @@
  * two `*Emitted` types both read "Emitted 4". A chip now carries the whole
  * type in sentence case, so every label is unique.
  */
+import { controlRowOf } from "./run-control-events.js";
 import { previewArgs } from "./stores/chat-timeline.js";
 
 /** A run event as the log holds it. */
@@ -111,6 +112,11 @@ export function eventPreview(e: LogEvent): string {
     }
     case "PlanStepStatusChanged":
       return `step ${str(p.stepId) ?? "?"}: ${str(p.from) ?? "?"} to ${str(p.to) ?? "?"}`;
+    case "RunControlRequested":
+    case "RunControlApplied": {
+      const row = controlRowOf({ type: e.type, payload: p, ts: 0 }, 0, 0);
+      return row ? row.title : "";
+    }
     case "ChatModeChanged":
       return `${str(p.from) ?? "?"} to ${str(p.to) ?? "?"}`;
     default: {

@@ -3,6 +3,7 @@ import type { TraceEvent } from "@reactive-agents/trace";
 import type { ConvMessage } from "./trace-store.js";
 
 import { isHarnessEvent, type HarnessRow } from "../harness-rows.js";
+import type { ControlRowFacts } from "../run-control-events.js";
 import { laneFromPurpose } from "../recorded-call-data.js";
 
 /** `harness` = the harness stepped in (streaks, redirects, early stops, loop guards, verifier; `lib/harness-rows.ts`). */
@@ -21,6 +22,7 @@ export interface TimelineRow {
   readonly title: string;            // collapsed one-liner
   readonly trace?: TraceEvent;       // present for non-reasoning rows
   readonly harness?: HarnessRow;     // present for `harness` rows (label, severity, one-line reason)
+  readonly control?: ControlRowFacts; // present for run-control rows (`RunControlRequested` / `RunControlApplied`)
   readonly reasoning?: {
     readonly thought?: string;
     readonly action?: string;

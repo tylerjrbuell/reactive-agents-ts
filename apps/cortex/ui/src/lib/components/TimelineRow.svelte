@@ -8,6 +8,7 @@
   import type { TimelineRow } from "../stores/timeline-filter.js";
   import BoundedText from "$lib/components/BoundedText.svelte";
   import Button from "$lib/components/kit/Button.svelte";
+  import { controlDetailLines } from "$lib/run-control-events.js";
   interface Props {
     row: TimelineRow;
     expanded: boolean;
@@ -54,6 +55,10 @@
         {/if}
       {/each}
       {#if row.reasoning.messages}<span class="m">{row.reasoning.messages.length} messages</span>{/if}
+    {:else if row.control}
+      <!-- A run-control event: when it was asked, when the run honoured it, and how long that took. -->
+      {#each controlDetailLines(row.control) as line (line)}<span class="m" data-testid="control-line">{line}</span>{/each}
+      {#if row.control.unapplied}<p class="why">The run ended before this was applied.</p>{/if}
     {:else if row.harness}
       <!-- A harness step: the one-line reason, how much it mattered, a way to the call it happened in, then the raw event. -->
       <p class="why">{row.harness.reason}</p>

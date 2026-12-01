@@ -7,6 +7,7 @@ import type { ConvMessage } from "./trace-store.js";
 import { planBudgetTitle } from "../plan-budget.js";
 import { checklistGuardTitle } from "../run-notes-view.js";
 import { withHarnessRows } from "../harness-rows.js";
+import { controlRowOf, settleControlRows } from "../run-control-events.js";
 import { categoryOf, type TimelineRow } from "./timeline-filter.js";
 
 export interface TimelineGroup {
@@ -109,6 +110,12 @@ export function createTimelineStore(runState: Readable<RunState>): Readable<Time
         if (answer) rows.push({ id: `${seq}-final`, seq, ts: msg.ts, iteration, category: "reasoning", kind: "final", title: answer.slice(0, 120), reasoning: { thought: answer } });
         return;
       }
+      // The framework's run-control events have no trace shape: Cortex draws their own rows (`run-control-events.ts`).
+      const controlRow = controlRowOf(msg, seq, iteration);
+      if (controlRow) {
+        rows.push(controlRow);
+        return;
+      }
       const trace = toTraceEvent({ ...p, _tag: msg.type } as unknown as AgentEvent, seq);
       if (!trace) return;
       const category = categoryOf(trace);
@@ -119,7 +126,8 @@ export function createTimelineStore(runState: Readable<RunState>): Readable<Time
     const byIter = new Map<number, TimelineRow[]>();
     for (const it of seenIterations) byIter.set(it, []);
     // Harness steps (failure streaks, redirects, early stops, ...) get their labelled rows here.
-    for (const r of withHarnessRows(rows)) {
+    const runEnded = ["completed", "failed", "stopped", "blocked"].includes($state.status);
+    for (const r of withHarnessRows(settleControlRows(rows, runEnded))) {
       const g = byIter.get(r.iteration) ?? [];
       g.push(r);
       byIter.set(r.iteration, g);

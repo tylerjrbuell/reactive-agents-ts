@@ -9,6 +9,7 @@ import { throughputSampleOf } from "../llm-throughput.js";
 import { effectiveBound, planBudgetEffective } from "../plan-budget.js";
 import { abortStatusOf } from "../run-live-status.js";
 import { createRunControls } from "./run-control.js";
+import { controlFactsOf } from "../run-control-events.js";
 import { isTraceOnlyRun, traceOnlyPatch } from "./trace-only-run.js";
 import { eventDedupeKey } from "../event-key.js";
 
@@ -471,7 +472,12 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
         agentId: msg.agentId || s.agentId,
       };
     });
-    // The run's own status answers a pending Pause / Stop / Terminate.
+    // The framework's own control events first (they carry the real applied state and latency), then the run's
+    // status, which answers a pending Pause / Stop / Terminate when no such event came (older runs, trace-only).
+    if (!msg.runId || msg.runId === runId) {
+      const facts = controlFactsOf(msg.type, msg.payload);
+      if (facts !== null) controls.onControlEvent(facts);
+    }
     controls.onStatus(get(state).status);
   }
 
@@ -646,6 +652,8 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
     subscribe: state.subscribe,
     /** The pending Pause / Stop / Terminate (`run-control-state.ts`): drawn by the run header. */
     control: controls.pending,
+    /** The last control the framework reported applied, with its latency (`RunControlApplied`). */
+    controlApplied: controls.applied,
     pause: controls.pause,
     resume,
     stop: controls.stop,

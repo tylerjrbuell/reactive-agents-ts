@@ -67,7 +67,10 @@ export function settleControl(current: PendingControl | null, status: string): P
 export interface RunControlEventFacts {
   readonly type: "RunControlRequested" | "RunControlApplied";
   readonly kind: ControlKind;
+  /** Requested: the request time (ms). Applied: the time the run honoured it. */
   readonly at?: number;
+  /** Applied only: how long the run took to honour the request (ms). */
+  readonly latencyMs?: number;
 }
 
 /** The pending state after a framework control event: Requested shows it (a control from another tab or client), Applied clears it. */
