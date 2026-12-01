@@ -40,6 +40,7 @@ import { customToolsetNames } from "./custom-toolsets.js";
 import { addDocumentPatch, removeDocumentPatch, toggleSkillPatch, type DiscoveredSkill } from "./chat-config-patch.js";
 import { skillDetail } from "./chat-skills.js";
 import { promptRows } from "./chat-prompt-rows.js";
+import { flagPromptEdit } from "./stores/prompt-pick-request.js";
 import type { StoredPrompt } from "./stores/prompt-store.js";
 import { parseMcpQuickAdd } from "./mcp-quick-add.js";
 import { shellOffDetail, shellOffLabel } from "./shell-from-picks.js";
@@ -277,7 +278,7 @@ export function pickerItems(ctx: PickerContext): MenuItem[] {
     case "mcp":
       return mcpRows(ctx, q, multiRow);
     case "prompt":
-      return promptRows(ctx.prompts ?? [], q, (p) => ctx.pickPrompt?.(p));
+      return promptRows(ctx.prompts ?? [], q, (p) => ctx.pickPrompt?.(p), flagPromptEdit);
     case "skill":
       return (ctx.skills ?? []).filter((s) => has(s.name, s.description)).map((s) =>
         multiRow(s.name, "bolt", s.name, `Pin ${s.name}`, () => toggleSkillPatch(ctx.cfg, s), {

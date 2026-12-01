@@ -43,6 +43,21 @@ describe("promptRows", () => {
     expect(picked).toEqual([3]);
   });
 
+  test("`edit <query>` lists the matches as Edit rows; choosing one flags the edit intent, then picks that prompt", () => {
+    const events: string[] = [];
+    const rows = promptRows(library, "edit greet", (x) => void events.push(`pick:${x.id}`), () => void events.push("edit"));
+    expect(rows.map((r) => r.label)).toEqual(["Edit Greeting"]);
+    expect(rows[0]?.icon).toBe("edit");
+    void rows[0]!.run();
+    expect(events).toEqual(["edit", "pick:3"]);
+  });
+
+  test("a bare `edit` lists every prompt as an Edit row; a name that merely starts with edit is a normal search", () => {
+    expect(promptRows(library, "edit", () => undefined, () => undefined)).toHaveLength(3);
+    const lib = [p(9, "task", "Editorial", "x")];
+    expect(promptRows(lib, "editorial", () => undefined, () => undefined)[0]?.label).toBe("Editorial");
+  });
+
   test("an empty library shows the picker's empty-state text, and the row picks nothing", () => {
     const picked: number[] = [];
     const [row, ...more] = promptRows([], "", (x) => void picked.push(x.id));

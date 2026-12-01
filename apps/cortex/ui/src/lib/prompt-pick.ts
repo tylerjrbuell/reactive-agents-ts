@@ -6,8 +6,16 @@
 import { resolvePickedPrompt, type ValueStorage } from "./prompt-variables.js";
 import type { StoredPrompt } from "./stores/prompt-store.js";
 
+/** An unsaved edit of the picked prompt (inline "Use once"): the text to use instead of the saved body. */
+export interface PromptOverride {
+  readonly body: string;
+  readonly name?: string;
+}
+
 /** Seams of the pick: the fill dialog and what to do with the chosen text. */
 export interface PickPromptDeps {
+  /** Use this edited text instead of the saved body (same fill, same onSelect, no usage bump while it differs). */
+  readonly override?: PromptOverride;
   /** Ask for each `{{name}}` in the body before `onSelect` runs (cancel selects nothing). */
   readonly fillVariables: boolean;
   /** Ask the user for each name (defaults pre-filled); resolve to values, or null on cancel. */
@@ -30,14 +38,17 @@ function countUse(prompt: StoredPrompt, deps: PickPromptDeps): void {
 
 /** Pick `prompt`: fill its placeholders when asked to, then `onSelect`. False when the user cancelled the fill. */
 export async function pickPrompt(prompt: StoredPrompt, deps: PickPromptDeps): Promise<boolean> {
-  if (!deps.fillVariables) {
-    deps.onSelect(prompt.body, prompt);
-    countUse(prompt, deps);
-    return true;
-  }
-  const text = await resolvePickedPrompt(prompt.body, { ask: deps.ask, ...(deps.storage ? { storage: deps.storage } : {}) });
+  const { override } = deps;
+  // An edited pick (inline "Use once") selects the edited text; the saved prompt's tools and run hints still apply.
+  const picked: StoredPrompt = override ? { ...prompt, body: override.body, name: override.name ?? prompt.name } : prompt;
+  const body = picked.body;
+  // Only an unsaved edit skips the count: usage belongs to the saved prompt, as saved.
+  const counts = override === undefined || override.body === prompt.body;
+  const text = deps.fillVariables
+    ? await resolvePickedPrompt(body, { ask: deps.ask, ...(deps.storage ? { storage: deps.storage } : {}) })
+    : body;
   if (text === null) return false;
-  deps.onSelect(text, prompt);
-  countUse(prompt, deps);
+  deps.onSelect(text, picked);
+  if (counts) countUse(prompt, deps);
   return true;
 }

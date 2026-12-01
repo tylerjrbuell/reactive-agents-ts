@@ -1,7 +1,8 @@
 <script lang="ts">
   import PromptFillDialog from "$lib/components/PromptFillDialog.svelte";
   import { pickPrompt } from "$lib/prompt-pick.js";
-  import { promptPickRequest, takePromptPickRequest } from "$lib/stores/prompt-pick-request.js";
+  import { promptPickRequest, takePromptEditIntent, takePromptPickRequest } from "$lib/stores/prompt-pick-request.js";
+  import { confirmAction } from "$lib/stores/confirm-store.js";
   import PromptLibrary from "$lib/components/PromptLibrary.svelte";
   import Tooltip from "$lib/components/Tooltip.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
@@ -62,20 +63,43 @@
     if (left !== pos.left) pos = { ...pos, left };
   });
 
-  function toggle() {
-    open = !open;
-    if (open) {
-      place();
+  /** Unsaved inline edits and the prompt `/prompt edit` asked to open in the editor. */
+  let dirtyEdit = $state(false);
+  let editTarget = $state<StoredPrompt | null>(null);
+
+  /** Close the popup; unsaved inline edits are confirmed first (the Lab drawer's discard dialog). */
+  let asking = false;
+  async function requestClose(refocus = false) {
+    if (asking) return;
+    if (dirtyEdit) {
+      asking = true;
+      const discard = await confirmAction({ title: "Discard changes?", message: "Your edits to the prompt have not been saved.", confirmLabel: "Discard", cancelLabel: "Keep editing" });
+      asking = false;
+      if (!discard) return;
     }
+    open = false;
+    dirtyEdit = false;
+    editTarget = null;
+    if (refocus) btnEl?.focus();
+  }
+
+  function toggle() {
+    if (open) return void requestClose();
+    open = true;
+    place();
   }
 
   let fill = $state<{ names: string[]; defaults: Record<string, string>; settle: (v: Record<string, string> | null) => void } | null>(null);
 
   // The popover's pick and the chat `/prompt` command share one path (`lib/prompt-pick.ts`).
-  async function choose(_body: string, prompt: StoredPrompt) {
+  // A body that differs from the saved one is an inline "Use once": it goes through the same path as an override.
+  async function choose(body: string, prompt: StoredPrompt) {
     open = false;
+    dirtyEdit = false;
+    editTarget = null;
     await pickPrompt(prompt, {
       fillVariables,
+      ...(body !== prompt.body ? { override: { body } } : {}),
       onSelect,
       recordUse: (id) => promptStore.recordUse(id),
       ask: (names, defaults) => new Promise((settle) => (fill = { names, defaults, settle })),
@@ -89,7 +113,13 @@
     void promptStore.load();
     return promptPickRequest.subscribe((r) => {
       const prompt = r === null ? null : takePromptPickRequest();
-      if (prompt !== null) void choose(prompt.body, prompt);
+      if (prompt === null) return;
+      // `/prompt edit …`: open the popup with that prompt in the inline editor instead of picking.
+      if (takePromptEditIntent()) {
+        editTarget = prompt;
+        open = true;
+        place();
+      } else void choose(prompt.body, prompt);
     });
   });
 
@@ -112,14 +142,12 @@
     const target = e.target as Node;
     if (btnEl?.contains(target)) return;
     if (panelEl?.contains(target)) return;
-    open = false;
+    void requestClose();
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if (open && e.key === "Escape") {
-      open = false;
-      btnEl?.focus();
-    }
+    // The inline editor handles its own Escape (back to the list) and marks it handled.
+    if (open && e.key === "Escape" && !e.defaultPrevented) void requestClose(true);
   }
 </script>
 
@@ -145,7 +173,7 @@
     class="fixed z-modal rounded-xl border border-[var(--cortex-line)] bg-[var(--cortex-surface-1)] shadow-2xl"
     style="{pos.vertical}: {pos.offset}px; left: {pos.left}px; max-height: {pos.maxH}px; max-width: calc(100vw - 16px); overflow-y: auto;"
   >
-    <PromptLibrary onSelect={choose} {types} {defaultSaveType} />
+    <PromptLibrary onSelect={choose} editPrompt={editTarget} ondirty={(d) => (dirtyEdit = d)} {types} {defaultSaveType} />
   </div>
 {/if}
 

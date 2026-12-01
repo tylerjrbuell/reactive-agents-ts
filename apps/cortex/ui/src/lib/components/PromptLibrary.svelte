@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
+  import { inlineOverride, inlineSaveInput, isEditKey, savedAfterEdit, type InlineDraft } from "$lib/prompt-inline-edit.js";
+  import PromptInlineEdit from "$lib/components/PromptInlineEdit.svelte";
   import {
     promptStore,
     PROMPT_TYPES,
@@ -19,15 +21,22 @@
   import Select from "$lib/components/kit/Select.svelte";
 
   interface Props {
+    /** Pick: the body to use (edited text for an inline "Use once") and the prompt it belongs to. */
     onSelect: (body: string, prompt: StoredPrompt) => void;
+    /** Open this prompt's inline editor on mount (`/prompt edit …`). */
+    editPrompt?: StoredPrompt | null;
+    /** Whether the inline editor holds unsaved edits, so the popup can ask before closing. */
+    ondirty?: (dirty: boolean) => void;
     /** Prompt types listed first (the field's own kinds). Others stay listed after them. */
     types?: PromptType[];
     /** Pre-selected type for the save form (e.g. "system" next to a system-prompt field). */
     defaultSaveType?: PromptType;
   }
-  let { onSelect, types = [], defaultSaveType = "snippet" }: Props = $props();
+  let { onSelect, editPrompt = null, ondirty, types = [], defaultSaveType = "snippet" }: Props = $props();
 
   let prompts = $state<StoredPrompt[]>([]);
+  /** The row open in the inline editor (id), if any. */
+  let editingId = $state<number | null>(untrack(() => editPrompt?.id ?? null));
   let search = $state("");
   let typeFilter = $state<PromptType | "all">("all");
   let saving = $state(false);
@@ -49,6 +58,35 @@
   const emptyText = $derived(emptyPromptsText(prompts.length, filtered.length));
 
 
+
+  /** Back to the list, focus on the row's edit button. */
+  function closeEditor(id: number) {
+    editingId = null;
+    ondirty?.(false);
+    void tick().then(() => document.getElementById(`pl-edit-${id}`)?.focus());
+  }
+
+  async function saveAndUse(p: StoredPrompt, d: InlineDraft): Promise<boolean> {
+    const ok = await promptStore.update(p.id, inlineSaveInput(p, d));
+    if (ok) {
+      editingId = null;
+      ondirty?.(false);
+      onSelect(d.body.trim(), savedAfterEdit(p, d));
+    }
+    return ok;
+  }
+
+  function useOnce(p: StoredPrompt, d: InlineDraft) {
+    editingId = null;
+    ondirty?.(false);
+    onSelect(inlineOverride(d).body, p);
+  }
+
+  function onRowKey(e: KeyboardEvent, p: StoredPrompt) {
+    if (!isEditKey(e)) return;
+    e.preventDefault();
+    editingId = p.id;
+  }
 
   async function save() {
     if (!saveBody.trim()) return;
@@ -72,10 +110,15 @@
       {/each}
     </div>
   {/if}
-  <ul class="list">
+  <ul class="list" class:editing={editingId !== null}>
     {#each filtered as p (p.id)}
+      {#if p.id === editingId}
+        <li class="editing-row">
+          <PromptInlineEdit prompt={p} onUseOnce={(d) => useOnce(p, d)} onSave={(d) => saveAndUse(p, d)} onCancel={() => closeEditor(p.id)} {ondirty} />
+        </li>
+      {:else}
       <li>
-        <button type="button" class="pick" onclick={() => onSelect(p.body, p)}>
+        <button type="button" class="pick" onclick={() => onSelect(p.body, p)} onkeydown={(e) => onRowKey(e, p)}>
           <span class="pick-h">
             <Badge tone={PROMPT_TYPE_TONE[p.type]}>{PROMPT_TYPE_LABEL[p.type]}</Badge>
             {#if p.name}<span class="name">{p.name}</span>{/if}
@@ -83,8 +126,10 @@
           </span>
           <span class="snip">{p.body.slice(0, 80)}{p.body.length > 80 ? "…" : ""}</span>
         </button>
+        <IconButton id="pl-edit-{p.id}" icon="edit" size="sm" label={`Edit ${p.name || "prompt"}`} tip="Edit (E)" onclick={() => (editingId = p.id)} />
         <IconButton icon="trash" size="sm" label={`Delete ${p.name || "prompt"}`} onclick={() => void promptStore.delete(p.id)} />
       </li>
+      {/if}
     {/each}
     {#if emptyText}
       <li class="none">{emptyText}</li>
@@ -120,7 +165,9 @@
   .pl textarea:global(.cx-control) { height: auto; }
   .filters { display: flex; flex-wrap: wrap; gap: 4px; }
   .list { list-style: none; margin: 0; padding: 0; max-height: 13rem; overflow-y: auto; display: grid; gap: 2px; }
+  .list.editing { max-height: none; overflow-y: visible; }
   .list li { display: flex; align-items: flex-start; gap: 2px; }
+  .list li.editing-row { display: block; padding: 6px 8px; border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-2); }
   .pick {
     flex: 1;
     min-width: 0;

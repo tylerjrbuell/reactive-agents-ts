@@ -77,3 +77,31 @@ describe("pickPrompt: the one pick path of the prompt button and /prompt", () =>
     expect(picked).toEqual(["Hi {{who}}"]);
   });
 });
+
+describe("pickPrompt with an override (inline edit, Use once)", () => {
+  test("the edited body is filled once and selected with the saved prompt's attachments", async () => {
+    const calls: Array<[string, StoredPrompt]> = [];
+    let asked = 0;
+    const p = prompt("Old {{a}}");
+    await pickPrompt(p, {
+      fillVariables: true,
+      storage: memory(),
+      override: { body: "New {{topic}}", name: "Renamed" },
+      ask: async (names) => (asked++, Object.fromEntries(names.map((n) => [n, "cats"]))),
+      onSelect: (text, picked) => void calls.push([text, picked]),
+    });
+    expect(asked).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0]).toBe("New cats");
+    expect(calls[0]?.[1]).toMatchObject({ id: 1, name: "Renamed", attachments: p.attachments });
+  });
+
+  test("an unsaved edit does not bump usage; an unchanged override does", async () => {
+    const used: number[] = [];
+    const base = { fillVariables: false, ask: async () => null, onSelect: () => undefined, recordUse: (id: number) => void used.push(id) };
+    await pickPrompt(prompt("same"), { ...base, override: { body: "edited" } });
+    expect(used).toEqual([]);
+    await pickPrompt(prompt("same"), { ...base, override: { body: "same" } });
+    expect(used).toEqual([1]);
+  });
+});

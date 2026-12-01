@@ -15,17 +15,33 @@ const firstLine = (body: string): string => {
   return line.length > 90 ? `${line.slice(0, 89)}…` : line;
 };
 
-/** Menu rows for the prompts matching `query`; one explanatory row when there are none. */
-export function promptRows(prompts: readonly StoredPrompt[], query: string, pick: (prompt: StoredPrompt) => void): MenuItem[] {
-  const shown = pickerPrompts(prompts, { preferred: PREFERRED, search: query });
+/** `/prompt edit <query>`: the matches open their inline editor in the composer's popup instead of being picked. */
+const EDIT_PREFIX = /^edit(?:\s+(.*))?$/i;
+
+/**
+ * Menu rows for the prompts matching `query`; one explanatory row when there are none. With the
+ * `edit` prefix and an `edit` seam, choosing a row calls `edit` (flag the intent) before `pick`.
+ */
+export function promptRows(
+  prompts: readonly StoredPrompt[],
+  query: string,
+  pick: (prompt: StoredPrompt) => void,
+  edit?: () => void,
+): MenuItem[] {
+  const editing = edit !== undefined ? EDIT_PREFIX.exec(query.trim()) : null;
+  const search = editing ? (editing[1] ?? "") : query;
+  const shown = pickerPrompts(prompts, { preferred: PREFERRED, search });
   const empty = emptyPromptsText(prompts.length, shown.length);
   if (empty !== null) return [{ key: "none", icon: "info", label: empty, run: () => undefined }];
   return shown.map((p): MenuItem => ({
     key: `prompt:${p.id}`,
-    icon: "book",
-    label: p.name || "Untitled",
+    icon: editing ? "edit" : "book",
+    label: editing ? `Edit ${p.name || "Untitled"}` : p.name || "Untitled",
     hint: PROMPT_TYPE_LABEL[p.type],
     detail: firstLine(p.body),
-    run: () => pick(p),
+    run: () => {
+      if (editing) edit?.();
+      pick(p);
+    },
   }));
 }
