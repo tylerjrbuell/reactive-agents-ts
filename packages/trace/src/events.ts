@@ -1,7 +1,7 @@
 // packages/trace/src/events.ts
 
 import type { Rationale } from "./rationale.js"
-import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest } from "./context-attribution.js"
+import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest, ToolSurfaceAllocation } from "./context-attribution.js"
 import type { RunContext, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, StructuredOutputReport, RunAbortReason } from "@reactive-agents/core"
 
 // NOTE: LifecyclePhase lives in @reactive-agents/runtime, not @reactive-agents/core.
@@ -740,6 +740,13 @@ export interface ToolSurfaceResolvedEvent extends TraceEventBase {
   readonly visible: readonly string[]
   readonly callable: readonly string[]
   readonly reasons: readonly { readonly tool: string; readonly reason: string }[]
+  /**
+   * The tool schema allocator's decision this turn (2026-12-01): each tool's
+   * presentation (`full` | `compact` | `index`), the rule that chose it, its
+   * wire tokens, and the spent/budget/overrun totals. Absent in traces recorded
+   * before the allocator, or when no allocation ran. Read via `surfaceAllocation`.
+   */
+  readonly allocation?: ToolSurfaceAllocation
 }
 
 /**

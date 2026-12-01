@@ -19,9 +19,14 @@ import type {
   ContextSectionSize,
   ContextWindowSize,
   LlmCallPurpose,
+  ToolAllocationReason,
+  ToolAllocationRecord,
+  ToolAllocatorMode,
+  ToolPresentation,
   ToolSchemaManifest,
+  ToolSurfaceAllocation,
 } from "@reactive-agents/core"
-import type { LLMExchangeEvent, TraceEvent } from "./events.js"
+import type { LLMExchangeEvent, ToolSurfaceResolvedEvent, TraceEvent } from "./events.js"
 
 // The shapes are declared ONCE, in `@reactive-agents/core`
 // (`types/context-attribution.ts`): the kernel emits them, llm-provider
@@ -37,6 +42,11 @@ export type {
   TokenCountSource,
   ToolSchemaManifest,
   ToolSchemaWireSize,
+  ToolPresentation,
+  ToolAllocationReason,
+  ToolAllocatorMode,
+  ToolAllocationRecord,
+  ToolSurfaceAllocation,
 } from "@reactive-agents/core"
 
 // ─── Shape guards (used by normalize; old traces never carry these) ───────────
@@ -76,7 +86,45 @@ export function isContextWindowSize(v: unknown): v is ContextWindowSize {
   return isRec(v) && isNum(v.tokens) && v.tokens > 0 && typeof v.source === "string" && WINDOW_SOURCES.has(v.source)
 }
 
+// Allocator vocabulary as runtime sets (a type cannot be iterated). Keyed by
+// `Record<Union, true>`, so a member added to or removed from core's union is a
+// compile error here, not a silent drop of every new allocation.
+const keysOf = <K extends string>(r: Record<K, true>): ReadonlySet<string> => new Set(Object.keys(r))
+const PRESENTATIONS = keysOf<ToolPresentation>({ full: true, compact: true, index: true })
+const ALLOCATION_REASONS = keysOf<ToolAllocationReason>({
+  pinned: true, promoted: true, ranked: true, budget: true, index: true, floor: true, all: true, disclosed: true,
+})
+const ALLOCATOR_MODES = keysOf<ToolAllocatorMode>({ auto: true, all: true, disclosed: true })
+
+const isAllocationRecord = (v: unknown): v is ToolAllocationRecord =>
+  isRec(v) &&
+  typeof v.tool === "string" &&
+  v.tool.length > 0 &&
+  typeof v.presentation === "string" &&
+  PRESENTATIONS.has(v.presentation) &&
+  typeof v.reason === "string" &&
+  ALLOCATION_REASONS.has(v.reason) &&
+  isNum(v.tokens) &&
+  v.tokens >= 0
+
+/** True when `v` is a well-formed {@link ToolSurfaceAllocation}. */
+export function isToolSurfaceAllocation(v: unknown): v is ToolSurfaceAllocation {
+  if (!isRec(v) || typeof v.mode !== "string" || !ALLOCATOR_MODES.has(v.mode)) return false
+  if (!Array.isArray(v.entries) || !v.entries.every(isAllocationRecord)) return false
+  if (!isNum(v.spent) || v.spent < 0 || !isNum(v.overrun) || v.overrun < 0) return false
+  return v.budget === undefined || (isNum(v.budget) && v.budget >= 0)
+}
+
 // ─── Readers ──────────────────────────────────────────────────────────────────
+
+/**
+ * The tool schema allocator's decision recorded on a `tool-surface-resolved`
+ * event. `undefined` when the trace predates the allocator or no allocation
+ * ran that turn: callers must not read that as "every tool shipped full".
+ */
+export function surfaceAllocation(e: ToolSurfaceResolvedEvent): ToolSurfaceAllocation | undefined {
+  return e.allocation
+}
 
 /**
  * What the call was for. Every exchange answers: absent `purpose` (un-mediated

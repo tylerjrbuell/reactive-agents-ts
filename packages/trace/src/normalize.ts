@@ -44,7 +44,7 @@ import type {
   StructuredOutputReportedTraceEvent,
   RunCostFinalizedEvent,
 } from "./events.js";
-import { isContextAttribution, isContextWindowSize, isToolSchemaManifest } from "./context-attribution.js";
+import { isContextAttribution, isContextWindowSize, isToolSchemaManifest, isToolSurfaceAllocation } from "./context-attribution.js";
 
 /**
  * Context-economy fields (2026-12-01) the producers will stamp before core's
@@ -549,6 +549,8 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         visible: raw.visible,
         callable: raw.callable,
         reasons: raw.reasons,
+        // Shape-checked: a malformed allocation is dropped, never handed to readers.
+        ...(isToolSurfaceAllocation(raw.allocation) ? { allocation: raw.allocation } : {}),
       }
       return ev
     }

@@ -70,7 +70,9 @@ export {
   isContextAttribution,
   isContextWindowSize,
   isToolSchemaManifest,
+  isToolSurfaceAllocation,
   resolveToolSchemaBodies,
+  surfaceAllocation,
 } from "./context-attribution.js"
 export type {
   ApportionedSection,
@@ -83,6 +85,11 @@ export type {
   TokenCountSource,
   ToolSchemaManifest,
   ToolSchemaWireSize,
+  ToolAllocationReason,
+  ToolAllocationRecord,
+  ToolAllocatorMode,
+  ToolPresentation,
+  ToolSurfaceAllocation,
 } from "./context-attribution.js"
 export { TraceBridgeLayer } from "./layer.js"
 export { toTraceEvent } from "./normalize.js"
