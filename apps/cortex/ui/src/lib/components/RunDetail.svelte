@@ -57,6 +57,7 @@
   import { runToChatSession } from "$lib/run-to-chat-session.js";
   import { deliverableCallsOf, foldJudgments, judgmentBadgeOf, safetyEntriesOf, safetySummaryOf } from "@reactive-agents/ui-core";
   import { safetyBadgeTone } from "$lib/run-safety.js";
+  import { controlNote } from "$lib/run-control-state.js";
   import { judgmentBadgeTone } from "$lib/run-judgments.js";
   import { loadCapabilities, strategyOptions } from "$lib/capabilities.js";
 
@@ -67,6 +68,16 @@
 
   // svelte-ignore state_referenced_locally — parent uses {#key runId} to remount on change
   const runStore = createRunStore(runId);
+  // A pending Pause / Stop / Terminate (`run-control-state.ts`), with a clock so a long wait gets its plain note.
+  const pendingControl = runStore.control;
+  let controlNow = $state(Date.now());
+  $effect(() => {
+    if ($pendingControl === null) return;
+    controlNow = Date.now();
+    const tick = setInterval(() => (controlNow = Date.now()), 500);
+    return () => clearInterval(tick);
+  });
+  const controlView = $derived($pendingControl ? { kind: $pendingControl.kind, note: controlNote($pendingControl, controlNow) } : undefined);
   const agentStore = getContext<AgentStore>("agentStore");
 
   // ── Replay ─────────────────────────────────────────────────────────────
@@ -457,6 +468,7 @@
     onResume={() => void runStore.resume()}
     onStop={() => void runStore.stop()}
     onTerminate={() => void confirmTerminate()}
+    control={controlView}
     approvals={approvals.length > 0
       ? approvals.map((a) => ({
           key: `${a.approvalRunId}|${a.gateId}`,

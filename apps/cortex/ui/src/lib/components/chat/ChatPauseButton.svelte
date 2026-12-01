@@ -19,11 +19,15 @@
   async function pause(): Promise<void> {
     const sid = $chatStore.activeSessionId;
     if (pending || !sid) return;
-    const answer = await interruptTurn("pausing", () => requestTurnPause(sid));
-    if (!answer) return;
-    const t = pauseToast(answer);
-    if (t.tone === "success") toast.success(t.title, t.detail);
-    else toast.warning(t.title, t.detail);
+    // A durable run still ending at its next step reports when the stream closes (`landed`); anything else now.
+    const tell = (a: Awaited<ReturnType<typeof requestTurnPause>>): void => {
+      if (!a.ok) return; // the not-accepted notice came from interruptTurn
+      const t = pauseToast(a);
+      if (t.tone === "success") toast.success(t.title, t.detail);
+      else toast.warning(t.title, t.detail);
+    };
+    const answer = await interruptTurn("pausing", () => requestTurnPause(sid), tell);
+    if (answer?.ok && !answer.pending) tell(answer);
   }
 </script>
 

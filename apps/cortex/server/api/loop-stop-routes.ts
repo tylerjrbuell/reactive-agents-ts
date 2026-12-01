@@ -3,7 +3,7 @@ import { Effect, type Layer } from "effect";
 import type { DeskRunDb } from "../services/crashed-runs.js";
 import { CortexRunnerService } from "../services/runner-service.js";
 import type { ChatSessionService } from "../services/chat-session-service.js";
-import { interruptChatTurnSettled } from "../services/chat-run-control.js";
+import { requestChatInterrupt } from "../services/chat-run-control.js";
 import { DetachedTurns } from "../services/chat-detached-turn.js";
 import { findLoopStoppedRuns, loopStoppedSummaryOf } from "../services/loop-stopped-runs.js";
 import { errorText, parseResumeInput, ResumeGuard, resumeStatusOf } from "../services/loop-stop-resume.js";
@@ -18,7 +18,8 @@ const ContinueBody = t.Optional(t.Object({ note: t.Optional(t.Unknown()), extraI
  * - `POST /api/chat/sessions/:id/chat/stop` and `.../chat/pause`: end the streamed
  *   turn as the user; a durable run is first ended through the framework
  *   (`agent.stopRun` / `pauseRun`) so it can be continued
- *   (`{ stopped, persisted, outcome }`).
+ *   (answers at once: `{ ok, accepted, stopped, outcome, persisted, requestedAt }`, `requestChatInterrupt`;
+ *   the turn's stream closing reports the end).
  * - `GET /api/chat/sessions/:id/resumable`: the session's resumable runs (any kind
  *   of interruption: `kind`, `status`, `stop`), newest first, leaving out the runs
  *   live in its agent (`{ runs: ResumableRunWire[] }`). Read from the durable store;
@@ -32,8 +33,8 @@ const ContinueBody = t.Optional(t.Object({ note: t.Optional(t.Unknown()), extraI
  */
 export const chatResumeRoute = (svc: ChatSessionService, detachedTurns: DetachedTurns = new DetachedTurns()) =>
   new Elysia({ prefix: "/api/chat" })
-    .post("/sessions/:sessionId/chat/stop", ({ params }) => interruptChatTurnSettled(svc, params.sessionId, "stop"))
-    .post("/sessions/:sessionId/chat/pause", ({ params }) => interruptChatTurnSettled(svc, params.sessionId, "pause"))
+    .post("/sessions/:sessionId/chat/stop", ({ params }) => requestChatInterrupt(svc, params.sessionId, "stop"))
+    .post("/sessions/:sessionId/chat/pause", ({ params }) => requestChatInterrupt(svc, params.sessionId, "pause"))
     .get("/sessions/:sessionId/resumable", async ({ params, set }) => {
       if (!svc.getSession(params.sessionId)) {
         set.status = 404;

@@ -115,13 +115,16 @@ export function failTurn(turns: ChatTurn[], id: number, cause: unknown): ChatTur
 }
 
 /**
- * How long a Stop / Pause waits for the server. The server answers once the aborted turn has
- * released the session, bounded at 8s (`STOP_SETTLE_MS`); this stays just above it.
+ * How long a Stop / Pause waits for the server's ack. The server answers as soon as the control is
+ * accepted (the wait for the run to end runs on the server), so a slow answer means a dead server.
  */
-const STOP_TIMEOUT_MS = 10_000;
+const STOP_TIMEOUT_MS = 5_000;
 
-/** What the server answers to a chat Stop: `settled` = the turn released the session (an edit is accepted now). */
-export type StopAnswer = { readonly ok: true; readonly stopped: boolean; readonly settled: boolean } | { readonly ok: false };
+/**
+ * What the server answers to a chat Stop, at once: `pending` = a durable run is ending at its next step
+ * and the turn's stream closes when it has (the page keeps "Stopping…" until then); otherwise the turn was ended already.
+ */
+export type StopAnswer = { readonly ok: true; readonly stopped: boolean; readonly pending: boolean } | { readonly ok: false };
 
 /** Ask the server to stop the session's streamed turn; never throws (`{ ok: false }` when it did not answer in time). */
 export async function requestTurnStopAnswer(sessionId: string): Promise<StopAnswer> {
@@ -131,9 +134,8 @@ export async function requestTurnStopAnswer(sessionId: string): Promise<StopAnsw
       signal: AbortSignal.timeout(STOP_TIMEOUT_MS),
     });
     if (!res.ok) return { ok: false };
-    const body = (await res.json()) as { stopped?: boolean; settled?: boolean };
-    // A body without `settled` (an older server) counts as settled; only an explicit `false` is "still winding down".
-    return { ok: true, stopped: body.stopped === true, settled: body.settled !== false };
+    const body = (await res.json()) as { stopped?: boolean; outcome?: string };
+    return { ok: true, stopped: body.stopped === true, pending: body.outcome === "pending" };
   } catch {
     return { ok: false };
   }
@@ -148,8 +150,11 @@ export async function requestTurnStop(sessionId: string): Promise<boolean> {
   return answer.ok && answer.stopped;
 }
 
-/** What the server answers to a chat Pause: whether a turn ended and whether the run was saved so it can continue (`settled`: the turn released the session). */
-export type PauseAnswer = { readonly ok: true; readonly stopped: boolean; readonly persisted: boolean; readonly settled: boolean } | { readonly ok: false };
+/**
+ * What the server answers to a chat Pause, at once: whether a turn is ending and whether the run is being saved so it can
+ * continue (`persisted`; a durable run's save lands with the stream closing, `pending`).
+ */
+export type PauseAnswer = { readonly ok: true; readonly stopped: boolean; readonly persisted: boolean; readonly pending: boolean } | { readonly ok: false };
 
 /**
  * Pause the session's running turn: the framework ends the durable run at its next step
@@ -164,8 +169,9 @@ export async function requestTurnPause(sessionId: string): Promise<PauseAnswer> 
       signal: AbortSignal.timeout(STOP_TIMEOUT_MS),
     });
     if (!res.ok) return { ok: false };
-    const body = (await res.json()) as { stopped?: boolean; persisted?: boolean; settled?: boolean };
-    return { ok: true, stopped: body.stopped === true, persisted: body.persisted === true, settled: body.settled !== false };
+    const body = (await res.json()) as { stopped?: boolean; persisted?: boolean; outcome?: string };
+    const pending = body.outcome === "pending";
+    return { ok: true, stopped: body.stopped === true, persisted: body.persisted === true || pending, pending };
   } catch {
     return { ok: false };
   }

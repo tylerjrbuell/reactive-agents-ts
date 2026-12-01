@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { get } from "svelte/store";
 import { chatStore } from "./chat-store.js";
+import { interruptPhase } from "./chat-interrupt.js";
 
 type FetchFn = typeof fetch;
 const originalFetch = globalThis.fetch;
@@ -508,6 +509,89 @@ describe("chatStore stream completion handling", () => {
     const reply = get(chatStore).activeTurns.at(-1)!;
     expect(reply.cancelled).toBe(true);
     expect(reply.runFailed).toMatchObject({ ending: "interrupted", interruptedBy: "user" });
+  });
+
+  // The server acks Stop at once; a durable run still ending keeps its stream open (cutting it first would lose
+  // the saved place to continue from) and the page shows "Stopping…" until the server closes it.
+  it("Stop of a durable run still ending answers pending: shows Stopping… at once, keeps the stream, clears when the server closes it", async () => {
+    let release: (() => void) | undefined;
+    const fetchImpl: FetchFn = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions")) return new Response(JSON.stringify([{ sessionId: "s1", name: "S1", agentConfig: {}, createdAt: 1, lastUsedAt: 1 }]), { status: 200 });
+      if (url.endsWith("/api/chat/sessions/s1")) return new Response(JSON.stringify({ sessionId: "s1", name: "S1", agentConfig: {}, createdAt: 1, lastUsedAt: 1, turns: [] }), { status: 200 });
+      if (url.endsWith("/chat/stop")) return new Response(JSON.stringify({ ok: true, accepted: true, stopped: true, outcome: "pending" }), { status: 200 });
+      if (url.endsWith("/chat/stream")) {
+        const enc = new TextEncoder();
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(enc.encode(`data: ${JSON.stringify({ _tag: "TextDelta", text: "working" })}\n\n`));
+              release = () => {
+                c.enqueue(enc.encode(`data: ${JSON.stringify({ _tag: "StreamCancelled", reason: "user", iterationsCompleted: 0 })}\n\n`));
+                c.close();
+              };
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    }) as FetchFn;
+    globalThis.fetch = fetchImpl;
+
+    await chatStore.loadSessions();
+    await chatStore.selectSession("s1");
+    const sending = chatStore.sendMessageStream("long task");
+    await new Promise((r) => setTimeout(r, 20));
+    const stopping = chatStore.stop();
+    expect(get(interruptPhase)).toBe("stopping"); // synchronously on the press
+    await stopping;
+    expect(get(interruptPhase)).toBe("stopping"); // acked, the durable run is still ending
+    expect(get(chatStore).sending).toBe(true); // the stream was not cut
+    release?.(); // the server ends the turn
+    await sending;
+    expect(get(interruptPhase)).toBe("idle");
+  });
+
+  it("Stop the server did not accept leaves the turn running and stoppable again (rolled back, not cut)", async () => {
+    let stopCalls = 0;
+    let release: (() => void) | undefined;
+    const fetchImpl: FetchFn = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions")) return new Response(JSON.stringify([{ sessionId: "s1", name: "S1", agentConfig: {}, createdAt: 1, lastUsedAt: 1 }]), { status: 200 });
+      if (url.endsWith("/api/chat/sessions/s1")) return new Response(JSON.stringify({ sessionId: "s1", name: "S1", agentConfig: {}, createdAt: 1, lastUsedAt: 1, turns: [] }), { status: 200 });
+      if (url.endsWith("/chat/stop")) {
+        stopCalls += 1;
+        return new Response("{}", { status: 500 });
+      }
+      if (url.endsWith("/chat/stream")) {
+        const enc = new TextEncoder();
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(enc.encode(`data: ${JSON.stringify({ _tag: "TextDelta", text: "working" })}\n\n`));
+              release = () => {
+                c.enqueue(enc.encode(`data: ${JSON.stringify({ _tag: "StreamCancelled", reason: "user", iterationsCompleted: 0 })}\n\n`));
+                c.close();
+              };
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    }) as FetchFn;
+    globalThis.fetch = fetchImpl;
+
+    await chatStore.loadSessions();
+    await chatStore.selectSession("s1");
+    const sending = chatStore.sendMessageStream("long task");
+    await new Promise((r) => setTimeout(r, 20));
+    await chatStore.stop();
+    expect(get(interruptPhase)).toBe("idle");
+    expect(get(chatStore).sending).toBe(true);
+    await chatStore.stop(); // stoppable again
+    expect(stopCalls).toBe(2);
+    release?.();
+    await sending;
   });
 
   it("keeps partial content and surfaces the error when a stream fails mid-stream (after content already arrived)", async () => {

@@ -26,7 +26,8 @@ import type { CortexApprovalPolicy } from "./approval-policy.js";
 import type { ReactiveAgent, ResumeRunOptions } from "@reactive-agents/runtime";
 import { runCostSettled } from "./run-cost-settled.js";
 import type { CrashedRun } from "./crashed-runs.js";
-import { decideApproval, interruptLiveRun, settledWithin, type InterruptOutcome } from "./run-interrupt.js";
+import { decideApproval, settledWithin, type InterruptOutcome } from "./run-interrupt.js";
+import { deskRunControl } from "./desk-run-control.js";
 import { structuredOutputExtractedEvent } from "./structured-output-event.js";
 import { ingestRunFailure, makeDeskContinue, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
 
@@ -254,13 +255,20 @@ export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
      * The continuation is a NEW linked Cortex run (`desk-continue.ts`): resolves to its id once it has started; the parent row is untouched.
      */
     readonly resumeCrashed: (crashed: CrashedRun, opts?: ResumeRunOptions) => Effect.Effect<{ agentId: string; runId: string }, CortexError>;
-    /** Pause a run: a durable run ends at its next step with a saved place to continue from (`persisted`); other runs pause in process (`not-live`). */
+    /**
+     * Pause a run. Answers at once, never after waiting on the run: `pending` = a live durable run was
+     * asked to end at its next step with a saved place to continue from (its own events report the end);
+     * `not-live` = not a live durable run (paused in process, or not running).
+     */
     readonly pause: (runId: RunId) => Effect.Effect<InterruptOutcome, CortexError>;
     readonly resume: (runId: RunId) => Effect.Effect<void, CortexError>;
-    /** Stop a run; same outcome words as `pause`. */
+    /**
+     * Stop a run; same outcome words as `pause` and also answers at once. A second Stop while one is
+     * pending, or a run held at a question, is ended like Terminate right away.
+     */
     readonly stop: (runId: RunId) => Effect.Effect<InterruptOutcome, CortexError>;
     /** Immediately abort an in-flight run (interrupts the agent fiber) and tear
-     * down its resources now, rather than waiting for a phase boundary. */
+     * down its resources, rather than waiting for a phase boundary. Answers at once; the teardown runs off the request. */
     readonly terminate: (runId: RunId) => Effect.Effect<void, CortexError>;
     readonly getActive: () => Effect.Effect<ReadonlyMap<string, ActiveEntry>, never>;
     // ── Durable HITL (Phase E) — operate on agents retained while a durable run
@@ -372,6 +380,18 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
         // finalizeRun's atomic claim makes this a no-op when the run's own
         // `.finally` already tore it down.
         yield* finalizeRun(entry.runId, entry.unsubscribe, entry.agent);
+      });
+
+    // Pause / Stop / Terminate answer at once (`desk-run-control.ts`); the wait for the run runs off the request.
+    const controls = deskRunControl<ActiveEntry>({ stopGraceMs, endRun });
+    const withLiveRun = <A>(verb: string, runId: RunId, absent: A, act: (entry: ActiveEntry) => Effect.Effect<A>): Effect.Effect<A> =>
+      Effect.gen(function* () {
+        const entry = (yield* Ref.get(activeRef)).get(String(runId));
+        if (!entry) {
+          cortexLog("debug", "runner", `${verb}: run not active (already finished?)`, { runId });
+          return absent;
+        }
+        return yield* act(entry);
       });
 
     // Pipe the agent's bus into ingest under the Cortex run id (desk start and crashed-run resume).
@@ -619,22 +639,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           return { agentId, runId };
         }),
 
-      pause: (runId) =>
-        Effect.gen(function* () {
-          const entry = (yield* Ref.get(activeRef)).get(String(runId));
-          if (!entry) {
-            cortexLog("debug", "runner", "pause: run not active (already finished?)", { runId });
-            return "not-live" as const;
-          }
-          // A durable run ends at its next iteration boundary with a saved place to continue from (`pauseRun`).
-          if (entry.agent.activeRunIds().length > 0) {
-            if (entry.control) entry.control.requested ??= "stop";
-            const out = yield* Effect.promise(() => interruptLiveRun(entry.agent, "pause", stopGraceMs));
-            if (out !== "not-live") return out;
-          }
-          yield* Effect.promise(() => entry.agent.pause()).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/runner-service.ts:306", tag: errorTag(err) })));
-          return "not-live" as const;
-        }),
+      pause: (runId) => withLiveRun("pause", runId, "not-live" as const, controls.pause),
 
       resume: (runId) =>
         Effect.gen(function* () {
@@ -647,50 +652,9 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           yield* Effect.promise(() => entry.agent.resume()).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/runner-service.ts:317", tag: errorTag(err) })));
         }),
 
-      stop: (runId) =>
-        Effect.gen(function* () {
-          const entry = (yield* Ref.get(activeRef)).get(String(runId));
-          if (!entry) {
-            cortexLog("debug", "runner", "stop: run not active", { runId });
-            return "not-live" as const;
-          }
-          if (entry.control) entry.control.requested ??= "stop";
-          // A durable run ends at its next iteration boundary with a saved place to continue from (`stopRun`);
-          // one past the grace window is ended like Terminate (the framework still keeps it continuable).
-          if (entry.agent.activeRunIds().length > 0) {
-            const out = yield* Effect.promise(() => interruptLiveRun(entry.agent, "stop", stopGraceMs));
-            if (out === "pending") yield* endRun(entry);
-            if (out !== "not-live") return out;
-          }
-          yield* Effect.promise(() => entry.agent.stop("Cortex UI stop")).pipe(
-            Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/runner-service.ts:329", tag: errorTag(err) })),
-          );
-          // Graceful first; a run still going after the grace window is ended
-          // like Terminate (see CortexRunnerOptions.stopGraceMs). Forked so the
-          // HTTP Stop returns at once.
-          yield* Effect.forkDaemon(
-            settledWithin(entry.settled, stopGraceMs).pipe(
-              Effect.flatMap((done) => {
-                if (done) return Effect.void;
-                cortexLog("info", "runner", "stop: no phase boundary within the grace window; terminating", { runId, stopGraceMs });
-                return endRun(entry);
-              }),
-            ),
-          );
-          return "not-live" as const;
-        }),
+      stop: (runId) => withLiveRun("stop", runId, "not-live" as const, controls.stop),
 
-      terminate: (runId) =>
-        Effect.gen(function* () {
-          const m = yield* Ref.get(activeRef);
-          const entry = m.get(String(runId));
-          if (!entry) {
-            cortexLog("debug", "runner", "terminate: run not active", { runId });
-            return;
-          }
-          if (entry.control) entry.control.requested ??= "terminate";
-          yield* endRun(entry);
-        }),
+      terminate: (runId) => withLiveRun("terminate", runId, undefined, controls.terminate),
 
       getActive: () => Ref.get(activeRef),
 

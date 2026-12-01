@@ -10,14 +10,14 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-describe("Stop / Pause answers carry whether the turn let go of the session", () => {
-  it("Stop: settled true, explicit false (still winding down), absent (older server) counts as settled", async () => {
-    answer({ stopped: true, settled: true });
-    expect(await requestTurnStopAnswer("s1")).toEqual({ ok: true, stopped: true, settled: true });
-    answer({ stopped: true, settled: false });
-    expect(await requestTurnStopAnswer("s1")).toEqual({ ok: true, stopped: true, settled: false });
+describe("Stop / Pause answers carry whether a durable run is still ending", () => {
+  it("Stop: outcome pending = the stream closing will say when; anything else = the turn was ended already", async () => {
+    answer({ ok: true, stopped: true, outcome: "pending" });
+    expect(await requestTurnStopAnswer("s1")).toEqual({ ok: true, stopped: true, pending: true });
+    answer({ ok: true, stopped: true, outcome: "not-live" });
+    expect(await requestTurnStopAnswer("s1")).toEqual({ ok: true, stopped: true, pending: false });
     answer({ stopped: true });
-    expect(await requestTurnStopAnswer("s1")).toEqual({ ok: true, stopped: true, settled: true });
+    expect(await requestTurnStopAnswer("s1")).toEqual({ ok: true, stopped: true, pending: false });
   });
 
   it("Stop: a refusal or a network failure is not ok; the boolean wrapper stays false", async () => {
@@ -29,8 +29,10 @@ describe("Stop / Pause answers carry whether the turn let go of the session", ()
     expect(await requestTurnStop("s1")).toBe(false);
   });
 
-  it("Pause reports persisted and settled", async () => {
-    answer({ stopped: true, persisted: true, settled: false });
-    expect(await requestTurnPause("s1")).toEqual({ ok: true, stopped: true, persisted: true, settled: false });
+  it("Pause: a pending durable run counts as being saved (Continue follows); a not-live one saved nothing", async () => {
+    answer({ stopped: true, persisted: false, outcome: "pending" });
+    expect(await requestTurnPause("s1")).toEqual({ ok: true, stopped: true, persisted: true, pending: true });
+    answer({ stopped: true, persisted: false, outcome: "not-live" });
+    expect(await requestTurnPause("s1")).toEqual({ ok: true, stopped: true, persisted: false, pending: false });
   });
 });

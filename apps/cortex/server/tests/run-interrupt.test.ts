@@ -137,7 +137,8 @@ describe("desk run Stop / Pause through the runner (real durable run, test provi
     it(`${kind} ends a durable run with a saved place to continue from and it is listed as resumable with its kind`, async () => {
       const { runtime, runner, durableDir, runId } = await startSlow(kind);
       const out = await Effect.runPromise(kind === "stop" ? runner.stop(runId as RunId) : runner.pause(runId as RunId));
-      expect(out).toBe("persisted");
+      // The runner answers at once (`pending`); the saved end lands after it, read below from the run row and the durable store.
+      expect(out).toBe("pending");
       expect(await waitEnded(runtime, runner, runId)).toBe("stopped");
 
       const [record] = await Effect.runPromise(listDurableRuns({ dbPath: join(durableDir, "runs.db") }));

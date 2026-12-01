@@ -14,7 +14,21 @@ export interface ChatRunControlHost {
 }
 
 export class ChatRunControl {
+  /** Sessions whose Stop / Pause is still waiting on the framework to end the run (a repeat request ends the turn at once). */
+  private readonly asked = new Set<string>();
+
   constructor(private readonly host: ChatRunControlHost) {}
+
+  /** `true` while a Stop / Pause of the session's durable run is waiting for its next step. */
+  isAsked(sessionId: string): boolean {
+    return this.asked.has(sessionId);
+  }
+
+  /** Record that the session's interrupt is waiting; returns the function that clears it. */
+  markAsked(sessionId: string): () => void {
+    this.asked.add(sessionId);
+    return () => void this.asked.delete(sessionId);
+  }
 
   /** Ids of the durable runs live in the session's agent now (`agent.activeRunIds()`); empty when none. */
   liveRunIds(sessionId: string): readonly string[] {
@@ -62,6 +76,48 @@ export async function interruptChatTurn(
   // A Pause that saved nothing (the run is not durable) is a Stop: the thread must not say "paused".
   const aborted = svc.stopTurn(sessionId, kind === "pause" && outcome === "not-live" ? "stop" : kind);
   return { stopped: aborted || outcome !== "not-live", persisted: outcome === "persisted", outcome };
+}
+
+/** What the HTTP Stop / Pause answers at once (see `run-control-ack.ts`); the turn's end arrives as its stream closing. */
+export interface ChatInterruptAck {
+  readonly ok: true;
+  readonly sessionId: string;
+  readonly kind: InterruptKind;
+  /** A turn was running (or its durable run is ending) and the request took effect. */
+  readonly accepted: boolean;
+  /** Same meaning as `accepted` (what the answer always called it). */
+  readonly stopped: boolean;
+  /** `pending`: a durable run is ending at its next step, then the turn ends; `not-live`: the turn was ended right away. */
+  readonly outcome: InterruptOutcome;
+  /** Never known at the ack: Continue is offered once the stream ends. */
+  readonly persisted: false;
+  readonly requestedAt: number;
+}
+
+/**
+ * The chat Stop / Pause the HTTP routes answer: returns at once, never after waiting on the run.
+ * - No live durable run, or a repeat request while one is waiting: the turn is aborted now.
+ * - A live durable run: the framework is asked in the background (`interruptChatTurn`: it ends at its
+ *   next step with a saved place to continue from, then the turn is aborted, or aborted after the grace window).
+ * An edit or send right after settles the aborted turn itself (`ChatTurnStops.settleIfStopping`).
+ */
+export function requestChatInterrupt(
+  svc: ChatTurnInterruptPorts,
+  sessionId: string,
+  kind: InterruptKind,
+  requestedAt: number = Date.now(),
+): ChatInterruptAck {
+  const control = svc.resume.control;
+  const live = control.liveRunIds(sessionId).length > 0;
+  const again = control.isAsked(sessionId);
+  if (!live || again) {
+    // A Pause that saves nothing, or a second press, is a Stop: the thread must not say "paused".
+    const aborted = svc.stopTurn(sessionId, kind === "pause" && (!live || again) ? "stop" : kind);
+    return { ok: true, sessionId, kind, accepted: aborted || again, stopped: aborted || again, outcome: again ? "pending" : "not-live", persisted: false, requestedAt };
+  }
+  const clear = control.markAsked(sessionId);
+  void interruptChatTurn(svc, sessionId, kind).then(clear, clear);
+  return { ok: true, sessionId, kind, accepted: true, stopped: true, outcome: "pending", persisted: false, requestedAt };
 }
 
 /** What the HTTP Stop / Pause answers: the interrupt plus whether the turn had fully let go of the session. */

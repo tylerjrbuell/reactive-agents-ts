@@ -35,11 +35,25 @@ export function interruptToast(kind: "pause" | "stop", answer: InterruptAnswer, 
 /** The chat Pause toast: Continue appears under the reply. */
 export const pauseToast = (answer: InterruptAnswer): InterruptToast => interruptToast("pause", answer, "under the reply", "Turn on Durable runs with /durable");
 
-/** Read the server's Pause / Stop answer (`{ ok, persisted }`); a refusal or a body that is not JSON is `{ ok: false }`. */
-export async function interruptAnswerOf(res: Response): Promise<InterruptAnswer> {
+/** What the server's immediate ack of a Pause / Stop / Terminate said (`server/services/run-control-ack.ts`). */
+export type ControlAck =
+  | { readonly ok: true; readonly accepted: boolean; readonly pending: boolean; readonly requestedAt?: number }
+  | { readonly ok: false };
+
+/**
+ * Read the server's ack. A refusal is `{ ok: false }`; a body that is not JSON counts as an accepted
+ * control (an older server answered `{ ok: true }` after the run ended). `pending` = a live durable
+ * run is ending at its next step, so Continue will be offered once it lands.
+ */
+export async function controlAckOf(res: Response): Promise<ControlAck> {
   if (!res.ok) return { ok: false };
-  const body = (await res.json().catch(() => ({}))) as { persisted?: unknown };
-  return { ok: true, persisted: body.persisted === true };
+  const body = (await res.json().catch(() => ({}))) as { accepted?: unknown; outcome?: unknown; persisted?: unknown; requestedAt?: unknown };
+  return {
+    ok: true,
+    accepted: body.accepted !== false,
+    pending: body.outcome === "pending" || body.persisted === true,
+    ...(typeof body.requestedAt === "number" ? { requestedAt: body.requestedAt } : {}),
+  };
 }
 
 /** The desk-run Pause / Stop toast: Continue shows on the Runs page. */

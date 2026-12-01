@@ -35,6 +35,12 @@ describe("CortexRunnerService", () => {
 });
 
 describe("CortexRunnerService — terminate (C3)", () => {
+  const untilGone = (svc: { readonly getActive: () => Effect.Effect<ReadonlyMap<string, unknown>> }, runId: string) =>
+    Effect.gen(function* () {
+      const end = Date.now() + 5_000;
+      while ((yield* svc.getActive()).has(runId) && Date.now() < end) yield* Effect.sleep("25 millis");
+    });
+
   const buildRunner = () => {
     const db = new Database(":memory:");
     applySchema(db);
@@ -66,6 +72,8 @@ describe("CortexRunnerService — terminate (C3)", () => {
       // the entry is registered as active before the (test-provider) run settles.
       const { runId } = yield* svc.start({ provider: "test", prompt: "hi" });
       yield* svc.terminate(runId as never);
+      // The teardown runs off the request (terminate answers at once): wait for it.
+      yield* untilGone(svc, String(runId));
       const active = yield* svc.getActive();
       expect(active.has(String(runId))).toBe(false);
     });
@@ -78,6 +86,7 @@ describe("CortexRunnerService — terminate (C3)", () => {
       const { runId } = yield* svc.start({ provider: "test", prompt: "hi" });
       yield* svc.terminate(runId as never);
       yield* svc.terminate(runId as never);
+      yield* untilGone(svc, String(runId));
       const active = yield* svc.getActive();
       expect(active.has(String(runId))).toBe(false);
     });
@@ -129,6 +138,9 @@ describe("CortexRunnerService — desk Stop and Terminate end the run as stopped
       const failAt = mine.findIndex((e) => e.tag === "AgentCompleted");
       if (failAt >= 0) expect(stopAt).toBeLessThan(failAt);
       expect(mine.some((e) => (e.error ?? "").includes("ManagedRuntime"))).toBe(false);
+      // Terminate acks before teardown finishes (it runs in a forked fiber), so wait for the run to leave.
+      const end = Date.now() + 5_000;
+      while ((yield* svc.getActive()).has(String(runId)) && Date.now() < end) yield* Effect.sleep("25 millis");
       expect((yield* svc.getActive()).has(String(runId))).toBe(false);
     });
     await Effect.runPromise(program.pipe(Effect.provide(layer)));

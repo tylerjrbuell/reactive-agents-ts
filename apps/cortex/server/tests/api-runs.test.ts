@@ -666,7 +666,8 @@ describe("POST /api/runs/:runId/terminate (C4)", () => {
     );
 
     expect(res.status).toBe(200);
-    expect((await res.json()) as { ok: boolean }).toEqual({ ok: true });
+    // The ack: accepted at once (the teardown runs off the request); `accepted:false` = the run was not live.
+    expect((await res.json()) as { ok: boolean }).toMatchObject({ ok: true, runId: "run-1", kind: "terminate", accepted: false });
     expect(terminatedWith).toBe("run-1");
   });
 });

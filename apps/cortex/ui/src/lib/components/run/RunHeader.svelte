@@ -16,6 +16,7 @@
   import { continuedFromLink } from "$lib/run-continuation.js";
   import type { RunStatus } from "$lib/stores/run-store.js";
   import { safetyCountLabel, type SafetyBadgeTone } from "$lib/run-safety.js";
+  import { controlLabel, type ControlKind } from "$lib/run-control-state.js";
 
   interface Props {
     runId: string;
@@ -43,6 +44,11 @@
     onResume: () => void;
     onStop: () => void;
     onTerminate: () => void;
+    /**
+     * Set while a Pause / Stop / Terminate the person asked for has not shown yet: that button reads
+     * "Pausing…" / "Stopping…" / "Terminating…" and is off, Terminate stays the way out, and `note` explains a long wait.
+     */
+    control?: { readonly kind: ControlKind; readonly note: string | null };
     /**
      * Set while the run waits on approvals: the header offers Approve / Deny in
      * place of the live controls (the run is paused at the gate, not working). One
@@ -135,14 +141,17 @@
         <Button size="sm" variant="primary" icon="check" disabled={a.busy} onclick={a.onApprove}>Approve</Button>
         <Button size="sm" variant="danger" icon="x" disabled={a.busy} onclick={a.onDeny}>Deny</Button>
       {/each}
-    {:else if p.status === "live"}
-      <Button size="sm" icon="pause" onclick={p.onPause}>Pause</Button>
-      <Button size="sm" icon="stop" onclick={p.onStop}>Stop</Button>
-      <Button size="sm" variant="danger" onclick={p.onTerminate}>Terminate</Button>
-    {:else if p.status === "paused"}
-      <Button size="sm" icon="play" onclick={p.onResume}>Resume</Button>
-      <Button size="sm" icon="stop" onclick={p.onStop}>Stop</Button>
-      <Button size="sm" variant="danger" onclick={p.onTerminate}>Terminate</Button>
+    {:else if p.status === "live" || p.status === "paused"}
+      {@const c = p.control?.kind}
+      {#if p.status === "live"}
+        <Button size="sm" icon={c === "pause" ? "clock" : "pause"} disabled={c !== undefined} aria-busy={c === "pause"} onclick={p.onPause}>{c === "pause" ? controlLabel("pause") : "Pause"}</Button>
+      {:else}
+        <Button size="sm" icon="play" disabled={c !== undefined} onclick={p.onResume}>Resume</Button>
+      {/if}
+      <!-- Stop while a Pause is pending is the escalation, so only a pending Stop / Terminate turns it off. -->
+      <Button size="sm" icon={c === "stop" ? "clock" : "stop"} disabled={c === "stop" || c === "terminate"} aria-busy={c === "stop"} onclick={p.onStop}>{c === "stop" ? controlLabel("stop") : "Stop"}</Button>
+      <Button size="sm" variant="danger" icon={c === "terminate" ? "clock" : undefined} disabled={c === "terminate"} aria-busy={c === "terminate"} onclick={p.onTerminate}>{c === "terminate" ? controlLabel("terminate") : "Terminate"}</Button>
+      <span class="ctl-note" role="status" aria-live="polite" data-testid="run-control-note">{p.control?.note ?? ""}</span>
     {/if}
     {#if p.status !== "live" && p.status !== "loading"}
       <Button icon="chat" disabled={p.busy.chat} onclick={p.onContinueInChat}>{p.busy.chat ? "Opening…" : "Continue in chat"}</Button>
@@ -188,5 +197,7 @@
   .ask { display: inline-flex; align-items: baseline; gap: 4px; max-width: 28rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
   .ask .who { color: var(--cortex-accent); font-weight: 500; }
   .ask .data { overflow: hidden; text-overflow: ellipsis; color: var(--cortex-text); }
+  .ctl-note { flex-basis: 100%; text-align: right; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
+  .ctl-note:empty { display: none; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 </style>

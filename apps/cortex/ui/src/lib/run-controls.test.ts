@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { deskInterruptToast, interruptAnswerOf, interruptToast, pauseToast } from "./run-controls.js";
+import { controlAckOf, deskInterruptToast, interruptToast, pauseToast } from "./run-controls.js";
 
 describe("interruptToast", () => {
   it("promises Continue only when the run was saved", () => {
@@ -33,12 +33,13 @@ describe("interruptToast", () => {
   });
 });
 
-describe("interruptAnswerOf", () => {
-  it("reads persisted from the server body and treats a refusal as not ok", async () => {
-    expect(await interruptAnswerOf(new Response(JSON.stringify({ ok: true, persisted: true })))).toEqual({ ok: true, persisted: true });
-    expect(await interruptAnswerOf(new Response(JSON.stringify({ ok: true })))).toEqual({ ok: true, persisted: false });
-    expect(await interruptAnswerOf(new Response("nope", { status: 500 }))).toEqual({ ok: false });
-    expect(await interruptAnswerOf(new Response("not json"))).toEqual({ ok: true, persisted: false });
+describe("controlAckOf", () => {
+  it("reads the immediate ack: accepted, pending (a durable run is ending) and the server's requestedAt", async () => {
+    expect(await controlAckOf(new Response(JSON.stringify({ ok: true, accepted: true, outcome: "pending", requestedAt: 5 })))).toEqual({ ok: true, accepted: true, pending: true, requestedAt: 5 });
+    expect(await controlAckOf(new Response(JSON.stringify({ ok: true, accepted: false, outcome: "not-live" })))).toEqual({ ok: true, accepted: false, pending: false });
+    expect(await controlAckOf(new Response(JSON.stringify({ ok: true })))).toEqual({ ok: true, accepted: true, pending: false });
+    expect(await controlAckOf(new Response("nope", { status: 500 }))).toEqual({ ok: false });
+    expect(await controlAckOf(new Response("not json"))).toEqual({ ok: true, accepted: true, pending: false });
   });
 
   it("the desk toast points at the Runs page", () => {

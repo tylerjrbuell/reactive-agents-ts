@@ -4,7 +4,7 @@ import type { CortexAgentToolConfig } from "$lib/types/agent-config.js";
 import { carryContext } from "../chat-context.js";
 import { hydrateTurn } from "./chat-hydrate.js";
 import { failTurn, requestTurnStopAnswer, streamAssistantTurn } from "./chat-stream.js";
-import { friendlyChatError, interruptTurn, whenInterruptIdle } from "./chat-interrupt.js";
+import { friendlyChatError, interruptTurn, releaseHeldInterrupt, whenInterruptIdle } from "./chat-interrupt.js";
 import { ATTACH_ACTIVE_TURN, chatStreamEndpoint, fetchActiveTurn, resumedTurns, shouldResume } from "./chat-resume.js";
 import type { ChatTotals } from "./chat-cost.js";
 import { restoreSubAgents, type ChatSubAgent } from "../sub-agent-view.js";
@@ -647,6 +647,7 @@ function createChatStore() {
         onChecklist: (c) => update((s) => (s.activeSessionId === sessionId ? { ...s, activeTodo: todoFromChecklist(c) } : s)),
       });
       activeController = null;
+      releaseHeldInterrupt(); // a Stop / Pause waiting on this stream is answered by its end
 
       if (outcome.preStreamFailure !== undefined) {
         if (source.body === undefined) {
@@ -675,6 +676,7 @@ function createChatStore() {
       const errorMsg = String(e);
       console.error("[Chat Stream] Exception:", errorMsg, e);
       activeController = null;
+      releaseHeldInterrupt();
       update((s) => ({ ...s, sending: false, activeTurns: failTurn(s.activeTurns, assistantTurnId, e) }));
     }
   }
@@ -717,13 +719,24 @@ function createChatStore() {
 
   let activeController: AbortController | null = null;
 
-  /** Stop the running turn: the server first (stored as stopped by the user, not a disconnect; "Stopping…" shows until it let go), then drop the stream. */
+  /**
+   * Stop the running turn. "Stopping…" shows at once; the server answers at once too (stored as stopped by the user,
+   * not a disconnect). A turn the server ended already is dropped here; a durable run still ending at its next step
+   * keeps its stream until the server closes it (cutting it first would lose the saved place to continue from).
+   * A request the server did not accept leaves the turn running (and stoppable again).
+   */
   async function stop(): Promise<void> {
     const controller = activeController;
     if (!controller) return;
-    activeController = null;
     const sid = activeId();
-    if (sid) await interruptTurn("stopping", () => requestTurnStopAnswer(sid));
+    if (!sid) {
+      activeController = null;
+      controller.abort();
+      return;
+    }
+    const answer = await interruptTurn("stopping", () => requestTurnStopAnswer(sid));
+    if (answer === undefined || !answer.ok || answer.pending) return;
+    if (activeController === controller) activeController = null;
     controller.abort();
   }
 

@@ -1,15 +1,14 @@
 /**
  * Single-run desk: REST bootstrap + live WS (`/ws/live/:agentId?runId=`) with server-side replay.
  */
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { createWsClient } from "./ws-client.js";
 import { CORTEX_SERVER_URL } from "../constants.js";
 import { foldRunCost, foldRunStrategy, initialRunStrategy, isUserStopResult, runStrategyOf, type RunStrategyState, type StructuredOutputReportWire, type ThroughputSample } from "@reactive-agents/ui-core";
 import { throughputSampleOf } from "../llm-throughput.js";
 import { effectiveBound, planBudgetEffective } from "../plan-budget.js";
 import { abortStatusOf } from "../run-live-status.js";
-import { deskInterruptToast, interruptAnswerOf, type InterruptAnswer } from "../run-controls.js";
-import { toast } from "./toast-store.js";
+import { createRunControls } from "./run-control.js";
 import { eventDedupeKey } from "../event-key.js";
 
 /**
@@ -393,6 +392,12 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
     launchParams: null,
   });
 
+  const controls = createRunControls({
+    runId,
+    fetchFn,
+    onPausedInProcess: () => state.update((s) => ({ ...s, status: "paused" })),
+  });
+
   let unsubMsg: (() => void) | null = null;
   let liveWs: ReturnType<typeof createWsClient> | null = null;
   let runStartMs = Date.now();
@@ -463,6 +468,8 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
         agentId: msg.agentId || s.agentId,
       };
     });
+    // The run's own status answers a pending Pause / Stop / Terminate.
+    controls.onStatus(get(state).status);
   }
 
   async function init() {
@@ -561,53 +568,12 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
 
   void init();
 
-  /** Tell the person what a Pause / Stop did (a durable run was saved so Continue works, or only stopped). */
-  function announce(kind: "pause" | "stop", answer: InterruptAnswer): void {
-    const t = deskInterruptToast(kind, answer);
-    if (t.tone === "success") toast.success(t.title, t.detail);
-    else toast.warning(t.title, t.detail);
-  }
-
-  async function pause() {
-    try {
-      const answer = await interruptAnswerOf(await fetchFn(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(runId)}/pause`, { method: "POST" }));
-      // A durable run ends at its next step and reads stopped from its own events; an in-process
-      // pause (no Durable runs) holds the run, and Resume releases it.
-      if (!(answer.ok && answer.persisted)) state.update((s) => ({ ...s, status: "paused" }));
-      announce("pause", answer);
-    } catch {
-      /* network / server error */
-    }
-  }
-
   async function resume() {
     try {
       await fetchFn(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(runId)}/resume`, {
         method: "POST",
       });
       state.update((s) => (isRunSettled(s.status) ? s : { ...s, status: "live" }));
-    } catch {
-      /* network / server error */
-    }
-  }
-
-  async function stop() {
-    try {
-      const answer = await interruptAnswerOf(await fetchFn(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(runId)}/stop`, { method: "POST" }));
-      // Only a saved stop earns a toast: a plain stop of a run without Durable runs is what Stop always did.
-      if (answer.ok && answer.persisted) announce("stop", answer);
-    } catch {
-      /* network / server error */
-    }
-  }
-
-  /** Immediate abort — interrupts the in-flight LLM call (vs stop()'s graceful
-   * halt at the next phase boundary). */
-  async function terminate() {
-    try {
-      await fetchFn(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(runId)}/terminate`, {
-        method: "POST",
-      });
     } catch {
       /* network / server error */
     }
@@ -667,10 +633,13 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
 
   return {
     subscribe: state.subscribe,
-    pause,
+    /** The pending Pause / Stop / Terminate (`run-control-state.ts`): drawn by the run header. */
+    control: controls.pending,
+    pause: controls.pause,
     resume,
-    stop,
-    terminate,
+    stop: controls.stop,
+    /** Immediate abort: interrupts the in-flight model call (Stop waits for the next step). */
+    terminate: controls.terminate,
     rerun,
     approve,
     deny,

@@ -21,6 +21,7 @@ import { AgentConfigBodyFields } from "./agent-config-body.js";
 import { strategyConflictBodyOf } from "../services/strategy-conflict-guard.js";
 import { effectiveApprovalPolicy } from "../services/approval-policy.js";
 import { effectiveDurableRuns } from "../services/durable-default.js";
+import { runControlAck } from "../services/run-control-ack.js";
 
 /**
  * Body schema for `POST /api/runs`: the run-launch inputs plus the shared
@@ -187,9 +188,12 @@ export const runsRouter = (
     .post("/:runId/pause", async ({ params, set }) => {
       const program = Effect.gen(function* () {
         const runner = yield* CortexRunnerService;
-        // `persisted`: a durable run ended with a saved place to continue from (Continue is offered).
+        // Answers as soon as the pause is asked for (`pending`: a durable run is ending at its next step);
+        // the end arrives over the run's live stream. See `run-control-ack.ts`.
+        const requestedAt = Date.now();
+        const live = (yield* runner.getActive()).has(params.runId);
         const outcome = yield* runner.pause(params.runId as RunId);
-        return { ok: true as const, persisted: outcome === "persisted", outcome };
+        return runControlAck("pause", params.runId, live, outcome, requestedAt);
       });
       try {
         return await Effect.runPromise(program.pipe(Effect.provide(runnerLayer)));
@@ -201,8 +205,10 @@ export const runsRouter = (
     .post("/:runId/stop", async ({ params, set }) => {
       const program = Effect.gen(function* () {
         const runner = yield* CortexRunnerService;
+        const requestedAt = Date.now();
+        const live = (yield* runner.getActive()).has(params.runId);
         const outcome = yield* runner.stop(params.runId as RunId);
-        return { ok: true as const, persisted: outcome === "persisted", outcome };
+        return runControlAck("stop", params.runId, live, outcome, requestedAt);
       });
       try {
         return await Effect.runPromise(program.pipe(Effect.provide(runnerLayer)));
@@ -227,8 +233,10 @@ export const runsRouter = (
     .post("/:runId/terminate", async ({ params, set }) => {
       const program = Effect.gen(function* () {
         const runner = yield* CortexRunnerService;
+        const requestedAt = Date.now();
+        const live = (yield* runner.getActive()).has(params.runId);
         yield* runner.terminate(params.runId as RunId);
-        return { ok: true as const };
+        return runControlAck("terminate", params.runId, live, "not-live", requestedAt);
       });
       try {
         return await Effect.runPromise(program.pipe(Effect.provide(runnerLayer)));
