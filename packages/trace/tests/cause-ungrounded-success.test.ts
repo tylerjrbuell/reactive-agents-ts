@@ -75,23 +75,15 @@ describe("analyzeCause — ungrounded-success on non-file targets (Cortex pins)"
     expect(c.missing.join("\n")).toContain("declared tool effects");
   });
 
-  it("01M8QTCZ: the failed page writes are action-failed once the run's other success is a read", async () => {
-    // crypto-price is a built-in read (mutatesExternalState: false) that core's
-    // READ_ONLY_TOOLS does not list yet; this pins the verdict without it.
-    const t = await fixture("cortex-notion-write-failed-answer-in-chat");
-    const events = t.events.filter((e) => !((e.kind === "tool-call-start" || e.kind === "tool-call-end") && e.toolName === "crypto-price"));
-    const c = analyzeCause({ runId: t.runId, events });
+  it("01M8QTCZ: the failed page writes are action-failed; the crypto-price and web-search successes are reads", async () => {
+    // crypto-price grounds nothing: core's READ_ONLY_TOOLS lists it
+    // (mutatesExternalState: false in @reactive-agents/tools).
+    const c = analyzeCause(await fixture("cortex-notion-write-failed-answer-in-chat"));
+    expect(c.runId).toBe("01M8QTCZ80WW9NVSETNA2QCXP3");
     expect(c).toMatchObject({ cause: "ungrounded-success", subCause: "action-failed" });
     const text = c.evidence.map((e) => e.detail).join("\n");
     expect(text).toContain("create a markdown report in a new Notion page");
     expect(text).toContain("0 succeeded, 2 failed or refused");
-  });
-
-  // Known gap: core's READ_ONLY_TOOLS omits crypto-price, so its success
-  // grounds the run. When core lists it, this starts passing: turn it into `it`.
-  it.failing("01M8QTCZ as recorded reads ungrounded-success/action-failed (needs crypto-price in core READ_ONLY_TOOLS)", async () => {
-    const c = analyzeCause(await fixture("cortex-notion-write-failed-answer-in-chat"));
-    expect(c).toMatchObject({ cause: "ungrounded-success", subCause: "action-failed" });
   });
 });
 

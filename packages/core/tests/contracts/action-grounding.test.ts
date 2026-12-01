@@ -114,6 +114,14 @@ describe("tool-name sets and isActionTool", () => {
     expect(isActionTool("shell-execute")).toBe(true);
     expect(isActionTool("config-set")).toBe(true);
   });
+
+  it("every built-in declared mutatesExternalState: false is read-only (trace 01M8QTCZ80: crypto-price grounded a failed page write)", () => {
+    for (const t of ["crypto-price", "request_user_input", "scratchpad-read", "scratchpad-write"]) {
+      expect(READ_ONLY_TOOLS.has(t)).toBe(true);
+      expect(isActionTool(t)).toBe(false);
+    }
+    expect(tallyActionCalls([call("crypto-price", true), call("notion/notion-create-pages", false)])).toEqual({ succeeded: 0, failed: 1 });
+  });
 });
 
 describe("tallyActionCalls — read-only and meta tools are not actions", () => {
@@ -261,7 +269,8 @@ describe("external targets — the caller declares the run's mutating tools (202
   });
 
   it("a declared list decides which tools are actions; undeclared reads stop counting", () => {
-    const calls = [call("crypto-price", true), call("notion/notion-create-pages", false), call("notion/notion-create-pages", false)];
+    // A custom read tool core cannot know about: without the list it counts as an action.
+    const calls = [call("weather-lookup", true), call("notion/notion-create-pages", false), call("notion/notion-create-pages", false)];
     expect(tallyActionCalls(calls)).toEqual({ succeeded: 1, failed: 2 });
     expect(tallyActionCalls(calls, MUTATING)).toEqual({ succeeded: 0, failed: 2 });
     // Meta and pseudo tools never count, even if listed.

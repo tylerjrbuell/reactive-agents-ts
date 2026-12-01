@@ -83,8 +83,12 @@ export const HARNESS_PSEUDO_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Built-in tools that only read: their success is never evidence a change
- * landed. Consumed by the reasoning kernel's action-grounding gate and by
+ * Built-in tools that change nothing outside the run: their success is never
+ * evidence a change landed. Exactly the non-meta built-ins that
+ * `@reactive-agents/tools` declares `mutatesExternalState: false` (core cannot
+ * import tools; a drift pin in that package keeps the two in step).
+ * `scratchpad-write` is here on purpose: it writes run-local notes, not the
+ * world. Consumed by the reasoning kernel's action-grounding gate and by
  * `rax-diagnose`.
  */
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
@@ -93,6 +97,10 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   "grep",
   "web-search",
   "http-get",
+  "crypto-price",
+  "request_user_input",
+  "scratchpad-read",
+  "scratchpad-write",
 ]);
 
 /**
@@ -341,8 +349,10 @@ export function judgeActionGrounding(args: {
    * the reasoning gate builds it from the resolved tool surface's
    * `ToolDefinition.mutatesExternalState` (`!== false`, so unclassified tools
    * count; MCP tools are classified by `classifyMCPToolMutation` in
-   * `@reactive-agents/tools`); `rax-diagnose` builds it from recorded tool
-   * metadata when the trace carries it, and omits it otherwise.
+   * `@reactive-agents/tools`); `rax-diagnose` infers it from the recorded
+   * `tool-surface-resolved` events (every callable, called or refused tool that
+   * {@link isActionTool} accepts, since the trace records no per-tool effect),
+   * and omits it when the run recorded no tool surface.
    */
   readonly mutatingTools?: ReadonlyArray<string>;
 }): ActionGroundingVerdict {
