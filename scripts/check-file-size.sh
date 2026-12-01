@@ -230,8 +230,9 @@ GIANT_BAR=1000
 # 2026-11-30 serveMCP stdio transport: reactive-agent.ts 1847->1844 (serveMCP overloads added for { transport: 'stdio' }, paid for by a condensed JSDoc; executor shared via agent/serve-facade.ts mcpExecutor).
 # 2026-11-30 N5 shell hints one source: shell-execution.ts 571->565 (BlockedCommandRule moved to skills/shell-input-denial.ts with blockedRuleMessage; find -exec hint names xargs only when granted).
 # 2026-12-01 all-tools-called exit deleted: kernel-state.ts 1287->1282 (exitOnAllToolsCalled removed from KernelInput and KernelRunOptions; tool coverage is not evidence a plan step is done).
+# 2026-12-01 run control on the stream: reactive-agent.ts 1844->1834 (both StreamCancelled yields moved to agent/stream-pump.ts streamCancelledTail, which also yields the terminate's RunControlRequested/Applied first).
 SIZE_BASELINE=(
-  "runtime/src/reactive-agent.ts:1844"
+  "runtime/src/reactive-agent.ts:1834"
   "runtime/src/chat/engine.ts:654"
   "runtime/src/builder.ts:2194"
   "runtime/src/execution-engine.ts:944"

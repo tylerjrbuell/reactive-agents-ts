@@ -1,4 +1,4 @@
-import type { TrustReceipt, TerminatedBy, ChecklistSnapshot, StructuredOutputReport, InteractionQuestion } from "@reactive-agents/core";
+import type { TrustReceipt, TerminatedBy, ChecklistSnapshot, StructuredOutputReport, InteractionQuestion, RunControlKind } from "@reactive-agents/core";
 import type { AgentResultMetadata } from "./builder.js";
 import type { AgentOutcome } from "./builder/agent-result.js";
 
@@ -143,6 +143,35 @@ export type AgentStreamEvent =
        */
       readonly reason: string;
       readonly iterationsCompleted: number;
+    }
+  | {
+      /**
+       * A `pause()`, `stop()` or `terminate()` on this run was called and
+       * changed its status (a repeated or no-op verb emits nothing). Same
+       * fields as core's `RunControlRequested` bus event, minus `taskId`.
+       * Pairs with one later `RunControlApplied` of the same `kind` and
+       * `requestedAt`. A terminate's pair arrives just before `StreamCancelled`.
+       */
+      readonly _tag: "RunControlRequested";
+      readonly kind: RunControlKind;
+      /** Epoch ms when the verb was called. */
+      readonly requestedAt: number;
+    }
+  | {
+      /**
+       * The run honored a `RunControlRequested`: pause when the run froze,
+       * stop when the loop took its stop exit, terminate when in-flight work
+       * was interrupted. Always arrives before the stream's terminal event.
+       * Same fields as core's `RunControlApplied` bus event, minus `taskId`.
+       */
+      readonly _tag: "RunControlApplied";
+      readonly kind: RunControlKind;
+      /** Epoch ms of the matching request. */
+      readonly requestedAt: number;
+      /** Epoch ms when the run honored it. */
+      readonly appliedAt: number;
+      /** `appliedAt - requestedAt`. */
+      readonly latencyMs: number;
     }
   // ─── Full density only ───
   | {

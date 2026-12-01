@@ -54,6 +54,7 @@ import { reportDiscoveredTools, type DiscoveredToolsOption } from "../chat/disco
 import { watchRunTerminal } from "./stream-abort-terminal.js";
 import { questionsOfSchema, watchLiveGate } from "./human-gate.js";
 import { holdTextUntilScreened, outputScreenActive } from "./answer-release-gate.js";
+import { publishRunControlEvents } from "./run-control-events.js";
 
 /** The StreamCompleted member of the event union — narrowed so the receipt
  * can be attached via spread after the async signing step. */
@@ -219,6 +220,13 @@ export const makeExecuteStream =
             ),
           );
       }
+
+      // Pause / stop / terminate requests and their application go on the bus,
+      // and pause / stop ones onto this stream, queued synchronously so an
+      // applied stop precedes StreamCompleted (run-control-events.ts).
+      yield* publishRunControlEvents(options?.runController, eb, String(task.id), (event) => {
+        queue.unsafeOffer(event);
+      });
 
       // One scope resolver for every subscription below (stream-scope.ts): root
       // events project as before, descendant (sub-agent) events go through the

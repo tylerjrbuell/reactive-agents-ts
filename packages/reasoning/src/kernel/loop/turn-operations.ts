@@ -58,6 +58,7 @@ import { runPhaseHooks } from "./phase-hooks.js";
 import { runReactiveObserver } from "../capabilities/reflect/reactive-observer.js";
 import { getLastPulseReadyToAnswer } from "./runner-helpers/state-queries.js";
 import { buildEffectiveToolsUsed } from "./runner-helpers/deliverable.js";
+import { raceRunControl } from "../utils/run-control-race.js";
 import { runPassBoundaryCheckpoint, runPostPhaseCheckpointSeams } from "./iterate-run-ctl-checkpoint.js";
 import { assessAfterAct } from "./iterate-assessment-seam.js";
 import { runPerIterRecall } from "./iterate-recall-seam.js";
@@ -344,6 +345,9 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
     Effect.gen(function* () {
       const { kernel, effectiveInput, emitLog } = cfg;
       const kernelPhaseStart = Date.now();
+      // The last committed state: a pause or stop that cuts this pass's kernel
+      // step off restores it (run-control-race.ts).
+      const committedState = t.state;
       // F1/F3 pass-start markers (2026-07-02): step count before the kernel
       // phase runs (so F3 fires only on failures appended THIS pass, never on a
       // stale streak) and the grounding-redirect counter before the Arbitrator
@@ -389,7 +393,28 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
           taskId: t.currentOptions.taskId ?? t.state.taskId,
         });
       }
-      t.state = yield* kernel(t.state, t.currentContext);
+      // Real-time run control (utils/run-control-race.ts): a think step races
+      // pause, stop and terminate. A cut step leaves the committed state in
+      // place and ends the pass; the next pass's run-control checkpoint takes
+      // the stop exit or waits out the pause, then the model call is issued
+      // again. An act step is never raced: pause and stop wait for a running
+      // tool to return (a cut tool is ambiguous, and resume would call it
+      // again); only terminate cuts it, by interrupting the run's fiber.
+      const stepped = dispatchesThink
+        ? yield* raceRunControl(kernel(t.state, t.currentContext), t.pass.runCtl, { pause: true })
+        : { _tag: "completed" as const, value: yield* kernel(t.state, t.currentContext) };
+      if (stepped._tag === "interrupted") {
+        t.state = committedState;
+        yield* emitLog({
+          _tag: "phase_complete",
+          phase: "think",
+          duration: Date.now() - kernelPhaseStart,
+          status: "warning",
+          details: `interrupted by ${stepped.kind}`,
+        });
+        return "continue";
+      }
+      t.state = stepped.value;
       // Plan 9 item 9: the pass's ONE assessment, after the act; every guard below reads it.
       t.state = yield* assessAfterAct({ state: t.state, currentOptions: t.currentOptions });
 

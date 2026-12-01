@@ -33,7 +33,7 @@ import { runFacadeEffect } from './agent/run-facade-effect.js'
 import { makeDurableFacade, type PendingInteraction, type ResumeRunOptions, type RunDurableParams } from './agent/durable-facade.js'
 import { buildRunTaskEffect, type RunTaskDeps, type RunTaskEffectOptions } from './agent/run-task-effect.js'
 import { makeSessionHistoryStore } from './agent/session-store.js'
-import { startStreamPump } from './agent/stream-pump.js'
+import { startStreamPump, streamCancelledTail } from './agent/stream-pump.js'
 import { armAbortTerminal, bareBuilderFailure, driveApprovals, mapRunBoundaryError, publishAgentTerminated, runAbortSignal, type RunSignalOption } from './agent/run-contract.js'
 import { serveA2AFacade, serveMcpFacade, type ServeA2AHandle, type ServeA2AOptions, type ServeDeps, type ServeMcpHandle, type ServeMcpOptions, type ServeMcpStdioHandle, type ServeMcpStdioOptions } from './agent/serve-facade.js'
 import type { ExecutionContext } from './types.js'
@@ -1271,24 +1271,14 @@ export class ReactiveAgent<TOut = unknown> {
 
                 // Check signal after yield returns (covers between-event abort).
                 if (signal?.aborted) {
-                    yield {
-                        _tag: 'StreamCancelled',
-                        reason: controller.cancelReason(),
-                        iterationsCompleted,
-                    } satisfies AgentStreamEvent
+                    yield* streamCancelledTail(controller, iterationsCompleted)
                     return
                 }
             }
 
             // If the signal is aborted and the fiber was interrupted (no terminal
-            // StreamCompleted/StreamError was pushed), emit StreamCancelled.
-            if (signal?.aborted) {
-                yield {
-                    _tag: 'StreamCancelled',
-                    reason: controller.cancelReason(),
-                    iterationsCompleted,
-                } satisfies AgentStreamEvent
-            }
+            // StreamCompleted/StreamError was pushed), emit StreamCancelled once the cut work settles.
+            if (signal?.aborted) yield* streamCancelledTail(controller, iterationsCompleted)
         } finally {
             // Detach the abort listener and interrupt the consumer fiber on any
             // generator exit (break/throw/return).

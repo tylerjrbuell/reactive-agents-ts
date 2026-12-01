@@ -101,9 +101,9 @@ import type { PlanExecution } from './plan-executor.js'
  *     (the effect demonstrably happened and was not re-executed — either
  *     injected on resume when the call was re-derived, or already carried
  *     inside the restored checkpoint state, in which case the store row is
- *     its durable proof), while terminal-less `executing` rows stamp
- *     `ambiguous-then-replayed` (only the pre-effect write committed, so the
- *     resumed run MUST dispatch live to find out). `failed` rows carry no
+ *     its durable proof), while terminal-less `executing` rows and
+ *     `interrupted` rows stamp `ambiguous-then-replayed` (the call never
+ *     returned, so the resumed run MUST dispatch live to find out). `failed` rows carry no
  *     recovery semantics and are omitted — the failure is already visible in
  *     the restored steps and the receipt's toolCallStats.
  *
@@ -122,7 +122,10 @@ export const reconcileToolEffects = (
     receiptEffects: readonly EffectReceiptRecord[]
 } => {
     const succeeded = rows.filter((r) => r.status === 'succeeded')
-    const executing = rows.filter((r) => r.status === 'executing')
+    // `interrupted` (a pause, stop or terminate cut the call off) is as
+    // ambiguous as `executing`: the effect may have happened, so it is never
+    // injected and the resumed run dispatches it live.
+    const executing = rows.filter((r) => r.status === 'executing' || r.status === 'interrupted')
     const recoveredMap = new Map<string, ToolEffectRecord>()
     for (const row of succeeded) {
         // Only effects at/after the restored checkpoint can be re-derived. Older

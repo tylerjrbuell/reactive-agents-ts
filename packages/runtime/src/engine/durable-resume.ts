@@ -402,6 +402,7 @@ export const carryToolEffects = (params: {
           status: row.status,
           ...(row.resultContent !== undefined ? { resultContent: row.resultContent } : {}),
           ...(row.errorText !== undefined ? { errorText: row.errorText } : {}),
+          ...(row.interruptKind !== undefined ? { interruptKind: row.interruptKind } : {}),
         });
       }
     }

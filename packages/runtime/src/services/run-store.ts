@@ -23,6 +23,11 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pruneRunStoreDb, type DurableRetention, type PruneResult } from "./run-store-retention.js";
 import { parseLoopStopSummary, stopKindOf, type LoopStopSummary, type RunStopSummary } from "../loop-stop-summary.js";
+import type { RunControlKind } from "@reactive-agents/core";
+
+/** Narrow a stored `interrupt_kind` cell to a run-control verb. */
+const isRunControlKind = (value: string | null): value is RunControlKind =>
+  value === "pause" || value === "stop" || value === "terminate";
 
 /**
  * The default durable-runs directory of an agent: `~/.reactive-agents/<agentId>`.
@@ -196,7 +201,9 @@ export interface InteractionRecord {
  * Durable record of one side-effecting tool call (GH #262). Row statuses:
  * `executing` = pre-effect write committed, no terminal write yet (the
  * AMBIGUOUS crash window — the effect may or may not have happened);
- * `succeeded`/`failed` = the awaited terminal write committed too. Identity
+ * `succeeded`/`failed` = the awaited terminal write committed too;
+ * `interrupted` = a pause, stop or terminate cut the call off (as ambiguous
+ * about the world as `executing`, but with a known cause). Identity
  * for recovery is (tool name, canonical args JSON) — see core's
  * `toolEffectIdentityKey` — NOT the provider call id, which a resume re-mints.
  */
@@ -207,9 +214,11 @@ export interface ToolEffectRow {
   readonly toolCallId: string;
   readonly iteration: number;
   readonly argsJson: string;
-  readonly status: "executing" | "succeeded" | "failed";
+  readonly status: "executing" | "succeeded" | "failed" | "interrupted";
   readonly resultContent?: string;
   readonly errorText?: string;
+  /** The run-control verb that cut an `interrupted` call off, when known. */
+  readonly interruptKind?: RunControlKind;
   readonly createdAt: number;
   readonly committedAt?: number;
 }
@@ -354,9 +363,11 @@ export interface RunStore {
   readonly updateToolEffectOutcome: (r: {
     runId: string;
     effectId: string;
-    status: "succeeded" | "failed";
+    status: "succeeded" | "failed" | "interrupted";
     resultContent?: string;
     errorText?: string;
+    /** Kept only with status `interrupted`. */
+    interruptKind?: RunControlKind;
   }) => Effect.Effect<boolean, never>;
   /** All effect rows for a run, oldest first. Used by the resume path. */
   readonly listToolEffects: (
@@ -465,6 +476,7 @@ interface ToolEffectDbRow {
   status: string;
   result_content: string | null;
   error_text: string | null;
+  interrupt_kind: string | null;
   created_at: number;
   committed_at: number | null;
 }
@@ -611,6 +623,14 @@ function openRunStoreDb(dbPath: string): DatabaseLike {
         PRIMARY KEY (run_id, effect_id)
       )`,
     );
+    // Run-control verb of an `interrupted` effect — guarded ALTER, additive.
+    const effectCols = db
+      .query("PRAGMA table_info(run_effects)")
+      .all()
+      .map((c) => (c as { name: string }).name);
+    if (!effectCols.includes("interrupt_kind")) {
+      db.exec("ALTER TABLE run_effects ADD COLUMN interrupt_kind TEXT");
+    }
     return db;
 }
 
@@ -898,18 +918,19 @@ function makeRunStore(db: DatabaseLike): RunStore {
           ).run(runId, effectId, toolName, toolCallId, iteration, argsJson, now());
         }),
 
-      updateToolEffectOutcome: ({ runId, effectId, status, resultContent, errorText }) =>
+      updateToolEffectOutcome: ({ runId, effectId, status, resultContent, errorText, interruptKind }) =>
         Effect.sync(() => {
           const res = db
             .query(
               `UPDATE run_effects
-                  SET status = ?, result_content = ?, error_text = ?, committed_at = ?
+                  SET status = ?, result_content = ?, error_text = ?, interrupt_kind = ?, committed_at = ?
                 WHERE run_id = ? AND effect_id = ? AND status = 'executing'`,
             )
             .run(
               status,
               status === "succeeded" ? (resultContent ?? null) : null,
               status === "failed" ? (errorText ?? null) : null,
+              status === "interrupted" ? (interruptKind ?? null) : null,
               now(),
               runId,
               effectId,
@@ -922,7 +943,7 @@ function makeRunStore(db: DatabaseLike): RunStore {
           const rows = db
             .query(
               `SELECT run_id, effect_id, tool_name, tool_call_id, iteration, args_json, status,
-                      result_content, error_text, created_at, committed_at
+                      result_content, error_text, interrupt_kind, created_at, committed_at
                  FROM run_effects
                 WHERE run_id = ?
              ORDER BY created_at ASC, iteration ASC`,
@@ -938,6 +959,7 @@ function makeRunStore(db: DatabaseLike): RunStore {
             status: row.status as ToolEffectRow["status"],
             ...(row.result_content !== null ? { resultContent: row.result_content } : {}),
             ...(row.error_text !== null ? { errorText: row.error_text } : {}),
+            ...(isRunControlKind(row.interrupt_kind) ? { interruptKind: row.interrupt_kind } : {}),
             createdAt: row.created_at,
             ...(row.committed_at !== null ? { committedAt: row.committed_at } : {}),
           }));

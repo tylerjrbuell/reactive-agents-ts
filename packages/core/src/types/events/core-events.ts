@@ -2,6 +2,7 @@
 import type { RunOrigin, RunAbortCause, RunAbortReason } from "../origin.js";
 import type { DeliverableReceipt } from "../receipt.js";
 import type { ReasoningStepData } from "../reasoning-step-data.js";
+import type { RunControlKind } from "../../streaming.js";
 
 /**
  * Provenance of an LLM call's USD cost (`LLMRequestCompleted.priceSource`).
@@ -455,6 +456,40 @@ export type CoreAgentEvent =
       readonly taskId: string;
       /** Reason for termination */
       readonly reason: string;
+    }
+  // ─── Run control timeline (real-time pause / stop / terminate) ───
+  | {
+      /**
+       * A host asked a live run to pause, stop or terminate. Fired when the
+       * verb is called and changes the run's status; a repeated or no-op verb
+       * fires nothing. Pairs with one later `RunControlApplied` of the same
+       * `kind` and `requestedAt`, so audits can measure control latency.
+       */
+      readonly _tag: "RunControlRequested";
+      /** Unique task identifier matching AgentStarted */
+      readonly taskId: string;
+      /** The run-control verb requested. */
+      readonly kind: RunControlKind;
+      /** Unix timestamp in milliseconds when the verb was called. */
+      readonly requestedAt: number;
+    }
+  | {
+      /**
+       * A run honored a `RunControlRequested`: pause when the run froze (no
+       * next step starts), stop when the loop took its stop exit, terminate
+       * when the run's in-flight work was interrupted. Fired once per request.
+       */
+      readonly _tag: "RunControlApplied";
+      /** Unique task identifier matching AgentStarted */
+      readonly taskId: string;
+      /** The run-control verb applied. */
+      readonly kind: RunControlKind;
+      /** Unix timestamp in milliseconds of the matching request. */
+      readonly requestedAt: number;
+      /** Unix timestamp in milliseconds when the run honored the request. */
+      readonly appliedAt: number;
+      /** `appliedAt - requestedAt`: how long the run took to honor the request. */
+      readonly latencyMs: number;
     }
   // ─── Execution lifecycle (bookends) ───
   | {

@@ -257,8 +257,8 @@ async function runAndControl(opts: {
       terminalAt = Date.now();
     }
   }
-  // The producer's interrupt bookkeeping lands on the next tick.
-  await new Promise((r) => setTimeout(r, 20));
+  // No wait: StreamCancelled is held until the terminate took effect
+  // (RunController.settledCancelReason), so the timeline is complete here.
   const events = handle.controlEvents();
   await agent.dispose();
   return { t0, terminalTag, terminalAt, probe, tool, events, resumedAt };
@@ -308,21 +308,28 @@ describe("RunHandle.terminate() is real time (measured)", () => {
   }, 15_000);
 });
 
-describe("RunHandle stop()/pause() mid-call: measured at the pass boundary", () => {
-  it("pause() freezes the run: no step starts before resume(), the freeze is timestamped", async () => {
+describe("RunHandle stop()/pause() mid model call: the call is cut, a running tool is waited for", () => {
+  it("pause() cuts the model call and freezes the run within the bound; after resume() the call is issued again", async () => {
     const r = await runAndControl({
       name: "pause-hanging-llm",
-      scenario: [{ ...callSlowTool("c1"), delayMs: 1_200 }, { text: "FINAL ANSWER: done" }],
+      // pause cuts the first (hanging) call. TestLLMService consumes a turn when a
+      // call starts, so the re-issued call after resume() reads the second turn:
+      // the tool turn is repeated so the run still calls the tool once and ends done.
+      scenario: [{ ...callSlowTool("c1"), delayMs: 1_200 }, callSlowTool("c1"), { text: "FINAL ANSWER: done" }],
       fire: { afterMs: 200 },
       verb: (h) => h.pause(),
-      resumeAfterMs: 2_000,
+      resumeAfterMs: 1_000,
     });
     expect(r.terminalTag).toBe("StreamCompleted");
+    expect(r.probe.interrupted).toBe(1);
     expect(requested(r.events, "pause")).toHaveLength(1);
     const app = applied(r.events, "pause")[0]!;
-    // The freeze took hold before resume and before the tool step could start.
+    // The freeze took hold mid model call, in real time, and before resume.
+    expect(app.latencyMs).toBeLessThan(TERMINATE_BOUND_MS);
     expect(app.appliedAt).toBeLessThanOrEqual(r.resumedAt);
+    // No step started while frozen: the tool ran once, after resume().
     expect(r.tool.started).toBeGreaterThanOrEqual(r.resumedAt);
+    expect(r.tool.finished).toBe(1);
   }, 15_000);
 
   it("stop() mid call ends the run gracefully with a timestamped applied event", async () => {

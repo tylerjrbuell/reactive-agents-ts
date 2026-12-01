@@ -8,6 +8,27 @@
  */
 import { Effect, Fiber, Stream as EStream, type ManagedRuntime } from 'effect'
 import type { AgentStreamEvent } from '../stream-types.js'
+import type { RunController } from '../run-controller.js'
+import { toRunControlStreamEvent } from '../engine/run-control-events.js'
+
+/**
+ * The stream's cancelled ending: once a requested terminate has taken effect
+ * (bounded, `RunController.settledCancelReason`), the run's terminate
+ * entries as `RunControlRequested` / `RunControlApplied`, then
+ * `StreamCancelled`. A terminate aborts the pump, so these cannot ride the
+ * producer's queue (engine/run-control-events.ts leaves them here). A cancel
+ * with no terminate (a caller's own abort signal) yields only `StreamCancelled`.
+ */
+export async function* streamCancelledTail(
+    controller: RunController,
+    iterationsCompleted: number,
+): AsyncGenerator<AgentStreamEvent> {
+    const reason = await controller.settledCancelReason()
+    for (const event of controller.controlEvents()) {
+        if (event.kind === 'terminate') yield toRunControlStreamEvent(event)
+    }
+    yield { _tag: 'StreamCancelled', reason, iterationsCompleted }
+}
 
 /** One queued item: an event, or the end-of-stream sentinel (with the fiber's error, if any). */
 export type StreamItem =

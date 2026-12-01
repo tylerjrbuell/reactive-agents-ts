@@ -3,6 +3,15 @@
 // `@reactive-agents/core/internal/run-scope` (Plan 9 1R). This module keeps
 // the shapes those slots carry.
 
+/**
+ * The three run-control verbs a host can apply to a live run: `pause`
+ * (freeze; no next step starts until resume), `stop` (graceful exit at the
+ * next boundary) and `terminate` (hard abort of in-flight work). Shared by
+ * {@link RunControllerLike.onInterruption} and the `RunControlRequested` /
+ * `RunControlApplied` events.
+ */
+export type RunControlKind = "pause" | "stop" | "terminate";
+
 /** Minimal interface accessed by runner.ts for pause/stop control. */
 export interface RunControllerLike {
   /**
@@ -63,6 +72,23 @@ export interface RunControllerLike {
    * tool call itself. Must not throw.
    */
   onToolEffectEnd?(spec: ToolEffectSpec, outcome: ToolEffectOutcome): Promise<void>;
+  /**
+   * Real-time interruption seam. Registers `listener`, which the controller
+   * calls once with the verb when a stop or terminate is requested (and a
+   * pause too when `opts.pause` is true). Lets the kernel race in-flight
+   * model or tool work against the request instead of waiting for the next
+   * `checkpoint()` poll. Returns an unsubscribe function; call it when the
+   * raced work settles. The listener must not throw. Absent on controllers
+   * without real-time control (e.g. simple test doubles): callers then fall
+   * back to `checkpoint()` and `signal`.
+   */
+  onInterruption?(
+    listener: (kind: RunControlKind) => void,
+    opts?: {
+      /** Also notify on `pause`. Absent or false: only `stop` and `terminate` notify. */
+      readonly pause?: boolean;
+    },
+  ): () => void;
 }
 
 /**
@@ -91,20 +117,32 @@ export type ToolEffectOutcome =
   | {
       readonly status: "failed";
       readonly errorText: string;
+    }
+  | {
+      /**
+       * A pause, stop or terminate cut the call off before it returned. The
+       * effect may or may not have happened, like an `executing` record, but
+       * the run knows why it ended.
+       */
+      readonly status: "interrupted";
+      /** The run-control verb that interrupted the call. Absent when unknown. */
+      readonly kind?: RunControlKind;
     };
 
 /**
  * Durable record of one tool effect as persisted by the RunStore (GH #262).
  * Status "executing" means the pre-effect write committed but no terminal
  * write did: the AMBIGUOUS crash-window case (effect may or may not have
- * happened). Resume reconciliation consumes this status.
+ * happened). Resume reconciliation consumes this status. Status "interrupted"
+ * means a pause, stop or terminate cut the call off: equally ambiguous about
+ * the world, but with a known cause.
  */
 export interface ToolEffectRecord {
   readonly toolName: string;
   readonly toolCallId: string;
   readonly iteration: number;
   readonly argsJson: string;
-  readonly status: "executing" | "succeeded" | "failed";
+  readonly status: "executing" | "succeeded" | "failed" | "interrupted";
   readonly resultContent?: string;
   readonly errorText?: string;
   readonly effectId: string;

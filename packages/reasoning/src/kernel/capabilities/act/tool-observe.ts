@@ -62,6 +62,7 @@ import type {
 } from "../../state/kernel-state.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { conversationChars } from "../attend/recall-read.js";
+import { standingRunControl } from "../../utils/run-control-race.js";
 
 export interface ToolObserveContext {
   readonly iteration: number;
@@ -699,6 +700,11 @@ export function executeToolAndObserve(
     yield* emitLog({ _tag: "tool_call", tool: toolName, iteration: ctx.iteration, timestamp: new Date() });
     const startMs = Date.now();
     const calledSchema = ctx.schemas?.find((s) => s.name === toolName);
+    // Real-time run control (kernel/utils/run-control-race.ts): only a
+    // terminate cuts a running tool (it interrupts the run's fiber). Pause and
+    // stop wait for the tool to return: a cut tool is ambiguous and a resumed
+    // run would call it again, which can repeat a write. A cut call still
+    // closes its durable record: `interrupted`, with the verb when known.
     const exec = yield* executeNativeToolCall(
       toolService.value,
       { id: ctx.callId, name: toolName, arguments: args },
@@ -719,6 +725,15 @@ export function executeToolAndObserve(
         // The called tool's exposed schema: a rejected-arguments hint shows it.
         ...(calledSchema !== undefined ? { toolSchema: calledSchema } : {}),
       },
+    ).pipe(
+      Effect.onInterrupt(() => {
+        if (effectSpec === undefined || durableCtl?.onToolEffectEnd === undefined) return Effect.void;
+        const kind = standingRunControl(durableCtl);
+        return awaitToolEffectObserver(
+          durableCtl.onToolEffectEnd(effectSpec, kind === undefined ? { status: "interrupted" } : { status: "interrupted", kind }),
+          "onToolEffectEnd",
+        );
+      }),
     );
     const durationMs = Date.now() - startMs;
 

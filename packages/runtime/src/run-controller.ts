@@ -5,7 +5,7 @@ import type {
     ToolEffectOutcome,
 } from "@reactive-agents/core";
 import type { AgentStreamEvent } from "./stream-types.js";
-import type { RunControllerLike } from "@reactive-agents/core";
+import type { RunControllerLike, RunControlKind } from "@reactive-agents/core";
 import {
     RunStoreService,
     type RunStatus as RunStoreStatus,
@@ -20,7 +20,7 @@ import {
 } from "./engine/run-interrupt.js";
 
 // Re-export for consumers who import from runtime rather than core
-export type { RunControllerLike };
+export type { RunControllerLike, RunControlKind };
 
 /**
  * Dependencies for {@link installDurableCheckpointing} — the write-side of
@@ -169,7 +169,11 @@ export function installDurableCheckpointing(
                                           ? `${outcome.resultContent.slice(0, MAX_RESULT_CONTENT_CHARS)}\n[…truncated in durable record]`
                                           : outcome.resultContent,
                               }
-                            : { errorText: outcome.errorText }),
+                            : outcome.status === "failed"
+                              ? { errorText: outcome.errorText }
+                              : outcome.kind !== undefined
+                                ? { interruptKind: outcome.kind }
+                                : {}),
                     });
                 }),
                 "runtime/src/run-controller.ts:updateToolEffectOutcome",
@@ -269,6 +273,13 @@ export interface DurableCheckpointing {
 export const DEFAULT_CANCEL_REASON = "Cancelled";
 
 /**
+ * Longest `StreamCancelled` waits for a terminate to take effect
+ * ({@link RunController.settledCancelReason}). A run whose work will not
+ * stop (a finalizer that hangs) still ends its stream after this.
+ */
+const CANCEL_SETTLE_BOUND_MS = 1_000;
+
+/**
  * Return type of agent.runStream(). Extends AsyncGenerator<AgentStreamEvent>
  * so existing for-await and .next() call sites work without changes.
  */
@@ -295,9 +306,6 @@ export type RunHandle = AsyncGenerator<AgentStreamEvent> & {
     controlEvents(): readonly RunControlEvent[];
 };
 
-/** The three control verbs whose request and effect are timestamped. */
-export type RunControlKind = "pause" | "stop" | "terminate";
-
 /**
  * One entry of a run's control timeline ({@link RunController.controlEvents}).
  * `RunControlRequested` is recorded when the verb is called and changes the
@@ -320,6 +328,12 @@ export type RunControlEvent =
           readonly appliedAt: number;
           readonly latencyMs: number;
       };
+
+/**
+ * A {@link RunControlEvent} stamped with its run's task id: the shape of
+ * core's `RunControlRequested` / `RunControlApplied` EventBus events.
+ */
+export type RunControlBusEvent = RunControlEvent & { readonly taskId: string };
 
 export type RunStatus =
     | "running"
@@ -459,6 +473,31 @@ export class RunController implements RunControllerLike { // RunControllerLike f
     }
 
     /**
+     * {@link cancelReason}, once a requested terminate has taken effect (the
+     * run's in-flight work is interrupted and `RunControlApplied` recorded),
+     * or after `boundMs` if it has not. The stream's `StreamCancelled` waits
+     * on this, so the control timeline is complete when the stream ends. With
+     * no open terminate request (a caller's own abort signal) it resolves at once.
+     */
+    async settledCancelReason(boundMs: number = CANCEL_SETTLE_BOUND_MS): Promise<string> {
+        if (this._unapplied.has("terminate")) {
+            await new Promise<void>((resolve) => {
+                let off: () => void = () => undefined;
+                const done = (): void => {
+                    clearTimeout(timer);
+                    off();
+                    resolve();
+                };
+                const timer = setTimeout(done, boundMs);
+                off = this.onControl((e) => {
+                    if (e._tag === "RunControlApplied" && e.kind === "terminate") done();
+                });
+            });
+        }
+        return this.cancelReason();
+    }
+
+    /**
      * Graceful stop at the next iteration boundary.
      * @param kind - The stop kind recorded for a durable run's end.
      * @param reason - Free text kept for {@link cancelReason} (e.g. `"SIGTERM"`).
@@ -590,8 +629,41 @@ export class RunController implements RunControllerLike { // RunControllerLike f
         }
     }
 
+    /** The run's bus publisher ({@link publishControlTo}); undefined until bound. */
+    private _controlSink?: { readonly taskId: string; readonly publish: (event: RunControlBusEvent) => void };
+    /** How many timeline entries already went to a bound sink. */
+    private _controlPublished = 0;
+
+    /**
+     * Send every control event, as recorded, to `publish` stamped with
+     * `taskId`: the streaming engine binds the run's EventBus here, so
+     * `RunControlRequested` / `RunControlApplied` reach subscribers (audit
+     * logs, observability) the moment they happen. Entries recorded before
+     * the bind are sent first, in order. A later bind replaces the earlier
+     * one (a controller that drives several turns publishes under the
+     * current turn's task). `publish` must not throw; a throw is ignored.
+     */
+    publishControlTo(taskId: string, publish: (event: RunControlBusEvent) => void): void {
+        this._controlSink = { taskId, publish };
+        this._flushControlSink();
+    }
+
+    private _flushControlSink(): void {
+        const sink = this._controlSink;
+        if (sink === undefined) return;
+        while (this._controlPublished < this._controlEvents.length) {
+            const event = this._controlEvents[this._controlPublished++]!;
+            try {
+                sink.publish({ ...event, taskId: sink.taskId });
+            } catch {
+                // Publishing never breaks control.
+            }
+        }
+    }
+
     private _recordControl(event: RunControlEvent): void {
         this._controlEvents.push(event);
+        this._flushControlSink();
         for (const listener of [...this._controlListeners]) {
             try {
                 listener(event);
