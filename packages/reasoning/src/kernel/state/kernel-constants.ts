@@ -7,23 +7,21 @@
  */
 
 /**
- * Meta-tool names — tools handled inline by the harness rather than
- * dispatched to ToolService. Not counted as "real work" for
- * completion detection, deliverable assembly, or loop detection.
+ * Meta-tool names (tools handled inline by the harness rather than
+ * dispatched to ToolService; not "real work" for completion detection,
+ * deliverable assembly, or loop detection) and the harness pseudo tool names
+ * stamped on injected observation steps (guard redirects, quality-check
+ * nudges, legitimacy verdicts via `makeObservationResult("<pseudo>", …)`;
+ * grounding checks (F1 grounded-terminal invariant) and failure-streak
+ * detection (F3) MUST ignore them: a `system`/success:true quality nudge would
+ * otherwise count as a "successful substantive tool call" and mask an
+ * ungrounded run).
+ *
+ * Defined in @reactive-agents/core (contracts/action-grounding.ts) so the
+ * kernel's action-grounding gate and rax-diagnose read one copy;
+ * re-exported here for kernel consumers.
  */
-export const META_TOOLS = new Set([
-  "final-answer",
-  "task-complete",
-  "context-status",
-  "brief",
-  "pulse",
-  "todo",
-  "find",
-  "recall",
-  "checkpoint",
-  "activate-skill",
-  "discover-tools",
-]) as ReadonlySet<string>;
+export { META_TOOLS, HARNESS_PSEUDO_TOOLS } from "@reactive-agents/core";
 
 /**
  * META tools that MUTATE tracked run state (a plan checklist, a checkpoint
@@ -34,23 +32,6 @@ export const META_TOOLS = new Set([
  * add a state-mutating meta tool here and the arbiter follows.
  */
 export const STATE_TRACKING_META_TOOLS = new Set(["todo", "checkpoint"]) as ReadonlySet<string>;
-
-/**
- * Pseudo tool names the HARNESS stamps on injected observation steps
- * (guard redirects, quality-check nudges, legitimacy verdicts) via
- * `makeObservationResult("<pseudo>", …)`. These are harness feedback, not
- * model-initiated tool executions — grounding checks (F1 grounded-terminal
- * invariant) and failure-streak detection (F3) MUST ignore them: a
- * `system`/success:true quality nudge would otherwise count as a
- * "successful substantive tool call" and mask an ungrounded run.
- * Enumerated from the non-test `makeObservationResult("…")` literals in
- * kernel/ (2026-07-02).
- */
-export const HARNESS_PSEUDO_TOOLS = new Set([
-  "system",
-  "completion-guard",
-  "abstention-legitimacy",
-]) as ReadonlySet<string>;
 
 /**
  * `frameworkInstrumentation` tag act.ts stamps on the observation step of a

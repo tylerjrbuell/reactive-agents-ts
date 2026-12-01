@@ -23,6 +23,7 @@
  *
  * Pure, deterministic, no LLM.
  */
+import { NOT_A_CLAIM, sentenceAt } from "@reactive-agents/core";
 import { tokenizeToolName } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../../types/index.js";
 import { GUARD_OBSERVATION_TAG, HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
@@ -81,9 +82,6 @@ const thirdPartyDoer = (after: string): boolean => {
   return doer !== undefined && !AGENT_DOER.test(doer);
 };
 
-/** A sentence prefix that makes the verb not a completed claim. */
-export const NOT_A_CLAIM =
-  /\b(?:not|never|no|unable|cannot|can't|couldn't|didn't|wasn't|weren't|haven't|hasn't|isn't|failed to|if|once|when|would|should|could|will|won't|might|may|unless|before|until|whether)\b|n't\b/i;
 
 /** Name words that say nothing about the action. */
 const GENERIC_NAME_WORDS = new Set(["tool", "tools", "api", "mcp", "the", "a", "an", "to", "of", "and", "for", "get", "new"]);
@@ -94,18 +92,6 @@ export interface UnbackedClaim {
   readonly phrase: string;
   /** Matching tools offered this run, none of which ran successfully. */
   readonly tools: readonly string[];
-}
-
-/** The sentence around `idx` (split on . ! ? newline) and the part before `idx`. */
-export function sentenceAt(text: string, idx: number): { readonly sentence: string; readonly before: string } {
-  let start = 0;
-  for (const ch of [".", "!", "?", "\n"]) start = Math.max(start, text.lastIndexOf(ch, idx - 1) + 1);
-  let end = text.length;
-  for (const ch of [".", "!", "?", "\n"]) {
-    const e = text.indexOf(ch, idx);
-    if (e !== -1 && e < end) end = e;
-  }
-  return { sentence: text.slice(start, end), before: text.slice(start, idx) };
 }
 
 /** True when `word` (or its plural) appears as a word in `sentence`. */
