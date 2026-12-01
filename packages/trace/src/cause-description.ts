@@ -17,6 +17,7 @@ export const CAUSE_DESCRIPTIONS: Readonly<Record<FailureCause, string>> = {
   timeout: "The run hit its time limit",
   "user-stop": "Stopped by the user",
   aborted: "The run was aborted",
+  paused: "The run paused for the user (an approval or an answer) and has not finished",
   "incomplete-trace": "The trace ends without the run finishing (process killed or crashed)",
   "provider-error": "The model provider returned an error",
   "strategy-error": "The reasoning strategy failed with an error before it reached a final answer",
@@ -61,6 +62,12 @@ const SUBCAUSE_DESCRIPTIONS: ReadonlyMap<string, string> = new Map([
   ["terminal-mislabel/status-override", "A status override failed an answer the run had verified and accepted"],
   ["ungrounded-success/no-action", "The run reported success, but the task asked for a change and no action tool ran"],
   ["ungrounded-success/action-failed", "The run reported success, but every action tool call it made failed or was refused"],
+  ["paused/awaiting-approval", "The run paused for the user to approve a tool call and has not finished"],
+  ["paused/awaiting-interaction", "The run paused for the user's answer and has not finished"],
+  ["user-stop/stop-requested", "Stopped by the user before the run finished"],
+  ["tool-failure/policy-denied", "The command policy refused the tool call the task needed, and the agent declined"],
+  ["plan-posture-veto/give-up-gate", "Plan mode limited the tools, then the give-up gate failed the plan-mode answer as an abstention"],
+  ["success-with-warning/tolerated-partial", "Shipped as a success, but the run itself recorded the work as partial"],
 ]);
 
 /**
@@ -117,6 +124,7 @@ const CAUSE_ACTIONS: Readonly<Record<FailureCause, ActionRule>> = {
       : sub === "contract-violation"
         ? ["Read the behavioral contract the run broke in the evidence."]
         : ["Read the abort reason in the evidence."],
+  paused: noActions,
   "incomplete-trace": () => ["Check whether the process was killed or crashed: the run wrote neither run-completed nor run-aborted."],
   "provider-error": (sub) => [
     (sub !== undefined ? PROVIDER_ACTIONS.get(sub) : undefined) ?? "Read the provider error in the evidence.",
@@ -142,7 +150,9 @@ const CAUSE_ACTIONS: Readonly<Record<FailureCause, ActionRule>> = {
     "Check the tool input schemas.",
     "Try a model with stronger native tool calling.",
   ],
-  "tool-failure": (sub) => [
+  "tool-failure": (sub) => sub === "policy-denied" ? [
+    "If the task needs the refused command or path, allow it (shell `additionalCommands` or the sandbox root); if an allowed command would do, the model chose wrong.",
+  ] : [
     "Check the failing tool's inputs and environment (the first error is in the evidence).",
     ...(sub === "repeated-identical-call"
       ? ["The model repeated the same failing call: check that the tool's error message says what to change."]
@@ -176,7 +186,9 @@ const CAUSE_ACTIONS: Readonly<Record<FailureCause, ActionRule>> = {
   "success-with-warning": (sub) =>
     sub === "tool-claim-without-call"
       ? ["The task named a tool that never ran: check that the tool was registered and visible."]
-      : ["Check the answer against the failing verifier check in the evidence."],
+      : sub === "tolerated-partial"
+        ? ["The run recorded its own work as partial: check the answer against the task for what is missing."]
+        : ["Check the answer against the failing verifier check in the evidence."],
   none: noActions,
   undetermined: () => ["Record the run with full tracing: the signals listed as missing would settle it."],
 };

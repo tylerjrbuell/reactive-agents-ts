@@ -101,6 +101,8 @@ export const CAUSE_ATTRIBUTION: Readonly<Record<FailureCause, AttributionReason>
   timeout: "environment:run-aborted",
   "user-stop": "environment:run-aborted",
   aborted: "environment:run-aborted",
+  // Waiting at an approval or input gate: the run has not ended, so it has not failed.
+  paused: "not-failed",
   // No run-completed and no run-aborted: a killed process and a harness crash look the same.
   "incomplete-trace": "unattributed",
   "provider-error": "environment:provider-error",

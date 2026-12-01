@@ -27,7 +27,11 @@
 // only run on non-success outcomes):
 //   0 direct-chat (not a run)
 //   1 timeout / user-stop / aborted (run-aborted.reason, else its error tag or
-//     causeClass) | incomplete-trace (neither run-completed nor run-aborted)
+//     causeClass) | paused (no terminal event, last terminal_decision has
+//     authority `pause`: the run waits for approval or input, not a failure) |
+//     incomplete-trace (neither run-completed nor run-aborted)
+//   1b user-stop/stop-requested (a run-completed the user's stop ended:
+//     terminatedBy=stop_requested or a `user-stop` status override)
 //   2 provider-error     2b strategy-error (the strategy body failed; checked
 //     before provider-error, which keeps runs a provider error ended)
 //   3 satisfiability-abstain
@@ -58,23 +62,8 @@ import { lastRunSegment } from "./segments.js";
 import { runEndingGuardEvents } from "./guard-run-end.js";
 import { uncalledClaimedTools } from "./tool-claim.js";
 import { UNRESOLVED_TOOL_CALL_GUARD, acceptedAfterFailedPass, strategyAcceptedStatusConflict } from "./terminal-predicates.js";
-import type {
-  TraceEvent,
-  GuardFiredEvent,
-  RunStartedEvent,
-  RunCompletedEvent,
-  RunAbortedEvent,
-  ToolCallEvent,
-  VerifierVerdictEvent,
-  AssessmentEvent,
-  ToolSurfaceResolvedEvent,
-  ContractCompiledEvent,
-  StrategySwitchedEvent,
-  KernelStateSnapshotEvent,
-  LedgerEntryTraceEvent,
-  LLMExchangeEvent,
-  EvalGradedEvent,
-} from "./events.js";
+import { isMeta, metaOf, num, str, rec, ev1, gatherFacts, guardEvidence, type Facts, type Rule } from "./cause-facts.js";
+import type { GuardFiredEvent, ToolCallEvent, StrategySwitchedEvent } from "./events.js";
 
 /** Closed set of failure causes (plus `none` for healthy runs and `undetermined`). */
 export type FailureCause =
@@ -82,6 +71,7 @@ export type FailureCause =
   | "timeout"
   | "user-stop"
   | "aborted"
+  | "paused"
   | "incomplete-trace"
   | "provider-error"
   | "strategy-error"
@@ -148,134 +138,6 @@ export interface CauseAnalysis {
   readonly runSegment?: RunSegmentRef;
 }
 
-/** Tools that are harness bookkeeping, not work on the task. */
-const META_TOOLS: ReadonlySet<string> = new Set([
-  "brief", "pulse", "find", "recall", "discover-tools", "context-status",
-  "checkpoint", "final-answer", "task-complete", "activate-skill",
-  "get-skill-section", "todo",
-]);
-const isMeta = (name: string): boolean => META_TOOLS.has(name);
-
-type Meta = Readonly<Record<string, unknown>>;
-const metaOf = (g: GuardFiredEvent | undefined): Meta => g?.metadata ?? {};
-const num = (m: Meta, k: string): number | undefined => {
-  const v = m[k];
-  return typeof v === "number" ? v : undefined;
-};
-const str = (m: Meta, k: string): string | undefined => {
-  const v = m[k];
-  return typeof v === "string" ? v : undefined;
-};
-const rec = (m: Meta, k: string): Meta | undefined => {
-  const v = m[k];
-  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Meta) : undefined;
-};
-
-interface Verdict {
-  readonly cause: FailureCause;
-  readonly subCause?: string;
-  readonly evidence: readonly CauseEvidence[];
-  /** Signals absent that would upgrade `probable` to `decisive`. */
-  readonly needs: readonly string[];
-}
-
-interface Facts {
-  readonly ev: readonly TraceEvent[];
-  readonly started?: RunStartedEvent;
-  readonly completed?: RunCompletedEvent;
-  readonly aborted?: RunAbortedEvent;
-  readonly lastSnap?: KernelStateSnapshotEvent;
-  readonly guards: readonly GuardFiredEvent[];
-  readonly terminalDecision?: GuardFiredEvent;
-  readonly override?: GuardFiredEvent;
-  readonly deliverable?: GuardFiredEvent;
-  readonly status?: RunCompletedEvent["status"];
-  readonly isSuccess: boolean;
-  readonly terminatedBy?: string;
-  readonly toolEnds: readonly ToolCallEvent[];
-  readonly realEnds: readonly ToolCallEvent[];
-  readonly realCalls: number;
-  readonly metaCalls: number;
-  readonly visibleReal: readonly string[];
-  readonly hasSurface: boolean;
-  readonly assessments: readonly AssessmentEvent[];
-  readonly contract?: ContractCompiledEvent;
-  readonly terminalVerdicts: readonly VerifierVerdictEvent[];
-  /** Last `llm-exchange` whose response carries an in-band error. */
-  readonly llmError?: { readonly event: TraceEvent; readonly errorClass: string; readonly message: string };
-  /** Last deterministic grader verdict appended to the trace (`eval-graded`). */
-  readonly grade?: EvalGradedEvent;
-}
-
-const ev1 = (e: TraceEvent, detail: string): CauseEvidence => ({ eventKind: e.kind, seq: e.seq, detail });
-
-function gatherFacts(trace: Trace): Facts {
-  const ev = trace.events;
-  const guards = ev.filter((e): e is GuardFiredEvent => e.kind === "guard-fired");
-  const completed = ev.filter((e): e is RunCompletedEvent => e.kind === "run-completed").at(-1);
-  const lastSnap = ev.filter((e): e is KernelStateSnapshotEvent => e.kind === "kernel-state-snapshot").at(-1);
-  const terminalDecision = guards.filter((g) => g.guard === "terminal_decision").at(-1);
-  const toolEnds = ev.filter((e): e is ToolCallEvent => e.kind === "tool-call-end");
-  const toolStarts = ev.filter((e): e is ToolCallEvent => e.kind === "tool-call-start");
-  const realEnds = toolEnds.filter((t) => !isMeta(t.toolName));
-  // Ledger tool invocations also count (a delegating parent invokes one tool
-  // directly but its ledger carries the delegated tree — analyze.ts `toolFacts`).
-  const ledgerReal = ev
-    .filter((e): e is LedgerEntryTraceEvent => e.kind === "ledger-entry")
-    .flatMap((e) => e.entries)
-    .filter((r) => r.kind === "tool-invocation" && typeof r.toolName === "string" && !isMeta(r.toolName)).length;
-  const eventReal = toolStarts.filter((t) => !isMeta(t.toolName)).length;
-  const surface = ev.filter((e): e is ToolSurfaceResolvedEvent => e.kind === "tool-surface-resolved").at(-1);
-  const tdMeta = metaOf(terminalDecision);
-  const lastLlmErr = ev
-    .filter((e): e is LLMExchangeEvent => e.kind === "llm-exchange" && e.response?.error !== undefined)
-    .at(-1);
-  const terminatedBy =
-    completed?.terminatedBy ?? str(tdMeta, "terminatedBy") ?? terminalDecision?.reason ?? lastSnap?.terminatedBy;
-  const grade = ev.filter((e): e is EvalGradedEvent => e.kind === "eval-graded").at(-1);
-  return {
-    ...(grade !== undefined ? { grade } : {}),
-    ev,
-    started: ev.find((e): e is RunStartedEvent => e.kind === "run-started"),
-    completed,
-    aborted: ev.filter((e): e is RunAbortedEvent => e.kind === "run-aborted").at(-1),
-    lastSnap,
-    guards,
-    terminalDecision,
-    override: guards.filter((g) => g.guard === "terminal_status_override").at(-1),
-    deliverable: guards.filter((g) => g.guard === "deliverable_decision").at(-1),
-    status: completed?.status,
-    isSuccess: completed?.status === "success",
-    ...(terminatedBy !== undefined ? { terminatedBy } : {}),
-    toolEnds,
-    realEnds,
-    realCalls: Math.max(ledgerReal, eventReal, realEnds.length),
-    metaCalls: toolStarts.filter((t) => isMeta(t.toolName)).length,
-    visibleReal: (surface?.visible ?? []).filter((n) => !isMeta(n)),
-    hasSurface: surface !== undefined,
-    assessments: ev.filter((e): e is AssessmentEvent => e.kind === "assessment"),
-    contract: ev.filter((e): e is ContractCompiledEvent => e.kind === "contract-compiled").at(0),
-    ...(lastLlmErr?.response?.error
-      ? { llmError: { event: lastLlmErr, errorClass: lastLlmErr.response.error.class, message: lastLlmErr.response.error.message } }
-      : {}),
-    terminalVerdicts: ev.filter(
-      (e): e is VerifierVerdictEvent => e.kind === "verifier-verdict" && e.terminal && e.source !== "runtime",
-    ),
-  };
-}
-
-/** Compact rendering of a guard's `{counter, observed, threshold}` evidence. */
-function guardEvidence(g: GuardFiredEvent): { text: string; hasCounter: boolean } {
-  const m = metaOf(g);
-  const counter = str(m, "counter");
-  const observed = num(m, "observed");
-  const threshold = num(m, "threshold");
-  if (counter !== undefined && observed !== undefined && threshold !== undefined) {
-    return { text: `${g.guard}: ${counter} ${observed}/${threshold}`, hasCounter: true };
-  }
-  return { text: `${g.guard}: ${g.reason.slice(0, 80)}`, hasCounter: false };
-}
-
 const PROVIDER_SUBCLASSES: readonly (readonly [RegExp, string])[] = [
   [/credit balance|insufficient[_ ]quota|billing|quota/i, "quota"],
   [/api key|unauthori[sz]ed|\b401\b|\b403\b|authentication/i, "auth"],
@@ -338,8 +200,6 @@ const PROVIDER_CLASS_SUBCLASSES: readonly (readonly [RegExp, string])[] = [
 
 const UTILITY_ORIGINS: ReadonlySet<string> = new Set(["cortex-utility"]);
 
-/** Ordered rule list. Each rule returns a {@link Verdict} or `undefined`. */
-type Rule = (f: Facts) => Verdict | undefined;
 
 /** A trace holding only `llm-exchange` events (the shared `llm-direct` sink): a direct chat, not a run. */
 const ruleDirectChat: Rule = (f) => {
@@ -388,7 +248,33 @@ const ruleIncomplete: Rule = (f) => {
     if (byTag !== undefined) return { cause: "aborted", subCause: byTag, evidence: [ev1(a, detail)], needs: [] };
     return { cause: "aborted", subCause: a.causeClass, evidence: [ev1(a, detail)], needs: ["run-aborted.reason"] };
   }
+  // A run paused at an approval or input gate writes no terminal event: the next
+  // run-started under the same runId resumes it (Cortex approve / answer).
+  // Not a failure and not a crash (Cortex scan 2026-12-01: 41 of 47 incomplete-trace).
+  const td = f.terminalDecision;
+  if (td !== undefined && str(metaOf(td), "authority") === "pause") {
+    const by = str(metaOf(td), "terminatedBy") ?? td.reason;
+    return { cause: "paused", subCause: by, evidence: [ev1(td, `terminal_decision authority=pause terminatedBy=${by}; no run-completed: the run waits for the user`)], needs: [] };
+  }
   return { cause: "incomplete-trace", evidence: [], needs: ["run-aborted sentinel (run ended without run-completed or run-aborted)"] };
+};
+
+/**
+ * A run-completed the user's stop ended (`terminatedBy=stop_requested`, or a
+ * `terminal_status_override` with reason `user-stop`). The aborted path above
+ * covers stops that write run-aborted; this one covers stops the runtime
+ * finalized as a partial run (Cortex scan 2026-12-01: 10 `unexplained` runs).
+ */
+const ruleUserStopCompleted: Rule = (f) => {
+  if (f.completed === undefined || f.isSuccess) return undefined;
+  const byStop = f.terminatedBy === "stop_requested";
+  const override = f.override?.reason === "user-stop" ? f.override : undefined;
+  if (!byStop && override === undefined) return undefined;
+  const evidence = [
+    ...(byStop ? [ev1(f.completed, `run-completed terminatedBy=stop_requested status=${f.status ?? "?"}`)] : []),
+    ...(override ? [ev1(override, "terminal_status_override reason=user-stop")] : []),
+  ];
+  return { cause: "user-stop", subCause: "stop-requested", evidence, needs: byStop && override ? [] : [byStop ? "terminal_status_override reason=user-stop" : "run-completed.terminatedBy=stop_requested"] };
 };
 
 const ruleProvider: Rule = (f) => {
@@ -580,11 +466,16 @@ function statusOverrideVeto(f: Facts): { evidence: CauseEvidence[]; needs: strin
 const rulePlanPosture: Rule = (f) => {
   if (f.isSuccess) return undefined;
   const posture = f.guards.find((g) => g.guard === "posture-applied" && str(metaOf(g), "posture") === "plan");
-  const vetoed = f.override !== undefined && f.override.reason === "contract-coverage";
-  if (!posture || !vetoed) return undefined;
+  const o = f.override;
+  // The give-up gate reading a plan-mode answer as an abstention is the same veto:
+  // the posture withheld the tools, then the run was failed for not using them
+  // (Cortex scan 2026-12-01: 4 `unexplained` runs).
+  const giveUp = o?.reason === "give-up-gate" && metaOf(o)["abstained"] === true;
+  if (!posture || o === undefined || (o.reason !== "contract-coverage" && !giveUp)) return undefined;
   return {
     cause: "plan-posture-veto",
-    evidence: [ev1(posture, "plan posture restricted the tool surface"), ev1(f.override!, "terminal_status_override reason=contract-coverage")],
+    ...(giveUp ? { subCause: "give-up-gate" } : {}),
+    evidence: [ev1(posture, "plan posture restricted the tool surface"), ev1(o, `terminal_status_override reason=${o.reason}${giveUp ? " (abstained)" : ""}`)],
     needs: [],
   };
 };
@@ -630,6 +521,9 @@ const ruleToolProtocol: Rule = (f) => {
 
 const argKey = (t: ToolCallEvent): string => `${t.toolName}:${JSON.stringify(t.args ?? null)}`;
 
+/** Refusals of the shell command policy (`packages/tools/src/skills/shell-input-denial.ts`). */
+const POLICY_DENIAL = /is not in the allowed commands list|outside the sandbox|is opt-in — add it to additionalCommands/;
+
 const ruleToolFailure: Rule = (f) => {
   if (f.isSuccess) return undefined;
   const fails = f.realEnds.filter((t) => t.ok === false);
@@ -638,6 +532,20 @@ const ruleToolFailure: Rule = (f) => {
   for (let i = 1; i < f.realEnds.length; i++) {
     const a = f.realEnds[i - 1]!, b = f.realEnds[i]!;
     if (a.ok === false && b.ok === false && argKey(a) === argKey(b)) repeatedSame = true;
+  }
+  // An abstention after the command policy refused every real call: the agent
+  // declined because the configured allowlist / sandbox forbids what the task
+  // needs (Cortex scan 2026-12-01: 8 `unexplained` runs). Probable: a model that
+  // picked a disallowed command over an allowed one owns that refusal.
+  const abstained = f.completed?.outcome?.status === "abstained" || f.terminatedBy === "abstained";
+  const denied = abstained && oks.length === 0 ? fails.find((t) => POLICY_DENIAL.test(t.error ?? String(t.result ?? ""))) : undefined;
+  if (denied !== undefined) {
+    return {
+      cause: "tool-failure",
+      subCause: "policy-denied",
+      evidence: [ev1(denied, `${fails.length}/${f.realEnds.length} real tool calls ok:false; ${denied.toolName} refused by policy: ${(denied.error ?? String(denied.result ?? "")).slice(0, 120)}`)],
+      needs: ["whether the task needed the refused command (the trace does not record which commands the task required)"],
+    };
   }
   if (!((fails.length >= 3 && oks.length === 0) || repeatedSame)) return undefined;
   const first = fails[0]!;
@@ -666,13 +574,14 @@ const ruleHarnessFallbackAfterWork: Rule = (f) => {
   // The guard that ENDED the run, read from the exit gate's decision: a denied
   // (deny-once) proposal is not a run end, even where a pre-2026-11-06 trace
   // labelled it `terminate` (guard-run-end.ts).
-  const ends = runEndingGuardEvents(f.guards, ["stall_deliverable", "loop_resolution"]);
-  const stall = ends.find((g) => g.guard === "stall_deliverable");
+  // `low_delta_guard` (no new tokens for N loops) is a stall stop too (Cortex scan 2026-12-01).
+  const ends = runEndingGuardEvents(f.guards, ["stall_deliverable", "low_delta_guard", "loop_resolution"]);
+  const stall = ends.find((g) => g.guard === "stall_deliverable" || g.guard === "low_delta_guard");
   const loop = ends.find((g) => g.guard === "loop_resolution");
   const ender = stall ?? loop;
   if (!ender) return undefined;
   const m = metaOf(ender);
-  const artifacts = num(m, stall ? "totalArtifacts" : "loopArtifactCount");
+  const artifacts = stall ? num(m, "totalArtifacts") ?? num(m, "artifactsAvailable") : num(m, "loopArtifactCount");
   const earlierDelta = f.assessments.some((a) => a.iter <= ender.iter && a.evidenceDelta > 0);
   const workDone = (artifacts ?? 0) > 0 || earlierDelta;
   const g = guardEvidence(ender);
@@ -703,6 +612,14 @@ const ruleBookkeeping: Rule = (f) => {
 
 const ruleVerifierReject: Rule = (f) => {
   if (f.isSuccess || f.deliverable?.outcome !== "block") return undefined;
+  // A harness stop (iteration cap, early stop near it) handed the run to the
+  // harness's own synthesis, and the gate refused that text: the stop ended the
+  // run, the veto judged the fallback (Cortex scan 2026-12-01: 5 runs).
+  const handoff = f.guards.find((g) => g.guard === "exit_gate" && str(metaOf(g), "gateDecision") === "handoff");
+  const stop = handoff !== undefined ? ruleBudgetCap(f) : undefined;
+  if (stop !== undefined) {
+    return { ...stop, evidence: [...stop.evidence, ev1(f.deliverable, `then deliverable_decision=block on the handoff: ${f.deliverable.reason.slice(0, 80)}`)] };
+  }
   const failing = f.terminalVerdicts.flatMap((v) => v.checks.filter((c) => !c.passed).map((c) => c.name)).slice(0, 3);
   return {
     cause: "verifier-reject",
@@ -768,7 +685,7 @@ const ruleBudgetCap: Rule = (f) => {
 };
 
 const RULES: readonly Rule[] = [
-  ruleDirectChat, ruleIncomplete, ruleStrategyError, ruleProvider, ruleSatisfiability, ruleMislabel, rulePlanPosture, ruleNeverEngaged,
+  ruleDirectChat, ruleIncomplete, ruleUserStopCompleted, ruleStrategyError, ruleProvider, ruleSatisfiability, ruleMislabel, rulePlanPosture, ruleNeverEngaged,
   ruleToolProtocol, ruleHarnessFallbackAfterWork, ruleToolFailure, ruleWrongToolArg,
   ruleBookkeeping, ruleVerifierReject, ruleBudgetCap,
 ];
@@ -910,6 +827,19 @@ export function analyzeCause(trace: Trace): CauseAnalysis {
         confidence: "probable",
         evidence: claim.evidence,
         missing: ["a tool-surface-resolved entry for registered tools the builtins opt-in dropped (the trace has no tool registry, so the name comes from the task text)"],
+      };
+    }
+    // Shipped as success, but the reconciled outcome says the work is partial
+    // (`outcome.success=false`, `tolerated`): attribution counts it failed, so it is not `none`.
+    const oc = f.completed.outcome;
+    if (oc?.success === false && oc.tolerated === true) {
+      return {
+        ...common,
+        cause: "success-with-warning",
+        subCause: "tolerated-partial",
+        confidence: "decisive",
+        evidence: [ev1(f.completed, `status=success, outcome.status=${oc.status ?? "?"} success=false tolerated (${oc.toleratedBy ?? "?"})`)],
+        missing: [],
       };
     }
     return {

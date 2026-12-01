@@ -51,7 +51,8 @@ describe("cli/diagnose.md attribution Reasons table", () => {
     const row = rows.find(([c]) => c === "(failure cause)");
     expect(row).toBeDefined();
     const inRow = reasonsIn(row![1]);
-    const mapped = [...new Set(Object.values(CAUSE_ATTRIBUTION))].filter((r) => r !== "unattributed");
+    // `not-failed` (cause `paused`) names no owner of a failure, so the row does not list it.
+    const mapped = [...new Set(Object.values(CAUSE_ATTRIBUTION))].filter((r) => r !== "unattributed" && r !== "not-failed");
     expect(mapped.filter((r) => !inRow.has(r))).toEqual([]);
     expect([...inRow].filter((r) => !mapped.includes(r as (typeof mapped)[number]))).toEqual([]);
   });

@@ -120,7 +120,10 @@ describe("I2: runs that share one runId are split, and the last one is reported"
   it("analyzeCause covers the last run and says how many share the id", async () => {
     const c = analyzeCause(await load("conformance-i2-two-runs-one-runid.jsonl"));
     expect(c.runSegment).toEqual({ index: 2, count: 2 });
-    expect(c.cause).toBe("none");
+    // Shipped as success but outcome.success=false (tolerated partial): attribution counts
+    // it failed, so cause no longer calls it healthy `none` (Cortex scan 2026-12-01).
+    expect(c.cause).toBe("success-with-warning");
+    expect(c.subCause).toBe("tolerated-partial");
     expect(renderCause(c)).toContain("2 runs share this runId; this is run 2 of 2 (the last)");
   });
 

@@ -50,7 +50,8 @@ describe("--segment flag", () => {
 describe("rax-diagnose cause / attribute on a file with two runs", () => {
   it("cause reports the last run with a note that two runs share the id", async () => {
     const out = await captured(() => causeCommand(FIXTURE));
-    expect(out).toContain("cause=none");
+    // Run 2 shipped as success with outcome.success=false (tolerated partial): not `none`.
+    expect(out).toContain("cause=success-with-warning/tolerated-partial");
     expect(out).toContain("note      2 runs share this runId; this is run 2 of 2 (the last)");
   });
 

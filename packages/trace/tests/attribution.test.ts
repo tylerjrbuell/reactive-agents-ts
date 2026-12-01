@@ -490,6 +490,11 @@ describe("attributeFailure — shared taxonomy", () => {
 
   it("every failure cause has exactly one owner in the taxonomy", () => {
     for (const [cause, reason] of Object.entries(CAUSE_ATTRIBUTION)) {
+      // `paused` is the one cause that is not a failure: the run waits at a gate.
+      if (cause === "paused") {
+        expect(reason).toBe("not-failed");
+        continue;
+      }
       expect(reason === "unattributed" || /^(harness|model|environment):/.test(reason)).toBe(true);
       expect(verdictOf(reason)).toBe(reason === "unattributed" ? "unattributed" : (reason.split(":")[0] as "harness" | "model" | "environment"));
       expect(cause.length).toBeGreaterThan(0);

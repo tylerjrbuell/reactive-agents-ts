@@ -19,7 +19,7 @@ import type { FailureCause } from "../src/index.js";
 
 // Every cause, as a typed Record: a new FailureCause is a type error here until listed.
 const ALL: Readonly<Record<FailureCause, true>> = {
-  "direct-chat": true, timeout: true, "user-stop": true, aborted: true, "incomplete-trace": true,
+  "direct-chat": true, timeout: true, "user-stop": true, aborted: true, paused: true, "incomplete-trace": true,
   "provider-error": true, "strategy-error": true, "satisfiability-abstain": true, "terminal-mislabel": true,
   "plan-posture-veto": true, "never-engaged": true, "tool-protocol": true, "tool-failure": true,
   "wrong-tool-arg": true, "stall-after-work": true, "stall-no-progress": true, "loop-after-work": true,
@@ -37,13 +37,13 @@ describe("causeDescription", () => {
 
 describe("causeNextActions", () => {
   it("returns no step where the trace points to none", () => {
-    for (const cause of ["none", "user-stop", "direct-chat"] as const) {
+    for (const cause of ["none", "user-stop", "direct-chat", "paused"] as const) {
       expect(causeNextActions({ cause })).toEqual([]);
     }
   });
 
   it("returns at least one step for every failure cause", () => {
-    const silent = new Set<FailureCause>(["none", "user-stop", "direct-chat"]);
+    const silent = new Set<FailureCause>(["none", "user-stop", "direct-chat", "paused"]);
     for (const c of causes.filter((x) => !silent.has(x))) {
       expect(causeNextActions({ cause: c }).length).toBeGreaterThan(0);
     }

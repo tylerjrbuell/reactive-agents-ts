@@ -740,6 +740,10 @@ export function attributeFailure(full: Trace): Attribution {
   const failed = f.failureSignals.length > 0 || (f.grade !== undefined && !f.grade.passed);
   if (f.completed === undefined && f.grade === undefined) {
     const owned = causeFallback(trace);
+    // A paused run (approval / input gate) has not ended, so it has not failed.
+    if (owned?.reason === "not-failed") {
+      return { ...base, verdict: "not-failed", reason: "not-failed", confidence: "decisive", evidence: owned.evidence, missing: [], alsoMatched: [], cause: owned.cause };
+    }
     if (owned) {
       return {
         ...base, verdict: verdictOf(owned.reason), reason: owned.reason, confidence: owned.confidence,
