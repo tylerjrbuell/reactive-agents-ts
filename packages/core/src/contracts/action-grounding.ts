@@ -34,6 +34,12 @@
  *   "change") count on their own.
  * - The verb must open a clause ("Fix ...", "..., and fix it", "please fix",
  *   "can you fix"), so "do not change the tests" and "how do I fix" never count.
+ * - Non-file targets (2026-12-01, Cortex run 01M8QTCZ80WW9NVSETNA2QCXP3: a
+ *   Notion page never created, run ended `success`): when the caller passes
+ *   the run's `mutatingTools`, that list decides what an action is, and weak
+ *   or external verbs ("send", "open an") also count next to a generic
+ *   artifact noun ("page", "issue", "message"). Without the list the rule is
+ *   file-centric, exactly as before.
  *
  * Consumers: the runtime terminal gate (`@reactive-agents/reasoning`, behind
  * the `actionGrounding` harness switch) and `rax-diagnose`
@@ -128,17 +134,35 @@ export function sentenceAt(text: string, idx: number): { readonly sentence: stri
 
 /** Mutation verbs that do not describe answer text: they count on their own. */
 const STRONG_VERBS = "fix|edit|modify|rename|refactor|patch|update|change|replace|delete|remove|apply|commit|install|upgrade|migrate";
-/** Mutation verbs that also describe answer text: they count only next to a file path. */
+/** Mutation verbs that also describe answer text: they count only next to a file path (or a {@link TARGET} when a mutating tool is declared). */
 const WEAK_VERBS = "add|write|create|implement|insert|append|save";
+/**
+ * Verbs that act on something outside the reply ("send the message", "open an
+ * issue"). They count only when the caller declares a mutating tool AND the
+ * clause names a file path or a {@link TARGET}. "open" and "file" count only
+ * before "a"/"an" ("open an issue", not "open the file and read it").
+ */
+const EXTERNAL_VERBS = String.raw`send|post|publish|upload|submit|schedule|(?:open|file)(?=\s+an?\s)`;
 
 /** A clause opener before an imperative verb: sentence start, ", and", "then", "please", "can you". */
 const OPENER = String.raw`(?:^|[.;:!?\n]\s*|,\s*(?:and\s+|then\s+)?|\b(?:and|then|please|also|now)\s+|\b(?:can|could|would|will)\s+you\s+(?:please\s+)?)`;
-const IMPERATIVE = new RegExp(`${OPENER}(${STRONG_VERBS}|${WEAK_VERBS})\\b`, "gi");
+const IMPERATIVE = new RegExp(`${OPENER}(${STRONG_VERBS}|${WEAK_VERBS}|${EXTERNAL_VERBS})\\b`, "gi");
 const WEAK = new RegExp(`^(?:${WEAK_VERBS})$`, "i");
+const EXTERNAL = /^(?:send|post|publish|upload|submit|schedule|open|file)$/i;
 
 /** A file path in a sentence: a slash path or a name with a common source/doc extension. */
 const FILE_PATH =
   /(?:[\w.-]+\/[\w./-]+)|\b[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|rb|php|c|h|cpp|hpp|cs|swift|kt|md|json|ya?ml|toml|txt|csv|html|css|sh|sql)\b/i;
+
+/**
+ * A generic artifact that lives outside the reply: a page, an issue, a message,
+ * a channel. Product-neutral nouns only (no vendor names). Text genres an
+ * answer can BE ("summary", "report", "post", "document", "note", "table") are
+ * left out on purpose, so "write a summary" or "create a table of prices"
+ * stays answer text even when a mutating tool is declared.
+ */
+const TARGET =
+  /\b(?:pages?|files?|folders?|director(?:y|ies)|issues?|tickets?|pull\s+requests?|PRs?|messages?|e-?mails?|comments?|spreadsheets?|channels?|branch(?:es)?|repos?|repositor(?:y|ies)|calendars?|invites?|databases?)\b/i;
 
 /**
  * "change dir" in the shell sense (`cd`): it moves the working directory and
@@ -153,8 +177,16 @@ const NAVIGATION =
  * The imperative mutation request in `task` (the current turn's English text),
  * trimmed to 120 characters, or undefined when the turn asks for no change.
  * Directory navigation ("can you change dir?") is not a change request.
+ *
+ * `mutatingTools` is the run's declared mutating tool names (see
+ * {@link judgeActionGrounding}). When it is non-empty, a weak verb also counts
+ * next to a non-file {@link TARGET} ("create a report in a new page", "add the
+ * sources to the page"), and an external verb ("send the message", "open an
+ * issue") counts next to a file path or a target. Absent or empty: file-centric
+ * behavior, unchanged.
  */
-export function requestedChange(task: string): string | undefined {
+export function requestedChange(task: string, mutatingTools?: ReadonlyArray<string>): string | undefined {
+  const external = mutatingTools !== undefined && mutatingTools.length > 0;
   for (const m of task.matchAll(IMPERATIVE)) {
     const verb = m[1] ?? "";
     const idx = (m.index ?? 0) + m[0].length - verb.length;
@@ -162,7 +194,9 @@ export function requestedChange(task: string): string | undefined {
     // ("./out/report.md") is not a sentence end.
     const end = task.slice(idx).search(/[.!?](?:\s|$)|\n/);
     const request = task.slice(idx, end === -1 ? undefined : idx + end);
-    if (WEAK.test(verb) && !FILE_PATH.test(request)) continue;
+    const needsTarget = WEAK.test(verb) || EXTERNAL.test(verb);
+    if (EXTERNAL.test(verb) && !external) continue;
+    if (needsTarget && !FILE_PATH.test(request) && !(external && TARGET.test(request))) continue;
     if (NAVIGATION.test(request)) continue;
     return request.trim().slice(0, 120);
   }
@@ -236,12 +270,25 @@ export interface ActionTally {
  * Tally the action calls in `toolResults`. Non-action tools ({@link isActionTool})
  * are skipped; a call counts as succeeded only when `success` is true and it
  * was not refused.
+ *
+ * When `mutatingTools` is given (even empty), it decides what an action is: a
+ * call counts only when its tool is in the list and is not a meta or harness
+ * pseudo tool. A listed tool counts even if {@link READ_ONLY_TOOLS} names it;
+ * an unlisted tool (a price lookup, a search) is a read and never grounds a run.
  */
-export function tallyActionCalls(toolResults: ReadonlyArray<ActionToolResult>): ActionTally {
+export function tallyActionCalls(
+  toolResults: ReadonlyArray<ActionToolResult>,
+  mutatingTools?: ReadonlyArray<string>,
+): ActionTally {
+  const declared = mutatingTools === undefined ? undefined : new Set(mutatingTools);
+  const isAction = (name: string): boolean =>
+    declared === undefined
+      ? isActionTool(name)
+      : declared.has(name) && !META_TOOLS.has(name) && !HARNESS_PSEUDO_TOOLS.has(name);
   let succeeded = 0;
   let failed = 0;
   for (const r of toolResults) {
-    if (!isActionTool(r.toolName)) continue;
+    if (!isAction(r.toolName)) continue;
     if (r.success && r.refused !== true) succeeded++;
     else failed++;
   }
@@ -268,15 +315,40 @@ export type ActionGroundingVerdict =
  * Judge a run's final answer against its tool results (see the file header).
  * `task` is the current turn's text (`""` when none), `answer` the run's final
  * output text, `toolResults` every executed or refused tool call of the run.
+ * `mutatingTools` (optional) widens the rule to non-file targets; see its
+ * field doc. Absent = the file-centric rule, verdicts unchanged.
  */
 export function judgeActionGrounding(args: {
   readonly task: string;
   readonly answer: string;
   readonly toolResults: ReadonlyArray<ActionToolResult>;
+  /**
+   * Names of the tools on the run's surface that can change the world, as they
+   * appear in `toolResults[].toolName` (MCP tools with their server prefix,
+   * e.g. `"notion/notion-create-pages"`). Absent when the caller has no
+   * mutation classification: the rule then stays file-centric and counts every
+   * non-meta, non-read-only tool as an action (today's behavior).
+   *
+   * When present it does two things:
+   * 1. It decides what an action is (see {@link tallyActionCalls}): only listed
+   *    tools count, so a successful read (a price lookup) cannot ground a run
+   *    that asked for a page.
+   * 2. When non-empty, change requests aimed at a non-file target count
+   *    ("create a report in a new page", "open an issue"); see
+   *    {@link requestedChange}.
+   *
+   * Pass `[]` only when the surface is known to hold no mutating tool. Sources:
+   * the reasoning gate builds it from the resolved tool surface's
+   * `ToolDefinition.mutatesExternalState` (`!== false`, so unclassified tools
+   * count; MCP tools are classified by `classifyMCPToolMutation` in
+   * `@reactive-agents/tools`); `rax-diagnose` builds it from recorded tool
+   * metadata when the trace carries it, and omits it otherwise.
+   */
+  readonly mutatingTools?: ReadonlyArray<string>;
 }): ActionGroundingVerdict {
-  const tally = tallyActionCalls(args.toolResults);
+  const tally = tallyActionCalls(args.toolResults, args.mutatingTools);
   if (tally.succeeded > 0) return { grounded: true, tally };
-  const asked = requestedChange(args.task);
+  const asked = requestedChange(args.task, args.mutatingTools);
   if (asked !== undefined) {
     const attempts = tally.failed > 0 ? `${tally.failed} action call(s) were attempted and none succeeded` : "no action tool call was made";
     return {

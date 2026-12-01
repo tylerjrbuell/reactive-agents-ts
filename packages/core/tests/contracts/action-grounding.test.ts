@@ -218,6 +218,84 @@ describe("judgeActionGrounding — rax-diagnose false positives (2026-11-30)", (
   });
 });
 
+describe("external targets — the caller declares the run's mutating tools (2026-12-01)", () => {
+  // Verbatim task of Cortex run 01M8QTCZ80WW9NVSETNA2QCXP3 (qwen3:4b): both
+  // notion-create-pages calls failed, no page was made, the run ended
+  // `success` and rax-diagnose said cause=none.
+  const NOTION_TASK =
+    "Find the current price of the major crypto currencies (BTC ,XRP, ETH, XLM) and research each currency market trends then create a markdown report in a new Notion page";
+  const MUTATING = ["notion/notion-create-pages", "notion/notion-update-page", "notion/notion-move-pages"] as const;
+
+  it("a weak verb aimed at a non-file target counts only when a mutating tool is declared", () => {
+    expect(requestedChange(NOTION_TASK)).toBeUndefined();
+    expect(requestedChange(NOTION_TASK, [])).toBeUndefined();
+    expect(requestedChange(NOTION_TASK, MUTATING)).toBe("create a markdown report in a new Notion page");
+    // Follow-up turn of run 01M8QM1ZDFZNFCQ3A87W046AAJ's conversation.
+    expect(requestedChange("Add the sources to the page", MUTATING)).toBeDefined();
+    expect(requestedChange("Add the sources to the page")).toBeUndefined();
+  });
+
+  it("external verbs (send, post, open a/an, file a/an) count only when a mutating tool is declared", () => {
+    expect(requestedChange("Open an issue for the flaky test.", ["github/create-issue"])).toBeDefined();
+    expect(requestedChange("Send the message to the team channel.", ["slack/post-message"])).toBeDefined();
+    expect(requestedChange("Open an issue for the flaky test.")).toBeUndefined();
+    expect(requestedChange("Send the message to the team channel.")).toBeUndefined();
+  });
+
+  it("answer-text requests stay not-a-request, with or without a mutating tool", () => {
+    for (const tools of [undefined, ["file-write"]]) {
+      expect(requestedChange("Write a summary of the crypto market.", tools)).toBeUndefined();
+      expect(requestedChange("Write a function that reverses a string.", tools)).toBeUndefined();
+      expect(requestedChange("Write a haiku about autumn.", tools)).toBeUndefined();
+      expect(requestedChange("Send me a summary of the results.", tools)).toBeUndefined();
+      expect(requestedChange("Do not create a new page. Explain the trends.", tools)).toBeUndefined();
+    }
+  });
+
+  it("existing strong-verb and file-path verdicts do not depend on the list", () => {
+    for (const t of [SPIKE_TASKS.t1, SPIKE_TASKS.t2, SPIKE_TASKS.t3, SPIKE_TASKS.t5]) {
+      expect(requestedChange(t, ["file-edit"])).toEqual(requestedChange(t));
+    }
+    expect(requestedChange(SPIKE_TASKS.t4, ["file-edit"])).toBeUndefined();
+    expect(requestedChange("Can you change dir?", ["file-edit"])).toBeUndefined();
+  });
+
+  it("a declared list decides which tools are actions; undeclared reads stop counting", () => {
+    const calls = [call("crypto-price", true), call("notion/notion-create-pages", false), call("notion/notion-create-pages", false)];
+    expect(tallyActionCalls(calls)).toEqual({ succeeded: 1, failed: 2 });
+    expect(tallyActionCalls(calls, MUTATING)).toEqual({ succeeded: 0, failed: 2 });
+    // Meta and pseudo tools never count, even if listed.
+    expect(tallyActionCalls([call("todo", true), call("system", true)], ["todo", "system"])).toEqual({ succeeded: 0, failed: 0 });
+    // A listed tool counts even when the built-in set calls it read-only.
+    expect(tallyActionCalls([call("http-get", true)], ["http-get"])).toEqual({ succeeded: 1, failed: 0 });
+  });
+
+  it("01M8QTCZ: the Notion run is action-failed with the list, grounded without it", () => {
+    const answer = "Here is the markdown report on BTC, XRP, ETH and XLM market trends.";
+    const toolResults = [call("crypto-price", true), call("notion/notion-create-pages", false), call("notion/notion-create-pages", false)];
+    const flagged = judgeActionGrounding({ task: NOTION_TASK, answer, toolResults, mutatingTools: MUTATING });
+    expect(flagged.grounded).toBe(false);
+    if (!flagged.grounded) {
+      expect(flagged.code).toBe("action-failed");
+      expect(flagged.tally).toEqual({ succeeded: 0, failed: 2 });
+    }
+    expect(judgeActionGrounding({ task: NOTION_TASK, answer, toolResults }).grounded).toBe(true);
+  });
+
+  it("no mutating call at all => no-action; a successful page create => grounded", () => {
+    const none = judgeActionGrounding({ task: NOTION_TASK, answer: "Report below.", toolResults: [call("web-search", true)], mutatingTools: MUTATING });
+    expect(none.grounded).toBe(false);
+    if (!none.grounded) expect(none.code).toBe("no-action");
+    const done = judgeActionGrounding({
+      task: NOTION_TASK,
+      answer: "Created the page.",
+      toolResults: [call("notion/notion-create-pages", false), call("notion/notion-create-pages", true)],
+      mutatingTools: MUTATING,
+    });
+    expect(done.grounded).toBe(true);
+  });
+});
+
 describe("verifyCommandFailure", () => {
   it("non-zero exit fails with the output tail; exit 0 and could-not-run do not", () => {
     expect(verifyCommandFailure("bun test", { ran: true, exitCode: 1, detail: "1 fail" })).toContain("exit 1): 1 fail");
