@@ -36,10 +36,10 @@
     const r = creating ? await createToolset(ctx, body) : selected ? await patchToolset(ctx, selected.id, body) : ({ ok: false, error: "Pick a toolset first." } as const);
     saving = false;
     if (!r.ok) return void toast.error(creating ? "Create failed" : "Save failed", r.error);
-    toast.success(creating ? "Toolset created" : "Toolset saved");
+    toast.success(creating ? "Toolset created" : "Toolset saved", r.value.warnings.join(" ") || undefined);
     mode = "view";
     await onChanged();
-    if (creating && typeof r.value === "number") selectedId = r.value;
+    if (creating && r.value.id > 0) selectedId = r.value.id;
   }
 
   async function remove(t: CustomToolset) {

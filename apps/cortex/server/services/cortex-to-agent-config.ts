@@ -17,7 +17,8 @@ import {
   mergeCortexUiToolNames,
   splitCortexListInput,
 } from "./cortex-agent-config.js";
-import { customToolsetMcpConfigs } from "./custom-toolsets.js";
+import { cortexLog } from "../cortex-log.js";
+import { customToolsetMcp } from "./custom-toolsets.js";
 import { isDurableBuild } from "./crashed-runs.js";
 import { stripUntrustedBuildKeys } from "./raw-config-trust.js";
 
@@ -147,7 +148,10 @@ function deepMerge(
  */
 function withToolsetMcpServers(params: BuildCortexAgentParams): BuildCortexAgentParams {
   const picked = [...(params.tools ?? []), ...splitCortexListInput(params.additionalToolNames)];
-  const extra = customToolsetMcpConfigs(picked);
+  const { configs: extra, unavailable } = customToolsetMcp(picked);
+  for (const u of unavailable) {
+    cortexLog("warn", "toolsets", `MCP server "${u.name}" is switched off; a toolset that selects it brings nothing from it`, { tools: [...u.tools] });
+  }
   if (extra.length === 0) return params;
   const have = new Set((params.mcpConfigs ?? []).map((c) => c.name));
   return { ...params, mcpConfigs: [...(params.mcpConfigs ?? []), ...extra.filter((c) => !have.has(c.name))] };

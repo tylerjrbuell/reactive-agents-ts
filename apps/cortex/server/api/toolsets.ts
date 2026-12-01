@@ -8,6 +8,7 @@ import {
   validateToolsetInput,
   type CortexDb,
 } from "../db/toolset-queries.js";
+import { listMcpServerInfos } from "../db/mcp-queries.js";
 
 const bodySchema = t.Object({
   name: t.String(),
@@ -25,12 +26,12 @@ export const toolsetRouter = (db: CortexDb) =>
     .post(
       "/",
       ({ body, set }) => {
-        const v = validateToolsetInput(body, listToolsets(db).map((r) => r.name));
+        const v = validateToolsetInput(body, listToolsets(db).map((r) => r.name), listMcpServerInfos(db));
         if (!v.ok) {
           set.status = 400;
           return { error: v.error };
         }
-        return { id: insertToolset(db, v) };
+        return { id: insertToolset(db, v), warnings: v.warnings };
       },
       { body: bodySchema },
     )
@@ -42,7 +43,7 @@ export const toolsetRouter = (db: CortexDb) =>
           set.status = 404;
           return { error: "toolset not found" };
         }
-        const v = validateToolsetInput(body, listToolsets(db).filter((r) => r.id !== id).map((r) => r.name));
+        const v = validateToolsetInput(body, listToolsets(db).filter((r) => r.id !== id).map((r) => r.name), listMcpServerInfos(db));
         if (!v.ok) {
           set.status = 400;
           return { error: v.error };
@@ -52,7 +53,7 @@ export const toolsetRouter = (db: CortexDb) =>
           ...(body.tools !== undefined ? { tools: v.tools } : {}),
           ...(body.mcpServerIds !== undefined ? { mcpServerIds: v.mcpServerIds } : {}),
         });
-        return { ok: true };
+        return { ok: true, warnings: v.warnings };
       },
       { body: bodySchema },
     )

@@ -148,12 +148,19 @@ export const deleteCustomTool = (ctx: ApiCtx, toolId: string): Promise<ApiResult
 export const fetchToolsets = (ctx: ApiCtx): Promise<ApiResult<CustomToolset[]>> => call(ctx, "/api/toolsets", undefined, asList<CustomToolset>);
 
 /** POST /api/toolsets: a new custom toolset. Answers its id. */
-export const createToolset = (ctx: ApiCtx, body: { name: string; tools: readonly string[]; mcpServerIds: readonly string[] }): Promise<ApiResult<number>> =>
-  call(ctx, "/api/toolsets", send("POST", body), (j) => (typeof j.id === "number" ? j.id : 0));
+export const createToolset = (ctx: ApiCtx, body: { name: string; tools: readonly string[]; mcpServerIds: readonly string[] }): Promise<ApiResult<ToolsetSaved>> =>
+  call(ctx, "/api/toolsets", send("POST", body), (j) => ({ id: typeof j.id === "number" ? j.id : 0, warnings: warningsOf(j) }));
 
 /** PATCH /api/toolsets/:id: rename it and/or replace its tools and servers. */
-export const patchToolset = (ctx: ApiCtx, id: number, body: { name: string; tools?: readonly string[]; mcpServerIds?: readonly string[] }): Promise<ApiResult<true>> =>
-  call(ctx, `/api/toolsets/${id}`, send("PATCH", body), () => true as const);
+export const patchToolset = (ctx: ApiCtx, id: number, body: { name: string; tools?: readonly string[]; mcpServerIds?: readonly string[] }): Promise<ApiResult<ToolsetSaved>> =>
+  call(ctx, `/api/toolsets/${id}`, send("PATCH", body), (j) => ({ id, warnings: warningsOf(j) }));
+
+/** What a toolset save answers: its id and notes about chosen MCP tools the server's cached list lacks (kept, not rejected). */
+export interface ToolsetSaved {
+  readonly id: number;
+  readonly warnings: readonly string[];
+}
+const warningsOf = (j: Record<string, unknown>): string[] => (Array.isArray(j.warnings) ? j.warnings.filter((w): w is string => typeof w === "string") : []);
 
 /** DELETE /api/toolsets/:id. */
 export const deleteToolset = (ctx: ApiCtx, id: number): Promise<ApiResult<true>> => call(ctx, `/api/toolsets/${id}`, send("DELETE"), () => true as const);

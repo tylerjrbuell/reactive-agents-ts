@@ -50,8 +50,8 @@ describe("toolsets API client", () => {
 
   test("lists, creates, patches and deletes", async () => {
     expect(await fetchToolsets(fake(200, [docs]))).toEqual({ ok: true, value: [docs] });
-    expect(await createToolset(fake(200, { id: 5 }), { name: "n", tools: ["grep"], mcpServerIds: [] })).toEqual({ ok: true, value: 5 });
-    expect((await patchToolset(fake(200, { ok: true }), 5, { name: "n", tools: [] })).ok).toBe(true);
+    expect(await createToolset(fake(200, { id: 5 }), { name: "n", tools: ["grep"], mcpServerIds: [] })).toEqual({ ok: true, value: { id: 5, warnings: [] } });
+    expect(await patchToolset(fake(200, { ok: true, warnings: ["notion/x is not in notion's tool list"] }), 5, { name: "n", tools: [] })).toEqual({ ok: true, value: { id: 5, warnings: ["notion/x is not in notion's tool list"] } });
     expect((await deleteToolset(fake(200, { ok: true }), 5)).ok).toBe(true);
     expect(seen.map((s) => `${s.method} ${s.url}`)).toEqual([
       "GET http://c/api/toolsets",

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { MCPServerConfig } from "@reactive-agents/runtime";
 import { normalizeMcpHttpTransport } from "../services/mcp-config-import.js";
+import type { McpServerInfo } from "../services/mcp-selection.js";
 
 export type McpServerRow = {
   server_id: string;
@@ -147,6 +148,23 @@ export function listCachedToolsForServer(db: Database, serverId: string): McpCac
   return db
     .prepare(`SELECT ${TOOL_COLS} FROM cortex_mcp_cached_tools WHERE server_id = ? ORDER BY tool_name ASC`)
     .all(serverId) as McpCachedToolRow[];
+}
+
+/**
+ * Every saved server with its cached tools as full `server/tool` names (a bare cached name gets the
+ * server prefix), the shape tool-selection rules read (`services/mcp-selection.ts`).
+ */
+export function listMcpServerInfos(db: Database): McpServerInfo[] {
+  const servers = listMcpServers(db);
+  const cached = listCachedToolsForServers(db, servers.map((s) => s.server_id));
+  return servers.map((s) => ({
+    serverId: s.server_id,
+    name: s.name,
+    enabled: s.enabled !== 0,
+    tools: cached
+      .filter((t) => t.server_id === s.server_id)
+      .map((t) => (t.tool_name.startsWith(`${s.name}/`) ? t.tool_name : `${s.name}/${t.tool_name}`)),
+  }));
 }
 
 export function listCachedToolsForServers(db: Database, serverIds: readonly string[]): McpCachedToolRow[] {

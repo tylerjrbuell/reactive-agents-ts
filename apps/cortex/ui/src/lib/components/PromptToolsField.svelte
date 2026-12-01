@@ -6,6 +6,8 @@
    */
   import { onMount } from "svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
+  import McpToolPicker from "$lib/components/McpToolPicker.svelte";
+  import type { AttachServer } from "$lib/mcp-attach.js";
   import { EMPTY_CATALOG, loadQuickbarCatalog, type QuickbarCatalog } from "$lib/chat-quickbar-data.js";
   import { toolsetChoice, unlistedTools } from "$lib/chat-quickbar.js";
   import { customToolsetNames } from "$lib/custom-toolsets.js";
@@ -39,6 +41,15 @@
     });
   });
 
+  const attachServers = $derived<AttachServer[]>(
+    catalog.mcpServers.map((s) => ({
+      serverId: s.serverId,
+      name: s.name,
+      tools: s.details ?? s.tools.map((toolName) => ({ toolName })),
+      ...(s.config ? { config: s.config } : {}),
+    })),
+  );
+  const offTools = $derived(new Set((catalog.disabledMcpServers ?? []).flatMap((s) => s.tools)));
   const customNames = $derived(customToolsetNames(catalog));
   // A toolset cannot contain another custom toolset (they do not nest), so the toolset editor hides them.
   const toolsets = $derived(
@@ -72,16 +83,13 @@
       </div>
     {/if}
     {#if catalog.mcpServers.length > 0}
-      <div class="row" role="group" aria-label="MCP servers">
-        {#each catalog.mcpServers as s (s.serverId)}
-          <Chip icon="server" on={value.mcpServerIds.includes(s.serverId)} title="Attaches the server with all of its tools" onclick={() => (value = toggleAttachedServer(value, s.serverId))}>{s.name}</Chip>
-        {/each}
-      </div>
+      <!-- The shared picker: whole server or individual tools (`server/tool`), searchable. -->
+      <McpToolPicker bind:value servers={attachServers} id="{id}-mcp" />
     {/if}
     {#if unlisted.length > 0 || unknownServers.length > 0}
       <div class="row" role="group" aria-label="Attached, not in the lists">
         {#each unlisted as name (name)}
-          <Chip data on icon="x" title="Remove {name}" onclick={() => (value = toggleAttachedTools(value, [name]))}>{name}</Chip>
+          <Chip data on icon="x" title={offTools.has(name) ? `${name} is on a switched-off server: kept here, unavailable until it is enabled. Click to remove.` : `Remove ${name}`} onclick={() => (value = toggleAttachedTools(value, [name]))}>{name}{offTools.has(name) ? " (unavailable)" : ""}</Chip>
         {/each}
         {#each unknownServers as sid (sid)}
           <Chip data on icon="x" title="Remove this server (it is switched off or gone)" onclick={() => (value = toggleAttachedServer(value, sid))}>{sid}</Chip>

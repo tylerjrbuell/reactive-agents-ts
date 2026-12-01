@@ -25,7 +25,7 @@ describe("loadQuickbarCatalog", () => {
     stubFetch();
     const c = await loadQuickbarCatalog();
     expect(c.mcpServers.map((s) => s.name)).toEqual(["on", "old-build"]);
-    expect(c.disabledMcpServers).toEqual([{ serverId: "b", name: "off", tools: ["off/write"] }]);
+    expect(c.disabledMcpServers).toEqual([{ serverId: "b", name: "off", tools: ["off/write"], details: [{ toolName: "off/write" }] }]);
     expect(c.builtinTools.map((t) => t.name)).toEqual(["file-read"]);
   });
 });

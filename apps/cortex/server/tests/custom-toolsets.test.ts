@@ -25,7 +25,7 @@ describe("validateToolsetInput", () => {
 
   it("accepts a kebab-case name and dedupes members", () => {
     const r = validateToolsetInput({ name: "  my-set ", tools: ["web-search", "web-search", " grep "], mcpServerIds: ["a", "a"] }, []);
-    expect(r).toEqual({ ok: true, name: "my-set", tools: ["web-search", "grep"], mcpServerIds: ["a"] });
+    expect(r).toEqual({ ok: true, name: "my-set", tools: ["web-search", "grep"], mcpServerIds: ["a"], warnings: [] });
   });
 
   it("rejects bad names", () => {
@@ -54,10 +54,12 @@ describe("validateToolsetInput", () => {
     expect(ok("mixed", ["git", "research", "srv/tool"]).ok).toBe(true);
   });
 
-  it("caps the member count", () => {
-    const many = Array.from({ length: 150 }, (_, i) => `t${i}`);
-    const r = validateToolsetInput({ name: "big", tools: many }, []);
-    expect(r.ok && r.tools.length).toBe(100);
+  it("holds a large granular MCP pick and rejects (never silently truncates) past the cap", () => {
+    const some = Array.from({ length: 150 }, (_, i) => `t${i}`);
+    const r = validateToolsetInput({ name: "big", tools: some }, []);
+    expect(r.ok && r.tools.length).toBe(150);
+    const many = Array.from({ length: 300 }, (_, i) => `t${i}`);
+    expect(validateToolsetInput({ name: "big", tools: many }, []).ok).toBe(false);
   });
 });
 

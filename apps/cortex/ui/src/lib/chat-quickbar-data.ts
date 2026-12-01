@@ -21,9 +21,9 @@ export interface QuickbarCatalog {
   readonly shellPresets: Readonly<Record<string, readonly string[]>>;
   readonly builtinTools: readonly { name: string; label: string }[];
   /** Enabled saved servers only: what an agent can use (`availableMcpServers`). */
-  readonly mcpServers: readonly { serverId: string; name: string; tools: readonly string[] }[];
+  readonly mcpServers: readonly { serverId: string; name: string; tools: readonly string[]; details?: readonly { toolName: string; description?: string }[]; config?: Record<string, unknown> }[];
   /** Switched-off saved servers: never offered, kept so a config that still lists one can say so and name its tools as unavailable. */
-  readonly disabledMcpServers?: readonly { serverId: string; name: string; tools: readonly string[] }[];
+  readonly disabledMcpServers?: readonly { serverId: string; name: string; tools: readonly string[]; details?: readonly { toolName: string; description?: string }[]; config?: Record<string, unknown> }[];
   /** Tool listing state per MCP server id while Cortex connects to list its tools (`mcp-tool-discovery.ts`). */
   readonly mcpDiscovery?: Readonly<Record<string, McpDiscoveryState>>;
   readonly presets: readonly { name: string; config: Record<string, unknown> }[];
@@ -44,10 +44,13 @@ async function getJson<T>(path: string, fallback: T): Promise<T> {
   }
 }
 
-const quickbarServer = (s: { serverId: string; name: string; tools?: { toolName: string }[] }) => ({
+const quickbarServer = (s: { serverId: string; name: string; tools?: { toolName: string; description?: string }[]; config?: Record<string, unknown> }) => ({
   serverId: s.serverId,
   name: s.name,
   tools: (s.tools ?? []).map((t) => t.toolName),
+  // What the shared MCP tool picker shows per tool (`McpToolPicker`): description and the read-only hint.
+  details: (s.tools ?? []).map((t) => ({ toolName: t.toolName, ...(t.description ? { description: t.description } : {}) })),
+  ...(s.config ? { config: s.config } : {}),
 });
 
 export async function loadQuickbarCatalog(): Promise<QuickbarCatalog> {
@@ -57,7 +60,7 @@ export async function loadQuickbarCatalog(): Promise<QuickbarCatalog> {
     getJson<CustomToolset[]>("/api/toolsets", []),
     getJson<Record<string, string[]>>("/api/tools/shell-presets", {}),
     getJson<{ kind: string; name: string; displayName?: string; disabled?: boolean }[]>("/api/tools/catalog", []),
-    getJson<{ serverId: string; name: string; enabled?: boolean; tools?: { toolName: string }[] }[]>("/api/mcp-servers", []),
+    getJson<{ serverId: string; name: string; enabled?: boolean; tools?: { toolName: string; description?: string }[]; config?: Record<string, unknown> }[]>("/api/mcp-servers", []),
     getJson<{ name: string; config?: Record<string, unknown> }[]>("/api/agents", []),
     workspaceCandidates().then((r) => r.candidates),
     getJson<{ tools: string[] }>("/api/tools/approval-required", { tools: [] }).then((r) => r.tools),
