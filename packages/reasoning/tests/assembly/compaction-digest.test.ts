@@ -108,10 +108,13 @@ describe("project(): a large schema load still leaves every earlier result in th
         .append({ kind: "tool_called", tool: res.tool, callId: `c${i}`, args: {} })
         .append({ kind: "tool_result", callId: `c${i}`, ref, shape: "result" });
     });
-    // 40 schemas of ~2.9K chars: ~116K chars billed against a 32K window.
+    // 40 schemas of ~2.7K chars: ~28K wire tokens (~112K chars at x4) billed
+    // against a 32K window. Billed in wire tokens since I5 (compact-history.ts
+    // `messageLimitChars`); for prose-only schemas that runs ~2% over the old
+    // kernel-JSON chars, so the repeat count went 110 -> 105 to keep the load.
     const schemas = Array.from({ length: 40 }, (_, i) => ({
       name: `notion/tool-${i}`,
-      description: "Usage notes and examples. ".repeat(110),
+      description: "Usage notes and examples. ".repeat(105),
       parameters: [],
     }));
     const capability = resolveCapability({ window: 32_768, outputBudget: 2000, dialect: "native-fc", tier: "local" });

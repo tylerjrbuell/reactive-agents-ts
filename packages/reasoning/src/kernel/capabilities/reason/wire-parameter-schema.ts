@@ -26,6 +26,22 @@ export interface WireToolProfile {
   readonly compactMode: CompactDescriptionMode;
 }
 
+/**
+ * The active profile's wire rule from its schema detail and the harness's
+ * `compactCallConstraints`. One derivation for every reader of wire cost: the
+ * schema budget (resolve-think-surface.ts) and the message limit
+ * (assembly/stages/compact-history.ts).
+ */
+export function wireToolProfile(
+  detail: "names-only" | "names-and-types" | "full" | undefined,
+  compactCallConstraints: boolean | undefined,
+): WireToolProfile {
+  return {
+    compactProfile: detail === "names-only" || detail === "names-and-types",
+    compactMode: compactCallConstraints === true ? "constraints" : "none",
+  };
+}
+
 /** One provider `tools:` entry, exactly as think.ts ships it. */
 export interface WireTool {
   readonly name: string;

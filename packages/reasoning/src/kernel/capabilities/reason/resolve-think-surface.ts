@@ -30,7 +30,7 @@ import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { resolveEffectiveNumCtx } from "../../../context/context-profile.js";
 import { DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET, toolSchemaBudgetTokens } from "../../../assembly/capability.js";
 import { resolveCapability as resolveModelCapability } from "@reactive-agents/llm-provider";
-import { wireSchemaCost } from "./wire-parameter-schema.js";
+import { wireSchemaCost, wireToolProfile } from "./wire-parameter-schema.js";
 
 /** Explicit param surface for {@link resolveThinkToolSurface}. */
 export interface ResolveThinkSurfaceParams {
@@ -232,10 +232,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       schemaBudget: {
         tokens: toolSchemaBudgetTokens(resolveEffectiveNumCtx(profile) ?? DEFAULT_PROJECTION_WINDOW, PROJECTION_OUTPUT_BUDGET),
         cost: wireSchemaCost(
-          {
-            compactProfile: profile.toolSchemaDetail === "names-only" || profile.toolSchemaDetail === "names-and-types",
-            compactMode: h.compactCallConstraints === true ? "constraints" : "none",
-          },
+          wireToolProfile(profile.toolSchemaDetail, h.compactCallConstraints),
           {
             tokenizerFamily: resolveModelCapability(input.providerName ?? "", input.modelId ?? "").tokenizerFamily,
             nativeFC: context.toolCallingDriver.mode === "native-fc",
