@@ -493,7 +493,6 @@ export function executeStep(
       builtinFloorTools: input.builtinFloorTools,
       maxRequiredToolRetries: input.maxRequiredToolRetries,
       modelId: input.modelId,
-      exitOnAllToolsCalled: true,
       synthesisConfig: input.synthesisConfig,
       // FM-I (#195): forward cross-cutting fields so Compose hooks, killswitches,
       // and model calibration are live during per-step execution. prepareReActPass

@@ -17,20 +17,10 @@
  * strategy handoff carries the id, not just a free-text description).
  * `detectLoop` is the message-only wrapper for existing callers.
  *
- * Also provides `checkAllToolsCalled` for the composite-step early-exit guard.
- *
  * Extracted from kernel-runner.ts to keep the main loop focused on control flow.
  */
 import { guardEvidence, type GuardEvidence } from "../../utils/guard-evidence.js";
 import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
-import { succeededToolNames } from "../verify/claimed-actions.js";
-import { transitionState } from "../../../kernel/state/kernel-state.js";
-// Sprint 3.3 — Sole Termination Authority: loop detector emits a
-// "loop-detected" intent and lets the Arbitrator decide success/failure.
-import {
-  arbitrateAndApply,
-  arbitrationContextFromState,
-} from "../decide/arbitrator.js";
 // Design law #5 (W4.7): ONE progress arbiter. Patterns (a)/(c)/(d) and the new
 // (e) classify every step through this predicate — a META/no-op call is NOT
 // progress, so the guards stop being blind to the varied-args thrash.
@@ -41,7 +31,6 @@ import {
   type ObservationLike,
   type ProgressVerdict,
 } from "../../../kernel/assessment/progress-arbiter.js";
-import type { KernelState, KernelInput, KernelRunOptions } from "../../../kernel/state/kernel-state.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import { unresolvedThoughtSet } from "./unresolved-steps.js";
 import { stepsSinceLoopResume } from "./loop-resume-epoch.js";
@@ -392,59 +381,7 @@ export function detectLoop(
   return detectLoopPattern(steps, maxSameTool, maxRepeatedThought, maxConsecutiveThoughts, opts)?.message ?? null;
 }
 
-/**
- * Early-exit guard for composite plan-execute steps.
- *
- * When `exitOnAllToolsCalled` is enabled and all primary (non-utility) tools have
- * been used, transitions state to "done" and sets terminatedBy = "all_tools_called".
- *
- * Utility tools (e.g. "recall") are excluded — the agent may skip them.
- * Returns the state unchanged if the guard does not fire.
- */
-export function checkAllToolsCalled(
-  state: KernelState,
-  currentInput: KernelInput,
-  currentOptions: KernelRunOptions,
-): KernelState {
-  if (
-    !currentOptions.exitOnAllToolsCalled ||
-    state.status === "done" ||
-    state.status === "failed" ||
-    !currentInput.availableToolSchemas ||
-    currentInput.availableToolSchemas.length === 0 ||
-    state.toolsUsed.size === 0
-  ) {
-    return state;
-  }
-
-  const UTILITY_TOOLS = new Set(["recall"]);
-  const primaryTools = currentInput.availableToolSchemas
-    .map((t) => t.name)
-    .filter((name) => !UTILITY_TOOLS.has(name));
-
-  // If ALL tools are utility tools, don't early-exit (let LLM finish naturally)
-  if (primaryTools.length === 0) return state;
-
-  // A tool counts once it SUCCEEDED (a receipt), not once it was attempted:
-  // `toolsUsed` is written before execution, so an all-failed run read "done"
-  // (9 of 9 such accepts were wrong; terminal-decision audit 2026-11-14).
-  const succeeded = succeededToolNames(state.steps);
-  const allPrimaryCalled = primaryTools.every((name) => succeeded.has(name));
-  if (!allPrimaryCalled) return state;
-
-  const lastObs = [...state.steps].reverse().find((s) => s.type === "observation");
-  const output = lastObs?.content ?? state.output ?? "[All tools executed successfully]";
-  // Sprint 3.3 — flow through the Arbitrator. "All required tools called"
-  // is a controller-style signal (the loop-detector decided), so the veto
-  // applies — if the controller history shows pathological activity, the
-  // Arbitrator converts to exit-failure.
-  return arbitrateAndApply(
-    state,
-    { kind: "loop-detected", output, reason: "all_tools_called" },
-    arbitrationContextFromState(state, {
-      task: currentInput.task,
-      requiredTools: currentInput.requiredTools,
-      currentTurnText: currentInput.currentTurnText,
-    }),
-  );
-}
+// `checkAllToolsCalled` (the composite-step "every listed tool succeeded once"
+// exit) was deleted 2026-12-01: tool coverage is not evidence a step's work is
+// done (a five-city lookup step ended after Tokyo). Steps end on the model's
+// answer through the shared exit gate, like every other kernel pass.

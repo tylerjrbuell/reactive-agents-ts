@@ -18,7 +18,7 @@
 import { describe, it, expect } from "bun:test";
 import { Effect, Layer } from "effect";
 import { EventBus, EventBusLive } from "@reactive-agents/core";
-import { TestLLMServiceLayer, type TestTurn } from "@reactive-agents/llm-provider";
+import { LLMService, TestLLMServiceLayer, type TestTurn } from "@reactive-agents/llm-provider";
 import { createToolsLayer, ToolService } from "@reactive-agents/tools";
 import { ReasoningService, ReasoningServiceLive } from "../../src/services/reasoning-service.js";
 import { StrategyRegistryLive } from "../../src/services/strategy-registry.js";
@@ -65,9 +65,11 @@ const pop = (id: string, city: string) => ({ id, name: popTool.name, args: { cit
 
 type GuardEvent = { readonly guard: string; readonly outcome: string; readonly reason: string };
 
-async function runPlan(stepCap: number, stepTurns: readonly TestTurn[]) {
+async function runPlan(stepCap: number, stepTurns: readonly TestTurn[], cities: readonly string[] = CITIES) {
   const executed: string[] = [];
   const guards: GuardEvent[] = [];
+  /** Calls that offered the step's tool: the step kernel's own LLM turns. */
+  let stepCalls = 0;
   const turns: TestTurn[] = [
     { match: "planning agent", json: PLAN },
     ...stepTurns,
@@ -92,7 +94,7 @@ async function runPlan(stepCap: number, stepTurns: readonly TestTurn[]) {
     const reasoning = yield* ReasoningService;
     yield* reasoning
       .execute({
-        taskDescription: `Look up the population of each city with city-population: ${CITIES.join(", ")}. Report all five.`,
+        taskDescription: `Look up the population of each city with city-population: ${cities.join(", ")}. Report ${cities.length === 1 ? "it" : `all ${cities.length}`}.`,
         taskType: "research",
         memoryContext: "",
         availableTools: [popTool.name],
@@ -102,9 +104,25 @@ async function runPlan(stepCap: number, stepTurns: readonly TestTurn[]) {
       })
       .pipe(Effect.catchAll(() => Effect.void));
   });
-  const base = Layer.mergeAll(TestLLMServiceLayer(turns), createToolsLayer(), StrategyRegistryLive, EventBusLive);
+  const offersStepTool = (req: { readonly tools?: readonly { readonly name: string }[] }): boolean =>
+    req.tools?.some((t) => t.name === popTool.name) === true;
+  const countingLLM = Layer.effect(
+    LLMService,
+    Effect.map(LLMService, (inner) => ({
+      ...inner,
+      complete: (req: Parameters<typeof inner.complete>[0]) => {
+        if (offersStepTool(req)) stepCalls += 1;
+        return inner.complete(req);
+      },
+      stream: (req: Parameters<typeof inner.stream>[0]) => {
+        if (offersStepTool(req)) stepCalls += 1;
+        return inner.stream(req);
+      },
+    })),
+  ).pipe(Layer.provide(TestLLMServiceLayer(turns)));
+  const base = Layer.mergeAll(countingLLM, createToolsLayer(), StrategyRegistryLive, EventBusLive);
   await Effect.runPromise(program.pipe(Effect.provide(Layer.provideMerge(ReasoningServiceLive(configFor(stepCap)), base))));
-  return { executed, guards };
+  return { executed, guards, stepCalls };
 }
 
 describe("plan-execute step kernels carry the run's iteration budget", () => {
@@ -125,5 +143,37 @@ describe("plan-execute step kernels carry the run's iteration budget", () => {
     ]);
     expect(executed).toEqual(expect.arrayContaining(["Tokyo", "Paris", "Lagos"]));
     expect(guards.filter((g) => g.guard === "pending_batch").map((g) => [g.outcome, g.reason])).toEqual([["pass", "drained"]]);
+  }, 20000);
+});
+
+// A composite step ends when its work is done, not when every tool it lists
+// has succeeded once. The deleted `exitOnAllToolsCalled` exit read "the step's
+// one tool succeeded" as "the step is done", so a step that looks up five
+// cities one call per turn stopped after Tokyo. It never fired in a recorded
+// run (0 of 4,289 traces) only because discover-tools sat on every step's
+// surface and was never called; the tool schema allocator's "auto" default
+// removed that mask. The step now ends the way every other kernel pass does:
+// on the model's answer, through the shared exit gate.
+describe("a plan-execute step ends on its work, not on tool coverage", () => {
+  it("one call per turn: a single-tool step looks up all five cities before it ends", async () => {
+    const { executed } = await runPlan(8, [
+      ...CITIES.map((city, i): TestTurn => ({ match: "Look up the population", toolCall: pop(`p${i}`, city) })),
+      { match: "Look up the population", text: ANSWER },
+    ]);
+    expect(executed).toEqual([...CITIES]);
+  }, 20000);
+
+  it("a step whose work is one call ends on the answer after it, with no further turn", async () => {
+    const { executed, stepCalls } = await runPlan(
+      8,
+      [
+        { match: "Look up the population", toolCall: pop("p0", "Tokyo") },
+        { match: "Look up the population", text: `FINAL ANSWER: Tokyo ${POPS.Tokyo}` },
+      ],
+      ["Tokyo"],
+    );
+    expect(executed).toEqual(["Tokyo"]);
+    // The call turn and the answer turn: the step stops on the answer.
+    expect(stepCalls).toBe(2);
   }, 20000);
 });

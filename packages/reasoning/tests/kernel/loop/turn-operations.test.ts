@@ -54,7 +54,6 @@ describe("KERNEL_TURN_OPERATIONS — the pass order", () => {
       "stall",
       "ics-nudge",
       "oracle-gate",
-      "primary-tools-exit",
       "loop-detection",
       "required-tools-guard",
       "post-iteration-snapshot",

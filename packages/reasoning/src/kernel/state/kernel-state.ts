@@ -913,8 +913,6 @@ export interface KernelInput {
   readonly parentStrategy?: string;
   /** Descriptive label for this kernel invocation (e.g. "reflexion:generate", "plan-execute:step-3") */
   readonly kernelPass?: string;
-  /** Exit kernel loop when all scoped tools have been called successfully */
-  readonly exitOnAllToolsCalled?: boolean;
   /**
    * Opt-in "long horizon" guard profile — forwarded verbatim to
    * {@link KernelRunOptions.horizonProfile} by `executeReActKernel`, so
@@ -1097,9 +1095,6 @@ export interface KernelRunOptions {
   readonly temperature?: number;
   /** Task category for per-category entropy scoring adjustments */
   readonly taskCategory?: string;
-  /** When true, exit the kernel loop as soon as all scoped tools have been called successfully.
-   *  Used by plan-execute composite steps to avoid looping after all tool hints are satisfied. */
-  readonly exitOnAllToolsCalled?: boolean;
   /**
    * Opt-in "long horizon" guard profile (A2 / plan G1). When `"long"`, the
    * audit-02-#12 guard constants scale proportionally to `maxIterations`

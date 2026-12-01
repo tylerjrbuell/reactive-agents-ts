@@ -12,7 +12,9 @@
 //  - derive-conditions.ts seedPostConditions: drop the SideEffectLanded filter -> pin 2 fails.
 //  - verifier.ts continuation severity to "warn" -> pin 4 fails; fab `fab.hard &&` removed -> pin 5 fails.
 //  - claimed-actions.ts: restore `candidates.length === 0` early return -> pin 6 fails.
-//  - loop-detector.ts: `succeeded.has` back to `state.toolsUsed.has` -> pin 7 fails.
+//  - pin 7 (all_tools_called counted receipts) was deleted 2026-12-01 with the
+//    exit itself (loop-detector.ts checkAllToolsCalled; see
+//    tests/strategies/plan-execute-step-run-budget.test.ts).
 //  - act.ts guard onObservation `false` back to `!guardFailed` -> pin 8 fails.
 import { describe, expect, it } from "bun:test";
 import { Effect, Layer, Ref } from "effect";
@@ -30,7 +32,6 @@ import { deriveConditions, seedPostConditions } from "../../src/kernel/capabilit
 import { sideEffectLanded } from "../../src/kernel/capabilities/verify/post-conditions.js";
 import { defaultVerifier } from "../../src/kernel/capabilities/verify/verifier.js";
 import { unbackedClaimedActions } from "../../src/kernel/capabilities/verify/claimed-actions.js";
-import { checkAllToolsCalled } from "../../src/kernel/capabilities/reflect/loop-detector.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 import type { ReasoningStep } from "../../src/types/index.js";
@@ -176,25 +177,6 @@ describe("pin 6: an outward action claim with no non-meta receipt is unbacked wh
     expect(unbackedClaimedActions("I've written the summary below.", [], new Set())).toHaveLength(0);
     expect(unbackedClaimedActions("Emails are sent through SMTP servers.", [], new Set())).toHaveLength(0);
     expect(unbackedClaimedActions("I have not sent the email.", [], new Set())).toHaveLength(0);
-  });
-});
-
-describe("pin 7: all_tools_called counts successful receipts, not attempts", () => {
-  const schemas = [{ name: "file-read", description: "read", parameters: [] }];
-  const input = makeKernelInput({ task: "read it", availableToolSchemas: schemas });
-  const options = { maxIterations: 5, strategy: "plan-execute", kernelType: "react", exitOnAllToolsCalled: true } as KernelRunOptions;
-
-  it("a tool that was only attempted (every call errored) does not end the step", () => {
-    const state = makeKernelState({ toolsUsed: new Set(["file-read"]), steps: [obs("file-read", false, "ENOENT")] });
-    const after = checkAllToolsCalled(state, input, options);
-    expect(after.status).not.toBe("done");
-    expect(after.meta.terminatedBy).toBeUndefined();
-  });
-
-  it("a tool with a successful receipt ends it", () => {
-    const state = makeKernelState({ toolsUsed: new Set(["file-read"]), steps: [obs("file-read", true, "contents")] });
-    const after = checkAllToolsCalled(state, input, options);
-    expect(after.status).toBe("done");
   });
 });
 

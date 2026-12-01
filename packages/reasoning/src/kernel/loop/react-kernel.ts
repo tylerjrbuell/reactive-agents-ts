@@ -254,7 +254,6 @@ export const prepareReActPass = (
       providerName: input.providerName,
       taskDescription: input.task,
       temperature: input.temperature,
-      exitOnAllToolsCalled: input.exitOnAllToolsCalled,
       // #40: arm the A2 long-horizon pace bands inside wrapped sub-kernels —
       // without this the budget-terminal honest partial cannot form here.
       ...(input.horizonProfile ? { horizonProfile: input.horizonProfile } : {}),

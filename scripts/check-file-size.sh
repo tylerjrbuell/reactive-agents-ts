@@ -229,6 +229,7 @@ GIANT_BAR=1000
 # 2026-11-30 agent.serveMCP(): reactive-agent.ts 1901->1847 (serveA2A body moved verbatim to agent/serve-facade.ts, which also carries serveMCP; decline wording shared via agent/decline-message.ts).
 # 2026-11-30 serveMCP stdio transport: reactive-agent.ts 1847->1844 (serveMCP overloads added for { transport: 'stdio' }, paid for by a condensed JSDoc; executor shared via agent/serve-facade.ts mcpExecutor).
 # 2026-11-30 N5 shell hints one source: shell-execution.ts 571->565 (BlockedCommandRule moved to skills/shell-input-denial.ts with blockedRuleMessage; find -exec hint names xargs only when granted).
+# 2026-12-01 all-tools-called exit deleted: kernel-state.ts 1287->1282 (exitOnAllToolsCalled removed from KernelInput and KernelRunOptions; tool coverage is not evidence a plan step is done).
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1844"
   "runtime/src/chat/engine.ts:654"
@@ -242,7 +243,7 @@ SIZE_BASELINE=(
   "core/src/services/event-bus.ts:188"
   "runtime/src/runtime.ts:1105"
   "benchmarks/src/tasks/real-world.ts:1481"
-  "reasoning/src/kernel/state/kernel-state.ts:1287"
+  "reasoning/src/kernel/state/kernel-state.ts:1282"
   "llm-provider/src/providers/local.ts:1139"
   "runtime/src/builder/types.ts:1061"
   "llm-provider/src/types.ts:978"

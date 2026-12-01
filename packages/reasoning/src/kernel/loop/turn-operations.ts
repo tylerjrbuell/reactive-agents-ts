@@ -42,7 +42,7 @@
  *   scratchpad-sync → reactive-observer → dispatcher-early-stop →
  *   dispatcher-strategy-switch → iteration-progress →
  *   repeated-failure-redirect → execution-lane → broken-tool-exit → stall → ics-nudge →
- *   oracle-gate → primary-tools-exit → loop-detection → required-tools-guard →
+ *   oracle-gate → loop-detection → required-tools-guard →
  *   post-iteration-snapshot → learn-write
  */
 import { Effect } from "effect";
@@ -56,7 +56,6 @@ import { isExitDenial, type ExitDisposition } from "./exit-gate.js";
 import { emitKernelStateSnapshot } from "../utils/diagnostics.js";
 import { runPhaseHooks } from "./phase-hooks.js";
 import { runReactiveObserver } from "../capabilities/reflect/reactive-observer.js";
-import { checkAllToolsCalled } from "../capabilities/reflect/loop-detector.js";
 import { getLastPulseReadyToAnswer } from "./runner-helpers/state-queries.js";
 import { buildEffectiveToolsUsed } from "./runner-helpers/deliverable.js";
 import { runPassBoundaryCheckpoint, runPostPhaseCheckpointSeams } from "./iterate-run-ctl-checkpoint.js";
@@ -213,7 +212,6 @@ export const KERNEL_TURN_OPERATIONS = [
     writes: ["state.readyToAnswerNudgeCount", "state.pendingGuidance", "state.status", "state.output"],
     proposesExit: true,
   },
-  { name: "primary-tools-exit", reads: ["state.toolsUsed"], writes: ["state.status", "state.output"], proposesExit: false },
   {
     name: "loop-detection",
     reads: ["state.steps", "state.meta.assessment", "carry.switchCount", "pass.evidenceStaleIterations"],
@@ -270,7 +268,7 @@ const NEXT = "next" as const;
 export type SeamOperationName =
   | "run-control-checkpoint" | "iteration-start" | "recall" | "think" | "auto-checkpoint"
   | "scratchpad-sync" | "reactive-observer" | "dispatcher-early-stop"
-  | "iteration-progress" | "execution-lane" | "broken-tool-exit" | "ics-nudge" | "primary-tools-exit"
+  | "iteration-progress" | "execution-lane" | "broken-tool-exit" | "ics-nudge"
   | "post-iteration-snapshot" | "learn-write";
 
 /** Operations with no script-anchored content (bodies moved verbatim from iterate-pass.ts). */
@@ -573,14 +571,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       t.state = applyFollowPlanGuidance(t.state, t.currentInput, t.pass.stepsAtPassStart);
       return NEXT;
     }),
-
-  "primary-tools-exit": (t) => {
-    // ── Early exit: primary scoped tools called ─────────────────────────
-    // For composite steps in plan-execute, exit as soon as all primary
-    // (non-utility) tools have been called.
-    t.state = checkAllToolsCalled(t.state, t.currentInput, t.currentOptions);
-    return Effect.succeed("next");
-  },
 
   "post-iteration-snapshot": (t) =>
     Effect.gen(function* () {
