@@ -25,6 +25,7 @@ import { readPosture, readTodoSeed } from "../../../chat/todo-seed.js";
 import { adoptedPlan, readPlanExec, readPlanOnly } from "../../../agent/plan-executor.js";
 import { readPlanFindings } from "../../../chat/plan-findings.js";
 import { readEnvironmentUpdate } from "../../../chat/environment-snapshot.js";
+import { runEnvironmentContext } from "../../workspace-context.js";
 
 import { RUN_LEDGER_METADATA_KEY, seedRunLedger } from "../../run-ledger-scope.js";
 import { addedRunKernelTurns } from "../../run-kernel-turns.js";
@@ -311,6 +312,11 @@ export const runReasoningThink = (
       ),
     });
 
+    // `.withTools({ workspaceContext: true })`: the run's workspace rides the
+    // `Environment:` block. Off: `config.environmentContext` passes through unchanged.
+    const environmentContext = yield* runEnvironmentContext(
+      config.environmentContext as Record<string, string> | undefined,
+    );
     const currentTurnText = typedCurrentTurnText(task.metadata);
     // The caller's plan, when the selected strategy adopts it (blueprint / plan-execute-reflect; `plan-executor.ts`).
     const suppliedPlan = adoptedPlan(readPlanExec(task), effectiveStrategyName);
@@ -373,7 +379,7 @@ export const runReasoningThink = (
       temperature: (config.temperature ?? config.contextProfile?.temperature) as
         | number
         | undefined,
-      environmentContext: config.environmentContext as Record<string, string> | undefined,
+      environmentContext,
       allowedTools: effectiveAllowedTools.length > 0 ? effectiveAllowedTools : undefined,
       metaTools: config.metaTools,
       briefResolvedSkills: briefResolvedSkillsFromMetadata(

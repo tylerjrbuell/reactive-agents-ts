@@ -129,6 +129,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
     disclosure: "discover",
     // Must name an existing directory (validated by .withTools()); stored absolute.
     workspace: tmpdir(),
+    workspaceContext: true,
     webSearch: { providers: ["tavily", "duckduckgo"] },
   },
   guardrails: {

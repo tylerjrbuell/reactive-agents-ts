@@ -82,6 +82,7 @@ const TOOLS_OPTION_KEYS: Readonly<Record<keyof ToolsOptions, true>> = {
   riskLevels: true,
   maxCallsPerTool: true,
   workspace: true,
+  workspaceContext: true,
   webSearch: true,
 };
 
@@ -110,6 +111,8 @@ const TOOLS_OPTION_SUGGESTIONS: Readonly<Record<string, keyof ToolsOptions>> = {
   workdir: "workspace",
   root: "workspace",
   fileRoot: "workspace",
+  projectContext: "workspaceContext",
+  workspaceInfo: "workspaceContext",
   disclosureMode: "disclosure",
   toolDisclosure: "disclosure",
 };

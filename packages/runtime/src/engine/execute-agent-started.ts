@@ -20,6 +20,7 @@ import type { EbLike } from "./runtime-context.js";
 import { readPosture } from "../chat/todo-seed.js";
 import { buildRunConfigSnapshot, isLeanHarness, resolveRunOrigin } from "./execute-run-config.js";
 import type { RunSkillsRecord } from "./bootstrap/skill-resolve.js";
+import { workspaceContextEnabled } from "./workspace-context.js";
 import type { ModelCalibration } from "@reactive-agents/llm-provider";
 import type { CalibrationResolution } from "./execute-calibration-record.js";
 
@@ -81,6 +82,7 @@ export const publishAgentStarted = (
     // RUN_OUTPUT_CAP); taskTruncated marks a clip.
     const startedTaskText = extractTaskText(task.input);
     const startedTaskClipped = startedTaskText.length > STARTED_TASK_CAP;
+    const workspaceContext = yield* workspaceContextEnabled;
     yield* eb.publish({
       _tag: "AgentStarted",
       taskId: ctx.taskId,
@@ -108,6 +110,7 @@ export const publishAgentStarted = (
           provider: String(ctx.provider ?? "unknown"),
           model: String(ctx.selectedModel ?? "unknown"),
           lean: isLeanHarness(config),
+          workspaceContext,
           ...(skills !== undefined ? { skills } : {}),
           ...(calibration !== undefined ? { calibration } : {}),
           ...(calibrationResolution !== undefined ? { calibrationResolution } : {}),

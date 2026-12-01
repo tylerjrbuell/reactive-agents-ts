@@ -309,6 +309,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `tools.terminal` | `boolean` \| `object` | no |  |
 | `tools.webSearch.providers` | `array` | no |  |
 | `tools.workspace` | `string` | no |  |
+| `tools.workspaceContext` | `boolean` | no |  |
 | `userInteraction` | `boolean` \| `object` | no |  |
 | `verification.factDecomposition` | `boolean` | no |  |
 | `verification.hallucinationDetection` | `boolean` | no |  |

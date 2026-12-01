@@ -116,6 +116,8 @@ export function buildRunConfigSnapshot(args: {
   readonly calibration?: { readonly actOrAnswer?: ActOrAnswerCalibration };
   /** Per-field record of the resolved calibration (value + source), stamped as `config.calibration`. */
   readonly calibrationResolution?: CalibrationResolution;
+  /** `.withTools({ workspaceContext: true })` is on (`engine/workspace-context.ts`). Presence only, never the contents. */
+  readonly workspaceContext?: boolean;
 }): RunConfigSnapshot {
   const { config, provider, model, lean } = args;
   const harness = resolveHarnessConfig(disclosureHarness(config), disclosureFloor(config));
@@ -196,6 +198,7 @@ export function buildRunConfigSnapshot(args: {
     customVerifier: config.verifier !== undefined && !lean,
     modelRouting: config.modelRouting !== undefined,
     contract: config.taskContract !== undefined,
+    workspaceContext: args.workspaceContext === true,
     ...harnessMechanisms,
   });
   const contract = config.taskContract;

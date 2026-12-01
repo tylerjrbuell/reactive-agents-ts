@@ -323,6 +323,8 @@ export const ToolsConfigSchema = Schema.Struct({
    * Default: undefined (file tools use `process.cwd()`; `shell-execute` uses a fresh /tmp sandbox dir).
    */
   workspace: Schema.optional(Schema.String),
+  /** Add the run's working directory, top-level listing, root manifest scripts and AGENTS.md/CLAUDE.md (capped) to the system prompt's Environment block at run start. Default: false. See `engine/workspace-context.ts`. */
+  workspaceContext: Schema.optional(Schema.Boolean),
   /**
    * Web-search backend order for the `web-search` built-in: an ordered subset
    * of `tavily`, `brave`, `serper`, `keenable`, `duckduckgo`. A provider left

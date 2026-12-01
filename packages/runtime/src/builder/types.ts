@@ -112,7 +112,7 @@ export interface AgentPersona {
  *   })
  * ```
  */
-export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCallsPerTool' | 'workspace'>, WebSearchOptionField {
+export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCallsPerTool' | 'workspace' | 'workspaceContext'>, WebSearchOptionField {
     /** Array of custom tool definitions and handlers to register. Each entry includes the tool definition (name, description, parameters) and an async handler function. Default: [] */
     readonly tools?: ReadonlyArray<{
         readonly definition: ToolDefinition

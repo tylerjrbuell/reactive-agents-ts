@@ -225,6 +225,7 @@ export function agentConfigToBuilderCalls(config: AgentConfig): readonly Builder
           riskLevels: t?.riskLevels,
           maxCallsPerTool: t?.maxCallsPerTool,
           workspace: t?.workspace,
+          workspaceContext: t?.workspaceContext,
           disclosure: t?.disclosure,
           webSearch: t?.webSearch,
         }),

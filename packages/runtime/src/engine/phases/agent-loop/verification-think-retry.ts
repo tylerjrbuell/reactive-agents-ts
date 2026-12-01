@@ -28,6 +28,7 @@ import type { ReasoningServiceLike } from "../../types-reasoning.js";
 import { readPosture } from "../../../chat/todo-seed.js";
 import { buildRunEnvelopeFromConfig } from "../../run-envelope-config.js";
 import { registeredApprovalTools } from "../../registered-approval-tools.js";
+import { runEnvironmentContext } from "../../workspace-context.js";
 import { asExecutionContextEffect } from "./as-execution-context-effect.js";
 import { calibrationRequestFields } from "./setup/calibration.js";
 
@@ -116,7 +117,10 @@ export const runVerificationThinkRetry = (
         // Unset command keeps the profile value (no behavior change).
         temperature: (config.temperature ??
           config.contextProfile?.temperature) as number | undefined,
-        environmentContext: config.environmentContext as Record<string, string> | undefined,
+        // Same `Environment:` block as the primary pass (workspace context when opted in).
+        environmentContext: yield* runEnvironmentContext(
+          config.environmentContext as Record<string, string> | undefined,
+        ),
         initialMessages: c.messages as readonly { readonly role: "user" | "assistant"; readonly content: MessageContent }[],
         ...calibrationRequestFields(config, resolvedCalibration),
         // Cross-cutting cascade (2026-07-22) — this retry re-runs the REAL task
