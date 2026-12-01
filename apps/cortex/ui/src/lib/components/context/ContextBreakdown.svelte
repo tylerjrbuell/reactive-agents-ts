@@ -51,7 +51,7 @@
     <p class="note" data-testid="context-empty">No text was recorded for this call, so nothing can be attributed.</p>
   {:else}
     <div class="body">
-      <svg class="ring" viewBox="0 0 100 100" role="img" aria-label={describeAttribution(a)}>
+      <svg class="donut" viewBox="0 0 100 100" role="img" aria-label={describeAttribution(a)}>
         <circle cx="50" cy="50" r={R} fill="none" stroke="var(--cortex-surface-3)" stroke-width="12" />
         {#each segments as seg (seg.id)}
           <circle
@@ -109,10 +109,12 @@
   .note { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   .body { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 14px; align-items: center; }
   @container (max-width: 300px) { .body { grid-template-columns: minmax(0, 1fr); } }
-  .ring { width: 132px; height: 132px; }
-  .ring circle { transition: opacity var(--cortex-d-fast) var(--cortex-ease-out); }
+  /* Not `.ring`: Tailwind's `ring` utility (a 3px blue box-shadow) would frame the SVG. */
+  .donut { width: 132px; height: 132px; }
+  .donut circle { transition: opacity var(--cortex-d-fast) var(--cortex-ease-out); }
   .big { font-family: var(--cortex-font-data); font-size: 15px; fill: var(--cortex-text); }
-  .small { font-size: 6px; fill: var(--cortex-text-2); }
+  /* SVG user units: the 100-unit viewBox renders at 132px, so 8.5 is 11.2px (nothing under 11px). */
+  .small { font-size: 8.5px; fill: var(--cortex-text-2); }
   .legend { margin: 0; padding: 0; list-style: none; display: grid; gap: 1px; min-width: 0; }
   .row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: var(--cortex-t-xs); color: var(--cortex-text); text-align: left; cursor: default; }
   .row:hover, .row:focus-visible { background: var(--cortex-surface-2); }
@@ -132,5 +134,5 @@
   thead th { color: var(--cortex-text-2); font-weight: 600; }
   tbody th { font-weight: 400; color: var(--cortex-text); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  @media (prefers-reduced-motion: reduce) { .ring circle { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .donut circle { transition: none; } }
 </style>

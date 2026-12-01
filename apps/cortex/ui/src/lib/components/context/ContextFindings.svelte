@@ -13,11 +13,16 @@
     onInspect: (finding: ContextFinding) => void;
   }
   const { findings, onInspect }: Props = $props();
+
+  /** Findings arrive worst first; a long run can carry dozens of repeats, so the rest sit behind a disclosure. */
+  const SHOWN = 5;
+  let all = $state(false);
+  const visible = $derived(all ? findings : findings.slice(0, SHOWN));
 </script>
 
 {#if findings.length > 0}
   <ul class="fs" data-testid="context-findings" aria-label="Context findings">
-    {#each findings as f (f.id)}
+    {#each visible as f (f.id)}
       <li class="f" data-severity={f.severity} data-rule={f.rule}>
         <span class="sev">{f.severity === "critical" ? "Critical" : f.severity === "warn" ? "Warning" : "Note"}</span>
         <span class="msg">{f.message}</span>
@@ -25,6 +30,11 @@
       </li>
     {/each}
   </ul>
+  {#if findings.length > SHOWN}
+    <Button size="sm" variant="ghost" onclick={() => (all = !all)} aria-expanded={all}>
+      {all ? "Show fewer" : `Show all ${findings.length} findings`}
+    </Button>
+  {/if}
 {/if}
 
 <style>

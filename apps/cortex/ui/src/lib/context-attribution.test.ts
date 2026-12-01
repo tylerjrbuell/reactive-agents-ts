@@ -213,6 +213,22 @@ describe("contextFindings", () => {
     expect(contextFindings(warn).find((x) => x.rule === "duplicate-result")?.severity).toBe("warn");
   });
 
+  test("two different repeated results of one tool in one call get distinct finding ids (keyed list)", () => {
+    const a = text(600);
+    const b = "y".repeat(2400);
+    const calls = build([
+      call(1, 1),
+      ev(2, 1, { kind: "tool-call-end", toolName: "file-read", result: a }),
+      ev(3, 1, { kind: "tool-call-end", toolName: "file-read", result: b }),
+      call(4, 2),
+      ev(5, 2, { kind: "tool-call-end", toolName: "file-read", result: a }),
+      ev(6, 2, { kind: "tool-call-end", toolName: "file-read", result: b }),
+    ]);
+    const ids = contextFindings(calls).filter((f) => f.rule === "duplicate-result").map((f) => f.id);
+    expect(ids.length).toBe(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+
   test("different results, tiny results and a lone result are not duplicates", () => {
     const calls = build([
       call(1, 1),

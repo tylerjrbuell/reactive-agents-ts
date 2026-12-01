@@ -336,11 +336,12 @@ const duplicateRule: Rule = ({ calls }) => {
   }
   return [...seen.values()]
     .filter((d) => d.count > 1)
-    .map((d): ContextFinding => {
+    .map((d, n): ContextFinding => {
       const wasted = d.tokens * (d.count - 1);
       const at = d.second ?? d.first;
       return {
-        id: `duplicate-result:${d.first.id}:${d.name}`,
+        // `n` keeps ids unique when one tool returned two different repeated results in the same call (the id keys the findings list).
+        id: `duplicate-result:${d.first.id}:${d.name}:${n}`,
         rule: "duplicate-result",
         severity: wasted >= DUPLICATE_WARN_TOKENS ? "warn" : "info",
         callId: at.id,

@@ -74,9 +74,11 @@
 <style>
   .bb { display: grid; gap: 6px; min-width: 0; }
   h3 { margin: 0; font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); }
-  ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 1px; }
+  /* One column set for the whole list (rows take it by subgrid) so every bar track starts and ends at the same x whatever the count's width. */
+  ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(60px, 1.4fr) auto; column-gap: 12px; row-gap: 1px; }
+  li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
   .none, .more { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
-  .row { display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(60px, 1.4fr) auto; align-items: center; gap: 12px; padding: 5px 8px; border-radius: 6px; color: var(--cortex-text); text-decoration: none; }
+  .row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; column-gap: 12px; padding: 5px 8px; border-radius: 6px; color: var(--cortex-text); text-decoration: none; }
   .row:hover { background: var(--cortex-surface-2); }
   .row:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 1px; }
   .row.on { background: var(--cortex-surface-2); box-shadow: inset 0 0 0 1px var(--cortex-line-strong); }
