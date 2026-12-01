@@ -17,7 +17,16 @@
  * - a URL with userinfo or a credential-looking query parameter (the whole URL);
  * - an MCP stdio arg that holds a secret: the value after `--api-key`, the
  *   value part of `--token=...`, or a string with a known key prefix (`sk-`,
- *   `ghp_`, `xoxb-`, ...).
+ *   `ghp_`, `xoxb-`, ...);
+ * - any other string of an MCP server (a positional arg, the endpoint) that
+ *   contains one of that server's secret values ({@link mcpSecretValues}): a
+ *   caller that substitutes one secret into several places (Cortex resolves
+ *   `{{secret.NAME}}` at build time) leaks it through none of them;
+ * - a {@link redactedMarker} that `toConfig()` wrote earlier.
+ *
+ * `toConfig()` uses {@link redactMcpServer}: the same slots, filled with
+ * `[redacted:NAME]` markers instead of references, so the `AgentConfig` it
+ * returns never holds a revealed MCP secret.
  */
 
 /** Records keyed by user names (tools, models): never treated as secrets. */
@@ -98,7 +107,7 @@ const argSecretName = (args: readonly unknown[], i: number, hint: readonly strin
   return envName([...hint, "ARG", String(i)]);
 };
 
-const redactArgs = (args: readonly unknown[], hint: readonly string[], toRef: ToEnvRef): unknown[] =>
+const redactArgs = (args: readonly unknown[], hint: readonly string[], toRef: ToEnvRef, known: readonly string[] = []): unknown[] =>
   args.map((arg, i) => {
     if (typeof arg !== "string") return arg;
     const inline = FLAG_WITH_VALUE.exec(arg);
@@ -106,8 +115,86 @@ const redactArgs = (args: readonly unknown[], hint: readonly string[], toRef: To
     const prev = args[i - 1];
     const flag = typeof prev === "string" ? FLAG.exec(prev) : null;
     const afterSecretFlag = !!flag?.[1] && isSecretFlag(flag[1]) && !arg.startsWith("-");
-    return afterSecretFlag || KEY_PREFIX.test(arg) ? toRef(argSecretName(args, i, hint, undefined)) : arg;
+    return afterSecretFlag || KEY_PREFIX.test(arg) || holdsSecret(arg, known) ? toRef(argSecretName(args, i, hint, undefined)) : arg;
   });
+
+/** Shortest value matched by content: shorter env values (`"1"`, `"true"`) are settings, and would match everywhere. */
+const SECRET_VALUE_MIN = 8;
+const REDACTED_MARKER = /\[redacted(:[A-Za-z0-9_$]+)?\]/;
+
+/**
+ * The marker `toConfig()` writes in place of an MCP secret: `[redacted:NAME]`
+ * (after the literal `prefix`, such as `--token=`). `NAME` is the variable an
+ * export would name the slot after. A marker is never a usable value; the
+ * exports turn it back into an env reference.
+ */
+export const redactedMarker: ToEnvRef = (name, prefix) => `${prefix ?? ""}[redacted:${name}]`;
+
+/** True when `value` contains a {@link redactedMarker} or one of `known`. */
+const holdsSecret = (value: string, known: readonly string[]): boolean =>
+  REDACTED_MARKER.test(value) || known.some((k) => value.includes(k) || value.includes(encodeURIComponent(k)));
+
+const isMcpServer = (v: Record<string, unknown>): boolean => typeof v["command"] === "string" || typeof v["endpoint"] === "string";
+
+/**
+ * The secret values one MCP server record carries: its `env` and `headers`
+ * values, its secret stdio args (see {@link redactSecrets}), and the userinfo
+ * and credential query values of its endpoint. Values shorter than 8
+ * characters are left out. A record that is not an MCP server has none.
+ */
+export const mcpSecretValues = (server: unknown): readonly string[] => {
+  if (!isRecord(server) || !isMcpServer(server)) return [];
+  const out: string[] = [];
+  for (const key of ["env", "headers"] as const) {
+    const rec = server[key];
+    if (isRecord(rec)) for (const v of Object.values(rec)) if (typeof v === "string") out.push(v);
+  }
+  const args = server["args"];
+  if (Array.isArray(args) && typeof server["command"] === "string") {
+    const marked = redactArgs(args, [], (_name, prefix) => ({ prefix }));
+    marked.forEach((m, i) => {
+      const arg = args[i];
+      if (typeof arg === "string" && m !== arg && isRecord(m)) out.push(typeof m["prefix"] === "string" ? arg.slice(m["prefix"].length) : arg);
+    });
+  }
+  const endpoint = server["endpoint"];
+  if (typeof endpoint === "string" && URL.canParse(endpoint)) {
+    const url = new URL(endpoint);
+    out.push(decodeURIComponent(url.username), decodeURIComponent(url.password));
+    for (const [k, v] of url.searchParams) if (SECRET_QUERY_PARAM.test(k)) out.push(v);
+  }
+  return [...new Set(out.filter((v) => v.length >= SECRET_VALUE_MIN))];
+};
+
+/**
+ * An MCP endpoint safe to show: no userinfo, no credential query parameters
+ * ({@link stripUrlCredentials}), and every other occurrence of one of the
+ * server's secret values (a token in the path) replaced with `[redacted]`.
+ */
+export const maskMcpEndpoint = (server: unknown): string | undefined => {
+  if (!isRecord(server) || typeof server["endpoint"] !== "string") return undefined;
+  let url = stripUrlCredentials(server["endpoint"]);
+  for (const v of mcpSecretValues(server)) url = url.split(v).join("[redacted]").split(encodeURIComponent(v)).join("[redacted]");
+  return url;
+};
+
+/**
+ * One MCP server as `toConfig()` returns it: every secret slot of
+ * {@link redactSecrets} holds a {@link redactedMarker} instead of the value,
+ * the endpoint is {@link maskMcpEndpoint}, and the code-only `auth` object
+ * (OAuth client secret, private key) and `tokenStore` are dropped (`auth:
+ * false` stays). Names, commands, keys and non-secret args stay, so the
+ * config still shows what the agent connects to.
+ */
+export const redactMcpServer = (server: unknown): unknown => {
+  if (!isRecord(server)) return server;
+  const { auth, tokenStore: _store, ...rest } = server;
+  const out = redactSecrets(rest, ["MCP"], redactedMarker) as Record<string, unknown>;
+  const endpoint = maskMcpEndpoint(rest);
+  if (endpoint !== undefined) out["endpoint"] = endpoint;
+  if (auth === false) out["auth"] = false;
+  return out;
+};
 
 const childHint = (value: Record<string, unknown>, hint: readonly string[]): readonly string[] => {
   const own = typeof value["name"] === "string" ? [value["name"]] : typeof value["path"] === "string" ? [value["path"]] : [];
@@ -130,12 +217,15 @@ export const redactSecrets = (value: unknown, hint: readonly string[], toRef: To
   if (!isRecord(value)) return value;
   const h = childHint(value, hint);
   const stdio = typeof value["command"] === "string";
+  const mcp = isMcpServer(value);
+  const known = mcp ? mcpSecretValues(value) : [];
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value)) {
     if (k === "env" && isRecord(v)) out[k] = mapStrings(v, (key) => toRef(envKeyName(key)));
     else if (k === "headers" && isRecord(v)) out[k] = mapStrings(v, (key) => toRef(envName([...h, key])));
-    else if (k === "args" && stdio && Array.isArray(v)) out[k] = redactArgs(v, h, toRef);
-    else if (typeof v === "string" && (isSecretKey(k) || urlHasCredentials(v))) out[k] = toRef(envName([...h, k]));
+    else if (k === "args" && stdio && Array.isArray(v)) out[k] = redactArgs(v, h, toRef, known);
+    else if (typeof v === "string" && (isSecretKey(k) || urlHasCredentials(v) || (mcp && k !== "name" && holdsSecret(v, known))))
+      out[k] = toRef(envName([...h, k]));
     else if (NAME_KEYED_RECORDS.has(k)) out[k] = v;
     else out[k] = redactSecrets(v, h, toRef);
   }

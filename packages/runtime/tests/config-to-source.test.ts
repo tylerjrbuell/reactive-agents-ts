@@ -80,8 +80,19 @@ describe("agentConfigToSource", () => {
     const saved = Object.keys(SECRETS).map((k) => [k, process.env[k]] as const);
     Object.assign(process.env, SECRETS);
     try {
-      const out = (await evaluateSource(SECRET_CONFIG)).toConfig();
-      expect(out).toEqual(withoutNonBuilderLeaves(SECRET_CONFIG));
+      const builder = await evaluateSource(SECRET_CONFIG);
+      // The builder runs with the real MCP secrets read from process.env...
+      const liveServers: unknown = Object.getOwnPropertyDescriptor(builder, "_mcpServers")?.value;
+      expect(liveServers).toEqual(SECRET_CONFIG.mcpServers);
+      // ...but toConfig() shows them as `[redacted:NAME]` (builder/secrets.ts redactMcpServer).
+      const [fs, remote] = SECRET_CONFIG.mcpServers ?? [];
+      expect(builder.toConfig()).toEqual({
+        ...withoutNonBuilderLeaves(SECRET_CONFIG),
+        mcpServers: [
+          { ...fs, env: { GITHUB_TOKEN: "[redacted:GITHUB_TOKEN]" } },
+          { ...remote, headers: { Authorization: "[redacted:MCP_REMOTE_AUTHORIZATION]" } },
+        ],
+      });
     } finally {
       for (const [k, v] of saved) {
         if (v === undefined) delete process.env[k];

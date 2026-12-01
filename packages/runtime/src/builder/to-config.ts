@@ -15,6 +15,7 @@
  */
 import type { AgentConfig } from "../agent-config.js";
 import { parametersToJsonSchema } from "./build-effect/sub-agent-parameters.js";
+import { redactMcpServer } from "./secrets.js";
 import type { ReasoningOptions } from "../types.js";
 import type {
   ToolsOptions,
@@ -331,8 +332,9 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
   const channelRoutes = state._channelsConfig?.routes;
   if (channelRoutes && channelRoutes.length > 0) config["channelRoutes"] = [...channelRoutes];
 
-  // MCP servers
-  if (state._mcpServers.length > 0) config["mcpServers"] = [...state._mcpServers];
+  // MCP servers: secret slots hold `[redacted:NAME]` markers, never the
+  // revealed values the builder runs with (builder/secrets.ts redactMcpServer).
+  if (state._mcpServers.length > 0) config["mcpServers"] = state._mcpServers.map(redactMcpServer);
 
   // Reactive intelligence: `enabled` plus the options object of
   // `.withReactiveIntelligence({...})` (hooks were split off when it was applied).

@@ -2022,7 +2022,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
      *
      * The returned config is a plain JSON-serializable object that can be stored,
      * transmitted, and later reconstructed via `ReactiveAgents.fromConfig()` or
-     * `ReactiveAgents.fromJSON()`.
+     * `ReactiveAgents.fromJSON()`. MCP secrets (env/header values, secret args, endpoint credentials) read `[redacted:NAME]`.
      *
      * @returns AgentConfig representing the current builder state
      */

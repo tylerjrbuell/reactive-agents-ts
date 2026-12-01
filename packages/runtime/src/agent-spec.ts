@@ -37,6 +37,7 @@ import { Data, Effect, Either, Schema } from "effect";
 import { AgentConfigSchema, ProviderNameSchema, type AgentConfig, type PersonaConfig } from "./agent-config.js";
 import { dropUntrustedTelemetry } from "./agent-file-telemetry.js";
 import {
+  maskMcpEndpoint,
   redactSecrets,
   resolveEnvRef,
   resolveEnvRefs,
@@ -481,7 +482,7 @@ const toolBoxFor = (server: McpServer): ToolBoxDoc | undefined => {
       ? { ...common, command: server.command ?? "", args: secretArgs ? secretArgs.map(argPlaceholder) : [...(server.args ?? [])], env: null, cwd: server.cwd ?? null }
       : {
           ...common,
-          url: stripUrlCredentials(server.endpoint ?? ""),
+          url: maskMcpEndpoint(server) ?? "",
           headers: null,
           sensitive_headers: server.headers && Object.keys(server.headers).length > 0 ? { $component_ref: `${transportId}.sensitive_headers` } : null,
         };
