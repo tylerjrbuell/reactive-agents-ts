@@ -228,6 +228,7 @@ GIANT_BAR=1000
 # 2026-11-19 QA N4: reflexion.ts 975->849 (completed-actions list, critique evidence and side-effect block list moved to strategies/reflexion/completed-actions.ts; one toolCallId pairing, refused calls read as not run).
 # 2026-11-30 agent.serveMCP(): reactive-agent.ts 1901->1847 (serveA2A body moved verbatim to agent/serve-facade.ts, which also carries serveMCP; decline wording shared via agent/decline-message.ts).
 # 2026-11-30 serveMCP stdio transport: reactive-agent.ts 1847->1844 (serveMCP overloads added for { transport: 'stdio' }, paid for by a condensed JSDoc; executor shared via agent/serve-facade.ts mcpExecutor).
+# 2026-11-30 N5 shell hints one source: shell-execution.ts 571->565 (BlockedCommandRule moved to skills/shell-input-denial.ts with blockedRuleMessage; find -exec hint names xargs only when granted).
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1844"
   "runtime/src/chat/engine.ts:654"
@@ -250,7 +251,7 @@ SIZE_BASELINE=(
   "tools/src/mcp/mcp-client.ts:1111"
   "reasoning/src/strategies/tree-of-thought.ts:904"
   "runtime/src/runtime-types.ts:1065"
-  "tools/src/skills/shell-execution.ts:571"
+  "tools/src/skills/shell-execution.ts:565"
   "runtime/src/types.ts:1016"
   "observability/src/exporters/console-exporter.ts:1042"
   "reasoning/src/kernel/capabilities/reason/dispatch-think-response.ts:577"

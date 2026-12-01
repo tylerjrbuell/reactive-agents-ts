@@ -12,7 +12,7 @@ import { capShellOutput, runHostShell, timeoutMarker } from "./shell-host-proces
 import { GIT_BLOCKED_RULES } from "./shell-git-guard.js";
 import { SCRIPT_BLOCKED_RULES } from "./shell-program-guard.js";
 import type { ShellGitReadOnlyConfig } from "./shell-git-readonly.js";
-import { checkShellInput, findDisallowedCommand, type ShellInputPolicy } from "./shell-input-denial.js";
+import { blockedRuleMessage, checkShellInput, findDisallowedCommand, type BlockedCommandRule, type ShellInputPolicy } from "./shell-input-denial.js";
 import {
   DEFAULT_ALLOWED_COMMANDS,
   resolveCommandAccess,
@@ -51,15 +51,9 @@ export {
  * 10. Cron/scheduled tasks (`crontab`)
  * 11. Chained destructive subcommands via `&&`, `;`, `||`
  */
-/**
- * Labelled blocked-command rule. The `reason` is surfaced in error messages
- * so callers know *which* policy fired (e.g. "find -exec is blocked — use
- * `find | xargs` instead").
- */
-export interface BlockedCommandRule {
-  readonly pattern: RegExp;
-  readonly reason: string;
-}
+// BlockedCommandRule + blockedRuleMessage live in ./shell-input-denial.ts (re-exported); hints follow the allow-list.
+export type { BlockedCommandRule } from "./shell-input-denial.js";
+const XARGS = { command: "xargs", fallback: "list the matching paths first, then process them in separate calls" };
 
 /**
  * Single source of truth for default block-list rules. Each entry pairs a
@@ -110,9 +104,9 @@ export const DEFAULT_BLOCKED_RULES: ReadonlyArray<BlockedCommandRule> = [
   // Process substitution `<(...)` / `>(...)` — the inner command executes on the host (RCE)
   { pattern: /[<>]\(/, reason: "process substitution <(...)/>(...) is blocked (shell injection)" },
   // find -exec/-execdir/-ok — arbitrary command execution through find (CWE-78)
-  { pattern: /\bfind\b.*\s-exec\b/i, reason: "find -exec is blocked (CWE-78) — pipe to xargs instead, e.g. `find . -name '*.ts' | xargs wc -l`" },
-  { pattern: /\bfind\b.*\s-execdir\b/i, reason: "find -execdir is blocked (CWE-78) — pipe to xargs instead" },
-  { pattern: /\bfind\b.*\s-ok\b/i, reason: "find -ok is blocked (CWE-78) — pipe to xargs instead" },
+  { pattern: /\bfind\b.*\s-exec\b/i, reason: "find -exec is blocked (CWE-78)", alternative: { ...XARGS, hint: "pipe to xargs instead, e.g. `find . -name '*.ts' | xargs wc -l`" } },
+  { pattern: /\bfind\b.*\s-execdir\b/i, reason: "find -execdir is blocked (CWE-78)", alternative: { ...XARGS, hint: "pipe to xargs instead" } },
+  { pattern: /\bfind\b.*\s-ok\b/i, reason: "find -ok is blocked (CWE-78)", alternative: { ...XARGS, hint: "pipe to xargs instead" } },
   // find -delete — file deletion through find
   { pattern: /\bfind\b.*\s-delete\b/i, reason: "find -delete is blocked — there is no file-delete tool; overwrite via file-write or leave the file" },
   // git options that run code: -c, --config, --upload-pack, --receive-pack, clone -u, --exec-path=
@@ -150,17 +144,17 @@ export function isCommandAllowed(
 }
 
 /**
- * Find the first blocked-rule match for `command` and return its reason.
- * Returns `null` if no rule matches. Used to build actionable error
- * messages — `find . -exec ...` should report "find -exec is blocked
- * (CWE-78) — pipe to xargs instead" rather than a generic refusal.
+ * Find the first blocked-rule match for `command` and return its refusal
+ * reason, or `null`. A rule's alternative (`find -exec` suggests `| xargs`) is
+ * named only when `allowList` grants it, so pass the agent's effective list.
  */
 export function findBlockedReason(
   command: string,
   rules: ReadonlyArray<BlockedCommandRule> = DEFAULT_BLOCKED_RULES,
+  allowList: ReadonlyArray<string> = DEFAULT_ALLOWED_COMMANDS,
 ): string | null {
   for (const rule of rules) {
-    if (rule.pattern.test(command)) return rule.reason;
+    if (rule.pattern.test(command)) return blockedRuleMessage(rule, allowList);
   }
   return null;
 }
@@ -306,7 +300,7 @@ function grantedCommands(config?: ShellExecuteConfig): string[] {
  */
 export function shellInputPolicyFor(config?: ShellExecuteConfig): ShellInputPolicy {
   return {
-    allowedCommands: [...(config?.allowedCommands ?? DEFAULT_ALLOWED_COMMANDS), ...grantedCommands(config)],
+    allowedCommands: [...new Set([...(config?.allowedCommands ?? DEFAULT_ALLOWED_COMMANDS), ...grantedCommands(config)])],
     blockedRules: config?.blockedPatterns
       ? config.blockedPatterns.map((pattern) => ({ pattern, reason: "matches custom blocklist pattern" }))
       : DEFAULT_BLOCKED_RULES,

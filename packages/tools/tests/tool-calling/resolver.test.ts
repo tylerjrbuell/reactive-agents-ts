@@ -15,15 +15,15 @@ describe("createToolCallResolver", () => {
     expect(resolver).toBeInstanceOf(NativeFCStrategy);
   });
 
-  it("throws when no tool calling and no structured output", () => {
+  // N2 follow-up: the one resolver serves the native-FC and text-parse routes,
+  // so a provider without native tool calling still gets it (total, never throws).
+  it("returns NativeFCStrategy when the provider has no native tool calling", () => {
     const caps: ProviderCapabilities = {
       supportsToolCalling: false,
       supportsStreaming: true,
       supportsStructuredOutput: false,
       supportsLogprobs: false,
     };
-    expect(() => createToolCallResolver(caps)).toThrow(
-      "Provider supports neither native tool calling nor structured output."
-    );
+    expect(createToolCallResolver(caps)).toBeInstanceOf(NativeFCStrategy);
   });
 });

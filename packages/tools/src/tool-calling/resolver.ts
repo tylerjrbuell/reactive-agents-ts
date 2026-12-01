@@ -2,13 +2,12 @@ import type { ProviderCapabilities } from "@reactive-agents/llm-provider";
 import { NativeFCStrategy } from "./native-fc-strategy.js";
 import type { ToolCallResolver } from "./types.js";
 
-export function createToolCallResolver(capabilities: ProviderCapabilities): ToolCallResolver {
-  if (capabilities.supportsToolCalling) {
-    return new NativeFCStrategy();
-  }
-  // StructuredOutputStrategy will be added in Task 12b
-  throw new Error(
-    "Provider supports neither native tool calling nor structured output. " +
-    "Tool use requires at least one of these capabilities."
-  );
+/**
+ * The tool-call resolver for a provider. Total: one resolver serves both the
+ * native function-calling route (it reads `tool_calls`) and the text-parse
+ * route (it parses calls the model prints), so every provider gets
+ * {@link NativeFCStrategy}. `capabilities` is kept for signature stability.
+ */
+export function createToolCallResolver(_capabilities: ProviderCapabilities): ToolCallResolver {
+  return new NativeFCStrategy();
 }

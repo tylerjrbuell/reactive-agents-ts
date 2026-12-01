@@ -161,10 +161,11 @@ function unparseableHint(
         const signatures = known
             .map((n) => `${n}(${(byName.get(n)?.paramNames ?? []).join(', ')})`)
             .join(', ')
-        return `Your tool call could not be parsed: ${parse.reason}. Call ${signatures} natively, as a standalone call with literal argument values, or answer in plain text.`
+        // Route-neutral wording: this resolver serves native-FC and text-parse models alike.
+        return `Your tool call could not be parsed: ${parse.reason}. Call ${signatures} as a standalone call with literal argument values, or answer in plain text.`
     }
     if (parse.names.length > 0) return buildUnavailableToolHint(parse.names, availableTools)
-    return `Your reply looked like a tool call but could not be parsed. Call a listed tool natively (${availableTools
+    return `Your reply looked like a tool call but could not be parsed. Call a listed tool (${availableTools
         .slice(0, 6)
         .map((t) => t.name)
         .join(', ')}) or answer in plain text.`

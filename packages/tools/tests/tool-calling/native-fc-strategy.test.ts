@@ -588,6 +588,17 @@ describe("NativeFCStrategy — unresolved-call hint field", () => {
     expect(result.content).toBe(`Let me call it.\n\n${result.hint}`);
   });
 
+  it("the unparseable-call hint is route-neutral: no 'natively' (one resolver serves FC and text-parse routes)", () => {
+    const known = run(strategy.resolve({ content: "```js\nfile-write({ path: outPath, content: body })\n```", stopReason: "end_turn" }, surface));
+    const unknown = run(strategy.resolve({ content: '{"name": "mystery", "arguments": {broken', stopReason: "end_turn" }, surface));
+    for (const result of [known, unknown]) {
+      if (result._tag !== "thinking") continue;
+      expect(result.hint ?? "").not.toContain("natively");
+    }
+    expect(known._tag).toBe("thinking");
+    if (known._tag === "thinking") expect(known.hint).toContain("file-write(path, content)");
+  });
+
   it("ordinary thinking has no hint", () => {
     const result = run(strategy.resolve({ content: "thinking...", stopReason: "max_tokens" }, surface));
     expect(result._tag).toBe("thinking");

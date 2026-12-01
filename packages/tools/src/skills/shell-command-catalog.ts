@@ -155,3 +155,13 @@ export function resolveCommandAccess(config?: ShellCommandAccessConfig): Readonl
   const fromCommands = config.commands ?? [];
   return [...new Set([...fromCapabilities, ...fromCommands])];
 }
+
+/**
+ * The {@link OPT_IN_COMMANDS} an effective allow-list does NOT grant. Every
+ * "requires developer opt-in" list the model reads (tool description, refusal
+ * text) comes from here, so a granted command is never shown as both allowed
+ * and opt-in.
+ */
+export function optInCommandsNotGranted(allowedCommands: ReadonlyArray<string>): ReadonlyArray<string> {
+  return OPT_IN_COMMANDS.filter((command) => !allowedCommands.includes(command));
+}

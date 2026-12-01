@@ -12,8 +12,7 @@
  */
 import { isAbsolute, resolve } from "node:path";
 
-import type { BlockedCommandRule } from "./shell-execution.js";
-import { DEFAULT_ALLOWED_COMMANDS, OPT_IN_COMMANDS } from "./shell-command-catalog.js";
+import { DEFAULT_ALLOWED_COMMANDS, OPT_IN_COMMANDS, optInCommandsNotGranted } from "./shell-command-catalog.js";
 import {
   isRedirectAmpersand,
   pathCandidateTokens,
@@ -193,6 +192,41 @@ function detectUnsafePaths(command: string, sandboxDir: string): string | null {
   return null;
 }
 
+/**
+ * Labelled blocked-command rule. The `reason` is surfaced in refusals so
+ * callers know *which* policy fired. `alternative` names a command that does
+ * the same job safely; the refusal suggests it only when the effective
+ * allow-list grants it (see {@link blockedRuleMessage}).
+ */
+export interface BlockedCommandRule {
+  readonly pattern: RegExp;
+  readonly reason: string;
+  readonly alternative?: {
+    /** The command the hint relies on (e.g. `xargs`). */
+    readonly command: string;
+    /** Hint shown when `command` is allowed. */
+    readonly hint: string;
+    /** Hint shown when it is not; must name no command. */
+    readonly fallback: string;
+  };
+}
+
+/**
+ * Refusal text for a fired rule, judged against the allow-list the call ran
+ * under: the alternative is suggested only if that list grants it, otherwise
+ * the text says it is not enabled and how a developer grants it.
+ */
+export function blockedRuleMessage(
+  rule: BlockedCommandRule,
+  allowedCommands: ReadonlyArray<string>,
+): string {
+  const alt = rule.alternative;
+  if (!alt) return rule.reason;
+  return allowedCommands.includes(alt.command)
+    ? `${rule.reason} — ${alt.hint}`
+    : `${rule.reason} — ${alt.fallback} (${alt.command} is not enabled; a developer grants it via additionalCommands)`;
+}
+
 /** The resolved policy {@link checkShellInput} enforces. */
 export interface ShellInputPolicy {
   /** Every executable the tool may run (base list plus grants). */
@@ -284,7 +318,7 @@ export function checkShellInput(
     const redirectHint = optInHint
       ? ""
       : ` Allowed commands: ${policy.allowedCommands.join(", ")}.` +
-        ` Commands requiring developer opt-in: ${OPT_IN_COMMANDS.join(", ")}`;
+        ` Commands requiring developer opt-in: ${optInCommandsNotGranted(policy.allowedCommands).join(", ")}`;
     return refuse(
       "not-in-allowlist",
       `Command "${offender}" is not in the allowed commands list${segmentNote}${optInHint}${redirectHint}`,
@@ -295,7 +329,7 @@ export function checkShellInput(
   const scanned = policy.customBlocklist ? command : withoutNullRedirects(command);
   const blocked = policy.blockedRules.find((rule) => rule.pattern.test(scanned));
   if (blocked) {
-    return refuse("blocked-pattern", `Command blocked by security policy: ${blocked.reason}`);
+    return refuse("blocked-pattern", `Command blocked by security policy: ${blockedRuleMessage(blocked, policy.allowedCommands)}`);
   }
 
   // ── 3b. Shell expansion / substitution check ──

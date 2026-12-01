@@ -1104,6 +1104,45 @@ describe("shell-execute denial contract", () => {
     expect(r.error).not.toContain("Allowed commands:");
   });
 
+  // N5 (coding spike 2026-11-30): every hint derives from the effective allowlist.
+  const listAfter = (error: string, label: string): string[] => {
+    const at = error.indexOf(label);
+    if (at < 0) return [];
+    const rest = error.slice(at + label.length);
+    const end = rest.search(/\.(\s|$)/);
+    return (end < 0 ? rest : rest.slice(0, end)).split(",").map((s) => s.trim()).filter((s) => s !== "");
+  };
+
+  test("find -exec refusal does not suggest xargs when xargs is not granted (N5, qwen3 t3-r2)", async () => {
+    const r = await deny("find . -name '*.ts' -exec wc -l {} +");
+    expect(r.success).toBe(false);
+    expect(r.error).toContain("find -exec is blocked");
+    expect(r.error).not.toContain("pipe to xargs");
+    expect(r.error).not.toContain("| xargs");
+    // Names how a developer enables it instead.
+    expect(r.error).toContain("additionalCommands");
+  });
+
+  test("find -exec refusal suggests xargs when xargs is granted (N5)", async () => {
+    const r = await deny("find . -name '*.ts' -execdir wc -l {} +", { commandAccess: { capabilities: ["environment"] } });
+    expect(r.error).toContain("find -execdir is blocked");
+    expect(r.error).toContain("pipe to xargs instead");
+  });
+
+  test("allowed and opt-in lists in a refusal are disjoint (N5, qwen3 t1-r1: bun listed as both)", async () => {
+    const r = await deny("sha256sum file.txt", { additionalCommands: ["bun"] });
+    const allowed = listAfter(r.error, "Allowed commands:");
+    const optIn = listAfter(r.error, "Commands requiring developer opt-in:");
+    expect(allowed).toContain("bun");
+    expect(optIn).toContain("node");
+    expect(optIn.filter((c) => allowed.includes(c))).toEqual([]);
+  });
+
+  test("findBlockedReason judges the hint against the allowlist it is given (N5)", () => {
+    expect(findBlockedReason("find . -exec wc {} +")).not.toContain("pipe to xargs");
+    expect(findBlockedReason("find . -exec wc {} +", undefined, ["find", "xargs"])).toContain("pipe to xargs");
+  });
+
   test("effective allowlist is what the redirect names (allowedCommands override)", async () => {
     const r = await deny("echo test", { allowedCommands: ["gh"] });
     expect(r.success).toBe(false);

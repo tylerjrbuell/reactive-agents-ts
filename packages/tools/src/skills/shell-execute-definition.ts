@@ -13,13 +13,8 @@
  */
 import type { ToolDefinition } from "../types.js";
 import { sandboxDockerEnabled } from "../flags.js";
-import {
-  DEFAULT_ALLOWED_COMMANDS,
-  OPT_IN_COMMANDS,
-  resolveCommandAccess,
-  shellInputPolicyFor,
-  type ShellExecuteConfig,
-} from "./shell-execution.js";
+import { shellInputPolicyFor, type ShellExecuteConfig } from "./shell-execution.js";
+import { optInCommandsNotGranted } from "./shell-command-catalog.js";
 import { checkShellInput } from "./shell-input-denial.js";
 import { HANDLER_TIMEOUT_GRACE_MS } from "./timeout-grace.js";
 
@@ -95,15 +90,10 @@ export function shellExecuteToolFor(
   surface?: ShellToolSurface,
 ): ToolDefinition {
   const docker = (config?.sandbox ?? (sandboxDockerEnabled() ? "docker" : "host")) === "docker";
-  const allowed = [
-    ...new Set([
-      ...(config?.allowedCommands ?? DEFAULT_ALLOWED_COMMANDS),
-      ...(config?.additionalCommands ?? []),
-      ...resolveCommandAccess(config?.commandAccess),
-    ]),
-  ];
+  // One source: the description lists the same allow-list the call is judged against.
   const inputPolicy = shellInputPolicyFor(config);
-  const notEnabled = OPT_IN_COMMANDS.filter((c) => !allowed.includes(c));
+  const allowed = inputPolicy.allowedCommands;
+  const notEnabled = optInCommandsNotGranted(allowed);
   const escalated =
     !docker && config?.dockerEscalation?.enabled === true
       ? ESCALATABLE.filter((c) => allowed.includes(c))
