@@ -209,6 +209,53 @@ await decideApproval({
 
 Both return `InteractionResult { success, output, error? }` and **never throw** — a failed POST returns `{ success: false, error }`, so bindings render honest error states without a try/catch.
 
+## Pause, stop and continue a run
+
+A durable run that is paused, stopped, loop-guarded, out of budget, timed out, errored or interrupted stays resumable (`agent.resumeRun`). ui-core holds the headless rules for the UI around that, so every binding words and offers it the same way:
+
+| Rule | What it gives you |
+|---|---|
+| `stopKindChip`, `stopHeadline`, `stopFacts`, `runStatusChip` | The chip label and tone, a plain headline and the "already done" / "left to do" facts of a stopped run (`StopWire`, from the run record's `stop`) |
+| `resumeOfferOf(kind, { canRetry })` | Which buttons a stop offers: Resume for a pause, Continue and Retry for a stop, Retry with an Adjust path for a failure |
+| `continueBody`, `parseExtraIterations` | The request body for a note and an extra-iterations grant; the framework default is left out |
+| `continueTarget`, `continueKindOf`, `endingSupersededByContinue` | Whether Continue is offered for the latest reply, and one card per stop |
+| `beginControl`, `ackControl`, `settleControl`, `applyControlEvent` | The pending state of a Pause, Stop or Terminate (the framework honours one at the run's next step), including `RunControlRequested` / `RunControlApplied` events (`controlFactsOf`) |
+| `controlLabel`, `controlDisabled`, `controlNote` | "Pausing…" / "Stopping…" / "Terminating…", which buttons a pending control turns off, and the plain wait note |
+| `interruptToast`, `controlAckOf` | What to tell the person once the host answered, and a reader for the host's ack |
+
+None of it fetches: the host (your server route) owns the requests.
+
+### Svelte blocks
+
+`@reactive-agents/svelte/components` ships two drop-in Svelte 5 components built on those rules. They own no store and make no request: pass state and callbacks.
+
+```svelte
+<script lang="ts">
+  import "@reactive-agents/svelte/styles.css";
+  import { ContinueStopped, ControlButton } from "@reactive-agents/svelte/components";
+</script>
+
+<!-- the stop card for an interrupted run -->
+<ContinueStopped kind={run.kind} stop={run.stop} busy={resuming} error={refusal}
+  onContinue={(body) => resume(run.runId, body)} onRetry={() => rerun()} />
+
+<!-- live controls: `pending` is the run's pending control (or null) -->
+<ControlButton kind="pause" pending={pending} onclick={pause} />
+<ControlButton kind="stop" pending={pending} onclick={stop} />
+<ControlButton kind="terminate" pending={pending} onclick={terminate} />
+```
+
+`ContinueStopped` takes `onContinue(body)` (Resume or Continue the same run; `body` carries a note and extra iterations only from the Adjust form) and an optional `onRetry` (without it the card offers the same-run action only). `ControlButton` shows the pending text, turns itself off on a repeat click, and leaves Stop and Terminate live while a Pause is pending, so Terminate stays the way out.
+
+Customization points:
+
+- **CSS variables.** `styles.css` defines the `--ra-*` variables the components read (colour, radius, fonts, type sizes, motion) with light defaults and a dark set under `[data-ra-theme="dark"]` or `.dark`. Override them on `:root` or on any element, or alias them to your own tokens (Cortex aliases each `--ra-*` to its `--cortex-*` token).
+- **Snippets.** `ContinueStopped` accepts `header` (chip and headline), `actions` (the whole button row) and `icon`. `ControlButton` accepts `iconSnippet` and `escalation` (rendered while that control is pending). Both take `class` and pass other attributes, including attachments, to the button.
+- **Icons.** Icons are plain string ids (`play`, `retry`, `pause`, `stop`, `clock`). Give an `icons` registry (id to inner SVG markup of a 24x24 stroked icon) as a prop, or with `setIconRegistry(registry)` for a subtree. Registry values are rendered as markup, so use static strings only, never user or model text.
+- **Hooks.** `data-ra-continue-stopped`, `data-ra-control`, `data-pending`, `data-action` and `data-testid="continue-stopped"`.
+
+The components ship as `.svelte` sources (built with `svelte-package`), so they need a Svelte 5 toolchain; the package root stays plain TypeScript.
+
 ## Safe generative UI
 
 `uiTreeSchema(registry)` builds a structured-output schema whose node `type` is an **enum over your registry keys** — a model can only emit component types you registered. Hallucinated components are *unrepresentable*, not merely rejected. No `eval`, no arbitrary markup.

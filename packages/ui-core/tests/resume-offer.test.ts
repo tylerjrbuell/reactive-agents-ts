@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isResumeIntent, resumeOfferOf } from "./resume-offer.js";
-import type { RunStopKind } from "./run-stop.js";
+import { isResumeIntent, resumeOfferOf, type RunStopKind } from "../src/index.js";
 
 describe("resumeOfferOf: what a stopped turn offers, by why it stopped", () => {
   test("a turn the user paused offers Resume only: no Retry, no Adjust, no failure wording", () => {

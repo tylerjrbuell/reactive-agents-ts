@@ -17,7 +17,7 @@
   import RunNotes from "$lib/components/run/RunNotes.svelte";
   import ChatRunFailedNote from "$lib/components/ChatRunFailedNote.svelte";
   import { abstentionInAnswer, bareEnding } from "$lib/turn-ending.js";
-  import type { RunStopKind } from "$lib/run-stop.js";
+  import type { RunStopKind } from "@reactive-agents/ui-core";
   import ChatStructuredOutput from "$lib/components/ChatStructuredOutput.svelte";
   import ChatLiveInteraction from "$lib/components/ChatLiveInteraction.svelte";
   import StructuredResult from "$lib/components/StructuredResult.svelte";

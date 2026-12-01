@@ -1,28 +1,30 @@
 /**
- * What an interrupted run offers, by why it stopped (Cortex chat and Runs). One pure
+ * What an interrupted run offers, by why it stopped (any chat or runs UI). One pure
  * mapping so the stop card, the turn's status chip and the composer use the same words:
  *
  * - Paused by you: **Resume** only. Nothing failed, so no step count and no failure framing.
  * - Stopped by you: **Continue** (the same run, from its saved place) and **Retry** (run the turn again).
  * - An error, loop guard, budget or timeout: **Retry**; Continue with a note and extra
  *   iterations is an advanced option behind **Adjust**, with a plain reason.
- * - A crash (Cortex or the machine stopped): **Resume** from the saved place, with Retry beside it.
+ * - A crash (the app or the machine stopped): **Resume** from the saved place, with Retry beside it.
  *
  * Both Resume and Continue call the framework's `resumeRun` on the same durable run
- * (`loop-stop-resume.ts`); Retry re-sends the turn. There is no second resume mechanism.
- * Rendering: `components/ContinueStopped.svelte`. Composer: `stores/chat-resume-offer.ts`.
+ * (`resume-rules.ts`); Retry re-sends the turn. There is no second resume mechanism.
+ * Rendering: `ContinueStopped` in `@reactive-agents/svelte/components`.
  */
-import type { IconName } from "./icons.js";
 import type { RunStopKind } from "./run-stop.js";
 
 /** `resume` and `continue` resume the same run; `retry` runs the turn again. */
 export type ResumeActionId = "resume" | "continue" | "retry";
 
+/** Icon ids an offer uses; the UI resolves them through its icon registry (never a UI-specific type). */
+export type ResumeIconId = "play" | "retry";
+
 /** One button of the offer. */
 export interface ResumeAction {
   readonly id: ResumeActionId;
   readonly label: string;
-  readonly icon: IconName;
+  readonly icon: ResumeIconId;
 }
 
 /** The advanced path: a note for the agent and extra iterations, behind a disclosure. */

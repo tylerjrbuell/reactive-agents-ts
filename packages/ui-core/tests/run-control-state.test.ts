@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { ackControl, applyControlEvent, beginControl, CONTROL_NOTE_AFTER_MS, controlLabel, controlNote, settleControl } from "./run-control-state.js";
+import { ackControl, applyControlEvent, beginControl, CONTROL_NOTE_AFTER_MS, controlDisabled, controlIdleLabel, controlLabel, controlNote, settleControl } from "../src/index.js";
 
 describe("beginControl", () => {
   it("starts a control at once and drops a repeat click of the same one", () => {
@@ -47,6 +47,16 @@ describe("applyControlEvent (the framework's RunControlRequested / RunControlApp
     expect(shown).toEqual({ kind: "stop", requestedAt: 9 });
     expect(applyControlEvent(shown, { type: "RunControlRequested", kind: "stop", at: 10 })).toBe(shown);
     expect(applyControlEvent(shown, { type: "RunControlApplied", kind: "stop" })).toBeNull();
+  });
+});
+
+describe("controlDisabled (which buttons a pending control turns off)", () => {
+  it("is off for nothing pending; a pending Pause turns off Pause only; Stop and Terminate are the escalations", () => {
+    for (const k of ["pause", "stop", "terminate"] as const) expect(controlDisabled(k, null)).toBe(false);
+    expect([controlDisabled("pause", "pause"), controlDisabled("stop", "pause"), controlDisabled("terminate", "pause")]).toEqual([true, false, false]);
+    expect([controlDisabled("pause", "stop"), controlDisabled("stop", "stop"), controlDisabled("terminate", "stop")]).toEqual([true, true, false]);
+    expect([controlDisabled("pause", "terminate"), controlDisabled("stop", "terminate"), controlDisabled("terminate", "terminate")]).toEqual([true, true, true]);
+    expect(controlIdleLabel("terminate")).toBe("Terminate");
   });
 });
 

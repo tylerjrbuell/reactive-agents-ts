@@ -405,5 +405,13 @@ export {
 export { rankPaths, scorePath, type PathMatch } from "./state/path-match.js";
 export { deliverableCallsOf, type ToolCallEventLike } from "./state/deliverables.js";
 
+// Durable-run control: stop wording, resume offers and rules, pending Pause / Stop / Terminate state, control events.
+export * from "./state/run-stop.js";
+export * from "./state/resume-offer.js";
+export * from "./state/resume-rules.js";
+export * from "./state/run-control-state.js";
+export * from "./state/run-control-events.js";
+export * from "./state/run-controls.js";
+
 // Voice: speech engines, dictation / read-aloud controllers, voice-mode reducer.
 export * from "./voice/index.js";

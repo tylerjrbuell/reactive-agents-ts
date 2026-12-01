@@ -1,0 +1,80 @@
+/*
+ * @reactive-agents/svelte styles: the --ra-* variables every component reads.
+ *
+ * Import once: `import "@reactive-agents/svelte/styles.css";`. The values below are the defaults
+ * (light; dark under `[data-ra-theme="dark"]` or a `.dark` class on an ancestor). Follow the OS
+ * preference by setting that attribute from `prefers-color-scheme` in your app. Override any
+ * variable on :root, or on any element to theme a subtree. Text on its background keeps
+ * WCAG AA contrast (4.5:1) in both sets.
+ *
+ * Colour
+ *   --ra-bg              page background
+ *   --ra-surface         panels and controls
+ *   --ra-surface-raised  raised areas: hover, inline forms
+ *   --ra-border          hairlines
+ *   --ra-border-strong   control edges
+ *   --ra-fg              body text
+ *   --ra-fg-muted        secondary text
+ *   --ra-fg-subtle       tertiary text, labels
+ *   --ra-accent          agent colour: text and running state
+ *   --ra-accent-fill     solid accent fill (primary button)
+ *   --ra-accent-fg       text on the accent fill
+ *   --ra-accent-tint     soft accent halo
+ *   --ra-signal          the "running now" dot
+ *   --ra-ok / --ra-warn / --ra-bad   outcome colours
+ *   --ra-focus           focus ring
+ * Shape and type
+ *   --ra-radius          control corner radius
+ *   --ra-font            interface font
+ *   --ra-font-mono       machine values (tool names, counts)
+ *   --ra-text-xs / --ra-text-sm   type sizes (never below 11px)
+ *   --ra-duration        transition time
+ *   --ra-measure         widest a text block grows
+ */
+:root {
+  --ra-bg: #f6f7f9;
+  --ra-surface: #ffffff;
+  --ra-surface-raised: #f0f1f4;
+  --ra-border: #e4e6eb;
+  --ra-border-strong: #cfd3dc;
+  --ra-fg: #14161b;
+  --ra-fg-muted: #434853;
+  --ra-fg-subtle: #5f6571;
+  --ra-accent: #6d28d9;
+  --ra-accent-fill: #6d28d9;
+  --ra-accent-fg: #ffffff;
+  --ra-accent-tint: rgb(109 40 217 / 0.09);
+  --ra-signal: #7c3aed;
+  --ra-ok: #036148;
+  --ra-warn: #92400e;
+  --ra-bad: #b91c1c;
+  --ra-focus: #0891b2;
+  --ra-radius: 6px;
+  --ra-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ra-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ra-text-xs: 12px;
+  --ra-text-sm: 13px;
+  --ra-duration: 120ms;
+  --ra-measure: 68ch;
+}
+
+[data-ra-theme="dark"],
+.dark {
+  --ra-bg: #17181c;
+  --ra-surface: #1c1e24;
+  --ra-surface-raised: #23262e;
+  --ra-border: #2b2e37;
+  --ra-border-strong: #3b3f4a;
+  --ra-fg: #eceef2;
+  --ra-fg-muted: #b6b9c2;
+  --ra-fg-subtle: #9599a5;
+  --ra-accent: #a78bfa;
+  --ra-accent-fill: #7c3aed;
+  --ra-accent-fg: #ffffff;
+  --ra-accent-tint: rgb(167 139 250 / 0.14);
+  --ra-signal: #a78bfa;
+  --ra-ok: #4ade80;
+  --ra-warn: #fbbf24;
+  --ra-bad: #f87171;
+  --ra-focus: #22d3ee;
+}

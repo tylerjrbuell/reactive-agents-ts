@@ -9,8 +9,7 @@
    */
   import type { TurnOutcome } from "@reactive-agents/ui-core";
   import { endingNote } from "$lib/turn-ending.js";
-  import { endingSupersededByContinue } from "$lib/loop-stop-resume.js";
-  import type { RunStopKind } from "$lib/run-stop.js";
+  import { endingSupersededByContinue, type RunStopKind } from "@reactive-agents/ui-core";
   import ChatRunFailedNote from "$lib/components/ChatRunFailedNote.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Button from "$lib/components/kit/Button.svelte";

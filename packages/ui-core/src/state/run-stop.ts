@@ -1,13 +1,13 @@
 /**
- * How an interrupted run is worded (Cortex chat and Runs). The framework records every
+ * How an interrupted run is worded (any chat or runs UI). The framework records every
  * run that did not complete as a durable row with a status and, once it ended, a stop
  * record (`kind`, reason, what was done, what is unfinished); `agent.resumeRun` continues
- * any of them. Cortex only renders that record: this module owns the chip labels, the
+ * any of them. A UI only renders that record: this module owns the chip labels, the
  * plain-words headline per kind and the facts list. It decides nothing about whether a
- * run can continue (the server lists only runs the framework flags resumable).
- * Rendering: `components/ContinueStopped.svelte`, `components/RunStatusChip.svelte`.
+ * run can continue (the host lists only runs the framework flags resumable).
+ * Rendering: `ContinueStopped` in `@reactive-agents/svelte/components`.
  */
-import type { StatusTone } from "@reactive-agents/ui-core";
+import type { StatusTone } from "./status.js";
 
 /** Why a durable run did not complete (the framework's `RunStopKind`). */
 export type RunStopKind = "user-paused" | "user-stopped" | "error" | "crash" | "loop" | "budget" | "timeout";
@@ -101,7 +101,7 @@ export function stopHeadline(kind: RunStopKind, stop?: Pick<StopWire, "reason">)
     case "error":
       return stop?.reason ? `The run hit an error (${stop.reason}).` : "The run hit an error.";
     case "crash":
-      return "The run was interrupted (Cortex or the machine stopped while it was going).";
+      return "The run was interrupted (the app or the machine stopped while it was going).";
   }
 }
 

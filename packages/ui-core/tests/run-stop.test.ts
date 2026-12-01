@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { runStatusChip, stopFacts, stopHeadline, stopKindChip, type DurableRunStatus, type RunStopKind, type StopWire } from "./run-stop.js";
+import { runStatusChip, stopFacts, stopHeadline, stopKindChip, type DurableRunStatus, type RunStopKind, type StopWire } from "../src/index.js";
 
 const stop = (over: Partial<StopWire> = {}): StopWire => ({
   reason: "loop_detected:repeat",

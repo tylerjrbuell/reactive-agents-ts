@@ -2,7 +2,7 @@
  * The pending state of a desk run's Pause / Stop / Terminate. The framework only honours a Pause or
  * Stop at its next step, so after a click the run can keep working for a while: the header must say
  * so at once ("Pausing…", "Stopping…", "Terminating…"), refuse a repeat click, and keep Terminate as
- * the way out. Pure rules; the requests live in `stores/run-store.ts`.
+ * the way out. Pure rules; the requests live in the host app's run store.
  *
  * This module is the one place that turns control facts into UI state: the click (`beginControl`),
  * the server's ack (`ackControl`), the run's own status (`settleControl`) and, when the framework
@@ -26,6 +26,21 @@ export const CONTROL_NOTE_AFTER_MS = 1_500;
 
 /** The button text while the control is pending. */
 export const controlLabel = (kind: ControlKind): string => (kind === "pause" ? "Pausing…" : kind === "stop" ? "Stopping…" : "Terminating…");
+
+/** The idle button text of a control. */
+export const controlIdleLabel = (kind: ControlKind): string => (kind === "pause" ? "Pause" : kind === "stop" ? "Stop" : "Terminate");
+
+/**
+ * Whether the button of `kind` is off while `pending` is in flight (the same rules `beginControl`
+ * drops clicks by): any pending control turns Pause off; Stop stays live while only a Pause is pending
+ * (the escalation); Terminate is off only while a Terminate is pending.
+ */
+export function controlDisabled(kind: ControlKind, pending: ControlKind | null | undefined): boolean {
+  if (pending === null || pending === undefined) return false;
+  if (kind === "pause") return true;
+  if (kind === "stop") return pending === "stop" || pending === "terminate";
+  return pending === "terminate";
+}
 
 /**
  * The pending state after a click, or `null` when the click is dropped. One of each control at a

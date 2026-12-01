@@ -1,5 +1,5 @@
 import { writable } from "svelte/store";
-import type { RunStopKind } from "../run-stop.js";
+import type { RunStopKind } from "@reactive-agents/ui-core";
 
 /**
  * The stop kind of the Continue card currently offered under the chat thread, `undefined`

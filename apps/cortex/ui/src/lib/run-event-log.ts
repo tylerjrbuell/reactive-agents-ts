@@ -7,7 +7,7 @@
  * two `*Emitted` types both read "Emitted 4". A chip now carries the whole
  * type in sentence case, so every label is unique.
  */
-import { controlRowOf } from "./run-control-events.js";
+import { controlRowOf } from "@reactive-agents/ui-core";
 import { previewArgs } from "./stores/chat-timeline.js";
 
 /** A run event as the log holds it. */

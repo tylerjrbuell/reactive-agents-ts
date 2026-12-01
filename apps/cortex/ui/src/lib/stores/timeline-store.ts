@@ -7,7 +7,7 @@ import type { ConvMessage } from "./trace-store.js";
 import { planBudgetTitle } from "../plan-budget.js";
 import { checklistGuardTitle } from "../run-notes-view.js";
 import { withHarnessRows } from "../harness-rows.js";
-import { controlRowOf, settleControlRows } from "../run-control-events.js";
+import { controlRowOf, settleControlRows } from "@reactive-agents/ui-core";
 import { categoryOf, type TimelineRow } from "./timeline-filter.js";
 
 export interface TimelineGroup {

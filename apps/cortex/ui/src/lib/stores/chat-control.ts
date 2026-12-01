@@ -13,9 +13,7 @@
  */
 import { get, writable, type Readable } from "svelte/store";
 import type { RunControlApplied, RunControlRequested } from "@reactive-agents/ui-core";
-import { appliedNote, appliedOf, controlFactsOf, type AppliedControl } from "../run-control-events.js";
-import type { RunControlEventFacts } from "../run-control-state.js";
-import { CONTROL_NOTE_AFTER_MS } from "../run-control-state.js";
+import { appliedNote, appliedOf, controlFactsOf, CONTROL_NOTE_AFTER_MS, type AppliedControl, type RunControlEventFacts } from "@reactive-agents/ui-core";
 import { interruptPhase, releaseHeldInterrupt, type InterruptPhase } from "./chat-interrupt.js";
 
 /** How long "Stopped in 230 ms" stays beside the composer. */

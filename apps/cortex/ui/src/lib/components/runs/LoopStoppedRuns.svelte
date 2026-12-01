@@ -5,17 +5,17 @@
    * each with a chip from the stop's kind, what was done and left, a note field, a step grant
    * and **Continue** (the framework's `resumeRun` as a new linked run, opened on success) plus Open run. Renders
    * nothing when there are none. Loaded once on mount and after each Continue. Rules and
-   * client: `lib/loop-stop-resume.ts`; wording: `lib/run-stop.ts`.
+   * client: `lib/loop-stop-resume.ts`; wording and rules: ui-core (`run-stop.ts`, `resume-rules.ts`).
    */
   import { onMount } from "svelte";
   import Button from "$lib/components/kit/Button.svelte";
-  import ContinueStopped from "$lib/components/ContinueStopped.svelte";
+  import { ContinueStopped } from "@reactive-agents/svelte/components";
   import Status from "$lib/components/kit/Status.svelte";
-  import { runStatusChip } from "$lib/run-stop.js";
+  import { runStatusChip, type ContinueBody } from "@reactive-agents/ui-core";
   import { toast } from "$lib/stores/toast-store.js";
   import { crashedRunLabel } from "$lib/crashed-runs.js";
   import { goto } from "$app/navigation";
-  import { continueDeskRun, continuedRunPath, fetchLoopStoppedRuns, type ContinueBody, type LoopStoppedRunWire } from "$lib/loop-stop-resume.js";
+  import { continueDeskRun, continuedRunPath, fetchLoopStoppedRuns, type LoopStoppedRunWire } from "$lib/loop-stop-resume.js";
 
   interface Props {
     /** Told the Cortex run ids that can continue after every load (the Runs "Can continue" segment filters by them). */

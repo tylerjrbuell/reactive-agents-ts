@@ -1,6 +1,6 @@
 ---
 type: design-spec
-status: proposed
+status: in-progress (P0 and P1 done 2026-12-01; P2 to P5 open)
 created: 2026-12-01
 tags: [cortex, ui-core, svelte, ui, extraction, builder-features]
 ---
@@ -56,3 +56,9 @@ Per phase: `bun run repo verify` for ui-core, the binding package and Cortex; `b
 1. Package home for Svelte components: `packages/svelte` (recommended, matches React) or a new `packages/svelte-ui`?
 2. Order: P1 first (recommended), or P3 composer first because it is the most requested drop-in?
 3. Vue parity: schedule after P5, or only on demand?
+
+## Status notes (2026-12-01)
+
+- **P0 done.** `packages/svelte` builds with `tsup` (root, unchanged) then `svelte-package -i src/components -o dist/components`. Components live on a `./components` subpath (condition `svelte`), not the package root, so the root stays importable by plain Node and Bun tests without a Svelte loader. `./styles.css` documents the `--ra-*` variables (light, `[data-ra-theme="dark"]` / `.dark`). Icons are string ids resolved by a registry prop or context (`setIconRegistry`). Cortex imports the stylesheet first and aliases each `--ra-*` to its `--cortex-*` token in `ui/src/app.css`. The package typechecks with `svelte-check` (tsc cannot read `.svelte`).
+- **P1 done.** `run-stop`, `resume-offer`, `run-control-state`, `run-control-events`, `run-controls` (rules and ack reader) and the pure part of `loop-stop-resume` (now `resume-rules.ts`) moved to ui-core. `ContinueStopped` and `ControlButton` ship in `@reactive-agents/svelte/components`; Cortex's `ChatContinueCard`, `LoopStoppedRuns`, `ChatPauseButton` and `RunHeader` consume them. Left in Cortex: route clients and the `/durable` hint wording (`loop-stop-resume.ts`), the toast wording (`run-controls.ts`).
+- Small wording change: the crash headline reads "the app or the machine stopped" instead of naming Cortex.

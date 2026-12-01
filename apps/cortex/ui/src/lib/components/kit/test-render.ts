@@ -14,7 +14,8 @@ import { createRawSnippet, type Component, type Snippet } from "svelte";
 
 let registered = false;
 
-function registerSvelteLoader(): void {
+/** Register the `.svelte` loader (idempotent), for tests that import a component package before rendering. */
+export function registerSvelteLoader(): void {
   if (registered) return;
   registered = true;
   plugin({

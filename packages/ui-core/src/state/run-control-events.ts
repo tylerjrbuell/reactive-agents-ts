@@ -1,6 +1,6 @@
 /**
  * The framework's `RunControlRequested` / `RunControlApplied` events (a host asked a live run to pause,
- * stop or terminate; the run honoured it) as Cortex reads them. This is the one place that knows their
+ * stop or terminate; the run honoured it) as a UI reads them. This is the one place that knows their
  * wire shape (`packages/core/src/types/events/core-events.ts`): `kind` (`pause` | `stop` | `terminate`),
  * `requestedAt` on both, `appliedAt` and `latencyMs` on Applied. Everything else gets plain facts:
  *
@@ -13,7 +13,6 @@
  * (`beginControl` / `ackControl` / `settleControl`) still settles it, so nothing here is required.
  */
 import type { ControlKind, RunControlEventFacts } from "./run-control-state.js";
-import type { TimelineRow } from "./stores/timeline-filter.js";
 
 /** A control the run honoured, with how long the run took. */
 export interface AppliedControl {
@@ -80,12 +79,24 @@ export function controlDetailLines(f: ControlRowFacts): readonly string[] {
   return lines;
 }
 
+/** A timeline row for a control event: the base fields every timeline row has, plus the control facts. */
+export interface ControlTimelineRow {
+  readonly id: string;
+  readonly seq: number;
+  readonly ts: number;
+  readonly iteration: number;
+  readonly category: "control";
+  readonly kind: "run-control-applied" | "run-control-requested";
+  readonly title: string;
+  readonly control: ControlRowFacts;
+}
+
 /** A Timeline row for a control event, or `null` for any other event. */
 export function controlRowOf(
   msg: { readonly type: string; readonly payload: Readonly<Record<string, unknown>>; readonly ts: number },
   seq: number,
   iteration: number,
-): TimelineRow | null {
+): ControlTimelineRow | null {
   const facts = controlFactsOf(msg.type, msg.payload);
   if (facts === null) return null;
   const applied = facts.type === "RunControlApplied";
@@ -118,7 +129,10 @@ export function controlRowOf(
  * While the run is live that is "waiting to apply"; once it ended it is "not applied" (the run ended another way,
  * or the framework did not record the Applied).
  */
-export function settleControlRows(rows: readonly TimelineRow[], runEnded: boolean): TimelineRow[] {
+export function settleControlRows<R extends { readonly seq: number; readonly title: string; readonly control?: ControlRowFacts | undefined }>(
+  rows: readonly R[],
+  runEnded: boolean,
+): R[] {
   const applied = rows.filter((r) => r.control?.applied === true);
   return rows.map((r) => {
     const c = r.control;

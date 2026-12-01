@@ -13,6 +13,9 @@
 @import "@fontsource/jetbrains-mono/400-italic.css";
 @import "@fontsource/jetbrains-mono/500.css";
 @import "@fontsource/jetbrains-mono/700.css";
+/* The framework's component variables (`--ra-*` defaults). The alias layer below maps them onto
+   the Cortex tokens, so it must come after this import. */
+@import "@reactive-agents/svelte/styles.css";
 
 @tailwind base;
 @tailwind components;
@@ -249,6 +252,40 @@ textarea::placeholder {
   /* Panel inner bg — matches docs ra-panel-inner */
   --ra-surface-panel: #12131a;
 }
+
+/* ── Framework component variables, aliased to the Cortex tokens ──
+   `@reactive-agents/svelte` components (ContinueStopped, ControlButton) read the documented
+   `--ra-*` variables (packages/svelte/src/components/styles.css). Cortex does not rename its own
+   tokens: each framework variable points at the semantic token, so both themes follow
+   `html.dark` with no second set of values. Declared after the package import so these win. */
+:root {
+  --ra-bg:             var(--cortex-canvas);
+  --ra-surface:        var(--cortex-surface-1);
+  --ra-surface-raised: var(--cortex-surface-2);
+  --ra-border:         var(--cortex-line);
+  --ra-border-strong:  var(--cortex-line-strong);
+  --ra-fg:             var(--cortex-text);
+  --ra-fg-muted:       var(--cortex-text-2);
+  --ra-fg-subtle:      var(--cortex-text-3);
+  --ra-accent:         var(--cortex-accent);
+  --ra-accent-fill:    var(--cortex-accent-fill);
+  --ra-accent-fg:      #fff;
+  --ra-accent-tint:    var(--cortex-accent-tint);
+  --ra-signal:         var(--cortex-signal);
+  --ra-ok:             var(--cortex-ok);
+  --ra-warn:           var(--cortex-warn);
+  --ra-bad:            var(--cortex-bad);
+  --ra-focus:          var(--cortex-focus);
+  --ra-radius:         var(--cortex-r-ctl);
+  --ra-font:           var(--cortex-font-ui);
+  --ra-font-mono:      var(--cortex-font-data);
+  --ra-text-xs:        var(--cortex-t-xs);
+  --ra-text-sm:        var(--cortex-t-sm);
+  --ra-duration:       var(--cortex-d-fast);
+  --ra-measure:        var(--cortex-measure);
+}
+/* The running dot holds still under Cortex's own reduced-motion setting too. */
+html[data-motion="reduce"] [data-ra-status][data-tone="running"] .dot { animation: none; }
 
 /* ── Base font ────────────────────────────────────────────────── */
 html {

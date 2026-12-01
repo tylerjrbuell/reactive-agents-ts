@@ -3,7 +3,7 @@ import type { TraceEvent } from "@reactive-agents/trace";
 import type { ConvMessage } from "./trace-store.js";
 
 import { isHarnessEvent, type HarnessRow } from "../harness-rows.js";
-import type { ControlRowFacts } from "../run-control-events.js";
+import type { ControlRowFacts } from "@reactive-agents/ui-core";
 import { laneFromPurpose } from "../recorded-call-data.js";
 
 /** `harness` = the harness stepped in (streaks, redirects, early stops, loop guards, verifier; `lib/harness-rows.ts`). */

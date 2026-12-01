@@ -57,8 +57,7 @@
   import { runToChatSession } from "$lib/run-to-chat-session.js";
   import { deliverableCallsOf, foldJudgments, judgmentBadgeOf, safetyEntriesOf, safetySummaryOf } from "@reactive-agents/ui-core";
   import { safetyBadgeTone } from "$lib/run-safety.js";
-  import { controlNote } from "$lib/run-control-state.js";
-  import { appliedNote } from "$lib/run-control-events.js";
+  import { controlNote, appliedNote } from "@reactive-agents/ui-core";
   import { judgmentBadgeTone } from "$lib/run-judgments.js";
   import { loadCapabilities, strategyOptions } from "$lib/capabilities.js";
 

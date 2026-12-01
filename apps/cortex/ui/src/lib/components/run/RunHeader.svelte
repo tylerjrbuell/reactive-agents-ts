@@ -16,7 +16,8 @@
   import { continuedFromLink } from "$lib/run-continuation.js";
   import type { RunStatus } from "$lib/stores/run-store.js";
   import { safetyCountLabel, type SafetyBadgeTone } from "$lib/run-safety.js";
-  import { controlLabel, type ControlKind } from "$lib/run-control-state.js";
+  import type { ControlKind } from "@reactive-agents/ui-core";
+  import { ControlButton } from "@reactive-agents/svelte/components";
 
   interface Props {
     runId: string;
@@ -146,13 +147,13 @@
     {:else if p.status === "live" || p.status === "paused"}
       {@const c = p.control?.kind}
       {#if p.status === "live"}
-        <Button size="sm" icon={c === "pause" ? "clock" : "pause"} disabled={c !== undefined} aria-busy={c === "pause"} onclick={p.onPause}>{c === "pause" ? controlLabel("pause") : "Pause"}</Button>
+        <ControlButton kind="pause" pending={c} onclick={p.onPause} />
       {:else}
         <Button size="sm" icon="play" disabled={c !== undefined} onclick={p.onResume}>Resume</Button>
       {/if}
-      <!-- Stop while a Pause is pending is the escalation, so only a pending Stop / Terminate turns it off. -->
-      <Button size="sm" icon={c === "stop" ? "clock" : "stop"} disabled={c === "stop" || c === "terminate"} aria-busy={c === "stop"} onclick={p.onStop}>{c === "stop" ? controlLabel("stop") : "Stop"}</Button>
-      <Button size="sm" variant="danger" icon={c === "terminate" ? "clock" : undefined} disabled={c === "terminate"} aria-busy={c === "terminate"} onclick={p.onTerminate}>{c === "terminate" ? controlLabel("terminate") : "Terminate"}</Button>
+      <!-- Stop while a Pause is pending is the escalation, so only a pending Stop / Terminate turns it off (ui-core `controlDisabled`). -->
+      <ControlButton kind="stop" pending={c} onclick={p.onStop} />
+      <ControlButton kind="terminate" pending={c} onclick={p.onTerminate} />
       <span class="ctl-note" role="status" aria-live="polite" data-testid="run-control-note">{p.control?.note ?? ""}</span>
     {/if}
     {#if p.controlApplied}<span class="ctl-note" role="status" data-testid="run-control-applied">{p.controlApplied}</span>{/if}

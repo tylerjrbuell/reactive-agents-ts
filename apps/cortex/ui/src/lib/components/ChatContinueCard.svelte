@@ -3,24 +3,18 @@
    * The next step for an interrupted chat turn (stopped or paused by you, loop guard, budget,
    * timeout, error). When the latest assistant turn is a run that failed or was stopped and
    * the session's durable store holds a resumable run, the stop is shown under the thread
-   * with the actions that fit why it stopped (`lib/resume-offer.ts`). Resume / Continue call the
+   * with the actions that fit why it stopped (ui-core `resumeOfferOf`, drawn by the `ContinueStopped` block of `@reactive-agents/svelte`). Resume / Continue call the
    * framework's `resumeRun` through the server as a live turn (`resumeChatRun`): the thread fills
    * in while the run works. Retry runs the turn again. The offered run is also published so a
    * bare "continue" in the composer resumes it. A streamed turn carries no run stamp, so the
-   * stored run is looked up after each turn ends. Rules: `lib/loop-stop-resume.ts`.
+   * stored run is looked up after each turn ends. Rules: ui-core `resume-rules.ts`; Cortex routes: `lib/loop-stop-resume.ts`.
    */
   import { chatStore } from "$lib/stores/chat-store.js";
   import { continueOffer } from "$lib/stores/chat-continue-offer.js";
   import { resumeChatRun, resumeOffer } from "$lib/stores/chat-resume-offer.js";
-  import ContinueStopped from "$lib/components/ContinueStopped.svelte";
-  import {
-    continueTarget,
-    continueKindOf,
-    fetchChatResumable,
-    loopStopHint,
-    type ContinueBody,
-    type ResumableRunWire,
-  } from "$lib/loop-stop-resume.js";
+  import { ContinueStopped } from "@reactive-agents/svelte/components";
+  import { continueTarget, continueKindOf, type ContinueBody, type ResumableRunWire } from "@reactive-agents/ui-core";
+  import { fetchChatResumable, loopStopHint } from "$lib/loop-stop-resume.js";
 
   interface Props {
     sessionId: string;

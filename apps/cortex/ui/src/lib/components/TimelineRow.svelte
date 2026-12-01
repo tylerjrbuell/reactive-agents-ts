@@ -8,7 +8,7 @@
   import type { TimelineRow } from "../stores/timeline-filter.js";
   import BoundedText from "$lib/components/BoundedText.svelte";
   import Button from "$lib/components/kit/Button.svelte";
-  import { controlDetailLines } from "$lib/run-control-events.js";
+  import { controlDetailLines } from "@reactive-agents/ui-core";
   interface Props {
     row: TimelineRow;
     expanded: boolean;

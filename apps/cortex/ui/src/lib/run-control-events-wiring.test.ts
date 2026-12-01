@@ -1,6 +1,7 @@
+/** The Cortex stores that read the framework's run-control events (the pure mapping is pinned in ui-core `run-control-events.test.ts`). */
 import { describe, expect, it } from "bun:test";
 import { get, writable } from "svelte/store";
-import { appliedNote, appliedOf, controlDetailLines, controlFactsOf, controlRowOf, settleControlRows } from "./run-control-events.js";
+import { controlDetailLines, controlFactsOf, controlRowOf, settleControlRows } from "@reactive-agents/ui-core";
 import { createRunControls } from "./stores/run-control.js";
 import { createTimelineStore } from "./stores/timeline-store.js";
 import { eventPreview } from "./run-event-log.js";
@@ -8,22 +9,6 @@ import type { RunState } from "./stores/run-store.js";
 
 const REQ = { taskId: "t", kind: "stop", requestedAt: 1_000 };
 const APP = { taskId: "t", kind: "stop", requestedAt: 1_000, appliedAt: 1_230, latencyMs: 230 };
-
-describe("controlFactsOf (the one mapping from the framework's wire shape)", () => {
-  it("reads Requested and Applied; derives latency when the event lacks it; ignores other events and unknown verbs", () => {
-    expect(controlFactsOf("RunControlRequested", REQ)).toEqual({ type: "RunControlRequested", kind: "stop", at: 1_000 });
-    expect(controlFactsOf("RunControlApplied", APP)).toEqual({ type: "RunControlApplied", kind: "stop", at: 1_230, latencyMs: 230 });
-    expect(controlFactsOf("RunControlApplied", { kind: "pause", requestedAt: 10, appliedAt: 25 })?.latencyMs).toBe(15);
-    expect(controlFactsOf("ToolCallStarted", REQ)).toBeNull();
-    expect(controlFactsOf("RunControlRequested", { kind: "freeze" })).toBeNull();
-  });
-
-  it("words the applied state", () => {
-    expect(appliedNote(appliedOf(controlFactsOf("RunControlApplied", APP)!)!)).toBe("Stopped in 230 ms");
-    expect(appliedNote({ kind: "pause" })).toBe("Paused");
-    expect(appliedOf({ type: "RunControlRequested", kind: "stop" })).toBeNull();
-  });
-});
 
 describe("run controls: the framework's events end the pending state", () => {
   const gated = () => {
@@ -89,8 +74,7 @@ describe("timeline rows", () => {
     expect(live[0]!.title).toBe("Stop requested · waiting to apply");
   });
 
-  it("controlRowOf ignores other events; settleControlRows keeps an answered request as is", () => {
-    expect(controlRowOf({ type: "ToolCallStarted", payload: {}, ts: 1 }, 0, 1)).toBeNull();
+  it("settleControlRows keeps an answered request as is", () => {
     const rows = [controlRowOf(ev("RunControlRequested", REQ, 1), 0, 1)!, controlRowOf(ev("RunControlApplied", APP, 2), 1, 1)!];
     expect(settleControlRows(rows, true)[0]!.title).toBe("Stop requested");
   });
