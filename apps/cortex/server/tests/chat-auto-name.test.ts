@@ -21,6 +21,31 @@ describe("chat auto-naming", () => {
     expect(cleanChatTitle('Title: "XRP Price Lookup."\nextra')).toBe("XRP Price Lookup");
   });
 
+  it("cleanChatTitle unwraps a JSON-object title, bare, fenced or multi-line", () => {
+    expect(cleanChatTitle('{"title": "Serving Reactive Agents via MCP"}')).toBe("Serving Reactive Agents via MCP");
+    expect(cleanChatTitle('```json\n{"Title": "Fenced Title."}\n```')).toBe("Fenced Title");
+    expect(cleanChatTitle('{\n  "name": "Pretty Printed"\n}')).toBe("Pretty Printed");
+  });
+
+  it("cleanChatTitle never returns raw JSON: no title key or broken JSON gives empty", () => {
+    expect(cleanChatTitle('{"summary": "x"}')).toBe("");
+    expect(cleanChatTitle('{"title": 5}')).toBe("");
+    expect(cleanChatTitle('{"title": "unterminated')).toBe("");
+    expect(cleanChatTitle("{}")).toBe("");
+  });
+
+  it("a JSON-object model title is stored as plain text", async () => {
+    const { svc, db, cleanup } = setup(async () => '{"title": "Serving Reactive Agents via MCP"}');
+    try {
+      const id = await svc.createSession({ agentConfig: cfg });
+      (svc as unknown as { persistTurn: (...a: unknown[]) => void }).persistTurn(id, "how do I serve agents via mcp", "ok", 5, undefined);
+      await tick();
+      expect(getChatSession(db, id)!.name).toBe("Serving Reactive Agents via MCP");
+    } finally {
+      cleanup();
+    }
+  });
+
   it("names a fresh chat instantly, then upgrades to the model title", async () => {
     const { svc, db, cleanup } = setup(async () => '"Crypto Price Check"');
     try {
