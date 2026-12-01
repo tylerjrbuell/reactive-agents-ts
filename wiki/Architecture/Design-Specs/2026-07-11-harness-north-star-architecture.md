@@ -13,6 +13,8 @@ builds-on:
 
 # Harness North-Star Architecture — how the harness should function
 
+> **Terms (2026-12-01):** names follow [[2026-12-01-reactive-agents-ontology|the Reactive Agents ontology]]. The run-ending decision is the **exit gate**; per-iteration building blocks are **kernel capabilities**, not phases.
+
 **Owner question:** "Determine the way the harness should function ideally to provide best
 overall performance and the best architecture to build highly effective, flexible and
 controllable agents with a fantastic DX."

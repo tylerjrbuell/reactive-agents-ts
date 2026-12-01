@@ -1,5 +1,7 @@
 # 09 — The Unified Program (Canonical North Star)
 
+**Terms:** [[../Design-Specs/2026-12-01-reactive-agents-ontology|the Reactive Agents ontology]] (ratified 2026-12-01) is the single source for harness, kernel, strategy, gates and units of work; "Strand K — Kernel" below names the harness overhaul programme, and "kernel" elsewhere means the one reasoning loop.
+
 **Status:** CANONICAL sequencing + convergence authority for all Reactive Agents work.
 **Rewritten in place 2026-08-12** (ratification event). This replaces a 354-line
 document whose last ~260 lines were a chronological amendment stack (07-22 → 07-29),

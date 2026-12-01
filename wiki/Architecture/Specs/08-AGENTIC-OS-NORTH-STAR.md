@@ -1,8 +1,10 @@
 # 08 — The Canonical Agentic OS (North Star v6.0)
 
+> **Terms:** [[../Design-Specs/2026-12-01-reactive-agents-ontology|the Reactive Agents ontology]] (2026-12-01) defines harness, kernel, gates and units of work; arc "exit gates" are called milestone gates so "exit gate" means only the run-ending decision.
+>
 > **Status:** Ratified direction (2026-07-05). Successor to `05-DESIGN-NORTH-STAR.md` §6 for forward sequencing; the 8 pillars of `00-VISION.md` remain the constitution and are NOT amended — this spec is how they get fully realized.
 >
-> **2026-07-08 program note:** cross-strand SEQUENCING (arc ordering, release slicing) now lives in [[09-UNIFIED-PROGRAM|09 — The Unified Program]] — the kernel meta-loop overhaul (Strand K) executes before Arcs 2–4, and convergence rulings C1–C7 there bind this spec's overlaps (Arc 1 event log → RunLedger; receipt/contract/gate unifications). Arc CONTENT, exit gates, honest-claims law, and non-goals here are unchanged and authoritative.
+> **2026-07-08 program note:** cross-strand SEQUENCING (arc ordering, release slicing) now lives in [[09-UNIFIED-PROGRAM|09 — The Unified Program]] — the kernel meta-loop overhaul (Strand K) executes before Arcs 2–4, and convergence rulings C1–C7 there bind this spec's overlaps (Arc 1 event log → RunLedger; receipt/contract/gate unifications). Arc CONTENT, milestone gates, honest-claims law, and non-goals here are unchanged and authoritative.
 >
 > **One line:** Reactive Agents stops being a framework and becomes an **operating system for cognition** — runs are processes, execution history is version control, trust is a type, the runtime learns the model it drives, and every run can improve the platform. The model is the CPU; RA is everything that made CPUs usable.
 
@@ -103,7 +105,7 @@ Five trust systems exist disconnected: `packages/verification` (semantic entropy
 - Downstream contract: `if (!receipt.grounded) …` — trust becomes a type, not a dashboard.
 - **Honest-claims note (binding):** the receipt is **graded evidence, not a truth certificate**. Verdicts derive from heuristic + LLM-tier analyzers and carry a confidence + method field (`heuristic | llm-judge | tool-verified`); the Ed25519 signature certifies **provenance and integrity** (this run, this config, this evidence, untampered) — never correctness. Receipt copy and docs must say this; a signed wrong verdict presented as truth would burn the honesty brand the receipt exists to express. Receipt claim-calibration (false-verified rate on the bench suite) is measured and published like any other claim.
 
-**Arc 1 exit gate:** full-replay determinism test green (same log + same overrides → identical outcome, provider nondeterminism logged); fork-diff demo scripted end-to-end; receipt present on every `run()` including non-durable; the 90-second demo recorded.
+**Arc 1 milestone gate:** full-replay determinism test green (same log + same overrides → identical outcome, provider nondeterminism logged); fork-diff demo scripted end-to-end; receipt present on every `run()` including non-durable; the 90-second demo recorded.
 
 ## 5. Arc 2 — The Boundary + The Gate
 
@@ -125,7 +127,7 @@ The builder itself must not lie. Two silent no-ops found live in one probe sessi
 - Unify `packages/eval` (user-facing BYO) with the benchmarks lift-gate/ledger (private): one report shape, `rax eval gate` runs on user suites. The ≥3pp/≤15% discipline ships as a product feature.
 - This gate is the validator Arc 4's self-improvement requires — build it before the loop, per the June-24 de-risking logic.
 
-**Arc 2 exit gate:** policy enforcement test matrix green (deny/approve/budget-exceed at execute()); a user-authored suite runs `rax eval gate` outside the repo; honesty default-on decision recorded with ablation evidence.
+**Arc 2 milestone gate:** policy enforcement test matrix green (deny/approve/budget-exceed at execute()); a user-authored suite runs `rax eval gate` outside the repo; honesty default-on decision recorded with ablation evidence.
 
 ## 6. Arc 3 — The Team (Extreme Ownership process tree)
 
@@ -138,7 +140,7 @@ The builder itself must not lie. Two silent no-ops found live in one probe sessi
 5. **Real orchestrator-workers**: implement the pattern (today falls through to sequential), wire the dormant worker-pool reliability tracking.
 6. **Catalog breadth** (map-reduce/debate/pipeline variants) LAST, gated behind the M8 bench (GH #42) per falsification discipline — multi-agent only wins on decomposable tasks; prove it before headlining it.
 
-**Arc 3 exit gate:** two RA agents on separate machines complete a delegated task end-to-end with receipt verification; a team run crash-resumes; Cortex team view live.
+**Arc 3 milestone gate:** two RA agents on separate machines complete a delegated task end-to-end with receipt verification; a team run crash-resumes; Cortex team view live.
 
 ## 7. Arc 4 — The Flywheel + The Commons (the self-calibrating runtime)
 
@@ -154,7 +156,7 @@ The builder itself must not lie. Two silent no-ops found live in one probe sessi
 7. **Harness packages**: compose harnesses as publishable artifacts with a manifest; publishing a quality claim requires an attached, replayable gate receipt. The ecosystem inherits the evidence culture.
 8. **Verifiable self-improvement** (the crown, only after 1–7): trace → diagnose → propose harness mutation → replay-validate on held-out logs (Arc 1) → adopt only on gate pass (Arc 2) → ledger entry. The agent gets a changelog of itself, every entry evidenced.
 
-**Arc 4 exit gate:** an unknown Ollama model auto-calibrates and improves across 10 runs (measured); a skill contributed from one install improves a fresh install's run (measured, consented); one harness package published with a receipt.
+**Arc 4 milestone gate:** an unknown Ollama model auto-calibrates and improves across 10 runs (measured); a skill contributed from one install improves a fresh install's run (measured, consented); one harness package published with a receipt.
 
 ## 8. Cross-cutting duties (threaded through arcs, not separate)
 
