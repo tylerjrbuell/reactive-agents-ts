@@ -10,7 +10,15 @@ import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { createSpinner, kv, muted, fail, section, info, hint, warn, formatCost } from "../ui.js";
 import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
-import { admitCliAgentFile, admitTrust, mcpConfigTrust } from "../agent-file.js";
+import { admitCliAgentFile, admitTrust, mcpConfigTrust, terminalPrompt } from "../agent-file.js";
+import {
+  APPROVE_MODES,
+  NO_RUN_POLICY_FLAGS,
+  isApproveMode,
+  makeCliApprover,
+  resolveRunPolicy,
+  type RunPolicyFlags,
+} from "../run-policy.js";
 import {
   missingProviderKeyError,
   resolveCliProviderKey,
@@ -75,6 +83,20 @@ const HELP = `
     --model <model>       Model identifier
     --name <name>         Agent name (default: cli-agent)
     --tools               Enable the built-in tools (files, web, code)
+    --workspace <dir>     Keep file tools (and the shell) inside <dir>
+                          (agent file: tools.workspace)
+    --workspace-context   Add the workspace's listing, manifest scripts and
+                          AGENTS.md to the prompt (tools.workspaceContext)
+    --terminal            Give the model shell-execute (allowlisted commands,
+                          run in the workspace) (tools.terminal). Off by default
+    --allow-command <cmd> Add <cmd> to the shell allowlist; repeatable; needs
+                          --terminal (tools.terminal.additionalCommands)
+    --approve <mode>      Gate mutating tools (file-write, file-edit,
+                          code-execute, shell-execute): ask = y/N on this
+                          terminal, refused when there is none; deny = refuse
+                          every gated call (approvalPolicy, mode "block")
+                          These flags override the agent file's matching
+                          fields and keep the rest.
     --reasoning           Enable reasoning strategies
     --mcp-config <path>   Path to MCP server config JSON (default: .rax/mcp.json
                           when present; stdio servers need --trust-file)
@@ -107,10 +129,11 @@ const HELP = `
     rax run --agent helper.agent.json "Plan a trip" --model gpt-4o-mini
     rax run --agent downloaded.agent.json --trust-file "Summarize the repo"
     echo "List files" | rax run --tools --events jsonl
+    rax run --tools --workspace ./my-app --terminal --allow-command gh --approve ask "Fix the failing test"
 `.trimEnd();
 
 /** Parsed `rax run` flags. */
-interface RunOptions {
+export interface RunOptions {
   readonly promptParts: string[];
   provider?: Provider;
   model?: string;
@@ -128,6 +151,8 @@ interface RunOptions {
   durable: boolean;
   testScenarioPath?: string;
   enableCortex: boolean;
+  /** Workspace, terminal and approval flags. */
+  policy: RunPolicyFlags;
 }
 
 /** Flags that take a value: a missing value is a usage error, not a silent default. */
@@ -140,9 +165,18 @@ const VALUE_FLAGS = new Set([
   "--mcp",
   "--events",
   "--test-scenario",
+  "--workspace",
+  "--allow-command",
+  "--approve",
 ]);
 
-function parseRunArgs(args: readonly string[]): RunOptions {
+/**
+ * Parse `rax run` arguments. Exits 2 on a usage error.
+ *
+ * @param args - Arguments after `run`
+ */
+export function parseRunArgs(args: readonly string[]): RunOptions {
+  let policy: RunPolicyFlags = NO_RUN_POLICY_FLAGS;
   const opts: RunOptions = {
     promptParts: [],
     trustFile: false,
@@ -155,6 +189,7 @@ function parseRunArgs(args: readonly string[]): RunOptions {
     events: false,
     durable: false,
     enableCortex: false,
+    policy,
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -199,6 +234,18 @@ function parseRunArgs(args: readonly string[]): RunOptions {
       opts.stream = true;
     } else if (arg === "--cortex") {
       opts.enableCortex = true;
+    } else if (arg === "--workspace") {
+      policy = { ...policy, workspace: args[++i] };
+    } else if (arg === "--workspace-context") {
+      policy = { ...policy, workspaceContext: true };
+    } else if (arg === "--terminal") {
+      policy = { ...policy, terminal: true };
+    } else if (arg === "--allow-command") {
+      policy = { ...policy, allowCommands: [...policy.allowCommands, args[++i]] };
+    } else if (arg === "--approve") {
+      const mode = args[++i];
+      if (!isApproveMode(mode)) exitUsageError(`Unknown --approve mode: "${mode}". Valid: ${APPROVE_MODES.join(", ")}`);
+      policy = { ...policy, approve: mode };
     } else if (arg.startsWith("--")) {
       exitUsageError(`Unknown option: ${arg}`, "Run `rax run --help` for usage.");
     } else {
@@ -208,6 +255,10 @@ function parseRunArgs(args: readonly string[]): RunOptions {
   if (opts.stream && opts.events) {
     exitUsageError("--stream and --events cannot be combined: --events jsonl already streams every event");
   }
+  if (policy.allowCommands.length > 0 && !policy.terminal) {
+    exitUsageError("--allow-command extends the shell allowlist: add --terminal to enable the shell");
+  }
+  opts.policy = policy;
   return opts;
 }
 
@@ -342,6 +393,19 @@ export async function runAgent(args: string[]): Promise<void> {
     builder = builder.withTools({ builtins: true });
   }
 
+  // Workspace, terminal and approval flags: the user's own consent, so no
+  // trust gate, but each enabled capability is named on stderr (even --quiet).
+  const policy = resolveRunPolicy(opts.policy, fileConfig, makeCliApprover(terminalPrompt()));
+  try {
+    if (policy.tools) builder = builder.withTools(policy.tools);
+  } catch (err) {
+    exitUsageError(err instanceof Error ? err.message : String(err));
+  }
+  if (policy.approvalPolicy) builder = builder.withApprovalPolicy(policy.approvalPolicy);
+  for (const notice of policy.notices) console.error(warn(notice));
+  // `--approve ask` reads y/N on this terminal: no spinner or status line over the question.
+  const asksOnTerminal = opts.policy.approve === "ask";
+
   // `--verbose` promises phase-by-phase detail. Off a TTY the framework is
   // quiet unless a verbosity is set, so state it explicitly.
   if (opts.verbose) {
@@ -353,7 +417,7 @@ export async function runAgent(args: string[]): Promise<void> {
   // On a TTY the framework draws its own live status line. `--quiet` promises
   // output only, and `--stream` / `--events` write to the same terminal, so they
   // turn the status renderer off through its documented host switch.
-  if (quiet || opts.stream) {
+  if (quiet || opts.stream || asksOnTerminal) {
     process.env.REACTIVE_AGENTS_DISABLE_STATUS_MODE = "true";
   }
   const frameworkStatusLine =
@@ -410,7 +474,8 @@ export async function runAgent(args: string[]): Promise<void> {
 
     // The framework's status line already shows progress on a TTY; a second
     // spinner on the same terminal interleaves with it.
-    const execSpin = quiet || opts.stream || frameworkStatusLine ? null : createSpinner("Executing...");
+    const execSpin =
+      quiet || opts.stream || frameworkStatusLine || asksOnTerminal ? null : createSpinner("Executing...");
     // Until the run ends, an emptied event loop must not read as success.
     process.exitCode = EXIT_CODES.failed;
     const handle = agent.runStream(prompt, {

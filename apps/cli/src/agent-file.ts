@@ -259,16 +259,17 @@ export function trustLines(trust: AgentFileTrust): string[] {
 export interface TrustPrompt {
   /** True when a person can answer (stdin and stderr are terminals). */
   readonly interactive: boolean;
-  /** Ask a yes/no question; resolves to the typed answer. */
-  readonly ask: (question: string) => Promise<string>;
+  /** Ask a yes/no question; resolves to the typed answer. An aborted `signal` rejects. */
+  readonly ask: (question: string, signal?: AbortSignal) => Promise<string>;
 }
 
-const terminalPrompt = (): TrustPrompt => ({
+/** The real terminal: asks on stderr, reads stdin. Also used by `rax run --approve ask`. */
+export const terminalPrompt = (): TrustPrompt => ({
   interactive: Boolean(process.stdin.isTTY) && Boolean(process.stderr.isTTY),
-  ask: async (question) => {
+  ask: async (question, signal) => {
     const rl = createInterface({ input: process.stdin, output: process.stderr });
     try {
-      return await rl.question(question);
+      return await rl.question(question, signal ? { signal } : {});
     } finally {
       rl.close();
     }

@@ -1,0 +1,5 @@
+---
+"@reactive-agents/cli": minor
+---
+
+`rax run` can now point an agent at a project and set its safety policy from the command line. `--workspace <dir>` keeps the file tools (and the shell) inside `<dir>`; `--workspace-context` adds the workspace's listing, manifest scripts and AGENTS.md to the prompt; `--terminal` gives the model `shell-execute` (off by default), and `--allow-command <cmd>` (repeatable, needs `--terminal`) adds commands to its allowlist; `--approve ask|deny` gates mutating tools (`file-write`, `file-edit`, `code-execute`, `shell-execute`). `ask` asks y/N on the terminal and refuses the call when there is no terminal; `deny` refuses every gated call. Each flag maps to one builder option and overrides the agent file field it shadows (`tools.workspace`, `tools.workspaceContext`, `tools.terminal`, `tools.terminal.additionalCommands`, `approvalPolicy.mode`), keeping the file's other fields. A flag counts as your consent, so it needs no `--trust-file`, but rax names each capability it enabled in one line on stderr.
