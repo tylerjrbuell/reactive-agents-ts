@@ -61,6 +61,29 @@ export type {
 } from "./attribution.js"
 export { aggregateCohort, compareCohorts, renderCohortDelta } from "./cohort.js"
 export type { CohortStats, CohortDelta } from "./cohort.js"
+/** Per-LLM-call context economy: section sizes, shipped tool schemas, window losses, and their readers. */
+export {
+  apportionSectionTokens,
+  cachedInputTokens,
+  exchangeByCallId,
+  exchangePurpose,
+  isContextAttribution,
+  isContextWindowSize,
+  isToolSchemaManifest,
+  resolveToolSchemaBodies,
+} from "./context-attribution.js"
+export type {
+  ApportionedSection,
+  ContextAttribution,
+  ContextItemChange,
+  ContextItemChangeKind,
+  ContextSectionKind,
+  ContextSectionSize,
+  ContextWindowSize,
+  TokenCountSource,
+  ToolSchemaManifest,
+  ToolSchemaWireSize,
+} from "./context-attribution.js"
 export { TraceBridgeLayer } from "./layer.js"
 export { toTraceEvent } from "./normalize.js"
 export { validateRationale, isRationale } from "./rationale.js"

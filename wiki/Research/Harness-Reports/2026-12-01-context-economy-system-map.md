@@ -43,7 +43,13 @@ Scripts and outputs are in `2026-12-01-context-economy-system-map/`.
    The schema budget scales with the window. So a 128K model is *allowed* 31.5K tokens of schemas per turn, and gpt-4o-mini used 22.5K.
 6. **A real interaction defect: compaction bills schemas in kernel-JSON units.** 0d3319340 fixed that unit error in the schema budget but not in compaction. With all 40 fixture Notion tools visible at a 32K window, compaction's message limit falls to its **2,000-char floor**. See interaction I5.
 
-**Recommendation:** design **D1**, a need-sized schema allocator with compact-then-expand rendering. Before that, the instrument fix in D2(a): cached-token accounting. Predicted effect on the recorded gpt-4o-mini runs: **-63% to -75% of `think` input tokens**. On qwen3:4b: **-3% to +0%** at a 4K budget. Pass-rate risk is real but bounded, and the ablation design is below. D3 is a later correctness item. Do not build D4.
+> **Correction (2026-12-01, same day, instrument).** G1 below was wrong. `llm-exchange.response.cacheReadTokensIn` exists and every gpt-4o-mini exchange in this A/B carries it. Only the bench report hard-coded 0. Re-read from the traces (`packages/benchmarks/src/context-starvation-ablation.ts report`, fixed in §8):
+> - **gpt-4o-mini cached share of input: 90.2% (off), 86.0% (on).** Turn 0: 79.7-79.8%. This is cross-run reuse, because runs ran back to back on one prefix. Later turns: 95.0% (off), 88.3% (on).
+> - **Billed tokens per run** (`(in - cached) + out`): off 7,347, on 13,301 (**+81%**). Raw: off 66,432, on 87,361 (+31.5%). The ledger's +28.8% "billed" overhead was raw. Re-run the gate on the regenerated report before citing either figure.
+> - qwen3:4b (Ollama) reports no cache count. Its runs are now *unmeasured*, not 0.
+> - **Consequences.** I7 ("churn likely defeats caching") is mostly falsified on gpt-4o-mini: later turns already hit 88-95%. D2(b)'s -34% estimate is void. Its headroom is the 6.7pp later-turn gap between arms. D1 mostly removes *cached* tokens on cached tiers. Judge it on priced input (`uncached + rate x cached`), not on the billed-token leg, which under-counts its savings.
+
+**Recommendation:** design **D1**, a need-sized schema allocator with compact-then-expand rendering. Before that, the instrument fix in D2(a): cached-token accounting (done in the bench, see the correction above). Predicted effect on the recorded gpt-4o-mini runs: **-63% to -75% of `think` input tokens**. On qwen3:4b: **-3% to +0%** at a 4K budget. Pass-rate risk is real but bounded, and the ablation design is below. D3 is a later correctness item. Do not build D4.
 
 ## 1. Ledger (done first)
 
@@ -256,7 +262,7 @@ Reading: on gpt-4o-mini a 4K budget gets within 6pp of the oracle. On qwen the n
 **Predicted.**
 - Raw tokens: about 0.
 - Priced input on gpt-4o-mini, if OpenAI caches the about-22K prefix on turns 2 and later at 50% price: about -34% of `think` input cost (2.6 of 3.6 turns x 95% prefix x 50%). On Anthropic (read at 10% of price) the cut would be larger.
-- **This is an estimate: no cached count exists in any trace** (G1).
+- ~~This is an estimate: no cached count exists in any trace (G1).~~ **Void:** the traces carry cache counts, and later gpt turns already hit 88-95% (see the correction under Verdict).
 
 **Risk:** stableToolList ablation 2026-11-10: -6.7pp (not significant), -6.5% tokens, OPT-IN. Accuracy is neutral within noise.
 
@@ -292,7 +298,7 @@ Reading: on gpt-4o-mini a 4K budget gets within 6pp of the oracle. On qwen the n
 
 | # | Gap | Effect | Owner |
 |---|---|---|---|
-| G1 | `llm-exchange` has no cached-input count. The bench report hard-codes `cacheReadTokens: 0` (`packages/benchmarks/src/context-starvation-ablation.ts:303`). | The gate's "billed" equals raw. It cannot see D2 at all, and the A/B's `cacheHit 0.0%` is not a measurement. | benchmarks: harness-warden. Event field: kernel-warden (`R/kernel/observable-llm.ts` already maps `cacheReadInputTokens`). |
+| G1 | ~~`llm-exchange` has no cached-input count.~~ **Corrected:** the field exists (`response.cacheReadTokensIn`) and gpt traces carry it. Only the bench report hard-coded `cacheReadTokens: 0`. | The gate's "billed" equalled raw, and the A/B's `cacheHit 0.0%` was not a measurement. Fixed in the bench (§8). | harness-warden (done) |
 | G2 | `llm-exchange` logs assistant tool calls as `[tool_use:name]` without arguments, and does not log tool-schema size. | Schema share after turn 0 is a residual upper bound. | kernel-warden (producer) |
 | G3 | `projection-rendered` drops per-section chars (`think.ts:362` maps sections to names only). | Composition must be rebuilt from text. | kernel-warden |
 
@@ -305,6 +311,47 @@ Reading: on gpt-4o-mini a 4K budget gets within 6pp of the oracle. On qwen the n
 - **The corpus is uncontrolled.** Its tiers mix Cortex chat, benches and tests. The "mid/test" provider rows (73 turns) are excluded from the table and included in the pooled figures, where they are 0.1% of tokens. There is no Anthropic tier in the window.
 - **The fact-reuse metric** matches literal numbers, ids and URLs only.
 - **I5** is shown by arithmetic on the fixture tools, not by a recorded run at HEAD.
+
+## 8. Instrument: per-call context attribution (trace schema + emission spec)
+
+Owner decision "instrument, then D1". Cortex asked for the same record independently.
+
+### Design: optional fields on `llm-exchange`, not a new event
+
+One `llm-exchange` per call already joins the request, the real `tokensIn`, the cache count and the purpose. A separate `context-attributed` event would need a join key back to the exchange, and that join key is the missing `callId`. Optional fields keep one record per call with no join. Un-mediated calls (classifier, synthesis) still get `callId`, window and tool manifest from the wrapper. Only `context` needs the kernel.
+
+**Honest-claims limit.** No provider reports tokens per section, only one input total per call. So section `tokens` carry `tokenSource: "estimate" | "tokenizer"`. The reader `apportionSectionTokens` scales the parts to the real `tokensIn` and labels the result `apportioned`. "Real tokens per section" (the Cortex ask) is not deliverable without a per-model tokenizer.
+
+### Landed in `packages/trace` (uncommitted)
+
+- `src/context-attribution.ts`: types `ContextAttribution`, `ContextSectionSize`, `ContextItemChange`, `ToolSchemaManifest`, `ContextWindowSize`, `TokenCountSource`, plus shape guards. Readers:
+  - `exchangePurpose` returns `"unknown"` when absent.
+  - `cachedInputTokens` returns `undefined` when unreported, never 0.
+  - `apportionSectionTokens`.
+  - `resolveToolSchemaBodies` walks back to the last exchange with the same hash.
+  - `exchangeByCallId`.
+- `src/events.ts`: on `llm-exchange`: `callId`, `promptPrefixHash`, `toolSurfaceHash`, `contextWindow`, `toolSchemas`, `context`. On `tool-call-start`/`-end` and `signal-rendered`: `llmCallId`. All optional; `REQUIRED_FIELDS_BY_KIND` is unchanged.
+- `src/normalize.ts`: maps the new fields through a widened view and drops malformed values. **Fault fixed:** `promptPrefixHash`/`toolSurfaceHash` are published by `R/kernel/utils/diagnostics.ts:684-685` but normalize dropped them, so no trace ever carried the W2 prefix hashes.
+- Tests: `tests/context-attribution.test.ts` (12). Old exchanges still parse and read.
+
+### Emission spec (producers; trace reads them as soon as they are stamped)
+
+Order: core-warden (types), then provider-warden (`traceContext`), then kernel-warden and tools-warden (emits). Trace needs no reordering: it reads the fields defensively.
+
+| Field | Emit at | Change | Owner |
+|---|---|---|---|
+| `callId` | Allocate once per think call in `R/kernel/capabilities/reason/think.ts` before the signal stamp at `:635`. Pass it to `prepare-think-gateway-call.ts:297` (`traceContext`). Fallback allocation for un-mediated calls in `R/kernel/observable-llm.ts:245`. Publish at `R/kernel/utils/diagnostics.ts:669`. | Unique per call, so do not reuse `deriveRequestId` (`diagnostics.ts:523`): it collides when one iteration makes two calls of one kind. | kernel-warden. Type: `packages/core/src/types/events/harness-events.ts:418` (core-warden) and `packages/llm-provider/src/types.ts:605` `traceContext` (provider-warden). |
+| `purpose` always present | None needed. `observable-llm.ts:267` stamps it on mediated calls, and the reader returns `"unknown"` otherwise. | Do not widen `LlmCallPurpose` with an "unknown" member. | none |
+| `promptPrefixHash`, `toolSurfaceHash` | Already published (`diagnostics.ts:684-685`) | Now mapped by normalize. | harness-warden (done) |
+| `contextWindow {tokens, source}` | `observable-llm.ts:228` (`resolveContextWindow`, `R/kernel/utils/context-window-fallback.ts:23`) | Return which input won: provider `resolvedParams`, `.withModel({numCtx})`, or the capability row. | kernel-warden |
+| `toolSchemas {hash, tools[{name, wireChars}], bodies?}` | `R/kernel/capabilities/reason/prepare-think-gateway-call.ts:273`, from `wireTools` (exact wire JSON, after the head-truncation guard) | Hash the ordered bodies. Include `bodies` only when the hash differs from `state.meta.lastToolSchemaHash`, held beside `lastShippedTools` (`wire-facts.ts:26,120`). Keep it run-scoped in KernelMeta, never module state. Thread it via `traceContext`. | kernel-warden. `traceContext` type: provider-warden. |
+| `context.sections` | Parts are built in `R/assembly/stages/system-prompt.ts:56` (environment, persona, tool reference, skills `:89`, goal), `think.ts:645` (driver, rationale, tool index), `think.ts:596-650` (guidance, sent as a trailing user message), `R/assembly/stages/volatile-tail.ts:36` (standing frame), and the wire messages at `prepare-think-gateway-call.ts:290` (task, history, tool results by role). | Record `chars` per part at the place that builds it, and do not re-derive from the joined string. `tokens` is chars over the tier's chars-per-token rate, with `tokenSource: "estimate"`. | kernel-warden |
+| `context.changes` | dropped/compacted: `R/assembly/stages/compact-history.ts:90` (`recordCompaction`; `CompactionResult.droppedRefs`, `R/assembly/compaction.ts:78`). compressed: `think.ts:345` (projection `compressions`). spilled: `packages/tools/src/scratchpad-spill.ts:65` (`setScratchpadBounded`). | Spill must return the spilled key to the kernel so think can list it. Another warden is editing `compact-history.ts` for I5 now: sequence this after that lands. | kernel-warden; spill return: tools-warden |
+| `response.cacheReadTokensIn` | Already carried end to end: providers (`anthropic.ts:825`, `openai.ts:597,952`, `gemini.ts:199`, `litellm.ts:228`), then `observable-llm.ts:288`. | No producer work. Ollama has no cache count, so the field stays absent. | none |
+| `tool-call-start`/`-end` `.llmCallId` | `R/kernel/state/kernel-hooks.ts:138,190`; `R/kernel/capabilities/act/tool-observe.ts:650,753` | Think stores the producing call's `callId` on state, and act stamps it. Harness-initiated calls leave it absent. | kernel-warden. Types: `packages/core/src/types/events/core-events.ts:252,277` (core-warden). |
+| `signal-rendered.llmCallId` | `think.ts:635`, `R/kernel/policy/run-posture.ts:178` | Needs the call's `callId` allocated before the stamp (see the first row). | kernel-warden. Type: `harness-events.ts:752` (core-warden). |
+
+Overlap to retire once `toolSchemas` lands: `guard-fired{guard:"wire-request"}.toolsShipped` (`wire-facts.ts:104`) records the same names. Keep its provenance and drop the duplicate list.
 
 ## Reproduction
 

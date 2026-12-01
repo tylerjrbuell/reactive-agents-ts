@@ -12,6 +12,7 @@
 //   bun context-starvation-ablation.ts run --arm on|off --model <m> --k 5 --out <runs.jsonl> [--budget-s 560] [--trace-root <dir>]
 //   bun context-starvation-ablation.ts report --in <runs.jsonl> --out <session-report.json>
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { ReactiveAgents } from "@reactive-agents/runtime";
@@ -41,6 +42,12 @@ interface RunRecord {
   readonly llmCalls: number;
   readonly tokensIn: number;
   readonly tokensOut: number;
+  /**
+   * Input tokens served from the provider's prompt cache, summed over the
+   * run's `llm-exchange` events. ABSENT when no exchange reported a cache
+   * count (Ollama never does): unmeasured, not 0.
+   */
+  readonly cacheReadTokensIn?: number;
   readonly meanTokensInPerTurn: number;
   readonly maxTokensInPerTurn: number;
   readonly toolCalls: number;
@@ -108,6 +115,29 @@ function readTrace(dir: string): TraceEvent[] {
 }
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Cached input tokens over the run's exchanges, from `response.cacheReadTokensIn`.
+ * `undefined` when no exchange carried the field: the provider does not report
+ * a cache count, so the figure is unmeasured and must not read as 0 hits.
+ */
+function cachedInputOf(events: readonly TraceEvent[]): number | undefined {
+  let sum: number | undefined;
+  for (const e of events) {
+    if (e["kind"] !== "llm-exchange" || !isRec(e["response"])) continue;
+    const n = e["response"]["cacheReadTokensIn"];
+    if (typeof n === "number") sum = (sum ?? 0) + n;
+  }
+  return sum;
+}
+
+/** A record's cached tokens; records written before the field existed are re-read from their trace. */
+function cachedInputOfRecord(r: RunRecord): number | undefined {
+  if (r.cacheReadTokensIn !== undefined) return r.cacheReadTokensIn;
+  // The 2026-12-01 A/B recorded `--trace-root` unexpanded ("~/.cache/...").
+  const dir = r.traceDir.startsWith("~/") ? join(homedir(), r.traceDir.slice(2)) : r.traceDir;
+  return existsSync(dir) ? cachedInputOf(readTrace(dir)) : undefined;
+}
 
 function messagesText(e: TraceEvent): string {
   const msgs = e["messages"];
@@ -188,6 +218,7 @@ async function runOne(arm: "on" | "off", model: string, taskId: string, rep: num
   ).length;
   const completed = events.find((x) => x["kind"] === "run-completed");
   const tokensIn = turnsIn.reduce((a, b) => a + b, 0);
+  const cacheReadTokensIn = cachedInputOf(events);
 
   return {
     arm,
@@ -202,6 +233,7 @@ async function runOne(arm: "on" | "off", model: string, taskId: string, rep: num
     llmCalls: turnsIn.length,
     tokensIn,
     tokensOut,
+    ...(cacheReadTokensIn !== undefined ? { cacheReadTokensIn } : {}),
     meanTokensInPerTurn: turnsIn.length ? Math.round(tokensIn / turnsIn.length) : 0,
     maxTokensInPerTurn: turnsIn.length ? Math.max(...turnsIn) : 0,
     toolCalls: starts.length,
@@ -290,17 +322,22 @@ function reportCmd(): void {
         if (rs.length === 0) continue;
         const acc = mean(rs.map((r) => (r.passed ? 1 : 0)));
         const tok = mean(rs.map((r) => r.tokensIn + r.tokensOut));
+        // Billed = (input - cache read) + output, the RunScore contract. A run
+        // whose provider reported no cache count is unmeasured: cacheReadTokens
+        // stays absent and billed equals raw, never a fabricated 0-hit figure.
+        const cached = rs.map(cachedInputOfRecord);
+        const billed = rs.map((r, i) => Math.max(0, r.tokensIn - (cached[i] ?? 0)) + r.tokensOut);
         taskReports.push({
           taskId: t.id,
           modelVariantId: model,
           variantId: arm === "on" ? "csf-on" : "csf-off",
           variantLabel: arm === "on" ? "87ab67ab3 as committed" : "87ab67ab3 reverted",
-          runs: rs.map((r) => ({
+          runs: rs.map((r, i) => ({
             runIndex: r.rep,
             dimensions: [{ dimension: "accuracy", score: r.passed ? 1 : 0 }],
             tokensUsed: r.tokensIn + r.tokensOut,
-            billedTokens: r.tokensIn + r.tokensOut,
-            cacheReadTokens: 0,
+            billedTokens: billed[i],
+            ...(cached[i] !== undefined ? { cacheReadTokens: cached[i] } : {}),
             durationMs: r.durationMs,
             status: r.error && !r.timedOut ? "error" : "pass",
             endStatus: r.endStatus,
@@ -309,8 +346,9 @@ function reportCmd(): void {
           meanScores: [{ dimension: "accuracy", score: acc }],
           variance: acc * (1 - acc),
           meanTokens: tok,
-          meanBilledTokens: tok,
-          meanCacheReadTokens: 0,
+          meanBilledTokens: mean(billed),
+          // TaskReport contract: 0 when unreported (the gate reads `?? 0`).
+          meanCacheReadTokens: mean(cached.map((c) => c ?? 0)),
           meanDurationMs: mean(rs.map((r) => r.durationMs)),
           passRate: mean(rs.map((r) => (r.error ? 0 : 1))),
           solveRate: acc,

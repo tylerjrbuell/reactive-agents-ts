@@ -44,6 +44,29 @@ import type {
   StructuredOutputReportedTraceEvent,
   RunCostFinalizedEvent,
 } from "./events.js";
+import { isContextAttribution, isContextWindowSize, isToolSchemaManifest } from "./context-attribution.js";
+
+/**
+ * Context-economy fields (2026-12-01) the producers will stamp before core's
+ * event types carry them. Read through this widened view and shape-checked, so
+ * a malformed value is dropped instead of reaching a reader. Once core types
+ * them, the reads stay correct unchanged.
+ */
+type ContextEconomyFields = {
+  readonly callId?: unknown
+  readonly llmCallId?: unknown
+  readonly contextWindow?: unknown
+  readonly toolSchemas?: unknown
+  readonly context?: unknown
+}
+
+const nonEmpty = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
+
+/** `{ llmCallId }` when the raw event carries a non-empty one, else `{}`. */
+const llmCallIdOf = (raw: object): { readonly llmCallId?: string } => {
+  const id = nonEmpty((raw as ContextEconomyFields).llmCallId);
+  return id !== undefined ? { llmCallId: id } : {};
+};
 
 export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
   switch (raw._tag) {
@@ -363,6 +386,8 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
     }
 
     case "LLMExchangeEmitted": {
+      const econ = raw as typeof raw & ContextEconomyFields
+      const callId = nonEmpty(econ.callId)
       const ev: LLMExchangeEvent = {
         kind: "llm-exchange",
         runId: raw.taskId,
@@ -381,6 +406,15 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         ...(raw.purpose ? { purpose: raw.purpose } : {}),
         temperature: raw.temperature,
         maxTokens: raw.maxTokens,
+        // Context economy (2026-12-01). The two hashes are already on core's
+        // event (W2) but were dropped here, so no trace carried them. The rest
+        // are shape-checked; absent or malformed stays absent.
+        ...(callId !== undefined ? { callId } : {}),
+        ...(raw.promptPrefixHash !== undefined ? { promptPrefixHash: raw.promptPrefixHash } : {}),
+        ...(raw.toolSurfaceHash !== undefined ? { toolSurfaceHash: raw.toolSurfaceHash } : {}),
+        ...(isContextWindowSize(econ.contextWindow) ? { contextWindow: econ.contextWindow } : {}),
+        ...(isToolSchemaManifest(econ.toolSchemas) ? { toolSchemas: econ.toolSchemas } : {}),
+        ...(isContextAttribution(econ.context) ? { context: econ.context } : {}),
         response: raw.response,
       }
       return ev
@@ -412,6 +446,7 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         // Additive (core 2026-11-11): the post-heal arguments, when the emitter
         // has them. Absent stays absent, so older traces are byte-identical.
         ...(raw.args !== undefined ? { args: raw.args } : {}),
+        ...llmCallIdOf(raw),
       }
       return ev
     }
@@ -472,6 +507,7 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         ...(raw.args !== undefined ? { args: raw.args } : {}),
         ...(r ? { result: r.value, resultTruncated: r.truncated || raw.resultTruncated === true } : {}),
         ...(raw.error ? { error: raw.error } : {}),
+        ...llmCallIdOf(raw),
       }
       return ev
     }
@@ -615,6 +651,7 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         signalId: raw.signalId,
         renderedInIter: raw.renderedInIter,
         renderedSection: raw.renderedSection,
+        ...llmCallIdOf(raw),
       }
       return ev
     }

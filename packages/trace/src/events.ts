@@ -1,6 +1,7 @@
 // packages/trace/src/events.ts
 
 import type { Rationale } from "./rationale.js"
+import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest } from "./context-attribution.js"
 import type { RunContext, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, StructuredOutputReport, RunAbortReason } from "@reactive-agents/core"
 
 // NOTE: LifecyclePhase lives in @reactive-agents/runtime, not @reactive-agents/core.
@@ -353,6 +354,11 @@ export interface ToolCallEvent extends TraceEventBase {
   readonly error?: string
   /** Optional rationale (v0.11.x). Only set on "tool-call-start". */
   readonly rationale?: Rationale
+  /**
+   * `callId` of the `llm-exchange` whose response requested this call
+   * (2026-12-01). Absent on harness-initiated calls and older traces.
+   */
+  readonly llmCallId?: string
 }
 
 export interface MessageAppendedEvent extends TraceEventBase {
@@ -461,8 +467,9 @@ export interface GuardFiredEvent extends TraceEventBase {
  *   - systemPrompt and messages may be truncated (with `truncated: true`)
  *   - rawResponse is sampled (full text up to a soft cap; otherwise prefix)
  *
- * Tool schemas sent are recorded by name only; full schemas live in
- * KernelStateSnapshot when needed.
+ * Tool schemas sent are recorded by name (`toolSchemaNames`) and, when the
+ * emitter supplies it, by per-tool wire size with full bodies on hash change
+ * (`toolSchemas`, see context-attribution.ts).
  */
 export interface LLMExchangeEvent extends TraceEventBase {
   readonly kind: "llm-exchange"
@@ -492,6 +499,24 @@ export interface LLMExchangeEvent extends TraceEventBase {
   readonly purpose?: LlmCallPurpose
   readonly temperature?: number
   readonly maxTokens?: number
+  // ─── Context economy (2026-12-01). All optional: older traces load unchanged. ───
+  /**
+   * Unique id of this call within the run, allocated before the request is
+   * sent. Join key for `llmCallId` on `tool-call-start`/`-end` and
+   * `signal-rendered`. Not `LLMRequestCompleted.requestId`, which repeats when
+   * one iteration makes two calls of the same kind.
+   */
+  readonly callId?: string
+  /** Hash of the cacheable system-prompt prefix as sent (pre-truncation). */
+  readonly promptPrefixHash?: string
+  /** Hash of the ordered tool NAMES sent. Bodies: `toolSchemas.hash`. */
+  readonly toolSurfaceHash?: string
+  /** The window the call ran against. */
+  readonly contextWindow?: ContextWindowSize
+  /** Per-tool wire sizes of the shipped schemas, bodies on hash change. */
+  readonly toolSchemas?: ToolSchemaManifest
+  /** Per-section sizes and items lost this iteration (kernel think calls only). */
+  readonly context?: ContextAttribution
   readonly response: {
     readonly content: string
     readonly truncated?: boolean
@@ -618,6 +643,11 @@ export interface SignalRenderedEvent extends TraceEventBase {
   readonly renderedInIter: number
   /** Prompt section the signal was rendered into. */
   readonly renderedSection: SignalRenderSection
+  /**
+   * `callId` of the `llm-exchange` whose request carried the signal
+   * (2026-12-01). Absent on older traces.
+   */
+  readonly llmCallId?: string
 }
 
 /**
