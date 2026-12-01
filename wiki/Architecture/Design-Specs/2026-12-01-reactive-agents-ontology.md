@@ -1,6 +1,6 @@
 ---
 type: design-spec
-status: draft
+status: ratified
 created: 2026-12-01
 tags: [ontology, glossary, docs, dx, harness, kernel, terminology]
 ---
@@ -73,7 +73,7 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 - **Kernel** (`packages/reasoning/src/kernel`, `reactKernel`, `KernelState`) — the one reasoning loop every strategy runs on. It repeats iterations until the exit gate ends the pass. There is one kernel; strategies configure it. *Retire:* "ReAct kernel" as a separate thing, "kernel" for the whole harness.
 - **Kernel step** (`ThoughtKernel`) — the contract for one iteration: state in, state out. Custom kernels implement it. *Retire:* "a kernel" meaning one step; say "kernel step".
 - **Kernel capability** (`kernel/capabilities/*`) — one of the ten things an iteration is built from: sense, comprehend, attend, recall, reason, decide, act, verify, reflect, learn. *Retire:* calling them "phases".
-- **Kernel step function** (reasoning `Phase` type) — the function type for a pluggable piece of a kernel step. See open decision 2 (rename to avoid the core `Phase` clash).
+- **Kernel step function** (`KernelStepFn`; formerly the reasoning `Phase` type) — the function type for a pluggable piece of a kernel step.
 
 ### Strategy
 
@@ -114,7 +114,7 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 - **Events** (`EventBus`, `AgentEvent`) — the typed stream every layer publishes.
 - **Trace** — the recorded event log of one run (JSONL), replayable.
 - **Receipt** (`TrustReceipt`) — a signed summary of what a run did and why it ended.
-- **rax-diagnose** — the CLI that explains a recorded run (`rax-diagnose cause <run>`). See open decision 4.
+- **`rax diagnose`** — the command that explains a recorded run (`rax diagnose cause <run>`); `rax-diagnose` is the same tool as a standalone binary.
 
 ### Apps
 
@@ -128,10 +128,10 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 3. **Code:** JSDoc on public exports uses these terms; no symbol renames in this pass except the decisions below.
 4. **Check:** a docs gate fails on retired terms in public pages (list in the gate, with allowed exceptions such as changelog history).
 
-## Open decisions (owner)
+## Owner decisions (ratified 2026-12-01)
 
-1. **Tagline.** Today: "An open-source TypeScript agent harness for controllable execution…". Proposed: "An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs." Keeps "harness" as the core idea without making it the product's name.
-2. **`Phase` clash.** Rename the reasoning kernel `Phase` type to `KernelStepFn` (deprecated alias `Phase` kept one release), so `Phase` means only the 12 lifecycle phases.
+1. **Tagline:** "An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs." The harness is the core idea, not the product's name.
+2. **`Phase` clash:** the reasoning kernel `Phase` type is renamed `KernelStepFn`, with a deprecated `Phase` alias for one release; `Phase` then means only the 12 lifecycle phases.
 3. **Arc "exit gate" in spec 08** becomes "milestone gate" (internal only).
-4. **CLI spelling.** `rax-diagnose` (29 hits) vs `rax diagnose` (44 hits): pick one public spelling, keep the other as an alias.
-5. **RI stability label.** `stability.md` marks reactive-intelligence experimental while the npm README says it is on by default. Pick one truthful statement.
+4. **CLI spelling:** public docs use `rax diagnose` (the `rax` namespace); the `rax-diagnose` binary stays as an alias and is named once where installation is described.
+5. **Reactive Intelligence:** on by default (`ReactiveAgentBuilder._enableReactiveIntelligence = true`, verified), labelled experimental because it is still evolving. Both stability.md and the npm README say: "on by default; experimental — its configuration and behavior may change between minor releases".
