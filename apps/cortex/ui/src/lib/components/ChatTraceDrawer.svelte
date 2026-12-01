@@ -12,6 +12,8 @@
   import { formatSessionCost as formatCost } from "$lib/stores/chat-cost.js";
   import ChatTurnTimeline from "$lib/components/ChatTurnTimeline.svelte";
   import ContextSources from "$lib/components/ContextSources.svelte";
+  import ContextWindowPanel from "$lib/components/context/ContextWindowPanel.svelte";
+  import LlmCallDrawer from "$lib/components/llm-call/LlmCallDrawer.svelte";
   import RunContinuation from "$lib/components/run/RunContinuation.svelte";
   import { continuedFromLink } from "$lib/run-continuation.js";
   import TracePanel from "$lib/components/TracePanel.svelte";
@@ -119,7 +121,8 @@
   let openRuns = $state<Record<string, boolean>>({});
 
   $effect(() => {
-    if (tab !== "trace") return;
+    // The Context tab's window breakdown reads the same trace file, so it loads for that tab too.
+    if (tab !== "trace" && tab !== "context") return;
     const t = turn;
     if (!t) {
       trace = { kind: "empty", reason: "Send a message to record a run trace." };
@@ -158,6 +161,10 @@
         }
       });
   });
+
+  // The Context tab's window breakdown: the main run's timeline, and its own call drawer for "Inspect call".
+  const mainRun = $derived(trace.kind === "ready" ? (trace.runs.find((r) => r.depth === 0) ?? trace.runs[0]) : undefined);
+  let inspectingCall = $state<number | null>(null);
 
   async function copyJsonl() {
     if (trace.kind !== "ready") return;
@@ -287,6 +294,11 @@
     {/if}
     {#if tab === "context"}
       <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-4">
+        {#if trace.kind === "empty" || trace.kind === "error"}
+          <p class="m-0 text-[12px] text-[var(--cortex-text-3)]">{trace.kind === "error" ? `Could not load the trace: ${trace.message}` : trace.reason} The window breakdown needs the run trace.</p>
+        {:else}
+          <ContextWindowPanel timeline={mainRun?.timeline ?? []} window={sessionContext.contextLimit ?? undefined} loading={trace.kind !== "ready"} live={turn?.streaming === true} onInspect={(c) => (inspectingCall = c.id)} />
+        {/if}
         <ContextSources skills={turn?.skills} recall={turn?.recalled ? { reported: true, items: turn.recalled } : undefined} agentId={session?.stableAgentId} runId={turn?.runId} settledKey={turn?.streaming ? "" : "done"} />
         <section>
           <h4 class="m-0 mb-1.5 text-[11px] font-medium text-[var(--cortex-text-2)]">Session</h4>
@@ -394,3 +406,5 @@
     {/if}
   </div>
 </aside>
+
+<LlmCallDrawer timeline={mainRun?.timeline ?? []} openId={inspectingCall} onselect={(id) => (inspectingCall = id)} onclose={() => (inspectingCall = null)} contextWindow={sessionContext.contextLimit ?? undefined} />

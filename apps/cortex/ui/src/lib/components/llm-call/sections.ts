@@ -8,11 +8,14 @@ import SignalsSection from "./SignalsSection.svelte";
 import PromptSection from "./PromptSection.svelte";
 import MessagesSection from "./MessagesSection.svelte";
 import ExecutedSection from "./ExecutedSection.svelte";
+import ContextSection from "./ContextSection.svelte";
 
 /** Props every inspector section component takes. */
 export interface SectionProps {
   readonly call: CallInspection;
   readonly diff: CallDiff | null;
+  /** The model's context window in tokens, when the host knows it. */
+  readonly window?: number | undefined;
 }
 
 /**
@@ -23,6 +26,7 @@ export const SECTION_COMPONENTS: Record<SectionId, Component<SectionProps>> = {
   response: ResponseSection,
   tools: ToolsSection,
   signals: SignalsSection,
+  context: ContextSection,
   prompt: PromptSection,
   messages: MessagesSection,
   executed: ExecutedSection,

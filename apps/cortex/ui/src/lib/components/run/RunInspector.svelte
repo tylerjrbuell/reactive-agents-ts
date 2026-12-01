@@ -12,6 +12,8 @@
   import DecisionLog from "$lib/components/DecisionLog.svelte";
   import SignalMonitor from "$lib/components/SignalMonitor.svelte";
   import ContextGauge from "$lib/components/ContextGauge.svelte";
+  import ContextWindowPanel from "$lib/components/context/ContextWindowPanel.svelte";
+  import type { TimelineGroup } from "$lib/stores/timeline-store.js";
   import MemoryPanel from "$lib/components/MemoryPanel.svelte";
   import ContextSources from "$lib/components/ContextSources.svelte";
   import { runSkillsFromLive } from "$lib/skill-row.js";
@@ -43,6 +45,12 @@
     debrief: unknown;
     launchParams: Record<string, unknown> | null;
     events: PanelEvent[];
+    /** The run's event timeline: the Context tab's "where the window went" reads the model calls from it. */
+    timeline: readonly TimelineGroup[];
+    /** The model's context window in tokens, when the framework reported it. */
+    contextWindow?: number | undefined;
+    /** Open the LLM call inspector on this call (the Context tab's "Inspect call"). */
+    onInspectCall: (call: { readonly id: number; readonly iteration: number }) => void;
     messageCount: number;
     strategyLabel: (id: string) => string;
     onSelectIteration: (n: number) => void;
@@ -66,6 +74,9 @@
     debrief,
     launchParams,
     events,
+    timeline,
+    contextWindow,
+    onInspectCall,
     messageCount,
     strategyLabel,
     onSelectIteration,
@@ -101,6 +112,7 @@
     {:else if tab === "signal"}
       <SignalMonitor data={signal} onselectIteration={onSelectIteration} />
     {:else if tab === "context"}
+      <ContextWindowPanel {timeline} window={contextWindow} live={status === "live"} loading={status === "loading"} onInspect={onInspectCall} />
       <ContextSources skills={runSkillsFromLive(events)} recall={runRecallFromLive(events)} {agentId} {runId} settledKey={status === "live" ? "" : status} />
       <ContextGauge {events} />
     {:else if tab === "memory"}

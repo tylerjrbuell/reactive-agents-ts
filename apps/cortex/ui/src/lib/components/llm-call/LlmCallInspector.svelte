@@ -20,8 +20,10 @@
     /** The `CallInspection.id` to show. */
     selectedId: number | null;
     onselect: (id: number) => void;
+    /** The model's context window in tokens, when known (the Context window section's denominator). */
+    contextWindow?: number | undefined;
   }
-  const { calls, selectedId, onselect }: Props = $props();
+  const { calls, selectedId, onselect, contextWindow }: Props = $props();
 
   const uid = $props.id();
   const index = $derived(calls.findIndex((c) => c.id === selectedId));
@@ -97,7 +99,7 @@
           <span class="sum">{sectionSummary(s, call, diff)}</span>
         </button>
         {#if open}
-          <div class="sb" id="{uid}-{s.id}"><Body {call} {diff} /></div>
+          <div class="sb" id="{uid}-{s.id}"><Body {call} {diff} window={contextWindow} /></div>
         {/if}
       </section>
     {/each}

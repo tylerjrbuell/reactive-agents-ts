@@ -22,6 +22,15 @@ describe("inspector section registry", () => {
     for (const s of INSPECTOR_SECTIONS) expect(s.title.length).toBeGreaterThan(0);
   });
 
+  test("the context window section applies to every call and summarises the biggest share, marked estimated", () => {
+    const ctx = INSPECTOR_SECTIONS.find((s) => s.id === "context");
+    expect(ctx?.title).toBe("Context window");
+    expect(applicableSections(INSPECTOR_SECTIONS, bare()).map((s) => s.id)).toContain("context");
+    expect(ctx && sectionSummary(ctx, bare(), null)).toBe("not recorded");
+    const [c] = buildCallInspections([ev(1, 1, { kind: "llm-exchange", systemPrompt: "x".repeat(400) })]);
+    expect(ctx && c && sectionSummary(ctx, c, null)).toBe("100 tokens (estimated), mostly system prompt 100%");
+  });
+
   test("a section whose `applies` is false is hidden", () => {
     const ids = applicableSections(INSPECTOR_SECTIONS, bare()).map((s) => s.id);
     expect(ids).not.toContain("signals");

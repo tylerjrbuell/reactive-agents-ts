@@ -8,9 +8,11 @@
  * makes the compiler demand the component. Pure: no Svelte.
  */
 import type { CallDiff, CallInspection } from "./llm-call-inspection.js";
+import { attributeContext } from "./context-attribution.js";
+import { formatShare, formatTokens } from "./context-chart.js";
 
 /** Every section id the inspector knows. Extend this union and the registry together. */
-export type SectionId = "response" | "tools" | "signals" | "prompt" | "messages" | "executed";
+export type SectionId = "response" | "tools" | "signals" | "context" | "prompt" | "messages" | "executed";
 
 /** One inspector section. */
 export interface InspectorSection {
@@ -58,6 +60,17 @@ export const INSPECTOR_SECTIONS: readonly InspectorSection[] = [
     defaultOpen: true,
     applies: (c) => c.signals.length > 0,
     summary: (c) => count(c.signals.length, "signal"),
+  },
+  {
+    id: "context",
+    title: "Context window",
+    defaultOpen: false,
+    applies: () => true,
+    summary: (c) => {
+      const a = attributeContext(c);
+      if (!a.top) return NOT_RECORDED;
+      return `${formatTokens(a.total)} tokens${a.estimated ? " (estimated)" : ""}, mostly ${a.top.label.toLowerCase()} ${formatShare(a.top.share)}`;
+    },
   },
   {
     id: "prompt",

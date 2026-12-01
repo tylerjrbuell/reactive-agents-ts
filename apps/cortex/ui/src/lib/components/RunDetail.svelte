@@ -23,6 +23,7 @@
   import CompareWithPicker from "$lib/components/run/CompareWithPicker.svelte";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { loopCallIds } from "$lib/llm-call-inspection.js";
+  import { contextWindowOf } from "$lib/context-attribution.js";
   import TracePanel from "$lib/components/TracePanel.svelte";
   import RunFinalDeliverable from "$lib/components/RunFinalDeliverable.svelte";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
@@ -192,6 +193,7 @@
   const messageCount = $derived(countReasoningStepDisplayMessagesInRunEvents($runStore.events));
   const panelEvents = $derived($runStore.events.map((m: CortexLiveMsg) => ({ type: m.type, payload: m.payload, ts: m.ts })));
   // Safety lane: guardrails, verifiers, budgets, context, calibration and controller interventions (ui-core).
+  const contextWindow = $derived(contextWindowOf(panelEvents));
   const safetyEntries = $derived(safetyEntriesOf(panelEvents));
   const safetySummary = $derived(safetySummaryOf(safetyEntries));
   // Judgments: every typed judgment the run asked, failed or compared in shadow (ui-core).
@@ -215,7 +217,7 @@
   let traceFocus = $state<{ loop: number } | null>(null);
   const traceLoops = $derived(new Set($traceStore.filter((f) => f.kind !== "final").map((f) => f.iteration)));
   // "Inspect call" links (cause evidence) open the LLM call inspector the trace panel hosts.
-  let traceInspect = $state<{ loop: number } | null>(null);
+  let traceInspect = $state<{ loop: number; callId?: number } | null>(null);
   const callLoops = $derived(new Set(loopCallIds($timelineStore).keys()));
   /** The header's safety count: open the Safety tab and bring the inspector into view (it stacks under the trace below 1360px). */
   function openSafety() {
@@ -520,7 +522,7 @@
       />
       <RunLiveToolCalls events={$runStore.events} live={!isRunSettled($runStore.status)} />
       <!-- The Answer panel above shows the final answer, so the trace does not open it again. -->
-      <TracePanel autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} />
+      <TracePanel autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} {contextWindow} />
     </div>
     <RunInspector
       bind:tab
@@ -533,6 +535,9 @@
       debrief={$runStore.debrief}
       launchParams={$runStore.launchParams}
       events={panelEvents}
+      timeline={$timelineStore}
+      {contextWindow}
+      onInspectCall={(call) => (traceInspect = { loop: call.iteration, callId: call.id })}
       {messageCount}
       {strategyLabel}
       safety={safetyEntries}

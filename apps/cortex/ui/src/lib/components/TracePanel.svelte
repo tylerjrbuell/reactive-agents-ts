@@ -40,7 +40,9 @@
     /** Safety marks by loop (ui-core `safetySummaryOf(...).byLoop`): a badge on each loop row where something stepped in. */
     safetyMarks?: ReadonlyMap<number, SafetyLoopMark>;
     /** Open the LLM call inspector on this loop's call (a new object each request, like `focus`). */
-    inspect?: { readonly loop: number } | null;
+    inspect?: { readonly loop: number; /** Open this exact call instead of the loop's first. */ readonly callId?: number } | null;
+    /** The model's context window in tokens, when known: the inspector's Context window section divides by it. */
+    contextWindow?: number | undefined;
   }
 
   // Default `[]` alone is inferred as `never[]` and breaks element typing in `{#each}`.
@@ -57,6 +59,7 @@
     focus = null,
     safetyMarks,
     inspect = null,
+    contextWindow,
   }: Props = $props();
 
   // ── LLM call inspector (one drawer for the run view and the chat trace) ──
@@ -64,7 +67,7 @@
   const loopCalls = $derived(loopCallIds(timeline));
   $effect(() => {
     if (!inspect) return;
-    const id = untrack(() => loopCalls.get(inspect.loop));
+    const id = inspect.callId ?? untrack(() => loopCalls.get(inspect.loop));
     if (id !== undefined) inspecting = id;
   });
 
@@ -192,7 +195,7 @@
   </div>
 </section>
 
-<LlmCallDrawer {timeline} openId={inspecting} loading={status === "loading"} onselect={(id) => (inspecting = id)} onclose={() => (inspecting = null)} />
+<LlmCallDrawer {timeline} openId={inspecting} loading={status === "loading"} onselect={(id) => (inspecting = id)} onclose={() => (inspecting = null)} {contextWindow} />
 
 <style>
   .trace {

@@ -21,8 +21,10 @@
     loading?: boolean;
     onselect: (id: number) => void;
     onclose: () => void;
+    /** The model's context window in tokens, when known. */
+    contextWindow?: number | undefined;
   }
-  const { timeline, openId, loading = false, onselect, onclose }: Props = $props();
+  const { timeline, openId, loading = false, onselect, onclose, contextWindow }: Props = $props();
 
   const built = $derived.by((): { calls: readonly CallInspection[]; error: string } => {
     if (openId === null) return { calls: [], error: "" };
@@ -44,7 +46,7 @@
       {:else if loading && built.calls.length === 0}
         <p class="note">Loading the run…</p>
       {:else}
-        <LlmCallInspector calls={built.calls} selectedId={openId} {onselect} />
+        <LlmCallInspector calls={built.calls} selectedId={openId} {onselect} {contextWindow} />
       {/if}
     </Overlay>
   </div>
