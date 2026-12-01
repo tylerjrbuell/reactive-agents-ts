@@ -209,6 +209,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.defaultStrategy` | `reactive` \| `plan-execute-reflect` \| `tree-of-thought` \| `reflexion` \| `adaptive` \| `direct` \| `code-action` \| `blueprint` | no |  |
 | `reasoning.enableStrategySwitching` | `boolean` | no |  |
 | `reasoning.fallbackStrategy` | `string` | no |  |
+| `reasoning.harness.actionGrounding` | `boolean` | no |  |
 | `reasoning.harness.actOrAnswer` | `boolean` \| `"proactive"` \| `"auto"` | no |  |
 | `reasoning.harness.assemblyDebug` | `boolean` | no |  |
 | `reasoning.harness.auditRationale` | `boolean` | no |  |
@@ -238,6 +239,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.harness.toolResultBudgetChars` | `number` | no |  |
 | `reasoning.harness.treeOfThoughtExploreBudgetMs` | `number` | no |  |
 | `reasoning.harness.verboseRules` | `boolean` | no |  |
+| `reasoning.harness.verifyCommand` | `string` | no |  |
 | `reasoning.harness.wrapUpReserve` | `boolean` | no |  |
 | `reasoning.harness.writeCoverage` | `boolean` | no |  |
 | `reasoning.maxStrategySwitches` | `number` | no |  |

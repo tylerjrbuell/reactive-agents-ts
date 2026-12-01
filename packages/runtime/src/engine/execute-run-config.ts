@@ -151,6 +151,9 @@ export function buildRunConfigSnapshot(args: {
     actOrAnswerSource: actOrAnswer.source,
     inputCoverage: harness.inputCoverage === true,
     writeCoverage: harness.writeCoverage === true,
+    actionGrounding: harness.actionGrounding === true,
+    // Presence only: the command text stays out of the trace.
+    verifyCommand: harness.verifyCommand !== undefined,
     stableToolList: harness.stableToolList === true,
     compactCallConstraints: harness.compactCallConstraints === true,
     budgetAnswerTurn: harness.budgetAnswerTurn === true,

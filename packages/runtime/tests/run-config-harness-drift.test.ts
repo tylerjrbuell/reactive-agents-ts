@@ -35,6 +35,8 @@ const EVERY_FIELD: Required<HarnessConfig> = {
   actOrAnswer: "proactive",
   inputCoverage: true,
   writeCoverage: true,
+  actionGrounding: true,
+  verifyCommand: "bun test",
   stableToolList: true,
   compactCallConstraints: true,
   budgetAnswerTurn: true,

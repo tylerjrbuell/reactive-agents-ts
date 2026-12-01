@@ -40,6 +40,19 @@ export const HarnessConfigSchema = Schema.Struct({
    */
   writeCoverage: Schema.optional(Schema.Boolean),
   /**
+   * Action grounding. Opt-in: a run asked to change something with no
+   * successful action call (or whose answer claims a change when every action
+   * call failed) ends `failed`. Off by default pending ablation.
+   * (`RA_ACTION_GROUNDING=1`)
+   */
+  actionGrounding: Schema.optional(Schema.Boolean),
+  /**
+   * Verify command (e.g. `"bun test"`). Run through `shell-execute` after a run
+   * with a successful action call; a non-zero exit makes the run `failed`.
+   * Unset = none. (`RA_VERIFY_COMMAND`)
+   */
+  verifyCommand: Schema.optional(Schema.String),
+  /**
    * Stable tool list. Opt-in: a kernel pass picks its tool list on the first
    * think turn and keeps it, only appending tools (via `discover-tools` or a
    * tool the model uses). The tool block at the head of the prompt stays the

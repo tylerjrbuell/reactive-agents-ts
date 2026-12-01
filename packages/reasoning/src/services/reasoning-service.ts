@@ -19,7 +19,7 @@ import type { SynthesisConfig } from "../context/synthesis-types.js";
 import type { KernelMetaToolsConfig } from "../types/kernel-meta-tools.js";
 import { CurrentModelRouting } from "../kernel/llm-gateway.js";
 import type { ModelRoutingPool } from "../kernel/policy/purpose-routing.js";
-import { RunEnvelope, buildRunEnvelope, withMaxCallsPerTool, withCurrentTurnText, withModelFacet } from "../kernel/envelope/run-envelope.js";
+import { RunEnvelope, buildRunEnvelope, withMaxCallsPerTool, withCurrentTurnText, withModelFacet, withActionTask } from "../kernel/envelope/run-envelope.js";
 import type { RunEnvelopeData } from "../kernel/envelope/run-envelope.js";
 import { CurrentRunBudget, makeRunBudgetMeter, withRunBudgetMeter } from "../kernel/run-budget.js";
 
@@ -289,10 +289,14 @@ export const ReasoningServiceLive = (
               // `maxCallsPerTool` rides the envelope, so every strategy enforces it
               // without forwarding it (kernel gate + direct-dispatch budget). So
               // does the model facet: every kernel pass runs on the run's provider,
-              // context profile and calibration mode.
+              // context profile and calibration mode. The task rides the policy
+              // only when the action-grounding arm is on (withActionTask).
               withModelFacet(
                 withCurrentTurnText(
-                  withMaxCallsPerTool(params.envelope ?? buildRunEnvelope(), params.maxCallsPerTool),
+                  withActionTask(
+                    withMaxCallsPerTool(params.envelope ?? buildRunEnvelope(), params.maxCallsPerTool),
+                    params.taskDescription,
+                  ),
                   params.currentTurnText,
                 ),
                 {

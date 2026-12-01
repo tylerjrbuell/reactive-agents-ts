@@ -92,6 +92,8 @@ export const MAXIMAL_CONFIG: AgentConfig = {
       actOrAnswer: true,
       inputCoverage: true,
       writeCoverage: true,
+      actionGrounding: true,
+      verifyCommand: "bun test",
       stableToolList: true,
       compactCallConstraints: true,
       budgetAnswerTurn: true,

@@ -58,6 +58,7 @@ import {
 } from "../../state/completion-envelope.js";
 import { deliverableDecisionEnvelope, deriveTerminalOutcome, userStopEnvelope, type TerminalOutcome, type TerminalOutcomeMeta } from "../../state/terminal-outcome.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
+import { judgeActionGroundingAtTerminal } from "./action-grounding-gate.js";
 import {
   ANSWER_ACCEPTED_MARKER,
   deriveTerminalAuthority,
@@ -468,9 +469,23 @@ export function finalizeStrategyResult(
       baseMetadata.awaitingApprovalFor !== undefined ||
       baseMetadata.awaitingInteractionFor !== undefined;
     const auxiliary = envelope.policy.auxiliaryPass === true;
+    // Action grounding (opt-in, action-grounding-gate.ts): an action task with no
+    // successful action, or a failed declared verify command, enforces like the
+    // guard below. Fenced exactly like it, plus an already-abstained run.
+    const action = yield* judgeActionGroundingAtTerminal({
+      harness: envelope.harness,
+      task: envelope.policy.actionTask,
+      currentTurnText: envelope.rails.currentTurnText,
+      output: typeof base.output === "string" ? base.output : "",
+      steps: params.steps,
+      ledger: params.runLedger,
+      toolsVisible: params.toolsVisible,
+      fenced: paused || auxiliary || base.status === "failed" || base.status === "abstained",
+      taskId: params.taskId,
+    });
+    if (action.failure !== undefined) failed.push("action-grounding");
     const enforced =
-      guard === "block" &&
-      failed.length > 0 &&
+      ((guard === "block" && failed.length > 0) || action.failure !== undefined) &&
       !paused &&
       !auxiliary &&
       base.status !== "failed";
@@ -505,7 +520,7 @@ export function finalizeStrategyResult(
           ...params,
           output: "",
           status: "failed",
-          error: `${ENFORCED_ABSTENTION_OUTPUT} Failed checks: ${failed.join(", ")}.`,
+          error: `${ENFORCED_ABSTENTION_OUTPUT} Failed checks: ${failed.join(", ")}.${action.failure !== undefined ? ` ${action.failure}` : ""}`,
           extraMetadata: armExtraMetadata,
         })
       : base;
@@ -762,7 +777,7 @@ export function finalizeStrategyResult(
               : cappedStatus !== gated.status
               ? "contract-coverage"
               : enforced
-                ? "fabrication-guard"
+                ? (action.failure !== undefined ? "action-grounding" : "fabrication-guard")
                 // A failed strategy body set the status, not the passes' outstanding
                 // criteria (they stay on the outcome): authority `strategy-error`.
                 : params.extraMetadata?.["rawTerminatedBy"] === STRATEGY_ERROR_TERMINATOR

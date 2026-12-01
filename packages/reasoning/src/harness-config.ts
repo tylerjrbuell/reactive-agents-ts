@@ -37,6 +37,8 @@ import {
   actOrAnswerFlagUnset,
   inputCoverageEnabled,
   writeCoverageEnabled,
+  actionGroundingEnabled,
+  verifyCommandOverride,
   stableToolListEnabled,
   compactCallConstraintsEnabled,
   budgetAnswerTurnEnabled,
@@ -139,6 +141,24 @@ export interface HarnessConfig {
    * Default OFF. (`RA_WRITE_COVERAGE=1`)
    */
   readonly writeCoverage?: boolean;
+  /**
+   * Action grounding. A run whose current turn asks for a change ("fix it",
+   * "rename X to Y", "add f() to src/a.ts") and whose ledger shows no successful
+   * action call is not a success; neither is a run whose answer claims a change
+   * when every action call failed. The run ends `failed` with the reason on
+   * `result.error`, computed from the tool ledger (no LLM). Default OFF.
+   * (`RA_ACTION_GROUNDING=1`)
+   */
+  readonly actionGrounding?: boolean;
+  /**
+   * Verify command (e.g. `"bun test"`). After a run that made at least one
+   * successful action call, the terminal gate runs it through the registered
+   * `shell-execute` tool (same allowlist and sandbox); a non-zero exit makes the
+   * run `failed` with the command's output tail as the reason. A command that
+   * cannot run (no shell tool, refused) is recorded and does not change the
+   * outcome. Unset = none. (`RA_VERIFY_COMMAND`)
+   */
+  readonly verifyCommand?: string;
   /**
    * Stable tool list. A kernel pass resolves its tool list on its first think
    * turn and keeps it for the rest of the pass: tools are only appended (a
@@ -467,6 +487,10 @@ export interface ResolvedHarness {
   readonly inputCoverage?: true;
   /** Write coverage (see `HarnessConfig.writeCoverage`). Present only when on. */
   readonly writeCoverage?: true;
+  /** Action grounding (see `HarnessConfig.actionGrounding`). Present only when on. */
+  readonly actionGrounding?: true;
+  /** Verify command (see `HarnessConfig.verifyCommand`). Present only when set. */
+  readonly verifyCommand?: string;
   /** Stable tool list (see `HarnessConfig.stableToolList`). Present only when on. */
   readonly stableToolList?: true;
   /** Compact call constraints (see `HarnessConfig.compactCallConstraints`). Present only when on. */
@@ -562,6 +586,11 @@ export function resolveHarnessConfig(
     toolResultBudgetCharsOverride(),
   );
   const promptDump = pickOptional(config.promptDumpPathPrefix, promptDumpPathPrefix());
+  const configuredVerify = config.verifyCommand?.trim();
+  const verifyCommand = pickOptional(
+    configuredVerify !== undefined && configuredVerify.length > 0 ? configuredVerify : undefined,
+    verifyCommandOverride(),
+  );
   const llmRecoveryBudget = clampRecoveryBudget(config.llmRecoveryBudget);
   const repetitionBackstop = clampRepetitionBackstop(config.repetitionBackstop);
   // `false` = off; `true` = calibration-gated; `"always"` = forced; unset = env.
@@ -611,6 +640,8 @@ export function resolveHarnessConfig(
     // Present only when on, so a resolved harness without it is unchanged.
     ...(pick(config.inputCoverage, inputCoverageEnabled()) ? { inputCoverage: true as const } : {}),
     ...(pick(config.writeCoverage, writeCoverageEnabled()) ? { writeCoverage: true as const } : {}),
+    ...(pick(config.actionGrounding, actionGroundingEnabled()) ? { actionGrounding: true as const } : {}),
+    ...(verifyCommand !== undefined ? { verifyCommand } : {}),
     ...(pick(config.stableToolList, stableToolListEnabled()) ? { stableToolList: true as const } : {}),
     ...(pick(config.compactCallConstraints, compactCallConstraintsEnabled())
       ? { compactCallConstraints: true as const }

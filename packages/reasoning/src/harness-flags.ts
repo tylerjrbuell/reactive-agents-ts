@@ -233,6 +233,25 @@ export function writeCoverageEnabled(): boolean {
 }
 
 /**
+ * Action grounding: a run whose task asks for a change and whose ledger shows
+ * no successful action call (or only failed ones under a "done" claim) is not a
+ * success (`kernel/capabilities/verify/action-grounding.ts`). Default OFF
+ * pending an ablation-warden measurement. `RA_ACTION_GROUNDING=1` enables it.
+ */
+export function actionGroundingEnabled(): boolean {
+  return readFlag("RA_ACTION_GROUNDING") === "1";
+}
+
+/**
+ * Verify command run by the terminal gate after a run made changes (e.g.
+ * `bun test`). Unset = none. `RA_VERIFY_COMMAND` sets it.
+ */
+export function verifyCommandOverride(): string | undefined {
+  const v = readFlag("RA_VERIFY_COMMAND");
+  return v !== undefined && v.trim().length > 0 ? v.trim() : undefined;
+}
+
+/**
  * Stable tool list: a kernel pass resolves its tool list on the first think
  * turn and keeps it; tools are only appended (discovery, a used tool). A tool
  * that is not ready yet is refused at call time instead of hidden

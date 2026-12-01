@@ -52,6 +52,13 @@ export interface RunEnvelopePolicy {
    * genuine terminal pass never carries it.
    */
   readonly auxiliaryPass?: boolean;
+  /**
+   * The run's task text, for the action-grounding arm of the terminal mint
+   * (`sense/action-grounding-gate.ts`), which judges the current turn's intent
+   * against the tool ledger. Written by {@link withActionTask} only when the
+   * harness turns that arm on, so an envelope without it is byte-identical.
+   */
+  readonly actionTask?: string;
 }
 
 export interface RunEnvelopeRails {
@@ -339,6 +346,17 @@ export function withCurrentTurnText(
 ): RunEnvelopeData {
   if (currentTurnText === undefined || envelope.rails.currentTurnText !== undefined) return envelope;
   return { ...envelope, rails: { ...envelope.rails, currentTurnText } };
+}
+
+/**
+ * Put the run's task on the policy for the action-grounding arm. Only when the
+ * harness turns that arm on (`actionGrounding` or a `verifyCommand`); otherwise,
+ * or when a task is already there, the same object comes back.
+ */
+export function withActionTask(envelope: RunEnvelopeData, task: string): RunEnvelopeData {
+  const on = envelope.harness.actionGrounding === true || envelope.harness.verifyCommand !== undefined;
+  if (!on || envelope.policy.actionTask !== undefined) return envelope;
+  return { ...envelope, policy: { ...envelope.policy, actionTask: task } };
 }
 
 /**

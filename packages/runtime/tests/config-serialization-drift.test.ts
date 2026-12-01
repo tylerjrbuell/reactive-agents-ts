@@ -437,6 +437,8 @@ describe("HarnessConfigSchema <-> HarnessConfig bidirectional drift guard", () =
       actOrAnswer: true,
       inputCoverage: true,
       writeCoverage: true,
+      actionGrounding: true,
+      verifyCommand: true,
       stableToolList: true,
       compactCallConstraints: true,
       budgetAnswerTurn: true,

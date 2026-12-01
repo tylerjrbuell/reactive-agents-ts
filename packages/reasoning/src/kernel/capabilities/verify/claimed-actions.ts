@@ -82,7 +82,7 @@ const thirdPartyDoer = (after: string): boolean => {
 };
 
 /** A sentence prefix that makes the verb not a completed claim. */
-const NOT_A_CLAIM =
+export const NOT_A_CLAIM =
   /\b(?:not|never|no|unable|cannot|can't|couldn't|didn't|wasn't|weren't|haven't|hasn't|isn't|failed to|if|once|when|would|should|could|will|won't|might|may|unless|before|until|whether)\b|n't\b/i;
 
 /** Name words that say nothing about the action. */
@@ -97,7 +97,7 @@ export interface UnbackedClaim {
 }
 
 /** The sentence around `idx` (split on . ! ? newline) and the part before `idx`. */
-function sentenceAt(text: string, idx: number): { readonly sentence: string; readonly before: string } {
+export function sentenceAt(text: string, idx: number): { readonly sentence: string; readonly before: string } {
   let start = 0;
   for (const ch of [".", "!", "?", "\n"]) start = Math.max(start, text.lastIndexOf(ch, idx - 1) + 1);
   let end = text.length;
