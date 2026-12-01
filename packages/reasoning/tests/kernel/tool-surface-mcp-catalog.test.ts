@@ -21,8 +21,10 @@
 //   5. a harness tool (`recall`) rode the index onto the native-FC wire.
 // And the allocator's own contract end to end: every wire entry is the tool at
 // its allocated presentation, the per-call schema manifest (llm-exchange
-// `toolSchemas`, 2e572fd30) bills exactly the allocator's spend, and the index
-// text lists exactly the `index` tools.
+// `toolSchemas`, 2e572fd30) bills exactly the allocator's spend plus the index
+// stubs, and on native FC every `index` tool is a callable stub (no index text).
+// A/B 2026-12-01 (F1): `notion-search` and `notion-fetch` ship at least compact
+// on turn 1 for every csf task (the requested-write rule).
 //
 // RED-ON-CUT (run 2026-12-01 with the allocator, restored after each):
 //   1. `wireSchemaCost` bills kernel JSON (chars/4) -> defect 1/2 and every end-to-end cell fail.
@@ -30,6 +32,8 @@
 //   e2e: think's `toWireTool` ignoring the allocation (all full) -> the six end-to-end cells fail.
 //   e2e: think not passing `allocation` to emitToolSurfaceResolved -> the six end-to-end cells fail
 //   (the published tool-surface-resolved record must equal the allocation, spent = manifest total).
+//   e2e (2026-12-01): `indexStubTools` returning [] (index text, no stubs) -> the six end-to-end cells fail;
+//   the requested-write rule cut (`changeRanking` = base rank, no essential) -> the lookup cells fail.
 // Cells 3 and 4 are unchanged from the pre-allocator file (red-on-cut there:
 // `namespacedSlugParts` keeping namespace words; `agentToolsFirst` returning its input).
 import { describe, it, expect } from "bun:test";
@@ -185,17 +189,19 @@ describe("defect 1 (unit): the allocator bills the wire that ships", () => {
 });
 
 /**
- * Measured 2026-12-01 at B=4,000: the keyword ranker puts ten "page" tools
- * ahead of `notion-create-comment` (1,727 compact tokens) on csf-comment, so
- * the fill stops before it and the write tool is an index line on turn 1:
- * reachable by name (one extra turn), not on the wire. This is the spec's
- * named ranker-recall risk, pinned as measured rather than hidden.
+ * Measured 2026-12-01 at B=4,000 before the requested-write rule: the keyword
+ * ranker put ten "page" tools ahead of `notion-create-comment` (1,727 compact
+ * tokens) on csf-comment, so the write tool was an index line on turn 1, and
+ * `notion-search` / `notion-fetch` were index lines on every task (A/B F1:
+ * csf-update 10/10 -> 0/10). Now the write tool a request names and its
+ * server's lookup tools ship at least compact (comprehend/requested-write.ts).
  */
 const SHIPS_ON_TURN_ONE: Readonly<Record<(typeof TASKS)[number]["id"], boolean>> = {
   "csf-report": true,
   "csf-update": true,
-  "csf-comment": false,
+  "csf-comment": true,
 };
+const LOOKUPS = ["notion/notion-search", "notion/notion-fetch"] as const;
 
 describe("defect 2 (fill): relevance order ships the needed write tool", () => {
   for (const task of TASKS) {
@@ -210,6 +216,16 @@ describe("defect 2 (fill): relevance order ships the needed write tool", () => {
       }
       expect(surface.allocation?.entries.get(COIN.name)?.reason).toBe("pinned");
       expect(surface.allocation?.entries.get(MARKET.name)?.reason).toBe("pinned");
+    });
+
+    it(`${task.id}: notion-search and notion-fetch ship at least compact on turn 1, local and mid`, () => {
+      for (const tier of ["local", "mid"] as const) {
+        const { surface } = turnOne(task.prompt, tier);
+        for (const lookup of LOOKUPS) {
+          expect(names(surface.visible)).toContain(lookup);
+          expect(["compact", "full"]).toContain(surface.allocation?.entries.get(lookup)?.presentation);
+        }
+      }
     });
   }
 
@@ -355,6 +371,7 @@ describe("end to end: the bench agent's turn-1 wire request under the allocator"
         const shipped = wire.map((t) => t.name);
         if (SHIPS_ON_TURN_ONE[task.id]) expect(shipped).toContain(task.write.replace(/\//g, "_"));
         else expect(request.systemPrompt).toContain(`- ${task.write}:`);
+        for (const lookup of LOOKUPS) expect(allocation.entries.get(lookup)?.presentation).toBe("compact");
         expect(shipped).toContain(COIN.name);
         expect(shipped).toContain(MARKET.name);
         // Every entry is the tool at its allocated presentation.
@@ -362,13 +379,16 @@ describe("end to end: the bench agent's turn-1 wire request under the allocator"
         for (const entry of wire) {
           const kernel = byWireName.get(entry.name)!;
           const p = allocation.entries.get(kernel.name)?.presentation;
-          expect(p === "full" || p === "compact").toBe(true);
+          expect(p === "full" || p === "compact" || p === "index").toBe(true);
           expect(JSON.stringify(entry)).toBe(JSON.stringify(toWireTool(kernel, wireProfileFor(p ?? "full"))));
         }
-        // The llm-exchange schema manifest (2e572fd30) agrees with the allocator's spend.
+        // The llm-exchange schema manifest (2e572fd30) agrees with the allocator's
+        // record: the budgeted spend plus the index stubs' tokens (outside the budget).
         const manifest = request.traceContext?.toolSchemas;
         expect(manifest?.tools.map((t) => t.name)).toEqual(shipped);
-        expect(manifest?.tools.reduce((n, t) => n + t.tokens, 0)).toBe(allocation.spent);
+        const stubTokens = [...allocation.entries.values()].filter((e) => e.presentation === "index").reduce((n, e) => n + e.tokens, 0);
+        expect(stubTokens).toBeGreaterThan(0);
+        expect(manifest?.tools.reduce((n, t) => n + t.tokens, 0)).toBe(allocation.spent + stubTokens);
         // tool-surface-resolved publishes the allocation as core's structured
         // record (entries an array, in allocation order), its spent is the
         // manifest's total, and no reason string re-encodes it.
@@ -382,14 +402,19 @@ describe("end to end: the bench agent's turn-1 wire request under the allocator"
           budget: allocation.budget,
           overrun: allocation.overrun,
         });
-        expect(published?.spent).toBe(manifest?.tools.reduce((n, t) => n + t.tokens, 0));
+        expect(published?.spent).toBe((manifest?.tools.reduce((n, t) => n + t.tokens, 0) ?? 0) - stubTokens);
         for (const r of resolved[0]!.reasons) expect(r.reason).not.toContain("[schema=");
-        // The index text lists exactly the index tools; none of them is on the wire.
+        // Native FC: every index tool is a callable stub on the wire (name, purpose, no
+        // parameters), and the prompt carries no index text (A/B 2026-12-01: an index
+        // line was uncallable, 0 promotions in 75 runs).
         const indexed = NOTION.filter((t) => allocation.entries.get(t.name)?.presentation === "index");
         expect(indexed.length).toBeGreaterThan(0);
         for (const t of indexed) {
-          expect(request.systemPrompt).toContain(`- ${t.name}:`);
-          expect(shipped).not.toContain(t.name.replace(/\//g, "_"));
+          expect(request.systemPrompt).not.toContain(`- ${t.name}:`);
+          const stub = wire.find((w) => w.name === t.name.replace(/\//g, "_"));
+          expect(stub?.inputSchema).toEqual({ type: "object", properties: {}, required: [] });
+          // The MCP registration's `[server/tool]` self-name prefix is not repeated in the stub.
+          expect(stub?.description.startsWith(`[${t.name}]`)).toBe(false);
         }
         // A harness tool never rides the index onto the native-FC wire (recall did, before 2026-12-01).
         expect(shipped).not.toContain("recall");

@@ -66,7 +66,7 @@ import { markRendered } from "../../state/signal-ledger.js";
 import { closeSignal } from "../../state/signal-ledger.js";
 import { classifySignalEffect } from "../../loop/runner-helpers/signal-effect.js";
 import { META_TOOLS as META_TOOL_SET } from "../../../kernel/state/kernel-constants.js";
-import { buildToolIndexText } from "./tool-index-disclosure.js";
+import { buildToolIndexText, indexStubTools } from "./tool-index-disclosure.js";
 import { indexedTools, presentationOf, toSurfaceAllocation } from "./tool-schema-allocator.js";
 import { buildThinkProviderRequest } from "./build-think-provider-request.js";
 import { emitToolResultPairing, guidanceForProjectedThread } from "./tool-result-pairing.js";
@@ -531,14 +531,15 @@ export function handleThinking(
 
     // Tool index (2026-08-19; the allocator's rule 4 since 2026-12-01): one
     // line per tool the schema allocator presents as `index`, so the model
-    // knows a permitted tool exists without paying for its schema.
-    const toolIndexText = !withholdTools
-      ? buildToolIndexText(
-          indexedTools(toolSurface.allocation, toolIndexUniverse(toolSurface, input)),
-          profile.toolIndexMaxEntries ?? h.toolIndexMaxEntries,
-          h.toolDiscovery,
-        )
-      : "";
+    // knows a permitted tool exists without paying for its schema. Native FC
+    // ships them as callable stubs instead (a listed line is uncallable there),
+    // unless the required-tools gate narrowed the call set.
+    const indexListed = withholdTools ? [] : indexedTools(toolSurface.allocation, toolIndexUniverse(toolSurface, input));
+    const indexMax = profile.toolIndexMaxEntries ?? h.toolIndexMaxEntries;
+    const indexStubs = toolSurface.callable.length === toolSurface.visible.length
+      ? indexStubTools(indexListed, context.toolCallingDriver.mode === "native-fc", indexMax)
+      : [];
+    const toolIndexText = !withholdTools && indexStubs.length === 0 ? buildToolIndexText(indexListed, indexMax, h.toolDiscovery) : "";
 
     const parts = [systemPromptText];
     if (driverInstructions) parts.push(driverInstructions);
@@ -666,8 +667,8 @@ export function handleThinking(
         )
       : gatedToolSchemas;
     // Every schema on the wire is a visible tool the allocator presented
-    // `full` or `compact`; `index` tools ride only the index text above.
-    const wireToolSchemas = baseWireToolSchemas;
+    // `full` or `compact`, then (native FC) the `index` tools as stubs.
+    const wireToolSchemas = [...baseWireToolSchemas, ...indexStubs];
     if (struck) yield* emitToolsWithheld(state);
     if (answerTurn) yield* emitAnswerTurn(state);
     // One wire builder (wire-parameter-schema.ts `toWireTool`), also the

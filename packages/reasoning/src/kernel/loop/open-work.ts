@@ -34,6 +34,10 @@
 //                        `requestedChange` (the N1 judge, with the run's
 //                        mutating tools) and `requestedActionTools` (a task
 //                        sentence naming a tool). Prose-inferred: `heuristic`.
+//                        Except: when the request names a write tool by verb
+//                        group and object word (comprehend/requested-write.ts),
+//                        that tool's receipt is the anchor: `evidence` until it
+//                        succeeds, even when a different write succeeded.
 //   failed-write         an owed action call that failed and never succeeded
 //                        later: `evidence`.
 //   refused-answer-turn  an owed action call an answer turn made and the
@@ -58,6 +62,7 @@ import { sanitizeToolName } from "../capabilities/attend/context-utils.js";
 import { requestedActionTools, succeededToolNames } from "../capabilities/verify/claimed-actions.js";
 import { rowsOwedWork } from "../capabilities/verify/checklist-evidence.js";
 import { answerTurnSlips } from "../capabilities/reason/unresolved-tool-call.js";
+import { requestedWriteTools } from "../capabilities/comprehend/requested-write.js";
 import type { ReasoningStep } from "../../types/index.js";
 
 /** Which record of the run an open-work item comes from. */
@@ -106,7 +111,18 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
   const mutating = schemas.filter((t) => isActionTool(t.name) && !declaredRead(t)).map((t) => t.name);
   const succeeded = succeededToolNames(state.steps);
   const change = mutating.length > 0 ? requestedChange(resolveCurrentTurn(input.task, input.currentTurnText).text, mutating) : undefined;
-  if (change !== undefined && !mutating.some((t) => succeeded.has(t))) {
+  const ran = (t: string): boolean => succeeded.has(t) || succeeded.has(sanitizeToolName(t));
+  // The write tool the request names (verb group + object word, e.g. "update
+  // that page" -> `update-page`) is a literal anchor checked against the
+  // receipts: until it succeeds the change is not made, whatever other write
+  // ran (A/B 2026-12-01 F4: `create-pages` in place of `update-page` ended
+  // success 9 of 10 times). No named tool: any write closes it, advisory only.
+  const named = change !== undefined ? requestedWriteTools(change, schemas.filter((t) => mutating.includes(t.name))) : [];
+  if (named.length > 0 && !named.some((t) => ran(t.name))) {
+    const tools = named.map((t) => `\`${t.name}\``).join(" or ");
+    const other = mutating.some(ran) ? "; a different write tool succeeded, which is not the change asked for" : "";
+    add(`make the requested change ("${change}") with ${tools}: it has not succeeded yet${other}`, "requested-action", "evidence");
+  } else if (named.length === 0 && change !== undefined && !mutating.some(ran)) {
     add(`make the requested change ("${change}"): no tool that can make it has succeeded yet`, "requested-action", "heuristic");
   }
   const offered = (input.availableToolSchemas ?? []).map((t) => t.name);

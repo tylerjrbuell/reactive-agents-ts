@@ -52,6 +52,8 @@ import {
   type ToolSchemaAllocation,
 } from "./tool-schema-allocator.js";
 import { schemaCostFor } from "./wire-parameter-schema.js";
+import { requestedChange } from "@reactive-agents/core";
+import { lookupTools, rankForRequestedChange, requestedWriteTools, toolEffectClass } from "../comprehend/requested-write.js";
 
 /**
  * Pure prune-set computation for the think-phase tool disclosure.
@@ -573,17 +575,14 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     discovered: discoveredSet,
     floor: [...(strictDiscover ? [] : (inputs.floorTools ?? [])), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
   });
+  const change = autoMode ? changeRanking(inputs, effectiveSchemas) : undefined;
   const autoAllocation = autoMode ? allocateToolSchemas({
     mode: "auto",
     tools: effectiveSchemas,
     pinned: need(effectiveSchemas),
     promoted: settings.argumentErrors ?? new Set(),
-    // A live classification is the better signal; keyword rank does not widen it.
-    ranked: inputs.hasClassification
-      ? inputs.relevantTools
-      : inputs.taskText
-        ? rankToolsByRelevance(inputs.taskText, effectiveSchemas.filter((ts) => !META_TOOL_SET.has(ts.name))).map((ts) => ts.name)
-        : [],
+    ranked: change?.ranked ?? [],
+    ...(change !== undefined ? { essential: change.essential } : {}),
     budget: settings.budget,
     tier: settings.tier,
     cost: settings.cost,
@@ -765,18 +764,54 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   return { universe, visible, callable, reasons, allocation };
 }
 
+/**
+ * The allocator's relevance order and essential set. A live classification is
+ * the better signal (keyword rank does not widen it); otherwise keyword rank
+ * over the task text. When the task asks for a change (core `requestedChange`
+ * over the surface's non-read tools), the write tool it names and its server's
+ * lookup tools rank first and ship at least compact, and write tools it did
+ * not ask for rank after the read tools (comprehend/requested-write.ts; A/B
+ * 2026-12-01 F1).
+ */
+function changeRanking(
+  inputs: ToolSurfaceInputs,
+  schemas: readonly ToolSchema[],
+): { readonly ranked: readonly string[]; readonly essential: ReadonlySet<string> } {
+  const domain = schemas.filter((ts) => !META_TOOL_SET.has(ts.name));
+  const byName = new Map(domain.map((ts) => [ts.name, ts]));
+  const base: readonly ToolSchema[] = inputs.hasClassification
+    ? inputs.relevantTools.flatMap((n) => byName.get(n) ?? [])
+    : inputs.taskText ? rankToolsByRelevance(inputs.taskText, domain) : [];
+  const request = inputs.taskText
+    ? requestedChange(inputs.taskText, domain.filter((ts) => toolEffectClass(ts) !== "read").map((ts) => ts.name))
+    : undefined;
+  const requested = request !== undefined ? requestedWriteTools(request, domain) : [];
+  if (requested.length === 0) return { ranked: base.map((ts) => ts.name), essential: new Set() };
+  const lookups = lookupTools(requested, domain);
+  return {
+    ranked: rankForRequestedChange(base, requested, lookups).map((ts) => ts.name),
+    essential: new Set([...requested, ...lookups].map((ts) => ts.name)),
+  };
+}
+
 /** Allocator settings for a caller that passes none (unit callers): default budget and cost, `mid` tier. */
 function defaultAllocatorSettings(): AllocatorSettings {
   return { budget: DEFAULT_TOOL_SCHEMA_BUDGET, tier: "mid", cost: schemaCostFor({ nativeFC: true }) };
 }
 
 /**
- * The allocation the turn ships by: `spent` and `overrun` count only the
- * visible tools (an offer-hidden meta tool, a stable-list addition outside the
- * allocation ships full and is billed at full).
+ * The allocation the turn ships by: entries and `spent` and `overrun` cover
+ * only the visible tools and the index lines (an offer-hidden meta tool
+ * leaves the record; a stable-list addition outside the allocation ships full
+ * and is billed at full).
  */
 function shippedAllocation(allocation: ToolSchemaAllocation, visible: readonly ToolSchema[], cost: SchemaCost): ToolSchemaAllocation {
-  const entries = new Map(allocation.entries);
+  // A tool that carries a schema in the allocation but is not visible (an
+  // offer-hidden `recall` on turn 1) did not ship: it leaves the record, so
+  // the entries match `spent` (A/B 2026-12-01 F5: `recall` listed full/pinned
+  // at 417 tokens, neither on the wire nor in `spent`). Index lines stay.
+  const visibleNames = new Set(visible.map((ts) => ts.name));
+  const entries = new Map([...allocation.entries].filter(([name, e]) => e.presentation === "index" || visibleNames.has(name)));
   for (const ts of visible) {
     const entry = entries.get(ts.name);
     if (entry === undefined) entries.set(ts.name, { presentation: "full", reason: allocation.mode === "all" ? "all" : "pinned", tokens: cost.full(ts) });

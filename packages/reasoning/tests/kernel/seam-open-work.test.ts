@@ -17,7 +17,12 @@
 //       Todo rows ADVISE (core checklist law, checklist-terminal.ts: rows
 //       never decide done-ness): the model's own answer is not denied over one;
 //   (b) a requested Notion create, only reads succeeded: open (tools kept);
-//       heuristic, so it advises and never blocks on its own;
+//       the request names `notion-create-pages` (verb group + object word),
+//       so its missing receipt is evidence and blocks (A/B 2026-12-01 F4;
+//       before, heuristic: it advised only);
+//   (h) the csf-update shape: `create-pages` succeeded in place of the named
+//       `update-page`: open (evidence), the model's exit is not accepted,
+//       closed once `update-page` succeeds;
 //   (c) the low-delta misfire shape, 3 of 5 writes, open todo rows: not an
 //       answer turn, the gate's guidance names the remaining rows, a second
 //       stop hands off (not success); the runtime task text ("perform the
@@ -34,7 +39,8 @@
 // RED-ON-CUT (2026-12-01, each shown then restored): `answerOnly` = no
 // non-heuristic contract item (the pre-predicate rule) in exit-gate.ts: (a),
 // (b), (c), (c-runtime) fail; the todo loop cut in open-work.ts: (a), (c), (g)
-// fail; the failure loop cut: (f) fails; the `series` term cut: (c-runtime) fails.
+// fail; the failure loop cut: (f) fails; the `series` term cut: (c-runtime) fails;
+// the named-write anchor cut (`named` always empty, 2026-12-01 F4): (b), (h) fail.
 import { describe, expect, it } from "bun:test";
 import { Effect, Layer, Stream } from "effect";
 import { EventBusLive, harnessSynthesisDeliverable, modelSynthesisDeliverable } from "@reactive-agents/core";
@@ -171,18 +177,22 @@ describe("seam-open-work: one predicate decides whether only the answer is left"
     expect(claimed.decision).toBe("accept");
   }, 20000);
 
-  it("(b) a requested Notion create with only reads succeeded: open (tools kept), advisory only", async () => {
+  it("(b) a requested Notion create with only reads succeeded: open (tools kept); the named write tool's missing receipt blocks", async () => {
     const task = "Research today's crypto market, then create a new Notion page with the markdown report in it.";
     const input = inputWith([NOTION_SEARCH, CREATE], task);
     const state = ran([{ tool: NOTION_SEARCH.name, args: {}, result: "Found 3 pages in the workspace: Home, Reports, Archive." }]);
     const work = openWork(state, input, "");
     expect(work.length).toBeGreaterThan(0);
-    expect(work.every((w) => w.source === "requested-action" && w.basis === "heuristic")).toBe(true);
+    expect(work.every((w) => w.source === "requested-action")).toBe(true);
+    // "create a new Notion page" names `notion-create-pages` (verb group + object word): its receipt is
+    // the anchor, so the item is evidence and blocks (A/B 2026-12-01 F4); the tool-name item stays advisory.
+    const named = work.filter((w) => w.basis === "evidence");
+    expect(named.map((w) => w.text).join("\n")).toContain("with `notion-create-pages`: it has not succeeded yet");
     expect(toolWorkSettled(state, input)).toBeUndefined();
     const gated = await propose(state, input);
     expect(gated.decision).toBe("deny-once");
     expect(lastGate(gated.state)?.answerTurnAt).toBeUndefined();
-    expect(lastGate(gated.state)?.advisory?.length ?? 0).toBeGreaterThan(0);
+    expect(lastGate(gated.state)?.outstanding.join("\n")).toContain("`notion-create-pages`");
     // Once the create landed, nothing is open.
     const created = ran([
       { tool: NOTION_SEARCH.name, args: {}, result: "Found 3 pages in the workspace: Home, Reports, Archive." },
@@ -286,6 +296,29 @@ describe("seam-open-work: one predicate decides whether only the answer is left"
     const q = inputWith([SEARCH], "What is the BTC price?");
     expect(openWork(ran([{ tool: SEARCH.name, args: { query: "btc" }, result: "timeout", ok: false }]), q, "")).toEqual([]);
   });
+
+  it("(h) csf-update shape: a different write succeeded, the named write never ran: open (evidence), the model's 'done' is not accepted", async () => {
+    // A/B 2026-12-01 F4: gpt-4o-mini called `notion-create-pages` with a page title as parent id instead
+    // of `notion-update-page`, and the run ended success (9 of 10 false successes).
+    const UPDATE: Schema = { name: "notion/notion-update-page", description: "update a Notion page", parameters: [{ name: "page_id", type: "string", description: "id", required: true }] };
+    const NS_CREATE: Schema = { ...CREATE, name: "notion/notion-create-pages" };
+    const task = "Get the current prices of SOL and ADA, find the Notion page titled 'Portfolio Q4', and update that page by adding a line with both prices.";
+    const input = inputWith([NOTION_SEARCH, NS_CREATE, UPDATE], task);
+    const substituted = ran([{ tool: NS_CREATE.name, args: { parent: { page_id: "Portfolio Q4" } }, result: "Created page 5c1e." }]);
+    const items = openWork(substituted, input, "Done: added the prices.").filter((w) => w.basis === "evidence");
+    expect(items.map((w) => w.text)).toEqual([
+      'make the requested change ("update that page by adding a line with both prices") with `notion/notion-update-page`: it has not succeeded yet; a different write tool succeeded, which is not the change asked for',
+    ]);
+    const claimed = await proposeModel(substituted, input, "Done: I added both prices to Portfolio Q4.");
+    expect(claimed.decision).not.toBe("accept");
+    expect(lastGate(claimed.state)?.outstanding.join("\n")).toContain("`notion/notion-update-page`");
+    // The named write landing closes it.
+    const updated = ran([
+      { tool: NS_CREATE.name, args: { parent: { page_id: "Portfolio Q4" } }, result: "Created page 5c1e." },
+      { tool: UPDATE.name, args: { page_id: "1f0c" }, result: "Updated page 1f0c." },
+    ]);
+    expect(openWork(updated, input, "").filter((w) => w.basis === "evidence")).toEqual([]);
+  }, 20000);
 
   it("(g) one predicate: toolWorkSettled holds exactly when nothing is open", () => {
     const input = inputWith([SEARCH], "Give me today's crypto prices for BTC and ETH.");

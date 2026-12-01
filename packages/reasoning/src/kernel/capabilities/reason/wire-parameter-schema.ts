@@ -24,6 +24,30 @@ export interface WireToolProfile {
   readonly compactProfile: boolean;
   /** What a compact rendering keeps of the tool description. */
   readonly compactMode: CompactDescriptionMode;
+  /** An `index` tool on native FC: name, one-line purpose, no parameters ({@link INDEX_STUB_WIRE_PROFILE}). */
+  readonly stub?: true;
+}
+
+/**
+ * An `index` tool on native FC: a callable stub (name, the index line's
+ * one-line purpose, an empty parameter object). An index line in the prompt is
+ * not callable there: the model calls only listed functions (A/B 2026-12-01:
+ * 0 index promotions in 75 runs). A stub call runs; an argument error promotes
+ * the tool to its full schema next turn, a success pins it
+ * (tool-schema-allocator.ts rules 1-2). Costs about what its index line did.
+ */
+export const INDEX_STUB_WIRE_PROFILE: WireToolProfile = { compactProfile: true, compactMode: "summary", stub: true };
+
+/** Chars of an index tool's one-line purpose. */
+const INDEX_LINE_CHARS = 120;
+
+/** An index tool's one-line purpose: the first sentence of its description, bounded. Shared by the index text and the stub. */
+export function indexPurpose(ts: ToolSchema): string {
+  // The MCP registration prefixes descriptions with the tool's own name
+  // (`[notion/notion-search] ...`); the line already carries the name.
+  const text = compactToolDescription(ts, "summary").replace(/^\[([^\]]+)\]\s*/, (tag, inner: string) => (inner === ts.name ? "" : tag));
+  const first = text.split(/(?<=[.!?])\s/)[0]?.replace(/\s+/g, " ").trim() ?? "";
+  return first.length > INDEX_LINE_CHARS ? `${first.slice(0, INDEX_LINE_CHARS)}…` : first;
 }
 
 /** A `full` tool: the schema as the tool declares it. */
@@ -41,7 +65,7 @@ export const COMPACT_WIRE_PROFILE: WireToolProfile = { compactProfile: true, com
  * The one derivation think.ts's wire array and the allocator's cost share.
  */
 export function wireProfileFor(presentation: ToolPresentation): WireToolProfile {
-  return presentation === "compact" ? COMPACT_WIRE_PROFILE : FULL_WIRE_PROFILE;
+  return presentation === "compact" ? COMPACT_WIRE_PROFILE : presentation === "index" ? INDEX_STUB_WIRE_PROFILE : FULL_WIRE_PROFILE;
 }
 
 /** One provider `tools:` entry, exactly as think.ts ships it. */
@@ -62,6 +86,9 @@ export function toWireTool(ts: ToolSchema, profile: WireToolProfile): WireTool {
   // A schema without a parameter list (an untyped caller) ships no parameters
   // rather than failing the turn: the allocator bills every visible tool.
   const params = Array.isArray(ts.parameters) ? ts.parameters : [];
+  if (profile.stub === true) {
+    return { name: sanitizeToolName(ts.name), description: indexPurpose(ts), inputSchema: { type: "object" as const, properties: {}, required: [] } };
+  }
   return {
     name: sanitizeToolName(ts.name),
     description: profile.compactProfile ? compactToolDescription(ts, profile.compactMode) : ts.description,
@@ -103,7 +130,12 @@ export function wireSchemaCost(
 
 /** The allocator's cost: one tool's wire tokens at `full` and at `compact` (tool-schema-allocator.ts). */
 export function schemaCostFor(options: { readonly tokenizerFamily?: TokenizerFamily; readonly nativeFC: boolean }): SchemaCost {
-  return { full: wireSchemaCost(FULL_WIRE_PROFILE, options), compact: wireSchemaCost(COMPACT_WIRE_PROFILE, options) };
+  return {
+    full: wireSchemaCost(FULL_WIRE_PROFILE, options),
+    compact: wireSchemaCost(COMPACT_WIRE_PROFILE, options),
+    // Index tools ride the wire as stubs only on native FC; elsewhere the index text carries them.
+    ...(options.nativeFC ? { index: wireSchemaCost(INDEX_STUB_WIRE_PROFILE, options) } : {}),
+  };
 }
 
 /**

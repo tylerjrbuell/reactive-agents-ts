@@ -16,12 +16,18 @@
  *      overrun is recorded instead. On the `local` tier a pinned tool ships
  *      compact (the needed tools are most of a small model's cost).
  *   2. promoted, full: the tool's last call failed argument validation.
+ *   3a. essential, compact past the budget: the write tool a change request
+ *      names and its server's lookup tools (`essential`; A/B 2026-12-01 F1:
+ *      `notion-search`/`notion-fetch` left as index lines collapsed csf-update).
  *   3. ranked, compact while it fits: relevance-ranked tools first, then the
  *      remaining tools in configured order. The fill stops at the first tool
  *      that does not fit, so a large relevant tool is never passed over for a
  *      smaller less relevant one.
- *   4. everything else: one index line (name and purpose). A call by name
- *      resolves, and the tool is pinned full from the next turn on. If no
+ *   4. everything else: one index line (name and purpose). On native FC it
+ *      ships as a callable stub (name, purpose, no parameters; outside the
+ *      budget, its tokens on the entry), elsewhere as a line of the index
+ *      text. A call resolves; a success pins the tool and an argument error
+ *      promotes it to full from the next turn on. If no
  *      domain tool would carry a schema, the first candidate ships compact
  *      anyway (`floor`), so the model is never left with harness tools only.
  *
@@ -46,7 +52,7 @@ import type {
 // `tool-surface-resolved` event's `allocation` record), never local copies.
 export type { ToolAllocationReason, ToolAllocatorMode, ToolPresentation } from "@reactive-agents/core";
 
-/** One tool's allocation, keyed by name in {@link ToolSchemaAllocation.entries}. `tokens` is its wire cost at that presentation (0 for `index`). */
+/** One tool's allocation, keyed by name in {@link ToolSchemaAllocation.entries}. `tokens` is its wire cost at that presentation (`index`: its native-FC stub, else 0). */
 export type ToolAllocationEntry = Omit<ToolAllocationRecord, "tool">;
 
 /**
@@ -58,7 +64,7 @@ export interface ToolSchemaAllocation {
   readonly mode: ToolAllocatorMode;
   /** One entry per candidate tool, keyed by name. */
   readonly entries: ReadonlyMap<string, ToolAllocationEntry>;
-  /** Wire tokens of every `full`/`compact` tool. */
+  /** Wire tokens of every `full`/`compact` tool (index stubs are outside the budget; their tokens are on their entries). */
   readonly spent: number;
   /** The budget the fill ran against. Absent in "all" mode (no budget). */
   readonly budget?: number;
@@ -70,6 +76,12 @@ export interface ToolSchemaAllocation {
 export interface SchemaCost {
   readonly full: (ts: ToolSchema) => number;
   readonly compact: (ts: ToolSchema) => number;
+  /**
+   * An `index` tool's wire stub (native FC only; wire-parameter-schema.ts
+   * `INDEX_STUB_WIRE_PROFILE`). Recorded on the entry; stubs ride outside the
+   * budget and outside `spent`. Absent: index lines cost no wire tokens.
+   */
+  readonly index?: (ts: ToolSchema) => number;
 }
 
 /** Everything the allocator decides from. Pure data: no state, no services. */
@@ -83,6 +95,12 @@ export interface AllocatorInput {
   readonly promoted: ReadonlySet<string>;
   /** Relevance order, most relevant first. Names outside `tools` are ignored. */
   readonly ranked: readonly string[];
+  /**
+   * Tools that ship at least compact whatever the budget says (rule 3a): the
+   * write tool a change request names and its server's lookup tools
+   * (comprehend/requested-write.ts). An overrun is recorded instead. Absent: none.
+   */
+  readonly essential?: ReadonlySet<string>;
   /** Token budget for the tools array. Ignored by "all". */
   readonly budget: number;
   /** Model tier: `local` pins compact (rule 1). */
@@ -163,9 +181,9 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
   const { tools, cost } = input;
   const entries = new Map<string, ToolAllocationEntry>();
   const set = (ts: ToolSchema, presentation: ToolPresentation, reason: ToolAllocationReason): number => {
-    const tokens = presentation === "full" ? cost.full(ts) : presentation === "compact" ? cost.compact(ts) : 0;
+    const tokens = presentation === "full" ? cost.full(ts) : presentation === "compact" ? cost.compact(ts) : (cost.index?.(ts) ?? 0);
     entries.set(ts.name, { presentation, reason, tokens });
-    return tokens;
+    return presentation === "index" ? 0 : tokens;
   };
 
   if (input.mode === "all") {
@@ -195,7 +213,10 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
     return ts === undefined ? [] : [ts];
   });
   const rankedNames = new Set(ranked.map((ts) => ts.name));
+  // Rule 3a: essential tools ship compact even past the budget (overrun recorded).
+  for (const ts of rest) if (input.essential?.has(ts.name) === true) spent += set(ts, "compact", "ranked");
   for (const ts of [...ranked, ...rest.filter((t) => !rankedNames.has(t.name))]) {
+    if (entries.has(ts.name)) continue;
     const size = cost.compact(ts);
     if (spent + size > input.budget) break;
     spent += set(ts, "compact", "ranked");

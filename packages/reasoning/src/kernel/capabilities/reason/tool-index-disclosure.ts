@@ -10,17 +10,23 @@
  * fix). Re-exported from `think.ts` so existing import paths still resolve.
  */
 
-import { compactToolDescription, type ToolSchema } from "../attend/tool-formatting.js";
-import { isHarnessTool } from "./wire-parameter-schema.js";
+import type { ToolSchema } from "../attend/tool-formatting.js";
+import { indexPurpose, isHarnessTool } from "./wire-parameter-schema.js";
 
-/** Chars of a listed tool's one-line description. */
-const INDEX_LINE_CHARS = 120;
-
-/** One index line: the tool's name and the first sentence of its description, bounded. */
+/** One index line: the tool's name and its one-line purpose (the same text a native-FC stub carries). */
 function indexLine(ts: ToolSchema): string {
-  const first = compactToolDescription(ts, "summary").split(/(?<=[.!?])\s/)[0]?.replace(/\s+/g, " ").trim() ?? "";
-  const line = first.length > INDEX_LINE_CHARS ? `${first.slice(0, INDEX_LINE_CHARS)}…` : first;
-  return `- ${ts.name}: ${line}`;
+  return `- ${ts.name}: ${indexPurpose(ts)}`;
+}
+
+/**
+ * The index tools that ship as callable wire stubs on native FC (harness tools
+ * never; `maxEntries` caps them like the index text). Empty when the driver is
+ * not native FC: the index text lists them instead.
+ */
+export function indexStubTools(listed: readonly ToolSchema[], nativeFC: boolean, maxEntries?: number): readonly ToolSchema[] {
+  if (!nativeFC) return [];
+  const lines = listed.filter((ts) => !isHarnessTool(ts));
+  return maxEntries && maxEntries > 0 && lines.length > maxEntries ? lines.slice(0, maxEntries) : lines;
 }
 
 /**
