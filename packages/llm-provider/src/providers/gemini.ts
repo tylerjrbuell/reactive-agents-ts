@@ -40,6 +40,7 @@ import {
   rememberFunctionCallSignatures,
 } from "./gemini-thought-signatures.js";
 import { geminiToolConfigField } from "./tool-choice.js";
+import { toGeminiParameterSchema } from "./gemini-schema.js";
 import type { ToolChoice } from "../tool-protocol.js";
 
 // ─── Gemini Message Conversion ─── (./gemini-messages.ts)
@@ -63,7 +64,7 @@ export const toGeminiTools = (
           functionDeclarations: tools.map((t) => ({
             name: t.name,
             description: t.description,
-            parameters: normalizeToolSchemaFor(t.name, t.inputSchema),
+            parameters: toGeminiParameterSchema(normalizeToolSchemaFor(t.name, t.inputSchema)),
           })),
         },
       ];

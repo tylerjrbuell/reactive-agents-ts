@@ -1,0 +1,5 @@
+---
+"@reactive-agents/llm-provider": patch
+---
+
+Gemini no longer rejects tools whose schemas use JSON Schema keywords outside its function-declaration subset. Before, a single unsupported keyword failed every request with HTTP 400. For example, the Notion MCP server's `propertyNames` produced `Unknown name "propertyNames" at 'tools[0].function_declarations[2].parameters...'`, so any agent with the Notion MCP server failed on its first turn. Tool schemas sent to Gemini now keep only the fields Gemini's `Schema` accepts. Those are `type`, `description`, `properties`, `required`, `enum`, `items`, `anyOf`, `format`, `nullable`, length/item/value bounds, `pattern`, `default`, `title` and `example`. Other keywords are dropped at every depth, for example `propertyNames`, `patternProperties`, `$schema`, `$ref`, `if`/`then`/`else`, `not` and `additionalProperties`. Some keywords are translated instead: `oneOf` becomes `anyOf`, `allOf` is merged, a string `const` becomes a one-value `enum`, and `type: "null"` becomes `nullable`. `required` names with no matching property are dropped. Other providers are unchanged.
