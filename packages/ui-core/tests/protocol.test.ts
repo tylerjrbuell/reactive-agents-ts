@@ -11,6 +11,19 @@ describe("ui-core protocol", () => {
     expect(PROTOCOL_VERSION).toBe(1);
   });
 
+  test("parses the run-control events as typed members", () => {
+    const req = parseUiStreamEvent('{"_tag":"RunControlRequested","kind":"stop","requestedAt":1000}');
+    const app = parseUiStreamEvent(
+      '{"_tag":"RunControlApplied","kind":"terminate","requestedAt":1000,"appliedAt":1230,"latencyMs":230}',
+    );
+    if (req?._tag !== "RunControlRequested" || app?._tag !== "RunControlApplied") throw new Error("not parsed");
+    expect(req.kind).toBe("stop");
+    expect(req.requestedAt).toBe(1000);
+    expect(app).toEqual({ _tag: "RunControlApplied", kind: "terminate", requestedAt: 1000, appliedAt: 1230, latencyMs: 230 });
+    expect(isTerminalEvent(req)).toBe(false);
+    expect(isTerminalEvent(app)).toBe(false);
+  });
+
   test("parses a TextDelta wire line", () => {
     const e = parseUiStreamEvent('{"_tag":"TextDelta","text":"hi"}');
     expect(e).toEqual({ _tag: "TextDelta", text: "hi" });

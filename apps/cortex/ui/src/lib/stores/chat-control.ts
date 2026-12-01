@@ -12,7 +12,8 @@
  * Stop (`requestTurnStopAnswer` again): the server aborts the turn at once, cutting a running tool too.
  */
 import { get, writable, type Readable } from "svelte/store";
-import { appliedNote, appliedOf, controlFactsOf, isControlEventType, type AppliedControl } from "../run-control-events.js";
+import type { RunControlApplied, RunControlRequested } from "@reactive-agents/ui-core";
+import { appliedNote, appliedOf, controlFactsOf, type AppliedControl } from "../run-control-events.js";
 import type { RunControlEventFacts } from "../run-control-state.js";
 import { CONTROL_NOTE_AFTER_MS } from "../run-control-state.js";
 import { interruptPhase, releaseHeldInterrupt, type InterruptPhase } from "./chat-interrupt.js";
@@ -57,9 +58,9 @@ export function onChatControlEvent(ev: RunControlEventFacts): void {
   if (answersPhase(get(interruptPhase), done.kind)) releaseHeldInterrupt();
 }
 
-/** A stream event of any tag as a control fact, or `null` when it is not a run-control event. */
-export function controlFactsOfStreamEvent(event: { readonly _tag: string }): RunControlEventFacts | null {
-  return isControlEventType(event._tag) ? controlFactsOf(event._tag, { ...event }) : null;
+/** A typed run-control stream event as a control fact (the desk's `controlFactsOf` mapping), or `null` for an unknown verb. */
+export function controlFactsOfStreamEvent(event: RunControlRequested | RunControlApplied): RunControlEventFacts | null {
+  return controlFactsOf(event._tag, { ...event });
 }
 
 /** The text beside the pending Stop / Pause, or `null` before the wait is worth explaining. */

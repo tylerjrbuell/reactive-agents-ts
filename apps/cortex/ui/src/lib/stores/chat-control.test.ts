@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { get } from "svelte/store";
+import type { RunControlApplied } from "@reactive-agents/ui-core";
 import { answersPhase, canTerminate, chatApplied, chatPendingNote, controlFactsOfStreamEvent, hasRunningTool, onChatControlEvent } from "./chat-control.js";
 import { interruptPhase, interruptTurn, releaseHeldInterrupt } from "./chat-interrupt.js";
 import { streamAssistantTurn } from "./chat-stream.js";
@@ -32,7 +33,7 @@ async function stream(lines: string[]): Promise<void> {
   await streamAssistantTurn({ endpoint: "http://x/stream", body: {}, signal: new AbortController().signal, assistantTurnId: 1, apply: (f) => (turns = f(turns)) });
 }
 
-const applied = { _tag: "RunControlApplied", kind: "stop", requestedAt: 1_000, appliedAt: 1_230, latencyMs: 230 };
+const applied: RunControlApplied = { _tag: "RunControlApplied", kind: "stop", requestedAt: 1_000, appliedAt: 1_230, latencyMs: 230 };
 
 describe("RunControlApplied on the chat stream", () => {
   it("releases the held Stop at once (before the stream ends) and records the framework's latency", async () => {
@@ -83,8 +84,8 @@ describe("RunControlApplied on the chat stream", () => {
 });
 
 describe("chat control helpers", () => {
-  it("reads only the two control events, with the desk run view's mapping", () => {
-    expect(controlFactsOfStreamEvent({ _tag: "TextDelta" })).toBeNull();
+  it("maps the typed control events with the desk run view's mapping", () => {
+    expect(controlFactsOfStreamEvent({ _tag: "RunControlRequested", kind: "pause", requestedAt: 5 })).toEqual({ type: "RunControlRequested", kind: "pause", at: 5 });
     expect(controlFactsOfStreamEvent(applied)).toEqual({ type: "RunControlApplied", kind: "stop", at: 1_230, latencyMs: 230 });
   });
 

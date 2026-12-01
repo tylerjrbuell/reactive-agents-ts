@@ -614,12 +614,15 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
         if (structured !== undefined) apply((turns) => patchTurn(turns, id, (t) => ({ ...t, structured })));
         return;
       }
-      default: {
-        // The framework's run-control events (`RunControlRequested` / `RunControlApplied`): Applied ends a pending Stop / Pause.
+      case "RunControlRequested":
+      case "RunControlApplied": {
+        // The framework's run-control events: Applied ends a pending Stop / Pause.
         const control = controlFactsOfStreamEvent(event);
         if (control !== null) onChatControlEvent(control);
         return;
       }
+      default:
+        return;
     }
   }
 }

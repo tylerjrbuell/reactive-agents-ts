@@ -339,6 +339,32 @@ export interface RunPaused {
   readonly runId: string;
   readonly reason: "awaiting-interaction" | "awaiting-approval";
 }
+/** The verb a host called on a live run (mirrors the runtime's `RunControlKind`). */
+export type RunControlKindWire = "pause" | "stop" | "terminate";
+/**
+ * A `pause()`, `stop()` or `terminate()` on the run was called and changed its status. Pairs with one later
+ * {@link RunControlApplied} of the same `kind` and `requestedAt`.
+ */
+export interface RunControlRequested {
+  readonly _tag: "RunControlRequested";
+  readonly kind: RunControlKindWire;
+  /** Epoch ms when the verb was called. */
+  readonly requestedAt: number;
+}
+/**
+ * The run honoured a {@link RunControlRequested}: pause when it froze, stop when the loop took its stop exit,
+ * terminate when in-flight work was interrupted. Always arrives before the stream's terminal event.
+ */
+export interface RunControlApplied {
+  readonly _tag: "RunControlApplied";
+  readonly kind: RunControlKindWire;
+  /** Epoch ms of the matching request. */
+  readonly requestedAt: number;
+  /** Epoch ms when the run honoured it. */
+  readonly appliedAt: number;
+  /** `appliedAt - requestedAt`. */
+  readonly latencyMs: number;
+}
 export interface Abstained {
   readonly _tag: "Abstained";
   readonly reason: string;
@@ -581,6 +607,8 @@ export type UiStreamEvent =
   | ApprovalRequested
   | StructuredOutputReported
   | RunPaused
+  | RunControlRequested
+  | RunControlApplied
   | Abstained
   | CostDelta
   | LimitExceeded
