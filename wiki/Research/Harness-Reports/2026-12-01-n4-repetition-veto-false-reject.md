@@ -139,3 +139,26 @@ bun wiki/Research/Harness-Reports/2026-12-01-n4-repetition-veto-false-reject/sco
 ```
 
 `score.ts` (this report's sibling directory) is the audit script, archived verbatim except for a header comment. It imports the shipped detector by absolute path. If the repo is checked out somewhere else, update that path. It reads local trace stores (`~/.reactive-agents/traces`, `~/campaign-traces`), so counts will drift as new runs land. `results.json` is not archived because it holds answer excerpts. This harness-warden pass did not re-run the script; a CI mirror was running at the time. All figures come from the 2026-11-30 `results.json` (93,374 bytes).
+
+## Addendum 2026-11-30: tail window (N4b, commit `82cdb65d1`)
+
+The [known recall gap](#known-recall-gap) follow-up shipped in `82cdb65d1` ("fix(reasoning): repetition check also scores the reply's last 1,000 words (N4 follow-up)"). The detector now also scores the last `TAIL_WORDS = 1000` words of the reply on their own. It uses the same 8-word shingle share and the same 0.90 threshold. If either the whole-text score or the tail score crosses the threshold, the reply is degenerate. Replies of 1,000 words or fewer have tail == whole text, so their verdict is unchanged. The check name stays `output-not-degenerate-repetition`.
+
+**Not pre-registered.** The window size was chosen after the two missed loops were known, and the threshold was kept. So the 3/3 recall below is in-sample. Precision is the fair test here: it was measured against the same corpus that set the 0.90 bar.
+
+**Final answers (same corpus and method as above).** The re-run of this report's audit with the tail score added gave these figures:
+
+| Run | Words | Whole | Tail | Verdict |
+|---|---:|---:|---:|---|
+| `01M8QKF4925NV5QTXJV377ZDMW` (spike loop) | 5,426 | 0.975 | 0.931 | rejected (already rejected before) |
+| `01M6HTJEEGKHFT4KWCAJMCVCP9` (recall gap) | 7,392 | 0.897 | 0.950 | rejected (newly) |
+| `01M6Y4DHEZ1SNHVF6RQ0DR04VH` (recall gap) | 1,737 | 0.786 | 0.993 | rejected (newly) |
+
+- False rejects: **0**. No other answer crosses 0.90 on either score.
+- Highest legitimate tail: **0.397**. This is `2026-07-11-baseline-fa88ce35.rw-7.run5.json`, a 513-word passing answer, so its tail equals its whole text. Next is 0.386 (`_archive/bench-MAIN-839f706d.json`, 950 words).
+
+**Tracked repo text files.** This is a stress set of non-answer text: every `git ls-files` entry with no NUL byte, at most 5 MB, and at least 300 words. 6,537 files at `82cdb65d1`. Rejected: 0. Highest tail: **0.766**, in `wiki/Research/Harness-Reports/_archive/p01-bare-verify-rw2-qwen3-4b.json` (a bench JSON dump).
+
+**Verification (harness-warden, 2026-11-30, re-run, zero tokens).** The audit script plus the tail-score output gave the same 3 rejections with the same whole and tail scores, 0 other rejections, and the same top legitimate tail of 0.397. The store had grown to 867 unique final answers, because 2 runs landed after the original audit. The repo-file scan gave 6,540 files, 0 rejected, and the same 0.766 maximum in the same file. The file count drifted with later commits.
+
+**Reproduce.** The tail figures come from `score.ts` plus a four-line patch. The patch adds `degenerate?` and `tail?` to the `Rec` type. It stores `degenerate: r.degenerate, tail: r.tailRepeatedShare` with each final answer. It prints the rejected answers and the top 3 non-rejected answers by `tail`. The patched script is not archived, because it differs from `score.ts` in more than its import. The repo-file scan was a 25-line scratch script. It runs `detectDegenerateRepetition` over the file set defined above and records the maximum `tailRepeatedShare`.
