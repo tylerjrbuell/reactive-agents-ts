@@ -19,6 +19,7 @@
   import Button from "$lib/components/kit/Button.svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
   import Overlay from "$lib/components/kit/Overlay.svelte";
+  import Switch from "$lib/components/kit/Switch.svelte";
 
   interface Props {
     config: AgentConfig;
@@ -30,17 +31,20 @@
   let format = $state<"ts" | "json">("ts");
   let ts = $state<ServerResult<AgentSource> | null>(null);
   let file = $state<ServerResult<AgentFile> | null>(null);
+  /** Bundle the referenced non-secret global variables with the export (default off; secrets are never included). */
+  let includeVariables = $state(false);
 
   $effect(() => {
     const cfg = config;
     const n = name;
+    const include = includeVariables;
     ts = null;
     file = null;
     let live = true;
-    void fetchAgentSource(cfg, n).then((r) => {
+    void fetchAgentSource(cfg, n, undefined, include).then((r) => {
       if (live) ts = r;
     });
-    void fetchAgentFile(cfg, n).then((r) => {
+    void fetchAgentFile(cfg, n, undefined, include).then((r) => {
       if (live) file = r;
     });
     return () => {
@@ -59,6 +63,12 @@
     format === "ts" ? (ts?.ok ? ts.value.notInCode : []) : (file?.ok ? file.value.notInFile : []),
   );
   const noun = $derived(format === "ts" ? "code" : "file");
+  const globals = $derived(ts?.ok ? ts.value.referencedGlobals : file?.ok ? file.value.referencedGlobals : { plain: 0, secret: 0 });
+  const variablesHint = $derived(
+    globals.plain + globals.secret === 0
+      ? "This agent references no global variables. Secrets are never included."
+      : `${globals.plain} variable${globals.plain === 1 ? "" : "s"} written with ${globals.plain === 1 ? "its value" : "their values"}${globals.secret > 0 ? `, ${globals.secret} secret${globals.secret === 1 ? "" : "s"} by name only` : ""}. Secrets are never included.`,
+  );
 
   async function copy() {
     try {
@@ -103,6 +113,8 @@
         or with the Lab's Import. Secrets are not in it: keys and MCP credentials are named, not written.
       </p>
     {/if}
+
+    <Switch id="export-include-variables" label="Include referenced variables" hint={variablesHint} bind:checked={includeVariables} />
 
     {#if notIncluded.length > 0}
       <section aria-label={`Not in this ${noun}`} class="flex flex-col gap-1">

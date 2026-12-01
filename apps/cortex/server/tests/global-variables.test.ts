@@ -17,7 +17,7 @@ import { promptTransferRouter } from "../api/prompts-transfer.js";
 import { insertPrompt } from "../db/prompt-queries.js";
 import { builtinScope, builtinValues } from "../services/builtin-variables.js";
 import { resolveLaunchPayload, resolveSecretTokens, resolveTemplate, unresolvedMessage, type VariableScope } from "../services/resolve-template.js";
-import { globalsSnapshot, revealSecrets, runtimeScopes, useVariableDatabase } from "../services/global-variables.js";
+import { globalsSnapshot, revealMcpSecrets, revealSecrets, runtimeScopes, useVariableDatabase } from "../services/global-variables.js";
 import { installProviderKeyStore, ProviderKeyStore } from "../services/provider-key-store.js";
 import { clearRevealedSecrets, scrubSecrets, SCRUBBED } from "../services/secret-scrub.js";
 import { describeVariableUse, promptVariableNotes, variableRefsOf, variableUsage } from "../services/variable-usage.js";
@@ -244,15 +244,25 @@ describe("where a secret may and may not appear", () => {
     await call("POST", "/api/variables", { name: "GH", value: SECRET, secret: true });
   });
 
-  it("the build funnel substitutes it into the MCP config, in memory", async () => {
-    const cfg = (await cortexAgentBuilder(params)).toConfig();
-    expect(cfg.mcpServers?.[0]?.env?.GITHUB_TOKEN).toBe(SECRET);
-    expect(cfg.mcpServers?.[0]?.args?.[1]).toBe(`--token=${SECRET}`);
+  it("the reveal step substitutes it into the MCP config, in memory", () => {
+    const [server] = revealMcpSecrets(params.mcpConfigs) ?? [];
+    expect(server?.env?.GITHUB_TOKEN).toBe(SECRET);
+    expect(server?.args?.[1]).toBe(`--token=${SECRET}`);
   });
 
-  it("an unknown secret stays a literal placeholder", async () => {
-    const cfg = (await cortexAgentBuilder({ ...params, mcpConfigs: [{ ...params.mcpConfigs[0]!, env: { T: "{{secret.NOPE}}" } }] })).toConfig();
-    expect(cfg.mcpServers?.[0]?.env?.T).toBe("{{secret.NOPE}}");
+  it("an unknown secret stays a literal placeholder", () => {
+    const [server] = revealMcpSecrets([{ ...params.mcpConfigs[0]!, env: { T: "{{secret.NOPE}}" } }]) ?? [];
+    expect(server?.env?.T).toBe("{{secret.NOPE}}");
+  });
+
+  it("the build funnel reveals it, and the framework's toConfig() redacts it again", async () => {
+    // The builder holds the revealed value in memory; since the framework's secret audit its `toConfig()`
+    // shows `[redacted:NAME]` for secret slots, so the value never reaches a config dump or an export.
+    const cfg = (await cortexAgentBuilder(params)).toConfig();
+    const json = JSON.stringify(cfg);
+    expect(json).not.toContain(SECRET);
+    expect(json).not.toContain("{{secret.GH}}");
+    expect(cfg.mcpServers?.[0]?.env?.GITHUB_TOKEN).toBe("[redacted:GITHUB_TOKEN]");
   });
 
   it("an agent export keeps the placeholder, never the value, and notes the secret", () => {

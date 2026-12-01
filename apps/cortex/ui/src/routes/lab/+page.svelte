@@ -5,6 +5,7 @@
   import AgentExportModal from "$lib/components/AgentExportModal.svelte";
   import AgentImportNotes from "$lib/components/lab/AgentImportNotes.svelte";
   import { agentImportNotes, importAgentFile, type AgentImportNote } from "$lib/agent-export.js";
+  import { planNeedsAttention, type VariablesPlanView } from "$lib/variables-transfer.js";
   import type { AgentConfig } from "$lib/types/agent-config.js";
   import { settings } from "$lib/stores/settings.js";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
@@ -86,7 +87,7 @@
   const builderStrategyLabel = $derived(strategyLabels.get(builderConfig.strategy));
 
   // Agent file import (Open Agent Spec, plain AgentConfig or a Lab config): read on the server.
-  let importNotes = $state<{ fileName: string; notes: AgentImportNote[] } | null>(null);
+  let importNotes = $state<{ fileName: string; notes: AgentImportNote[]; text: string; plan?: VariablesPlanView } | null>(null);
 
   function importBuilderFile(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
@@ -101,7 +102,8 @@
       builderConfig = builderConfigFromImport(builderDefaultsFromSettings(), r.value);
       selectTab("builder");
       const notes = agentImportNotes(r.value);
-      if (notes.length > 0) importNotes = { fileName: file.name, notes };
+      const plan = r.value.variablesPlan && planNeedsAttention(r.value.variablesPlan) ? r.value.variablesPlan : undefined;
+      if (notes.length > 0 || plan) importNotes = { fileName: file.name, notes, text, ...(plan ? { plan } : {}) };
       else toast.success("Agent imported", file.name);
     });
     input.value = "";
@@ -508,7 +510,14 @@
 {/if}
 
 {#if importNotes}
-  <AgentImportNotes fileName={importNotes.fileName} notes={importNotes.notes} onClose={() => (importNotes = null)} />
+  <AgentImportNotes
+    fileName={importNotes.fileName}
+    notes={importNotes.notes}
+    text={importNotes.text}
+    plan={importNotes.plan}
+    onImported={(r) => (builderConfig = builderConfigFromImport(builderDefaultsFromSettings(), r))}
+    onClose={() => (importNotes = null)}
+  />
 {/if}
 
 {#if deleteConfirmAgent}

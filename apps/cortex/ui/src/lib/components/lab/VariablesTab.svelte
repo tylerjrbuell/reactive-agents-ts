@@ -17,6 +17,9 @@
   import Panel from "$lib/components/kit/Panel.svelte";
   import ToolsShell from "$lib/components/tools/ToolsShell.svelte";
   import VariableEditor from "$lib/components/lab/VariableEditor.svelte";
+  import VariablesImportDrawer from "$lib/components/variables/VariablesImportDrawer.svelte";
+  import { exportVariablesFile, variablesFileName, type VariablesApplied } from "$lib/variables-file.js";
+  import { saveTextFile } from "$lib/prompt-transfer.js";
   import {
     createVariable,
     deleteVariable,
@@ -83,12 +86,29 @@
     await load();
   }
 
-  const usageText = (v: GlobalVariable): string => `Used in ${v.usage.agents} agent${v.usage.agents === 1 ? "" : "s"} and ${v.usage.prompts} prompt${v.usage.prompts === 1 ? "" : "s"}`;
+  let importOpen = $state(false);
+
+  async function exportList() {
+    const r = await exportVariablesFile();
+    if (!r.ok) return void toast.error("Export failed", r.error);
+    saveTextFile(variablesFileName(), r.value);
+    toast.success("Variables exported", "Secrets are listed by name only; set their values on the target.");
+  }
+
+  function imported(r: VariablesApplied) {
+    importOpen = false;
+    toast.success(r.created + r.overwritten === 0 ? "Nothing imported" : "Variables imported", `${r.created} created, ${r.overwritten} replaced`);
+    void load();
+  }
+
+  const usageText =(v: GlobalVariable): string => `Used in ${v.usage.agents} agent${v.usage.agents === 1 ? "" : "s"} and ${v.usage.prompts} prompt${v.usage.prompts === 1 ? "" : "s"}`;
 </script>
 
 <ToolsShell listLabel="Variables">
   {#snippet bar()}
     <Button variant="primary" size="field" icon="plus" onclick={() => { mode = "new"; selectedId = null; }}>New variable</Button>
+    <Button size="field" icon="file" onclick={() => (importOpen = true)} title="Import variables from a file">Import</Button>
+    <Button size="field" icon="download" disabled={variables.length === 0} onclick={() => void exportList()} title="Download every variable as a file; secrets are names only, never a value">Export</Button>
   {/snippet}
   {#snippet meta()}
     {#if !loading}<span>{variables.length} variable{variables.length === 1 ? "" : "s"}</span>{/if}
@@ -161,6 +181,10 @@
     {/if}
   {/snippet}
 </ToolsShell>
+
+{#if importOpen}
+  <VariablesImportDrawer onImported={imported} onclose={() => (importOpen = false)} />
+{/if}
 
 <style>
   .vt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

@@ -61,4 +61,31 @@ Built-ins have the lowest precedence. A variable you define with the same name i
 
 ## Moving agents and prompts
 
-Exporting an agent as code or as a file keeps `{{name}}` tokens as text. The export notes list each global variable it references by name, and a secret one as needing a value on the target. Define a variable with the same name on the other machine.
+By default, exporting an agent as code or as a file keeps `{{name}}` tokens as text. The export notes list each global variable it references by name, and a secret one as needing a value on the target. Define a variable with the same name on the other machine.
+
+### Include referenced variables
+
+The agent export and the prompt export have an **Include referenced variables** switch, off by default. It shows how many variables the export references. When it is on:
+
+- Each referenced non-secret variable is written with its value: in a prompt file under `variables`, in an agent file under `metadata["cortex-variables"]`, and in exported TypeScript as a commented `// Cortex variables` block (code cannot carry Cortex globals, so the comment is for whoever runs it).
+- A referenced secret is written as its **name only**, marked as needing a value on the target. A secret's value is never in any export or file.
+
+The file format version does not change. A Cortex that does not know the block ignores it, and a file without it imports as before.
+
+### Importing
+
+Importing an agent file, a prompt file or a variables file shows one **Variables** block. For each name the content references it says how it is satisfied here: set by the agent, a global variable, a built-in, or not defined. For each variable the file carries you choose:
+
+- **Create it** with the file's value, or **skip** it.
+- On a name that already has a different value: **keep mine**, **replace** it with the file's, or **save the file's under a new name** (such as `name_2`). The imported text follows the new name.
+- **Use my existing variable** instead: the imported text is rewritten to your variable's name. This also works for a name the file does not carry.
+
+A secret in a file is only a name. It is listed as needing a value here; define it in Lab > Variables. For prompts, the prompts and their variables are saved together or not at all. For an agent file, nothing is saved to Variables until you press **Save variables**.
+
+### Export and import the whole list
+
+Lab > Variables has **Export** and **Import**. The file is `cortex-variables` version 1: every variable with its type, value, description and options. Secrets are listed by name only ("set on the source"). An import previews the same plan before anything is saved, and a file over 2 MB or 500 variables is refused.
+
+## Variables in chat
+
+A chat session resolves `{{name}}` tokens in its persona, system prompt and task context the same way a run does: the session's own variables, then global variables, then built-ins. Text without a token is sent as written. A token nothing defines stays as typed and is listed as a warning in the session info instead of stopping the chat. A `{{secret.NAME}}` in these fields is refused with the same message as a run, because secrets resolve only in MCP server settings. Tokens are resolved when the session's agent is built, so a changed variable applies from the next rebuild.

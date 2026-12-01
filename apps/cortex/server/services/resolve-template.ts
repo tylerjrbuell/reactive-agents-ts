@@ -204,6 +204,29 @@ export function resolveSecretTokens<T>(
 }
 
 /**
+ * Rename plain `{{name}}` tokens in every string leaf of `input` (same token grammar as the resolver).
+ * Used by imports: a variable saved under another name, or mapped to an existing global, makes the imported
+ * text follow it. `secret.` tokens and names not in `rename` are left exactly as written.
+ */
+export function rewriteTokens<T>(input: T, rename: ReadonlyMap<string, string>): T {
+  if (rename.size === 0) return input;
+  const visit = (node: unknown): unknown => {
+    if (typeof node === "string") {
+      return node.replace(TOKEN, (full, name: string) => {
+        const to = name.startsWith("secret.") ? undefined : rename.get(name);
+        return to === undefined ? full : `{{${to}}}`;
+      });
+    }
+    if (Array.isArray(node)) return node.map(visit);
+    if (node !== null && typeof node === "object") {
+      return Object.fromEntries(Object.entries(node as Record<string, unknown>).map(([k, v]) => [k, visit(v)]));
+    }
+    return node;
+  };
+  return visit(input) as T;
+}
+
+/**
  * The launch error for tokens that did not resolve. A `secret.NAME` token is called out on its own:
  * secrets are substituted only in MCP server settings, never in an agent's prompt or other fields
  * (what the model sees is recorded in events).

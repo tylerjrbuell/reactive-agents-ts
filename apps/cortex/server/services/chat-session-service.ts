@@ -69,7 +69,7 @@ import { CortexIngestService } from "./ingest-service.js";
 import { buildRunTaskContext } from "./chat-run-context.js";
 import { withDerivedContext } from "./chat-context-fallback.js";
 import { getEnabledMcpConfigsByIds } from "../db/mcp-queries.js";
-import { chatToolParams, resolveEnableTools } from "./chat-tool-params.js";
+import { chatToolParams, resolveEnableTools, templateChatParams } from "./chat-tool-params.js";
 import { DEFAULT_CHAT_NAME, cleanChatTitle, fallbackChatTitle } from "./chat-title.js";
 import { addUsageCost, completedTurnCostOf, directReplyMetadata, reportedTurnCostOf, type TurnCost } from "./chat-turn-cost.js";
 import {
@@ -185,6 +185,7 @@ export interface CachedChatSession {
   readonly strategySteps?: StrategyStepLog; // the turn's live phases, streamed as `StepEvent`s (`strategy-steps.ts`)
   /** The same agent's durable approve/deny surface (see `chat-approvals.ts`). */
   readonly approvable?: ApprovableAgent & PlanRunnableAgent & ResumableAgent;
+  readonly variableWarnings?: readonly string[]; // unresolved {{tokens}} in the prompt or persona (chat-variables.ts)
 }
 
 /** Dispose a cached chat agent (tears down MCP containers); never throws. */
@@ -248,10 +249,8 @@ export class ChatSessionService {
   readonly turnStops = new ChatTurnStops();
   /** Per-session `/docs` URL cache + ingest-failure record (D-2026-10-28-DOC-FETCH). */
   private readonly documents: SessionDocumentCache;
-
   /** Summarises old turns for `compact`. Injectable so tests need no live model. */
   private readonly summarizer: (turns: ReadonlyArray<{ role: string; content: string }>, cfg: Record<string, unknown>) => Promise<string>;
-
   /** Writes a short title from the first exchange. Injectable so tests need no live model. */
   private readonly titler: (userMessage: string, reply: string, cfg: Record<string, unknown>) => Promise<string>;
 
@@ -431,6 +430,7 @@ export class ChatSessionService {
     todo: StoredTodoItem[];
     /** Document sources that failed to load on the latest agent build. */
     documentFailures: DocumentIngestFailure[];
+    variableWarnings: readonly string[]; // `{{tokens}}` in the prompt or persona that nothing satisfied (chat-variables.ts)
     /** Turns paused on a durable approval gate; their user message is not in `turns` yet. */
     pendingApprovals: ChatPendingApproval[];
     /** Turns paused on `request_user_input`, waiting for the user's reply. */
@@ -439,7 +439,7 @@ export class ChatSessionService {
     const session = getChatSession(this.db, sessionId);
     if (!session) return null;
     const turns = getChatTurns(this.db, sessionId);
-    return { ...session, turns, totals: getChatSessionTotals(this.db, sessionId), todo: getChatTodo(this.db, sessionId), documentFailures: this.documents.failures(sessionId), pendingApprovals: this.approvals.list(sessionId), pendingInteractions: this.approvals.listInteractions(sessionId) };
+    return { ...session, turns, totals: getChatSessionTotals(this.db, sessionId), todo: getChatTodo(this.db, sessionId), documentFailures: this.documents.failures(sessionId), variableWarnings: this.sessions.get(sessionId)?.variableWarnings ?? [], pendingApprovals: this.approvals.list(sessionId), pendingInteractions: this.approvals.listInteractions(sessionId) };
   }
 
   /** The session's plan: read, and edit through `session.setPlan` (chat-session-plan.ts). */
@@ -1028,7 +1028,7 @@ let tokensUsed = 0;
     agentConfig: Record<string, unknown>,
     stableAgentId?: string,
   ): Promise<CachedChatSession> {
-    const built = this.buildChatAgentParams(sessionId, agentConfig, stableAgentId);
+    const { params: built, warnings } = templateChatParams(this.buildChatAgentParams(sessionId, agentConfig, stableAgentId), sessionId, agentConfig);
     // URL docs are fetched once per session and reused across rebuilds; failures are recorded for the UI.
     const resolved = built.documents ? await this.documents.resolve(sessionId, built.documents) : undefined;
     const { documents: _unresolved, ...rest } = built;
@@ -1073,7 +1073,7 @@ let tokensUsed = 0;
       ingest?.detach();
       unRecorders();
     };
-    return { session, agent, unsubscribe, ...(ingest ? { ingest } : {}), ...logs, approvable: agent };
+    return { session, agent, unsubscribe, ...(ingest ? { ingest } : {}), ...logs, approvable: agent, variableWarnings: warnings };
   }
 
   private resolveIngestSink(): Promise<ChatIngestSink | undefined> {

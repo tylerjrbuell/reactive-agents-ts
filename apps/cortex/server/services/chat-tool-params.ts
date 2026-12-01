@@ -1,5 +1,8 @@
 import type { BuildCortexAgentParams, MCPServerConfig } from "./build-cortex-agent.js";
 
+/** Chat-build param steps live here for the session service; templates resolve in `chat-variables.ts`. */
+export { templateChatParams } from "./chat-variables.js";
+
 type ToolParamKeys = "mcpConfigs" | "agentTools" | "dynamicSubAgents" | "additionalToolNames";
 type ToolParams = Partial<Pick<BuildCortexAgentParams, ToolParamKeys>>;
 /** Mutable counterpart so fields can be assigned conditionally (Pick keeps `readonly`). */

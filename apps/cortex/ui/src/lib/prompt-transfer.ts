@@ -5,6 +5,7 @@
  * injectable-fetch calls (never throw), so the drawer stays thin.
  */
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
+import { choicesBody, parsePlanView, type ChoicesView, type VariablesPlanView } from "$lib/variables-transfer.js";
 
 /** What to do when an imported prompt's name is already saved. */
 export type Collision = "skip" | "rename" | "overwrite";
@@ -51,10 +52,19 @@ export interface FileProblem {
 export interface PreviewView {
   readonly plan: ImportPlanView;
   readonly problems: readonly FileProblem[];
+  /** The plan for the file's variables (the same shape in every import); absent when the file has none. */
+  readonly variables?: VariablesPlanView;
 }
 
 export interface AppliedView extends PreviewView {
-  readonly outcome: { readonly created: number; readonly renamed: number; readonly overwritten: number; readonly skipped: number };
+  readonly outcome: {
+    readonly created: number;
+    readonly renamed: number;
+    readonly overwritten: number;
+    readonly skipped: number;
+    /** What the variables plan wrote, when one was applied with the prompts. */
+    readonly variables?: { readonly created: number; readonly overwritten: number };
+  };
 }
 
 /** A failed call: the sentence to show, and the server's reason code when it gave one. */
@@ -106,7 +116,8 @@ function planOf(v: unknown): ImportPlanView | undefined {
   return { collision, items, counts: { create: n("create"), skip: n("skip"), rename: n("rename"), overwrite: n("overwrite") } };
 }
 
-async function call<T>(
+/** POST `body` as JSON; the parsed reply when `accept` takes it, else the server's sentence (shared by the other import and export calls). */
+export async function call<T>(
   path: string,
   body: unknown,
   accept: (json: Record<string, unknown>) => T | undefined,
@@ -134,27 +145,69 @@ async function call<T>(
   }
 }
 
-/** The prompt file as pretty JSON text: the prompts with these ids, or every prompt when `ids` is absent. */
-export function exportPromptFile(ids?: readonly number[], fetchImpl: FetchImpl = defaultFetch): Promise<TransferResult<string>> {
-  return call("/api/prompts/export", ids ? { ids } : {}, (j) => (j.format === "cortex-prompts" ? JSON.stringify(j, null, 2) : undefined), fetchImpl);
+/**
+ * The prompt file as pretty JSON text: the prompts with these ids, or every prompt when `ids` is absent.
+ * With `includeVariables` the file also bundles the non-secret globals the prompts reference (secret names only).
+ */
+export function exportPromptFile(
+  ids?: readonly number[],
+  fetchImpl: FetchImpl = defaultFetch,
+  options: { readonly includeVariables?: boolean } = {},
+): Promise<TransferResult<string>> {
+  const body = { ...(ids ? { ids } : {}), ...(options.includeVariables === true ? { includeVariables: true } : {}) };
+  return call("/api/prompts/export", body, (j) => (j.format === "cortex-prompts" ? JSON.stringify(j, null, 2) : undefined), fetchImpl);
 }
 
-/** What importing `fileText` would do; changes nothing. */
-export function previewPromptImport(fileText: string, collision: Collision, fetchImpl: FetchImpl = defaultFetch): Promise<TransferResult<PreviewView>> {
-  return call("/api/prompts/import/preview", { text: fileText, collision }, (j) => {
+/** How many global variables (plain and secret) these prompts reference: what "Include referenced variables" would carry. 0 on any failure. */
+export async function referencedVariableCount(ids?: readonly number[], fetchImpl: FetchImpl = defaultFetch): Promise<number> {
+  const r = await call("/api/prompts/export/variables", ids ? { ids } : {}, (j) => (Array.isArray(j.notes) ? j.notes.length : undefined), fetchImpl);
+  return r.ok ? r.value : 0;
+}
+
+/** The file's variables plan, when the response has one (the file bundles variables or its prompts reference any). */
+const variablesOf = (j: Record<string, unknown>): { variables?: VariablesPlanView } => {
+  const variables = parsePlanView(j.variables);
+  return variables ? { variables } : {};
+};
+
+/** What importing `fileText` would do; changes nothing. `choices` decide the file's variables. */
+export function previewPromptImport(
+  fileText: string,
+  collision: Collision,
+  fetchImpl: FetchImpl = defaultFetch,
+  choices?: ChoicesView,
+): Promise<TransferResult<PreviewView>> {
+  return call("/api/prompts/import/preview", { text: fileText, collision, ...(choices ? { variables: choicesBody(choices) } : {}) }, (j) => {
     const plan = planOf(j.plan);
-    return plan ? { plan, problems: problemsOf(j.problems) } : undefined;
+    return plan ? { plan, problems: problemsOf(j.problems), ...variablesOf(j) } : undefined;
   }, fetchImpl);
 }
 
-/** Import `fileText`: the same plan the preview shows, applied all or nothing. */
-export function applyPromptImport(fileText: string, collision: Collision, fetchImpl: FetchImpl = defaultFetch): Promise<TransferResult<AppliedView>> {
-  return call("/api/prompts/import", { text: fileText, collision }, (j) => {
+/** Import `fileText`: the same plan the preview shows, applied all or nothing (variables included). */
+export function applyPromptImport(
+  fileText: string,
+  collision: Collision,
+  fetchImpl: FetchImpl = defaultFetch,
+  choices?: ChoicesView,
+): Promise<TransferResult<AppliedView>> {
+  return call("/api/prompts/import", { text: fileText, collision, ...(choices ? { variables: choicesBody(choices) } : {}) }, (j) => {
     const plan = planOf(j.plan);
     const o = isRecord(j.outcome) ? j.outcome : undefined;
     if (!plan || !o) return undefined;
     const n = (k: string): number => (typeof o[k] === "number" ? (o[k] as number) : 0);
-    return { plan, problems: problemsOf(j.problems), outcome: { created: n("created"), renamed: n("renamed"), overwritten: n("overwritten"), skipped: n("skipped") } };
+    const wrote = isRecord(o.variables) ? o.variables : undefined;
+    return {
+      plan,
+      problems: problemsOf(j.problems),
+      ...variablesOf(j),
+      outcome: {
+        created: n("created"),
+        renamed: n("renamed"),
+        overwritten: n("overwritten"),
+        skipped: n("skipped"),
+        ...(wrote ? { variables: { created: typeof wrote.created === "number" ? wrote.created : 0, overwritten: typeof wrote.overwritten === "number" ? wrote.overwritten : 0 } } : {}),
+      },
+    };
   }, fetchImpl);
 }
 
@@ -255,7 +308,12 @@ export function importedToast(o: AppliedView["outcome"]): { title: string; messa
   const wrote = o.created + o.renamed + o.overwritten;
   return {
     title: wrote === 0 ? "Nothing imported" : `Imported ${plural(wrote, "prompt")}`,
-    message: planSummary({ create: o.created, rename: o.renamed, overwrite: o.overwritten, skip: o.skipped }),
+    message: [
+      planSummary({ create: o.created, rename: o.renamed, overwrite: o.overwritten, skip: o.skipped }),
+      o.variables && o.variables.created + o.variables.overwritten > 0 ? `${plural(o.variables.created + o.variables.overwritten, "variable")} saved` : "",
+    ]
+      .filter((p) => p !== "")
+      .join(", "),
   };
 }
 

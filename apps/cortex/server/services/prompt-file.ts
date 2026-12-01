@@ -8,6 +8,7 @@
  * exported: a prompt imported on another machine starts with a clean history.
  */
 import { cleanAttachments, isPromptType, type PromptAttachments, type PromptRow, type PromptType } from "../db/prompt-queries.js";
+import type { VariableBlock } from "./variable-transfer.js";
 
 /** The `format` value of every prompt file. */
 export const PROMPT_FILE_FORMAT = "cortex-prompts";
@@ -43,6 +44,11 @@ export interface PromptFile {
   readonly version: number;
   readonly exportedAt: string;
   readonly prompts: readonly PromptFileEntry[];
+  /**
+   * Optional: the non-secret globals the prompts reference (and secret NAMES), written only when the export
+   * asked for them. Same version: an older reader ignores it, and a file without it imports as before.
+   */
+  readonly variables?: VariableBlock;
 }
 
 /** Why a whole file was refused. */
@@ -58,7 +64,13 @@ export interface PromptFileProblem {
 }
 
 export type ParsedPromptFile =
-  | { readonly ok: true; readonly prompts: readonly PromptFileEntry[]; readonly problems: readonly PromptFileProblem[] }
+  | {
+      readonly ok: true;
+      readonly prompts: readonly PromptFileEntry[];
+      readonly problems: readonly PromptFileProblem[];
+      /** The file's `variables` block, UNREAD (untrusted); `parseVariableBlock` validates it. Absent in an older file. */
+      readonly variables?: unknown;
+    }
   | {
       readonly ok: false;
       readonly reason: PromptFileReason;
@@ -89,12 +101,13 @@ function tagsOfRow(raw: string): string[] {
  */
 export function promptsToFile(
   rows: readonly PromptRow[],
-  options: { readonly serverName?: (id: string) => string | undefined; readonly now?: Date } = {},
+  options: { readonly serverName?: (id: string) => string | undefined; readonly now?: Date; readonly variables?: VariableBlock } = {},
 ): PromptFile {
   return {
     format: PROMPT_FILE_FORMAT,
     version: PROMPT_FILE_VERSION,
     exportedAt: (options.now ?? new Date()).toISOString(),
+    ...(options.variables ? { variables: options.variables } : {}),
     prompts: rows.map((r) => {
       const names: Record<string, string> = {};
       for (const id of r.attachments.mcpServerIds) {
@@ -221,5 +234,5 @@ export function parsePromptFile(text: string): ParsedPromptFile {
       ...(problems.length > 0 ? { problems } : {}),
     };
   }
-  return { ok: true, prompts, problems };
+  return { ok: true, prompts, problems, ...(json.variables !== undefined ? { variables: json.variables } : {}) };
 }

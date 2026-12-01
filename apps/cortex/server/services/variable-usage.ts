@@ -83,6 +83,12 @@ export function describeVariableUse(
   return out;
 }
 
+/** How many globals `payload` references, split plain and secret (what an export's "include variables" would carry). */
+export function referencedGlobalCounts(payload: unknown, globals: readonly GlobalSnapshotEntry[]): { plain: number; secret: number } {
+  const uses = describeVariableUse(variableRefsOf(payload), globals).filter((u) => u.satisfiedBy === "global");
+  return { plain: uses.filter((u) => u.secret !== true).length, secret: uses.filter((u) => u.secret === true).length };
+}
+
 /** A note about a global an export references but the file cannot carry. */
 export interface VariableExportNote {
   /** The prompt the reference is in (its name, or its id when unnamed). */

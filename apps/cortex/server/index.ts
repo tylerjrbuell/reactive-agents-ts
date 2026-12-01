@@ -252,6 +252,7 @@ export async function startCortexServer(
     .use(
       agentConfigSourceRouter(runtime.storeLayer, {
         savedMcpServers: () => listMcpServers(runtime.rawDb).map((r) => ({ id: r.server_id, name: r.name })),
+        variablesDb: runtime.rawDb,
       }),
     )
     .use(messagesRouter(runtime.rawDb))

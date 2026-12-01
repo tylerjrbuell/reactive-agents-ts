@@ -43,7 +43,21 @@ describe("fetchAgentSource", () => {
     });
     expect(seen?.url).toEndWith("/api/agent-config/source");
     expect((seen?.body as { agentName?: string }).agentName).toBe("Bot");
-    expect(r).toEqual({ ok: true, value: { source: "code", notInCode: [{ setting: "Meta tools", call: "withMetaTools" }] } });
+    expect(r).toEqual({ ok: true, value: { source: "code", notInCode: [{ setting: "Meta tools", call: "withMetaTools" }], referencedGlobals: { plain: 0, secret: 0 } } });
+  });
+
+  it("asks for the variables bundle only when told to, and reads the referenced count", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl = async (_u: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return new Response(JSON.stringify({ source: "c", notInCode: [], referencedGlobals: { plain: 2, secret: 1 } }));
+    };
+    const off = await fetchAgentSource(defaultConfig(), "Bot", fetchImpl);
+    const on = await fetchAgentSource(defaultConfig(), "Bot", fetchImpl, true);
+    expect("includeVariables" in bodies[0]!).toBe(false);
+    expect(bodies[1]?.includeVariables).toBe(true);
+    expect(off.ok && off.value.referencedGlobals).toEqual({ plain: 2, secret: 1 });
+    expect(on.ok).toBe(true);
   });
 
   it("returns the server's error on a failed export", async () => {
@@ -77,7 +91,7 @@ describe("fetchAgentFile", () => {
     });
     expect(seen?.url).toEndWith("/api/agent-config/file");
     expect(seen?.body).toEqual(agentSourceBody(defaultConfig(), "Bot"));
-    expect(r).toEqual({ ok: true, value: { document: doc, notInFile: [{ setting: "Judgment backend", call: "withJudgment" }] } });
+    expect(r).toEqual({ ok: true, value: { document: doc, notInFile: [{ setting: "Judgment backend", call: "withJudgment" }], referencedGlobals: { plain: 0, secret: 0 } } });
   });
 
   it("returns the server's error on a failed export", async () => {

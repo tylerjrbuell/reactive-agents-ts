@@ -22,6 +22,7 @@ import { listMcpServers, listCachedToolsForServers } from "../db/mcp-queries.js"
 import { listToolsets } from "../db/toolset-queries.js";
 import { listLabCustomTools } from "../db/lab-custom-tools-queries.js";
 import type { PromptFileEntry } from "./prompt-file.js";
+import { checkVariablesPlan, writeVariablesPlan, type VariablesPlan } from "./variable-transfer.js";
 
 /** What to do with a prompt whose name already exists. */
 export type CollisionStrategy = "skip" | "rename" | "overwrite";
@@ -176,15 +177,30 @@ export function planPromptImport(
   return { collision, items, counts };
 }
 
-/** What an applied plan did. */
+/** What an applied plan did. `variables` is what the variables plan wrote, when one was applied with it. */
 export type ImportOutcome =
-  | { readonly ok: true; readonly created: number; readonly renamed: number; readonly overwritten: number; readonly skipped: number }
+  | {
+      readonly ok: true;
+      readonly created: number;
+      readonly renamed: number;
+      readonly overwritten: number;
+      readonly skipped: number;
+      readonly variables?: { readonly created: number; readonly overwritten: number };
+    }
   | { readonly ok: false; readonly error: string };
 
-/** Execute `plan` in one transaction: any failing prompt rolls the whole import back. */
-export function applyPromptImport(db: CortexDb, plan: PromptImportPlan): ImportOutcome {
+/**
+ * Execute `plan` in one transaction: any failing prompt rolls the whole import back. A `variables` plan
+ * (`variable-transfer.ts`) is written in the SAME transaction, so the prompts and the globals they
+ * reference arrive together or not at all.
+ */
+export function applyPromptImport(db: CortexDb, plan: PromptImportPlan, variables?: VariablesPlan): ImportOutcome {
+  const problem = variables ? checkVariablesPlan(db, variables) : undefined;
+  if (problem !== undefined) return { ok: false, error: problem };
+  let wroteVariables: { created: number; overwritten: number } | undefined;
   try {
     db.transaction(() => {
+      if (variables) wroteVariables = writeVariablesPlan(db, variables);
       for (const p of plan.items) {
         if (p.action === "skip") continue;
         const input = { name: p.finalName, body: p.body, type: p.type, tags: [...p.tags], attachments: p.attachments };
@@ -201,6 +217,7 @@ export function applyPromptImport(db: CortexDb, plan: PromptImportPlan): ImportO
     renamed: plan.counts.rename,
     overwritten: plan.counts.overwrite,
     skipped: plan.counts.skip,
+    ...(wroteVariables ? { variables: wroteVariables } : {}),
   };
 }
 

@@ -34,6 +34,10 @@ import { cortexParamsToAgentConfig } from "./cortex-to-agent-config.js";
 import { cortexOnlySettings, type CortexOnlySetting } from "./cortex-agent-source.js";
 import { agentConfigToCortexFields, type SavedMcpServerRef } from "./agent-config-to-cortex.js";
 import { sanitizeImportedFields } from "./raw-config-trust.js";
+import type { VariableRow } from "../db/variable-queries.js";
+import { referencedGlobalCounts, variableRefsOf } from "./variable-usage.js";
+import { globalsSnapshot } from "./global-variables.js";
+import { AGENT_FILE_VARIABLES_KEY, bundleIsEmpty, bundleReferenced, variablesBlock } from "./variable-transfer.js";
 
 /** The Agent Spec document for an agent plus the Cortex-only settings it leaves out. */
 export interface CortexAgentFile {
@@ -41,6 +45,8 @@ export interface CortexAgentFile {
   readonly document: AgentSpecAgent;
   /** Settings Cortex applies on top of the AgentConfig; not in {@link document}. */
   readonly notInFile: readonly CortexOnlySetting[];
+  /** Globals the agent references (what "include variables" would carry); secrets count by name only. */
+  readonly referencedGlobals: { readonly plain: number; readonly secret: number };
 }
 
 /** Which kind of file the Lab imported. */
@@ -67,6 +73,8 @@ export interface CortexAgentFileImport {
    * Cortex never opts in with `allowTelemetry`; the user sets these in the Lab on purpose.
    */
   readonly droppedTelemetry: readonly string[];
+  /** The file's bundled global variables (`metadata["cortex-variables"]`), UNREAD: validate with `parseVariableBlock`. */
+  readonly variablesBlock?: unknown;
 }
 
 /** An agent file the Lab cannot import. `reason` is the framework's `AgentSpecError` reason, or `invalid-json`. */
@@ -81,6 +89,12 @@ export interface CortexAgentFileOptions {
   readonly nameFallback?: string;
   /** LLM endpoint for `llm_config.url` (Cortex passes its effective Ollama endpoint for Ollama). */
   readonly llmUrl?: string;
+  /**
+   * The globals to bundle (opt-in): the referenced non-secret ones go in the document's
+   * `metadata["cortex-variables"]` (secrets as names, never values) and are not listed in `notInFile`.
+   * Other Agent Spec readers ignore the key.
+   */
+  readonly variableRows?: readonly VariableRow[];
 }
 
 /** Host tools as Agent Spec `ServerTool` declarations: name, description and inputs, never code. */
@@ -105,11 +119,20 @@ function hostToolDeclarations(params: BuildCortexAgentParams): AgentSpecToolDecl
  */
 export function cortexAgentFile(params: BuildCortexAgentParams, options: CortexAgentFileOptions = {}): CortexAgentFile {
   const config = cortexParamsToAgentConfig(params, options.nameFallback);
-  const document = agentConfigToAgentSpec(config, {
+  const spec = agentConfigToAgentSpec(config, {
     tools: hostToolDeclarations(params),
     ...(options.llmUrl !== undefined ? { llmUrl: options.llmUrl } : {}),
   });
-  return { document, notInFile: cortexOnlySettings(params, config) };
+  const bundle = options.variableRows ? bundleReferenced(options.variableRows, variableRefsOf(config)) : undefined;
+  const document: AgentSpecAgent =
+    bundle && !bundleIsEmpty(bundle)
+      ? { ...spec, metadata: { ...(spec.metadata ?? {}), [AGENT_FILE_VARIABLES_KEY]: variablesBlock(bundle) } }
+      : spec;
+  return {
+    document,
+    notInFile: cortexOnlySettings(params, config, new Set(bundle?.variables.map((v) => v.name))),
+    referencedGlobals: referencedGlobalCounts(config, globalsSnapshot()),
+  };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -191,13 +214,16 @@ export const importCortexAgentFile = (
     const read = yield* Effect.either(readAgentFileValue(parsed, { env: {} }));
     if (Either.isRight(read)) {
       const loaded = read.right;
-      return configImport(loaded.format, loaded.config, savedMcp, {
+      const imported = configImport(loaded.format, loaded.config, savedMcp, {
         requiredTools: loaded.requiredTools,
         missingSecrets: loaded.missingSecrets,
         ignored: loaded.ignored,
         droppedTelemetry: loaded.droppedTelemetry,
         ...(loaded.llmUrl !== undefined ? { llmUrl: loaded.llmUrl } : {}),
       });
+      // The bundled global variables (opt-in on export) ride in the document's metadata; read untrusted, by the caller.
+      const block = isObj(parsed.metadata) ? parsed.metadata[AGENT_FILE_VARIABLES_KEY] : undefined;
+      return block === undefined ? imported : { ...imported, variablesBlock: block };
     }
     // A document that is not an Agent Spec nor a valid AgentConfig is a Lab builder config.
     if ("component_type" in parsed) {

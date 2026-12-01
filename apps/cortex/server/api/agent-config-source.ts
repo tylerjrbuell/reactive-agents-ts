@@ -9,6 +9,11 @@ import type { BuildCortexAgentParams } from "../services/build-cortex-agent.js";
 import { effectiveOllamaEndpoint } from "../services/ollama-cloud.js";
 import { AgentConfigBodyFields } from "./agent-config-body.js";
 import { runBodyToLaunchParams } from "./runs.js";
+import type { CortexDb } from "../db/toolset-queries.js";
+import { listVariables } from "../db/variable-queries.js";
+import { rewriteTokens } from "../services/resolve-template.js";
+import { applyVariablesPlan, planImportedContent, renameMapOf } from "../services/variable-transfer.js";
+import { VariableChoicesBody, choicesOfBody } from "./variable-choices.js";
 
 /**
  * Body for `POST /api/agent-config/source` and `/file`: the `POST /api/runs` body
@@ -20,16 +25,27 @@ export const AgentSourceBody = t.Object({
   agentName: t.Optional(t.String()),
   variables: t.Optional(t.Array(t.Unknown())),
   variableValues: t.Optional(t.Record(t.String(), t.Union([t.String(), t.Number()]))),
+  /** Bundle the referenced non-secret global variables with the export (secrets are names only). Default off. */
+  includeVariables: t.Optional(t.Boolean()),
   ...AgentConfigBodyFields,
 });
 
-/** Body for `POST /api/agent-config/import`: the agent file's text. */
-export const AgentImportBody = t.Object({ text: t.String({ maxLength: 2_000_000 }) });
+/**
+ * Body for `POST /api/agent-config/import`: the agent file's text, the importer's choices for the file's
+ * variables, and whether to write the globals now (`applyVariables`; otherwise the response only plans them).
+ */
+export const AgentImportBody = t.Object({
+  text: t.String({ maxLength: 2_000_000 }),
+  variables: t.Optional(VariableChoicesBody),
+  applyVariables: t.Optional(t.Boolean()),
+});
 
 /** Options for {@link agentConfigSourceRouter}. */
 export interface AgentConfigSourceRouterOptions {
   /** Saved MCP servers (id and name), for attaching an imported file's servers by name. */
   readonly savedMcpServers?: () => readonly SavedMcpServerRef[];
+  /** The database of global variables: bundled by an export that asks, planned and written by an import. */
+  readonly variablesDb?: CortexDb;
 }
 
 /**
@@ -72,11 +88,20 @@ export const agentConfigSourceRouter = (
     return Effect.runPromise(Effect.either(program.pipe(Effect.provide(storeLayer))));
   };
 
+  /** The globals to bundle: only when the export asked for it (default off) and a variables database is wired. */
+  const bundleRows = (b: Static<typeof AgentSourceBody>) =>
+    b.includeVariables === true && options.variablesDb ? listVariables(options.variablesDb) : undefined;
+
+  const rowsOption = (b: Static<typeof AgentSourceBody>) => {
+    const variableRows = bundleRows(b);
+    return variableRows ? { variableRows } : {};
+  };
+
   return new Elysia({ prefix: "/api/agent-config" })
     .post(
       "/source",
       async ({ body, set }) => {
-        const result = await exportWith(body, (params) => cortexAgentSource(params, "agent"));
+        const result = await exportWith(body, (params) => cortexAgentSource(params, "agent", bundleRows(body)));
         if (result._tag === "Left") {
           set.status = 400;
           return { error: result.left };
@@ -92,6 +117,7 @@ export const agentConfigSourceRouter = (
           cortexAgentFile(params, {
             nameFallback: "agent",
             ...(params.provider === "ollama" ? { llmUrl: effectiveOllamaEndpoint() } : {}),
+            ...rowsOption(body),
           }),
         );
         if (result._tag === "Left") {
@@ -111,7 +137,29 @@ export const agentConfigSourceRouter = (
           set.status = 422;
           return { error: result.left.message, reason: result.left.reason };
         }
-        return result.right;
+        // The bundled variables block is untrusted: it is read here, never sent back as written.
+        const { variablesBlock, ...imported } = result.right;
+        const db = options.variablesDb;
+        if (!db) return imported;
+        const agentVariables = Array.isArray(imported.fields.variables)
+          ? imported.fields.variables.flatMap((v: unknown) => (typeof v === "object" && v !== null && typeof (v as { name?: unknown }).name === "string" ? [(v as { name: string }).name] : []))
+          : [];
+        const vars = planImportedContent(db, { block: variablesBlock, content: imported.fields, agentVariableNames: agentVariables, choices: choicesOfBody(body.variables) });
+        if (!vars) return imported;
+        if (body.applyVariables !== true) return { ...imported, variablesPlan: vars.plan, variableProblems: vars.problems };
+        const outcome = applyVariablesPlan(db, vars.plan);
+        if (!outcome.ok) {
+          set.status = 500;
+          return { error: `Could not save the variables, nothing was changed: ${outcome.error}`, reason: "apply-failed" };
+        }
+        // A rename or map choice makes the imported fields follow the variable's new name.
+        return {
+          ...imported,
+          fields: rewriteTokens(imported.fields, renameMapOf(vars.plan)),
+          variablesPlan: vars.plan,
+          variableProblems: vars.problems,
+          variablesOutcome: outcome,
+        };
       },
       { body: AgentImportBody },
     );

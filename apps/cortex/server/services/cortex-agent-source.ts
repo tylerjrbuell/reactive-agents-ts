@@ -26,7 +26,9 @@ import { KEYED_PROVIDER_ENV, providerKeyForAgent } from "./provider-key-store.js
 import { parseCortexJudgmentConfig, TYPESAFE_KEY_ID } from "./cortex-judgment.js";
 import { WEB_SEARCH_KEY_PROVIDERS } from "./web-search-keys.js";
 import { globalsSnapshot } from "./global-variables.js";
-import { describeVariableUse, variableRefsOf } from "./variable-usage.js";
+import { describeVariableUse, referencedGlobalCounts, variableRefsOf } from "./variable-usage.js";
+import type { VariableRow } from "../db/variable-queries.js";
+import { bundleIsEmpty, bundleReferenced, variablesComment } from "./variable-transfer.js";
 
 /** A setting the agent runs with in Cortex that the exported code does not contain. */
 export interface CortexOnlySetting {
@@ -44,6 +46,8 @@ export interface CortexAgentSource {
   readonly source: string;
   /** Settings Cortex applies on top of the AgentConfig; not in {@link source}. */
   readonly notInCode: readonly CortexOnlySetting[];
+  /** Globals the agent references (what "include variables" would carry); secrets count by name only. */
+  readonly referencedGlobals: { readonly plain: number; readonly secret: number };
 }
 
 /**
@@ -67,10 +71,14 @@ const list = (xs: readonly string[]): string => xs.join(", ");
  * The Cortex overlay settings `params` turns on, in the order `buildCortexAgent`
  * applies them. Mirrors its conditions; pure apart from reading the installed
  * provider key store (whether a saved key applies, never the key itself).
+ *
+ * @param bundled - Names of plain globals the export carries itself (opt-in variable bundling); they are
+ *   not listed as "not in the export". Secrets are always listed: a secret is never bundled.
  */
 export function cortexOnlySettings(
   params: BuildCortexAgentParams,
   config: AgentConfig = cortexParamsToAgentConfig(params),
+  bundled: ReadonlySet<string> = new Set(),
 ): CortexOnlySetting[] {
   const out: CortexOnlySetting[] = [];
   const add = (setting: string, call: string, detail?: string): void => {
@@ -125,6 +133,7 @@ export function cortexOnlySettings(
   // Global variables the export references stay `{{name}}` text; the target needs its own value.
   for (const use of describeVariableUse(variableRefsOf(config), globalsSnapshot())) {
     if (use.satisfiedBy !== "global") continue;
+    if (!use.secret && bundled.has(use.name)) continue;
     add(
       use.secret ? `Secret variable {{secret.${use.name}}}` : `Global variable {{${use.name}}}`,
       "template",
@@ -143,8 +152,21 @@ export function cortexOnlySettings(
  *
  * @param params - The build params a run, chat or saved agent would build from.
  * @param nameFallback - Agent name when `params.agentName` is blank.
+ * @param variableRows - The globals to bundle (opt-in). Code cannot carry Cortex globals, so by default the
+ *   source keeps the `{{name}}` placeholders and the globals are listed in `notInCode`; with rows, the
+ *   referenced non-secret globals are written as a commented `// Cortex variables` block (secrets by name).
  */
-export function cortexAgentSource(params: BuildCortexAgentParams, nameFallback?: string): CortexAgentSource {
+export function cortexAgentSource(
+  params: BuildCortexAgentParams,
+  nameFallback?: string,
+  variableRows?: readonly VariableRow[],
+): CortexAgentSource {
   const config = cortexParamsToAgentConfig(params, nameFallback);
-  return { source: agentConfigToSource(config), notInCode: cortexOnlySettings(params, config) };
+  const bundle = variableRows ? bundleReferenced(variableRows, variableRefsOf(config)) : undefined;
+  const source = agentConfigToSource(config);
+  return {
+    source: bundle && !bundleIsEmpty(bundle) ? `${source.replace(/\n*$/, "\n")}\n${variablesComment(bundle)}` : source,
+    notInCode: cortexOnlySettings(params, config, new Set(bundle?.variables.map((v) => v.name))),
+    referencedGlobals: referencedGlobalCounts(config, globalsSnapshot()),
+  };
 }

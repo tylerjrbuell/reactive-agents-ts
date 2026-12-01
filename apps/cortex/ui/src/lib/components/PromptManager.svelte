@@ -17,6 +17,7 @@
   import Button from "$lib/components/kit/Button.svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
   import Select from "$lib/components/kit/Select.svelte";
+  import Switch from "$lib/components/kit/Switch.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import PromptEditorDrawer from "$lib/components/prompt-editor/PromptEditorDrawer.svelte";
@@ -30,6 +31,7 @@
     exportIds,
     exportPromptFile,
     importedToast,
+    referencedVariableCount,
     saveTextFile,
     type AppliedView,
   } from "$lib/prompt-transfer.js";
@@ -99,6 +101,13 @@
   /** Ids ticked for export; an Export press covers them, or every prompt when none is ticked. */
   let selected = $state(new Set<number>());
   let importOpen = $state(false);
+  /** Bundle the global variables the exported prompts reference (default off; secrets are never included). */
+  let includeVariables = $state(false);
+  let variableCount = $state(0);
+  $effect(() => {
+    const ids = exportIds(selected, prompts);
+    void referencedVariableCount(ids).then((n) => (variableCount = n));
+  });
   const toggleSelected = (id: number) => {
     const next = new Set(selected);
     if (!next.delete(id)) next.add(id);
@@ -107,7 +116,7 @@
 
   /** Download the prompt file for `ids` (one prompt: `single` names the file). */
   async function exportPrompts(ids: readonly number[], single?: string) {
-    const r = await exportPromptFile(ids);
+    const r = await exportPromptFile(ids, undefined, { includeVariables });
     if (!r.ok) {
       toast.error("Export failed", r.error);
       return;
@@ -151,6 +160,12 @@
       value={sort}
       options={PROMPT_SORTS.map((s) => ({ value: s.value, label: s.label }))}
       onchange={(v) => (sort = PROMPT_SORTS.find((s) => s.value === v)?.value ?? sort)}
+    />
+    <Switch
+      id="pm-include-variables"
+      label="Include referenced variables"
+      hint={`${variableCount} referenced. Secrets are never included.`}
+      bind:checked={includeVariables}
     />
     <Button icon="file" onclick={() => (importOpen = true)} title="Import prompts from a file">Import</Button>
     <Button

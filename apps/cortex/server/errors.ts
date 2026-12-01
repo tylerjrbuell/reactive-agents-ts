@@ -17,6 +17,11 @@ export class ChatTurnFailedError extends Data.TaggedError("ChatTurnFailedError")
   readonly message: string;
 }> {}
 
+/** A chat session's prompt or persona uses `{{secret.NAME}}`, which resolves only in MCP server settings. */
+export class ChatTemplateError extends Data.TaggedError("ChatTemplateError")<{
+  readonly message: string;
+}> {}
+
 /** A webhook channel reply was refused or answered with an error status. */
 export class ChannelReplyError extends Data.TaggedError("ChannelReplyError")<{
   readonly message: string;

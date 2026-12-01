@@ -10,6 +10,8 @@
   import Select from "$lib/components/kit/Select.svelte";
   import Textarea from "$lib/components/kit/Textarea.svelte";
   import PromptImportPlan from "./PromptImportPlan.svelte";
+  import VariablesPlan from "$lib/components/variables/VariablesPlan.svelte";
+  import { defaultChoices, withDecision } from "$lib/variables-transfer.js";
   import {
     COLLISION_OPTIONS,
     applyPromptImport,
@@ -35,11 +37,13 @@
   let failure = $state<string[]>([]);
   let busy = $state(false);
   let fileInput: HTMLInputElement | undefined = $state();
+  /** The importer's choices for the file's variables (create, keep or replace, rename, skip, map). */
+  let choices = $state(defaultChoices());
 
   async function runPreview(): Promise<void> {
     busy = true;
     failure = [];
-    const r = await previewPromptImport(text, collision);
+    const r = await previewPromptImport(text, collision, undefined, choices);
     busy = false;
     if (r.ok) preview = r.value;
     else {
@@ -63,7 +67,7 @@
   async function runImport(): Promise<void> {
     busy = true;
     failure = [];
-    const r = await applyPromptImport(text, collision);
+    const r = await applyPromptImport(text, collision, undefined, choices);
     busy = false;
     if (r.ok) onImported(r.value);
     else failure = transferFailureLines(r);
@@ -89,6 +93,7 @@
       oninput={() => {
         preview = null;
         failure = [];
+        choices = defaultChoices();
       }}
       data-testid="prompt-import-text"
     />
@@ -106,6 +111,16 @@
 
     {#if preview}
       <PromptImportPlan plan={preview.plan} problems={preview.problems} />
+      {#if preview.variables}
+        <VariablesPlan
+          plan={preview.variables}
+          disabled={busy}
+          onchoose={(name, value) => {
+            choices = withDecision(choices, name, value);
+            void runPreview();
+          }}
+        />
+      {/if}
     {/if}
   </div>
 

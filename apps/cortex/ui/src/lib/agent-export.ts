@@ -3,6 +3,7 @@ import { cortexRunsPostBody } from "$lib/cortex-runs-post-body.js";
 import { hydrateAgentConfig, type AgentConfig } from "$lib/types/agent-config.js";
 import { builderConfigFromAgent, builderDefaults, type BuilderAgentConfig } from "$lib/lab-builder.js";
 import { settings } from "$lib/stores/settings.js";
+import { choicesBody, parsePlanView, type ChoicesView, type VariablesPlanView } from "$lib/variables-transfer.js";
 
 /** A setting the agent runs with in Cortex that the exported code or file does not contain. */
 export interface CortexOnlySetting {
@@ -18,6 +19,14 @@ export interface AgentSource {
   readonly source: string;
   /** Cortex overlay settings the code leaves out. */
   readonly notInCode: readonly CortexOnlySetting[];
+  /** Globals the agent references: what "Include referenced variables" would carry. */
+  readonly referencedGlobals: ReferencedGlobals;
+}
+
+/** How many global variables an export references, split plain and secret (a secret is carried by name only). */
+export interface ReferencedGlobals {
+  readonly plain: number;
+  readonly secret: number;
 }
 
 /** `POST /api/agent-config/file` result. */
@@ -26,6 +35,7 @@ export interface AgentFile {
   readonly document: Record<string, unknown>;
   /** Cortex overlay settings the file leaves out. */
   readonly notInFile: readonly CortexOnlySetting[];
+  readonly referencedGlobals: ReferencedGlobals;
 }
 
 /** `POST /api/agent-config/import` result: the Builder fields and what did not carry over. */
@@ -45,6 +55,10 @@ export interface AgentFileImport {
   readonly unmatchedMcpServers: readonly string[];
   /** Settings the file set that send run data off the machine (telemetry upload, Cortex URL), left out. */
   readonly droppedTelemetry: readonly string[];
+  /** The plan for the file's variables (the same block every import shows); absent when the file uses none. */
+  readonly variablesPlan?: VariablesPlanView;
+  /** What saving the variables wrote, when the import applied them. */
+  readonly variablesOutcome?: { readonly created: number; readonly overwritten: number };
 }
 
 /** Outcome of a server call: the value, or the error to show. */
@@ -73,16 +87,18 @@ export function exportableConfig(config: AgentConfig, defaults: BuilderAgentConf
  * through {@link exportableConfig} first, so every caller exports the same thing.
  *
  * @param defaults - Builder defaults to merge under the config (Settings provider/model by default).
+ * @param includeVariables - Bundle the referenced non-secret global variables with the export (secrets are never carried). Left out when false.
  */
 export function agentSourceBody(
   config: AgentConfig,
   name: string,
   defaults?: BuilderAgentConfig,
+  includeVariables = false,
 ): Record<string, unknown> {
   const full = exportableConfig(config, defaults);
   const { prompt: _prompt, ...body } = cortexRunsPostBody("", full);
   const agentName = name.trim() || full.agentName.trim();
-  return agentName ? { ...body, agentName } : body;
+  return { ...body, ...(agentName ? { agentName } : {}), ...(includeVariables ? { includeVariables: true } : {}) };
 }
 
 /** POST `body` as JSON; the parsed reply when `accept` takes it, else the server's `error`. */
@@ -110,17 +126,26 @@ async function postJson<T>(
 }
 
 const settingsOf = (v: unknown): readonly CortexOnlySetting[] => (Array.isArray(v) ? (v as CortexOnlySetting[]) : []);
-const stringsOf = (v: unknown): readonly string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const globalsOf = (v: unknown): ReferencedGlobals => {
+  const o = typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
+  return { plain: typeof o.plain === "number" ? o.plain : 0, secret: typeof o.secret === "number" ? o.secret : 0 };
+};
+const stringsOf =(v: unknown): readonly string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 /**
  * Ask the server for the agent's TypeScript: the framework's own emitter over the
  * AgentConfig Cortex builds from, plus the Cortex-only settings it leaves out.
  */
-export function fetchAgentSource(config: AgentConfig, name: string, fetchImpl: FetchImpl = defaultFetch): Promise<AgentSourceResult> {
+export function fetchAgentSource(
+  config: AgentConfig,
+  name: string,
+  fetchImpl: FetchImpl = defaultFetch,
+  includeVariables = false,
+): Promise<AgentSourceResult> {
   return postJson(
     "/api/agent-config/source",
-    agentSourceBody(config, name),
-    (j) => (typeof j.source === "string" ? { source: j.source, notInCode: settingsOf(j.notInCode) } : undefined),
+    agentSourceBody(config, name, undefined, includeVariables),
+    (j) => (typeof j.source === "string" ? { source: j.source, notInCode: settingsOf(j.notInCode), referencedGlobals: globalsOf(j.referencedGlobals) } : undefined),
     fetchImpl,
   );
 }
@@ -130,13 +155,18 @@ export function fetchAgentSource(config: AgentConfig, name: string, fetchImpl: F
  * `agentConfigToAgentSpec` over the AgentConfig Cortex builds from, plus the
  * Cortex-only settings it leaves out.
  */
-export function fetchAgentFile(config: AgentConfig, name: string, fetchImpl: FetchImpl = defaultFetch): Promise<ServerResult<AgentFile>> {
+export function fetchAgentFile(
+  config: AgentConfig,
+  name: string,
+  fetchImpl: FetchImpl = defaultFetch,
+  includeVariables = false,
+): Promise<ServerResult<AgentFile>> {
   return postJson(
     "/api/agent-config/file",
-    agentSourceBody(config, name),
+    agentSourceBody(config, name, undefined, includeVariables),
     (j) =>
       typeof j.document === "object" && j.document !== null && !Array.isArray(j.document)
-        ? { document: j.document as Record<string, unknown>, notInFile: settingsOf(j.notInFile) }
+        ? { document: j.document as Record<string, unknown>, notInFile: settingsOf(j.notInFile), referencedGlobals: globalsOf(j.referencedGlobals) }
         : undefined,
     fetchImpl,
   );
@@ -148,13 +178,26 @@ const FORMATS: ReadonlySet<string> = new Set(["agent-spec", "agent-config", "cor
  * Read an agent file on the server: an Open Agent Spec document, a plain AgentConfig
  * JSON, or a Lab config (the old `{ name, config }` envelope included).
  */
-export function importAgentFile(text: string, fetchImpl: FetchImpl = defaultFetch): Promise<ServerResult<AgentFileImport>> {
+export function importAgentFile(
+  text: string,
+  fetchImpl: FetchImpl = defaultFetch,
+  variables: { readonly choices?: ChoicesView; readonly apply?: boolean } = {},
+): Promise<ServerResult<AgentFileImport>> {
+  const plan = (j: Record<string, unknown>): Pick<AgentFileImport, "variablesPlan" | "variablesOutcome"> => {
+    const variablesPlan = parsePlanView(j.variablesPlan);
+    const o = typeof j.variablesOutcome === "object" && j.variablesOutcome !== null ? (j.variablesOutcome as Record<string, unknown>) : undefined;
+    return {
+      ...(variablesPlan ? { variablesPlan } : {}),
+      ...(o && typeof o.created === "number" ? { variablesOutcome: { created: o.created, overwritten: typeof o.overwritten === "number" ? o.overwritten : 0 } } : {}),
+    };
+  };
   return postJson(
     "/api/agent-config/import",
-    { text },
+    { text, ...(variables.choices ? { variables: choicesBody(variables.choices) } : {}), ...(variables.apply ? { applyVariables: true } : {}) },
     (j) =>
       typeof j.format === "string" && FORMATS.has(j.format) && typeof j.fields === "object" && j.fields !== null
         ? {
+            ...plan(j),
             format: j.format as AgentFileImport["format"],
             fields: j.fields as Record<string, unknown>,
             requiredTools: stringsOf(j.requiredTools),
