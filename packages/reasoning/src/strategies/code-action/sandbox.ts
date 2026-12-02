@@ -67,7 +67,7 @@ export function sandboxWorkerUrl(moduleUrl: string = import.meta.url): URL {
  * `file-write`) after the run was supposed to have stopped (#35).
  *
  * Residual limitation, not fixed here: a tool call already mid-execution
- * (inside a `toolHandlers` closure's own `Effect.runPromise`, dispatched
+ * (inside a `toolHandlers` closure's own `Runtime.runPromise`, dispatched
  * from the Worker's `"message"` listener — itself outside any Effect fiber)
  * is not itself interrupted by terminating the Worker. It may still finish
  * in the background; its result is simply discarded, since nothing is

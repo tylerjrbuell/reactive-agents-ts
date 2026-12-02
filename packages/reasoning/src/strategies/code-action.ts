@@ -7,7 +7,7 @@
 // Runs on the strategy run substrate (`runStrategy`): steps, spend (every
 // model call via `run.call`), the one run ledger and the result mint are the
 // substrate's; this body is code-action's control flow.
-import { Effect, Option } from "effect";
+import { Effect, Option, Runtime } from "effect";
 import type { ReasoningStep } from "../types/index.js";
 import { ExecutionError } from "../errors/errors.js";
 import { LLMService } from "@reactive-agents/llm-provider";
@@ -257,6 +257,11 @@ export const executeCodeAction = (
     };
     if (Option.isSome(toolServiceOpt)) {
       const toolSvc = toolServiceOpt.value;
+      // The sandbox calls tools from a Worker message listener, off the run's
+      // fiber. Captured here, on the fiber, so each call runs with the run's
+      // fiber refs (its run scope: file root, additional roots, ...); a bare
+      // Effect.runPromise starts a fresh fiber that sees process.cwd() and no roots.
+      const runOnRunFiber = Runtime.runPromise(yield* Effect.runtime<never>());
       // The identifiers the model calls tools by (index-aligned, same derivation the sandbox binds).
       const fnNames = buildToolParamNames(callableSchemas.map((s) => s.name));
       callableSchemas.forEach((schema, i) => {
@@ -280,7 +285,7 @@ export const executeCodeAction = (
             if (!decision.blocked && shaped.error === undefined) budgetRefusals.push({ toolName, reason: refusal });
             return failCall(refusal);
           }
-          const output = await Effect.runPromise(
+          const output = await runOnRunFiber(
             toolSvc.execute({
               toolName,
               arguments: shaped.args,

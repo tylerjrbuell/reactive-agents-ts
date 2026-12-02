@@ -21,7 +21,8 @@ import { Effect, Layer, Stream } from "effect";
 import { LLMService, TestLLMService, type TestTurn } from "@reactive-agents/llm-provider";
 import { EventBus, EventBusLive, rootContext } from "@reactive-agents/core";
 import { bindRun, withRunScope } from "@reactive-agents/core/internal/run-scope";
-import { fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
+import { additionalRootsSlot, fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
+import type { AllowedRoot } from "@reactive-agents/tools";
 import { mockToolServiceLayer } from "../../../testing/tool-service-mock.js";
 import { reactKernel } from "../../loop/react-kernel.js";
 import { runPass, type PassResult } from "../../loop/run-pass.js";
@@ -137,7 +138,14 @@ interface Captured {
 }
 
 const run = async (
-  over: { task?: string; harness?: ResolvedHarness; tools?: readonly (typeof READ_TOOL | typeof WRITE_TOOL)[]; approval?: ResolvedApprovalPolicy } = {},
+  over: {
+    task?: string;
+    harness?: ResolvedHarness;
+    tools?: readonly (typeof READ_TOOL | typeof WRITE_TOOL)[];
+    approval?: ResolvedApprovalPolicy;
+    /** Extra roots bound in the run slot (as the run entry binds them). */
+    extraRoots?: ReadonlyArray<AllowedRoot>;
+  } = {},
 ): Promise<Captured> => {
   const requests: string[] = [];
   const executed: string[] = [];
@@ -174,9 +182,17 @@ const run = async (
     Effect.gen(function* () {
       const bus = yield* EventBus;
       yield* bus.on("GuardFiredEmitted", (e) => Effect.sync(() => { guards.push(e); }));
+      // A real macrotask hop before the pass: the prefetch's synchronous
+      // run-slot read (getAdditionalRoots) must still see the run's roots
+      // after the fiber resumes from an await.
+      yield* Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 1)));
       return yield* runPass(reactKernel, input, opts);
     }).pipe(
-      withRunScope(rootContext("input-prefetch", "agent"), bindRun(fileRootSlot, ROOT)),
+      withRunScope(
+        rootContext("input-prefetch", "agent"),
+        bindRun(fileRootSlot, ROOT),
+        ...(over.extraRoots !== undefined ? [bindRun(additionalRootsSlot, over.extraRoots)] : []),
+      ),
       Effect.provide(Layer.mergeAll(llm, tools, envelope, EventBusLive)),
     ),
   );
@@ -217,6 +233,14 @@ describe("WIRING: on, a task-named existing input is read before the first model
     expect(c.executed).toHaveLength(2);
     expect(c.guards[0]?.metadata?.paths).toEqual(["part-a.csv", "part-b.csv"]);
     expect(JSON.stringify(c.guards[0]?.metadata?.skipped)).toContain("part-c.csv");
+  });
+
+  it("a named input under a run-bound additional root is read (the roots read survives an await)", async () => {
+    const outsideFile = path.join(OUTSIDE, "secret-data.csv");
+    const c = await run({ task: `Compute the mean of ${outsideFile}.`, extraRoots: [{ path: OUTSIDE, access: "read" }] });
+    expect(c.executed).toHaveLength(1);
+    expect(c.executed[0]).toContain("secret-data.csv");
+    expect(c.guards[0]?.metadata?.paths).toEqual([outsideFile]);
   });
 
   it("one activity event names the path; the deliverable mean.txt is never read", async () => {

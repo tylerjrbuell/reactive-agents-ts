@@ -10,7 +10,10 @@
 // identical sandbox failure.
 import { describe, it, expect } from "bun:test";
 import { Effect, Layer } from "effect";
-import type { ToolService } from "@reactive-agents/tools";
+import { getAdditionalRoots, getFileRoot, type ToolService } from "@reactive-agents/tools";
+import { additionalRootsSlot, fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
+import { rootContext } from "@reactive-agents/core";
+import { bindRun, withRunScope } from "@reactive-agents/core/internal/run-scope";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
 import { executeCodeAction } from "../../src/strategies/code-action.js";
@@ -161,5 +164,47 @@ describe("code-action — repeated identical sandbox failure stops early", () =>
     expect(failures).toHaveLength(2);
     expect(result.status).toBe("completed");
     expect(result.output).toBe("sites: a, b");
+  }, 20000);
+});
+
+// The sandbox calls a tool from a Worker message listener, outside the run's
+// fiber. The handler dispatched it on a fresh fiber (a bare Effect.runPromise),
+// so the tool saw no run scope: file tools resolved against process.cwd() with
+// no additional roots, whatever workspace the run was bound to.
+describe("code-action — a sandbox tool call runs in the run's scope", () => {
+  it("the tool sees the run's file root and additional roots, not process.cwd()", async () => {
+    const seen: { fileRoot: string; extra: readonly string[] }[] = [];
+    const layer = mockToolServiceLayer({
+      execute: () =>
+        Effect.sync(() => {
+          seen.push({ fileRoot: getFileRoot(), extra: getAdditionalRoots().map((r) => r.path) });
+          return { success: true, result: "sites: a, b" };
+        }),
+      getTool: (name: string) => Effect.succeed({ name, description: "t", parameters: [] }),
+      register: () => Effect.void,
+      listTools: () => Effect.succeed([]),
+      deregister: () => Effect.void,
+    }) as Layer.Layer<ToolService>;
+    const program = executeCodeAction({
+      taskDescription: "list the sites",
+      taskType: "simple",
+      memoryContext: "",
+      availableTools: ["list-sites"],
+      availableToolSchemas: [SEARCH_SCHEMA],
+      config: withIterations(1),
+    }).pipe(
+      Effect.provide(Layer.merge(TestLLMServiceLayer([{ text: fence("(async () => { return await list_sites(); })()") }]), layer)),
+    );
+    const result = await Effect.runPromise(
+      provideTestEnvelope(program, buildRunEnvelope({})).pipe(
+        withRunScope(
+          rootContext("code-action-run-scope", "agent"),
+          bindRun(fileRootSlot, "/run/workspace"),
+          bindRun(additionalRootsSlot, [{ path: "/run/reference", access: "read" }]),
+        ),
+      ),
+    );
+    expect(result.status).toBe("completed");
+    expect(seen).toEqual([{ fileRoot: "/run/workspace", extra: ["/run/reference"] }]);
   }, 20000);
 });
