@@ -32,8 +32,11 @@ describe("redactUrlSecrets (framework rule, Cortex placeholder)", () => {
     }
   });
 
-  it("framework behaviour differences from the old Cortex copy: plain-word segments after a credential word and dated slugs are kept", () => {
-    expect(redactUrlSecrets("https://host/api/token/abc/sse").redacted).toBe(false);
+  it("fails closed after a credential word (any shape, even a plain word), keeps the transport name and dated slugs", () => {
+    const leak = redactUrlSecrets("https://host/api/token/abcdef/sse");
+    expect(leak.redacted).toBe(true);
+    expect(leak.value).not.toContain("abcdef");
+    expect(leak.value).toEndWith("/sse");
     expect(redactUrlSecrets("https://host/blog/release-notes-2024-01-15").redacted).toBe(false);
   });
 });
