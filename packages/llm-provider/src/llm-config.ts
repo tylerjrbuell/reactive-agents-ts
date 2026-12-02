@@ -324,6 +324,26 @@ export class LLMConfig extends Context.Tag("LLMConfig")<
     readonly explicitNumCtx?: number;
 
     /**
+     * Run-level sampling seed, applied when a `CompletionRequest` sets no
+     * `seed` of its own (`request.seed` always wins). Lets a caller that does
+     * not build each request (benchmarks, kernel runs) pin one decoding path
+     * for a whole run, so paired A/B runs differ only where a mechanism
+     * changes the request.
+     *
+     * Best effort, same caveats as `CompletionRequest.seed` (request-seed.ts):
+     * GPU kernels, batching and server-side model updates can still make
+     * outputs differ. Ollama sends it as `options.seed`; OpenAI and its
+     * compatible providers (Groq, xAI) as top-level `seed`. Anthropic, Gemini,
+     * LiteLLM and the test provider ignore it.
+     *
+     * Set via `createLLMProviderLayer(provider, _, model, { seed })` or the
+     * `LLM_DEFAULT_SEED` environment variable.
+     *
+     * @default undefined (no seed on the wire)
+     */
+    readonly defaultSeed?: number;
+
+    /**
      * LLM request/response observability verbosity.
      * Determines what data is captured in LLMRequestEvent for observability.
      *
@@ -438,6 +458,11 @@ export function readLLMConfigFromEnv(): typeof LLMConfig.Service {
   defaultTemperature: Number(process.env.LLM_DEFAULT_TEMPERATURE ?? 0.7),
   ...(process.env.LLM_DEFAULT_NUM_CTX !== undefined
     ? { defaultNumCtx: Number(process.env.LLM_DEFAULT_NUM_CTX) }
+    : {}),
+  // Integer only: a typo must not put `seed: NaN` (JSON null) on the wire.
+  ...(process.env.LLM_DEFAULT_SEED !== undefined &&
+  Number.isInteger(Number(process.env.LLM_DEFAULT_SEED))
+    ? { defaultSeed: Number(process.env.LLM_DEFAULT_SEED) }
     : {}),
   observabilityVerbosity: (process.env.LLM_OBSERVABILITY_VERBOSITY as ObservabilityVerbosity | undefined) ?? "full",
   pricingRegistry: {},

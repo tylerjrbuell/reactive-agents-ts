@@ -55,7 +55,9 @@ beforeEach(() => {
   sentBodies.length = 0;
 });
 
-const run = <A>(eff: Effect.Effect<A, unknown, LLMServiceType>) =>
+// LLMConfig.defaultSeed: the run-level seed for callers (benchmarks, kernel
+// runs) that do not build each CompletionRequest themselves.
+const run = <A>(eff: Effect.Effect<A, unknown, LLMServiceType>, defaultSeed?: number) =>
   Effect.runPromise(
     eff.pipe(
       Effect.provide(
@@ -78,6 +80,7 @@ const run = <A>(eff: Effect.Effect<A, unknown, LLMServiceType>) =>
                   provider: "openai",
                   batchSize: 100,
                 },
+                ...(defaultSeed !== undefined ? { defaultSeed } : {}),
               }),
             ),
           ),
@@ -90,21 +93,23 @@ const messages = [{ role: "user" as const, content: "Say hi" }];
 const ProbabilitySchema = Schema.Struct({ probability: Schema.Number });
 const withSeed = (seed?: number) => (seed !== undefined ? { seed } : {});
 
-const viaComplete = (seed?: number) =>
-  run(Effect.flatMap(LLMService, (llm) => llm.complete({ messages, ...withSeed(seed) })));
+const viaComplete = (seed?: number, defaultSeed?: number) =>
+  run(Effect.flatMap(LLMService, (llm) => llm.complete({ messages, ...withSeed(seed) })), defaultSeed);
 
-const viaStream = (seed?: number) =>
+const viaStream = (seed?: number, defaultSeed?: number) =>
   run(
     Effect.flatMap(LLMService, (llm) =>
       Effect.flatMap(llm.stream({ messages, ...withSeed(seed) }), (s) => Stream.runCollect(s)),
     ),
+    defaultSeed,
   );
 
-const viaStructured = (seed?: number) =>
+const viaStructured = (seed?: number, defaultSeed?: number) =>
   run(
     Effect.flatMap(LLMService, (llm) =>
       llm.completeStructured({ messages, outputSchema: ProbabilitySchema, ...withSeed(seed) }),
     ),
+    defaultSeed,
   );
 
 const lastBody = () => sentBodies[sentBodies.length - 1];
@@ -128,5 +133,45 @@ describe("OpenAI provider — CompletionRequest.seed wiring", () => {
       expect(sentBodies.length).toBeGreaterThan(0);
       expect(lastBody()).not.toHaveProperty("seed");
     });
+
+    it(`${name} sends LLMConfig.defaultSeed when the request has no seed`, async () => {
+      await call(undefined, 1234);
+      expect(sentBodies.length).toBeGreaterThan(0);
+      expect(lastBody()?.seed).toBe(1234);
+    });
+
+    it(`${name} lets the request seed override LLMConfig.defaultSeed`, async () => {
+      await call(7, 1234);
+      expect(lastBody()?.seed).toBe(7);
+    });
   }
+});
+
+describe("LLMConfig.defaultSeed — how a caller sets it", () => {
+  it("createLLMProviderLayer modelParams.seed reaches the wire", async () => {
+    const mod = await import("../src/index.js");
+    const layer = mod.createLLMProviderLayer("openai", undefined, "gpt-4o", { seed: 99, apiKey: "test-key" }, false);
+    await Effect.runPromise(
+      Effect.flatMap(LLMService, (llm) => llm.complete({ messages })).pipe(
+        Effect.provide(layer as Layer.Layer<LLMServiceType, unknown>),
+      ),
+    );
+    expect(lastBody()?.seed).toBe(99);
+  });
+
+  it("readLLMConfigFromEnv reads LLM_DEFAULT_SEED, and ignores a non-integer value", async () => {
+    const mod = await import("../src/index.js");
+    const prior = process.env.LLM_DEFAULT_SEED;
+    try {
+      process.env.LLM_DEFAULT_SEED = "314";
+      expect(mod.readLLMConfigFromEnv().defaultSeed).toBe(314);
+      process.env.LLM_DEFAULT_SEED = "not-a-seed";
+      expect(mod.readLLMConfigFromEnv()).not.toHaveProperty("defaultSeed");
+      delete process.env.LLM_DEFAULT_SEED;
+      expect(mod.readLLMConfigFromEnv()).not.toHaveProperty("defaultSeed");
+    } finally {
+      if (prior === undefined) delete process.env.LLM_DEFAULT_SEED;
+      else process.env.LLM_DEFAULT_SEED = prior;
+    }
+  });
 });

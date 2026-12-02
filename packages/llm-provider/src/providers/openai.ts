@@ -358,8 +358,8 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
                 stop: request.stopSequences
                   ? [...request.stopSequences]
                   : undefined,
-                // Best-effort reproducible decoding (request-seed.ts); omitted = no key.
-                ...(request.seed !== undefined ? { seed: request.seed } : {}),
+                // Best-effort reproducible decoding (request-seed.ts); request seed, else LLMConfig.defaultSeed; neither = no key.
+                ...((request.seed ?? config.defaultSeed) !== undefined ? { seed: request.seed ?? config.defaultSeed } : {}),
           };
 
           // Groq/xAI reject logprobs (unsupported) → only forward when the
@@ -492,7 +492,7 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
                     ? request.tools.map((t) => toOpenAITool(t, isStrictToolCallingSupported(model)))
                     : undefined,
                   ...openAIToolChoiceField(request),
-                  ...(request.seed !== undefined ? { seed: request.seed } : {}),
+                  ...((request.seed ?? config.defaultSeed) !== undefined ? { seed: request.seed ?? config.defaultSeed } : {}),
                   stream: true,
                   stream_options: { include_usage: true },
                 }, { signal })) as AsyncIterable<unknown>;
@@ -651,7 +651,7 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
             ...structuredTokenField,
             // I1: omit temperature on the reasoning path (reserve set).
             ...buildTemperatureField(structuredCap, structuredReserve, request.temperature ?? config.defaultTemperature),
-            ...(request.seed !== undefined ? { seed: request.seed } : {}),
+            ...((request.seed ?? config.defaultSeed) !== undefined ? { seed: request.seed ?? config.defaultSeed } : {}),
             response_format: {
               type: "json_schema",
               json_schema: {

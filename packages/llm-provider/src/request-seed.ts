@@ -18,6 +18,9 @@ export type CompletionSeed = {
    * Per-provider mapping: Ollama `options.seed`; OpenAI and its compatible
    * siblings (Groq, xAI) top-level `seed`. Anthropic, Gemini, LiteLLM and the
    * test provider ignore it.
+   *
+   * Absent here, the provider falls back to `LLMConfig.defaultSeed` (a
+   * run-level seed); this field always wins over it.
    */
   readonly seed?: number;
 };

@@ -55,40 +55,47 @@ import { LLMService } from "../src/llm-service.js";
 import { LLMConfig } from "../src/llm-config.js";
 import { makeLLMConfig } from "./helpers/llm-config.js";
 
-const layer = LocalProviderLive.pipe(
-  Layer.provide(
-    Layer.succeed(
-      LLMConfig,
-      makeLLMConfig({
-        defaultProvider: "ollama",
-        defaultModel: "cogito:14b",
-        ollamaEndpoint: "http://localhost:11434",
-      }),
+const makeLayer = (defaultSeed?: number) =>
+  LocalProviderLive.pipe(
+    Layer.provide(
+      Layer.succeed(
+        LLMConfig,
+        makeLLMConfig({
+          defaultProvider: "ollama",
+          defaultModel: "cogito:14b",
+          ollamaEndpoint: "http://localhost:11434",
+          ...(defaultSeed !== undefined ? { defaultSeed } : {}),
+        }),
+      ),
     ),
-  ),
-);
+  );
+
+const layer = makeLayer();
+// LLMConfig.defaultSeed: the run-level seed for callers (benchmarks, kernel
+// runs) that do not build each CompletionRequest themselves.
+const seededLayer = makeLayer(1234);
 
 const messages = [{ role: "user" as const, content: "Say hi" }];
 const ProbabilitySchema = Schema.Struct({ probability: Schema.Number });
 
-const viaComplete = (seed?: number) =>
+const viaComplete = (seed?: number, withLayer = layer) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const llm = yield* LLMService;
       return yield* llm.complete({ messages, ...(seed !== undefined ? { seed } : {}) });
-    }).pipe(Effect.provide(layer)),
+    }).pipe(Effect.provide(withLayer)),
   );
 
-const viaStream = (seed?: number) =>
+const viaStream = (seed?: number, withLayer = layer) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const llm = yield* LLMService;
       const stream = yield* llm.stream({ messages, ...(seed !== undefined ? { seed } : {}) });
       return yield* Stream.runCollect(stream);
-    }).pipe(Effect.provide(layer)),
+    }).pipe(Effect.provide(withLayer)),
   );
 
-const viaStructured = (seed?: number) =>
+const viaStructured = (seed?: number, withLayer = layer) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const llm = yield* LLMService;
@@ -97,7 +104,7 @@ const viaStructured = (seed?: number) =>
         outputSchema: ProbabilitySchema,
         ...(seed !== undefined ? { seed } : {}),
       });
-    }).pipe(Effect.provide(layer)),
+    }).pipe(Effect.provide(withLayer)),
   );
 
 const lastOptions = () => sentOptions[sentOptions.length - 1];
@@ -129,6 +136,17 @@ describe("Ollama provider — CompletionRequest.seed wiring", () => {
     it(`${name} passes seed 0 through (falsy seed is still a seed)`, async () => {
       await call(0);
       expect(lastOptions()?.seed).toBe(0);
+    });
+
+    it(`${name} sends LLMConfig.defaultSeed when the request has no seed`, async () => {
+      await call(undefined, seededLayer);
+      expect(sentOptions.length).toBeGreaterThan(0);
+      expect(lastOptions()?.seed).toBe(1234);
+    });
+
+    it(`${name} lets the request seed override LLMConfig.defaultSeed`, async () => {
+      await call(42, seededLayer);
+      expect(lastOptions()?.seed).toBe(42);
     });
   }
 });

@@ -428,8 +428,8 @@ export const LocalProviderLive = Layer.effect(
                                         ? [...request.stopSequences]
                                         : undefined,
                                     ...(numCtx !== undefined ? { num_ctx: numCtx } : {}),
-                                    // Best-effort reproducible decoding (request-seed.ts); omitted = no key.
-                                    ...(request.seed !== undefined ? { seed: request.seed } : {}),
+                                    // Best-effort reproducible decoding (request-seed.ts); request seed, else LLMConfig.defaultSeed; neither = no key.
+                                    ...((request.seed ?? config.defaultSeed) !== undefined ? { seed: request.seed ?? config.defaultSeed } : {}),
                                     ...(request.logprobs
                                         ? { logprobs: true }
                                         : {}),
@@ -693,8 +693,8 @@ export const LocalProviderLive = Layer.effect(
                                             config.defaultMaxTokens,
                                         // done_reason "length" at the cap maps to stopReason max_tokens.
                                         ...(numCtx !== undefined ? { num_ctx: numCtx } : {}),
-                                        // Best-effort reproducible decoding (request-seed.ts); omitted = no key.
-                                        ...(request.seed !== undefined ? { seed: request.seed } : {}),
+                                        // Best-effort reproducible decoding (request-seed.ts); request seed, else LLMConfig.defaultSeed; neither = no key.
+                                        ...((request.seed ?? config.defaultSeed) !== undefined ? { seed: request.seed ?? config.defaultSeed } : {}),
                                         ...(wantLogprobs
                                             ? { logprobs: true }
                                             : {}),
@@ -1036,8 +1036,8 @@ export const LocalProviderLive = Layer.effect(
                                             config.defaultTemperature,
                                         num_predict: numPredict,
                                         ...(numCtx !== undefined ? { num_ctx: numCtx } : {}),
-                                        // Best-effort reproducible decoding (request-seed.ts); omitted = no key.
-                                        ...(request.seed !== undefined ? { seed: request.seed } : {}),
+                                        // Best-effort reproducible decoding (request-seed.ts); request seed, else LLMConfig.defaultSeed; neither = no key.
+                                        ...((request.seed ?? config.defaultSeed) !== undefined ? { seed: request.seed ?? config.defaultSeed } : {}),
                                     },
                                 })
                                 return { response, think, numPredict }

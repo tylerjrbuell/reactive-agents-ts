@@ -65,7 +65,7 @@ export const createLLMProviderLayer = (
   provider: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test" = "anthropic",
   testScenario?: TestTurn[],
   model?: string,
-  modelParams?: { thinking?: boolean; thinkingOptions?: import("./thinking/index.js").ThinkingOptions; temperature?: number; maxTokens?: number; numCtx?: number; ollamaTimeoutMs?: number; baseUrl?: string; apiKey?: string; headers?: Record<string, string> },
+  modelParams?: { thinking?: boolean; thinkingOptions?: import("./thinking/index.js").ThinkingOptions; temperature?: number; maxTokens?: number; numCtx?: number; seed?: number; ollamaTimeoutMs?: number; baseUrl?: string; apiKey?: string; headers?: Record<string, string> },
   circuitBreaker?: Partial<CircuitBreakerConfig> | false,
   pricingRegistry?: PricingRegistry,
 ) => {
@@ -87,6 +87,8 @@ export const createLLMProviderLayer = (
   if (modelParams?.temperature !== undefined) configOverrides.defaultTemperature = modelParams.temperature;
   if (modelParams?.maxTokens !== undefined) configOverrides.defaultMaxTokens = modelParams.maxTokens;
   if (modelParams?.numCtx !== undefined) configOverrides.explicitNumCtx = modelParams.numCtx;
+  // Run-level decoding seed (LLMConfig.defaultSeed); a per-request seed still wins.
+  if (modelParams?.seed !== undefined) configOverrides.defaultSeed = modelParams.seed;
   if (modelParams?.ollamaTimeoutMs !== undefined) configOverrides.ollamaTimeoutMs = modelParams.ollamaTimeoutMs;
   // Single generic override: apiKey is read by every adapter; baseUrl/headers
   // by the OpenAI-compatible ones — see LLMConfig.providerConfig JSDoc.
