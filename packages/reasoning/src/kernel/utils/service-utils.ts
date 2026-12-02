@@ -90,6 +90,9 @@ type ReactiveControllerInstance = {
      *  (2026-11-06) — the batch emitted by think and not yet run by act, as
      *  (name, canonical-args key) identities. Empty when nothing is pending. */
     readonly pendingToolCalls?: readonly { readonly name: string; readonly argsKey: string }[];
+    /** Mirrors reactive-intelligence/src/types.ts ControllerEvalParams.untriedRoute —
+     *  a route the model named and never tried (reflect/untried-route.ts). */
+    readonly untriedRoute?: string;
   }) => Effect.Effect<readonly { readonly decision: string; readonly reason: string }[]>;
 };
 

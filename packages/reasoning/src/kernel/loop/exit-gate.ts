@@ -94,7 +94,7 @@ import {
   passthroughOutputDeliverable,
 } from "./runner-helpers/deliverable.js";
 import { todoWrapUpAwaitingReply } from "../capabilities/decide/todo-wrap-up.js";
-import { deliverableEvidenceVerified, type DeliverableDecision } from "./runner-helpers/deliverable-decision.js";
+import { artifactAnswer, deliverableEvidenceVerified, type DeliverableDecision } from "./runner-helpers/deliverable-decision.js";
 
 /** The guard that proposed an exit. */
 export type ExitProposer =
@@ -984,7 +984,11 @@ export function proposeCapExit(args: {
       });
       return answered.state;
     }
-    if (outstandingItems(state, currentInput, deliverable).length === 0 || !hasHandoffMaterial(state)) {
+    const outstanding = outstandingItems(state, currentInput, deliverable);
+    // Nothing outstanding and every declared artifact landed: the cap ends the run on the work (artifactAnswer), never as an unfinished pass.
+    const onWork = outstanding.length === 0 ? artifactAnswer(state, latestModelDraft(state)) : undefined;
+    if (onWork !== undefined) return (yield* proposeExit({ state, proposal: { ...proposal, deliverable: onWork }, input: currentInput, maxIterations: max, taskId })).state;
+    if (outstanding.length === 0 || !hasHandoffMaterial(state)) {
       yield* emitDisposition(taskId, state, {
         proposedBy: "max_iterations",
         gateDecision: "accept",

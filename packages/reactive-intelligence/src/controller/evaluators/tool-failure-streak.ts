@@ -56,10 +56,18 @@ export function evaluateToolFailureStreak(
       argumentsRejected: true,
     };
   }
+  // A route the model named and has not tried, while budget remains (at least
+  // one more iteration after this one): the redirect names it, and the handler
+  // holds the early stop until a redirect that named it was ignored. The route
+  // rides the reason, so the applied-decision log records that it was named.
+  const route = params.untriedRoute !== undefined && iteration + 1 < params.maxIterations ? params.untriedRoute : undefined;
   return {
     decision: "tool-failure-redirect",
     failingTool: failingToolName,
     streakCount: consecutiveToolFailures,
-    reason: `"${failingToolName}" has failed ${consecutiveToolFailures} consecutive times — try a different approach or tool`,
+    reason: route !== undefined
+      ? `"${failingToolName}" has failed ${consecutiveToolFailures} consecutive times — try the untried route the model named: ${route}`
+      : `"${failingToolName}" has failed ${consecutiveToolFailures} consecutive times — try a different approach or tool`,
+    ...(route !== undefined ? { untriedRoute: route } : {}),
   };
 }

@@ -489,6 +489,8 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
           switchingAvailable:
             cfg.options.strategySwitching?.enabled === true &&
             t.switchCount < (cfg.options.strategySwitching.maxSwitches ?? 1),
+          // The callable surface, so a tool the model named and never called counts as an untried route.
+          callableTools: (t.currentInput.availableToolSchemas ?? []).map((schema) => schema.name),
         },
       ));
       return NEXT;

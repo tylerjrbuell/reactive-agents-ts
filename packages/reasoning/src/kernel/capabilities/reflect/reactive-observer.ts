@@ -18,6 +18,7 @@ import type { StrategyServices } from "../../../kernel/utils/service-utils.js";
 import type { EntropyScoreLike } from "../../../kernel/loop/output-assembly.js";
 import type { HarnessPipeline } from "@reactive-agents/core";
 import { toolFailureStreak, toolCallArgsKey } from "./tool-failure-streak.js";
+import { namedUntriedRoute } from "./untried-route.js";
 import { evidenceProgress } from "../../assessment/guard-adapters.js";
 
 /** RI `ControllerNotice` tag: the near-cap early-stop stood down for progress. */
@@ -47,6 +48,12 @@ export interface ReactiveObserverSignals {
    * Omitted → RI keeps its prior behavior.
    */
   readonly switchingAvailable?: boolean;
+  /**
+   * Names of the tools the model can call this pass. Read only to find a
+   * named, untried route during a tool-failure streak (`untried-route.ts`).
+   * Omitted → only workspace files count as routes.
+   */
+  readonly callableTools?: readonly string[];
 }
 
 /**
@@ -87,7 +94,7 @@ export function runReactiveObserver(
   currentOptions: KernelRunOptions,
   signals: ReactiveObserverSignals = {},
 ): Effect.Effect<{ state: KernelState; prevStepCount: number }, never> {
-  const { harnessPipeline, redirectsIssued, switchingAvailable } = signals;
+  const { harnessPipeline, redirectsIssued, switchingAvailable, callableTools } = signals;
   return Effect.gen(function* () {
     let s = state;
 
@@ -239,6 +246,17 @@ export function runReactiveObserver(
           name: c.name,
           argsKey: toolCallArgsKey(c.arguments),
         }));
+        // A route the model named and never tried (an existing file, a callable
+        // tool): the redirect points at it before any early stop. Not on an
+        // argument streak, whose fix is corrected arguments on the same tool.
+        const untriedRoute = consecutiveToolFailures >= 2 && !failingArgumentsRejected
+          ? namedUntriedRoute({
+              messages: s.messages,
+              thoughts: s.steps.filter((step) => step.type === "thought").map((step) => step.content),
+              failingTool: failingToolName,
+              callableTools: callableTools ?? [],
+            })
+          : undefined;
 
         const outputs = yield* services.reactiveController.value.evaluate({
           entropyHistory,
@@ -257,6 +275,7 @@ export function runReactiveObserver(
           failingArgsKeys,
           ...(failingArgumentsRejected ? { failingArgumentsRejected } : {}),
           pendingToolCalls,
+          ...(untriedRoute !== undefined ? { untriedRoute } : {}),
           // FM-A3 backstop — empty-output invariant for RI early-stop.
           hasUserOutput: typeof s.output === "string" && s.output.trim().length > 0,
           // RC-3 — single loop-stuck trigger authority. The kernel's redirect

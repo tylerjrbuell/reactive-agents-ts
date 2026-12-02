@@ -42,8 +42,10 @@ import {
   collectValidatedObservations,
 } from "./runner-helpers/deliverable.js";
 import {
+  artifactAnswer,
   deliverableEvidenceVerified,
   failedCheckReason,
+  onlyAnswerShapeFailed,
   finalizeDeliverableDecision,
   rejectedCandidate,
   type RejectedCandidate,
@@ -317,6 +319,28 @@ export function runTerminalVerifierGate(args: {
             });
           }
         }
+      }
+
+      // ── Finished work, unfinished-sounding text (H3 v0.20 HEAD, 2026-12-02) ──
+      // Every declared artifact landed and the only failed check judges how the
+      // text reads (it asks to continue, often a preamble written before the
+      // work): the artifacts are the answer. The tool's own write confirmations
+      // replace the text and are re-verified against the same context; the
+      // refused text is recorded as a rejected candidate. Missing artifacts or
+      // any other failed check leave the branch chain below unchanged.
+      const onWork = state.status === "done" && onlyAnswerShapeFailed(verdict) ? artifactAnswer(state) : undefined;
+      if (onWork !== undefined) {
+        rejectedCandidates.push(rejectedCandidate(state, failedCheckReason(verdict)));
+        state = commitDeliverable(state, onWork);
+        verdict = yield* verifyAndEmit({
+          verifier,
+          context: buildTerminalVerifyContext(state.output ?? ""),
+          taskId: currentOptions.taskId ?? state.taskId,
+          iteration: state.iteration,
+          onJudgmentRef: (ref) => {
+            state = transitionState(state, { meta: { ...state.meta, completionJudgmentRef: ref } });
+          },
+        });
       }
 
       accepted = verdict.verified;

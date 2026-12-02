@@ -220,6 +220,12 @@ export type ControllerDecision =
       readonly reason: string;
       /** The failures rejected the arguments: the redirect keeps the model on the same tool. */
       readonly argumentsRejected?: true;
+      /**
+       * A route the model named and has not tried (an existing workspace file
+       * or a callable tool), from {@link ControllerEvalParams.untriedRoute}. The
+       * handler points the redirect at it before it would early-stop.
+       */
+      readonly untriedRoute?: string;
     };
 
 /**
@@ -319,6 +325,19 @@ export type ControllerEvalParams = {
    * before; there is no escalation without a pending identical call.
    */
   readonly pendingToolCalls?: readonly ToolCallIdentity[];
+  /**
+   * A route the model named in its own text during a tool-failure streak and
+   * has not tried: an existing workspace file no call ever passed, or a
+   * callable tool it never called. Found by the kernel (`untried-route.ts` in
+   * @reactive-agents/reasoning, which this package does not depend on).
+   *
+   * tool-failure-redirect reads it: with budget left, the redirect names the
+   * route, and an early stop waits until a redirect that named it was ignored
+   * (H3 v0.20 HEAD, cogito:8b rw-9 run 01M8TMZ9BTN7EAEP3SSKD8ZY64: the model
+   * named `fallback-prices.json`, and the early stop ended the run at
+   * iteration 4 of 15 without pointing at it).
+   */
+  readonly untriedRoute?: string;
   /**
    * True when `state.output` is a non-empty user-facing string.
    *

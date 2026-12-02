@@ -263,3 +263,60 @@ describe("(v) an argument-validation streak keeps the model on the same tool", (
     expect(out.patches.map((p) => p.kind)).toEqual(["early-stop"]);
   });
 });
+
+// H3 v0.20 HEAD (2026-12-02, cogito:8b rw-9, run 01M8TMZ9BTN7EAEP3SSKD8ZY64):
+// `file-read` on a URL failed twice with the same call, a generic nudge fired,
+// the model repeated the call, and the early stop ended the run at iteration 4
+// of 15 — while its own text named `fallback-prices.json` as the fallback. The
+// kernel now passes `untriedRoute` (a route the model named and never tried,
+// reasoning `untried-route.ts`); the redirect names it, and the early stop
+// waits until a redirect that named it was ignored. Keyed on the failure class
+// (identical failure + named untried route), never on a tool or file name.
+//
+// RED-ON-CUT (shown during the mission 2026-12-02, then restored):
+//   - drop `route === undefined ||` / `routeOffered` from the escalation test in
+//     handlers/tool-failure-redirect.ts (escalate on any prior redirect): (u-seq)
+//     fails (the identical retry after the generic nudge is early-stopped);
+//   - drop the `untriedRoute` field from the evaluator's decision: (u) and
+//     (u-seq) fail.
+describe("(u) a named untried route is offered before any early stop", () => {
+  const ROUTE = "fallback-prices.json";
+  const identical = [call("file-read", "clean")];
+
+  it("(u) with budget left, the decision and the nudge name the route", async () => {
+    const decision = evaluateToolFailureStreak({ ...base, untriedRoute: ROUTE })!;
+    expect(decision.untriedRoute).toBe(ROUTE);
+    expect(decision.reason).toContain(ROUTE);
+    const text = ((await fire(decision, [])).patches[0] as { text: string }).text;
+    expect(text).toContain(ROUTE);
+    expect(text).not.toMatch(/unavailable/i);
+  });
+
+  it("(u-budget) on the last allowed iteration the route is not offered", () => {
+    const decision = evaluateToolFailureStreak({ ...base, iteration: 21, maxIterations: 22, untriedRoute: ROUTE })!;
+    expect(decision.untriedRoute).toBeUndefined();
+    expect(decision.reason).not.toContain(ROUTE);
+  });
+
+  it("(u-seq) generic nudge, identical retry with a named route → a nudge naming it; ignored again → early stop", async () => {
+    expect(
+      await observerSequence([
+        // post-act: two identical failures, no route named yet
+        { ...base, pendingToolCalls: [] },
+        // post-think: the model retries the identical call; its text named the route
+        { ...base, pendingToolCalls: identical, untriedRoute: ROUTE },
+        // it ignores the route and retries once more
+        { ...base, pendingToolCalls: identical, untriedRoute: ROUTE },
+      ]),
+    ).toEqual([["append-system-nudge"], ["append-system-nudge"], ["early-stop"]]);
+  });
+
+  it("(u-control) no route named: the identical retry after the nudge is still early-stopped", async () => {
+    expect(
+      await observerSequence([
+        { ...base, pendingToolCalls: [] },
+        { ...base, pendingToolCalls: identical },
+      ]),
+    ).toEqual([["append-system-nudge"], ["early-stop"]]);
+  });
+});

@@ -10,10 +10,17 @@
  * deliverable), records the rejected-candidate list, and stamps
  * `meta.deliverableDecision`. Leaf module: depends only on core + ledger types.
  */
-import type { Deliverable } from "@reactive-agents/core";
+import {
+  harnessSynthesisDeliverable,
+  modelSynthesisDeliverable,
+  toolArtifactDeliverable,
+  type Deliverable,
+  type ValidatedObservation,
+} from "@reactive-agents/core";
 import { transitionState, type KernelState } from "../../state/kernel-state.js";
 import type { VerificationResult } from "../../capabilities/verify/verifier.js";
 import { entriesOfKind, type RunLedger } from "../../ledger/run-ledger.js";
+import { artifacts } from "../../ledger/artifact-projection.js";
 import { recordTerminalVerdict } from "../../ledger/emit.js";
 import { deriveTerminalAuthority } from "../../state/terminal-authority.js";
 import { deciderVerdictSummary, kernelReconciledStatus } from "../../state/terminal-outcome.js";
@@ -91,6 +98,53 @@ export function deliverableEvidenceVerified(ledger: RunLedger | undefined): bool
   const latest = new Map<string, string>();
   for (const e of entries) if (artifactIds.has(e.requirementId)) latest.set(e.requirementId, e.status);
   return [...latest.values()].every((status) => status === "satisfied");
+}
+
+/**
+ * Verifier checks that judge only how the answer TEXT reads, never the work or
+ * its evidence: a text that asks permission to continue ("Would you like me to
+ * proceed?"). Once every declared artifact landed, such a text is no reason to
+ * fail the run (H3 v0.20 HEAD, cogito:8b h3-todo-heavy run
+ * 01M8TS27HEM5Q0A6B8EWJP6R7E: six correct files, run failed on the preamble).
+ */
+export const ANSWER_SHAPE_CHECKS: ReadonlySet<string> = new Set(["output-not-continuation-intent"]);
+
+/** True when the verdict failed and every failed check is an {@link ANSWER_SHAPE_CHECKS} check. */
+export function onlyAnswerShapeFailed(verdict: Pick<VerificationResult, "verified" | "checks">): boolean {
+  const failed = verdict.checks.filter((c) => !c.passed);
+  return !verdict.verified && failed.length > 0 && failed.every((c) => ANSWER_SHAPE_CHECKS.has(c.name));
+}
+
+/**
+ * The answer of finished artifact work (owner rule: the harness never holds a
+ * model back). Undefined unless every declared artifact verifiably landed
+ * ({@link deliverableEvidenceVerified}). Then the model's `freshDraft` (a draft
+ * written after the work) when it has one, else the tool's own confirmation of
+ * each produced artifact (the latest write per path, provenance
+ * `tool-artifact`). Never a draft written before the work, never a harness
+ * sentence. Pure.
+ */
+export function artifactAnswer(state: KernelState, freshDraft?: string): Deliverable | undefined {
+  if (!deliverableEvidenceVerified(state.ledger)) return undefined;
+  if (freshDraft !== undefined && freshDraft.trim().length > 0) {
+    return modelSynthesisDeliverable({ type: "thought", content: freshDraft, iteration: state.iteration });
+  }
+  const latestCallByPath = new Map<string, string>();
+  for (const a of artifacts(state.ledger)) if (a.toolCallId !== undefined) latestCallByPath.set(a.path, a.toolCallId);
+  const pending = new Set(latestCallByPath.values());
+  const confirmations: ValidatedObservation[] = [];
+  for (const step of state.steps) {
+    const callId = step.metadata?.toolCallId;
+    const result = step.metadata?.observationResult as { readonly success?: boolean; readonly toolName?: string } | undefined;
+    const toolName = result?.toolName;
+    const content = (step.content ?? "").trim();
+    if (step.type !== "observation" || typeof callId !== "string" || !pending.has(callId)) continue;
+    if (result?.success !== true || toolName === undefined || !state.toolsUsed.has(toolName) || content.length === 0) continue;
+    pending.delete(callId);
+    confirmations.push({ _validated: "tool-success", toolName, callId, content, invariant: { success: true, toolInState: true } });
+  }
+  if (confirmations.length === 0) return undefined;
+  return confirmations.length === 1 ? toolArtifactDeliverable(confirmations[0]!) : harnessSynthesisDeliverable(confirmations);
 }
 
 /** `check-name: reason` of the first failed check, or the verdict summary. */

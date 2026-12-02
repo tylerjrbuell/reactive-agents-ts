@@ -21,10 +21,15 @@ export const toolFailureRedirectHandler: InterventionHandler<"tool-failure-redir
     // prior entry means a nudge the model already saw. A suppressed redirect
     // is never logged, so it cannot turn the next one into an early stop.
     const decisionLog = asHandlerState(state).controllerDecisionLog ?? [];
-    const redirectFires = decisionLog.filter((e) => e.startsWith("tool-failure-redirect")).length;
-    const isEscalation = redirectFires >= 1;
+    const redirects = decisionLog.filter((e) => e.startsWith("tool-failure-redirect"));
+    const isEscalation = redirects.length >= 1;
+    // A route the model named and never tried (kernel `untried-route.ts`) is
+    // offered once before any early stop: the stop waits until a redirect that
+    // named this route was ignored. One more nudge, never an unbounded one.
+    const route = decision.untriedRoute;
+    const routeOffered = route !== undefined && redirects.some((e) => e.includes(route));
 
-    if (isEscalation) {
+    if (isEscalation && (route === undefined || routeOffered)) {
       return Effect.succeed({
         applied: true,
         patches: [{ kind: "early-stop" as const, reason: `"${decision.failingTool}" failed ${decision.streakCount} times; redirect nudge was ignored` }],
@@ -39,7 +44,11 @@ export const toolFailureRedirectHandler: InterventionHandler<"tool-failure-redir
     // error and ask for a changed approach.
     // Rejected arguments: the tool works, so the fix is corrected arguments on
     // the same tool (never another tool; kernel recovery steer a591f253e).
-    const text = decision.argumentsRejected === true
+    const text = route !== undefined
+      ? `"${decision.failingTool}" has failed ${decision.streakCount} times in a row with the same call. ` +
+        `Stop retrying it. You named \`${route}\` and have not tried it yet: try that route now. ` +
+        `If you have the evidence you need, answer from it.`
+      : decision.argumentsRejected === true
       ? `"${decision.failingTool}" rejected its arguments ${decision.streakCount} times in a row. ` +
         `Stop retrying the same call. Read the error above and call "${decision.failingTool}" again ` +
         `with corrected arguments that match its parameters. ` +
@@ -53,7 +62,12 @@ export const toolFailureRedirectHandler: InterventionHandler<"tool-failure-redir
       patches: [{ kind: "append-system-nudge" as const, text }],
       cost: { tokensEstimated: 60, latencyMsEstimated: 0 },
       reason: `tool-streak-${decision.streakCount}`,
-      telemetry: { failingTool: decision.failingTool, streakCount: decision.streakCount, escalated: false },
+      telemetry: {
+        failingTool: decision.failingTool,
+        streakCount: decision.streakCount,
+        escalated: false,
+        ...(route !== undefined ? { untriedRoute: route } : {}),
+      },
     })
   },
 }
