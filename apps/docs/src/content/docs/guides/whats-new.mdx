@@ -7,6 +7,7 @@ topic: releases
 related:
   - reference/stability
   - guides/whats-new/v0-20-details
+  - guides/whats-new/v0-20-by-area
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -22,7 +23,7 @@ A quick-scan guide to what has landed in each release. Start here when returning
 
 ## v0.20.0 - Agents that travel, run as processes, and serve over MCP (December 2026)
 
-An agent now leaves the program that built it. Save it as a portable file, run that file as a well-behaved OS process, or put it inside Claude Code, Cursor or Codex as an MCP server. Your coding agent can read these docs for your installed version, and one saved provider key works for `rax` and Cortex. Pause and stop now act on a model call in flight instead of waiting for it to finish, and an agent can be granted folders beyond its workspace. The new serving and file APIs are experimental: see [Stability](/reference/stability/). Read the breaking changes first. The smaller additions, fixes and the full Cortex list are on [v0.20 release details](/guides/whats-new/v0-20-details/).
+An agent now leaves the program that built it. Save it as a portable file, run that file as a well-behaved OS process, or put it inside Claude Code, Cursor or Codex as an MCP server. Your coding agent can read these docs for your installed version, and one saved provider key works for `rax` and Cortex. Pause and stop now act on a model call in flight instead of waiting for it to finish, and an agent can be granted folders beyond its workspace. The new serving and file APIs are experimental: see [Stability](/reference/stability/). Read the breaking changes first. Smaller additions and fixes are on [v0.20 release details](/guides/whats-new/v0-20-details/), the rest on [v0.20 changes by area](/guides/whats-new/v0-20-by-area/).
 
 ### Breaking changes
 
@@ -81,6 +82,7 @@ Other changes you may notice with no code change:
 - **Memory drops the agent's claims about its own tools**, so it no longer refuses tools it has. See [What memory does not keep](/guides/memory/#what-memory-does-not-keep-claims-about-the-agents-own-tools).
 - **Generation loops fail the run**, and a `max_tokens` retry is bounded. See [Fixes](/guides/whats-new/v0-20-details/#fixes).
 - **A `.withChannels()` trigger runs one turn per message**, not two. See [Fixes](/guides/whats-new/v0-20-details/#fixes).
+- **Kernel guards block less work**, and a direct chat turn's `ChatTurn` events carry `taskId: ""`, not `"chat"`. See [v0.20 changes by area](/guides/whats-new/v0-20-by-area/).
 
 ### Upgrading from 0.19
 
@@ -100,6 +102,7 @@ Each line keeps the 0.19 behavior or adapts code to the new shape.
 - The 4-second `"On it..."` channel ack: `ack: { source: "canned" }`.
 - Exhaustive `switch` over `AgentStreamEvent`, `UiStreamEvent` or the tool-effect `status`: add the `RunControlRequested` / `RunControlApplied` cases and `"interrupted"`. A hand-built `RunHandle` test double: add `controlEvents: () => []`.
 - `ControllerEvalParams.progressedThisPass` (reactive-intelligence): rename to `evidenceProgress`.
+- Calibration files: drop `steeringCompliance`, `knownToolAliases` and `knownParamAliases` ([deprecated](/guides/whats-new/v0-20-by-area/#deprecations)).
 - Routes with `ack: { source: "model" }`: change to `"narration"` (or `"canned"`) to silence the warning; drop `modelTimeoutMs`. Custom resolvers: remove `acknowledge` from the session. Event consumers: `ackFallbackReason`, `ackLatencyMs` and `source: "model"` on `ChannelTurnAcknowledged` are no longer emitted (fields deprecated), so stop relying on them.
 
 ### What you can do now
@@ -110,7 +113,7 @@ Each line keeps the 0.19 behavior or adapts code to the new shape.
 - **Describe the workspace to the model (opt-in).** `.withTools({ workspaceContext: true })` adds the directory listing, manifest scripts and `AGENTS.md` to the `Environment:` block, with no model call. See [Describe the workspace to the model](/guides/tools/scoping-and-policy/#describe-the-workspace-to-the-model-workspacecontext).
 - **Fail a run that claimed a change it never made (opt-in).** `.withHarness({ actionGrounding: true })` fails a run that asked for a change when no action call succeeded, judged from the tool ledger; `verifyCommand: "bun test"` fails it when the command exits non-zero. Both are off until an ablation measures them. See [Action grounding and verify command](/features/harness-control/#action-grounding-and-verify-command).
 - **Persona traits and response style.** `.withPersona({ traits: ["curious", "direct"], responseStyle: "bullet-points" })`. Gateway trigger agents now receive the whole persona, not only `instructions`. See [Model & Provider](/reference/builder-api/core-and-model/#model--provider).
-- **Drop-in Svelte run controls.** `@reactive-agents/svelte/components` ships `ControlButton` and `ContinueStopped`. See [Agentic UI Core](/features/agentic-ui-core/).
+- **Drop-in Svelte blocks.** Run controls, a chat composer, lists, toasts, approval cards and context-window views, over `@reactive-agents/ui-core` rules. See [UI bindings](/guides/whats-new/v0-20-by-area/#ui-bindings).
 - **Save an agent as a portable file.** `agentConfigToAgentSpec(config)` writes an [Open Agent Spec](/reference/agent-file/) `Agent` document, and `loadAgentFile(path)` or `agentConfigFromAgentSpec(doc)` reads it back. The model, system prompt, MCP servers and code-tool declarations sit in standard fields, so other Agent Spec runtimes can read the core agent; everything else lives under `metadata["reactive-agents"]`. Secrets are never written: keys, credentials in URLs and secret MCP arguments become references. Reading reports the tools you must provide, the secrets that did not resolve and the fields that had no effect. The Cortex Lab exports and imports the same file. See [Portable Agent File](/reference/agent-file/).
 - **Run an agent as a Unix process.** `rax run --agent researcher.agent.json "task"` runs a file, with flags overriding it. The answer goes to stdout and everything else to stderr, a piped stdin is the task, `--events jsonl` streams every run event, and `--durable` makes the run visible to `rax ps` and `rax attach`. Signals stop, pause, resume and snapshot the run, and the exit code follows the run's typed outcome. See [`rax run`](/reference/cli/run/).
 - **Serve an agent to MCP hosts.** `agent.serveMCP()` or `rax serve --protocol mcp` exposes the agent as one `run_agent` tool, over streamable HTTP (loopback by default, with bearer-token, Host and Origin checks) or stdio for hosts that spawn a command. For remote hosts, `agent.serveMCP({ oauth })` runs as an OAuth 2.1 resource server that checks tokens from your identity provider. The token never reaches the agent. The new `@reactive-agents/mcp-server` package carries the lower-level `createAgentMcpServer` and `serveAgentMcpHttp`. See [Serve an agent over MCP](/guides/serve-over-mcp/).
@@ -129,7 +132,7 @@ Fixes to features that shipped before 0.20:
 - **The Ollama key gate treats more addresses as local.** `0.0.0.0`, `::`, IPv4-mapped loopback (`::ffff:127.0.0.1`), `localhost.` and `*.localhost` count as local, so an environment or stored Ollama key is withheld from them. See [Ollama Cloud](/guides/local-models/#ollama-cloud).
 - **Config exports [redact URL secrets](/reference/builder-api/#url-secrets-redacturlsecrets).** `agentConfigToSource` printed a credential-bearing `withRemoteAgent` URL raw; it now prints `process.env.AGENTTOOLS_<NAME>_REMOTEURL`, and URL path keys are redacted.
 
-The new network and key features went through a security review before this release. Agents served over MCP start at most one run per request, cap runs in flight (`maxConcurrentRuns`, default 4), never send error text to the caller, and stop the run when the host cancels; `agent.serveA2A()` hides error text too. Agent files read only the environment names their fields allow, `rax` treats a file as untrusted input (`--trust-file` to accept what it would run), and an imported file cannot turn on telemetry. The full list is under [Security review of new features](/guides/whats-new/v0-20-details/#security-review-of-new-features).
+The new network and key features went through a security review before this release: MCP and A2A serving cap runs and hide error text, and `rax` treats an agent file as untrusted input. The full list is under [Security review of new features](/guides/whats-new/v0-20-details/#security-review-of-new-features).
 
 See [Security Hardening](/guides/security-hardening/).
 
@@ -141,7 +144,7 @@ See [Security Hardening](/guides/security-hardening/).
 - **See where tokens and failures go.** An LLM call inspector, a per-call context chart, a failure dashboard and a cost page. See [Run view and traces](/features/cortex/run-view-and-traces/).
 - **Reusable setup.** Custom toolsets, global `{{variables}}`, saved prompts that bring tools and run settings, and extra directories.
 
-Restart Cortex after upgrading to pick these up. The full list is on [v0.20 release details](/guides/whats-new/v0-20-details/#cortex).
+Restart Cortex after upgrading to pick these up. The full list is on [v0.20 changes by area](/guides/whats-new/v0-20-by-area/#cortex).
 
 ---
 

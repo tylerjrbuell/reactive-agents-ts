@@ -1,17 +1,17 @@
 ---
 title: v0.20 release details
 description: >-
-  Detail for v0.20.0: smaller API additions, the security review of new features, CLI changes, fixes and the Cortex list (December 2026).
+  Detail for v0.20.0: smaller API additions, the security review of new features, CLI changes and fixes (December 2026).
 sidebar:
   order: 0
 topic: releases
 related:
   - guides/whats-new
+  - guides/whats-new/v0-20-by-area
   - guides/serve-over-mcp
-  - features/cortex
 ---
 
-The headline, breaking changes, upgrade checklist and security fixes for v0.20.0 are on [What's New](/guides/whats-new/). This page carries the smaller API additions, the security review of new features, CLI changes, fixes and the Cortex list for the same release.
+The headline, breaking changes, upgrade checklist and security fixes for v0.20.0 are on [What's New](/guides/whats-new/). This page carries the smaller API additions, the security review of new features, CLI changes and fixes. Deprecations, harness and kernel, tool, provider, runtime, UI and Cortex changes are on [v0.20 changes by area](/guides/whats-new/v0-20-by-area/).
 
 ## Smaller API additions
 
@@ -80,17 +80,3 @@ For agents served over A2A and for agent files:
 - **Plan runs.** A plan-mode run is no longer failed as an abstention for having no tool evidence; a plan-mode answer that claims an action on a harness-forced stop is still dropped. A plan-execute step ends on the model's answer through the exit gate, not when every listed tool has succeeded once, so a step that looks up five cities one call at a time no longer stops after the first. See [Plan, then execute](/guides/plan-then-execute/).
 - **Many tools on a small window.** History compaction sizes the thread against tool schemas as they ship on the wire (it subtracted the internal JSON, 6.5-8.6 times larger, and dropped turns early), and each dropped tool result leaves a one-line digest so the model does not re-run the tool. Under `disclosure: "auto"`, a change request's named write tool and the same MCP server's read tools ship on turn 1, index entries ship as callable stubs on native function calling, the agent's own tools always ship before MCP tools, and a run whose named write never succeeded no longer ends `success` because a different write did. See [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown).
 - **Channel triggers.** A `.withChannels()` gateway without `routes` runs one turn per inbound message (a native adapter's message also ran a second chat turn, without the trigger's persona), and trigger agents receive the whole persona. Every channel-routed agent gets one `Environment:` line asking it to say what it is about to do before using tools, so the narration ack has text to send. See [Acknowledging slow turns](/guides/messaging-channels/routes/#acknowledging-slow-turns).
-
-## Cortex
-
-Restart Cortex after upgrading to pick these up.
-
-- **Per-user data and keys.** Data lives in `~/.reactive-agents/cortex` (override with `REACTIVE_AGENTS_CORTEX_DIR` or `rax cortex --data-dir <dir>`) and saved keys in the shared `~/.reactive-agents/keys`. An older `./.cortex` keeps being used, with a notice, until `rax cortex --migrate` copies it; nothing is moved or deleted. See [Where Cortex keeps its data](/features/cortex/settings-and-keys/#where-cortex-keeps-its-data).
-- **Agent files.** Export and import Agent Spec files; import notes list what did not carry over. Exports give the same code from every entry point, and the Lab persona maps one to one with `traits` and `responseStyle`. See [Export and import in Cortex](/reference/agent-file/#export-and-import-in-cortex).
-- **MCP sign-in.** OAuth servers sign in from **Lab › Tools › Servers** with one sign-in bar; Test, Refresh tools and the playground share one connection path, and a malformed saved `auth` is refused. See [MCP sign-in (OAuth)](/features/cortex/tools-and-workspace/#mcp-sign-in-oauth).
-- **Run control.** Pause, Stop and Terminate show their pending state at once, end it on `RunControlApplied` with the latency ("Stopped in 230 ms"), and offer Terminate when a running tool holds up a stop. The stop card offers Resume, Continue or Retry by why the turn stopped, and approving a paused tool call keeps the earlier thread. See [Stopping and continuing a turn](/features/cortex/chat-and-composer/stop-compact-and-control/#stopping-and-continuing-a-turn).
-- **Inspecting runs.** An LLM call inspector, a per-call context chart against the model's window, a failure dashboard (`/runs/failures`), a cost page (`/runs/costs`) and a default-on **Harness** Timeline filter. See [Run view and traces](/features/cortex/run-view-and-traces/).
-- **Tools, variables and prompts.** Extra directories in the Lab builder, a tier-aware disclosure picker, custom toolsets with per-tool MCP picks, global `{{variables}}`, and saved prompts that bring tools and run settings (`/prompt` in chat). See [Toolsets](/features/cortex/toolsets/), [Variables](/features/cortex/variables/) and [Composer and config](/features/cortex/chat-and-composer/composer-and-config/).
-- **Chat and channels.** Tool rows show a muted `server/` prefix and `key=value` arguments, the transcript no longer repeats the thinking, JSON chat titles are unwrapped, and Channel Hub routes use the `narration` ack. See [Chat and composer](/features/cortex/chat-and-composer/).
-- **Voice.** Settings · Voice checks Docker disk space before a model download and falls back from GPU to CPU once with a copyable fix. See [Voice](/features/cortex/voice/#troubleshooting).
-- **Polish.** Labels follow the framework's terms ("Iteration N", "Pass N", "Built-in tools"), long runs scroll smoother, and drawer, focus and alignment fixes. API hardening is under [Security](/guides/whats-new/#security).
