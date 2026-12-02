@@ -917,7 +917,7 @@ export type ToolServiceInstance = {
     arguments: Record<string, unknown>;
     agentId: string;
     sessionId: string;
-  }) => Effect.Effect<{ result: unknown; success?: boolean }, unknown>;
+  }) => Effect.Effect<{ result: unknown; success?: boolean; failureKind?: import("@reactive-agents/core").ToolCallFailureKind }, unknown>;
   readonly getTool: (name: string) => Effect.Effect<{
     parameters: Array<{ name: string; type: string; required?: boolean }>;
     /** Durable output kind a successful call produces (mirrors ToolDefinition.produces). */
@@ -980,7 +980,7 @@ export interface KernelHooks {
       readonly rationale?: import("@reactive-agents/core").Rationale;
     },
   ) => Effect.Effect<void, never>;
-  readonly onObservation: (state: KernelState, result: string, success: boolean) => Effect.Effect<void, never>;
+  readonly onObservation: (state: KernelState, result: string, success: boolean, outcome?: import("../utils/observation-helpers.js").ToolCallOutcome) => Effect.Effect<void, never>;
   readonly onDone: (state: KernelState) => Effect.Effect<void, never>;
   readonly onError: (state: KernelState, error: string) => Effect.Effect<void, never>;
   readonly onIterationProgress: (state: KernelState, toolsThisStep: readonly string[]) => Effect.Effect<void, never>;

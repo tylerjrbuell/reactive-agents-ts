@@ -14,7 +14,7 @@ import { Effect } from "effect";
 import type { ToolCallSpec } from "@reactive-agents/tools";
 import { transitionState, type KernelHooks, type KernelState } from "../../state/kernel-state.js";
 import type { ReasoningStep } from "../../../types/index.js";
-import { blockedCallSteps } from "../../utils/observation-helpers.js";
+import { blockedCallSteps, NOT_EXECUTED_OUTCOME } from "../../utils/observation-helpers.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
 
 /** The `guard-fired` name of a refusal from a guard that does not name itself (a custom `Guard`). */
@@ -58,6 +58,7 @@ export function refuseGuardedCall(
       transitionState(state, { steps: [...steps, pair[0]] }),
       refusal.observation,
       replay,
+      NOT_EXECUTED_OUTCOME,
     );
     yield* emitGuardFired({
       taskId: state.taskId,

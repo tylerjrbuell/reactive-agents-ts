@@ -35,7 +35,7 @@ import { runBeforeActHooks } from "./before-act-gate.js";
 import { makeStep } from "../sense/step-utils.js";
 import { executeToolAndObserve, executeToolAndObserveBatch, evaluateToolPolicy, toolPolicyFromInput } from "./tool-observe.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
-import { blockedCallSteps, makeObservationResult } from "../../utils/observation-helpers.js";
+import { blockedCallSteps, makeObservationResult, NOT_EXECUTED_OUTCOME } from "../../utils/observation-helpers.js";
 // Sprint 3.2 — Verifier promotion: every effector output flows through
 // defaultVerifier.verify() so the structured VerificationResult is
 // attached to the observation step's metadata. Future sprints (Arbitrator
@@ -391,7 +391,7 @@ export function handleActing(
           yield* hooks.onObservation(
             transitionState(state, { steps: [...allSteps, actionStep] }),
             blockedMsg,
-            false,
+            false, NOT_EXECUTED_OUTCOME,
           );
           allSteps = [...allSteps, actionStep, blockedObsStep];
           continue;
@@ -557,7 +557,7 @@ export function handleActing(
               yield* hooks.onObservation(
                 transitionState(state, { steps: [...allSteps, blockedActionStep] }),
                 blockedMsg,
-                false,
+                false, NOT_EXECUTED_OUTCOME,
               );
               allSteps = [...allSteps, blockedActionStep, blockedObsStep];
               continue;
@@ -613,7 +613,7 @@ export function handleActing(
               yield* hooks.onObservation(
                 transitionState(state, { steps: allSteps }),
                 errContent,
-                false,
+                false, NOT_EXECUTED_OUTCOME,
               );
               allSteps = [...allSteps, errObsStep];
             }
@@ -734,7 +734,7 @@ export function handleActing(
             yield* hooks.onObservation(
               transitionState(state, { steps: stepsForHook }),
               result.content,
-              result.success,
+              result.success, result.obsStep.metadata?.observationResult,
             );
 
             allSteps = [...allSteps, result.obsStep];
@@ -785,7 +785,7 @@ export function handleActing(
           yield* hooks.onObservation(
             transitionState(state, { steps: allSteps }),
             errContent,
-            false,
+            false, NOT_EXECUTED_OUTCOME,
           );
           allSteps = [...allSteps, errObsStep];
           continue;
@@ -870,7 +870,7 @@ export function handleActing(
         yield* hooks.onObservation(
           transitionState(state, { steps: allSteps }),
           observe.content,
-          observe.success,
+          observe.success, observe.obsStep.metadata?.observationResult,
         );
 
         allSteps = [...allSteps, obsStep];

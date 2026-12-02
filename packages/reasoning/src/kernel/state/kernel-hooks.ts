@@ -17,6 +17,7 @@ import type { SynthesizedContext } from "../../context/synthesis-types.js";
 import { ledgerEntriesForEvent, type LedgerEntry } from "../ledger/run-ledger.js";
 import { publishReasoningStep } from "../../kernel/utils/service-utils.js";
 import { isDurablePauseReason } from "../loop/terminate-reason.js";
+import { toolCallFailureFields, type ToolCallOutcome } from "../utils/observation-helpers.js";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 
 /**
@@ -157,7 +158,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
       return Effect.all(effects).pipe(Effect.asVoid);
     },
 
-    onObservation: (state: KernelState, result: string, success: boolean): Effect.Effect<void, never> => {
+    onObservation: (state: KernelState, result: string, success: boolean, outcome?: ToolCallOutcome): Effect.Effect<void, never> => {
       const lastStep = state.steps[state.steps.length - 1];
       // Only the action step carries toolUsed — system-injected observations
       // (completion-guard redirects, nudges) have no preceding action step and
@@ -206,6 +207,8 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
           iteration: state.iteration,
           ...(resolvedArgs !== undefined ? { args: resolvedArgs } : {}),
           ...(success ? { result } : { error: result }),
+          // A call that never ran, and the tool's typed failure kind (both absent on success).
+          ...toolCallFailureFields(success, outcome),
           ...llmCallIdOf(state),
         };
         effects.push(publishReasoningStep(eventBus, completed));

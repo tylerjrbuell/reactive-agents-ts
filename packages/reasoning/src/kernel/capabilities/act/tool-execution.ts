@@ -40,7 +40,7 @@ import { gatewayComplete } from "../../llm-gateway.js";
 import { extractThinkingSafeContent } from "../../utils/stream-parser.js";
 import type { ToolServiceInstance } from "../../../kernel/state/kernel-state.js";
 import type { ToolCallSpec } from "@reactive-agents/tools";
-import { emitErrorSwallowed, emitLoadBearingFailure, errorTag, type ContentPart } from "@reactive-agents/core";
+import { emitErrorSwallowed, emitLoadBearingFailure, errorTag, type ContentPart, type ToolCallFailureKind } from "@reactive-agents/core";
 import { toolContentView } from "./tool-result-content.js";
 import { getRecoveryHint } from "./recovery-hint.js";
 
@@ -725,7 +725,7 @@ export function executeNativeToolCall(
     /** Characters the conversation already holds; bounds a full recall read (attend/recall-read.ts). */
     contextUsedChars?: number;
   },
-): Effect.Effect<{ content: string; parts?: readonly ContentPart[]; success: boolean; storedKey?: string; delegatedToolsUsed?: readonly string[]; subAgentLedger?: RunLedger; childEnvelopes?: readonly SubAgentChildEnvelope[]; extractedFact?: string; fullContent?: string; spilled?: ScratchpadSpills; notExecuted?: boolean }, never> {
+): Effect.Effect<{ content: string; parts?: readonly ContentPart[]; success: boolean; storedKey?: string; delegatedToolsUsed?: readonly string[]; subAgentLedger?: RunLedger; childEnvelopes?: readonly SubAgentChildEnvelope[]; extractedFact?: string; fullContent?: string; spilled?: ScratchpadSpills; notExecuted?: boolean; failureKind?: ToolCallFailureKind }, never> {
   return toolService
     .execute({
       toolName: toolCall.name,
@@ -825,7 +825,9 @@ export function executeNativeToolCall(
 
         // The tool's own report that nothing ran (open-work.ts owes no work for it).
         const notExecuted = !success && payloadSaysNothingRan(r.result);
-        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, ...(notExecuted ? { notExecuted: true } : {}), storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent, ...(spilled.length > 0 ? { spilled } : {}) };
+        // The tool's typed failure kind (ToolOutput.failureKind), kept only on a failed call.
+        const failureKind = success ? undefined : r.failureKind;
+        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, ...(notExecuted ? { notExecuted: true } : {}), ...(failureKind !== undefined ? { failureKind } : {}), storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent, ...(spilled.length > 0 ? { spilled } : {}) };
       }),
       Effect.catchAll((e) => {
         const msg = e instanceof Error ? e.message : String(e);

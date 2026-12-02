@@ -41,7 +41,7 @@ import { META_TOOLS } from "../../state/kernel-constants.js";
 import { type RunLedger } from "../../ledger/run-ledger.js";
 import { recordToolDispatch } from "../../ledger/emit.js";
 import { appendAnnounced, ledgerSinkTarget } from "../../ledger/ledger-sink.js";
-import { makeObservationResult } from "../../utils/observation-helpers.js";
+import { makeObservationResult, toolCallFailureFields } from "../../utils/observation-helpers.js";
 import { publishReasoningStep } from "../../utils/service-utils.js";
 import type { StrategyServices } from "../../utils/service-utils.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
@@ -781,6 +781,7 @@ export function executeToolAndObserve(
         ...(config.kernelPass ? { kernelPass: config.kernelPass } : {}),
         args,
         ...(exec.success ? { result: exec.content } : { error: exec.content }),
+        ...toolCallFailureFields(exec.success, exec),
       });
     }
 
@@ -831,6 +832,8 @@ export function executeToolAndObserve(
       ...(exec.childEnvelopes && exec.childEnvelopes.length > 0 ? { childEnvelopes: [...exec.childEnvelopes] } : {}),
       // The tool said nothing ran, or the tool is not on the surface (tool-execution.ts).
       ...(exec.notExecuted === true ? { notExecuted: true } : {}),
+      // The tool's typed failure kind (ToolOutput.failureKind), carried to ToolCallCompleted.
+      ...(exec.failureKind !== undefined ? { failureKind: exec.failureKind } : {}),
     });
     // Attach a structured VerificationResult when the caller passes a
     // verifier + context (the kernel's batch path always does; the single

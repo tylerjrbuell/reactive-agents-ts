@@ -99,6 +99,12 @@ export const ObservationResultSchema = Schema.Struct({
    */
   notExecuted: Schema.optional(Schema.Literal(true)),
   /**
+   * Why the call failed, when the tool said so (`ToolOutput.failureKind`):
+   * `"not-executed"` | `"failed"` | `"timed-out"`. Set only on a failed
+   * result. Carried to `ToolCallCompleted.failureKind` by the kernel hooks.
+   */
+  failureKind: Schema.optional(Schema.Literal("not-executed", "failed", "timed-out")),
+  /**
    * Child completion envelopes (Wave 5.3 delegation-laundering join). Stamped
    * only on delegation-tool observations (`spawn-agent` / `spawn-agents`,
    * single or batch — one entry per child). The parent terminal joins these

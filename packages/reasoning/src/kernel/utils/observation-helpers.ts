@@ -10,6 +10,7 @@
  *
  * Same extraction pattern as Phase 1's `tool-parsing.ts`.
  */
+import type { ToolCallFailureKind } from "@reactive-agents/core";
 import type { ObservationResult } from "../../types/observation.js";
 import type { ReasoningStep } from "../../types/index.js";
 import {
@@ -91,6 +92,8 @@ export function makeObservationResult(
     readonly childEnvelopes?: readonly NonNullable<ObservationResult["childEnvelopes"]>[number][];
     /** The call never ran (see `ObservationResult.notExecuted`); kept only on a failed result. */
     readonly notExecuted?: boolean;
+    /** Why the call failed (see `ObservationResult.failureKind`); kept only on a failed result. */
+    readonly failureKind?: ToolCallFailureKind;
   },
 ): ObservationResult {
   const category = categorizeToolName(toolName);
@@ -114,7 +117,39 @@ export function makeObservationResult(
       ? { childEnvelopes: [...options.childEnvelopes] }
       : {}),
     ...(options?.notExecuted === true && !success ? { notExecuted: true } : {}),
+    ...(options?.failureKind !== undefined && !success ? { failureKind: options.failureKind } : {}),
     trustLevel: isTrusted ? "trusted" : "untrusted",
     ...(isTrusted ? { trustJustification: GRANDFATHER_TRUST_JUSTIFICATION } : {}),
+  };
+}
+
+/**
+ * How a tool call failed, as reported to the kernel hooks: the call never ran
+ * (`notExecuted`) and/or the tool's typed failure (`failureKind`). The
+ * observation's `ObservationResult` satisfies it structurally.
+ */
+export type ToolCallOutcome = {
+  readonly notExecuted?: boolean;
+  readonly failureKind?: ToolCallFailureKind;
+};
+
+/** Outcome for a call the harness refused before it ran (policy, guard, no tool service). */
+export const NOT_EXECUTED_OUTCOME: ToolCallOutcome = { notExecuted: true };
+
+/**
+ * The `ToolCallCompleted` failure fields for one call. Both stay absent on a
+ * successful call. `notExecuted` is set only when true; `failureKind` only
+ * when known, and a call that never ran defaults it to `"not-executed"`.
+ */
+export function toolCallFailureFields(
+  success: boolean,
+  outcome: ToolCallOutcome | undefined,
+): { readonly notExecuted?: true; readonly failureKind?: ToolCallFailureKind } {
+  if (success || outcome === undefined) return {};
+  const notExecuted = outcome.notExecuted === true;
+  const failureKind = outcome.failureKind ?? (notExecuted ? "not-executed" : undefined);
+  return {
+    ...(notExecuted ? { notExecuted: true as const } : {}),
+    ...(failureKind !== undefined ? { failureKind } : {}),
   };
 }
