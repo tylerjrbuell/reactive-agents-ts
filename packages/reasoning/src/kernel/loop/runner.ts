@@ -298,7 +298,7 @@ export function runKernel(
       : effectiveInput.initialMessages?.length
         ? transitionState(baseState, { messages: effectiveInput.initialMessages })
         : baseState;
-    state = yield* seedCarriedScratchpad(seedPassState(state, effectiveInput), effectiveInput); // pass-seed.ts: ledger, todo, carried refs
+    state = yield* seedCarriedScratchpad(seedPassState(state, effectiveInput, options.maxIterations), effectiveInput); // pass-seed.ts: ledger, todo, carried refs, resume cap
     // Wave C.1 slice 3 — live ledger tap watermark. Captured HERE, immediately
     // after the resume/fresh decision and BEFORE any of the pre-loop seeding
     // blocks below grow the ledger (e.g. `recordRequirementsDeclared` at the

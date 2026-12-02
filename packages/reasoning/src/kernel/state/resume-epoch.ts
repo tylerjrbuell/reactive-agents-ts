@@ -19,10 +19,34 @@
  *      exit denial or its one answer turn: the resumed budget gets its own
  *      ({@link gateHistory}, read by the exit gate's `disposeExit` inputs).
  *
+ *   3. The iteration cap (`meta.maxIterations`). The checkpoint carries the
+ *      stopped run's cap, but the runner's loop bound is THIS run's
+ *      `KernelRunOptions.maxIterations` (a fork's own config, or the runtime's
+ *      raised resume cap). Every other reader (ReasoningIterationProgress, the
+ *      arbitrator's budget input, think guards) reads `meta.maxIterations`, so
+ *      a resume adopts the run's cap there ({@link adoptRunCap}). Cortex fork
+ *      audit 2026-12-02: a fork capped at 5 reported "Iterations 4 of 8".
+ *
  * Steps are never dropped from `state.steps` (the systems record stays whole).
  * Leaf module: type-only imports.
  */
 import type { ReasoningStep } from "../../types/index.js";
+import type { KernelInput, KernelState } from "./kernel-state.js";
+
+/**
+ * On a durable resume (`input.resumeState`), set `meta.maxIterations` to the
+ * cap this run enforces (`runCap`, the runner's `options.maxIterations`), so
+ * the restored state holds one cap and it is the live one. Returns `state` by
+ * identity off a resume, without a cap, or when the caps already agree.
+ */
+export function adoptRunCap(
+  state: KernelState,
+  input: Pick<KernelInput, "resumeState">,
+  runCap: number | undefined,
+): KernelState {
+  if (input.resumeState === undefined || runCap === undefined || state.meta.maxIterations === runCap) return state;
+  return { ...state, meta: { ...state.meta, maxIterations: runCap } };
+}
 
 /**
  * True for a budget answer-turn reservation the current cap has outgrown: the
