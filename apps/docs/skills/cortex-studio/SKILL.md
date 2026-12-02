@@ -65,6 +65,14 @@ The connection is best-effort: if Cortex is down, the agent runs normally and lo
 - A zero cost on a local provider (Ollama, LiteLLM) reads **free (local)**, not `$0.00`.
 - Pause, Stop and Terminate end their pending state on the framework's `RunControlApplied` event and show the latency ("Stopped in 230 ms"); `RunControlRequested` and `RunControlApplied` appear in the run Timeline.
 
+## Rerun and fork
+
+- **Rerun** (run header; the chevron opens a drawer) starts a NEW run from a finished run's task and saved launch config, optionally changing provider, model, strategy or iteration cap (1 to 200). The drawer lists what will change; nothing starts until confirmed. Needs a recorded launch config.
+- **Fork from here** (an iteration row of a finished run) restarts a new run from the run's durable checkpoint after that iteration, through `agent.fork`, optionally with an edited instruction. Every model call after the fork point is live. UI iterations count from 1; the API's `at` is 0-based (`at = N - 1`). With durable runs off (or the store gone) the run cannot be forked and Cortex says why. A running run cannot be forked.
+- API: `POST /api/runs/:id/rerun` (optional `{ provider?, model?, strategy?, maxIterations? }`), `POST /api/runs/:id/fork` (`{ at, task?, ...changes }`), `GET /api/runs/:id/lineage` (origin, children, fork availability).
+- Lineage: the new run shows "Rerun of ..." or "Forked from ... at iteration N", what changed and a Compare link; the origin lists "Reruns (n)". The original run is never changed.
+- Both re-check the workspace and Code Action vs approval rules like any new run. Lineage stores only the origin id and non-secret changes (a fork's edited instruction is only a flag), never the config or a secret.
+
 ## Safety rules
 
 1. Cortex has no login. Keep it on `127.0.0.1` unless the network is trusted.
