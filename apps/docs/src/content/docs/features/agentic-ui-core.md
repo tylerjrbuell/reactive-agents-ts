@@ -40,7 +40,7 @@ bun add @reactive-agents/ui-core
 | Generative UI | `UiNode`, `isUiNode`, `uiTreeSchema`, `reconcileUiTree` |
 | Inbox | `InboxRun`, `fetchInbox` |
 | Durable rails | `InteractionResult`, `respondToInteraction`, `decideApproval` |
-| Lists, tooltips, toasts | `buildOffsets`, `computeWindow`, `shouldWindow`, `scrollDeltaForIndex`, `placeTooltip`, `resolveTip`, `tipOpenDelay`, `createToastQueue`, `addToast`, `removeToast`, `removeToastByKey`, `TOAST_DURATIONS_MS` (see [Composer, Lists, Tooltips and Toasts](/features/agentic-ui-blocks/)) |
+| Lists, tooltips, toasts | `buildOffsets`, `computeWindow`, `shouldWindow`, `scrollDeltaForIndex`, `placeTooltip`, `resolveTip`, `tipOpenDelay`, `createToastQueue`, `addToast`, `removeToast`, `removeToastByKey`, `TOAST_DURATIONS_MS` (see [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/)) |
 | Composer | `createComposer`, `createSlashRegistry`, `parseSlash`, `matchCommands`, `composerKeyAction`, `queueMessage`, `queuedAfterRun`, `composerAction`, `replaceDraft`, `restoreDraft`, `mentionTrigger`, `SlashMenuItem` (see [Composer and slash menu](/features/agentic-ui-blocks/#composer-and-slash-menu)) |
 | Testing (`/testing`) | `RunFixture`, `recordRunFixture`, `fixtureToSSE`, `mockAgentEndpoint` |
 
@@ -260,7 +260,7 @@ The components ship as `.svelte` sources (built with `svelte-package`), so they 
 
 ### Lists, tooltips and toasts
 
-The chat composer and slash menu, windowed lists, tooltips and toasts are headless rules in `ui-core` plus `Composer`, `SlashMenu`, `VirtualList`, `Tooltip` / `use:tooltip` and `Toaster` components. They have their own page: [Composer, Lists, Tooltips and Toasts](/features/agentic-ui-blocks/).
+The chat composer and slash menu, windowed lists, tooltips and toasts are headless rules in `ui-core` plus `Composer`, `SlashMenu`, `VirtualList`, `Tooltip` / `use:tooltip` and `Toaster` components. They have their own page, which also covers approval and question cards and the config form shell: [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/).
 
 ## Safe generative UI
 

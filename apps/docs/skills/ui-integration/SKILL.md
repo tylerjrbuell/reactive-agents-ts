@@ -180,6 +180,25 @@ Full reference: `/features/agentic-ui-blocks/`.
 - `Toaster` draws a `createToaster()` store (`success`, `error`, `warning`, `info`, `connection`, `prompt`, `permanent`, `remove`, `removeByKey`). A later toast with the same `key` replaces the earlier one. Props `toaster` (or share with `setToaster` / `getToaster`), `bottom`, `side`, `dismissLabel`, `icons`, `class`; snippets `icon` and `item`. Errors and warnings are `role="alert"`, others `role="status"`. A dismissed or replaced toast cancels its timer. Hooks `data-ra-toaster`, `data-ra-toast`, `data-kind`.
 - Tokens: `--ra-surface-pop`, `--ra-shadow-pop`, `--ra-z-toast`, `--ra-z-tooltip`. Icons are string ids resolved through an `icons` registry.
 
+### Cards and config shell (Svelte 5)
+
+`@reactive-agents/svelte/components` also ships `ApprovalCard` (a run paused on an approval gate), `QuestionCard` (a `request_user_input` question), and the form parts `ApprovalParams`, `QuestionReply`, `QuestionForm`, `ConfigSection`, `FieldRow`, `ListField`. They own no store and send nothing: you pass `busy` and `error`, and perform the decision in a callback. Rules live in `@reactive-agents/ui-core`: `approvalArgRows(args, mask?)`, `approvalFullArgs`, `approvalArgsNeedDetail`, `approvalCardKey`, `hideCardKey`, `approvalCardMode`, `denyReasonOf`, `cardDismissKind`; `replyControl`, `choiceOptions`, `formFields`, `formValue`, `questionCardMode`, `questionsOf`, `buildAnswers`; `splitEntries`, `addUnique`, `isListed`, `removeAt`, `replaceAt`, `duplicateIssues`, `issuesAt`.
+
+```svelte
+<ApprovalCard {approval} {busy} {error} mask={redact}
+  onApprove={() => decide("approve")} onDeny={(reason) => decide("deny", reason)}
+  onHide={() => (hidden = true)} />
+<QuestionCard {question} {busy} {error} onReply={reply} onInvalid={(m) => (error = m)}
+  onDismiss={() => sendDismiss(question)} />
+```
+
+- Dismiss is two different callbacks. `onHide` only takes the card off the screen; the approval or question stays pending. `onDismiss` is a decision your app sends (the card shows `busy="dismiss"`). `cardDismissKind` reads which is wired; `onDismiss` wins if both; neither means no button. Do not wire `onHide` where the user expects the gate to be answered.
+- The default does not mask parameter values: pass `mask` (a `(text) => text` function) to hide secrets in `ApprovalCard` and `ApprovalParams`.
+- `ApprovalCard` props: `approval` (`runId`, `gateId`, `toolName`, `args`, `subAgent?`), `onApprove`, `onDeny(reason)`, `onHide`, `onDismiss`, `busy` (`"approve" | "deny" | "dismiss"`), `busyText`, `error`, `mask`, `expanded`, `labels`, `icons`, `class`. Snippets `header`, `parameters`, `actions`, `icon`. Hooks `data-ra-approval`, `data-ra-tool`, `data-mode`, `data-action`.
+- `QuestionCard` props: `question` (`runId`, `interactionId`, `kind`, `prompt`, `schema`, `questions?`), `onReply(value)`, `onInvalid(message)`, `onHide`, `onDismiss`, `busy` (`"reply" | "dismiss"`), `error`, `labels`, `class`. Snippets `header`, `prompt`, `reply`, `structured`, `actions`. A structured ask answers with an id-keyed map. Hooks `data-ra-question`, `data-mode`, `data-action`.
+- `ConfigSection` (`id`, `open`, `onToggle`, `title`, `icon`, `flat`, `hideTitle`, `idPrefix`; snippet `head`): collapsible, or `flat` for an always-open panel; your app owns `open`. `FieldRow` (`label`, `for`, `description`, `wide`; snippets `help`, `control`). `ListField` (`id`, `items`, `text`, `onAdd` returns `false` to reject, `onRemove`, `issues`, `variant` `"chips"` or `"rows"`, `suggestions`; snippets `item`, `draftExtras`, `below`, `empty`).
+- Strings: `labels` takes any subset of `ApprovalCardLabels`, `QuestionCardLabels`, `ListFieldLabels` (defaults `DEFAULT_APPROVAL_LABELS`, `DEFAULT_QUESTION_LABELS`, `DEFAULT_LIST_FIELD_LABELS`). Tokens `--ra-card-rail`, `--ra-card-tool`, `--ra-field-control-width`, `--ra-field-control-width-wide` have `var()` fallbacks and no dark set of their own.
+
 ### Streaming density
 
 ```ts
