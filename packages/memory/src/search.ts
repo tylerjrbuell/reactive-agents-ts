@@ -37,13 +37,18 @@ export class MemorySearchService extends Context.Tag("MemorySearchService")<
 
 // ─── Live Implementation ───
 
-export const MemorySearchServiceLive = Layer.effect(
+/**
+ * Build the search layer. `selfNames` (the agent's own names) widen the
+ * recall filter for claims about the agent's own tools/access to
+ * third-person claims ("Jarvis has no file access").
+ */
+export const makeMemorySearchServiceLive = (selfNames?: readonly string[]) => Layer.effect(
   MemorySearchService,
   Effect.gen(function* () {
     const db = yield* MemoryDatabase;
 
     return {
-      searchSemantic: (options) => searchSemanticRows(db, options),
+      searchSemantic: (options) => searchSemanticRows(db, options, selfNames),
 
       searchEpisodic: (options) =>
         Effect.gen(function* () {
@@ -145,6 +150,9 @@ export const MemorySearchServiceLive = Layer.effect(
     };
   }),
 );
+
+/** The search layer with no agent names (first-person and "the assistant" claims only). */
+export const MemorySearchServiceLive = makeMemorySearchServiceLive();
 
 /** Cosine similarity between two vectors. Returns 0 if either has zero magnitude. */
 function cosineSimilarity(a: readonly number[], b: readonly number[]): number {

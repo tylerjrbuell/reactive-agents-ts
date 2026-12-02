@@ -1,16 +1,16 @@
 import { Layer } from "effect";
 import { WorkingMemoryServiceLive } from "./services/working-memory.js";
-import { SemanticMemoryServiceLive } from "./services/semantic-memory.js";
+import { makeSemanticMemoryServiceLive } from "./services/semantic-memory.js";
 import { EpisodicMemoryServiceLive } from "./services/episodic-memory.js";
 import { ProceduralMemoryServiceLive } from "./services/procedural-memory.js";
 import { MemoryFileSystemLive } from "./fs/memory-file-system.js";
-import { MemorySearchServiceLive } from "./search.js";
+import { makeMemorySearchServiceLive } from "./search.js";
 import { ZettelkastenServiceLive } from "./indexing/zettelkasten.js";
 import { PlanStoreServiceLive } from "./services/plan-store.js";
 import { MemoryServiceLive } from "./services/memory-service.js";
 import { AgentMemoryFromMemoryService } from "./services/agent-memory-adapter.js";
 import { MemoryDatabaseLive } from "./database.js";
-import { MemoryExtractorLive, MemoryExtractorTier2Live } from "./extraction/memory-extractor.js";
+import { makeMemoryExtractorLive, MemoryExtractorTier2Live } from "./extraction/memory-extractor.js";
 import { CompactionServiceLive } from "./compaction/compaction-service.js";
 import type { MemoryConfig, MemoryLLM } from "./types.js";
 import { defaultMemoryConfig } from "./types.js";
@@ -41,12 +41,15 @@ export const createMemoryLayer = (
   const dbLayer = MemoryDatabaseLive(config);
 
   // Services that depend on DB
+  // `config.selfNames` (the agent's own names) reach every boundary of the
+  // filter for claims about the agent's own tools/access: extraction,
+  // semantic search, the memory.md projection and bootstrap recall.
   const coreServices = Layer.mergeAll(
-    SemanticMemoryServiceLive,
+    makeSemanticMemoryServiceLive(config.selfNames),
     EpisodicMemoryServiceLive,
     ProceduralMemoryServiceLive,
     PlanStoreServiceLive,
-    MemorySearchServiceLive,
+    makeMemorySearchServiceLive(config.selfNames),
     ZettelkastenServiceLive,
   ).pipe(Layer.provide(dbLayer));
 
@@ -64,8 +67,8 @@ export const createMemoryLayer = (
 
   // Memory extractor layer (Tier 2 if LLM available, otherwise Tier 1 heuristic)
   const extractorLayer = memoryLLM
-    ? MemoryExtractorTier2Live(memoryLLM)
-    : MemoryExtractorLive;
+    ? MemoryExtractorTier2Live(memoryLLM, config.selfNames)
+    : makeMemoryExtractorLive(config.selfNames);
 
   // Orchestrator layer
   const memoryServiceLayer = MemoryServiceLive(config, memoryLLM).pipe(

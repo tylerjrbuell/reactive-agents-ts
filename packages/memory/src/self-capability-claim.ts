@@ -16,6 +16,11 @@
 // availability predicate, never on a list of specific tools. Facts about the
 // user's own environment ("the user's files are in ~/Downloads") have no
 // self subject and pass through.
+//
+// The self subject is "I", "the assistant/agent", or one of the agent's own
+// names (agent name, persona name) when the caller passes `selfNames`
+// (MemoryConfig.selfNames): a named persona stores "Jarvis has no file
+// access" in the third person. Other named people stay out of scope.
 
 /**
  * Words that name the agent as the subject (case-insensitive). Only definite
@@ -50,16 +55,51 @@ const NEGATED_ABILITY =
 const AFFIRMED_ABILITY =
   /\b(?:can|able\s+to)\s+(?:access|browse|execute|download|upload|connect\s+to|reach|fetch|use\s+(?:the\s+|a\s+)?\S+\s+tools?)\b/i;
 
-/** Locate the self subject in a sentence, or `undefined` when there is none. */
-const selfSubjectEnd = (sentence: string): number | undefined => {
-  const candidates = [SELF_NOUN.exec(sentence), SELF_PRONOUN.exec(sentence)].filter(
-    (m): m is RegExpExecArray => m !== null,
+/** Names this short ("AI", "Al") match too much ordinary text to count as the agent. */
+const MIN_SELF_NAME_LENGTH = 3;
+
+/**
+ * Compile the agent's own names (agent name, persona name) into one
+ * self-subject pattern: whole word, case-insensitive, regex characters
+ * escaped, optional possessive. A named persona writes about itself in the
+ * third person ("Jarvis has no file access"), which is the same claim as
+ * "I have no file access". `undefined` when no usable name is given.
+ */
+const selfNamePattern = (selfNames: readonly string[] | undefined): RegExp | undefined => {
+  const names = [
+    ...new Set(
+      (selfNames ?? [])
+        .map((n) => n.trim())
+        .filter((n) => n.length >= MIN_SELF_NAME_LENGTH),
+    ),
+  ];
+  if (names.length === 0) return undefined;
+  const alternatives = names.map((n) =>
+    n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"),
   );
+  return new RegExp(`(?<![\\w'’])(?:${alternatives.join("|")})(?:'s|’s)?(?![\\w'’])`, "i");
+};
+
+/** Locate the self subject in a sentence, or `undefined` when there is none. */
+const selfSubjectEnd = (sentence: string, namePattern: RegExp | undefined): number | undefined => {
+  const candidates = [
+    SELF_NOUN.exec(sentence),
+    SELF_PRONOUN.exec(sentence),
+    namePattern ? namePattern.exec(sentence) : null,
+  ].filter((m): m is RegExpExecArray => m !== null);
   if (candidates.length === 0) return undefined;
   const first = candidates.reduce((a, b) => (b.index < a.index ? b : a));
   if (first.index > MAX_SUBJECT_OFFSET) return undefined;
   if (OTHER_SUBJECT.test(sentence.slice(0, first.index))) return undefined;
   return first.index + first[0].length;
+};
+
+const classify = (sentence: string, namePattern: RegExp | undefined): boolean => {
+  const end = selfSubjectEnd(sentence, namePattern);
+  if (end === undefined) return false;
+  const predicate = sentence.slice(end);
+  if (NEGATED_ABILITY.test(predicate) || AFFIRMED_ABILITY.test(predicate)) return true;
+  return AVAILABILITY_VERB.test(predicate) && CAPABILITY_NOUN.test(predicate);
 };
 
 /**
@@ -68,14 +108,14 @@ const selfSubjectEnd = (sentence: string): number | undefined => {
  * availability is a property of the live turn, not a fact to remember.
  *
  * @param sentence - one sentence of memory text
+ * @param selfNames - the agent's own names (agent name, persona name); a
+ *   sentence with one of them as subject counts as first person. Names
+ *   shorter than 3 characters are ignored.
  */
-export const isSelfCapabilityClaim = (sentence: string): boolean => {
-  const end = selfSubjectEnd(sentence);
-  if (end === undefined) return false;
-  const predicate = sentence.slice(end);
-  if (NEGATED_ABILITY.test(predicate) || AFFIRMED_ABILITY.test(predicate)) return true;
-  return AVAILABILITY_VERB.test(predicate) && CAPABILITY_NOUN.test(predicate);
-};
+export const isSelfCapabilityClaim = (
+  sentence: string,
+  selfNames?: readonly string[],
+): boolean => classify(sentence, selfNamePattern(selfNames));
 
 /** Split memory text into sentences (terminal punctuation or line breaks). */
 const sentencesOf = (text: string): string[] =>
@@ -85,22 +125,31 @@ const sentencesOf = (text: string): string[] =>
  * True when any sentence of `text` is a self-capability claim.
  *
  * @param text - memory content (one or more sentences)
+ * @param selfNames - the agent's own names (see {@link isSelfCapabilityClaim})
  */
-export const containsSelfCapabilityClaim = (text: string): boolean =>
-  sentencesOf(text).some(isSelfCapabilityClaim);
+export const containsSelfCapabilityClaim = (
+  text: string,
+  selfNames?: readonly string[],
+): boolean => {
+  const namePattern = selfNamePattern(selfNames);
+  return sentencesOf(text).some((s) => classify(s, namePattern));
+};
 
 /**
  * Remove the self-capability-claim sentences from `text`, keeping the rest.
  * Used where one record mixes claims with other content (episode transcripts).
  *
  * @param text - memory content
+ * @param selfNames - the agent's own names (see {@link isSelfCapabilityClaim})
  * @returns the remaining text and how many sentences were removed
  */
 export const stripSelfCapabilityClaims = (
   text: string,
+  selfNames?: readonly string[],
 ): { readonly text: string; readonly removed: number } => {
+  const namePattern = selfNamePattern(selfNames);
   const sentences = sentencesOf(text);
-  const kept = sentences.filter((s) => !isSelfCapabilityClaim(s));
+  const kept = sentences.filter((s) => !classify(s, namePattern));
   const removed = sentences.length - kept.length;
   return removed === 0 ? { text, removed: 0 } : { text: kept.join(" "), removed };
 };
@@ -110,15 +159,17 @@ export const stripSelfCapabilityClaims = (
  * holds a self-capability claim (covers databases poisoned before the
  * extraction filter existed).
  *
+ * @param selfNames - the agent's own names (see {@link isSelfCapabilityClaim})
  * @returns the entries to recall and the ids that were dropped
  */
 export const filterSemanticForRecall = <E extends { readonly id: string; readonly content: string }>(
   entries: readonly E[],
+  selfNames?: readonly string[],
 ): { readonly kept: E[]; readonly droppedIds: string[] } => {
   const kept: E[] = [];
   const droppedIds: string[] = [];
   for (const e of entries) {
-    if (containsSelfCapabilityClaim(e.content)) droppedIds.push(e.id);
+    if (containsSelfCapabilityClaim(e.content, selfNames)) droppedIds.push(e.id);
     else kept.push(e);
   }
   return { kept, droppedIds };
@@ -128,15 +179,17 @@ export const filterSemanticForRecall = <E extends { readonly id: string; readonl
  * Recall-side filter for episodes: an episode is a transcript, so only its
  * claim sentences are removed; an episode left empty is dropped.
  *
+ * @param selfNames - the agent's own names (see {@link isSelfCapabilityClaim})
  * @returns the episodes to recall and the ids of episodes that were changed or dropped
  */
 export const scrubEpisodesForRecall = <E extends { readonly id: string; readonly content: string }>(
   episodes: readonly E[],
+  selfNames?: readonly string[],
 ): { readonly kept: E[]; readonly scrubbedIds: string[] } => {
   const kept: E[] = [];
   const scrubbedIds: string[] = [];
   for (const e of episodes) {
-    const { text, removed } = stripSelfCapabilityClaims(e.content);
+    const { text, removed } = stripSelfCapabilityClaims(e.content, selfNames);
     if (removed === 0) {
       kept.push(e);
       continue;

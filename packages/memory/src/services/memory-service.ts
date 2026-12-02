@@ -156,7 +156,7 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
             // sentences about the agent's own tools/access are removed.
             const episodeRecall = scrubEpisodesForRecall(yield* episodic
               .getRecent(agentId, 20)
-              .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:117", tag: errorTag(err) }).pipe(Effect.as([] as DailyLogEntry[])))));
+              .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:117", tag: errorTag(err) }).pipe(Effect.as([] as DailyLogEntry[])))), config.selfNames);
             const recentEpisodes = episodeRecall.kept;
 
             // Get active workflows
@@ -190,6 +190,7 @@ export const MemoryServiceLive = (config: MemoryConfig, memoryLLM?: MemoryLLM) =
                 yield* semantic
                   .listByAgent(agentId, 50)
                   .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "memory/src/services/memory-service.ts:recall-list", tag: errorTag(err) }).pipe(Effect.as([] as SemanticEntry[])))),
+                config.selfNames,
               );
               const filtered = buildCapabilityClaimsFilteredEvent({
                 taskId,

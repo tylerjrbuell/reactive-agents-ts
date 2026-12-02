@@ -195,3 +195,146 @@ describe("recall boundary (already-poisoned database)", () => {
     });
   });
 });
+
+// A named persona stores claims about itself in the third person. With the
+// agent's own names given, those count as first person; other names do not.
+const JARVIS_NO_FS = "Jarvis has no file access.";
+const JARVIS_CANT_READ = "Jarvis can't read the filesystem.";
+const ALICE_NO_FS = "Alice has no file access.";
+
+describe("isSelfCapabilityClaim with the agent's own names", () => {
+  it.each([
+    JARVIS_NO_FS,
+    JARVIS_CANT_READ,
+    "jarvis does not have web search tools.",
+    "Jarvis's tools are limited to web search.",
+    "Note: Jarvis is unable to open files on your machine.",
+  ])("flags a third-person claim by the named agent: %s", (s) => {
+    expect(isSelfCapabilityClaim(s, ["Jarvis"])).toBe(true);
+  });
+
+  it("the name is what makes it a self claim: without names the same sentences pass", () => {
+    expect(isSelfCapabilityClaim(JARVIS_NO_FS)).toBe(false);
+    expect(isSelfCapabilityClaim(JARVIS_CANT_READ, [])).toBe(false);
+  });
+
+  it.each([
+    ALICE_NO_FS,
+    "Jarvisson has no file access.",
+    "The user asked Jarvis to summarise the report.",
+  ])("keeps a claim about someone else: %s", (s) => {
+    expect(isSelfCapabilityClaim(s, ["Jarvis"])).toBe(false);
+  });
+
+  it("escapes regex characters in a name", () => {
+    // No single-letter words in the name: "I" would match the first-person pronoun.
+    const names = ["Dr. Who (v2)"];
+    expect(isSelfCapabilityClaim("Dr. Who (v2) has no file access.", names)).toBe(true);
+    expect(isSelfCapabilityClaim("Drx Who (v2) has no file access.", names)).toBe(false);
+    expect(() => isSelfCapabilityClaim("Anything.", ["[unclosed", "a+*"])).not.toThrow();
+  });
+
+  it("ignores names of 2 characters or fewer and blank names", () => {
+    expect(isSelfCapabilityClaim("Al has no file access.", ["Al", " ", ""])).toBe(false);
+    expect(isSelfCapabilityClaim("Max has no file access.", ["Max"])).toBe(true);
+  });
+});
+
+describe("named agent through createMemoryLayer (config.selfNames)", () => {
+  let dir = "";
+  afterEach(() => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(".reactive-agents", { recursive: true, force: true });
+  });
+
+  const llm: MemoryLLM = {
+    complete: () =>
+      Effect.succeed({
+        content: JSON.stringify([
+          { content: JARVIS_NO_FS, importance: 1, tags: ["capabilities"] },
+          { content: ALICE_NO_FS, importance: 0.8, tags: ["people"] },
+        ]),
+      }),
+  };
+
+  const run = (selfNames: readonly string[] | undefined) => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "mem-capclaim-named-"));
+    const layer = createMemoryLayer(
+      "1",
+      {
+        agentId: "a1",
+        dbPath: path.join(dir, "m.db"),
+        ...(selfNames ? { selfNames } : {}),
+      },
+      llm,
+    ).pipe(Layer.provideMerge(EventBusLive));
+    return Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const eb = yield* EventBus;
+          const seen: AgentEvent[] = [];
+          yield* eb.on("Custom", (e) => Effect.sync(() => void seen.push(e)));
+
+          const extracted = yield* (yield* MemoryExtractor).extractFromConversation("a1", conversation);
+          const semantic = yield* SemanticMemoryService;
+          yield* semantic.store(entry("jarvis-claim", JARVIS_NO_FS, 1));
+          yield* semantic.store(entry("alice-fact", ALICE_NO_FS, 0.9));
+          yield* (yield* EpisodicMemoryService).log({
+            id: "ep-j" as MemoryId,
+            agentId: "a1",
+            date: "2026-12-01",
+            content: `${JARVIS_CANT_READ} The quarterly report is ready.`,
+            eventType: "task-completed",
+            createdAt: new Date(),
+          });
+
+          const boot = yield* (yield* MemoryService).bootstrap("a1", "task-j");
+          const found = yield* (yield* MemorySearchService).searchSemantic({
+            query: "access",
+            agentId: "a1",
+            limit: 10,
+          });
+          const filtered = seen.find(
+            (e) => e._tag === "Custom" && e.type === CAPABILITY_CLAIMS_FILTERED_EVENT,
+          );
+          return {
+            extracted: contents(extracted),
+            boot,
+            foundIds: found.map((e) => String(e.id)),
+            payload: filtered?._tag === "Custom" ? filtered.payload : undefined,
+          };
+        }).pipe(Effect.provide(layer)),
+      ),
+    );
+  };
+
+  it("filters the named agent's own claims at extraction, recall and search; keeps Alice; the event lists them", async () => {
+    const out = await run(["Jarvis"]);
+
+    expect(out.extracted).toEqual([ALICE_NO_FS]);
+
+    expect(out.boot.semanticContext).not.toContain("Jarvis has no file access");
+    expect(out.boot.semanticContext).toContain("Alice has no file access");
+    const episodeText = out.boot.recentEpisodes.map((e) => e.content).join("\n");
+    expect(episodeText).not.toContain("can't read the filesystem");
+    expect(episodeText).toContain("quarterly report is ready");
+
+    expect(out.foundIds).toContain("alice-fact");
+    expect(out.foundIds).not.toContain("jarvis-claim");
+
+    expect(out.payload).toEqual({
+      taskId: "task-j",
+      agentId: "a1",
+      semanticIds: ["jarvis-claim"],
+      episodeIds: ["ep-j"],
+    });
+  });
+
+  it("without selfNames the layer behaves as before: third-person claims pass", async () => {
+    const out = await run(undefined);
+    expect(out.extracted).toEqual([JARVIS_NO_FS, ALICE_NO_FS]);
+    expect(out.boot.semanticContext).toContain("Jarvis has no file access");
+    expect(out.foundIds).toContain("jarvis-claim");
+    expect(out.payload).toBeUndefined();
+  });
+});

@@ -453,6 +453,13 @@ export const MemoryConfigSchema = Schema.Struct({
   agentId: Schema.String,
   /** Path to the SQLite database file */
   dbPath: Schema.String,
+  /**
+   * The agent's own names (agent display name, persona name). The memory
+   * filter for claims about the agent's own tools/access treats a sentence
+   * with one of these as subject ("Jarvis has no file access") as first
+   * person, at extraction and at recall. Names under 3 characters are ignored.
+   */
+  selfNames: Schema.optional(Schema.Array(Schema.String)),
   /** Working memory configuration */
   working: Schema.Struct({
     /** Maximum number of items in working memory (Miller's Law: default 7) */

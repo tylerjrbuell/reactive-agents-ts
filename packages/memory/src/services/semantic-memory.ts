@@ -68,7 +68,12 @@ export class SemanticMemoryService extends Context.Tag("SemanticMemoryService")<
 
 // ─── Live Implementation ───
 
-export const SemanticMemoryServiceLive = Layer.effect(
+/**
+ * Build the semantic memory layer. `selfNames` (the agent's own names) widen
+ * the recall filter for claims about the agent's own tools/access (search and
+ * the memory.md projection) to third-person claims ("Jarvis has no file access").
+ */
+export const makeSemanticMemoryServiceLive = (selfNames?: readonly string[]) => Layer.effect(
   SemanticMemoryService,
   Effect.gen(function* () {
     const db = yield* MemoryDatabase;
@@ -172,7 +177,7 @@ export const SemanticMemoryServiceLive = Layer.effect(
           .pipe(Effect.map((rows) => rows.map(rowToSemanticEntry)));
       },
 
-      search: (options) => searchSemanticRows(db, options),
+      search: (options) => searchSemanticRows(db, options, selfNames),
 
       recordAccess: (id) =>
         db
@@ -209,7 +214,7 @@ export const SemanticMemoryServiceLive = Layer.effect(
 
           // Recall boundary: claims about the agent's own tools/access are
           // never projected (they override the live tool surface).
-          const recallable = entries.filter((e) => !containsSelfCapabilityClaim(e.content));
+          const recallable = entries.filter((e) => !containsSelfCapabilityClaim(e.content, selfNames));
           if (recallable.length === 0) return "";
 
           const lines: string[] = [
@@ -238,3 +243,6 @@ export const SemanticMemoryServiceLive = Layer.effect(
     };
   }),
 );
+
+/** The semantic memory layer with no agent names (first-person and "the assistant" claims only). */
+export const SemanticMemoryServiceLive = makeSemanticMemoryServiceLive();

@@ -53,6 +53,7 @@ export const rowToSemanticEntry = (r: Record<string, unknown>): SemanticEntry =>
 export const searchSemanticRows = (
   db: MemoryDatabaseService,
   options: SearchOptions,
+  selfNames?: readonly string[],
 ): Effect.Effect<SemanticEntry[], DatabaseError> =>
   Effect.gen(function* () {
     const limit = options.limit ?? 10;
@@ -84,5 +85,5 @@ export const searchSemanticRows = (
 
     // Recall boundary: a model-issued search never returns claims about the
     // agent's own tools/access (see self-capability-claim.ts).
-    return filterSemanticForRecall(rows.map(rowToSemanticEntry)).kept;
+    return filterSemanticForRecall(rows.map(rowToSemanticEntry), selfNames).kept;
   });

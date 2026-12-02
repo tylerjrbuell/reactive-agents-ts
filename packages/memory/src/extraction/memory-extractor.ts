@@ -8,10 +8,14 @@ import { containsSelfCapabilityClaim } from "../self-capability-claim.js";
 /**
  * Drop entries that state what the agent itself can or cannot do. Tool and
  * access availability comes from each turn's live tool surface; stored as a
- * fact, it overrides that surface on every later recall.
+ * fact, it overrides that surface on every later recall. `selfNames` (the
+ * agent's own names) also catch third-person claims ("Jarvis has no file access").
  */
-const withoutSelfCapabilityClaims = (entries: SemanticEntry[]): SemanticEntry[] =>
-  entries.filter((e) => !containsSelfCapabilityClaim(e.content));
+const withoutSelfCapabilityClaims = (
+  entries: SemanticEntry[],
+  selfNames: readonly string[] | undefined,
+): SemanticEntry[] =>
+  entries.filter((e) => !containsSelfCapabilityClaim(e.content, selfNames));
 
 /**
  * Replace common relative date expressions with absolute ISO dates so that
@@ -74,7 +78,11 @@ let idCounter = 0;
 const nextId = (): MemoryId =>
   `mem-extract-${Date.now()}-${++idCounter}` as MemoryId;
 
-export const MemoryExtractorLive = Layer.succeed(MemoryExtractor, {
+/**
+ * Build the Tier 1 heuristic extractor. `selfNames` are the agent's own names
+ * (see `MemoryConfig.selfNames`).
+ */
+export const makeMemoryExtractorLive = (selfNames?: readonly string[]) => Layer.succeed(MemoryExtractor, {
   extractFromConversation: (agentId, messages) =>
     Effect.try({
       try: () => {
@@ -106,7 +114,7 @@ export const MemoryExtractorLive = Layer.succeed(MemoryExtractor, {
           }
         }
 
-        return withoutSelfCapabilityClaims(entries);
+        return withoutSelfCapabilityClaims(entries, selfNames);
       },
       catch: (e) =>
         new ExtractionError({
@@ -145,6 +153,9 @@ export const MemoryExtractorLive = Layer.succeed(MemoryExtractor, {
     }),
 });
 
+/** The Tier 1 heuristic extractor with no agent names. */
+export const MemoryExtractorLive = makeMemoryExtractorLive();
+
 // ─── Tier 2 LLM-Enhanced Implementation ───
 
 const EXTRACTION_PROMPT = `You are a memory extraction assistant. Analyze the conversation and extract important facts, decisions, and knowledge worth remembering long-term.
@@ -168,8 +179,11 @@ Example output:
  *
  * Uses the LLM to score importance and extract tags from conversation.
  * Falls back to Tier 1 heuristics if the LLM call fails.
+ *
+ * @param llm - the model used for extraction
+ * @param selfNames - the agent's own names (see `MemoryConfig.selfNames`)
  */
-export const MemoryExtractorTier2Live = (llm: MemoryLLM) =>
+export const MemoryExtractorTier2Live = (llm: MemoryLLM, selfNames?: readonly string[]) =>
   Layer.succeed(MemoryExtractor, {
     extractFromConversation: (agentId, messages) =>
       Effect.gen(function* () {
@@ -196,7 +210,7 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM) =>
           );
 
         if (result === null) {
-          return yield* heuristicExtract(agentId, messages);
+          return yield* heuristicExtract(agentId, messages, selfNames);
         }
 
         // Parse JSON response
@@ -205,18 +219,18 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM) =>
         const jsonMatch = raw.match(/\[[\s\S]*\]/);
         if (!jsonMatch) {
           // Fall back to Tier 1 heuristic if LLM response is unparseable
-          return yield* heuristicExtract(agentId, messages);
+          return yield* heuristicExtract(agentId, messages, selfNames);
         }
 
         let parsed: unknown[];
         try {
           parsed = JSON.parse(jsonMatch[0]) as unknown[];
         } catch {
-          return yield* heuristicExtract(agentId, messages);
+          return yield* heuristicExtract(agentId, messages, selfNames);
         }
 
         if (!Array.isArray(parsed)) {
-          return yield* heuristicExtract(agentId, messages);
+          return yield* heuristicExtract(agentId, messages, selfNames);
         }
 
         const now = new Date();
@@ -259,8 +273,8 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM) =>
 
         // Parsed but all filtered out is not a parse failure: the heuristic
         // fallback would only re-extract the same assistant sentences.
-        if (entries.length === 0) return yield* heuristicExtract(agentId, messages);
-        return withoutSelfCapabilityClaims(entries);
+        if (entries.length === 0) return yield* heuristicExtract(agentId, messages, selfNames);
+        return withoutSelfCapabilityClaims(entries, selfNames);
       }),
 
     extractEpisodic: (agentId, messages) =>
@@ -297,6 +311,7 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM) =>
 const heuristicExtract = (
   agentId: string,
   messages: readonly { role: string; content: string }[],
+  selfNames: readonly string[] | undefined,
 ): Effect.Effect<SemanticEntry[], ExtractionError> =>
   Effect.try({
     try: () => {
@@ -327,7 +342,7 @@ const heuristicExtract = (
         }
       }
 
-      return withoutSelfCapabilityClaims(entries);
+      return withoutSelfCapabilityClaims(entries, selfNames);
     },
     catch: (e) =>
       new ExtractionError({
