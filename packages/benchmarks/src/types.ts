@@ -5,6 +5,7 @@
 import type { ToolRequirement, PreFlightViolation, QualityDimension, DimensionScore } from "@reactive-agents/core";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { EvalGradedCheck } from "@reactive-agents/trace";
+import type { BuildHooks } from "./build-hooks.js";
 
 // Canonical quality taxonomy now lives in @reactive-agents/core (2026-06-25 unification).
 export type { QualityDimension, DimensionScore };
@@ -636,6 +637,11 @@ export interface BenchmarkSession {
    * mutating the global registry.
    */
   readonly tasks?: ReadonlyArray<BenchmarkTask>;
+  /**
+   * Per-run build hooks for internal cells (fork-replay counterfactual,
+   * `src/fork/`). Absent on normal sessions. See `build-hooks.ts`.
+   */
+  readonly buildHooks?: BuildHooks;
 }
 
 export interface DimensionRubric {

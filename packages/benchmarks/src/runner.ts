@@ -812,7 +812,7 @@ export async function runSession(
                 // sandbox — not the repo root — where scoreTask reads them and
                 // the per-cell `finally` cleans them up. Concurrency-safe (ALS).
                 result = await seeded(() => withFileRoot(tmpDir, () =>
-                  dispatch(task, model, variant, tmpDir, taskTimeoutMs, session.traceDir),
+                  dispatch(task, model, variant, tmpDir, taskTimeoutMs, session.traceDir, session.buildHooks),
                 ))
               } finally {
                 console.log = consoleLog;
@@ -824,7 +824,7 @@ export async function runSession(
               }
             } else {
               result = await seeded(() => withFileRoot(tmpDir, () =>
-                dispatch(task, model, variant, tmpDir, taskTimeoutMs, session.traceDir),
+                dispatch(task, model, variant, tmpDir, taskTimeoutMs, session.traceDir, session.buildHooks),
               ))
             }
             abstentionInputs.push({

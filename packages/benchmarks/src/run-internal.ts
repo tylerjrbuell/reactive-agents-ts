@@ -18,6 +18,7 @@ import type {
 import { COMPETITOR_RUNNERS } from "./competitors/index.js"
 import { mergeConfigs } from "./session.js"
 import { CalibrationArmError } from "./calibration-arm-error.js"
+import type { BuildHooks } from "./build-hooks.js"
 
 /**
  * Apply env vars for the duration of a variant's run, return a restore fn.
@@ -143,6 +144,7 @@ async function runInternal(
   tmpDir: string,
   timeoutMs: number,
   traceDir?: string,
+  hooks?: BuildHooks,
 ): Promise<TaskRunResult> {
   const start = performance.now()
   // Root run id (= trace file stem), captured at AgentStarted so a cell that
@@ -305,6 +307,9 @@ async function runInternal(
     // never be ablated — only `lh-1` carries the tag — and every mechanism gated
     // behind it was unmeasurable no matter how many runs we bought.
     if (shouldUseLongHorizon(task) || config.longHorizon) builder.withLongHorizon()
+
+    // Fork-replay seam (build-hooks.ts): absent on every normal cell.
+    hooks?.configure?.(builder)
 
     const _log = console.log; console.log = () => {}
     const agent = await builder.build()
@@ -469,6 +474,7 @@ export async function dispatch(
   tmpDir: string,
   timeoutMs: number,
   traceDir?: string,
+  hooks?: BuildHooks,
 ): Promise<TaskRunResult> {
   if (variant.type === "competitor") {
     const runner = COMPETITOR_RUNNERS[variant.framework]
@@ -483,9 +489,9 @@ export async function dispatch(
   if (task.id === "rw-9") {
     const { url, stop } = await startFlakyPriceServer()
     const modifiedTask = { ...task, prompt: task.prompt.replace("INJECT_MOCK_URL", url) }
-    try { return await runInternal(modifiedTask, model, effectiveConfig, tmpDir, timeoutMs, traceDir) }
+    try { return await runInternal(modifiedTask, model, effectiveConfig, tmpDir, timeoutMs, traceDir, hooks) }
     finally { stop() }
   }
 
-  return runInternal(task, model, effectiveConfig, tmpDir, timeoutMs, traceDir)
+  return runInternal(task, model, effectiveConfig, tmpDir, timeoutMs, traceDir, hooks)
 }
