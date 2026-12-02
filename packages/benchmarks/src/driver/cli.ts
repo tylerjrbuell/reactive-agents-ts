@@ -8,7 +8,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:f
 import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { join } from "node:path"
-import { checkContention } from "../preflight-provenance.js"
+import { checkContention, holderLines } from "../preflight-provenance.js"
 import {
   formatStatus, makeStore, newState, parseSpec, planUnits, readState, runDriver, writeState,
   type DriveSpec, type DriverDeps,
@@ -36,7 +36,8 @@ export const realDeps = (): DriverDeps => ({
     }),
   preflight: async (models) => {
     const r = await checkContention(models)
-    return { ok: r.ok, findings: r.findings }
+    // Holder lines name who holds the Ollama port (pid, command, cwd, stop command).
+    return { ok: r.ok, findings: [...r.findings, ...holderLines(r)] }
   },
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),

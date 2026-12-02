@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs"
 import { loadLedger, recordGateOutcome, saveLedger } from "../ledger.js"
 import { activityFromTraces, withRecoveredTokens } from "../h3/verdict.js"
 import { readH3Results } from "../h3/results-paths.js"
+import { warnMixedSha } from "../bench-checkout.js"
 import { traceFactsOf, type H3Cell } from "../h3/run-h3.js"
 import { HELD_OUT_SEED_BASE, isHeldOutSeedBase, liftCells } from "../h3/task-sets.js"
 import { DEFAULT_ADAPTIVE_POLICY, evaluateAdaptiveGate, parseForkPairs, type AdaptiveGatePolicy } from "./adaptive.js"
@@ -72,6 +73,8 @@ if (import.meta.main) {
     )
     process.exit(2)
   }
+  // Cells from more than one commit: name them and say whether the behavior code differs.
+  warnMixedSha([...baselineArg.split(","), ...candidateArg.split(",")], "adaptive-gate", readH3Results)
   const baseline = cellsOf(baselineArg, "baseline")
   const candidate = cellsOf(candidateArg, "candidate")
   const activity = await activityFromTraces([...baseline, ...candidate])

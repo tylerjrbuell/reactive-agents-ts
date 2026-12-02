@@ -13,10 +13,12 @@
 // (`evaluateContention`, `countOllamaClients`) is pure so it is testable
 // without a host.
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { CheckoutKind } from "./bench-checkout.js";
+import { findOllamaHolders, formatHolders, socketInodesOfPid, type HolderKind, type OllamaHolder } from "./ollama-holders.js";
 
 /**
  * Version of the scoring rules a results file was produced under. Bumped by
@@ -47,6 +49,8 @@ export interface ContentionInput {
   readonly cpus: number;
   /** ESTABLISHED client connections on the Ollama port; null when not observable. */
   readonly clients: number | null;
+  /** Processes holding those connections (`ollama-holders.ts`); absent or [] when none could be seen. */
+  readonly holders?: readonly OllamaHolder[];
   readonly maxLoadPerCpu?: number;
 }
 
@@ -58,6 +62,8 @@ export interface ContentionReport {
   readonly foreignLoaded: readonly string[];
   readonly ollamaReachable: boolean;
   readonly ollamaClients: number | null;
+  /** Who holds the foreign connections: pid, command line, cwd, likely session, stop command. */
+  readonly holders: readonly OllamaHolder[];
   readonly loadAvg1: number;
   readonly cpus: number;
 }
@@ -89,6 +95,7 @@ export function evaluateContention(input: ContentionInput): ContentionReport {
     foreignLoaded,
     ollamaReachable: input.loaded !== null,
     ollamaClients: input.clients,
+    holders: input.holders ?? [],
     loadAvg1: input.loadAvg1,
     cpus: input.cpus,
   };
@@ -122,22 +129,6 @@ export function countOllamaClients(
   return rows.filter((c) => portOf(c[1]!) === hexPort && !own.has(norm(c[2]!))).length;
 }
 
-/** Socket inodes (`socket:[N]` fds) held by `pid`; empty when /proc is unreadable. */
-function socketInodesOf(pid: number): string[] {
-  try {
-    return readdirSync(`/proc/${pid}/fd`).flatMap((fd) => {
-      try {
-        const m = /^socket:\[(\d+)\]$/.exec(readlinkSync(`/proc/${pid}/fd/${fd}`));
-        return m?.[1] !== undefined ? [m[1]] : [];
-      } catch {
-        return [];
-      }
-    });
-  } catch {
-    return [];
-  }
-}
-
 /** Parent pid from `/proc/<pid>/stat` (field 4, after the parenthesised comm); 0 when unreadable. */
 function parentPidOf(pid: number): number {
   const stat = readProc(`/proc/${pid}/stat`);
@@ -153,7 +144,7 @@ function parentPidOf(pid: number): number {
 export function ownSocketInodes(): Set<string> {
   const inodes = new Set<string>();
   for (let pid = process.pid, hops = 0; pid > 1 && hops < 8; pid = parentPidOf(pid), hops++) {
-    for (const i of socketInodesOf(pid)) inodes.add(i);
+    for (const i of socketInodesOfPid(pid)) inodes.add(i);
   }
   return inodes;
 }
@@ -225,23 +216,38 @@ export async function checkContention(
   const base = ollamaBaseUrl();
   const loaded = namesIn(await ollamaJson(base, "/api/ps"));
   const procText = process.platform === "linux" && isLocalUrl(base) ? readProc("/proc/net/tcp") + readProc("/proc/net/tcp6") : null;
+  const own = procText === null || procText === "" ? new Set<string>() : ownSocketInodes();
+  const clients = procText === null || procText === "" ? null : countOllamaClients(procText, OLLAMA_PORT, own);
+  // Only a contended port pays for the /proc scan that names its holders.
+  const holders = clients !== null && clients > 0 && procText !== null ? findOllamaHolders(procText, OLLAMA_PORT, own) : [];
   return evaluateContention({
     ours: models,
     loaded,
     loadAvg1: loadavg()[0] ?? 0,
     cpus: cpus().length,
-    clients: procText === null || procText === "" ? null : countOllamaClients(procText, OLLAMA_PORT, ownSocketInodes()),
+    clients,
+    holders,
     ...(opts.maxLoadPerCpu !== undefined ? { maxLoadPerCpu: opts.maxLoadPerCpu } : {}),
   });
 }
 
-/** Loud, multi-line text for a contended preflight (what to do about it included). */
+/**
+ * Lines naming who holds the Ollama port (pid, command line, cwd, likely
+ * session, stop command); [] when the port is not contended.
+ */
+export function holderLines(r: ContentionReport): string[] {
+  return r.ollamaClients !== null && r.ollamaClients > 0 ? formatHolders(r.holders, r.ollamaClients) : [];
+}
+
+/** Loud, multi-line text for a contended preflight (who holds the GPU and what to do about it included). */
 export function formatContention(r: ContentionReport, allowed: boolean): string {
   const head = allowed
     ? "PREFLIGHT WARNING: host contention detected; continuing because --allow-contention was given. Cells below may be stalled, not failed."
     : "PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).";
+  const holders = holderLines(r);
+  const who = holders.length > 0 ? `\n  Who holds :${OLLAMA_PORT} (nothing was stopped; this check is read-only):\n${holders.join("\n")}` : "";
   const tail = allowed ? "" : "\n  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).";
-  return `${head}\n${r.findings.map((f) => `  - ${f}`).join("\n")}${tail}`;
+  return `${head}\n${r.findings.map((f) => `  - ${f}`).join("\n")}${who}${tail}`;
 }
 
 // ── provenance ────────────────────────────────────────────────────────────────
@@ -254,6 +260,24 @@ export interface PreflightEntry {
   readonly findings: readonly string[];
   readonly loadAvg1: number;
   readonly ollamaClients: number | null;
+  /**
+   * Who held the Ollama port: pid, likely kind, connection count. No command
+   * line or cwd (results files are committed; those hold home paths). Absent
+   * in entries recorded before 2026-12-02 and when the port was free.
+   */
+  readonly holders?: ReadonlyArray<{ readonly pid: number; readonly kind: HolderKind; readonly connections: number }>;
+}
+
+/**
+ * One invocation that started cells in a results file: which commit's code
+ * ran, from which checkout, and which behavior packages had uncommitted edits.
+ */
+export interface PassRecord {
+  readonly at: string;
+  readonly gitSha: string;
+  readonly checkout: CheckoutKind;
+  /** Behavior packages with uncommitted tracked edits when the pass started (`bench-checkout.ts`). */
+  readonly dirtyPackages: readonly string[];
 }
 
 /** What produced a results file: enough to refuse comparing two incomparable ones. */
@@ -275,6 +299,16 @@ export interface RunProvenance {
   readonly modelDigests: Readonly<Record<string, string | null>>;
   /** Contention checks, one appended per invocation. */
   readonly preflight: readonly PreflightEntry[];
+  /**
+   * Checkout the pass that started this file ran from: `main` (the shared
+   * checkout other sessions edit) or `worktree` (a pinned bench worktree,
+   * `bench-worktree.ts`). Later passes are in {@link passes}. Absent before 2026-12-02.
+   */
+  readonly checkout?: CheckoutKind;
+  /** Dirty behavior packages when the file was started; see {@link PassRecord}. */
+  readonly dirtyPackages?: readonly string[];
+  /** Every pass that started cells, in order (absent before 2026-12-02). Cells carry their own `gitSha`. */
+  readonly passes?: readonly PassRecord[];
 }
 
 /** sha256 over every file under `dir` (sorted relative path + bytes); null when `dir` is missing. */
@@ -349,10 +383,17 @@ export function preflightEntry(r: ContentionReport, allowed: boolean, now: Date 
     findings: r.findings,
     loadAvg1: r.loadAvg1,
     ollamaClients: r.ollamaClients,
+    ...(r.holders.length > 0
+      ? { holders: r.holders.map((h) => ({ pid: h.pid, kind: h.kind, connections: h.connections })) }
+      : {}),
   };
 }
 
-/** Assemble provenance for a run. `models` are the Ollama model names (digests are looked up for each). */
+/**
+ * Assemble provenance for a run. `models` are the Ollama model names (digests
+ * are looked up for each). `pass` (the H3 runner gives it) stamps the
+ * checkout, dirty packages and the first entry of `passes`.
+ */
 export async function collectProvenance(input: {
   readonly gitSha: string;
   readonly cellTimeoutSec: number | null;
@@ -360,6 +401,7 @@ export async function collectProvenance(input: {
   readonly budgetSec: number | null;
   readonly models: readonly string[];
   readonly preflight: readonly PreflightEntry[];
+  readonly pass?: PassRecord;
 }): Promise<RunProvenance> {
   const digests = await Promise.all(input.models.map(async (m) => [m, await ollamaModelDigest(m)] as const));
   return {
@@ -372,6 +414,9 @@ export async function collectProvenance(input: {
     budgetSec: input.budgetSec,
     modelDigests: Object.fromEntries(digests),
     preflight: input.preflight,
+    ...(input.pass
+      ? { checkout: input.pass.checkout, dirtyPackages: input.pass.dirtyPackages, passes: [input.pass] }
+      : {}),
   };
 }
 

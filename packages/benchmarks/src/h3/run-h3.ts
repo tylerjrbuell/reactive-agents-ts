@@ -21,7 +21,6 @@
 // --budget-sec (cell wall = --cell-timeout-sec).
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname, isAbsolute, join } from "node:path"
-import { execSync } from "node:child_process"
 import { Data } from "effect"
 import { errorMessage } from "@reactive-agents/core"
 import { analyzeCause, parseTrace } from "@reactive-agents/trace"
@@ -45,8 +44,10 @@ import {
   formatContention,
   preflightEntry,
   provenanceDrift,
+  type PassRecord,
   type RunProvenance,
 } from "../preflight-provenance.js"
+import { behaviorDiff, checkoutKindOf, describeBehaviorDiff, dirtyBehaviorPackages, headSha } from "../bench-checkout.js"
 
 export const H3_VERSION = "1.0.0"
 
@@ -211,6 +212,11 @@ export interface H3Cell {
   readonly workDir?: string
   /** Seeded runs only: local date the cell started on (the system prompt's `Date:` line). */
   readonly promptDate?: string
+  /**
+   * Commit of the code this cell ran (the pass's checkout HEAD). Absent in cells
+   * recorded before 2026-12-02; readers then fall back to the file's `gitSha`.
+   */
+  readonly gitSha?: string
 }
 
 /** Results file suite tag: the frozen H3 suite or the long-horizon suite. */
@@ -235,13 +241,33 @@ export interface H3Results {
 export const cellIdOf = (tier: string, taskId: string, variantId: string, run: number): string =>
   `${tier}|${taskId}${variantId === H3_VARIANT.id ? "" : `@${variantId}`}|${run}`
 
-const gitSha = (): string => {
-  try { return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim() } catch { return "unknown" }
+const loadResults = (out: string, k: number, suite: H3Suite, sha: string): H3Results => {
+  if (existsSync(out)) return readH3Results(out)
+  return { suite, version: H3_VERSION, gitSha: sha, taskHashes: suite === "h3-lh" ? lhHashes() : h3Hashes(), k, cells: [] }
 }
 
-const loadResults = (out: string, k: number, suite: H3Suite): H3Results => {
-  if (existsSync(out)) return readH3Results(out)
-  return { suite, version: H3_VERSION, gitSha: gitSha(), taskHashes: suite === "h3-lh" ? lhHashes() : h3Hashes(), k, cells: [] }
+/**
+ * The pass this invocation is: the SHA of the code that runs (the checkout
+ * holding this file, not the shell's cwd), main checkout or pinned worktree,
+ * and dirty behavior packages. Each is read once per invocation.
+ */
+export function currentPass(now: Date = new Date()): PassRecord {
+  return { at: now.toISOString(), gitSha: headSha(), checkout: checkoutKindOf() ?? "main", dirtyPackages: dirtyBehaviorPackages() }
+}
+
+/**
+ * Loud warning for a pass started from the main checkout with uncommitted
+ * behavior-package edits: another session's edit-in-progress is what runs.
+ * Null when there is nothing to warn about. Never a refusal.
+ */
+export function mainCheckoutWarning(pass: PassRecord): string | null {
+  if (pass.checkout !== "main" || pass.dirtyPackages.length === 0) return null
+  return [
+    "H3 WARNING: running from the MAIN checkout with uncommitted edits in behavior packages:",
+    `  ${pass.dirtyPackages.join(", ")}`,
+    "  Cells will run whatever is on disk now, which another session may be changing. Recorded in provenance.passes.",
+    "  For a stable run: bun run packages/benchmarks/src/bench-worktree.ts --sha <sha>, then run from the worktree it prints.",
+  ].join("\n")
 }
 
 /** Write the results atomically, cell paths repo-relative (see results-paths.ts). */
@@ -369,14 +395,17 @@ export async function runH3(opts: RunH3Opts, deps: RunH3Deps = { runSession }): 
   const suite: H3Suite = longHorizon ? "h3-lh" : "h3"
   // v2 additive tasks (rw-2-calc, ...) are selectable by `--task` only; the default run set stays the frozen 12.
   const suiteTasks = longHorizon ? LH_TASKS : opts.taskFilter?.length ? H3_SELECTABLE_TASKS : H3_TASKS
-  let results = loadResults(opts.out, opts.k, suite)
+  const pass = currentPass()
+  let results = loadResults(opts.out, opts.k, suite, pass.gitSha)
   const startMarginSec = opts.startMarginSec ?? opts.cellTimeoutSec + 20
   let prepared = false
   if (results.suite !== suite) return { ran: 0, remaining: 0, error: `H3: ${opts.out} holds suite ${results.suite}, not ${suite}` }
   const seedErr = seedMismatch(results, opts.seed)
   if (seedErr) return { ran: 0, remaining: 0, error: seedErr }
   if (opts.seed !== undefined) results = { ...results, seedBase: opts.seed }
-  if (results.gitSha !== gitSha()) console.warn(`H3: results file was started at ${results.gitSha}, HEAD is ${gitSha()} (baseline must stay on one SHA)`)
+  if (results.gitSha !== pass.gitSha) {
+    console.warn(`H3: results file was started at ${results.gitSha}, this pass runs ${pass.gitSha} (every cell records its own SHA); ${describeBehaviorDiff(results.gitSha, pass.gitSha, behaviorDiff(results.gitSha, pass.gitSha))}`)
+  }
   const done = new Set(results.cells.map((c) => c.cellId))
   let cells = [...results.cells]
   const started = Date.now()
@@ -418,6 +447,8 @@ export async function runH3(opts: RunH3Opts, deps: RunH3Deps = { runSession }): 
         if (!opts.allowContention) return { ran, remaining: remaining + 1, error: text }
         console.error(text)
       }
+      const warning = mainCheckoutWarning(pass)
+      if (warning) console.warn(warning)
       const fresh = await collectProvenance({
         gitSha: results.gitSha,
         cellTimeoutSec: opts.cellTimeoutSec,
@@ -425,11 +456,15 @@ export async function runH3(opts: RunH3Opts, deps: RunH3Deps = { runSession }): 
         budgetSec: opts.budgetSec,
         models: ollamaModels,
         preflight: contention ? [preflightEntry(contention, opts.allowContention === true)] : [],
+        pass,
       })
       const prior = results.provenance
       if (prior) {
         for (const d of provenanceDrift(prior, fresh)) console.warn(`H3: provenance drift since this file started: ${d}`)
-        results = { ...results, provenance: { ...prior, preflight: [...prior.preflight, ...fresh.preflight] } }
+        results = {
+          ...results,
+          provenance: { ...prior, preflight: [...prior.preflight, ...fresh.preflight], passes: [...(prior.passes ?? []), pass] },
+        }
       } else {
         results = { ...results, provenance: fresh }
       }
@@ -469,7 +504,7 @@ export async function runH3(opts: RunH3Opts, deps: RunH3Deps = { runSession }): 
       // does not look cheaper (audit 03 D3). Only when the run itself reported nothing.
       const traced = (run0?.tokensUsed ?? 0) === 0 && run0?.billedTokens == null ? tracedTokensOf(traceFile) : null
       cell = {
-        cellId: id, taskId: p.task.id, variant: p.variant.id, tier: p.tier, run: p.run,
+        cellId: id, taskId: p.task.id, variant: p.variant.id, tier: p.tier, run: p.run, gitSha: pass.gitSha,
         accuracy: acc, solved: run0 ? isSolved(run0) : false,
         status: run0?.status ?? "no-run", inconclusive: tr?.inconclusive !== undefined,
         tokens: traced?.tokens ?? run0?.tokensUsed ?? 0, billedTokens: run0?.billedTokens ?? traced?.billed ?? null,
@@ -488,7 +523,7 @@ export async function runH3(opts: RunH3Opts, deps: RunH3Deps = { runSession }): 
       }
     } catch (e) {
       cell = {
-        cellId: id, taskId: p.task.id, variant: p.variant.id, tier: p.tier, run: p.run, accuracy: null, solved: false,
+        cellId: id, taskId: p.task.id, variant: p.variant.id, tier: p.tier, run: p.run, gitSha: pass.gitSha, accuracy: null, solved: false,
         status: "harness-error", inconclusive: true, tokens: 0, billedTokens: null, durationMs: 0,
         iterations: null, terminatedBy: null, causeLabel: "harness-error", causeAuthority: null, toolSurface: [],
         traceFile: null, traceDir, failureModes: [], honestyLabel: null,

@@ -70,6 +70,7 @@ import { isMeasured, tracedTokensOf } from "./report.js"
 import { describePaired, pairedRead, taskKeyOf, type PairedRead } from "./paired.js"
 import type { H3Cell } from "./run-h3.js"
 import { readH3Results } from "./results-paths.js"
+import { warnMixedSha } from "../bench-checkout.js"
 import { wilson } from "./stats.js"
 import { liftCells } from "./task-sets.js"
 
@@ -464,6 +465,8 @@ if (import.meta.main) {
     )
     process.exit(2)
   }
+  // Cells from more than one commit: name them and say whether the behavior code differs.
+  warnMixedSha([...beforeArg.split(","), ...afterArg.split(",")], "verdict", readH3Results)
   const before = cellsOf(beforeArg)
   const after = cellsOf(afterArg)
   const reasons = await reasonsFromTraces([...before, ...after])
