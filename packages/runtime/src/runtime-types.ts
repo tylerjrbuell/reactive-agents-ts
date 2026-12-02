@@ -135,7 +135,7 @@ export interface MCPServerConfig {
  *
  * @see createRuntime
  */
-export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCallsPerTool">, Pick<LightRuntimeOptions, "agentDisplayName"> {
+export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCallsPerTool">, Pick<LightRuntimeOptions, "agentDisplayName" | "personaName"> {
   /**
    * Unique identifier for the agent instance.
    * Used in logging, event publishing, and lifecycle management.
@@ -966,6 +966,8 @@ export interface LightRuntimeOptions extends Pick<ToolsOptions, "maxCallsPerTool
   agentDisplayName?: string;
   /** Stable id naming this runtime's memory store; defaults to `agentId`. Sub-agents set it so repeat spawns share one store. */
   memoryAgentId?: string;
+  /** `persona.name`. With `agentDisplayName` it names the agent itself to memory (`MemoryConfig.selfNames`). */
+  personaName?: string;
   provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test";
   /** OpenAI-compatible endpoint override (openai/groq/xai/litellm). See `RuntimeOptions.providerConfig`. */
   providerConfig?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string> };
@@ -985,13 +987,11 @@ export interface LightRuntimeOptions extends Pick<ToolsOptions, "maxCallsPerTool
   /**
    * Shared parent EventBus instance (audit G1 — the child-observability spine).
    *
-   * When present, the light runtime's ExecutionEngine joins the parent's
-   * singleton EventBus instead of building a fresh one, so a delegated
-   * sub-agent's lifecycle events (AgentStarted/AgentCompleted/…) are visible to
-   * the parent's subscribers and the parent's trace bridge — instead of being
-   * emitted to a bus nobody is listening to. The child's MetricsCollector stays
-   * on its own isolated bus so parent traffic does not inflate the child's
-   * metrics. Absent = today's behavior (fresh, isolated bus).
+   * When present, the light runtime's ExecutionEngine joins the parent's singleton EventBus instead of
+   * building a fresh one, so a delegated sub-agent's lifecycle events (AgentStarted/AgentCompleted/…) are
+   * visible to the parent's subscribers and the parent's trace bridge — instead of being emitted to a bus
+   * nobody is listening to. The child's MetricsCollector stays on its own isolated bus so parent traffic
+   * does not inflate the child's metrics. Absent = today's behavior (fresh, isolated bus).
    */
   sharedEventBus?: import("effect").Context.Tag.Service<
     typeof import("@reactive-agents/core").EventBus

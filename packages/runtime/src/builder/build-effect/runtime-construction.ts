@@ -294,6 +294,8 @@ export interface BuildBaseRuntimeDeps {
   readonly agentId: string;
   /** `.withName()` when set: the run's `AgentStarted.agentDisplayName`. Absent ⇒ the id is shown. */
   readonly agentDisplayName?: string;
+  /** `persona.name` when set: with `agentDisplayName`, the memory layer's `selfNames`. */
+  readonly personaName?: string;
   readonly composedSystemPrompt: string | undefined;
   readonly state: BuilderRuntimeStateView;
 }
@@ -455,6 +457,7 @@ export const buildBaseRuntimeAndEngine = (
       // `.withName()` labels the run (`AgentStarted.agentDisplayName`); the id
       // is `<name>-<epoch>` unless `.withAgentId()` pinned it.
       ...(deps.agentDisplayName !== undefined ? { agentDisplayName: deps.agentDisplayName } : {}),
+      ...(deps.personaName !== undefined ? { personaName: deps.personaName } : {}),
       provider: state._provider,
       providerConfig: state._providerConfig,
       model: state._model,

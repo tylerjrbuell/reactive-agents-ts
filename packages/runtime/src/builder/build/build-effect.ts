@@ -139,6 +139,8 @@ export const runBuilderBuildEffect = <TOut>(
                 agentId,
                 // The builder's default name ('agent') is no label; the id stays the fallback.
                 ...(state._name !== 'agent' ? { agentDisplayName: state._name } : {}),
+                // persona.name is the agent's other self-name for memory (MemoryConfig.selfNames).
+                ...(state._persona?.name ? { personaName: state._persona.name } : {}),
                 composedSystemPrompt,
                 state: state as unknown as BuilderRuntimeStateView,
             })

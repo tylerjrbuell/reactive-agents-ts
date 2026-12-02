@@ -15,6 +15,34 @@ import type { ReactiveAgentsConfig } from "./types.js";
 import type { RuntimeOptions } from "./runtime-types.js";
 
 /**
+ * The agent's own names for memory (`MemoryConfig.selfNames`): the display
+ * name (`.withName()`, or a sub-agent's given name) and `persona.name`,
+ * trimmed, blanks dropped, case-insensitive duplicates dropped. With these the
+ * capability-claim filter reads "Jarvis has no file access" as the agent
+ * speaking about itself. `agentId` is never a name: it is `<name>-<epoch>`.
+ */
+export const memorySelfNames = (
+  options: Pick<RuntimeOptions, "agentDisplayName" | "personaName">,
+): readonly string[] => {
+  const names: string[] = [];
+  for (const raw of [options.agentDisplayName, options.personaName]) {
+    const name = raw?.trim();
+    if (!name) continue;
+    if (names.some((n) => n.toLowerCase() === name.toLowerCase())) continue;
+    names.push(name);
+  }
+  return names;
+};
+
+/** `{ selfNames }` for a memory config, or `{}` when the agent has no name. */
+export const selfNamesOverride = (
+  options: Pick<RuntimeOptions, "agentDisplayName" | "personaName">,
+): { readonly selfNames?: readonly string[] } => {
+  const selfNames = memorySelfNames(options);
+  return selfNames.length > 0 ? { selfNames } : {};
+};
+
+/**
  * Build the ambient memory layer (overrides + LLM.embed bridge). Extracted
  * verbatim from `createRuntime` (GH #267).
  */
@@ -24,7 +52,7 @@ export function buildMemoryLayer(
   observableLlmLayer: Layer.Layer<LLMService>,
   eventBusLayer: Layer.Layer<EventBus>,
 ) {
-  const memoryOverrides: Record<string, unknown> = { agentId: options.agentId };
+  const memoryOverrides: Record<string, unknown> = { agentId: options.agentId, ...selfNamesOverride(options) };
   if (options.memoryOptions) {
     const mo = options.memoryOptions;
     if (mo.dbPath) memoryOverrides.dbPath = mo.dbPath;

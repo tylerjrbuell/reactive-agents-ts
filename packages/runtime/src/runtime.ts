@@ -4,7 +4,7 @@ import { contextProfileEngineField } from "./context-profile-engine-field.js";
 import { applyRetryToLlmService } from "./llm-retry.js";
 import { buildToolsLayer } from "./runtime-tools-layer.js";
 import { buildEffectiveLlmLayer } from "./runtime-llm-fallback.js";
-import { buildMemoryLayer, buildDebriefStoreLayer } from "./runtime-memory-layer.js";
+import { buildMemoryLayer, buildDebriefStoreLayer, selfNamesOverride } from "./runtime-memory-layer.js";
 import { buildLoggerTapLayer } from "./runtime-logger-tap-layer.js";
 import { buildGatewayLayer } from "./runtime-gateway-layer.js";
 import { LifecycleHookRegistryLive } from "./hooks.js";
@@ -960,10 +960,10 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
               ),
             embed: (texts, model) => llm.embed(texts, model),
           };
-          return withMemoryGuardrails(createMemoryLayer("1", { agentId: options.memoryAgentId ?? options.agentId }, bridgedLLM));
+          return withMemoryGuardrails(createMemoryLayer("1", { agentId: options.memoryAgentId ?? options.agentId, ...selfNamesOverride(options) }, bridgedLLM));
         }),
       ).pipe(Layer.provide(llmLayer))
-    : withMemoryGuardrails(createMemoryLayer("1", { agentId: options.memoryAgentId ?? options.agentId, dbPath: ":memory:" })); // memory off: in-process db, never a folder under ~/.reactive-agents/memory
+    : withMemoryGuardrails(createMemoryLayer("1", { agentId: options.memoryAgentId ?? options.agentId, dbPath: ":memory:", ...selfNamesOverride(options) })); // memory off: in-process db, never a folder under ~/.reactive-agents/memory
 
   // Minimal hooks layer (required by ExecutionEngine)
   const hookLayer = LifecycleHookRegistryLive;

@@ -161,6 +161,7 @@ export const localAgentRuntimeOptions = (
     // run tree). Without it `AgentStarted.agentDisplayName` falls back to
     // "sub-<name>-<epoch>".
     agentDisplayName: agentCfg.name,
+    ...(agentCfg.persona?.name ? { personaName: agentCfg.persona.name } : {}),
     ...(call.memoryAgentId !== undefined ? { memoryAgentId: call.memoryAgentId } : {}),
     provider: (agentCfg.provider ?? "test") as ProviderName,
     model: agentCfg.model,
