@@ -13,7 +13,7 @@ import { Aside } from '@astrojs/starlight/components';
 import metrics from '../../../data/metrics.json';
 
 <Aside type="tip" title="Subscribe">
-Get release highlights as an RSS feed: [`/rss.xml`](/rss.xml). Drop into NetNewsWire, Inoreader, or any feed reader.
+Get release highlights as an RSS feed: [`/rss.xml`](/rss.xml). Works in any feed reader.
 </Aside>
 
 A quick-scan guide to what has landed in each release. Start here when returning after time away: this page carries the current minor, and older releases are archived by minor version below. Each bullet links to the relevant documentation.
@@ -127,8 +127,9 @@ Fixes to features that shipped before 0.20:
 - **The MCP OAuth client sends credentials only to the authorization server it is bound to.** A login or connect binds to the configured `expectedIssuer` (new on `authorization_code` configs and `mcpLogin`) or else the first discovery. A server that switches authorization servers between the browser redirect and the code exchange gets a typed `McpIssuerMismatchError`, and the code, PKCE verifier and client secret are not sent. Discovery and token requests go through a guarded fetch (`McpAuthFetchRefusedError`) that refuses cloud-metadata, link-local and private IP targets and plaintext non-loopback URLs, and never follows redirects. `mcpLogout` revokes only at the stamped server. See [Issuer binding and guarded discovery](/guides/tools/mcp-oauth/#issuer-binding-and-guarded-discovery).
 - **Cortex API hardening.** An imported agent file can no longer add MCP servers, gateway settings or remote A2A agents through the generic framework overrides (`rawConfig`), and builds take MCP servers only from saved, enabled servers. The API accepts a `localhost` page only from Cortex's own port, `CORTEX_UI_PORT` and the `CORTEX_URL` port, request bodies are capped at 32 MB (was 128 MB), and `elysia` is raised to `^1.4.29` (GHSA-9643-4qgh-g8mx). See [Request guard and listen address](/features/cortex/settings-and-keys/#request-guard-and-listen-address).
 - **The Ollama key gate treats more addresses as local.** `0.0.0.0`, `::`, IPv4-mapped loopback (`::ffff:127.0.0.1`), `localhost.` and `*.localhost` count as local, so an environment or stored Ollama key is withheld from them. See [Ollama Cloud](/guides/local-models/#ollama-cloud).
+- **Config exports [redact URL secrets](/reference/builder-api/#url-secrets-redacturlsecrets).** `agentConfigToSource` printed a credential-bearing `withRemoteAgent` URL raw; it now prints `process.env.AGENTTOOLS_<NAME>_REMOTEURL`, and URL path keys are redacted.
 
-The new network and key features went through a security review before this release. Agents served over MCP start at most one run per request, cap runs in flight (`maxConcurrentRuns`, default 4), never send error text to the caller, and stop the run when the host cancels. `agent.serveA2A()` no longer sends a run's error text to remote callers. Agent files read only the environment names their fields allow, `rax` treats a file as untrusted input (`--trust-file` to accept what it would run), and an imported file cannot turn on telemetry. The full list is under [Security review of new features](/guides/whats-new/v0-20-details/#security-review-of-new-features).
+The new network and key features went through a security review before this release. Agents served over MCP start at most one run per request, cap runs in flight (`maxConcurrentRuns`, default 4), never send error text to the caller, and stop the run when the host cancels; `agent.serveA2A()` hides error text too. Agent files read only the environment names their fields allow, `rax` treats a file as untrusted input (`--trust-file` to accept what it would run), and an imported file cannot turn on telemetry. The full list is under [Security review of new features](/guides/whats-new/v0-20-details/#security-review-of-new-features).
 
 See [Security Hardening](/guides/security-hardening/).
 

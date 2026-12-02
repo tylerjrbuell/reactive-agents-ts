@@ -199,7 +199,7 @@ On a configured builder:
 
 -   **`toConfig()`** → `AgentConfig` (plain object, JSON-serializable except documented exceptions).
 -   Use **`agentConfigToJSON`** / **`agentConfigFromJSON`** from **`reactive-agents`** or **`@reactive-agents/runtime`** for string round-trips.
--   **MCP secrets never appear in `toConfig()`.** Every MCP `env` and `headers` value, every secret stdio arg (the value after `--api-key`, the part after `--token=`, a string with a known key prefix such as `sk-` or `ghp_`) and any arg that repeats one of the server's secret values reads `[redacted:NAME]`, where `NAME` is the environment variable an export would use (`[redacted:API_KEY]`, `[redacted:MCP_GITHUB_AUTHORIZATION]`). An endpoint loses its userinfo and credential query parameters, and a secret in its path reads `[redacted]`. The code-only OAuth `auth` object and `tokenStore` are dropped (`auth: false` stays). Names, commands and other args stay, so the config still shows what the agent connects to. To build from such a config, supply the secrets again. [`agentConfigToSource`](#config-as-code-agentconfigtosource) and [`agentConfigToAgentSpec`](/reference/agent-file/#secrets) turn each marker back into an environment reference. Values shorter than 8 characters are not matched by content, and a secret that appears only in a positional arg or URL path, with no `env`, header or flag copy and no known key prefix, cannot be recognized.
+-   **MCP secrets never appear in `toConfig()`.** Every MCP `env` and `headers` value, every secret stdio arg (the value after `--api-key`, the part after `--token=`, a string with a known key prefix such as `sk-` or `ghp_`) and any arg that repeats one of the server's secret values reads `[redacted:NAME]`, where `NAME` is the environment variable an export would use (`[redacted:API_KEY]`, `[redacted:MCP_GITHUB_AUTHORIZATION]`). An endpoint loses its userinfo and credential query parameters, and a [secret path segment](#url-secrets-redacturlsecrets) reads `[redacted]`. The code-only OAuth `auth` object and `tokenStore` are dropped (`auth: false` stays). Names, commands and other args stay, so the config still shows what the agent connects to. To build from such a config, supply the secrets again. [`agentConfigToSource`](#config-as-code-agentconfigtosource) and [`agentConfigToAgentSpec`](/reference/agent-file/#secrets) turn each marker back into an environment reference. Values shorter than 8 characters are not matched by content. A secret that appears only in a positional arg, with no `env`, header or flag copy and no known key prefix, cannot be recognized, and neither can a URL path token the [path rule](#url-secrets-redacturlsecrets) misses.
 
 ### Portable agent file (`agentConfigToAgentSpec` / `loadAgentFile`)
 
@@ -242,7 +242,28 @@ agentConfigToSource({ name: "helper", provider: "anthropic", execution: { maxIte
 | `importFrom` | `"reactive-agents"` | Package the `import` line names.                                   |
 | `build`      | `true`              | `false` stops the chain before `.build()` (exported as `builder`). |
 
-Secrets are never printed. MCP `env` values become `process.env.<KEY>`, MCP `headers` become `process.env.MCP_<SERVER>_<HEADER>`, and strings under secret-named keys (`apiKey`, `api_key`, `clientSecret`, `privateKey`, `token`, `password`, `credentials`, ...), URLs with credentials and secret MCP stdio args become an upper-snake name from where they sit (a gateway webhook `secret` on `/hook` prints as `process.env.GATEWAY_HOOK_SECRET`). The full rules are under [Secrets](/reference/agent-file/#secrets) on the agent file page. Set those variables before running the code. Two config keys print differently: `profile` prints as `.withProfile(HarnessProfile.<name>())`, and `outputSchemaOptions` prints as a comment, because the schema object is code-only. Code-only builder options (hooks, custom tools, layers) have no `AgentConfig` field, so they are not printed.
+Secrets are never printed. MCP `env` values become `process.env.<KEY>`, MCP `headers` become `process.env.MCP_<SERVER>_<HEADER>`, and strings under secret-named keys (`apiKey`, `api_key`, `clientSecret`, `privateKey`, `token`, `password`, `credentials`, ...), URLs with credentials and secret MCP stdio args become an upper-snake name from where they sit (a gateway webhook `secret` on `/hook` prints as `process.env.GATEWAY_HOOK_SECRET`, and a credential-bearing `.withRemoteAgent(name, url)` URL as `process.env.AGENTTOOLS_<NAME>_REMOTEURL`). The full rules are under [Secrets](/reference/agent-file/#secrets) on the agent file page. Set those variables before running the code. Two config keys print differently: `profile` prints as `.withProfile(HarnessProfile.<name>())`, and `outputSchemaOptions` prints as a comment, because the schema object is code-only. Code-only builder options (hooks, custom tools, layers) have no `AgentConfig` field, so they are not printed.
+
+### URL secrets (`redactUrlSecrets`)
+
+Every config export (`toConfig()`, `agentConfigToSource`, `agentConfigToAgentSpec`) uses one rule for credentials in an http(s) or ws(s) URL. `redactUrlSecrets(url, { placeholder? })` from `@reactive-agents/runtime` is that rule as a pure function, so a host can scrub URLs in its own exports. It returns `{ value, redacted }`: userinfo removed, each secret path segment and credential query value replaced by the placeholder (default `[redacted]`). A string that is not such a URL comes back unchanged.
+
+```typescript
+import { redactUrlSecrets } from "@reactive-agents/runtime";
+
+redactUrlSecrets("https://mcp.example/v1/sk-abc123/mcp?token=t0k&team=core");
+// { value: "https://mcp.example/v1/[redacted]/mcp?token=[redacted]&team=core", redacted: true }
+redactUrlSecrets("https://api.notion.com/v1/pages/59833787-2cf9-4fdf-8782-e53db20768a5");
+// unchanged, redacted: false
+```
+
+A query parameter is secret when its name contains `token`, `key`, `secret`, `password` (or `passwd`), `auth`, `sig` or `credential` (any case). A path segment is secret when it:
+
+- starts with a known key prefix (`sk-`, `ghp_`, `github_pat_`, `glpat-`, `xoxb-`, `AKIA`, `AIza`, `hf_`, `npm_`, ...) or matches one of the log redaction patterns (`defaultRedactors` from `@reactive-agents/observability`);
+- follows a credential word segment (`token`, `secret`, `key`, `apikey`, `auth`, `bearer`, `webhook`, `hooks`, `sig`, `signature`, `password`) and is not a plain lower-case word, so `/auth/callback` keeps `callback`;
+- is long and opaque: 20 or more letters, digits, `_` and `-`, mixing at least two of lower case, upper case and digits, and not made only of words, numbers or lower-case hex.
+
+A URL cannot be read for "is this a secret", so the rule is a narrow heuristic that keeps resource paths readable: UUIDs, hex ids, commit SHAs, dated slugs (`release-notes-2024-01-15`) and CamelCase names stay. The trade-off is what it misses: a token under 20 characters with no key prefix and no credential word before it, a token made only of lower-case hex or words unless it follows a credential word, and a plain lower-case word even after one. Keep such secrets in a header or an `env` value instead of the URL.
 
 ## Builder methods
 
