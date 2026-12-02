@@ -274,6 +274,18 @@ tree = reconcileUiTree(tree, { type: "card", props: { body: "…streamed later" 
 
 `reconcileUiTree` merges partial → accumulated: partial fields win, `props` shallow-merge, `children` merge positionally + recursively, a non-node partial leaves the tree untouched. Progressive-append semantics (no child removal/reorder).
 
+## Safety entries
+
+`safetyEntriesOf(events)` turns a run's events into `SafetyEntry` rows (interventions, guardrails, verifier checks, budgets, context and calibration notes), and `safetySummaryOf(entries)` counts them. Each entry has a `place` (type `SafetyPlace`) that says where in the run it happened:
+
+- `"before-first-iteration"`: input guardrails, before the model is called.
+- `"during"`: inside one iteration. The entry's 1-based iteration number is in `loop` (the name on the wire).
+- `"after-last-iteration"`: the result check and the answer screen.
+
+`safetyPlaceLabel(entry)` returns display text for the place ("Before the first iteration", "After the last iteration", or the iteration number). It reads `place` and still accepts an entry that only has the old `phase` field, so data you stored earlier keeps rendering.
+
+`SafetyEntry.phase` (type `SafetyPhase`, values `"before" | "loop" | "end"`) is deprecated and kept with its old values; "phase" now means a lifecycle phase of a run, not a position in it. `safetyPlaceOfPhase(phase)` converts an old value to a `SafetyPlace`. Read `place` in new code.
+
 ## Async task inbox
 
 `fetchInbox` pulls the durable-run inbox for the resolved identity — agent jobs that run detached, email-like.

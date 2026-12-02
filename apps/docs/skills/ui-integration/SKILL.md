@@ -184,6 +184,10 @@ const { events } = useAgentStream("/api/agent");
 
 The server route can pass content parts to `agent.runStream()` or `session.chat()` instead of a string: `[{ type: "text", text }, { type: "image", source: { type: "base64", media_type, data } }]`. Check `modelInputCapabilities(provider, model)` first to enable or disable an attach control; an image or audio part for a model that cannot take it fails with `UnsupportedModalityError` before any model call.
 
+### Safety entries
+
+`safetyEntriesOf(events)` from `@reactive-agents/ui-core` builds `SafetyEntry` rows for a safety panel. Read `entry.place` (`SafetyPlace`: `"before-first-iteration" | "during" | "after-last-iteration"`; the iteration number for `"during"` is `entry.loop`). `entry.phase` (`"before" | "loop" | "end"`) is deprecated but kept with its old values; convert stored data with `safetyPlaceOfPhase(phase)`. `safetyPlaceLabel(entry)` renders either shape.
+
 ### Approvals, sub-agents, and recalled memory in the stream
 
 - `ApprovalRequested` carries `runId` and `gateId`. Answer one gate with `agent.approveRun(runId, { gateId })` or `agent.denyRun(runId, reason, { gateId })`; parallel sub-agents ask under the root run id, so without `gateId` only the oldest wait is answered.
