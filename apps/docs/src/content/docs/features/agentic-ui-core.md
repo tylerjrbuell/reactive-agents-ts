@@ -262,6 +262,8 @@ The components ship as `.svelte` sources (built with `svelte-package`), so they 
 
 The chat composer and slash menu, windowed lists, tooltips and toasts are headless rules in `ui-core` plus `Composer`, `SlashMenu`, `VirtualList`, `Tooltip` / `use:tooltip` and `Toaster` components. They have their own page, which also covers approval and question cards and the config form shell: [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/).
 
+The context-window gauge, chart, breakdown and findings, plus an optional sanitising `Markdown` component, are on [Context Window Views and Markdown](/features/agentic-ui-context-and-markdown/).
+
 ## Safe generative UI
 
 `uiTreeSchema(registry)` builds a structured-output schema whose node `type` is an **enum over your registry keys** — a model can only emit component types you registered. Hallucinated components are *unrepresentable*, not merely rejected. No `eval`, no arbitrary markup.

@@ -199,6 +199,19 @@ Full reference: `/features/agentic-ui-blocks/`.
 - `ConfigSection` (`id`, `open`, `onToggle`, `title`, `icon`, `flat`, `hideTitle`, `idPrefix`; snippet `head`): collapsible, or `flat` for an always-open panel; your app owns `open`. `FieldRow` (`label`, `for`, `description`, `wide`; snippets `help`, `control`). `ListField` (`id`, `items`, `text`, `onAdd` returns `false` to reject, `onRemove`, `issues`, `variant` `"chips"` or `"rows"`, `suggestions`; snippets `item`, `draftExtras`, `below`, `empty`).
 - Strings: `labels` takes any subset of `ApprovalCardLabels`, `QuestionCardLabels`, `ListFieldLabels` (defaults `DEFAULT_APPROVAL_LABELS`, `DEFAULT_QUESTION_LABELS`, `DEFAULT_LIST_FIELD_LABELS`). Tokens `--ra-card-rail`, `--ra-card-tool`, `--ra-field-control-width`, `--ra-field-control-width-wide` have `var()` fallbacks and no dark set of their own.
 
+### Context window views and markdown (Svelte 5)
+
+Rules live in `@reactive-agents/ui-core`; you map your own record to a plain `ContextCall` (`id`, `position`, `iteration`, `lane: "main" | "aux"`; optional `systemPrompt`, `messages`, `toolRuns`, `guidanceChars`, `toolSchemaNames`, `tokensIn`, `cacheReadTokensIn`, and exact `recordedSections` and `recordedWindow`). `attributeContext(call, window?)`, `contextTimeline(calls, window?)` (main calls only) and `contextFindings(calls, window?)` (rules `pressure`, `duplicate-result`, `dominant-result`, `clipped-prompt`). Pressure: `contextPressureOf(events)` (falls back to iteration progress, or `null`), `contextWindowOf(events)`, `pressureTone`. Without recorded counts every number is an estimate (`estimateContextTokens`, about 4 chars per token) and an unrecorded section says `not-recorded`; never present an estimate as exact. Geometry and text: `donutSegments`, `barLayout`, `windowLineY`, `describeAttribution`, `describeTimeline`, `describePoint`, `rankedSections`, `formatContextTokens`, `formatShare`.
+
+`@reactive-agents/svelte/components` ships `ContextGauge` (`events` or a ready `pressure`), `ContextChart` (`timeline`, `selectedId`, `onselect`, `legend`, `legendSnippet`, `captionSnippet`), `ContextAttribution` (`attribution`, `ranked`, `header`, `tooltipEnabled`) and `ContextFindings` (`findings`, `onInspect`, `limit`). All take `labels` (a subset of `ContextLabels`, defaults `DEFAULT_CONTEXT_LABELS`). Hooks `data-ra-context-gauge`, `data-ra-context-chart`, `data-ra-bar`, `data-ra-context-attribution`, `data-ra-context-findings`. Colours `--ra-ctx-system`, `-guidance`, `-skills`, `-memory`, `-tools`, `-history`, `-tool-results`, `-model-turns`, `-other`, with light and dark sets in `styles.css`.
+
+```svelte
+<ContextGauge {events} />
+<ContextChart timeline={contextTimeline(calls, contextWindowOf(events))} selectedId={id} onselect={(c) => (id = c)} />
+```
+
+Markdown is a separate optional subpath: `import { Markdown } from "@reactive-agents/svelte/markdown"`, and install `marked` and `dompurify` (optional peers). Props `markdown`, `showCopy`, `codeCopy`, `headingIds`, `math` (a `(tex) => html` function you trust; its output is not re-sanitised), `render` (replaces the pipeline and must sanitise), `onrendered`, `onCopy`, `icons`, `labels`. Policy: images off; `class`, `style` and `on*` dropped; links keep `href` only for http(s), mailto and `#anchors`; external links get `rel="noopener noreferrer nofollow"`. The server render shows escaped raw text; sanitising runs only in the browser. Never pipe untrusted markdown through `{@html}` yourself.
+
 ### Streaming density
 
 ```ts

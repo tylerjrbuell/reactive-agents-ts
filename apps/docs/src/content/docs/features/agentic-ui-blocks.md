@@ -392,4 +392,5 @@ New tokens: `--ra-card-rail` (the 2px rail down the left of a card; default `--r
 ## What's Next
 
 - [Agentic UI Core](/features/agentic-ui-core/): the protocol, run state and the other Svelte blocks
+- [Context Window Views and Markdown](/features/agentic-ui-context-and-markdown/): the context gauge, chart and findings, and the optional `Markdown` component
 - [Web Integration](/guides/web-integration/): React, Vue and Svelte bindings

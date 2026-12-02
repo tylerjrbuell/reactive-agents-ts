@@ -494,6 +494,10 @@ export default defineConfig({
                             label: 'Composer, Lists, Cards and Toasts',
                             link: 'features/agentic-ui-blocks/',
                         },
+                        {
+                            label: 'Context Window Views and Markdown',
+                            link: 'features/agentic-ui-context-and-markdown/',
+                        },
                     ],
                 },
                 {
