@@ -789,7 +789,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
     backoffMs: number;
   };
 
-  /** Continue until the run reaches N kernel turns (the unit `metadata.iterations` reports). */
+  /** Continue until the run reaches N iterations (the unit `metadata.iterations` reports). */
   minIterations?: number;
 
   /** Background data injected into reasoning memory context (not system prompt). */

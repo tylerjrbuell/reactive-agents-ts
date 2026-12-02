@@ -81,7 +81,7 @@ export const armRunBudget = <T extends { readonly id: unknown; readonly agentId?
  * Copy the run meter's live total onto `ctx` as the run's reported spend.
  *
  * The ONE place `ctx.tokensUsed` / `ctx.cost` become the run's real LLM spend:
- * every call the observable wrapper saw (kernel turns, planner, synthesis,
+ * every call the observable wrapper saw (kernel iterations, planner, synthesis,
  * classifier, quality gate, structured output) plus every delegated child's
  * folded spend. Called once after the last in-run LLM work (verify, quality
  * gate, memory flush) and before cost-track, completion logs and result

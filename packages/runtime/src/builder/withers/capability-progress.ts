@@ -78,15 +78,15 @@ export const applyWithHealthCheck = (state: BuilderState, ) => {
 
 
 /**
- * Require the run to use at least N iterations (kernel turns, the unit
+ * Require the run to use at least N iterations (one model call each, the unit
  * `result.metadata.iterations` reports). When the first pass answers in fewer
- * turns, the engine runs continuation passes, each shown the previous answer,
- * until the run's turn count reaches N or a continuation fails, returns no
- * output or adds no turn. Turns of every pass count, with or without a tool call.
+ * iterations, the engine runs continuation passes, each shown the previous answer,
+ * until the run's iteration count reaches N or a continuation fails, returns no
+ * output or adds no iteration. Iterations of every pass count, with or without a tool call.
  *
  * Changed 2026-11-18: before, the floor ran N continuation passes no matter
- * how many turns the first pass used.
- * @param n - Minimum number of kernel turns the run must use
+ * how many iterations the first pass used.
+ * @param n - Minimum number of iterations the run must use
  * @returns `this` for chaining
  * Composable equivalent: the `.compose(...)` minimum-iteration
  *   killswitch variant.
@@ -163,7 +163,7 @@ export type ToolIntent = "capability" | "message" | ((message: string) => boolea
  * Override how `agent.chat()` / `session.chat()` choose between the direct-LLM
  * path and the tool loop for this agent.
  *
- * Default (no call, or `"capability"`): an agent with any capability tool
+ * Default (no call, or `"capability"`): an agent with any tool that does work
  * (custom, MCP, sub-agent, terminal, opted-in built-in, documents) takes the
  * tool loop for every message, and the model can still answer directly via
  * `final-answer` in one iteration; an agent with none stays on the direct path.

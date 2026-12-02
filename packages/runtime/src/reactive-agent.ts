@@ -203,7 +203,7 @@ export class ReactiveAgent<TOut = unknown> {
             modelRouting?: { tierModels?: Partial<Record<'haiku' | 'sonnet' | 'opus', string>>; minTier?: 'haiku' | 'sonnet' | 'opus' }
             /** Per-agent override for chat()'s tool-need auto-detection, from `.withToolIntent()`. */
             toolIntentClassifier?: (message: string) => boolean
-            /** Default chat() routing: the agent has capability tools, so the tool loop is the default. */
+            /** Default chat() routing: the agent has tools that do work, so the tool loop is the default. */
             hasCapabilityTools?: boolean
             /** Composed persona/system prompt from the builder (reaches the direct path). */
             systemPrompt?: string
@@ -1375,9 +1375,9 @@ export class ReactiveAgent<TOut = unknown> {
      * Send a conversational message to the agent.
      *
      * Routes by the agent's capability, not the message wording:
-     * - **Tool-capable path** (default when the agent has capability tools): the model can
+     * - **Tool-capable path** (default when the agent has tools that do work): the model can
      *   still answer directly via `final-answer` in one iteration.
-     * - **Direct LLM path** (fast, no tools): agents with no capability tools.
+     * - **Direct LLM path** (fast, no tools): agents with no tools that do work.
      *
      * Precedence: `options.useTools` > `.withToolIntent()` (a classifier, or `"message"`
      * for the legacy wording heuristic) > capability default.

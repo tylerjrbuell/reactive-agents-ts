@@ -67,7 +67,7 @@ export interface DurableCheckpointDeps {
  * controller's `onCheckpoint` stays undefined and the kernel pays zero cost.
  */
 /** How much of a tool result the `run_effects` row keeps (GH #262). The
- * kernel act phase passes the FULL pre-compression content as the effect
+ * kernel's act capability passes the FULL pre-compression content as the effect
  * outcome; without a cap one huge tool result would make every resume pay
  * the full row-nonzero cost. 16384 covers a large file digest / page dump
  * while keeping the store bounded — the injected content is capped to the
@@ -401,7 +401,7 @@ export class RunController implements RunControllerLike { // RunControllerLike f
      * Durable tool-effect observers (GH #262) — see
      * {@link installDurableCheckpointing}. Declared so the assignments and
      * kernel-act reads typecheck against the concrete instance. Undefined
-     * until durable runs are enabled; the kernel's act phase already no-ops
+     * until durable runs are enabled; the kernel's act capability already no-ops
      * when absent, so non-durable runs pay zero cost.
      */
     onToolEffectStart?: (spec: ToolEffectSpec) => Promise<void>;

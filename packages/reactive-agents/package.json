@@ -8,7 +8,7 @@
     "rax": "bin/rax.js",
     "reactive-agents": "bin/rax.js"
   },
-  "description": "A composable TypeScript framework for building reliable, custom LLM agents on a harness you fully control. The same code runs the full agent loop on every model tier — local 4B to frontier — with tool-call healing, output verification, and durable crash-resume, on a typed 12-phase engine where every step emits an event you can hook into, inspect, and steer. Built on Effect-TS, MCP-native, MIT.",
+  "description": "A TypeScript framework for building agents, built on a controllable, observable harness. The same code runs on every model tier — local 4B to frontier — with tool-call healing, output verification, and durable crash-resume. Every step emits an event you can hook into, inspect, and steer. Built on Effect-TS, MCP-native, MIT.",
   "keywords": [
     "ai",
     "agents",

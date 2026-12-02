@@ -259,7 +259,7 @@ export interface ExecutionContextMetadata {
       inputTokens?: number;
       /** Completion/output tokens (optional — see inputTokens). */
       outputTokens?: number;
-      stepsCount: number; /** Kernel turns of this pass; absent when no kernel ran it (engine/run-kernel-turns.ts). */ kernelIterations?: number;
+      stepsCount: number; /** Iterations of this pass; absent when no kernel ran it (engine/run-kernel-turns.ts). */ kernelIterations?: number;
       duration?: number;
       strategyFallback?: boolean;
       confidence?: number;
@@ -582,7 +582,7 @@ export const ReactiveAgentsConfigSchema = Schema.Struct({
   verificationOnReject: Schema.optional(
     Schema.Literal("block", "annotate", "proceed"),
   ),
-  /** Continue until the run reaches N kernel turns (the unit `metadata.iterations` reports). */
+  /** Continue until the run reaches N iterations (the unit `metadata.iterations` reports). */
   minIterations: Schema.optional(Schema.Number),
   /** Inject background data into reasoning context (separate from system prompt instructions). */
   taskContext: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.String })),

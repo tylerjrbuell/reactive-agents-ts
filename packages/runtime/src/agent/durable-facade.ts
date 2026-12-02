@@ -94,7 +94,7 @@ import type { PlanExecution } from './plan-executor.js'
  * TWO consumers, one pass over the rows:
  *   - the SUCCESS-visible subset (`succeeded` rows) becomes the
  *     `recoveredToolEffectsSlot` map bound at the run entry, keyed by
- *     `toolEffectIdentityKey(toolName, argsJson)`; the kernel act phase
+ *     `toolEffectIdentityKey(toolName, argsJson)`; the kernel's act capability
  *     consults it before each dispatch and injects the recorded result
  *     WITHOUT re-executing when a matching succeeded record exists.
  *   - the receipt ledger: `succeeded` rows stamp the receipt `recovered`

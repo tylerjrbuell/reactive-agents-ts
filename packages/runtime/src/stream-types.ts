@@ -188,7 +188,7 @@ export type AgentStreamEvent =
     }
   | {
       /**
-       * The model's own reasoning text for one kernel turn. Only emitted when
+       * The model's own reasoning text for one iteration. Only emitted when
        * density is "full". Uniform across strategies: a strategy's control
        * narration (plan / reflect markers, raw plan JSON) is never a thought —
        * plans arrive as `ChecklistUpdated` plan rows, goal checks as

@@ -3,7 +3,7 @@
  * strategies are policies over shared primitives, so a consumer must not be
  * able to tell which strategy ran from the event shapes it sees).
  *
- * - `ThoughtEmitted` = the model's own reasoning for a kernel turn ONLY. A
+ * - `ThoughtEmitted` = the model's own reasoning for an iteration ONLY. A
  *   strategy's step records (`[PLAN 2] ...`, `[REFLECT 1] ...`, raw plan JSON)
  *   are control narration, not thinking; plans reach UIs as `ChecklistUpdated`
  *   plan rows and goal checks as `ExitGateDecision`.

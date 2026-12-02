@@ -9,7 +9,7 @@
  *   - Record experience for cross-agent learning
  *   - Fire synthetic "act" + "observe" lifecycle hooks if reasoning used tools
  *     and no kernel ran the pass (a kernel fires the real ones per turn)
- *   - Set the run's iteration count to its kernel turns (run-kernel-turns.ts)
+ *   - Add this pass's iterations to the run's count (run-kernel-turns.ts)
  *   - Semantic cache store (cache the final response keyed by task text)
  *
  * Extracted from `execution-engine.ts:1170-1353` (W23 step 6a-5) to shrink

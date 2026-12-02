@@ -40,7 +40,7 @@ export interface ResumePayload {
    * Tool-effect rows of the crashed run (GH #262), including terminal-less
    * `executing` ones — the caller (resumeRun) reconciles: rows still
    * `executing` are the AMBIGUOUS crash window, `succeeded` rows are
-   * recovery-eligible. The kernel act phase consumes the succeeded subset
+   * recovery-eligible. The kernel's act capability consumes the succeeded subset
    * via `recoveredToolEffectsSlot` and injects their recorded results
    * without re-executing.
    */

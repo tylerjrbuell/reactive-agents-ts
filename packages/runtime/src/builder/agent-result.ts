@@ -82,8 +82,8 @@ export interface AgentResultMetadata {
      */
     readonly stepsCount: number
     /**
-     * Iterations the run used: the kernel's model turns, summed over every
-     * reasoning pass (continuations and verification retries included). A
+     * Iterations the run used: one per model call in the kernel, summed over
+     * every pass (continuations and verification retries included). A
      * pass with no kernel (a custom ReasoningService) counts as 1. Until
      * 2026-11-18 this field held the reasoning step count.
      */

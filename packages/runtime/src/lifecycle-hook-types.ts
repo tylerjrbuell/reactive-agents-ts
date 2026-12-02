@@ -1,27 +1,27 @@
 /**
- * Public `.withHook()` types, keyed by phase so each handler is typed with the
- * context it actually receives.
+ * Public `.withHook()` types, keyed by lifecycle phase so each handler is typed
+ * with the context it actually receives.
  *
  * Two owners fire lifecycle hooks:
- *   - the execution engine fires every phase once per run (or once per
- *     reasoning pass) with the full {@link ExecutionContext};
- *   - the reasoning kernel fires `think`, `act` and `observe` once per kernel
- *     turn with a small per-turn context ({@link KernelTurnHookContext}).
+ *   - the execution engine fires every lifecycle phase once per run (or once
+ *     per pass) with the full {@link ExecutionContext};
+ *   - the kernel fires `think`, `act` and `observe` once per iteration with a
+ *     small per-iteration context ({@link KernelTurnHookContext}).
  *
  * A `think` hook gets both: one engine firing around each reasoning call and
- * one kernel firing per turn. An `act` / `observe` hook gets the kernel firing
+ * one kernel firing per iteration. An `act` / `observe` hook gets the kernel firing
  * on kernel runs, and one engine firing only when a custom (non-kernel)
- * `ReasoningService` reported tool use. So a per-turn phase handler receives a
+ * `ReasoningService` reported tool use. So a per-iteration handler receives a
  * union. Narrow it with `"metadata" in ctx` (true = engine context).
  */
 import type { KernelStateLike } from "@reactive-agents/core";
 import type { ExecutionContext, HookTiming, LifecyclePhase } from "./types.js";
 import type { RawHookResult } from "./hooks-normalize.js";
 
-/** Phases the reasoning kernel fires once per kernel turn. */
+/** Lifecycle phases the kernel fires once per iteration. */
 export type KernelTurnPhase = "think" | "act" | "observe";
 
-/** Phases only the execution engine fires (once per run). */
+/** Lifecycle phases only the execution engine fires (once per run). */
 export type EngineLifecyclePhase = Exclude<LifecyclePhase, KernelTurnPhase>;
 
 /**
@@ -31,9 +31,9 @@ export type EngineLifecyclePhase = Exclude<LifecyclePhase, KernelTurnPhase>;
 export interface KernelTurnHookContext {
   /** Phase being fired. */
   readonly phase: KernelTurnPhase;
-  /** Kernel turn number (0-indexed). */
+  /** Iteration number (0-indexed). */
   readonly iteration: number;
-  /** Read-only kernel state at this turn: steps, `toolsUsed`, tokens, status, `taskId`. */
+  /** Read-only kernel state at this iteration: steps, `toolsUsed`, tokens, status, `taskId`. */
   readonly state: Readonly<KernelStateLike>;
 }
 
@@ -44,7 +44,7 @@ export interface KernelTurnHookContext {
 export interface KernelTurnErrorHookContext {
   /** Phase that failed. */
   readonly phase: KernelTurnPhase;
-  /** Kernel turn number (0-indexed). */
+  /** Iteration number (0-indexed). */
   readonly iteration: number;
 }
 

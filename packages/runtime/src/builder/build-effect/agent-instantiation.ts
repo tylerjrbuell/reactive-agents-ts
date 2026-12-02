@@ -94,7 +94,7 @@ export interface AgentInstantiationDeps {
      */
     toolIntentClassifier?: (message: string) => boolean;
     /**
-     * Whether the built agent has any capability tool (see `hasCapabilityTools`).
+     * Whether the built agent has any tool that does work (see `hasCapabilityTools`).
      * The default `chat()` routing: true takes the tool loop, false stays direct.
      */
     hasCapabilityTools?: boolean;

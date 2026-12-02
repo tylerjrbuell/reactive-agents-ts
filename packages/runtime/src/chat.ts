@@ -163,7 +163,7 @@ export interface ChatReply {
 /**
  * Options for `agent.chat()` — override automatic routing behavior.
  *
- * By default, an agent with capability tools takes the tool loop and one
+ * By default, an agent with tools that do work takes the tool loop and one
  * without stays on the direct path. Use these options to force a specific path.
  */
 export interface ChatOptions extends WorkspaceOption, SkillsRunOption {
@@ -171,7 +171,7 @@ export interface ChatOptions extends WorkspaceOption, SkillsRunOption {
    * Override the tool-loop decision for this call.
    *
    * Precedence: this explicit `useTools` > `.withToolIntent()` on the builder (if any)
-   * > the capability default (tool loop iff the agent has capability tools).
+   * > the capability default (tool loop iff the agent has tools that do work).
    */
   useTools?: boolean;
   /** Maximum iterations for the tool-capable path. Default: 5 */
@@ -313,7 +313,7 @@ const CHAT_OVERRIDE_PATTERNS = [
 
 /**
  * @deprecated Not the default routing any more: `chat()` takes the tool loop when the
- * agent has capability tools, whatever the wording. This wording heuristic is kept
+ * agent has tools that do work, whatever the wording. This wording heuristic is kept
  * for compatibility and as the opt-in `.withToolIntent("message")`.
  */
 export function requiresTools(message: string): boolean {

@@ -111,7 +111,7 @@ export function computeExposedToolNames(
   return [...names];
 }
 
-/** What the build knows about an agent's capability tools. */
+/** What the build knows about an agent's tools that do work (not meta tools). */
 export interface CapabilitySurfaceInput {
   readonly toolsOptions: ToolsOptions | undefined;
   readonly requiredTools: readonly string[] | undefined;
@@ -121,7 +121,7 @@ export interface CapabilitySurfaceInput {
 }
 
 /**
- * Whether the agent has at least one capability tool (custom, MCP, sub-agent,
+ * Whether the agent has at least one tool that does work (custom, MCP, sub-agent,
  * terminal, permitted built-in, or documents via `find`). The one definition
  * shared by the no-capability-tools build notice and `chat()`'s default
  * tool-loop routing. MCP servers count without inspection (names are known only
@@ -134,7 +134,7 @@ export function hasCapabilityTools(input: CapabilitySurfaceInput): boolean {
 
 /**
  * The one build notice for a tools-enabled agent whose resolved surface has
- * zero capability tools: no custom, MCP, sub-agent, terminal or permitted
+ * zero tools that do work: no custom, MCP, sub-agent, terminal or permitted
  * built-in tool (skills-and-extension-model spec §12.8 Q1). Documents count,
  * since they bring `find`. `undefined` when the agent has at least one. Pure.
  *

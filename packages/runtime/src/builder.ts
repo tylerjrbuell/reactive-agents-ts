@@ -249,7 +249,7 @@ export interface BudgetLimits {
     // standalone wither (one slot, one serialization path). Absent = unchanged.
     /** Iteration cap — equivalent to `.withMaxIterations(n)`. */
     readonly maxIterations?: number
-    /** Continue until the run reaches N kernel turns — equivalent to `.withMinIterations(n)`. */
+    /** Continue until the run reaches N iterations — equivalent to `.withMinIterations(n)`. */
     readonly minIterations?: number
     /** Whole-run timeout in ms — equivalent to `.withTimeout(ms)`. */
     readonly timeout?: number
@@ -667,7 +667,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     withHarness(fn: (harness: import('@reactive-agents/core').Harness) => void): this
     /**
      * Configure harness mechanisms directly — the switches that decide how much
-     * the harness spends per model turn and how much it hides from the model.
+     * the harness spends per iteration and how much it hides from the model.
      *
      * This is the second, unrelated overload of `.withHarness()`: the pipeline-
      * composition overload above registers a `Harness` callback, this one
@@ -1834,7 +1834,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     }
 
     /**
-     * Continue the run until it reaches at least N kernel turns.
+     * Continue the run until it reaches at least N iterations.
      * Delegates to `applyWithMinIterations` in `builder/withers/capability-progress.ts` (#218 decomp) —
      * full public-contract JSDoc moved verbatim there.
      */
