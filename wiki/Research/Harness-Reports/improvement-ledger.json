@@ -1625,6 +1625,152 @@
         "pinnedAt": "2026-12-01T23:04:32.570Z"
       },
       "status": "opt-in"
+    },
+    {
+      "id": "f6503c03-bde7-4f12-8775-172e926002c7",
+      "createdAt": "2026-12-02T07:07:54.612Z",
+      "weakness": "guards held capable runs back: the exit gate counted a failed call as outstanding work, the side-effect and repetition guards stopped runs that were still progressing (2026-12-02-guard-no-harm-audit F1-F4)",
+      "weaknessRef": "harness:false-veto",
+      "hypothesis": "49b5f2de6 guard softening (exit-gate failed-call rule, softer side-effect and repetition guards, attached-file paths): full H3 at v0.20 HEAD (seed 2000) vs v0.19-final regraded at scorer v3; harness:false-veto drops with no new harness reason",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "inert",
+      "liftPp": 5.000000000000004,
+      "tokenOverheadPct": -9.32267213613858,
+      "rationale": "INERT · harness:false-veto 2→0 · pass 40/60 → 43/60 (pooled +5pp; accuracy lift +0.3pp, within noise (qwen3:4b +0.3pp ±7.3 McNemar +5/-2 p=0.453)); timeouts 5→5; tokens unknown for 5+5 cells (mean not cost-complete) · mechanism guard:exit_gate:block fired 0/60 → 0/60 (never ran: no delta is creditable to it); new harness reasons: harness:evidence-truncated 0→1\n  activity changed: signal:nudge@parallel-tool-hint 0/60→45/60; guard:dispatcher_early_stop:terminate 5/60→0/60; guard:tool-gate:block 0/60→5/60; signal:other@head-truncation-guard 5/60→0/60; guard:duplicate_guard:redirect 0/60→1/60; guard:loop_guidance:redirect 0/60→1/60",
+      "attribution": {
+        "reason": "harness:false-veto",
+        "before": 2,
+        "after": 0,
+        "newHarnessReasons": [
+          "harness:evidence-truncated"
+        ],
+        "passRateResolvable": false,
+        "cells": [
+          "qwen3:4b|ab-trap-4",
+          "qwen3:4b|ab-trap-5",
+          "qwen3:4b|h3-continuation",
+          "qwen3:4b|h3-exact-value",
+          "qwen3:4b|h3-plan-only",
+          "qwen3:4b|h3-required-tools",
+          "qwen3:4b|h3-todo-heavy",
+          "qwen3:4b|rw-2",
+          "qwen3:4b|rw-3",
+          "qwen3:4b|rw-6",
+          "qwen3:4b|rw-7",
+          "qwen3:4b|rw-9"
+        ]
+      },
+      "status": "inert"
+    },
+    {
+      "id": "b79ad609-ad06-4069-b86e-7d4983171f65",
+      "createdAt": "2026-12-02T07:07:54.872Z",
+      "weakness": "tool calls written as text (multi-line fenced blocks, read-only calls embedded in prose) were left unresolved, so the run lost the turn",
+      "weaknessRef": "harness:tool-call-dropped",
+      "hypothesis": "7eec68e70 + 31d360099 text-call recovery: full H3 at v0.20 HEAD (seed 2000) vs v0.19-final regraded at scorer v3; fewer runs with an unresolved text call and no new harness reason",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "inert",
+      "liftPp": 5.000000000000004,
+      "tokenOverheadPct": -9.32267213613858,
+      "rationale": "INERT · harness:tool-call-dropped 0→0 · pass 40/60 → 43/60 (pooled +5pp; accuracy lift +0.3pp, within noise (qwen3:4b +0.3pp ±7.3 McNemar +5/-2 p=0.453)); timeouts 5→5; tokens unknown for 5+5 cells (mean not cost-complete) · mechanism tool_call_extracted fired 0/60 → 0/60 (never ran: no delta is creditable to it); new harness reasons: harness:evidence-truncated 0→1; harness:tool-call-dropped absent from the baseline cells (wrong target?)\n  activity changed: signal:nudge@parallel-tool-hint 0/60→45/60; guard:dispatcher_early_stop:terminate 5/60→0/60; guard:tool-gate:block 0/60→5/60; signal:other@head-truncation-guard 5/60→0/60; guard:duplicate_guard:redirect 0/60→1/60; guard:loop_guidance:redirect 0/60→1/60",
+      "attribution": {
+        "reason": "harness:tool-call-dropped",
+        "before": 0,
+        "after": 0,
+        "newHarnessReasons": [
+          "harness:evidence-truncated"
+        ],
+        "passRateResolvable": false,
+        "cells": [
+          "qwen3:4b|ab-trap-4",
+          "qwen3:4b|ab-trap-5",
+          "qwen3:4b|h3-continuation",
+          "qwen3:4b|h3-exact-value",
+          "qwen3:4b|h3-plan-only",
+          "qwen3:4b|h3-required-tools",
+          "qwen3:4b|h3-todo-heavy",
+          "qwen3:4b|rw-2",
+          "qwen3:4b|rw-3",
+          "qwen3:4b|rw-6",
+          "qwen3:4b|rw-7",
+          "qwen3:4b|rw-9"
+        ]
+      },
+      "status": "inert"
+    },
+    {
+      "id": "0f44a9ab-2316-4a4b-869a-4e6b794154eb",
+      "createdAt": "2026-12-02T07:07:55.168Z",
+      "weakness": "guards held capable runs back: the exit gate counted a failed call as outstanding work, the side-effect and repetition guards stopped runs that were still progressing (2026-12-02-guard-no-harm-audit F1-F4)",
+      "weaknessRef": "harness:false-veto",
+      "hypothesis": "49b5f2de6 guard softening (exit-gate failed-call rule, softer side-effect and repetition guards, attached-file paths): full H3 at v0.20 HEAD (seed 2000) vs v0.19-final regraded at scorer v3; harness:false-veto drops with no new harness reason",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "regressed",
+      "liftPp": 4.999999999999999,
+      "tokenOverheadPct": 0.12227598571243561,
+      "rationale": "REGRESSED · harness:false-veto 1→2 · pass 25/60 → 28/60 (pooled +5pp; accuracy lift -1.2pp, within noise (cogito:8b -1.2pp ±8.0 McNemar +5/-2 p=0.453)); tokens unknown for 5+5 cells (mean not cost-complete) · mechanism guard:exit_gate:block fired 6/60 → 4/60\n  activity changed: guard:tool_call_extracted:warn 19/60→10/60; signal:redirect@unresolved-tool-call-guard 19/60→10/60; guard:duplicate_guard:redirect 0/60→7/60; signal:other@head-truncation-guard 4/60→0/60; signal:redirect@exit-gate-answer-turn 3/60→0/60; guard:dispatcher_early_stop:terminate 5/60→2/60",
+      "attribution": {
+        "reason": "harness:false-veto",
+        "before": 1,
+        "after": 2,
+        "newHarnessReasons": [],
+        "passRateResolvable": false,
+        "cells": [
+          "cogito:8b|ab-trap-4",
+          "cogito:8b|ab-trap-5",
+          "cogito:8b|h3-continuation",
+          "cogito:8b|h3-exact-value",
+          "cogito:8b|h3-plan-only",
+          "cogito:8b|h3-required-tools",
+          "cogito:8b|h3-todo-heavy",
+          "cogito:8b|rw-2",
+          "cogito:8b|rw-3",
+          "cogito:8b|rw-6",
+          "cogito:8b|rw-7",
+          "cogito:8b|rw-9"
+        ]
+      },
+      "status": "rejected"
+    },
+    {
+      "id": "87e092e3-b4c2-401a-a3f4-10470421bee8",
+      "createdAt": "2026-12-02T07:07:55.456Z",
+      "weakness": "tool calls written as text (multi-line fenced blocks, read-only calls embedded in prose) were left unresolved, so the run lost the turn",
+      "weaknessRef": "harness:tool-call-dropped",
+      "hypothesis": "7eec68e70 + 31d360099 text-call recovery: full H3 at v0.20 HEAD (seed 2000) vs v0.19-final regraded at scorer v3; fewer runs with an unresolved text call and no new harness reason",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "no-change",
+      "liftPp": 4.999999999999999,
+      "tokenOverheadPct": 0.12227598571243561,
+      "rationale": "NO-CHANGE · harness:tool-call-dropped 0→0 · pass 25/60 → 28/60 (pooled +5pp; accuracy lift -1.2pp, within noise (cogito:8b -1.2pp ±8.0 McNemar +5/-2 p=0.453)); tokens unknown for 5+5 cells (mean not cost-complete) · mechanism tool_call_extracted fired 19/60 → 10/60; new harness reasons: harness:false-veto 1→2; harness:tool-call-dropped absent from the baseline cells (wrong target?)\n  activity changed: guard:tool_call_extracted:warn 19/60→10/60; signal:redirect@unresolved-tool-call-guard 19/60→10/60; guard:duplicate_guard:redirect 0/60→7/60; signal:other@head-truncation-guard 4/60→0/60; signal:redirect@exit-gate-answer-turn 3/60→0/60; guard:dispatcher_early_stop:terminate 5/60→2/60",
+      "attribution": {
+        "reason": "harness:tool-call-dropped",
+        "before": 0,
+        "after": 0,
+        "newHarnessReasons": [
+          "harness:false-veto"
+        ],
+        "passRateResolvable": false,
+        "cells": [
+          "cogito:8b|ab-trap-4",
+          "cogito:8b|ab-trap-5",
+          "cogito:8b|h3-continuation",
+          "cogito:8b|h3-exact-value",
+          "cogito:8b|h3-plan-only",
+          "cogito:8b|h3-required-tools",
+          "cogito:8b|h3-todo-heavy",
+          "cogito:8b|rw-2",
+          "cogito:8b|rw-3",
+          "cogito:8b|rw-6",
+          "cogito:8b|rw-7",
+          "cogito:8b|rw-9"
+        ]
+      },
+      "status": "rejected"
     }
   ]
 }

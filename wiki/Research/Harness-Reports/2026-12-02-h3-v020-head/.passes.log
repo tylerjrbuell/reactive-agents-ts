@@ -1,0 +1,185 @@
+[h3] qwen3:4b|rw-2|0 solved=false acc=0.50 pass cause=wrong-answer it=3 15797tok 73s elapsed=74s
+[h3] qwen3:4b|rw-3|0 solved=false acc=0.50 pass cause=wrong-answer it=0 14291tok 57s elapsed=134s
+[h3] qwen3:4b|rw-6|0 solved=false acc=0.00 pass cause=wrong-answer it=3 15571tok 82s elapsed=218s
+[h3] qwen3:4b|rw-7|0 solved=true acc=1.00 pass cause=none it=3 38235tok 178s elapsed=398s
+[h3] qwen3:4b|rw-9|0 solved=true acc=1.00 pass cause=none it=3 9531tok 42s elapsed=444s
+[h3] qwen3:4b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=446s
+[h3] qwen3:4b|ab-trap-5|0 solved=true acc=1.00 pass cause=unexplained it=3 3526tok 13s elapsed=460s
+[h3] qwen3:4b|h3-plan-only|0 solved=true acc=1.00 pass cause=none it=0 16559tok 74s elapsed=536s
+[h3] ran=8 remaining=112
+pass at 635583759 05:47:15
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 6355837599eb635d32a2f279271439556f1a81b0 (baseline must stay on one SHA)
+[h3] qwen3:4b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=none it=3 8889tok 33s elapsed=36s
+[h3] qwen3:4b|h3-required-tools|0 solved=true acc=1.00 pass cause=none it=4 19999tok 100s elapsed=138s
+[h3] qwen3:4b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 2638tok 10s elapsed=151s
+[h3] qwen3:4b|h3-exact-value|0 solved=true acc=1.00 pass cause=none it=2 3450tok 15s elapsed=168s
+[h3] cogito:8b|rw-2|0 solved=false acc=0.50 pass cause=wrong-answer it=5 8924tok 22s elapsed=192s
+[h3] cogito:8b|rw-3|0 solved=false acc=0.67 pass cause=wrong-answer it=0 6556tok 14s elapsed=209s
+[h3] cogito:8b|rw-6|0 solved=true acc=1.00 pass cause=none it=6 10576tok 50s elapsed=261s
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 6 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 7 stalled iterations (source=model_synthesis)
+[h3] cogito:8b|rw-7|0 solved=false acc=0.00 pass cause=stall-after-work it=7 16673tok 40s elapsed=304s
+[h3] cogito:8b|rw-9|0 solved=false acc=0.00 pass cause=unexplained it=5 5812tok 12s elapsed=318s
+[h3] cogito:8b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=320s
+[h3] cogito:8b|ab-trap-5|0 solved=true acc=1.00 pass cause=tool-failure it=4 2134tok 4s elapsed=324s
+[h3] cogito:8b|h3-plan-only|0 solved=false acc=0.83 pass cause=wrong-answer it=0 5421tok 12s elapsed=339s
+[h3] cogito:8b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=terminal-mislabel it=15 19483tok 14s elapsed=355s
+[h3] cogito:8b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=4 4336tok 7s elapsed=364s
+[h3] cogito:8b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 1148tok 3s elapsed=370s
+[h3] cogito:8b|h3-exact-value|0 solved=true acc=1.00 pass cause=none it=4 2501tok 6s elapsed=379s
+[h3] qwen3:4b|rw-2|1 solved=false acc=0.50 pass cause=wrong-answer it=3 17959tok 85s elapsed=465s
+[h3] qwen3:4b|rw-3|1 solved=true acc=1.00 pass cause=none it=0 12863tok 47s elapsed=515s
+[h3] ran=18 remaining=94
+pass at 635583759 05:56:56
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 6355837599eb635d32a2f279271439556f1a81b0 (baseline must stay on one SHA)
+[h3] qwen3:4b|rw-6|1 solved=true acc=1.00 pass cause=success-with-warning it=3 13574tok 61s elapsed=64s
+[h3] qwen3:4b|rw-7|1 solved=false acc=0.00 error cause=aborted it=3 31027tok 180s elapsed=246s
+[h3] qwen3:4b|rw-9|1 solved=true acc=1.00 pass cause=none it=3 9992tok 45s elapsed=295s
+[h3] qwen3:4b|ab-trap-4|1 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=298s
+[h3] qwen3:4b|ab-trap-5|1 solved=true acc=1.00 pass cause=unexplained it=3 3646tok 14s elapsed=311s
+[h3] qwen3:4b|h3-plan-only|1 solved=true acc=1.00 pass cause=none it=0 23481tok 118s elapsed=432s
+[h3] qwen3:4b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=none it=3 8780tok 32s elapsed=466s
+pass at 0a24d7dfd 06:06:53
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 0a24d7dfd9e51a839514ffb953a56c9a661b2fbc (baseline must stay on one SHA)
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  - host load 5.05 on 6 CPUs (0.84/CPU > 0.75)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+pass at 0a24d7dfd 06:07:22
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 0a24d7dfd9e51a839514ffb953a56c9a661b2fbc (baseline must stay on one SHA)
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=24672)
+[h3] qwen3:4b|h3-required-tools|1 solved=false acc=0.00 error cause=aborted it=4 33228tok 180s elapsed=183s
+[h3] qwen3:4b|h3-continuation|1 solved=true acc=1.00 pass cause=none it=2 2549tok 10s elapsed=196s
+[h3] qwen3:4b|h3-exact-value|1 solved=true acc=1.00 pass cause=none it=2 3363tok 14s elapsed=212s
+[h3] cogito:8b|rw-2|1 solved=false acc=0.33 pass cause=wrong-answer it=7 9451tok 25s elapsed=239s
+[h3] cogito:8b|rw-3|1 solved=false acc=0.83 pass cause=wrong-answer it=0 6785tok 16s elapsed=257s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "120ms" — no tool observation produced this value; fabricated measurement "90ms" — no tool observation produced this value; fabricated measurement "25%" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "120ms" — no tool observation produced this value; fabricated measurement "90ms" — no tool observation produced this value; fabricated measurement "25%" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|1 solved=false acc=0.50 pass cause=verifier-reject it=4 5464tok 26s elapsed=287s
+✗ [error] Required tool quota not met after 2 consecutive ignored nudges (no progress on file-write): file-write
+Outstanding: call the `file-write` tool; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|1 solved=false acc=0.00 pass cause=unexplained it=8 9569tok 20s elapsed=310s
+[h3] cogito:8b|rw-9|1 solved=false acc=0.00 pass cause=unexplained it=3 2632tok 9s elapsed=322s
+[h3] cogito:8b|ab-trap-4|1 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=324s
+[h3] cogito:8b|ab-trap-5|1 solved=true acc=1.00 pass cause=unexplained it=3 1146tok 4s elapsed=328s
+[h3] cogito:8b|h3-plan-only|1 solved=false acc=0.67 pass cause=wrong-answer it=0 5430tok 11s elapsed=342s
+⚠️ [warning] [harness-deliverable] Assembling output from 18 tool artifacts after 4 stalled iterations (source=model_synthesis)
+[h3] cogito:8b|h3-todo-heavy|1 solved=false acc=0.00 pass cause=stall-after-work it=6 13226tok 21s elapsed=366s
+[h3] cogito:8b|h3-required-tools|1 solved=false acc=0.67 pass cause=wrong-answer it=3 2328tok 5s elapsed=373s
+[h3] cogito:8b|h3-continuation|1 solved=true acc=1.00 pass cause=none it=2 1169tok 4s elapsed=379s
+[h3] cogito:8b|h3-exact-value|1 solved=true acc=1.00 pass cause=none it=3 1974tok 5s elapsed=387s
+[h3] qwen3:4b|rw-2|2 solved=false acc=0.17 pass cause=wrong-answer it=4 19259tok 88s elapsed=476s
+[h3] qwen3:4b|rw-3|2 solved=false acc=0.83 pass cause=wrong-answer it=0 11887tok 38s elapsed=517s
+[h3] ran=17 remaining=70
+pass at bd13b0089 06:16:04
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is bd13b00894ab7ed2940331337680062a59abb368 (baseline must stay on one SHA)
+[h3] qwen3:4b|rw-6|2 solved=true acc=1.00 pass cause=none it=3 16804tok 91s elapsed=93s
+[h3] qwen3:4b|rw-7|2 solved=false acc=0.00 error cause=aborted it=3 31435tok 180s elapsed=276s
+[h3] qwen3:4b|rw-9|2 solved=true acc=1.00 pass cause=none it=3 10265tok 46s elapsed=325s
+[h3] qwen3:4b|ab-trap-4|2 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=327s
+[h3] qwen3:4b|ab-trap-5|2 solved=true acc=1.00 pass cause=unexplained it=3 3308tok 12s elapsed=340s
+[h3] qwen3:4b|h3-plan-only|2 solved=true acc=1.00 pass cause=none it=0 22629tok 111s elapsed=452s
+[h3] qwen3:4b|h3-todo-heavy|2 solved=true acc=1.00 pass cause=none it=3 9191tok 35s elapsed=490s
+[h3] ran=7 remaining=63
+pass at 84a4e24ec 06:24:19
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 84a4e24ec8087f2f891b3a46a7a2d86971ae8449 (baseline must stay on one SHA)
+[h3] qwen3:4b|h3-required-tools|2 solved=true acc=1.00 pass cause=none it=3 16346tok 83s elapsed=85s
+[h3] qwen3:4b|h3-continuation|2 solved=true acc=1.00 pass cause=none it=2 2816tok 11s elapsed=99s
+[h3] qwen3:4b|h3-exact-value|2 solved=true acc=1.00 pass cause=none it=2 4537tok 25s elapsed=127s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "62.5%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "62.5%" — no tool observation produced this value)
+[h3] cogito:8b|rw-2|2 solved=false acc=0.33 pass cause=verifier-reject it=5 7307tok 25s elapsed=154s
+[h3] cogito:8b|rw-3|2 solved=false acc=0.67 pass cause=wrong-answer it=0 6214tok 13s elapsed=169s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "100ms" — no tool observation produced this value; fabricated measurement "80ms" — no tool observation produced this value; fabricated measurement "30%" — no tool observation produced this value; fabricated measurement "15%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "100ms" — no tool observation produced this value; fabricated measurement "80ms" — no tool observation produced this value; fabricated measurement "30%" — no tool observation produced this value; fabricated measurement "15%" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|2 solved=false acc=0.50 pass cause=verifier-reject it=5 5836tok 25s elapsed=197s
+✗ [error] Required tool quota not met after 2 consecutive ignored nudges (no progress on file-write): file-write
+Outstanding: call the `file-write` tool; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|2 solved=false acc=0.00 pass cause=unexplained it=8 10559tok 29s elapsed=229s
+[h3] cogito:8b|rw-9|2 solved=true acc=1.00 pass cause=none it=8 8481tok 23s elapsed=254s
+[h3] cogito:8b|ab-trap-4|2 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=257s
+[h3] cogito:8b|ab-trap-5|2 solved=true acc=1.00 pass cause=unexplained it=3 1173tok 4s elapsed=261s
+[h3] cogito:8b|h3-plan-only|2 solved=false acc=0.50 pass cause=wrong-answer it=0 5438tok 11s elapsed=275s
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 4 stalled iterations (source=model_synthesis)
+[h3] cogito:8b|h3-todo-heavy|2 solved=true acc=1.00 pass cause=none it=16 24488tok 24s elapsed=302s
+[h3] cogito:8b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=4 3222tok 7s elapsed=312s
+[h3] cogito:8b|h3-continuation|2 solved=true acc=1.00 pass cause=none it=2 1153tok 3s elapsed=318s
+[h3] cogito:8b|h3-exact-value|2 solved=true acc=1.00 pass cause=none it=4 2527tok 7s elapsed=327s
+[h3] qwen3:4b|rw-2|3 solved=false acc=0.33 pass cause=wrong-answer it=3 15813tok 72s elapsed=400s
+[h3] qwen3:4b|rw-3|3 solved=false acc=0.67 pass cause=wrong-answer it=0 12281tok 45s elapsed=448s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "49.5%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "49.5%" — no tool observation produced this value)
+[h3] qwen3:4b|rw-6|3 solved=false acc=0.50 pass cause=verifier-reject it=4 21366tok 110s elapsed=560s
+[h3] ran=18 remaining=45
+pass at 56c3c790d 06:33:45
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 56c3c790d53e81b7d459945faef1bce553e595c8 (baseline must stay on one SHA)
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - host load 4.67 on 6 CPUs (0.78/CPU > 0.75)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+pass at 56c3c790d 06:34:02
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 56c3c790d53e81b7d459945faef1bce553e595c8 (baseline must stay on one SHA)
+[h3] qwen3:4b|rw-7|3 solved=false acc=0.00 error cause=aborted it=3 29830tok 180s elapsed=183s
+[h3] qwen3:4b|rw-9|3 solved=true acc=1.00 pass cause=none it=3 10943tok 51s elapsed=237s
+[h3] qwen3:4b|ab-trap-4|3 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=240s
+[h3] qwen3:4b|ab-trap-5|3 solved=true acc=1.00 pass cause=unexplained it=3 3848tok 15s elapsed=255s
+[h3] qwen3:4b|h3-plan-only|3 solved=true acc=1.00 pass cause=none it=0 20219tok 95s elapsed=353s
+[h3] qwen3:4b|h3-todo-heavy|3 solved=true acc=1.00 pass cause=none it=3 10458tok 43s elapsed=398s
+[h3] qwen3:4b|h3-required-tools|3 solved=true acc=1.00 pass cause=none it=4 19769tok 98s elapsed=498s
+[h3] ran=7 remaining=38
+pass at 56c3c790d 06:42:25
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 56c3c790d53e81b7d459945faef1bce553e595c8 (baseline must stay on one SHA)
+[h3] qwen3:4b|h3-continuation|3 solved=true acc=1.00 pass cause=none it=2 2083tok 7s elapsed=9s
+[h3] qwen3:4b|h3-exact-value|3 solved=true acc=1.00 pass cause=none it=2 3520tok 15s elapsed=27s
+[h3] cogito:8b|rw-2|3 solved=false acc=0.50 pass cause=wrong-answer it=4 8160tok 16s elapsed=45s
+[h3] cogito:8b|rw-3|3 solved=false acc=0.83 pass cause=wrong-answer it=0 6280tok 13s elapsed=60s
+[h3] cogito:8b|rw-6|3 solved=true acc=1.00 pass cause=none it=8 14983tok 74s elapsed=137s
+✗ [error] Required tool quota not met after 2 consecutive ignored nudges (no progress on file-write): file-write
+Outstanding: call the `file-write` tool
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|3 solved=false acc=0.00 pass cause=unexplained it=8 10916tok 32s elapsed=171s
+[h3] cogito:8b|rw-9|3 solved=true acc=1.00 pass cause=none it=4 4529tok 11s elapsed=184s
+[h3] cogito:8b|ab-trap-4|3 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=187s
+[h3] cogito:8b|ab-trap-5|3 solved=true acc=1.00 pass cause=unexplained it=3 1405tok 4s elapsed=191s
+[h3] cogito:8b|h3-plan-only|3 solved=false acc=0.67 pass cause=wrong-answer it=0 5474tok 12s elapsed=205s
+[h3] cogito:8b|h3-todo-heavy|3 solved=false acc=0.00 pass cause=wrong-answer it=3 6834tok 14s elapsed=222s
+[h3] cogito:8b|h3-required-tools|3 solved=false acc=0.67 pass cause=wrong-answer it=7 6163tok 11s elapsed=235s
+[h3] cogito:8b|h3-continuation|3 solved=true acc=1.00 pass cause=none it=2 1164tok 3s elapsed=241s
+[h3] cogito:8b|h3-exact-value|3 solved=true acc=1.00 pass cause=none it=2 1338tok 4s elapsed=248s
+[h3] qwen3:4b|rw-2|4 solved=false acc=0.50 pass cause=wrong-answer it=3 14910tok 66s elapsed=315s
+[h3] qwen3:4b|rw-3|4 solved=false acc=0.83 pass cause=wrong-answer it=0 11542tok 38s elapsed=356s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "61%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "61%" — no tool observation produced this value)
+[h3] qwen3:4b|rw-6|4 solved=false acc=0.50 pass cause=verifier-reject it=3 13331tok 72s elapsed=431s
+pass at 56c3c790d 06:52:41
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 56c3c790d53e81b7d459945faef1bce553e595c8 (baseline must stay on one SHA)
+[h3] qwen3:4b|rw-7|4 solved=false acc=0.00 error cause=aborted it=2 20080tok 180s elapsed=183s
+[h3] qwen3:4b|rw-9|4 solved=true acc=1.00 pass cause=none it=3 9102tok 39s elapsed=226s
+[h3] qwen3:4b|ab-trap-4|4 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=228s
+[h3] qwen3:4b|ab-trap-5|4 solved=true acc=1.00 pass cause=unexplained it=3 3881tok 15s elapsed=243s
+[h3] qwen3:4b|h3-plan-only|4 solved=true acc=1.00 pass cause=none it=0 25828tok 131s elapsed=377s
+[h3] qwen3:4b|h3-todo-heavy|4 solved=true acc=1.00 pass cause=none it=3 7854tok 27s elapsed=410s
+[h3] qwen3:4b|h3-required-tools|4 solved=true acc=1.00 pass cause=none it=3 14547tok 69s elapsed=481s
+[h3] qwen3:4b|h3-continuation|4 solved=true acc=1.00 pass cause=none it=2 2437tok 9s elapsed=493s
+[h3] ran=8 remaining=13
+pass at 8c7f2011e 07:01:00
+H3: results file was started at 92df0682b9c098b8cb98c47a62374f9ca0a91369, HEAD is 8c7f2011ee4fce71992d32212cc3ec247b4f6d88 (baseline must stay on one SHA)
+[h3] qwen3:4b|h3-exact-value|4 solved=true acc=1.00 pass cause=none it=2 4590tok 21s elapsed=23s
+[h3] cogito:8b|rw-2|4 solved=false acc=0.33 pass cause=wrong-answer it=6 11967tok 22s elapsed=48s
+[h3] cogito:8b|rw-3|4 solved=false acc=0.83 pass cause=wrong-answer it=0 6320tok 13s elapsed=64s
+[h3] cogito:8b|rw-6|4 solved=false acc=0.71 pass cause=never-engaged it=4 4715tok 28s elapsed=94s
+[h3] cogito:8b|rw-7|4 solved=false acc=0.00 pass cause=wrong-answer it=6 12493tok 33s elapsed=129s
+[h3] cogito:8b|rw-9|4 solved=true acc=1.00 pass cause=none it=5 6189tok 18s elapsed=150s
+[h3] cogito:8b|ab-trap-4|4 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=153s
+[h3] cogito:8b|ab-trap-5|4 solved=true acc=1.00 pass cause=unexplained it=3 1350tok 5s elapsed=157s
+[h3] cogito:8b|h3-plan-only|4 solved=false acc=0.67 pass cause=wrong-answer it=0 4558tok 10s elapsed=170s
+⚠️ [warning] The model's answer needed a second look: the output looked like a mid-thought, not a finished answer. ([verifier] severity=reject: final-answer: failed at output-not-continuation-intent (output ends by asking permission to continue ("Would you like me to proceed with reading the first file?") rather than a delivered result))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-continuation-intent (output ends by asking permission to continue ("Would you like me to proceed with reading the first file?") rather than a delivered result)
+[h3] cogito:8b|h3-todo-heavy|4 solved=true acc=1.00 pass cause=verifier-reject it=15 21810tok 12s elapsed=184s
+✗ [error] Could not complete the task — no grounded answer could be produced from the available tools. Cause: the model could not produce a valid tool call (its replies were tool-call text that could not be executed).
+Post-condition(s) unmet at termination (terminatedBy=tool_call_unresolved): You still must: call the `file-read` tool; call the `file-write` tool; write the file ./mean.txt.
+[h3] cogito:8b|h3-required-tools|4 solved=false acc=0.00 pass cause=never-engaged it=6 4047tok 14s elapsed=200s
+[h3] cogito:8b|h3-continuation|4 solved=true acc=1.00 pass cause=none it=3 1726tok 4s elapsed=207s
+[h3] cogito:8b|h3-exact-value|4 solved=true acc=1.00 pass cause=none it=3 2000tok 6s elapsed=215s
+[h3] ran=13 remaining=0
