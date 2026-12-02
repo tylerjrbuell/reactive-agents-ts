@@ -63,11 +63,11 @@
     </div>
   {/if}
   {#if vitals.reasoningSteps > 0}
-    <div class="vital" use:tooltip={"Reasoning steps (ReasoningStepCompleted); can exceed loops when a strategy runs several steps per loop"}>
+    <div class="vital" use:tooltip={"Reasoning steps (ReasoningStepCompleted); can exceed iterations when a strategy runs several steps per iteration"}>
       <span class="k">Steps</span><span class="v">{vitals.reasoningSteps}</span>
     </div>
   {/if}
-  <div class="vital loop" use:tooltip={"Loops the framework reported for this run; 'traced' counts the loop rows recorded in the trace (a reflection pass can count as a loop without a row). Replay steps through the traced rows."}>
+  <div class="vital loop" use:tooltip={"Iterations the framework reported for this run; 'traced' counts the iteration rows recorded in the trace (a reflection pass can count as an iteration without a row). Replay steps through the traced rows."}>
     <span class="k">{loopLabel}</span>
     <Meter value={meter.value} max={meter.max} label={loopLabel} live={status === "live" && !replaying} tone={status === "failed" ? "bad" : "neutral"} />
   </div>

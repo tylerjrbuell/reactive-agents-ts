@@ -200,7 +200,7 @@ export function agentRunDeskTooltipText(agent: AgentNode): string {
     }
   }
   if (agent.maxIterations > 0) {
-    lines.push(`Loop: ${agent.loopIteration} / ${agent.maxIterations}`);
+    lines.push(`Iteration: ${agent.loopIteration} / ${agent.maxIterations}`);
     if (agent.reasoningSteps > 0) lines.push(`Reasoning steps: ${agent.reasoningSteps}`);
   }
   if (agent.tokensUsed > 0) lines.push(`Tokens: ${agent.tokensUsed.toLocaleString()}`);

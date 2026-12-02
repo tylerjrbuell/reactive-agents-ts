@@ -188,14 +188,14 @@ export function loopRows(trace: Extract<CompareTrace, { available: true }>): Loo
   return out;
 }
 
-/** "Loop 3" or "Loops 1–3". */
+/** "Iteration 3" or "Iterations 1–3". */
 export function loopSpanLabel(from: number, to: number): string {
-  return from === to ? `Loop ${from}` : `Loops ${from}–${to}`;
+  return from === to ? `Iteration ${from}` : `Iterations ${from}–${to}`;
 }
 
 /** What an empty side of a differing loop says: the run made no call there, or never got there. */
 export function emptyLoopSideLabel(loop: CompareLoop, side: "a" | "b"): string {
-  return loop.ran[side] ? "no tool calls" : "did not reach this loop";
+  return loop.ran[side] ? "no tool calls" : "did not reach this iteration";
 }
 
 /** The Config panel's count line: `1 setting differs, 46 match.` (`+` when the list was cut). */

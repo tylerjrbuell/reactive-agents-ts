@@ -663,7 +663,7 @@ export class ChatSessionService {
       /**
        * Only the user's "tools off" switch is Cortex's own call (`useTools: false`, so the turn
        * never reaches a tool). When tools are on, the framework decides from the agent's
-       * capability (tool loop iff it has capability tools), whatever the message wording.
+       * capability (tool loop iff it has built-in tools), whatever the message wording.
        */
       const chatOpts: ChatOptions = {
         ...(enableTools ? {} : { useTools: false }),

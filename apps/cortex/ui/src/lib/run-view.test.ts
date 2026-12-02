@@ -82,16 +82,16 @@ describe("replay", () => {
     expect(replaySlice(events, 5)).toHaveLength(5);
     expect(replaySlice(events, 0)).toHaveLength(5);
   });
-  it("names reported and traced loops when they differ (header said 'Loops 2 of 3', trace 'Loops 1')", () => {
-    expect(loopsVitalLabel(2, 3, 1)).toBe("Loops 2 of 3 · 1 traced");
-    expect(loopsVitalLabel(1, 4, 1)).toBe("Loops 1 of 4");
-    expect(loopsVitalLabel(8, 4, 4)).toBe("Loops 8 · 4 traced");
-    expect(loopsVitalLabel(0, 0, 0)).toBe("Loops");
+  it("names reported and traced iterations when they differ (header said 'Iterations 2 of 3', trace 'Iterations 1')", () => {
+    expect(loopsVitalLabel(2, 3, 1)).toBe("Iterations 2 of 3 · 1 traced");
+    expect(loopsVitalLabel(1, 4, 1)).toBe("Iterations 1 of 4");
+    expect(loopsVitalLabel(8, 4, 4)).toBe("Iterations 8 · 4 traced");
+    expect(loopsVitalLabel(0, 0, 0)).toBe("Iterations");
     expect(loopsVitalLabel(2, 3, 2, { loop: 1, max: 2 })).toBe("Replay 1 of 2");
   });
-  it("pluralizes the loop count (spec: 'Replay (1 events)')", () => {
-    expect(loopsLabel(1)).toBe("1 loop");
-    expect(loopsLabel(3)).toBe("3 loops");
+  it("pluralizes the iteration count (spec: 'Replay (1 events)')", () => {
+    expect(loopsLabel(1)).toBe("1 iteration");
+    expect(loopsLabel(3)).toBe("3 iterations");
   });
 });
 

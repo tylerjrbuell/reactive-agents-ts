@@ -20,6 +20,6 @@ describe("run safety lane presentation", () => {
   it("counts in words", () => {
     expect(safetyCountLabel(1)).toBe("1 safety event");
     expect(safetyCountLabel(4)).toBe("4 safety events");
-    expect(safetyMarkLabel({ count: 2, tone: "warn" })).toBe("2 safety events in this loop");
+    expect(safetyMarkLabel({ count: 2, tone: "warn" })).toBe("2 safety events in this iteration");
   });
 });

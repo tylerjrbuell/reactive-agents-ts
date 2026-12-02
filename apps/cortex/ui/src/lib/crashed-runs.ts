@@ -24,7 +24,7 @@ export const crashedRunLabel = (r: CrashedRunWire): string => r.name?.trim() || 
 
 /** The detail line: the loop it resumes from and when it was last saved. */
 export function crashedRunDetail(r: CrashedRunWire, now: number = Date.now()): string {
-  return `Stopped mid-run · resumes after loop ${r.checkpointIteration + 1} · last saved ${formatRelativeTime(r.updatedAt, now)}`;
+  return `Stopped mid-run · resumes after iteration ${r.checkpointIteration + 1} · last saved ${formatRelativeTime(r.updatedAt, now)}`;
 }
 
 /** Resumable crashed runs; `[]` on any failure (the strip then shows nothing). */

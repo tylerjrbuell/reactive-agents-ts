@@ -21,14 +21,14 @@
 </script>
 
 <div class="replay" role="group" aria-label="Replay">
-  <span class="what">Replaying loop <b>{loop}</b> of <b>{max}</b></span>
-  <IconButton icon="skip-back" label="Previous loop" size="sm" disabled={loop <= 1} onclick={onBack} />
+  <span class="what">Replaying iteration <b>{loop}</b> of <b>{max}</b></span>
+  <IconButton icon="skip-back" label="Previous iteration" size="sm" disabled={loop <= 1} onclick={onBack} />
   {#if playing}
     <IconButton icon="pause" label="Pause replay" size="sm" onclick={onPause} />
   {:else}
     <IconButton icon="play" label="Play replay" size="sm" onclick={onPlay} />
   {/if}
-  <IconButton icon="skip-forward" label="Next loop" size="sm" disabled={loop >= max} onclick={onForward} />
+  <IconButton icon="skip-forward" label="Next iteration" size="sm" disabled={loop >= max} onclick={onForward} />
   <Button size="sm" variant="ghost" icon="x" onclick={onExit}>Exit replay</Button>
 </div>
 

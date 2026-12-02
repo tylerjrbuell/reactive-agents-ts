@@ -38,7 +38,7 @@
   {/if}
 
   {#if surface}
-    <h5>Tool surface this loop</h5>
+    <h5>Tool surface this iteration</h5>
     <p class="meta">{surface.visible.length} visible, {surface.callable.length} callable{hidden.length > 0 ? `; visible but not callable: ${hidden.join(", ")}` : ""}</p>
     {#if surface.reasons.length > 0}
       <dl class="reasons">

@@ -113,8 +113,8 @@ describe("CortexRunnerService — desk Stop and Terminate end the run as stopped
     );
     return { layer, events };
   };
-  // One slow model call: the run sits inside the reasoning phase, where a
-  // graceful stop is only seen at the next engine phase boundary.
+  // One slow model call: the run sits inside the think lifecycle phase, where a
+  // graceful stop is only seen at the next lifecycle phase boundary.
   const slowRun = { provider: "test", prompt: "slow task", testScenario: [{ text: "late answer", delayMs: 4_000 }] };
   const waitFor = (pred: () => boolean, ms: number) =>
     Effect.gen(function* () {

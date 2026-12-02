@@ -37,7 +37,7 @@
     return [
       text("Model", `${a.run.provider ?? "?"} / ${a.run.model ?? "?"}`, `${b.run.provider ?? "?"} / ${b.run.model ?? "?"}`),
       text("Strategy", a.run.strategy ? strategyLabel(a.run.strategy) : "—", b.run.strategy ? strategyLabel(b.run.strategy) : "—"),
-      { label: "Loops", a: String(a.run.iterationCount), b: String(b.run.iterationCount), delta: num(a.run.iterationCount, b.run.iterationCount, String), differs: a.run.iterationCount !== b.run.iterationCount },
+      { label: "Iterations", a: String(a.run.iterationCount), b: String(b.run.iterationCount), delta: num(a.run.iterationCount, b.run.iterationCount, String), differs: a.run.iterationCount !== b.run.iterationCount },
       { label: "Tokens", a: formatTokens(a.run.tokensUsed), b: formatTokens(b.run.tokensUsed), delta: num(a.run.tokensUsed, b.run.tokensUsed, formatTokens), differs: a.run.tokensUsed !== b.run.tokensUsed },
       // A partial cost (an unpriced call) reads as a lower bound; the delta between lower bounds is not shown.
       {

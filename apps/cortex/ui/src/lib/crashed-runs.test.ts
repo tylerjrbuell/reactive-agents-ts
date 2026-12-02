@@ -35,7 +35,7 @@ describe("crashed runs", () => {
 
   it("says which loop it resumes after (1-based) and when it was saved", () => {
     expect(crashedRunDetail(run(), Date.parse("2026-11-11T12:00:00Z"))).toBe(
-      "Stopped mid-run · resumes after loop 3 · last saved 1 hour ago",
+      "Stopped mid-run · resumes after iteration 3 · last saved 1 hour ago",
     );
   });
 });

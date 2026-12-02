@@ -240,6 +240,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/features/cortex/memory-and-skills/` | keep | self | Cortex | reduce overlap with lab-builder and chat-and-composer (377 and 304 shared shingles) |
 | `/features/cortex/run-view-and-traces/` | keep | self | Cortex |  |
 | `/features/cortex/settings-and-keys/` | keep | self | Cortex |  |
+| `/features/cortex/tools-and-workspace/` | keep | self | Cortex | split out of lab-builder 2026-12-01 |
 | `/features/cortex/tour/` | keep | self | Cortex |  |
 | `/features/cortex/voice/` | keep | self | Cortex |  |
 | `/features/cost-tracking/` | keep | self | Run in production > Cost | canonical cost page |

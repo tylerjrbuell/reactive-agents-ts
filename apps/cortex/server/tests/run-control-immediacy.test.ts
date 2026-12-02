@@ -22,7 +22,7 @@ afterAll(() => rmTmpDirs());
 
 const GRACE_MS = 1_500;
 const FAST_MS = 400; // well under GRACE_MS: only a request that did not wait on the run passes
-// One slow model call: the run sits inside the reasoning phase, where a graceful stop is not seen.
+// One slow model call: the run sits inside the think lifecycle phase, where a graceful stop is not seen.
 const slowRun = { provider: "test", prompt: "slow task", testScenario: [{ text: "late answer", delayMs: 6_000 }] };
 const STOP_TAGS = new Set(["AgentStopped", "AgentTerminated", "ExecutionCancelled"]);
 

@@ -26,7 +26,7 @@
     const a = picked.attribution;
     const win = a.windowShare !== undefined ? `, ${formatShare(a.windowShare)} of the window` : "";
     const top = a.top ? `. Largest: ${a.top.label.toLowerCase()} (${formatShare(a.top.share)})` : "";
-    return `Loop ${picked.iteration}: ${formatTokens(a.used)} tokens${win}${top}`;
+    return `Iteration ${picked.iteration}: ${formatTokens(a.used)} tokens${win}${top}`;
   });
 </script>
 
@@ -41,7 +41,7 @@
       <g
         role="button" tabindex="0" class="bar" class:sel={b.callId === selectedId}
         aria-pressed={b.callId === selectedId}
-        aria-label="Loop {p?.iteration ?? 0}: {formatTokens(p?.attribution.used ?? 0)} tokens{p?.attribution.top ? `, largest ${p.attribution.top.label.toLowerCase()}` : ''}"
+        aria-label="Iteration {p?.iteration ?? 0}: {formatTokens(p?.attribution.used ?? 0)} tokens{p?.attribution.top ? `, largest ${p.attribution.top.label.toLowerCase()}` : ''}"
         onclick={() => onselect(b.callId)}
         onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onselect(b.callId); } }}
       >
@@ -56,9 +56,9 @@
     {/each}
   </svg>
   <div class="axis">
-    <span>loop {timeline.points[0]?.iteration ?? ""}</span>
+    <span>iteration {timeline.points[0]?.iteration ?? ""}</span>
     <span class="win">{timeline.window !== undefined ? `dashed line: ${formatTokens(timeline.window)} token window` : "window size unknown: absolute tokens"}</span>
-    <span>loop {timeline.points.at(-1)?.iteration ?? ""}</span>
+    <span>iteration {timeline.points.at(-1)?.iteration ?? ""}</span>
   </div>
   <figcaption class="cap" aria-live="polite">{caption}</figcaption>
 </figure>

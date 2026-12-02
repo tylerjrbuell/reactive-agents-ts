@@ -43,7 +43,7 @@ describe("recorded call UI", () => {
   test("context changes list one group per call with sizes and an inspect link", async () => {
     const html = markup(await renderComponent(join(import.meta.dir, "../context/ContextChanges.svelte"), { groups: contextChangeTimeline(calls), onInspect: () => {} }));
     expect(html).toContain('data-testid="context-changes"');
-    expect(html).toContain("Before call 2, loop 2");
+    expect(html).toContain("Before call 2, iteration 2");
     expect(html).toContain("dropped conversation history");
     expect(html).toContain("compacted web-search result");
     expect(html).toContain("freed");

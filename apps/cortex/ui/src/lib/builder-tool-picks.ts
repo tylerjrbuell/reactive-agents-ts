@@ -1,7 +1,7 @@
 /**
  * Quick-pick tool list for the builder panel's Tools section.
  *
- * Only capability tools (`kind: "built-in"`) are offered here. Meta-tools
+ * Only built-in tools (`kind: "built-in"`) are offered here. Meta-tools
  * (`kind: "meta"`: recall, find, brief, pulse, checkpoint, ...) are wired by the
  * kernel and configured in the Meta tools section, so listing them here showed
  * `recall` twice and offered picks that do not control anything.

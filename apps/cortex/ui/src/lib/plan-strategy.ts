@@ -17,7 +17,7 @@ export type PlanExecutorName = "blueprint" | "plan-execute-reflect";
 export const PLAN_STRATEGY_OPTIONS: readonly SelectOption[] = [
   { value: "auto", label: "Auto", description: "The framework chooses by the plan" },
   { value: "blueprint", label: "Blueprint", description: "Run the steps as a dependency graph, no model" },
-  { value: "plan-execute-reflect", label: "Plan-execute-reflect", description: "Run each step in its own loop, then reflect" },
+  { value: "plan-execute-reflect", label: "Plan-execute-reflect", description: "Run each plan step as its own pass, then reflect" },
 ];
 
 /** The executor to name, or `undefined` for Auto (the field is then left out of the call). */
@@ -36,6 +36,6 @@ export const usesPlanExecutor = (choice: PlanStrategyChoice, extras: ExtrasMap):
 /** One line under the picker: what Execute will do. */
 export function strategyNote(choice: PlanStrategyChoice, extras: ExtrasMap): string {
   if (choice === "blueprint") return "Runs the steps as a dependency graph with no model.";
-  if (choice === "plan-execute-reflect") return "Runs each step in its own loop, then reflects on the result.";
+  if (choice === "plan-execute-reflect") return "Runs each plan step as its own pass, then reflects on the result.";
   return hasExtras(extras) ? "Steps carry dependencies or args, so the framework picks the executor." : "A plain checklist runs as the usual Execute turn.";
 }

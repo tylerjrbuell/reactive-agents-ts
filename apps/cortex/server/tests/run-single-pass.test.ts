@@ -1,5 +1,5 @@
 /**
- * Manual / gateway runs must be ONE reasoning pass: the panel's default config (what the
+ * Manual / gateway runs must be ONE kernel pass: the panel's default config (what the
  * UI posts) may not trigger continuation restarts (minIterations / reflect / REVISE loops).
  */
 import { describe, expect, it } from "bun:test";

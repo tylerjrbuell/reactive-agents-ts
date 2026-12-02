@@ -49,7 +49,7 @@
     <dt>Strategy</dt>
     <dd>{vitals.strategy ? strategyLabel(vitals.strategy) : "—"}{#if vitals.switchedStrategy}<span class="warn"> → {strategyLabel(vitals.switchedStrategy)}</span>{/if}</dd>
     {#if vitals.maxIterations > 0}
-      <dt>Max loops</dt>
+      <dt>Max iterations</dt>
       <dd class="data">{vitals.maxIterations}</dd>
     {/if}
   </dl>

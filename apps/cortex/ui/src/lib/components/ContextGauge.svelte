@@ -81,7 +81,7 @@
   const pct = $derived(pressure?.utilizationPct ?? 0);
   const level = $derived(pressure?.level ?? "low");
   const tone = $derived<"neutral" | "warn" | "bad">(level === "critical" ? "bad" : level === "high" ? "warn" : "neutral");
-  const title = $derived(pressure?.isFallback ? "Loop progress" : "Context window");
+  const title = $derived(pressure?.isFallback ? "Iteration progress" : "Context window");
 </script>
 
 <section class="sec">
@@ -93,14 +93,14 @@
     <Meter value={pct} max={100} label="{title} used" {tone} />
     <div class="row meta">
       {#if pressure.isFallback && (pressure.tokensUsed ?? 0) === 0 && (pressure.maxIterations ?? 0) > 0}
-        <span>Loop {pressure.iteration ?? 0} of {pressure.maxIterations}</span>
+        <span>Iteration {pressure.iteration ?? 0} of {pressure.maxIterations}</span>
       {:else}
         <span>{(pressure.tokensUsed ?? 0).toLocaleString()} tokens</span>
       {/if}
       {#if pressure.tokensAvailable != null}
         <span>{pressure.tokensAvailable.toLocaleString()} available</span>
       {:else if pressure.isFallback}
-        <span>No context window reading: shown as loop progress</span>
+        <span>No context window reading: shown as iteration progress</span>
       {/if}
     </div>
   {/if}

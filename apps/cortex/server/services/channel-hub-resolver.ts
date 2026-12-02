@@ -185,7 +185,7 @@ export const makeHubResolver = (deps: HubResolverDeps): HubResolver => {
                 return { text: r.text, agentId: agent.agentId, tokens: r.tokens, costUsd: r.cost };
               }
               if (session) {
-                // No `useTools`: the framework takes the tool loop iff the (narrowed) build has capability tools.
+                // No `useTools`: the framework takes the tool loop iff the (narrowed) build has built-in tools.
                 const r = await session.chat(turn.text);
                 return {
                   text: r.message,

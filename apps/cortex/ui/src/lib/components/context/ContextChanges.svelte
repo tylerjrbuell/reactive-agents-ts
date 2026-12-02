@@ -33,7 +33,7 @@
       {#each shown as g (g.callId)}
         <li>
           <p class="hd">
-            Before call {g.position}, loop {g.iteration}
+            Before call {g.position}, iteration {g.iteration}
             {#if g.charsFreed > 0}<span class="freed">freed {chars(g.charsFreed)}</span>{/if}
             <button type="button" class="lnk" onclick={() => onInspect({ id: g.callId, iteration: g.iteration })}>Inspect call</button>
           </p>

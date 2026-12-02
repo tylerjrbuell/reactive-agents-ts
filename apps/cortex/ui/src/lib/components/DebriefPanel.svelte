@@ -90,7 +90,7 @@
       <ul class="rat">
         {#each d.rationale ?? [] as r, i (i)}
           <li>
-            <span class="meta">Loop {r.iteration} · {r.decision}{#if r.toolName} · <span class="io">{r.toolName}</span>{/if}{#if r.rationale.confidence != null} · {Math.round(r.rationale.confidence * 100)}%{/if}</span>
+            <span class="meta">Iteration {r.iteration} · {r.decision}{#if r.toolName} · <span class="io">{r.toolName}</span>{/if}{#if r.rationale.confidence != null} · {Math.round(r.rationale.confidence * 100)}%{/if}</span>
             <span>{r.rationale.why}</span>
             {#if r.rationale.refs?.length}<span class="meta">refs: {r.rationale.refs.join(", ")}</span>{/if}
           </li>

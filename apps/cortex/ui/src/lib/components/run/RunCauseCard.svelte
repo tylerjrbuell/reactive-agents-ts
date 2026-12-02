@@ -101,7 +101,7 @@
                 <span class="dim">{confidenceLabel(report.attribution.confidence)}</span>
                 {#if report.attribution.divergenceLoop !== undefined && loops.has(report.attribution.divergenceLoop)}
                   {@const n = report.attribution.divergenceLoop}
-                  <button type="button" class="link" onclick={() => onSelectLoop(n)}>Went wrong in loop {n}</button>
+                  <button type="button" class="link" onclick={() => onSelectLoop(n)}>Went wrong in iteration {n}</button>
                   {#if onInspectLoop && callLoops?.has(n)}<button type="button" class="link" onclick={() => onInspectLoop(n)}>Inspect its call</button>{/if}
                 {/if}
               </dd>
@@ -131,12 +131,12 @@
                   {#if s.linked && s.loop !== null}
                     {@const n = s.loop}
                     <button type="button" class="step linked" onclick={() => onSelectLoop(n)}>
-                      <span class="where">Loop {n}</span><span class="detail">{s.detail}</span><code class="ev">{s.key}</code>
+                      <span class="where">Iteration {n}</span><span class="detail">{s.detail}</span><code class="ev">{s.key}</code>
                     </button>
                     {#if onInspectLoop && callLoops?.has(n)}<button type="button" class="link inspect" onclick={() => onInspectLoop(n)}>Inspect call</button>{/if}
                   {:else}
                     <div class="step">
-                      <span class="where">{s.loop === null ? "Run" : `Loop ${s.loop}`}</span><span class="detail">{s.detail}</span><code class="ev">{s.key}</code>
+                      <span class="where">{s.loop === null ? "Run" : `Iteration ${s.loop}`}</span><span class="detail">{s.detail}</span><code class="ev">{s.key}</code>
                     </div>
                   {/if}
                 </li>

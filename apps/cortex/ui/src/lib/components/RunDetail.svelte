@@ -355,7 +355,7 @@
       return;
     }
     const lines = [`# ${title}`, `Status: ${headerView.label}`, `Tokens: ${$runStore.vitals.tokensUsed.toLocaleString()}`, `Model: ${$runStore.vitals.provider ?? "unknown"} / ${$runStore.vitals.model ?? "unknown"}`, ""];
-    for (const f of $traceStore) lines.push(`## Loop ${f.iteration}`, f.thought, "");
+    for (const f of $traceStore) lines.push(`## Iteration ${f.iteration}`, f.thought, "");
     await navigator.clipboard.writeText(lines.join("\n"));
     toast.success("Copied run as markdown");
   }

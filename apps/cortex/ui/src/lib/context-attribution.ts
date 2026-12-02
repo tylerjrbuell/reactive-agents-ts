@@ -67,7 +67,7 @@ export const CONTEXT_SECTION_LABELS: Readonly<Record<ContextSectionId, string>> 
   tools: "Tool schemas",
   history: "Conversation history",
   toolResults: "Tool results",
-  modelTurns: "Model turns",
+  modelTurns: "Model replies",
   other: "Other",
 };
 const ORDER = Object.keys(CONTEXT_SECTION_LABELS) as ContextSectionId[];
@@ -190,7 +190,7 @@ export const recordedFromCall: RecordedContextSource = (call) => {
   // Slices this call genuinely did not carry are a recorded zero, not "not recorded".
   for (const id of ["system", "guidance", "skills", "memory", "history", "toolResults"] as const) if (!has(id)) rows.push({ id, tokens: 0, source: "recorded" });
   if (!has("tools") && call.recorded?.toolSchemas) rows.push({ id: "tools", tokens: 0, source: "recorded" });
-  rows.push({ id: "modelTurns", tokens: 0, source: "recorded", note: "Model turns are counted in conversation history." });
+  rows.push({ id: "modelTurns", tokens: 0, source: "recorded", note: "Model replies are counted in conversation history." });
   return rows;
 };
 
@@ -315,7 +315,7 @@ const pressureRule: Rule = ({ timeline }) => {
     severity: a.windowShare >= PRESSURE_CRITICAL_AT ? "critical" : "warn",
     callId: peak.callId,
     iteration: peak.iteration,
-    message: `Loop ${peak.iteration} used ${pct(a.windowShare)} of the context window (${k(a.used)} of ${k(a.window ?? 0)} tokens)${top}.`,
+    message: `Iteration ${peak.iteration} used ${pct(a.windowShare)} of the context window (${k(a.used)} of ${k(a.window ?? 0)} tokens)${top}.`,
   }];
 };
 
@@ -371,7 +371,7 @@ const dominantResultRule: Rule = ({ calls }) => {
     severity: "warn",
     callId: worst.call.id,
     iteration: worst.call.iteration,
-    message: `One tool result is about ${k(worst.tokens)} tokens, ${pct(worst.share)} of loop ${worst.call.iteration}'s context. Consider a narrower query or a smaller page.`,
+    message: `One tool result is about ${k(worst.tokens)} tokens, ${pct(worst.share)} of iteration ${worst.call.iteration}'s context. Consider a narrower query or a smaller page.`,
   }];
 };
 

@@ -41,7 +41,7 @@ describe("eventPreview", () => {
     expect(eventPreview(ev("ToolCallCompleted", { toolName: "web-search", success: false }))).toBe("web-search failed");
     expect(eventPreview(ev("ToolCallStarted", { toolName: "shell-execute", args: { command: "sleep 30" } }))).toBe('shell-execute · {"command":"sleep 30"}');
     expect(eventPreview(ev("ToolCallStarted", { toolName: "web-search" }))).toBe("web-search");
-    expect(eventPreview(ev("ReasoningIterationProgress", { iteration: 2, maxIterations: 6, toolsThisStep: ["a"] }))).toBe("Loop 2 of 6 · a");
+    expect(eventPreview(ev("ReasoningIterationProgress", { iteration: 2, maxIterations: 6, toolsThisStep: ["a"] }))).toBe("Iteration 2 of 6 · a");
     expect(eventPreview(ev("EntropyScored", { composite: 0.25, trajectory: { shape: "converging" } }))).toBe("η 0.250 · converging");
   });
   it("words the plan and mode events (the feed shows them, not a field dump)", () => {

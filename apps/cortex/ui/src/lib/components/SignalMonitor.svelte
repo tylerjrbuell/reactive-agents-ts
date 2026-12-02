@@ -173,7 +173,7 @@
   });
 
   const summary = $derived(
-    `Per loop: ${data.entropy.length} entropy samples, ${data.tokens.length} token bars, ${data.latency.length} latency points, ${data.tools.length} tool calls`,
+    `Per iteration:${data.entropy.length} entropy samples, ${data.tokens.length} token bars, ${data.latency.length} latency points, ${data.tools.length} tool calls`,
   );
 </script>
 
@@ -185,7 +185,7 @@
   <div bind:this={container} class="chart">
     <svg bind:this={svgEl} {width} {height} role="img" aria-label={summary}></svg>
   </div>
-  <p class="hint">Gradient line: entropy η (lower is more settled). Bars: tokens per loop. Dashed: model latency. Click a point to select its loop.</p>
+  <p class="hint">Gradient line: entropy η (lower is more settled). Bars: tokens per iteration. Dashed: model latency. Click a point to select its iteration.</p>
 
   <h3>Tool calls</h3>
   {#if data.tools.length === 0}

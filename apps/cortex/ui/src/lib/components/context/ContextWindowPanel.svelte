@@ -63,7 +63,7 @@
       <ContextTimelineChart timeline={tl} selectedId={picked.id} onselect={(id) => (pickedId = id)} />
     {/if}
     <p class="which">
-      Call {picked.position}, loop {picked.iteration}{picked.model ? `, ${picked.model}` : ""}
+      Call {picked.position}, iteration {picked.iteration}{picked.model ? `, ${picked.model}` : ""}
       <button type="button" class="lnk" onclick={() => onInspect({ id: picked.id, iteration: picked.iteration })}>Inspect call</button>
     </p>
     <ContextBreakdown {attribution} />

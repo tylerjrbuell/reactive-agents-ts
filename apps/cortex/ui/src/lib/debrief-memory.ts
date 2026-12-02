@@ -85,7 +85,7 @@ export function debriefEmptyState(status: string, runId: string, launch: Record<
   }
   if (flag === true || (tiers && memoryOn(tiers))) {
     return {
-      text: "No debrief was recorded although debrief was on. The framework skips it for a paused run and for a turn that ran without the reasoning loop (a chat with tools off).",
+      text: "No debrief was recorded although debrief was on. The framework skips it for a paused run and for a turn that ran without the kernel (a chat with tools off).",
     };
   }
   const text =

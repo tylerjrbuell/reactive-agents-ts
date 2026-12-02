@@ -89,7 +89,7 @@ const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : 
 function summaryOf(run: StrategyRunState, visual: StrategyVisual): string {
   if (visual.kind === "tree") {
     const levels = totTreeOf(run);
-    if (levels.length === 0) return plural(run.rows.length, "phase");
+    if (levels.length === 0) return plural(run.rows.length, "step");
     const best = Math.max(...levels.map((l) => l.best ?? 0));
     return `${plural(run.nodes.length, "node")}, best ${best.toFixed(2)}`;
   }
@@ -107,7 +107,7 @@ function summaryOf(run: StrategyRunState, visual: StrategyVisual): string {
   const choice = adaptiveChoiceOf(run);
   // Adaptive that handed over to a strategy with no view of its own: say what it chose.
   if (choice && run.strategy === "adaptive") return adaptiveChoiceLine(choice);
-  return planSummaryOf(run) ?? plural(run.rows.length, "phase");
+  return planSummaryOf(run) ?? plural(run.rows.length, "step");
 }
 
 /** The card's title: the strategy's name, led by "Adaptive →" when adaptive picked it. */

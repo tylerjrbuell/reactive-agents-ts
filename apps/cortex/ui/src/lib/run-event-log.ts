@@ -96,7 +96,7 @@ export function eventPreview(e: LogEvent): string {
     case "ReasoningIterationProgress": {
       const tools = Array.isArray(p.toolsThisStep) ? p.toolsThisStep.filter((t): t is string => typeof t === "string") : [];
       const max = num(p.maxIterations);
-      return `Loop ${num(p.iteration) ?? "?"}${max ? ` of ${max}` : ""}${tools.length ? ` · ${tools.join(", ")}` : ""}`;
+      return `Iteration ${num(p.iteration) ?? "?"}${max ? ` of ${max}` : ""}${tools.length ? ` · ${tools.join(", ")}` : ""}`;
     }
     case "FinalAnswerProduced":
       return oneLine(str(p.answer) ?? "", 90);

@@ -84,9 +84,9 @@ describe("safety entries: what stepped in, in plain words", () => {
       ["VerifierVerdictEmitted", "loop", 2],
       ["VerifierVerdictEmitted", "end", undefined],
     ]);
-    expect(safetyPlaceLabel(entries[0]!)).toBe("Before the first loop");
-    expect(safetyPlaceLabel(entries[1]!)).toBe("Loop 1");
-    expect(safetyPlaceLabel(entries[4]!)).toBe("After the last loop");
+    expect(safetyPlaceLabel(entries[0]!)).toBe("Before the first iteration");
+    expect(safetyPlaceLabel(entries[1]!)).toBe("Iteration 1");
+    expect(safetyPlaceLabel(entries[4]!)).toBe("After the last iteration");
   });
 
   // Live repro (2026-11-11): an output PII screen blocked a finished one-loop run with no iteration on the event.

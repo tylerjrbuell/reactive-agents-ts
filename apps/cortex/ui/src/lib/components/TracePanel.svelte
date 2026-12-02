@@ -137,7 +137,7 @@
   });
 
   const tabs = $derived([
-    { id: "loops", label: "Loops", count: traceRows.filter((r) => r.kind !== "final").length },
+    { id: "loops", label: "Iterations", count: traceRows.filter((r) => r.kind !== "final").length },
     { id: "timeline", label: "Timeline", count: allRows.length },
   ]);
 </script>
@@ -145,12 +145,12 @@
 <section class="trace" class:bounded class:embedded aria-label="Trace" bind:this={panelEl}>
   <header class="th">
     <h2>Trace</h2>
-    <span class="hint">{view === "loops" ? "one row per recorded kernel loop" : "every event, by loop"}</span>
+    <span class="hint">{view === "loops" ? "one row per recorded iteration" : "every event, by iteration"}</span>
     <div class="tools">
       {#if view === "loops" && traceRows.length > 0}
         <IconButton
           icon={fullyExpanded ? "compress" : "steps"}
-          label={fullyExpanded ? "Collapse every loop" : "Expand every loop"}
+          label={fullyExpanded ? "Collapse every iteration" : "Expand every iteration"}
           size="sm"
           pressed={fullyExpanded}
           onclick={() => (expandedRows = fullyExpanded ? [] : traceRows.map((_, i) => i))}
@@ -176,7 +176,7 @@
       <VirtualList items={timelineItems} label="Trace events" estimate={28}>
         {#snippet item(it)}
           {#if it.kind === "head"}
-            <div class="loop-h">Loop {it.iteration}</div>
+            <div class="loop-h">Iteration {it.iteration}</div>
           {:else}
             {@const r = it.row}
             <TimelineRow row={r} expanded={expandedTimelineSet.has(r.id)} onToggle={() => toggleTimelineRow(r.id)} onInspect={(seq) => (inspecting = seq)} onInspectLoop={r.harness && loopCalls.has(r.harness.loop) ? (l) => (inspecting = loopCalls.get(l) ?? null) : undefined} />
@@ -187,7 +187,7 @@
         <p class="empty">No events match the active filters.</p>
       {/if}
     {:else if traceRows.length === 0}
-      <p class="empty">{status === "loading" ? "Loading the run…" : status === "live" ? "Loops appear here as the agent runs." : "This run recorded no kernel loops."}</p>
+      <p class="empty">{status === "loading" ? "Loading the run…" : status === "live" ? "Iterations appear here as the agent runs." : "This run recorded no iterations."}</p>
     {:else}
       {#each traceRows as f, idx (idx)}
         <TraceFrameCard

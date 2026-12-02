@@ -172,7 +172,7 @@
     void loadProviders().then((list) => { providerList = list; });
   });
 
-  // Capability tools from the cortex catalog API, then the shell toolsets (git, workspace);
+  // Built-in tools from the cortex catalog API, then the shell toolsets (git, workspace);
   // meta-tools live in the Meta tools section.
   let AVAILABLE_TOOLS = $state<ToolPick[]>([]);
   let shellPresets = $state<Record<string, string[]>>({});

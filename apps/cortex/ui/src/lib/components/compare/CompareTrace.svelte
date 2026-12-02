@@ -32,7 +32,7 @@
   <p class="lead" role="status">
     <Icon name="alert" size="sm" />
     <span>
-      The runs part at step {first.step + 1}{first.loopA !== null ? `, loop ${first.loopA}` : ""}:
+      The runs part at step {first.step + 1}{first.loopA !== null ? `, iteration ${first.loopA}` : ""}:
       {#if stepAt(first.step)?.a}<code>{stepAt(first.step)?.a?.toolName}</code>{:else}nothing{/if}
       on A,
       {#if stepAt(first.step)?.b}<code>{stepAt(first.step)?.b?.toolName}</code>{:else}nothing{/if}
@@ -56,7 +56,7 @@
       {:else}
         <li class="loop" class:first={r.first} aria-current={r.first ? "step" : undefined}>
           <div class="n">
-            Loop {r.loop.loop}
+            Iteration {r.loop.loop}
             {#if r.first}<span class="flag">first difference</span>{/if}
           </div>
           {#each [{ side: "a" as const, ids: r.loop.a, run: runA }, { side: "b" as const, ids: r.loop.b, run: runB }] as col (col.side)}

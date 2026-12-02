@@ -66,7 +66,7 @@
 
 <article class="frame" class:final={isFinal} class:selected data-loop={isFinal ? undefined : f.iteration}>
   <button type="button" class="row" aria-expanded={expanded} onclick={onToggle}>
-    <span class="lbl">{isFinal ? "Answer" : `Loop ${f.iteration}`}</span>
+    <span class="lbl">{isFinal ? "Answer" : `Iteration ${f.iteration}`}</span>
     <span class="mid">
       <span class="ttl">
         {#if isFinal}Final answer <Badge tone="ok">final</Badge>{:else}{summary.slice(0, 120) || "No reasoning recorded"}{summary.length > 120 ? "…" : ""}{/if}
@@ -94,7 +94,7 @@
   </button>
 
   {#if expanded}
-    <div class="detail" role="region" aria-label={isFinal ? "Final answer" : `Loop ${f.iteration} details`}>
+    <div class="detail" role="region" aria-label={isFinal ? "Final answer" : `Iteration ${f.iteration} details`}>
       {#if isFinal}
         <div class="answer">
           <div class="ph">

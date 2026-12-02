@@ -548,7 +548,7 @@ export function mergeCortexUiToolNames(
 
 /**
  * Tools the reasoning kernel itself needs to complete or inspect a run. These are
- * always whitelisted. Capability tools (web-search, file-write, code-execute, …)
+ * always whitelisted. Built-in tools (web-search, file-write, code-execute, …)
  * are deliberately NOT here: the agent gets exactly the builder selection, so the
  * config the user sees is the config the agent runs with.
  */

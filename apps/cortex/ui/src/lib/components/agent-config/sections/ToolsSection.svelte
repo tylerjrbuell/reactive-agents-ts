@@ -25,7 +25,7 @@
      * `auto` = no explicit choice: tools are on exactly when something is selected.
      */
     toolsToggle?: { enabled: boolean; auto: boolean; onChange: (enabled: boolean) => void };
-    /** Capability tools from the catalog, then the shell toolsets. */
+    /** Built-in tools from the catalog, then the shell toolsets. */
     tools: ToolPick[];
     shellPresets: Record<string, string[]>;
     mcpCatalog: McpCatalogRow[];

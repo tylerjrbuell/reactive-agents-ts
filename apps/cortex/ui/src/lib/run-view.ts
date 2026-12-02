@@ -136,19 +136,19 @@ export function replaySlice<T extends RunViewEvent>(events: readonly T[], loop: 
  * (`AgentCompleted.totalIterations` / the last `ReasoningIterationProgress`),
  * `recorded` the loop rows the trace holds (one per stored
  * `ReasoningIterationProgress`). They can differ (a Reflexion pass counts as a
- * loop but records no row), so the label names both rather than read as a
- * contradiction of the trace's Loops count: `Loops 2 of 3 · 1 traced`.
+ * iteration but records no row), so the label names both rather than read as a
+ * contradiction of the trace's Iterations count: `Iterations 2 of 3 · 1 traced`.
  */
 export function loopsVitalLabel(reported: number, max: number, recorded: number, replay?: { readonly loop: number; readonly max: number }): string {
   if (replay) return `Replay ${replay.loop} of ${replay.max}`;
-  if (reported <= 0) return recorded > 0 ? `Loops ${recorded}` : "Loops";
-  const base = max > 0 && reported <= max ? `Loops ${reported} of ${max}` : `Loops ${reported}`;
+  if (reported <= 0) return recorded > 0 ? `Iterations ${recorded}` : "Iterations";
+  const base = max > 0 && reported <= max ? `Iterations ${reported} of ${max}` : `Iterations ${reported}`;
   return recorded > 0 && recorded !== reported ? `${base} · ${recorded} traced` : base;
 }
 
-/** `1 loop`, `3 loops`: the count the Replay control names. */
+/** `1 iteration`, `3 iterations`: the count the Replay control names. */
 export function loopsLabel(n: number): string {
-  return `${n} loop${n === 1 ? "" : "s"}`;
+  return `${n} iteration${n === 1 ? "" : "s"}`;
 }
 
 /** One inspector tab id (spec section 8, Run view). */

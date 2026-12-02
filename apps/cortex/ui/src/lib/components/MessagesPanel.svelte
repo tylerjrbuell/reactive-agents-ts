@@ -80,7 +80,7 @@
 
   function formatThreadForCopy(group: MessageGroup): string {
     const lines: string[] = [];
-    lines.push(`=== ${group.phaseLabel || `Loop ${group.kernelPass}`} ===`);
+    lines.push(`=== ${group.phaseLabel || `Pass ${group.kernelPass}`} ===`);
     if (group.totalSteps > 1) lines.push(`Step ${group.step}/${group.totalSteps} · ${group.strategy}`);
     lines.push("");
     for (const msg of group.messages) {
@@ -129,7 +129,7 @@
         <div class="gh">
           <button type="button" class="toggle" aria-expanded={open} onclick={() => toggleCollapse(group.seq)}>
             <span class="chev" class:open><Icon name="chevron" size="sm" /></span>
-            <span class="gt">{group.phaseLabel || `Loop ${group.kernelPass}`}</span>
+            <span class="gt">{group.phaseLabel || `Pass ${group.kernelPass}`}</span>
             <span class="meta">{#if group.totalSteps > 1}step {group.step}/{group.totalSteps} · {/if}{group.strategy} · {group.messages.length} messages</span>
           </button>
           <IconButton icon={copiedField === `thread-${group.seq}` ? "check" : "copy"} label="Copy this pass" size="sm" onclick={() => copyToClipboard(formatThreadForCopy(group), `thread-${group.seq}`)} />

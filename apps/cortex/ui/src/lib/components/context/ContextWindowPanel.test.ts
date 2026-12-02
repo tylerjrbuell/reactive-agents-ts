@@ -30,7 +30,7 @@ describe("ContextWindowPanel", () => {
     const html = markup(await renderComponent(file, { timeline: group(rows), window: 4000, onInspect: () => {} }));
     expect(html).toContain('data-testid="context-window-panel"');
     expect(html).toContain('data-testid="context-timeline"');
-    expect(html).toContain("Call 2, loop 2");
+    expect(html).toContain("Call 2, iteration 2");
     expect(html).toContain("estimated");
     expect(html).toContain("Show as a table");
     expect(html).toContain("Tool results");

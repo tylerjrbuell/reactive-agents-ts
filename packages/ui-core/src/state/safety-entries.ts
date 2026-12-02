@@ -352,9 +352,9 @@ export function safetySummaryOf(entries: readonly SafetyEntry[]): SafetySummary 
   return { count, ...(tone !== undefined ? { tone } : {}), byLoop };
 }
 
-/** Where an entry happened, in words: `Loop 3`, `Before the first loop`, `After the last loop`. */
+/** Where an entry happened, in words: `Iteration 3`, `Before the first iteration`, `After the last iteration`. */
 export function safetyPlaceLabel(entry: Pick<SafetyEntry, "phase" | "loop">): string {
-  if (entry.phase === "before") return "Before the first loop";
-  if (entry.phase === "end") return "After the last loop";
-  return `Loop ${entry.loop ?? 1}`;
+  if (entry.phase === "before") return "Before the first iteration";
+  if (entry.phase === "end") return "After the last iteration";
+  return `Iteration ${entry.loop ?? 1}`;
 }

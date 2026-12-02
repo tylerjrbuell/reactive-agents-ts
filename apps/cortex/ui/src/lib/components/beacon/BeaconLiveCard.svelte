@@ -41,7 +41,7 @@
   </div>
   <div class="foot">
     {#if card.max > 0}
-      <Meter class="meter" value={card.loop} max={card.max} live label="Loop {card.loop} of {card.max}" />
+      <Meter class="meter" value={card.loop} max={card.max} live label="Iteration {card.loop} of {card.max}" />
     {:else}
       <span class="meter-gap"></span>
     {/if}

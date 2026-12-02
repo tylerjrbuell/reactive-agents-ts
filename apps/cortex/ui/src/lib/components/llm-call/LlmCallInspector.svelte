@@ -71,7 +71,7 @@
         <IconButton icon="skip-back" label="Previous call (K or left arrow)" size="sm" disabled={index <= 0} onclick={() => step(-1)} />
         <span class="pos" aria-live="polite">Call {call.position} of {calls.length}</span>
         <IconButton icon="skip-forward" label="Next call (J or right arrow)" size="sm" disabled={index >= calls.length - 1} onclick={() => step(1)} />
-        <span class="loop">Loop {call.iteration}</span>
+        <span class="loop">Iteration {call.iteration}</span>
       </div>
       <div class="chips">
         <Badge tone={call.lane === "main" ? "accent" : "neutral"}>{call.purpose ?? "purpose not recorded"}</Badge>

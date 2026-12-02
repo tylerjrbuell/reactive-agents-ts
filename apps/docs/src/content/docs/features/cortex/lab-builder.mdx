@@ -43,7 +43,7 @@ Cortex’s Lab **Builder** tab tracks the framework, but two options deserve a c
 
 | Control | What it does |
 | ------- | ------------ |
-| **Verification step → Reflect** | One extra LLM pass that reviews the draft answer (`withVerificationStep({ mode: "reflect" })`). Fast, no separate verification package. |
+| **Verification step → Reflect** | One extra model call that reviews the draft answer (`withVerificationStep({ mode: "reflect" })`). Fast, no separate verification package. |
 | **Runtime verification layer** | Enables `@reactive-agents/verification` (`withVerification`) — semantic entropy and related checks. Heavier than reflect; use when you want structured confidence signals. |
 
 **Tools, shell and workspace** have their own page: [Tools, shell and workspace](/features/cortex/tools-and-workspace/). It covers allowed tools, **Tools > Servers** (test, refresh, credentials), [MCP sign-in (OAuth)](/features/cortex/tools-and-workspace/#mcp-sign-in-oauth), custom tools, the host shell (off by default), the workspace and extra directories, and web search providers.

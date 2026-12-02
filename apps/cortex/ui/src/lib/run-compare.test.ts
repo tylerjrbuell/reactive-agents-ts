@@ -50,14 +50,14 @@ describe("run compare view rules", () => {
       { kind: "loop", loop: loop(4, false), first: false },
       { kind: "match", from: 5, to: 5, calls: 0 },
     ]);
-    expect(loopSpanLabel(1, 2)).toBe("Loops 1–2");
-    expect(loopSpanLabel(5, 5)).toBe("Loop 5");
+    expect(loopSpanLabel(1, 2)).toBe("Iterations 1–2");
+    expect(loopSpanLabel(5, 5)).toBe("Iteration 5");
   });
 
   test("an empty side says whether that run reached the loop at all (2026-11-11 QA)", () => {
     const l = loop(2, false, [], [], { a: true, b: false });
     expect(emptyLoopSideLabel(l, "a")).toBe("no tool calls");
-    expect(emptyLoopSideLabel(l, "b")).toBe("did not reach this loop");
+    expect(emptyLoopSideLabel(l, "b")).toBe("did not reach this iteration");
   });
 
   test("Compare needs exactly two selected runs, in selection order", () => {

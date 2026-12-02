@@ -48,7 +48,7 @@ export function safetyCountLabel(count: number): string {
   return `${count} safety event${count === 1 ? "" : "s"}`;
 }
 
-/** The trace row mark's hover text: `2 safety events in this loop`. */
+/** The trace row mark's hover text: `2 safety events in this iteration`. */
 export function safetyMarkLabel(mark: SafetyLoopMark): string {
-  return `${safetyCountLabel(mark.count)} in this loop`;
+  return `${safetyCountLabel(mark.count)} in this iteration`;
 }
