@@ -55,6 +55,33 @@ const { text, status, error, run } = useAgentStream("/api/agent");
 | `formatCost`, `formatTokens`, `statusOfRun`, `statusOfTurn` | You show cost, tokens or run status with the shared display vocabulary (re-exported from `@reactive-agents/ui-core`). |
 | `AgentStreamEvent`, `AgentHookState` | You need the types. |
 
+## Drop-in blocks
+
+`@reactive-agents/vue/components` is the same block set as `@reactive-agents/svelte/components` and `@reactive-agents/react/components`, built on the same `@reactive-agents/ui-core` view models: durable-run control (`ContinueStopped`, `ControlButton`), `Composer` and `SlashMenu`, `ApprovalCard` and `QuestionCard`, `ConfigSection`, `FieldRow`, `ListField`, `VirtualList`, `Tooltip` / `vTooltip`, `Toaster`, and the context blocks (`ContextGauge`, `ContextChart`, `ContextAttribution`, `ContextFindings`). The blocks own no store and make no request: you pass state and callbacks.
+
+```vue
+<script setup lang="ts">
+import "@reactive-agents/vue/styles.css"; // import once: the --ra-* tokens, light and dark, plus the block rules
+import { createComposer } from "@reactive-agents/ui-core";
+import { Composer, ApprovalCard, Toaster, createToaster } from "@reactive-agents/vue/components";
+
+const composer = createComposer({ commands: [{ name: "clear", summary: "Clear the chat" }], onSend: (text) => send(text) });
+const toaster = createToaster();
+</script>
+
+<template>
+  <Composer :composer="composer" />
+  <ApprovalCard :approval="approval" @approve="approve" @deny="deny" @hide="hide" />
+  <Toaster :toaster="toaster" />
+</template>
+```
+
+Prop names, `labels`, `data-ra-*` hooks, roles and aria attributes match the Svelte blocks. Svelte callbacks are emits, snippets are slots, and `Composer` takes `v-model`. Theme by setting the `--ra-*` variables (documented at the top of `styles.css`; `[data-ra-theme="dark"]` or a `.dark` ancestor switches the dark set). Icons are string ids: pass `icons` to one block or call `provideIconRegistry` for a subtree.
+
+`Markdown` lives on the optional `@reactive-agents/vue/markdown` subpath so apps that render no markdown install and bundle nothing extra. Install `marked` and `dompurify` (optional peer dependencies) to use it. Sanitising is always on: scripts, images, frames, forms, `style`/`class`/`on*` attributes and non-http(s)/mailto links never reach the page, and display math renders only through a `math` function you pass.
+
+Full guide: [Agentic UI Vue blocks](https://docs.reactiveagents.dev/features/agentic-ui-vue-blocks/).
+
 ## Documentation
 
 - [Web integration guide](https://docs.reactiveagents.dev/guides/web-integration/)

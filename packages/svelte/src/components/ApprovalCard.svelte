@@ -31,7 +31,7 @@
   import RaButton from "./RaButton.svelte";
   import RaIcon from "./RaIcon.svelte";
   import RaStatus from "./RaStatus.svelte";
-  import { DEFAULT_APPROVAL_LABELS, type ApprovalCardLabels } from "./card-labels.js";
+  import { DEFAULT_APPROVAL_LABELS, type ApprovalCardLabels } from "@reactive-agents/ui-core";
   import type { IconRegistry } from "./icons.js";
 
   interface Props {

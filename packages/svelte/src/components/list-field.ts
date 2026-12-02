@@ -1,6 +1,6 @@
 import type { Snippet } from "svelte";
 import type { ListIssue } from "@reactive-agents/ui-core";
-import type { ListFieldLabels } from "./card-labels.js";
+import type { ListFieldLabels } from "@reactive-agents/ui-core";
 import type { IconRegistry } from "./icons.js";
 
 /** What an entry's `item` snippet receives. */

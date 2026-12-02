@@ -22,9 +22,8 @@
     type ContextAttribution as Attribution,
     type ContextSectionId,
   } from "@reactive-agents/ui-core";
-  import { tooltip, type TooltipOptions } from "./tooltip.js";
-  import { contextSeriesColor } from "./context-series.js";
-  import { DEFAULT_CONTEXT_LABELS, type ContextLabels } from "./context-labels.js";
+  import { tooltip } from "./tooltip.js";
+  import { contextSeriesColor, DEFAULT_CONTEXT_LABELS, type ContextLabels, type TooltipOptions } from "@reactive-agents/ui-core";
 
   interface Props {
     attribution: Attribution;

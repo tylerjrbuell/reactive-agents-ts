@@ -4,7 +4,7 @@
  */
 import { defineComponent, h, ref, watch, type PropType, type VNode } from "vue";
 import { issuesAt, type ListIssue } from "@reactive-agents/ui-core";
-import { DEFAULT_LIST_FIELD_LABELS, type ListFieldLabels } from "./card-labels.js";
+import { DEFAULT_LIST_FIELD_LABELS, type ListFieldLabels } from "@reactive-agents/ui-core";
 import type { IconRegistry } from "./icons.js";
 import { RaButton, RaIcon } from "./primitives.js";
 

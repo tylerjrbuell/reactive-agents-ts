@@ -22,7 +22,7 @@
   } from "@reactive-agents/ui-core";
   import QuestionForm from "./QuestionForm.svelte";
   import RaButton from "./RaButton.svelte";
-  import { DEFAULT_QUESTION_LABELS, type QuestionCardLabels } from "./card-labels.js";
+  import { DEFAULT_QUESTION_LABELS, type QuestionCardLabels } from "@reactive-agents/ui-core";
 
   interface Props {
     /** `form` | `choice` | `confirmation`; anything else is free text. */

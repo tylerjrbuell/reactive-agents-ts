@@ -7,7 +7,7 @@
    * `contextPressureOf`. Draws nothing it was not given.
    */
   import { contextPressureOf, pressureTone, type ContextEventLike, type ContextPressureReading } from "@reactive-agents/ui-core";
-  import { DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "./context-labels.js";
+  import { DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "@reactive-agents/ui-core";
 
   interface Props {
     /** Framework events to read the pressure from. */

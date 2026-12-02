@@ -26,8 +26,7 @@
     type ContextTimeline,
     type ContextTimelinePoint,
   } from "@reactive-agents/ui-core";
-  import { contextSeriesColor } from "./context-series.js";
-  import { DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "./context-labels.js";
+  import { contextSeriesColor, DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "@reactive-agents/ui-core";
 
   interface Props {
     timeline: ContextTimeline;

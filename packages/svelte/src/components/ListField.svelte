@@ -16,7 +16,7 @@
   import { issuesAt } from "@reactive-agents/ui-core";
   import RaButton from "./RaButton.svelte";
   import RaIcon from "./RaIcon.svelte";
-  import { DEFAULT_LIST_FIELD_LABELS } from "./card-labels.js";
+  import { DEFAULT_LIST_FIELD_LABELS } from "@reactive-agents/ui-core";
   import type { ListFieldProps } from "./list-field.js";
 
   let {

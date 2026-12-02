@@ -27,11 +27,9 @@ import {
   type ContextTimeline,
   type ContextTimelinePoint,
 } from "@reactive-agents/ui-core";
-import { contextSeriesColor } from "./context-series.js";
-import { DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "./context-labels.js";
+import { contextSeriesColor, DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels, type TooltipOptions } from "@reactive-agents/ui-core";
 import { RaButton } from "./primitives.js";
 import { withTooltip } from "./Tooltip.js";
-import type { TooltipOptions } from "./tooltip-directive.js";
 import { componentUid, listenerPresence } from "./utils.js";
 
 const labelsProp = { type: Object as PropType<Partial<ContextLabels> | undefined>, default: undefined };

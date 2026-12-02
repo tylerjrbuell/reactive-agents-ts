@@ -19,7 +19,7 @@
     type StructuredQuestion,
   } from "@reactive-agents/ui-core";
   import RaButton from "./RaButton.svelte";
-  import { DEFAULT_QUESTION_LABELS, type QuestionCardLabels } from "./card-labels.js";
+  import { DEFAULT_QUESTION_LABELS, type QuestionCardLabels } from "@reactive-agents/ui-core";
 
   interface Props {
     questions: readonly StructuredQuestion[];

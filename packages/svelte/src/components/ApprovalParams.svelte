@@ -7,7 +7,7 @@
    * `approval-params-full`, `approval-params-toggle`.
    */
   import { approvalArgRows, approvalArgsNeedDetail, approvalFullArgs, type ParamMask } from "@reactive-agents/ui-core";
-  import { DEFAULT_APPROVAL_LABELS } from "./card-labels.js";
+  import { DEFAULT_APPROVAL_LABELS } from "@reactive-agents/ui-core";
 
   interface Props {
     args: unknown;

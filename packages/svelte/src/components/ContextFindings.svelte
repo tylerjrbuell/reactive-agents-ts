@@ -11,7 +11,7 @@
    */
   import type { ContextFinding } from "@reactive-agents/ui-core";
   import RaButton from "./RaButton.svelte";
-  import { DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "./context-labels.js";
+  import { DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "@reactive-agents/ui-core";
 
   interface Props {
     findings: readonly ContextFinding[];

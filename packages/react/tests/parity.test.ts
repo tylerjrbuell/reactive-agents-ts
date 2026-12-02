@@ -1,6 +1,6 @@
 /**
  * Parity guards between the React blocks and the Svelte blocks: the export set, the shared
- * strings/icons/colour ids (one copy in ui-core, the Svelte copies must not drift), and the
+ * strings/icons/colour ids (one copy in ui-core, re-exported by Svelte and Vue), and the
  * stylesheet rule that React never forks the `--ra-*` tokens.
  */
 import { describe, expect, test } from "bun:test";
@@ -14,9 +14,6 @@ import * as RMarkdown from "../src/markdown/index.js";
 registerSvelteLoader();
 const S = await import("../../svelte/src/components/index.js");
 const SMarkdown = await import("../../svelte/src/markdown/index.js");
-const sLabels = { ...(await import("../../svelte/src/components/card-labels.js")), ...(await import("../../svelte/src/components/composer-labels.js")), ...(await import("../../svelte/src/components/context-labels.js")) };
-const sIcons = await import("../../svelte/src/components/icons.js");
-const sSeries = await import("../../svelte/src/components/context-series.js");
 
 const HERE = import.meta.dir;
 const TOKEN_SHEET = join(HERE, "../../svelte/src/components/styles.css");
@@ -46,18 +43,22 @@ describe("export parity with @reactive-agents/svelte/components", () => {
 });
 
 describe("shared strings, icons and colour ids have one source (ui-core)", () => {
-  test("the Svelte label defaults equal the ui-core defaults", () => {
+  test("the Svelte and React label defaults are the ui-core objects (identity, not copies)", () => {
     for (const name of ["DEFAULT_APPROVAL_LABELS", "DEFAULT_QUESTION_LABELS", "DEFAULT_LIST_FIELD_LABELS", "DEFAULT_COMPOSER_LABELS", "DEFAULT_CONTEXT_LABELS"] as const) {
-      expect(sLabels[name], name).toEqual(ui[name]);
+      expect(S[name], name).toBe(ui[name]);
       expect(R[name], name).toBe(ui[name]);
     }
-    expect(sLabels.fillLabel("{a} and {b}", { a: 1, b: "x" })).toBe(ui.fillLabel("{a} and {b}", { a: 1, b: "x" }));
+    expect(S.fillLabel).toBe(ui.fillLabel);
   });
-  test("the Svelte icon set and context series equal the ui-core ones", () => {
-    expect(sIcons.RA_DEFAULT_ICONS).toEqual(ui.RA_DEFAULT_ICONS);
-    expect(sIcons.iconMarkup("send", { send: "<x/>" })).toBe(ui.iconMarkup("send", { send: "<x/>" }));
-    expect(sSeries.CONTEXT_SERIES_VAR).toEqual(ui.CONTEXT_SERIES_VAR);
-    for (const id of Object.keys(ui.CONTEXT_SERIES_VAR) as (keyof typeof ui.CONTEXT_SERIES_VAR)[]) expect(sSeries.contextSeriesColor(id)).toBe(ui.contextSeriesColor(id));
+  test("the Svelte icon set, icon lookup and context series are the ui-core ones (identity)", () => {
+    expect(S.RA_DEFAULT_ICONS).toBe(ui.RA_DEFAULT_ICONS);
+    expect(S.iconMarkup).toBe(ui.iconMarkup);
+    expect(S.CONTEXT_SERIES_VAR).toBe(ui.CONTEXT_SERIES_VAR);
+    expect(S.contextSeriesColor).toBe(ui.contextSeriesColor);
+  });
+  test("the Svelte markdown decorator is the ui-core one (identity)", () => {
+    expect(SMarkdown.decorateRendered).toBe(ui.decorateRendered);
+    expect(SMarkdown.installMarkdownHooks).toBe(ui.installMarkdownHooks);
   });
 });
 

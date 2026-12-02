@@ -1,7 +1,7 @@
 {
   "name": "@reactive-agents/vue",
   "version": "0.19.1",
-  "description": "Vue composables for Reactive Agents — useAgentStream, useAgent",
+  "description": "Vue composables and drop-in components for Reactive Agents agentic UI: streaming runs, composer, approval and question cards, context charts, markdown",
   "keywords": [
     "ai",
     "agents",
@@ -25,11 +25,13 @@
       "default": "./dist/index.js"
     },
     "./components": {
+      "bun": "./dist/components/index.js",
       "types": "./dist/components/index.d.ts",
       "import": "./dist/components/index.js",
       "default": "./dist/components/index.js"
     },
     "./markdown": {
+      "bun": "./dist/markdown/index.js",
       "types": "./dist/markdown/index.d.ts",
       "import": "./dist/markdown/index.js",
       "default": "./dist/markdown/index.js"

@@ -42,7 +42,7 @@
   import SlashMenu from "./SlashMenu.svelte";
   import { tooltip } from "./tooltip.js";
   import type { IconRegistry } from "./icons.js";
-  import { DEFAULT_COMPOSER_LABELS, type ComposerLabels } from "./composer-labels.js";
+  import { DEFAULT_COMPOSER_LABELS, type ComposerLabels } from "@reactive-agents/ui-core";
 
   interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "class" | "children"> {
     /** Drive the composer from a ui-core controller (drop-in mode). */

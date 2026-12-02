@@ -11,13 +11,14 @@ export { default as RaButton } from "./RaButton.svelte";
 export { default as RaIcon } from "./RaIcon.svelte";
 export { default as RaStatus } from "./RaStatus.svelte";
 export { default as Tooltip } from "./Tooltip.svelte";
-export { tooltip, type TooltipActionParam, type TooltipOptions } from "./tooltip.js";
+export { tooltip } from "./tooltip.js";
+export type { TooltipActionParam, TooltipOptions } from "@reactive-agents/ui-core";
 export { default as VirtualList } from "./VirtualList.svelte";
 export { default as Toaster } from "./Toaster.svelte";
 export { createToaster, getToaster, setToaster, type ToasterStore } from "./toast.js";
 export { default as Composer } from "./Composer.svelte";
 export { default as SlashMenu } from "./SlashMenu.svelte";
-export { DEFAULT_COMPOSER_LABELS, type ComposerLabels } from "./composer-labels.js";
+export { DEFAULT_COMPOSER_LABELS, type ComposerLabels } from "@reactive-agents/ui-core";
 export { default as ApprovalCard } from "./ApprovalCard.svelte";
 export { default as ApprovalParams } from "./ApprovalParams.svelte";
 export { default as QuestionCard } from "./QuestionCard.svelte";
@@ -34,11 +35,11 @@ export {
   type ApprovalCardLabels,
   type ListFieldLabels,
   type QuestionCardLabels,
-} from "./card-labels.js";
+} from "@reactive-agents/ui-core";
 export { default as ContextGauge } from "./ContextGauge.svelte";
 export { default as ContextChart } from "./ContextChart.svelte";
 export { default as ContextAttribution } from "./ContextAttribution.svelte";
 export { default as ContextFindings } from "./ContextFindings.svelte";
-export { CONTEXT_SERIES_VAR, contextSeriesColor } from "./context-series.js";
-export { DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "./context-labels.js";
-export { RA_DEFAULT_ICONS, getIconRegistry, iconMarkup, setIconRegistry, type IconRegistry } from "./icons.js";
+export { CONTEXT_SERIES_VAR, contextSeriesColor, DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "@reactive-agents/ui-core";
+export { getIconRegistry, setIconRegistry } from "./icons.js";
+export { RA_DEFAULT_ICONS, iconMarkup, type IconRegistry } from "@reactive-agents/ui-core";

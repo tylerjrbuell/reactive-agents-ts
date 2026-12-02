@@ -36,7 +36,7 @@ import {
   DEFAULT_QUESTION_LABELS,
   type ApprovalCardLabels,
   type QuestionCardLabels,
-} from "./card-labels.js";
+} from "@reactive-agents/ui-core";
 import type { IconRegistry } from "./icons.js";
 import { RaButton, RaIcon, RaStatus } from "./primitives.js";
 import { componentUid, listenerPresence } from "./utils.js";

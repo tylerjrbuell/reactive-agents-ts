@@ -9,7 +9,7 @@ import {
   type ComposerState,
   type SlashMenuItem,
 } from "@reactive-agents/ui-core";
-import { DEFAULT_COMPOSER_LABELS, type ComposerLabels } from "./composer-labels.js";
+import { DEFAULT_COMPOSER_LABELS, type ComposerLabels } from "@reactive-agents/ui-core";
 import type { IconRegistry } from "./icons.js";
 import { RaButton, RaIcon } from "./primitives.js";
 import { SlashMenu, type SlashMenuHeader } from "./SlashMenu.js";

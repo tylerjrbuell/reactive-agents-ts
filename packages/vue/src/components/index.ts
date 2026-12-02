@@ -10,7 +10,7 @@ export { RaButton, RaIcon, RaStatus } from "./primitives.js";
 export { ContinueStopped, ControlButton } from "./run-control.js";
 export { Composer, type ComposerHighlight } from "./Composer.js";
 export { SlashMenu, type SlashMenuHeader } from "./SlashMenu.js";
-export { DEFAULT_COMPOSER_LABELS, type ComposerLabels } from "./composer-labels.js";
+export { DEFAULT_COMPOSER_LABELS, type ComposerLabels } from "@reactive-agents/ui-core";
 export { ApprovalCard, ApprovalParams, QuestionCard, QuestionForm, QuestionReply } from "./cards.js";
 export { ConfigSection, FieldRow, ListField } from "./config.js";
 export {
@@ -20,11 +20,12 @@ export {
   type ApprovalCardLabels,
   type ListFieldLabels,
   type QuestionCardLabels,
-} from "./card-labels.js";
+} from "@reactive-agents/ui-core";
 export { Tooltip, withTooltip } from "./Tooltip.js";
-export { vTooltip, type TooltipActionParam, type TooltipOptions } from "./tooltip-directive.js";
+export { vTooltip } from "./tooltip-directive.js";
+export type { TooltipActionParam, TooltipOptions } from "@reactive-agents/ui-core";
 export { VirtualList, Toaster, createToaster, provideToaster, useToaster, type ToasterStore, type VirtualListItem } from "./overlays.js";
 export { ContextAttribution, ContextChart, ContextFindings, ContextGauge } from "./context.js";
-export { CONTEXT_SERIES_VAR, contextSeriesColor } from "./context-series.js";
-export { DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "./context-labels.js";
-export { RA_DEFAULT_ICONS, iconMarkup, provideIconRegistry, useIconRegistry, type IconRegistry } from "./icons.js";
+export { CONTEXT_SERIES_VAR, contextSeriesColor, DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "@reactive-agents/ui-core";
+export { provideIconRegistry, useIconRegistry } from "./icons.js";
+export { RA_DEFAULT_ICONS, iconMarkup, type IconRegistry } from "@reactive-agents/ui-core";

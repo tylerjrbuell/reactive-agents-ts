@@ -27,7 +27,7 @@
   import QuestionReply from "./QuestionReply.svelte";
   import RaButton from "./RaButton.svelte";
   import RaStatus from "./RaStatus.svelte";
-  import { DEFAULT_QUESTION_LABELS, type QuestionCardLabels } from "./card-labels.js";
+  import { DEFAULT_QUESTION_LABELS, type QuestionCardLabels } from "@reactive-agents/ui-core";
 
   interface Props {
     /** The question; `questions` holds the typed questions of a structured ask. */
