@@ -382,11 +382,11 @@ export class ChatEngine {
       systemPrompt,
       budgetTokens: this.#maxDirectTokens,
     });
-    // Symmetric recording: user turn first (recordUserText ?? message), then the
-    // assistant turn after the reply resolves.
+    // Symmetric recording: user turn, then assistant turn. A direct turn starts no run, so its
+    // ChatTurn pair carries taskId "" (no run; a placeholder id made consumers file a phantom run).
     const userText = options?.recordUserText ?? message;
     this.#recordBothTurns(userText, reply.message);
-    await this.#publishTurns("chat", "direct-llm", userText, { content: reply.message }, reply.tokens);
+    await this.#publishTurns("", "direct-llm", userText, { content: reply.message }, reply.tokens);
     await this.#persistHistory();
     this.#env.commit();
     return reply;
@@ -555,7 +555,7 @@ export class ChatEngine {
   /**
    * Publish one user + one assistant {@link ChatTurnEvent} through the host's
    * `publishTurn` capability. Event shape mirrors `chat.ts:buildChatTurnEvents`
-   * (the current publish closure contents): `_tag`, `taskId`, `sessionId`
+   * (the current publish closure contents): `_tag`, `taskId` (`""` on direct-llm: no run), `sessionId`
    * (canonical engine session id), `routedVia` naming the path, role-tagged
    * pair, and `tokensUsed` on the assistant turn when known. A failed run's
    * assistant turn also carries `failed: true` and `error` (its cause).

@@ -88,10 +88,36 @@ const secretSegments = (segments: readonly string[]): ReadonlySet<number> => {
   return out;
 };
 
+/** The path exactly as written in `value` (no percent-encoding), between the authority and `?`/`#`. */
+const writtenPath = (value: string): string => {
+  const rest = value.slice(value.indexOf("://") + 3);
+  const at = rest.search(/[/\\?#]/);
+  const fromPath = at < 0 ? "" : rest.slice(at);
+  const end = fromPath.search(/[?#]/);
+  return end < 0 ? fromPath : fromPath.slice(0, end);
+};
+
+/**
+ * Each parsed path segment in the spelling the caller wrote, so an untouched
+ * segment is not re-encoded (`{{name}}` stays `{{name}}`, not `%7B%7Bname%7D%7D`).
+ * A written segment is used only when the parser reads it as exactly the parsed
+ * one at the same index; otherwise (dot segments, backslashes) the parsed one is kept.
+ */
+const writtenSegments = (value: string, parsed: readonly string[]): readonly string[] => {
+  const written = writtenPath(value).split("/");
+  if (written.length !== parsed.length) return parsed;
+  return parsed.map((seg, i) => {
+    const raw = written[i] ?? seg;
+    return raw === seg || (URL.canParse(`http://x/${raw}`) && new URL(`http://x/${raw}`).pathname === `/${seg}`) ? raw : seg;
+  });
+};
+
 /** What a URL carries: its parsed form, secret path segment indexes, and credential query names. */
 interface UrlSecrets {
   readonly url: URL;
   readonly segments: readonly string[];
+  /** {@link segments} as the caller wrote them; used to rebuild the untouched parts. */
+  readonly written: readonly string[];
   readonly secretSegments: ReadonlySet<number>;
   readonly secretParams: readonly string[];
   readonly userinfo: boolean;
@@ -102,7 +128,7 @@ const inspect = (value: string): UrlSecrets | undefined => {
   const url = new URL(value);
   const segments = url.pathname.split("/");
   const secretParams = [...new Set([...url.searchParams.keys()].filter((k) => SECRET_QUERY_PARAM.test(k)))];
-  const found = { url, segments, secretSegments: secretSegments(segments), secretParams, userinfo: url.username !== "" || url.password !== "" };
+  const found = { url, segments, written: writtenSegments(value, segments), secretSegments: secretSegments(segments), secretParams, userinfo: url.username !== "" || url.password !== "" };
   return found.userinfo || found.secretParams.length > 0 || found.secretSegments.size > 0 ? found : undefined;
 };
 
@@ -114,7 +140,7 @@ const inspect = (value: string): UrlSecrets | undefined => {
  */
 const scrub = (found: UrlSecrets, placeholder: string, query: "mask" | "drop"): string => {
   const { url } = found;
-  const path = found.segments.map((s, i) => (found.secretSegments.has(i) ? placeholder : s)).join("/");
+  const path = found.written.map((s, i) => (found.secretSegments.has(i) ? placeholder : s)).join("/");
   const params = url.search === "" ? [] : url.search.slice(1).split("&").flatMap((part) => {
     const name = [...new URLSearchParams(part).keys()][0];
     if (name === undefined || !found.secretParams.includes(name)) return [part];

@@ -25,6 +25,9 @@
 // - config-source.ts `printCall` not checking a positional string arg with
 //   `urlHasCredentials` (`withRemoteAgent(name, url)` printed the URL raw, query
 //   and userinfo too): the agentConfigToSource cell fails.
+// - `scrub()` rebuilding the path from the parsed `segments` instead of the
+//   caller's `written` spelling: `{{a}}` comes back as `%7B%7Ba%7D%7D` and the
+//   template-placeholder cell fails (Cortex report, 2026-12-01).
 // - `validateAdditionalRoots` always reporting the value as not an array: both
 //   issues cells fail.
 import { describe, expect, it } from "bun:test";
@@ -39,6 +42,7 @@ import {
   type AgentConfig,
 } from "../src/index.js";
 import { resolveAdditionalRoots } from "../src/builder/withers/additional-roots.js";
+import { stripUrlCredentials } from "../src/builder/url-secrets.js";
 
 /** One planted value per kind. None is used anywhere but its URL. */
 const PATH_KEY = "sk-urlpath7f3aZZ";
@@ -122,6 +126,17 @@ describe("redactUrlSecrets: the rule", () => {
   it("writes a caller's placeholder unencoded", () => {
     expect(redactUrlSecrets(QUERY_URL, { placeholder: "{{secret.URL}}" }).value).toBe("https://q.example/mcp?token={{secret.URL}}&team=core");
     expect(redactUrlSecrets(PATH_KEY_URL, { placeholder: "{{secret.URL}}" }).value).toBe("https://mcp.example/v1/{{secret.URL}}/mcp");
+  });
+
+  it("keeps {{name}} template placeholders in the input byte-identical", () => {
+    expect(redactUrlSecrets("https://h/{{a}}/key/abc")).toEqual({ value: "https://h/{{a}}/key/[redacted]", redacted: true });
+    expect(redactUrlSecrets("https://h/{{a}}/v1?token=t0k&team={{team}}")).toEqual({
+      value: "https://h/{{a}}/v1?token=[redacted]&team={{team}}",
+      redacted: true,
+    });
+    expect(stripUrlCredentials("https://h/{{a}}/key/abc")).toBe("https://h/{{a}}/key/[redacted]");
+    // Kept as written: only the path's own spelling is reused, never a rewrite the parser made.
+    expect(redactUrlSecrets("https://h/{{a}}/%7Bb%7D/key/abc").value).toBe("https://h/{{a}}/%7Bb%7D/key/[redacted]");
   });
 });
 
