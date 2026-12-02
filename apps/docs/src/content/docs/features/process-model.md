@@ -72,6 +72,8 @@ const runs = await agent.listRuns();
 
 Options: `at` (checkpoint iteration, defaults to the latest), `task` (override the re-run input), `model` (override the model for this run only).
 
+A fork is a new run. Its tokens, cost and budgets count only its own model calls after the fork point, not the origin's spend before it. It gets the forking agent's `maxIterations` past the fork point, even when that cap is below the iteration it forked at. A finished run can be forked from any iteration because completed runs keep every checkpoint by default; with `retention.compactCheckpoints: true` it forks only from its final checkpoint (see [Retention](/guides/durable-execution/#retention)).
+
 **Honest scoping — this is a counterfactual restart, not time-travel.** The forked run replays *nothing*: it restores the recorded kernel state at the fork point and then continues with **live, fresh LLM calls** against the current provider. Same state, new future. Fork requires `.withDurableRuns()` (`.withReasoning()` is not needed); v1 forks under the same agent instance (same tools and system prompt). Two known caveats:
 
 - A run currently paused awaiting approval/interaction may not have flushed its latest checkpoint — forking it can see a stale or absent checkpoint row.

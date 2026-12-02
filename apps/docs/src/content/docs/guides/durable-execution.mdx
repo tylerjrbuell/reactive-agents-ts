@@ -81,18 +81,18 @@ Declarative `durableRuns` / builder `withDurableRuns` options:
 | `checkpointEvery` | `1` | Persist a snapshot every N iterations. |
 | `retention.keepCompleted` | `50` | Keep the newest N `completed` runs and delete older ones. `0` removes the count limit. |
 | `retention.maxAgeDays` | `30` | Delete `completed` runs older than N days. `0` removes the age limit. |
-| `retention.compactCheckpoints` | `true` | For `completed` runs, keep only the final checkpoint and drop tool-effect rows. Set `false` to keep every iteration's checkpoint, which `agent.fork()` can restart from. |
+| `retention.compactCheckpoints` | `false` | Completed runs keep every iteration's checkpoint, so `agent.fork()` can restart them from any iteration. Set `true` to keep only the final checkpoint of each `completed` run and drop its tool-effect rows: a smaller store, but such a run forks only from its final checkpoint. |
 
 ### Retention
 
-A checkpoint is a full kernel-state snapshot, so an unbounded store grows by hundreds of KB per tool-using iteration. The store prunes itself when a durable run starts on the streaming path (`runStream` and the run-control plane), using the defaults above unless you set `retention`. Only runs with status `completed` are ever deleted or compacted. A run you can still resume (`stopped`, `paused`, `failed`, `awaiting-approval`, `awaiting-interaction`, or `running` with a checkpoint) is never touched, whatever its age or the count. A prune failure is swallowed and never fails the run.
+A checkpoint is a full kernel-state snapshot, so an unbounded store grows by hundreds of KB per tool-using iteration. The store prunes itself when a durable run starts on the streaming path (`runStream` and the run-control plane), using the defaults above unless you set `retention`. Only runs with status `completed` are ever deleted or compacted. A run you can still resume (`stopped`, `paused`, `failed`, `awaiting-approval`, `awaiting-interaction`, or `running` with a checkpoint) is never touched, whatever its age or the count. A prune failure is swallowed and never fails the run. Checkpoints are not compacted by default; the store stays bounded by `keepCompleted` and `maxAgeDays`. Turn on `compactCheckpoints` only when store size matters more than forking finished runs from earlier iterations.
 
 ```typescript
 import { ReactiveAgents } from "reactive-agents";
 
 const agent = await ReactiveAgents.create()
   .withProvider("anthropic")
-  .withDurableRuns({ retention: { keepCompleted: 200, maxAgeDays: 90, compactCheckpoints: false } })
+  .withDurableRuns({ retention: { keepCompleted: 200, maxAgeDays: 90, compactCheckpoints: true } })
   .build();
 ```
 
