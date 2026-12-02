@@ -48,24 +48,39 @@ export function resolveEnvTimePrecision(
 }
 
 /**
+ * The labels of the lines {@link buildEnvironmentContext} computes itself. A
+ * custom field under one of these exact (case-sensitive) labels replaces that
+ * line's value in place instead of adding a second line: `{ Date: "Monday,
+ * December 1, 2026" }` pins the date, so a replayed or forked run can show the
+ * model the recorded date instead of the clock's.
+ */
+export const BUILT_IN_ENVIRONMENT_LABELS = ["Date", "Time", "Timezone", "Platform"] as const;
+
+const BUILT_IN_LABEL_SET: ReadonlySet<string> = new Set(BUILT_IN_ENVIRONMENT_LABELS);
+
+/**
  * Build environment context — date, (optional) time, timezone, platform, and
  * custom fields. Always included so the agent knows the current temporal context
  * without tool calls. The TIME line is gated by `precision` (default "date") for
- * KV-cache prefix stability — see {@link EnvTimePrecision}.
+ * KV-cache prefix stability — see {@link EnvTimePrecision}. A custom field named
+ * like a built-in line ({@link BUILT_IN_ENVIRONMENT_LABELS}) supplies that
+ * line's value; the clock and the host are read only for lines it leaves unset.
  */
 export function buildEnvironmentContext(
   custom?: Readonly<Record<string, string>>,
   precision: EnvTimePrecision = resolveEnvTimePrecision(),
 ): string {
-  const now = new Date();
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const pinned = (label: (typeof BUILT_IN_ENVIRONMENT_LABELS)[number]): string | undefined => custom?.[label];
+  let clock: Date | undefined;
+  const now = (): Date => (clock ??= new Date());
   const lines: string[] = [
-    `Date: ${now.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}`,
+    `Date: ${pinned("Date") ?? now().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}`,
   ];
   // Minute/second precision is opt-in: it breaks the cached system-prompt prefix.
-  if (precision === "minute" || precision === "second") {
+  const timeShown = precision === "minute" || precision === "second";
+  if (timeShown) {
     lines.push(
-      `Time: ${now.toLocaleTimeString("en-US", {
+      `Time: ${pinned("Time") ?? now().toLocaleTimeString("en-US", {
         hour: "2-digit",
         minute: "2-digit",
         ...(precision === "second" ? { second: "2-digit" as const } : {}),
@@ -73,12 +88,14 @@ export function buildEnvironmentContext(
       })}`,
     );
   }
-  lines.push(`Timezone: ${tz}`);
+  lines.push(`Timezone: ${pinned("Timezone") ?? Intl.DateTimeFormat().resolvedOptions().timeZone}`);
   lines.push(
-    `Platform: ${typeof process !== "undefined" ? `${process.platform} (${process.arch})` : "unknown"}`,
+    `Platform: ${pinned("Platform") ?? (typeof process !== "undefined" ? `${process.platform} (${process.arch})` : "unknown")}`,
   );
   if (custom) {
     for (const [k, v] of Object.entries(custom)) {
+      // A built-in label already rendered above (a `Time` field without a time line still lists).
+      if (BUILT_IN_LABEL_SET.has(k) && (k !== "Time" || timeShown)) continue;
       lines.push(`${k}: ${v}`);
     }
   }

@@ -20,7 +20,7 @@ import { contractOutstanding } from "../../loop/exit-gate.js";
 import { deriveListedInputs, pairedOutputForInput } from "../verify/derive-inputs.js";
 import { isInputRead, isTargetWritten } from "../verify/post-conditions.js";
 import type { ReasoningStep } from "../../../types/index.js";
-import { repetitionBackstopCalls } from "../../../harness-config.js";
+import { repetitionBackstopCalls, type GuardId, type ResolvedHarness } from "../../../harness-config.js";
 import { toolResultBudget } from "../attend/tool-formatting.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -809,6 +809,33 @@ export const defaultGuards: Guard[] = [
   metaToolDedupGuard,
   unconsumedEvidenceGuard,
 ];
+
+/**
+ * Each default guard under its `guard-fired` id (`GUARD_IDS`, harness-config.ts).
+ * `write_before_read_guard` is round-level, not in this chain: it reads its own
+ * switch (act/batch-read-first.ts `withRoundReadFirst`).
+ */
+const GUARD_BY_ID: Readonly<Record<Exclude<GuardId, "write_before_read_guard">, Guard>> = {
+  blocked_guard: blockedGuard,
+  available_tool_guard: availableToolGuard,
+  duplicate_guard: duplicateGuard,
+  side_effect_guard: sideEffectGuard,
+  repetition_guard: repetitionGuard,
+  meta_tool_dedup_guard: metaToolDedupGuard,
+  unconsumed_evidence_guard: unconsumedEvidenceGuard,
+};
+
+/**
+ * The guard chain act runs for a harness: `defaultGuards` itself when no guard
+ * is disabled (the default path), else the default chain without the guards
+ * named in `harness.disabledGuards`, order kept.
+ */
+export function activeGuards(harness: Pick<ResolvedHarness, "disabledGuards"> | undefined): Guard[] {
+  const disabled = harness?.disabledGuards;
+  if (disabled === undefined || disabled.length === 0) return defaultGuards;
+  const off = new Set(disabled.flatMap((id) => (id === "write_before_read_guard" ? [] : [GUARD_BY_ID[id]])));
+  return off.size === 0 ? defaultGuards : defaultGuards.filter((guard) => !off.has(guard));
+}
 
 // ─── Pipeline Runner ──────────────────────────────────────────────────────────
 

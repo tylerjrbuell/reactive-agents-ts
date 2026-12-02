@@ -409,10 +409,11 @@ export type {
   ToolAllocationEntry,
   ToolSchemaAllocation,
 } from "./kernel/capabilities/reason/tool-schema-allocator.js";
-export { resolveHarnessConfig, defaultResolvedHarness, fromDisclosureMode, resolveActOrAnswer, actOrAnswerIsDefault, resolveRunStartHarness, llmRecoveryBudgetOf, DEFAULT_LLM_RECOVERY_BUDGET, repetitionBackstopCalls, DEFAULT_REPETITION_BACKSTOP_FRACTION } from "./harness-config.js";
+export { resolveHarnessConfig, defaultResolvedHarness, fromDisclosureMode, resolveActOrAnswer, actOrAnswerIsDefault, resolveRunStartHarness, llmRecoveryBudgetOf, DEFAULT_LLM_RECOVERY_BUDGET, repetitionBackstopCalls, DEFAULT_REPETITION_BACKSTOP_FRACTION, GUARD_IDS, isGuardId } from "./harness-config.js";
 export type {
   HarnessConfig,
   ResolvedHarness,
+  GuardId,
   ToolDisclosureMode,
   ActOrAnswerMode,
   ActOrAnswerSetting,
@@ -517,6 +518,11 @@ export type { FabricationGuardMode } from "./kernel/capabilities/verify/evidence
 export { extractUrls, validateCitations } from "./kernel/capabilities/verify/citation-policy.js";
 export type { CitationValidationResult } from "./kernel/capabilities/verify/citation-policy.js";
 export { DEFAULT_STALL_POLICY } from "./kernel/state/kernel-state.js";
+export { stallThresholdInForce, DEFAULT_STALL_THRESHOLD, DEFAULT_STALL_THRESHOLD_WITH_CONTROLLER } from "./kernel/state/stall-policy.js";
+// The long-horizon guard scaling a run uses (`undefined` off the profile); with
+// `stallThresholdInForce` it gives the stall threshold a run-started record names.
+export { resolveHorizonProfile } from "./kernel/loop/runner-helpers/horizon-profile.js";
+export type { HorizonProfile } from "./kernel/loop/runner-helpers/horizon-profile.js";
 export type { StallPolicy } from "./kernel/state/kernel-state.js";
 export { parsePartial } from "./structured-output/partial-parse.js";
 export { stripThinking } from "./kernel/utils/stream-parser.js";

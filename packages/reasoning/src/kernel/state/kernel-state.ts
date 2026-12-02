@@ -596,34 +596,9 @@ export interface KernelState {
 import type { GroundingConfig } from "./grounding-config.js";
 export type { GroundingConfig } from "./grounding-config.js";
 
-/**
- * Stall / no-progress policy — bounds wasted iterations when the model ignores
- * required-tool nudges. A nudge is "ignored" when the set of still-missing
- * required tools did not shrink since the previous nudge (the model made no
- * progress toward the requirement). Tunable via `.withStallPolicy()`; sensible
- * defaults apply when unset.
- */
-export interface StallPolicy {
-  /**
-   * Consecutive IGNORED required-tool nudges tolerated before the harness
-   * fast-escalates (delivers accumulated artifacts, else fails) instead of
-   * repeating the nudge up to the full `maxRequiredToolNudges` cap. Default 2.
-   * A model that ignores the same nudge twice will keep ignoring it — escalate.
-   */
-  readonly ignoredNudgeTolerance?: number;
-  /**
-   * When true (default), a repeated nudge ESCALATES its wording (stronger,
-   * count-aware directive) instead of repeating verbatim — a verbatim repeat the
-   * model already ignored is wasted. When false, the nudge text is stable.
-   */
-  readonly escalateNudgeContent?: boolean;
-}
-
-/** Defaults for {@link StallPolicy} — applied when the field or sub-fields are unset. */
-export const DEFAULT_STALL_POLICY: Required<StallPolicy> = {
-  ignoredNudgeTolerance: 2,
-  escalateNudgeContent: true,
-};
+import type { StallPolicy } from "./stall-policy.js";
+export type { StallPolicy } from "./stall-policy.js";
+export { DEFAULT_STALL_POLICY } from "./stall-policy.js";
 
 export interface KernelInput {
   readonly task: string;

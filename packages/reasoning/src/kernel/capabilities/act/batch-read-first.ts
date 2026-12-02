@@ -56,6 +56,8 @@ export function writeBeforeReadRefusal(
 /**
  * Wraps a guard check for one round of calls: a write whose paired input the round
  * reads (and `entry` had not) is refused first; every other call goes to `check`.
+ * With `write_before_read_guard` in `input.harness.disabledGuards`, every call
+ * goes to `check`.
  */
 export function withRoundReadFirst(
   check: (tc: ToolCallSpec, state: KernelState, input: KernelInput) => GuardOutcome,
@@ -63,6 +65,7 @@ export function withRoundReadFirst(
   entry: KernelState,
 ): (tc: ToolCallSpec, state: KernelState, input: KernelInput) => GuardOutcome {
   return (tc, state, input) => {
+    if (input.harness?.disabledGuards?.includes("write_before_read_guard") === true) return check(tc, state, input);
     const observation = writeBeforeReadRefusal(tc, round, entry, input);
     return observation === undefined ? check(tc, state, input) : { pass: false, observation, guard: "write_before_read_guard" };
   };

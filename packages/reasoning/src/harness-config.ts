@@ -360,6 +360,60 @@ export interface HarnessConfig {
    * (no env flag).
    */
   readonly repetitionBackstop?: RepetitionBackstop;
+  /**
+   * Disabled guards: act-time tool-call guards to switch off for this agent,
+   * named by their `guard-fired` id ({@link GUARD_IDS}). A disabled guard
+   * never refuses a call; the other guards run in their usual order. Meant for
+   * measurement (switching one mechanism off in an A/B or a forked run), not
+   * for production. The tool policy gate (allowed / forbidden tools) is not a
+   * guard and stays on. An id that names no guard is ignored and recorded as
+   * `ignoredGuardIds` on the resolved harness. Default: none disabled. Config
+   * only (no env flag).
+   */
+  readonly disabledGuards?: readonly string[];
+}
+
+/**
+ * The act-time tool-call guard ids, in the order act runs them: the
+ * round-level write-before-read guard (act/batch-read-first.ts), then the
+ * default guard chain (`defaultGuards`, act/guard.ts). Each is the `guard`
+ * name the guard reports in its `guard-fired` event.
+ */
+export const GUARD_IDS = [
+  "write_before_read_guard",
+  "blocked_guard",
+  "available_tool_guard",
+  "duplicate_guard",
+  "side_effect_guard",
+  "repetition_guard",
+  "meta_tool_dedup_guard",
+  "unconsumed_evidence_guard",
+] as const;
+
+/** One act-time tool-call guard id (see {@link GUARD_IDS}). */
+export type GuardId = (typeof GUARD_IDS)[number];
+
+const GUARD_ID_SET: ReadonlySet<string> = new Set(GUARD_IDS);
+
+/** True when `id` names an act-time tool-call guard. */
+export function isGuardId(id: string): id is GuardId {
+  return GUARD_ID_SET.has(id);
+}
+
+/**
+ * Split configured guard ids into the known ones (deduplicated, in chain
+ * order) and the ignored ones (deduplicated, in the order given). Pure.
+ */
+function splitGuardIds(ids: readonly string[] | undefined): {
+  readonly disabled: readonly GuardId[];
+  readonly ignored: readonly string[];
+} {
+  if (ids === undefined || ids.length === 0) return { disabled: [], ignored: [] };
+  const given = new Set(ids);
+  return {
+    disabled: GUARD_IDS.filter((id) => given.has(id)),
+    ignored: [...given].filter((id) => !isGuardId(id)),
+  };
 }
 
 /** The two ways to set the repetition backstop (see `HarnessConfig.repetitionBackstop`). */
@@ -569,6 +623,16 @@ export interface ResolvedHarness {
    * of `maxIterations` ({@link repetitionBackstopCalls}).
    */
   readonly repetitionBackstop?: RepetitionBackstop;
+  /**
+   * Disabled guards (see `HarnessConfig.disabledGuards`): the known ids, in
+   * guard-chain order. Present only when at least one guard is disabled.
+   */
+  readonly disabledGuards?: readonly GuardId[];
+  /**
+   * Configured `disabledGuards` ids that name no guard, so nothing was
+   * disabled for them. Present only when there is at least one.
+   */
+  readonly ignoredGuardIds?: readonly string[];
 }
 
 /** The recovery budget a resolved harness grants per run. */
@@ -626,6 +690,7 @@ export function resolveHarnessConfig(
   const llmRecoveryBudget = clampRecoveryBudget(config.llmRecoveryBudget);
   const toolSchemaBudget = clampToolSchemaBudget(config.toolSchemaBudget);
   const repetitionBackstop = clampRepetitionBackstop(config.repetitionBackstop);
+  const guardIds = splitGuardIds(config.disabledGuards);
   // `false` = off; `true` = calibration-gated; `"always"` = forced; unset = env.
   const parallelHint =
     config.parallelToolHint === undefined ? parallelToolHintMode()
@@ -695,6 +760,8 @@ export function resolveHarnessConfig(
     ...(pick(config.planRecon, planReconEnabled()) ? { planRecon: true as const } : {}),
     ...(llmRecoveryBudget !== undefined ? { llmRecoveryBudget } : {}),
     ...(repetitionBackstop !== undefined ? { repetitionBackstop } : {}),
+    ...(guardIds.disabled.length > 0 ? { disabledGuards: Object.freeze(guardIds.disabled) } : {}),
+    ...(guardIds.ignored.length > 0 ? { ignoredGuardIds: Object.freeze(guardIds.ignored) } : {}),
   });
 }
 

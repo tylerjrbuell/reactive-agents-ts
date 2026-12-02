@@ -35,6 +35,7 @@ import { applyStrategySwitch } from "./runner-helpers/strategy-switch.js";
 import { openSignal } from "../state/signal-ledger.js";
 import { recoveryTarget } from "../capabilities/reflect/signal-injection.js";
 import { runStallDeliverableStep } from "./runner-helpers/stall-deliverable.js";
+import { stallThresholdInForce } from "../state/stall-policy.js";
 import {
   assessmentFailuresAreArgVarying,
   assessmentIsGatheringPhase,
@@ -512,17 +513,15 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
       );
       t.prevArtifactCount = totalArtifacts;
 
-      // When reactive intelligence is active it needs at least iteration 2 before it
-      // can evaluate early-stop. Give it runway by raising the stall threshold to 4
-      // so the RI evaluator always gets a chance to act before the harness fires.
-      // Detection is purely structural — `services.reactiveController._tag === "Some"`
-      // avoids importing anything from the reactive-intelligence package.
+      // An explicit `stallPolicy.stallThreshold` is used as is. Unset: when reactive
+      // intelligence is active it needs at least iteration 2 before it can evaluate
+      // early-stop, so the threshold is raised to 4 to let the RI evaluator act
+      // before the harness fires. Detection is purely structural —
+      // `services.reactiveController._tag === "Some"` avoids importing anything from
+      // the reactive-intelligence package. A2 — under the long-horizon profile the
+      // unset threshold scales with maxIterations (max(2, 10% of maxIter); RI floor 4).
       const riActive = services.reactiveController._tag === "Some";
-      // A2 — under the long-horizon profile the stall threshold scales with
-      // maxIterations (max(2, 10% of maxIter); RI floor 4). Off → literals 4/2.
-      const stallThreshold = riActive
-        ? (horizon?.stallThresholdRI ?? 4)
-        : (horizon?.stallThreshold ?? 2);
+      const stallThreshold = stallThresholdInForce(t.currentInput.stallPolicy, riActive, horizon);
 
       const stallTriggered =
         t.consecutiveStalled >= stallThreshold &&
