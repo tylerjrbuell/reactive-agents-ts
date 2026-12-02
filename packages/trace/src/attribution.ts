@@ -52,7 +52,11 @@
 //                               (matched per call by tool AND path, so a drop inside a
 //                               batch is not hidden by a sibling call that ran); a drop
 //                               that repeats, with the same args, a call that already
-//                               failed twice is not a harness loss and does not count
+//                               failed twice is not a harness loss and does not count;
+//                               also: the pending-batch rule dropped the last think's
+//                               call to a tool the run's outstanding items still owed
+//                               (outranks the budget-cap cause fallback; a drop that
+//                               repeats a failed call's args is excluded)
 //   harness:refusal-counted-as-repeat [r]  decisive form: the repetition guard replaced a
 //                               first read of a listed input, or a first write whose
 //                               value the failed check expected
@@ -307,8 +311,59 @@ const IDENTICAL_FAILURES = 2;
  */
 const identicalFailuresBefore = (f: Facts, d: DroppedCall): readonly ToolCallEvent[] => {
   const key = canonicalArgs(d.args);
-  return f.toolEnds.filter((e) => sameTool(e.toolName, d.name) && e.ok === false && e.seq < d.x.seq && canonicalArgs(e.args) === key);
+  // The tool records the args the harness healed (e.g. a JSON-string `pages` wrapped
+  // into an array), so a failed end also counts when the native call it answered
+  // carried the same args as the drop (run 01M8TCEN55S94GYKNTG0RZXZ8G).
+  const viaCall = new Set(nativeCalls(f)
+    .filter((c) => c.end !== undefined && c.end.ok === false && sameTool(c.name, d.name) && canonicalArgs(c.args) === key)
+    .map((c) => c.end!));
+  return f.toolEnds.filter((e) => sameTool(e.toolName, d.name) && e.ok === false && e.seq < d.x.seq && (canonicalArgs(e.args) === key || viaCall.has(e)));
 };
+
+/** Tool names an outstanding item names in backticks (the exit gate's "... with `X`" items). */
+const owedToolsIn = (items: readonly string[]): readonly string[] =>
+  items.flatMap((o) => [...o.matchAll(/`([^`]+)`/g)].map((m) => m[1]!));
+
+/**
+ * A call on the run's last think that the pending-batch rule dropped
+ * (`guard-fired{guard:"pending_batch"}` naming the tool) while the run still
+ * owed that tool's action: the exit gate's or the outcome's outstanding items
+ * name it. The model had made the owed call; the harness ended the run without
+ * running it, so the failure is not the budget's (run 01M8TDTKS28EDQHGW29RZZZ63N:
+ * a corrected `notion/notion-create-pages` call dropped at the iteration cap,
+ * `cause: run-budget-exhausted`). A drop that repeats the args of a call that
+ * already failed is excluded: running it would most likely have failed again.
+ */
+function owedDrop(f: Facts, drops: readonly DroppedCall[]): Hit | undefined {
+  const batches = f.ev.filter((e): e is GuardFiredEvent => e.kind === "guard-fired" && e.guard === "pending_batch");
+  if (batches.length === 0) return undefined;
+  const gateItems = f.ev.flatMap((e) => e.kind === "guard-fired" && e.guard === "exit_gate" ? strArr(e.metadata, "outstanding") : []);
+  const owedItems = [...f.outstanding, ...gateItems];
+  const owedTools = owedToolsIn(owedItems);
+  for (const d of [...drops].reverse()) {
+    if (identicalFailuresBefore(f, d).length > 0) continue;
+    if (!owedTools.some((t) => sameTool(t, d.name))) continue;
+    // The batch the rule dropped is the last think's: no exchange between the call and the drop record.
+    const nextX = f.exchanges.find((x) => x.seq > d.x.seq)?.seq ?? Number.POSITIVE_INFINITY;
+    const label = (b: GuardFiredEvent): string | undefined =>
+      strArr(b.metadata, "calls").find((c) => sameTool(c.replace(/\(.*\)$/, ""), d.name));
+    const pb = batches.find((b) => b.seq > d.x.seq && b.seq < nextX && label(b) !== undefined);
+    if (pb === undefined) continue;
+    const item = owedItems.find((o) => owedToolsIn([o]).some((t) => sameTool(t, d.name)))!;
+    const cause = str(pb.metadata, "cause");
+    return {
+      reason: "harness:tool-call-dropped",
+      divergence: { target: { kind: "answer", ref: "answer", source: "outcome-outstanding" }, exchange: d.x },
+      evidence: [
+        ev1(d.x, `model emitted native ${label(pb)} on the last think`),
+        ev1(pb, `pending-batch rule dropped it unrun${cause !== undefined ? ` (cause: ${cause})` : ""}`),
+        ev1(f.completed ?? pb, `the run still owed it: ${clip(oneLine(item), 100)}`),
+      ],
+      needs: [],
+    };
+  }
+  return undefined;
+}
 
 const ruleToolCallDropped: Rule = ({ f, targets, divergences }) => {
   const drops = droppedCalls(f).filter((d) => identicalFailuresBefore(f, d).length < IDENTICAL_FAILURES);
@@ -332,6 +387,8 @@ const ruleToolCallDropped: Rule = ({ f, targets, divergences }) => {
       needs: [],
     };
   }
+  const owed = owedDrop(f, drops);
+  if (owed) return owed;
   // A dropped call on a resource the run never reached afterwards (e.g. the
   // read for notes-2.txt). A drop that repeats a call which already failed on
   // the same resource changes nothing, so it is not linked.

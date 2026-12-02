@@ -35,10 +35,13 @@ export const META_TOOLS: ReadonlySet<string> = new Set([
   "get-skill-section", "todo",
 ]);
 /**
- * Canonical tool identity: models emit `file_write` for the registered `file-write`.
+ * Canonical tool identity: models emit `file_write` for the registered `file-write`,
+ * and providers that allow only `[A-Za-z0-9_-]` in function names send the MCP tool
+ * `notion/notion-create-pages` as `notion_notion-create-pages` (gemini, run
+ * 01M8TDTKS28EDQHGW29RZZZ63N). Every character outside `[a-z0-9-]` folds to `-`.
  * Every tool-name comparison in attribution goes through this, so an alias is the same tool.
  */
-export const canonTool = (name: string): string => name.trim().toLowerCase().replace(/_/g, "-");
+export const canonTool = (name: string): string => name.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
 /** True when two tool names are the same tool under {@link canonTool}. */
 export const sameTool = (a: string, b: string): boolean => canonTool(a) === canonTool(b);
 export const isMeta = (name: string): boolean => META_TOOLS.has(canonTool(name));
