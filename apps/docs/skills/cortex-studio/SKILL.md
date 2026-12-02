@@ -51,6 +51,20 @@ The connection is best-effort: if Cortex is down, the agent runs normally and lo
 - **Lab** (`/lab`): Builder, Saved agents, Skills, Memory, Tools, Prompts. Export an agent as TypeScript or JSON. Tools has three sub-tabs: Servers (MCP: state, Test, Enable switch, tools, options, write-only credentials), Custom tools (create and edit), Catalog and test.
 - **Settings** (`/settings`): provider keys (encrypted on the server, never returned to the browser), voice, storage.
 
+## Chat and Lab details
+
+- **Extra directories**: Lab, Tools, Workspace (`.withTools({ additionalRoots })`) and `/directories` in chat add folders besides the workspace, read only unless you allow writes. A chat bound to a saved agent shows that agent's folders read only.
+- **Prompt snapshots**: **Save as prompt** in the composer footer saves the text plus, with **Include chat configuration** on, the chat's settings. If the chat has a loop or goal, choose to start the prompt as a message, a loop or a goal. Applying a snapshot from the prompt picker restores the settings exactly and shows a note with **Undo**; a loop or goal needs one click (**Start loop** / **Start goal**) and keeps the schedule cap, lifetime and cost caps. A chat bound to a saved agent refuses the configuration part.
+- **Secrets in exports and snapshots**: credentials in headers, properties and URL paths (`https://host/v1/sk-abc/mcp`) become `{{secret.NAME}}` or are dropped; they never reach exports or stored snapshots.
+- **Tool disclosure** (`/tools`): unset, the framework uses `auto` on local and mid models and `discover` on large and frontier models.
+- **Settings, Models**: each provider's Models link opens that provider's model list at `/models/<provider>` (sortable by price; a local model shows **free (local)**), and a model opens its detail page.
+
+## Run status and control
+
+- A run paused on a tool approval or a `request_user_input` question reads **Waiting on you** (`awaiting-approval`, `awaiting-interaction`). It is not counted as running in the top bar or Runs, and Pause and Stop are not offered for it.
+- A zero cost on a local provider (Ollama, LiteLLM) reads **free (local)**, not `$0.00`.
+- Pause, Stop and Terminate end their pending state on the framework's `RunControlApplied` event and show the latency ("Stopped in 230 ms"); `RunControlRequested` and `RunControlApplied` appear in the run Timeline.
+
 ## Safety rules
 
 1. Cortex has no login. Keep it on `127.0.0.1` unless the network is trusted.
@@ -60,7 +74,7 @@ The connection is best-effort: if Cortex is down, the agent runs normally and lo
 
 ## Environment variables
 
-`CORTEX_PORT` (4321), `CORTEX_HOST` (127.0.0.1), `CORTEX_TOKEN` (access token; required when `CORTEX_HOST` is not loopback, otherwise Cortex refuses to start), `CORTEX_URL`, `CORTEX_ALLOWED_HOSTS`, `CORTEX_NO_OPEN`, `CORTEX_LOG`, `CORTEX_SKILL_SCAN_ROOT`, `CORTEX_CHAT_MAX_SESSIONS` (8), `CORTEX_VOICE_STT_API_KEY`, `CORTEX_VOICE_TTS_API_KEY`.
+`CORTEX_PORT` (4321), `CORTEX_HOST` (127.0.0.1), `CORTEX_TOKEN` (access token; required when `CORTEX_HOST` is not loopback, otherwise Cortex refuses to start), `CORTEX_URL`, `CORTEX_ALLOWED_HOSTS`, `CORTEX_NO_OPEN`, `CORTEX_LOG`, `CORTEX_SKILL_SCAN_ROOT`, `CORTEX_CHAT_MAX_SESSIONS` (8), `CORTEX_TRACE_DIR` (with `REACTIVE_AGENTS_TRACE_DIR`: where run traces go; `dev-stack --isolated`, a non-default port or `--cwd` sets both to the stack's own data directory), `CORTEX_VOICE_STT_API_KEY`, `CORTEX_VOICE_TTS_API_KEY`.
 
 ## Voice with a local server
 

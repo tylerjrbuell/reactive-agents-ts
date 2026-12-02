@@ -13,6 +13,8 @@ import CortexShot from "../../../../components/CortexShot.astro";
 
 Open any run from the Runs list, a chat turn or Beacon. The header names the run, shows its status and links back to the chat that started it; its actions are the live controls (Pause, Stop, Terminate) while it runs, **Continue in chat**, **Edit and rerun**, **Export** (run JSON, raw trace JSONL, copy the trace or the answer) and a More menu (Replay, Rerun as is, Rename, Copy run id, Delete).
 
+A run held at a human gate (a tool approval or a `request_user_input` question) reads **Waiting on you**, stored as `awaiting-approval` or `awaiting-interaction`, not Running. It does not count as running in the top bar or on Runs, and the header stops offering Pause and Stop for it; the resumed segment makes it live again. Pause, Stop and Terminate follow the framework's run-control events: "Pausing…", "Stopping…" or "Terminating…" ends when the run publishes `RunControlApplied`, and the header shows how long the run took to obey ("Stopped in 230 ms"). The Timeline lists `RunControlRequested` and `RunControlApplied`.
+
 <CortexShot id="run-cause" />
 
 ## Vitals
@@ -117,7 +119,7 @@ Every bucket, cause, tool and verdict on the Failures page is a link that narrow
 
 A run's **Summary** tab has **Cost by purpose**: the run's tokens and dollars split by what each model call was for (the framework records a purpose on every call: reasoning, planning, synthesis, extraction, classification, verification), then by model when more than one model ran. The framework bills a run's background debrief call inside the run total but not as an iteration's model call, so whatever the recorded calls do not cover shows as **Unattributed**; the rows always add up to the run's total. A run recorded without call purposes shows all its calls as unattributed, and the section says so.
 
-**Costs** (`/runs/costs`, the **Costs** button on the Runs page) adds the same view over time: totals for the last 7, 30 or 90 days, grouped by purpose, model, agent or day. Bars are sized by spend, or by tokens when nothing in the list has a price (a local model costs $0 but its tokens still count). When a model call had no known price the spend reads as a lower bound (for example "≥ $0.012") and the tokens stay exact; a price is never guessed. Days are UTC dates of the run's start. Cortex keeps the 50 most recent runs per agent, so the page cannot show older spend, and one request reads at most 2000 runs and says when it stopped there. Everything stays on your machine. Budgets and alerts are not part of this page.
+**Costs** (`/runs/costs`, the **Costs** button on the Runs page) adds the same view over time: totals for the last 7, 30 or 90 days, grouped by purpose, model, agent or day. Bars are sized by spend, or by tokens when nothing in the list has a price (a local model costs $0 but its tokens still count). A zero cost on a local provider (Ollama, LiteLLM) reads **free (local)** on the run's vitals, the Runs table, compare, the Summary tab and this page, matching the Models page, instead of `$0.00` or `price unknown`; a priced call is never hidden. When a model call had no known price the spend reads as a lower bound (for example "≥ $0.012") and the tokens stay exact; a price is never guessed. Days are UTC dates of the run's start. Cortex keeps the 50 most recent runs per agent, so the page cannot show older spend, and one request reads at most 2000 runs and says when it stopped there. Everything stays on your machine. Budgets and alerts are not part of this page.
 
 ## Compare runs
 
