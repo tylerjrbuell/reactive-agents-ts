@@ -138,6 +138,27 @@ export function isMetaOnlyPass(
 }
 
 /**
+ * Is this act pass REFUSED-ONLY: at least one call a guard refused with no
+ * data (`refused`, see `guardRefusedCalls` in iterate-refusal-refund-seam.ts),
+ * and every other call it made (`executed` minus `refused`, duplicates
+ * matched one for one) a stall-exempt META tool? The iteration then HOLDS the
+ * stall count like a meta-only one ({@link nextStalledCount} `refusedOnly`):
+ * the harness's own refusal is not the model's lack of progress. Guard no-harm audit 2026-12-02, run
+ * 01M8TDZ0EZ5GWDAGN663K1BEPE: two per-coin searches `repetition_guard`
+ * refused counted as stalls, and the stall exit handed off with 8 iterations
+ * left and the owed write untried. Pure.
+ */
+export function isRefusedOnlyPass(executed: readonly string[], refused: readonly string[]): boolean {
+  if (refused.length === 0) return false;
+  const left = [...executed];
+  for (const name of refused) {
+    const at = left.indexOf(name);
+    if (at >= 0) left.splice(at, 1);
+  }
+  return left.every(isStallExemptTool);
+}
+
+/**
  * Guard 3 (audit 02-#3, stall-deliverable staleness) counter step. Returns the
  * NEXT consecutive-stalled count. Legacy (profile off):
  * `artifactDelta > 0 ? 0 : prev + 1`. Migrated (profile on): new substantive
@@ -150,6 +171,12 @@ export function isMetaOnlyPass(
  * reset. Bookkeeping churn is neither progress nor a stall. A new artifact or
  * (profile on) new evidence still resets first. `metaOnly` false/omitted →
  * byte-identical to the expressions above.
+ *
+ * A REFUSED-ONLY act pass (`refusedOnly`, see {@link isRefusedOnlyPass}) takes
+ * back the one count its think pass charged: that think pass queued the
+ * non-meta calls before any guard saw them, so it counted (`prev + 1`), and
+ * the iteration as a whole must hold, as a meta-only iteration does. Floor 0
+ * (a think pass that reset charged nothing). Guard no-harm audit 2026-12-02.
  */
 export function nextStalledCount(
   prev: number,
@@ -157,9 +184,11 @@ export function nextStalledCount(
   horizonActive: boolean,
   assessment: RunAssessment | undefined,
   metaOnly = false,
+  refusedOnly = false,
 ): number {
   const evidenceProgress = assessmentShowsEvidenceProgress(horizonActive, assessment);
   if (artifactDelta > 0 || evidenceProgress) return 0;
+  if (refusedOnly) return Math.max(0, prev - 1);
   return metaOnly ? prev : prev + 1;
 }
 

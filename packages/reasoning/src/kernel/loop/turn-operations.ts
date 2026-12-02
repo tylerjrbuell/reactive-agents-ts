@@ -72,7 +72,7 @@ import { applyInputOrderGuidance } from "./iterate-input-order-seam.js";
 import { applyComputeOffloadGuidance } from "./iterate-compute-offload-seam.js";
 import { applyFollowPlanGuidance } from "./iterate-follow-plan-seam.js";
 import { bookkeepingRefundsIssued, emitBookkeepingRefund, proposeBookkeepingRefund } from "./iterate-bookkeeping-refund-seam.js";
-import { emitRefusalRefund, proposeRefusalRefund } from "./iterate-refusal-refund-seam.js";
+import { emitRefusalRefund, guardRefusedCalls, proposeRefusalRefund } from "./iterate-refusal-refund-seam.js";
 import { emitPlanBudgetExtended, proposePlanBudgetExtension } from "./plan-budget.js";
 
 /** Values one operation hands a later one within a single pass (reset per pass). */
@@ -91,6 +91,8 @@ export interface TurnPassLocals {
   groundingRedirectsAtPassStart: number;
   /** Tool calls made this pass (duplicates kept). */
   toolsThisStep: string[];
+  /** Calls of `toolsThisStep` a guard refused with no data (`guardRefusedCalls`; duplicates kept). */
+  refusedThisStep: readonly string[];
   /** Gather vs synthesize lane for this pass. */
   laneDecision: LaneDecision;
   /** Pulse `readyToAnswer` as seen by the ICS step (read again by the oracle gate). */
@@ -114,6 +116,7 @@ export function openTurnScope(carrier: IterationCarrier): TurnScope {
       stepsAtPassStart: 0,
       groundingRedirectsAtPassStart: 0,
       toolsThisStep: [],
+      refusedThisStep: [],
       laneDecision: { lane: "gather", canFinalize: false, missingRequiredTools: [] },
       oracleReady: false,
     },
@@ -186,7 +189,7 @@ export const KERNEL_TURN_OPERATIONS = [
   {
     name: "iteration-progress",
     reads: ["state.steps", "state.iteration", "carry.currentInput", "carry.currentOptions", "carry.prevActionCount", "pass.iterationAtPassStart"],
-    writes: ["state.steps", "carry.currentOptions", "carry.prevActionCount", "pass.toolsThisStep"],
+    writes: ["state.steps", "carry.currentOptions", "carry.prevActionCount", "pass.toolsThisStep", "pass.refusedThisStep"],
     proposesExit: false,
   },
   {
@@ -199,7 +202,7 @@ export const KERNEL_TURN_OPERATIONS = [
   { name: "broken-tool-exit", reads: ["state.steps", "state.evidence", "state.status"], writes: ["state"], proposesExit: true },
   {
     name: "stall",
-    reads: ["state", "carry.consecutiveStalled", "carry.prevArtifactCount", "pass.toolsThisStep", "pass.laneDecision"],
+    reads: ["state", "carry.consecutiveStalled", "carry.prevArtifactCount", "pass.toolsThisStep", "pass.refusedThisStep", "pass.laneDecision"],
     writes: [
       "state", "carry.consecutiveStalled", "carry.prevArtifactCount",
       "carry.requiredToolNudgeCount", "carry.failureRecoveryRedirects",
@@ -522,6 +525,7 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
         yield* cfg.hooks.onIterationProgress(t.state, toolsThisStep);
       }
       const roundSteps = t.state.steps.slice(t.prevActionCount);
+      t.pass.refusedThisStep = guardRefusedCalls(t.state, roundSteps);
       t.prevActionCount = t.state.steps.length;
       // A round of only refused duplicate calls does not spend the budget (bounded, 3 in a row).
       const refusalRefund = proposeRefusalRefund({

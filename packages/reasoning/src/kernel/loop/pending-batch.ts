@@ -19,6 +19,13 @@
  *     deliverable that is still outstanding. The kernel runs ONE act on the
  *     batch (no think, no LLM call), then the cap proposal judges the run
  *     with the write in evidence.
+ *   - **drain (owed call)** — same cap, same single act, when the batch calls
+ *     a tool the exit gate still blocks on (`owedCallTools`, open-work.ts: the
+ *     named write of a requested change, an owed call that failed). The gate's
+ *     owed set is the one list; a file deliverable is its file-shaped case.
+ *     Guard no-harm audit 2026-12-02, capable tier: a model's corrected owed
+ *     write on its last allowed think was dropped and the run failed
+ *     (trace 01M8TDTKS28EDQHGW29RZZZ63N).
  *   - **drain (pass cap)** — the loop stopped on a PASS cap of a multi-pass
  *     strategy while the run still has iterations (`meta.runIterationsLeft`).
  *     The cap counts think calls, so a capped pass could never run its last
@@ -38,6 +45,7 @@ import type { ToolCallSpec } from "@reactive-agents/tools";
 import {
   transitionState,
   type KernelContext,
+  type KernelInput,
   type KernelRunOptions,
   type KernelState,
   type ThoughtKernel,
@@ -49,6 +57,8 @@ import { makeStep } from "../capabilities/sense/step-utils.js";
 import { authorityOf } from "../capabilities/decide/authority.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
 import { assessAfterAct } from "./iterate-assessment-seam.js";
+import { owedCallTools } from "./open-work.js";
+import { sanitizeToolName } from "../capabilities/attend/context-utils.js";
 
 /** How the rule settled a finished loop's pending batch. */
 export type PendingBatchSettlement = "none" | "paused" | "drained" | "dropped";
@@ -78,6 +88,17 @@ export function outstandingDeliverableWrites(state: KernelState): readonly strin
 }
 
 /**
+ * Pending calls to a tool the exit gate still blocks on (`owedCallTools`), as
+ * the tool names the gate lists. Empty without the run's input (no owed set).
+ */
+export function owedPendingCalls(state: KernelState, input: KernelInput | undefined): readonly string[] {
+  const calls = pendingBatch(state);
+  if (calls.length === 0 || input === undefined) return [];
+  const owed = owedCallTools(state, input, state.output ?? "");
+  return owed.filter((tool) => calls.some((c) => c.name === tool || sanitizeToolName(c.name) === sanitizeToolName(tool)));
+}
+
+/**
  * The run's iterations left after this pass, when a multi-pass strategy set the
  * run budget (`meta.runIterationsLeft`, `withRunBudget`); `undefined` for a
  * single-pass run, whose own cap is the run's. A pass counts what it used as
@@ -97,12 +118,16 @@ export function passCapWithRunBudget(state: KernelState): boolean {
   return state.status === "acting" && (runIterationsLeftAfterPass(state) ?? 0) > 0;
 }
 
-/** The rule's decision for a finished loop (pure; {@link settlePendingBatch} applies it). */
-export function pendingBatchSettlement(state: KernelState): PendingBatchSettlement {
+/**
+ * The rule's decision for a finished loop (pure; {@link settlePendingBatch}
+ * applies it). `input` (the run's input) feeds the owed-call drain.
+ */
+export function pendingBatchSettlement(state: KernelState, input?: KernelInput): PendingBatchSettlement {
   if (pendingBatch(state).length === 0) return "none";
   const by = state.meta.terminatedBy;
   if (by === "awaiting-approval" || by === "awaiting-interaction") return "paused";
   if (state.status === "acting" && outstandingDeliverableWrites(state).length > 0) return "drained";
+  if (state.status === "acting" && owedPendingCalls(state, input).length > 0) return "drained";
   if (passCapWithRunBudget(state)) return "drained";
   return "dropped";
 }
@@ -131,12 +156,15 @@ export function settlePendingBatch(
   },
 ): Effect.Effect<KernelState, never, LLMService> {
   return Effect.gen(function* () {
-    const settlement = pendingBatchSettlement(state);
+    // `context` can be a bare test double: read the input defensively.
+    const input: KernelInput | undefined = ctx.context?.input;
+    const settlement = pendingBatchSettlement(state, input);
     if (settlement === "none" || settlement === "paused") return state;
     const taskId = ctx.currentOptions.taskId ?? state.taskId;
     const calls = callLabels(pendingBatch(state));
     if (settlement === "drained") {
       const deliverables = outstandingDeliverableWrites(state);
+      const owed = deliverables.length > 0 ? [] : owedPendingCalls(state, input);
       yield* emitGuardFired({
         taskId,
         iteration: state.iteration,
@@ -145,7 +173,9 @@ export function settlePendingBatch(
         reason: "drained",
         metadata: deliverables.length > 0
           ? { calls, deliverables }
-          : { calls, cause: "pass-cap", runIterationsLeft: runIterationsLeftAfterPass(state) ?? null },
+          : owed.length > 0
+            ? { calls, cause: "owed-call", owed }
+            : { calls, cause: "pass-cap", runIterationsLeft: runIterationsLeftAfterPass(state) ?? null },
       });
       const acted = yield* ctx.kernel(state, ctx.context);
       return yield* assessAfterAct({ state: acted, currentOptions: ctx.currentOptions });

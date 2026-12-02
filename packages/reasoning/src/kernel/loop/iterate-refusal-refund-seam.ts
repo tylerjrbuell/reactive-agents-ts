@@ -28,7 +28,7 @@ import { authorityOf } from "../capabilities/decide/authority.js";
 import { DUPLICATE_REFUSAL_TAG } from "../capabilities/act/guard.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
 import type { ReasoningStep } from "../../types/index.js";
-import { notRunCallIds } from "../utils/observation-helpers.js";
+import { isToolGateRefusal, notRunCallIds } from "../utils/observation-helpers.js";
 import {
   transitionState,
   type KernelInput,
@@ -68,6 +68,34 @@ export function isDuplicateRefusalRound(state: KernelState, roundSteps: readonly
     const id = callIdOf(s);
     return id !== undefined && refusedIds.has(id);
   });
+}
+
+/**
+ * Tool names of the round's calls an act-phase guard refused with no data
+ * (`repetition_guard`, `side_effect_guard`, a custom guard): the call never ran
+ * and nothing answered it. Not counted: a duplicate replay (`duplicateGuard`
+ * answers the call with the earlier result), a tool-gate refusal (the
+ * think-phase gate: required-first, empty args), and calls that ran. Read by
+ * the stall counter (`isRefusedOnlyPass`, guard-adapters.ts): the harness's
+ * own refusal is not the model's lack of progress (guard no-harm audit
+ * 2026-12-02, run 01M8TDZ0EZ5GWDAGN663K1BEPE). Duplicates kept.
+ */
+export function guardRefusedCalls(state: KernelState, roundSteps: readonly ReasoningStep[]): readonly string[] {
+  const notRun = notRunCallIds(state.steps);
+  const refusedIds = new Set<string>();
+  for (const s of roundSteps) {
+    if (s.type !== "observation" || isToolGateRefusal(s) || s.content.includes(DUPLICATE_REFUSAL_TAG)) continue;
+    const id = s.metadata?.toolCallId;
+    if (typeof id === "string" && notRun.has(id)) refusedIds.add(id);
+  }
+  const names: string[] = [];
+  for (const s of roundSteps) {
+    if (s.type !== "action") continue;
+    const id = callIdOf(s);
+    const name = (s.metadata?.toolCall as { name?: unknown } | undefined)?.name;
+    if (id !== undefined && refusedIds.has(id) && typeof name === "string") names.push(name);
+  }
+  return names;
 }
 
 /**

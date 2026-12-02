@@ -279,8 +279,12 @@ describe("after the budget answer turn, only the cap ends the run", () => {
  * `answerTurn` when no tools are offered. Usage grows 1,000 tokens a call so
  * the low-delta guard never fires.
  */
-function gatherUntilToolless(names: readonly string[], answerTurn: TestTurn = { text: ANSWER }) {
-  const toolTurns: TestTurn[] = names.map((name, i) => ({ toolCall: { id: `g-${i}`, name, args: { q: `q${i}` } } }));
+function gatherUntilToolless(
+  names: readonly string[],
+  answerTurn: TestTurn = { text: ANSWER },
+  argsOf: (i: number) => Record<string, unknown> = (i) => ({ q: `q${i}` }),
+) {
+  const toolTurns: TestTurn[] = names.map((name, i) => ({ toolCall: { id: `g-${i}`, name, args: argsOf(i) } }));
   const tools = TestLLMService(toolTurns);
   const answer = TestLLMService([answerTurn]);
   const offered: number[] = [];
@@ -388,7 +392,15 @@ describe("end to end: the run's last think call is the model's answer turn", () 
       execute: (req) => Effect.sync(() => (executedArgs.push(req.args), { success: true, result: { finding: EVIDENCE } })),
       getTool: (name: string) => Effect.succeed({ name, description: "test", parameters: PARAMS }),
     });
-    const llm = gatherUntilToolless(REPEATED.concat(REPEATED), { toolCall: { id: "late", name: "gather", args: { q: "late" } }, text: "" });
+    // Identical repeats: each is answered from cache (a replay), which still
+    // counts as a stall. Distinct-argument repeats no longer do once a guard
+    // refuses them (a harness refusal is not a model stall, guard no-harm
+    // audit 2026-12-02), so they would not bring the stall exit mid-run.
+    const llm = gatherUntilToolless(
+      REPEATED.concat(REPEATED),
+      { toolCall: { id: "late", name: "gather", args: { q: "late" } }, text: "" },
+      () => ({ q: "same" }),
+    );
     const budget8 = { ...BUDGET_4, strategies: { ...BUDGET_4.strategies, reactive: { ...BUDGET_4.strategies.reactive, maxIterations: 8 } } };
     await Effect.runPromise(
       provideTestEnvelope(

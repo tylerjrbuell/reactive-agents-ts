@@ -40,6 +40,7 @@ import {
   assessmentIsGatheringPhase,
   evidenceProgress,
   isMetaOnlyPass,
+  isRefusedOnlyPass,
   nextLowDeltaCount,
   nextStalledCount,
 } from "../assessment/guard-adapters.js";
@@ -487,7 +488,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
       const {
         services, horizon, requiredTools, maxRequiredToolNudges, maxFailureRecoveryRedirects, verifier, emitLog,
       } = cfg;
-      const { toolsThisStep, laneDecision } = t.pass;
+      const { toolsThisStep, refusedThisStep, laneDecision } = t.pass;
       // ── Harness artifact stall tracking ─────────────────────────────────
       // Track whether this iteration produced new non-meta tool observations.
       // The harness owns completion: when the model stalls but has gathered
@@ -498,12 +499,16 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
       // deliverable ARTIFACTS only; under the long-horizon profile new evidence
       // (evidenceDelta > 0) also resets. Plan 9 2a (all paths): a META-ONLY pass
       // (executed or think-queued calls) HOLDS the count; churn is not a stall.
+      // An act pass whose non-meta calls a guard all refused takes back its
+      // think pass's charge, so the iteration holds: the harness's refusal is
+      // not the model stalling (guard no-harm audit 2026-12-02).
       t.consecutiveStalled = nextStalledCount(
         t.consecutiveStalled,
         artifactDelta,
         horizon !== undefined,
         t.state.meta.assessment,
         isMetaOnlyPass(toolsThisStep, t.state.status === "acting" ? t.state.meta.pendingNativeToolCalls : undefined),
+        isRefusedOnlyPass(toolsThisStep, refusedThisStep),
       );
       t.prevArtifactCount = totalArtifacts;
 

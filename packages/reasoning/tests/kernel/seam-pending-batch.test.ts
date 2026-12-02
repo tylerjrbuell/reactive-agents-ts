@@ -255,6 +255,95 @@ describe("(s)/(e) guard exits", () => {
   });
 });
 
+// ── (o) owed call: the exit gate's owed set drains the last batch ───────────
+//
+// Guard no-harm audit 2026-12-02 (capable tier), run 01M8TDTKS28EDQHGW29RZZZ63N:
+// the last think the cap allowed sent the corrected owed Notion write and the
+// rule dropped it (drain only for declared FILE deliverables), so the run failed
+// at max_iterations. A call to a tool the exit gate still blocks on
+// (`owedCallTools`) now drains: one act, no model call.
+// RED-ON-CUT (2026-12-02, shown then restored): the owed-call line in
+// `pendingBatchSettlement` cut: (o) fails (dropped, the write never runs).
+const OWED_TASK = "Find the BTC price, then create a notion page with the report";
+const QUOTE = {
+  name: "coin-quote",
+  description: "Get current cryptocurrency prices.",
+  parameters: [{ name: "coins", type: "array", required: true }],
+  mutatesExternalState: false,
+  effect: "read" as const,
+};
+const CREATE_PAGES = {
+  name: "notion/notion-create-pages",
+  description: "Create one or more Notion pages with properties and content.",
+  parameters: [{ name: "pages", type: "array", required: true }],
+};
+
+async function runOwedCapped(turns: TestTurn[], maxIterations: number) {
+  const executed: string[] = [];
+  const guards: GuardEvent[] = [];
+  const tools = mockToolServiceLayer({
+    execute: (req) => {
+      executed.push(req.toolName);
+      return Effect.succeed({ success: true, result: { ok: true } });
+    },
+  });
+  const program = Effect.gen(function* () {
+    const bus = yield* EventBus;
+    yield* bus.subscribe((e) =>
+      Effect.sync(() => {
+        if (e._tag === "GuardFiredEmitted") guards.push(e);
+      }),
+    );
+    return yield* runPass(
+      reactKernel,
+      { task: OWED_TASK, availableToolSchemas: [QUOTE, CREATE_PAGES] },
+      { maxIterations, strategy: "reactive", kernelType: "react", taskId: "pending-batch-owed" },
+    );
+  });
+  const { state } = await Effect.runPromise(
+    program.pipe(Effect.provide(Layer.mergeAll(TestLLMServiceLayer(turns), tools, EventBusLive))),
+  );
+  return { state, executed, guards };
+}
+
+describe("(o) owed call at the iteration cap", () => {
+  it("(o) a last-think call to a tool the exit gate still owes runs once: drained, not dropped", async () => {
+    const { state, executed, guards } = await runOwedCapped(
+      [
+        { toolCalls: [{ id: "q1", name: "coin-quote", args: { coins: ["BTC"] } }] },
+        { toolCalls: [{ id: "c1", name: "notion/notion-create-pages", args: { pages: [{ title: "BTC report" }] } }] },
+        { text: "FINAL ANSWER: should never be asked for" },
+      ],
+      2,
+    );
+    expect(executed).toEqual(["coin-quote", "notion/notion-create-pages"]);
+    expect(state.llmCalls).toBe(2);
+    expect(state.meta.pendingNativeToolCalls).toBeUndefined();
+    expect(pendingRecord(state.steps)).toHaveLength(0);
+    expect(guards.filter((g) => g.guard === "pending_batch")).toEqual([
+      expect.objectContaining({
+        outcome: "pass",
+        reason: "drained",
+        metadata: { calls: ["notion/notion-create-pages"], cause: "owed-call", owed: ["notion/notion-create-pages"] },
+      }),
+    ]);
+  }, 20000);
+
+  it("(o) a last-think call to a tool nothing owes is still dropped at the run cap", async () => {
+    const { executed, guards } = await runOwedCapped(
+      [
+        { toolCalls: [{ id: "q1", name: "coin-quote", args: { coins: ["BTC"] } }] },
+        { text: "FINAL ANSWER: should never be asked for" },
+      ],
+      1,
+    );
+    expect(executed).toEqual([]);
+    expect(guards.filter((g) => g.guard === "pending_batch")).toEqual([
+      expect.objectContaining({ outcome: "warn", reason: "dropped", metadata: expect.objectContaining({ cause: "run-budget-exhausted" }) }),
+    ]);
+  }, 20000);
+});
+
 describe("(p)/(w) boundaries", () => {
   it("(p) a durable pause keeps its batch for the resume: no record, nothing runs", async () => {
     const paused = pendingWriteState({ terminatedBy: "awaiting-approval" });

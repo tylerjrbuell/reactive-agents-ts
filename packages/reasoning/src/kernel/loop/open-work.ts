@@ -156,9 +156,34 @@ const succeededAt = (s: ReasoningStep, tool: string): boolean =>
  * In source order, no duplicate texts. Pure.
  */
 export function openWork(state: KernelState, input: KernelInput, output: string): readonly OpenWorkItem[] {
+  return collectOpenWork(state, input, output).items;
+}
+
+/**
+ * The tools whose call the exit gate still blocks on: the named write of a
+ * requested change that has not succeeded, and the tool of each owed action
+ * call that failed or was refused on an answer turn. Only blocking items
+ * count (an advisory item, e.g. a plan-posture write, owes no call). Read by
+ * the pending-batch rule (`pending-batch.ts`): a last-think call to one of
+ * these tools is drained at the iteration cap. Pure.
+ */
+export function owedCallTools(state: KernelState, input: KernelInput, output: string): readonly string[] {
+  const { items, toolsOf } = collectOpenWork(state, input, output);
+  return [...new Set(blockingWork(items).flatMap((i) => toolsOf.get(i.text) ?? []))];
+}
+
+function collectOpenWork(
+  state: KernelState,
+  input: KernelInput,
+  output: string,
+): { readonly items: readonly OpenWorkItem[]; readonly toolsOf: ReadonlyMap<string, readonly string[]> } {
   const items: OpenWorkItem[] = [];
-  const add = (text: string, source: OpenWorkSource, basis: RequirementBasis): void => {
-    if (text.length > 0 && !items.some((i) => i.text === text)) items.push({ text, source, basis });
+  // The tools an item owes a call to (named write, failed or refused owed call).
+  const toolsOf = new Map<string, readonly string[]>();
+  const add = (text: string, source: OpenWorkSource, basis: RequirementBasis, tools?: readonly string[]): void => {
+    if (text.length === 0 || items.some((i) => i.text === text)) return;
+    items.push({ text, source, basis });
+    if (tools !== undefined) toolsOf.set(text, tools);
   };
   const addAdvisory = (text: string, source: OpenWorkSource, advisoryBecause: OpenWorkAdvisoryCause): void => {
     if (!items.some((i) => i.text === text)) items.push({ text, source, basis: "heuristic", advisoryBecause });
@@ -193,7 +218,7 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
     const other = mutating.some(ran) ? "; a different write tool succeeded, which is not the change asked for" : "";
     const text = `make the requested change ("${change}") with ${tools}: it has not succeeded yet${other}`;
     const why = requestedWriteAdvisory(state, input, named.map((t) => t.name));
-    if (why === undefined) add(text, "requested-action", "evidence");
+    if (why === undefined) add(text, "requested-action", "evidence", named.map((t) => t.name));
     else addAdvisory(`${text} (advisory: ${ADVISORY_TEXT[why]})`, "requested-action", why);
   } else if (named.length === 0 && change !== undefined && !mutating.some(ran)) {
     add(`make the requested change ("${change}"): no tool that can make it has succeeded yet`, "requested-action", "heuristic");
@@ -206,8 +231,8 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
   // Owed action calls that never ran (refused on an answer turn) or failed.
   // In plan posture the posture's own block of a write records as a failed
   // call: advisory, like the named write above.
-  const addOwed = (text: string, source: OpenWorkSource): void =>
-    isPlanPosture(input) ? addAdvisory(`${text} (advisory: ${ADVISORY_TEXT["plan-posture"]})`, source, "plan-posture") : add(text, source, "evidence");
+  const addOwed = (text: string, source: OpenWorkSource, tool: string): void =>
+    isPlanPosture(input) ? addAdvisory(`${text} (advisory: ${ADVISORY_TEXT["plan-posture"]})`, source, "plan-posture") : add(text, source, "evidence", [tool]);
   const steps = state.steps;
   const schemaOf = (name: string) => schemas.find((t) => t.name === name || sanitizeToolName(t.name) === name);
   const owed = (sent: string, at: number): { readonly tool: string; readonly series: boolean } | undefined => {
@@ -223,7 +248,7 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
     for (const sent of names.length > 0 ? names : ["(unnamed)"]) {
       const tool = owed(sent, at)?.tool;
       if (tool !== undefined) {
-        addOwed(`the \`${tool}\` call made on the answer turn did not run (tools were withheld), so its action is not done`, "refused-answer-turn");
+        addOwed(`the \`${tool}\` call made on the answer turn did not run (tools were withheld), so its action is not done`, "refused-answer-turn", tool);
       }
     }
   }
@@ -232,9 +257,9 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
     if (s.type !== "observation" || r?.success !== false || s.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) return;
     const due = owed(r.toolName, at);
     if (due === undefined || failedCallGoalMet(steps, at, due.tool, due.series, schemaOf)) return;
-    addOwed(`the \`${due.tool}\` call failed and no later \`${due.tool}\` call succeeded, so its action is not done`, "failed-write");
+    addOwed(`the \`${due.tool}\` call failed and no later \`${due.tool}\` call succeeded, so its action is not done`, "failed-write", due.tool);
   });
-  return items;
+  return { items, toolsOf };
 }
 
 const isCallStep = (s: ReasoningStep | undefined): boolean => s?.type === "action" || s?.type === "observation";

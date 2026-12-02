@@ -194,7 +194,8 @@ export interface PendingBatchRunner {
  * Run the kernel terminal pipeline over a finished loop's state. The entry
  * first settles a tool batch the model emitted but no act ran
  * ({@link settlePendingBatch}: drain it once on the iteration cap when it
- * writes an outstanding deliverable, otherwise record it as dropped). The
+ * writes an outstanding deliverable or calls a tool the exit gate still owes,
+ * otherwise record it as dropped). The
  * fences are then derived, once, before any step runs.
  */
 export function runKernelTerminalPipeline(
