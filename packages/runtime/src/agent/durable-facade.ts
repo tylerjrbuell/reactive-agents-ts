@@ -445,11 +445,13 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
         },
 
         /**
-         * Ask a live durable run of this agent to pause at its next iteration
-         * boundary. The run's final checkpoint is written, its row becomes
-         * `paused` and its own `run()` / `runStream()` call ends; continue it
-         * with `resumeRun(runId)`. A tool already running finishes first and is
-         * journaled. Resolves once the pause is persisted; `false` when this
+         * Ask a live durable run of this agent to pause. It takes effect within
+         * ~500ms: an in-flight model call is cut (and issued again on resume).
+         * The run's final checkpoint is written, its row becomes `paused` and
+         * its own `run()` / `runStream()` call ends; continue it with
+         * `resumeRun(runId)`. A tool already running finishes first and is
+         * journaled (only terminate cuts a running tool).
+         * Resolves once the pause is persisted; `false` when this
          * agent has no live run with that id (finished, or live elsewhere).
          */
         pauseRun(runId: string): Effect.Effect<boolean> {

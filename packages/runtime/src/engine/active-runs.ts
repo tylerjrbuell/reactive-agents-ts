@@ -16,9 +16,10 @@ export interface ActiveRuns {
   /** Track a live run; returns its (idempotent) release, called once the run's end is persisted. */
   readonly register: (runId: string, controller: RunController) => () => void;
   /**
-   * Ask a live run to stop at its next iteration boundary and wait until its
-   * end is persisted. A tool already running finishes first (its result is
-   * journaled). `false` when no live run in this agent has that id.
+   * Ask a live run to stop (within ~500ms; an in-flight model call is cut)
+   * and wait until its end is persisted. A tool already running finishes
+   * first (its result is journaled); only terminate cuts a running tool.
+   * `false` when no live run in this agent has that id.
    */
   readonly request: (runId: string, kind: UserStopKind) => Promise<boolean>;
   /** Ids of the runs live in this agent now. */

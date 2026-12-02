@@ -1007,14 +1007,14 @@ export class ReactiveAgent<TOut = unknown> {
     }
 
     /**
-     * Pause a live durable run at its next iteration boundary (see `makeDurableFacade().pauseRun`). Continue it with `resumeRun(runId)`.
-     * Resolves once the pause is persisted; `false` when this agent has no live run with that id.
+     * Pause a live durable run within ~500ms, cutting an in-flight model call; a running tool finishes first (see `makeDurableFacade().pauseRun`).
+     * Continue it with `resumeRun(runId)`. Resolves once the pause is persisted; `false` when this agent has no live run with that id.
      */
     async pauseRun(runId: string): Promise<boolean> {
         return runFacadeEffect(this.runtime, this._durable().pauseRun(runId))
     }
 
-    /** Stop a live durable run at its next iteration boundary; like `pauseRun`, but the row reads `stopped`. Continue it with `resumeRun(runId)`. */
+    /** Stop a live durable run; like `pauseRun` (cuts an in-flight model call, a running tool finishes), but the row reads `stopped`. Continue it with `resumeRun(runId)`. */
     async stopRun(runId: string): Promise<boolean> {
         return runFacadeEffect(this.runtime, this._durable().stopRun(runId))
     }
@@ -1069,9 +1069,9 @@ export class ReactiveAgent<TOut = unknown> {
      * with `StreamCompleted`, `StreamError` or `StreamCancelled`. `for await` and
      * `handle.next()` both work.
      *
-     * terminate() — hard abort (StreamCancelled), same as passing an AbortSignal.
-     * stop()      — graceful: runs synthesis, emits StreamCompleted.
-     * pause()     — freeze at next iteration boundary; await resume().
+     * terminate() — hard abort (StreamCancelled), same as passing an AbortSignal; the only verb that cuts a running tool.
+     * stop()      — graceful within ~500ms: cuts an in-flight model call (a running tool finishes), runs synthesis, emits StreamCompleted.
+     * pause()     — freeze within ~500ms, cutting an in-flight model call (a running tool finishes); await resume().
      * resume()    — continue from paused state.
      * status()    — current RunStatus.
      * inspect()   — live kernel-state introspection (iteration/steps/messages/

@@ -371,7 +371,7 @@ export interface RunInspection {
  * return value before the verb fires (§7.3 queue-on-verb semantics).
  *
  * Four verbs:
- *   pause()     — freeze at next phase boundary; await resume()
+ *   pause()     — freeze, cutting an in-flight model call (a running tool finishes); await resume()
  *   resume()    — continue from paused state
  *   stop()      — graceful: run synthesis, emit StreamCompleted
  *   terminate() — hard: abort fiber, emit StreamCancelled
@@ -498,7 +498,8 @@ export class RunController implements RunControllerLike { // RunControllerLike f
     }
 
     /**
-     * Graceful stop at the next iteration boundary.
+     * Graceful stop: the kernel cuts an in-flight model call within ~500ms; a
+     * running tool finishes first (only {@link terminate} cuts a running tool).
      * @param kind - The stop kind recorded for a durable run's end.
      * @param reason - Free text kept for {@link cancelReason} (e.g. `"SIGTERM"`).
      */
