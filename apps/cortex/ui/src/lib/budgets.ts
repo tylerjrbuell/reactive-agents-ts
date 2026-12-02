@@ -180,7 +180,7 @@ export const SCOPE_OPTIONS: readonly { readonly value: BudgetScope; readonly lab
 ];
 
 export const PERIOD_OPTIONS: readonly { readonly value: BudgetPeriod; readonly label: string }[] = [
-  { value: "run", label: "Per run (the framework stops the run)" },
+  { value: "run", label: "Per run (cap checked during the run)" },
   { value: "day", label: "Per day (UTC)" },
   { value: "month", label: "Per month (UTC)" },
 ];
