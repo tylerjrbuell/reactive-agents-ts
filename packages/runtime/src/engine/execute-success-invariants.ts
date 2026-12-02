@@ -20,6 +20,7 @@ import { deriveReceiptDeliverables } from "../builder/helpers.js";
 import { readPosture } from "../chat/todo-seed.js";
 import { isMetaTool } from "@reactive-agents/reasoning";
 import { readRunLedger } from "./run-ledger-scope.js";
+import { readObservedDialect, type ObservedDialect } from "./util.js";
 import { readTerminalOutcome } from "./finalize/terminal-outcome-read.js";
 import { isPausedResult } from "./finalize/run-finalize.js";
 import {
@@ -47,12 +48,7 @@ export interface SuccessInvariantsDeps {
 
 export interface SuccessInvariantsResult {
   readonly terminatedByRaw: TerminatedBy;
-  readonly dialectObserved:
-    | "native-fc"
-    | "fenced-json"
-    | "pseudo-code"
-    | "nameless-shape"
-    | "none";
+  readonly dialectObserved: ObservedDialect;
   readonly executionSucceeded: boolean;
 }
 
@@ -82,9 +78,8 @@ export function deriveExecutionSuccess(
     ctx.metadata.rawTerminatedBy = rr.metadata.rawTerminatedBy;
   }
 
-  // Extract dialect from reasoning metadata (set by Task 13 resolver threading)
-  const dialectObserved = ((rr?.metadata as { lastDialectObserved?: string } | undefined)?.lastDialectObserved ?? "none") as
-    "native-fc" | "fenced-json" | "pseudo-code" | "nameless-shape" | "none";
+  // The dialect the kernel last resolved (normalizeReasoningResult keeps it).
+  const dialectObserved = readObservedDialect(rr?.metadata);
 
   // A run paused at an approval gate or a pending interaction has not ended.
   // Its success bit is false (it delivered nothing yet), but no veto runs on

@@ -43,9 +43,33 @@ describe("registerExecutionEventCollectors", () => {
       }),
     );
     expect(log).toEqual([
-      { toolName: "web-search", durationMs: 12, success: true, iteration: 4, arguments: { q: "x" } },
-      { toolName: "calc", durationMs: 3, success: false, iteration: 4 },
+      { toolName: "web-search", durationMs: 12, success: true, iteration: 4, reply: "step:4", arguments: { q: "x" } },
+      { toolName: "calc", durationMs: 3, success: false, iteration: 4, reply: "step:4" },
     ]);
+  });
+
+  it("keys each call by the model reply that requested it, not the step cursor the kernel advances between calls", async () => {
+    const log = await withCollectors((eb, c) =>
+      Effect.gen(function* () {
+        const call = (callId: string, extra: Record<string, unknown>) =>
+          eb.publish({ _tag: "ToolCallCompleted", taskId: "t1", toolName: "file-read", callId, durationMs: 1, success: true, ...extra });
+        const step = (n: number) =>
+          eb.publish({ _tag: "ReasoningStepCompleted", taskId: "t1", strategy: "reactive", step: n, totalSteps: n });
+        // One reply (llm-1) with two calls; the kernel's observation step lands between them.
+        yield* step(2);
+        yield* call("a", { llmCallId: "llm-1", iteration: 0 });
+        yield* step(3);
+        yield* call("b", { llmCallId: "llm-1", iteration: 0 });
+        // No LLM call id: the pass and iteration the emitter stamped.
+        yield* step(5);
+        yield* call("c", { kernelPass: "p", iteration: 1 });
+        yield* step(6);
+        yield* call("d", { kernelPass: "p", iteration: 1 });
+        yield* call("e", { kernelPass: "q", iteration: 1 });
+        return c.toolCallLog.map((e) => e.reply);
+      }),
+    );
+    expect(log).toEqual(["llm:llm-1", "llm:llm-1", "iter:p:1", "iter:p:1", "iter:q:1"]);
   });
 
   it("records a tool-selection rationale only when ToolCallStarted carries one", async () => {

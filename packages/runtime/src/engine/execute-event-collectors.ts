@@ -37,9 +37,28 @@ export type ToolCallEntry = {
   readonly durationMs: number;
   readonly success: boolean;
   readonly iteration: number;
+  /**
+   * The model reply that requested the call: its LLM call id, else the kernel
+   * pass and iteration the emitter stamped. Calls sharing it were batched in
+   * one reply (the parallel-iteration count groups by it). `iteration` above
+   * is a reasoning-step cursor the kernel advances between the calls of one
+   * reply, so it cannot group them. Absent on hand-built logs.
+   */
+  readonly reply?: string;
   /** Tool arguments when the emitter carried them (`ToolCallCompleted.args`); absent otherwise. */
   readonly arguments?: Record<string, unknown>;
 };
+
+/** Grouping key for "same model reply" (see {@link ToolCallEntry.reply}). */
+export const replyKeyOf = (
+  event: { readonly llmCallId?: string; readonly kernelPass?: string; readonly iteration?: number },
+  stepCursor: number,
+): string =>
+  event.llmCallId !== undefined
+    ? `llm:${event.llmCallId}`
+    : event.iteration !== undefined
+      ? `iter:${event.kernelPass ?? ""}:${event.iteration}`
+      : `step:${stepCursor}`;
 
 /** One structured rationale entry (tool-selection / milestone / termination). */
 export type RationaleEntry = {
@@ -91,7 +110,7 @@ export const registerExecutionEventCollectors = (
     // turn share the same `iteration` value. ReasoningStepCompleted fires per
     // iteration and carries `event.step` — we read it via a mutable counter.
     let _currentKernelIteration = 0;
-    const toolCallLog: { toolName: string; durationMs: number; success: boolean; iteration: number }[] = [];
+    const toolCallLog: ToolCallEntry[] = [];
     const rationaleLog: {
       iteration: number;
       decision: string;
@@ -110,6 +129,7 @@ export const registerExecutionEventCollectors = (
             durationMs: event.durationMs,
             success: event.success,
             iteration: _currentKernelIteration,
+            reply: replyKeyOf(event, _currentKernelIteration),
             ...(args !== null && typeof args === "object" && !Array.isArray(args)
               ? { arguments: args as Record<string, unknown> }
               : {}),

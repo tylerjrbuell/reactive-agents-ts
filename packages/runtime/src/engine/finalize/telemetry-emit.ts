@@ -48,7 +48,7 @@ import {
 import { diffClassifierAccuracy } from "../../classifier-accuracy.js";
 import { isSubagentCall } from "../../subagent-telemetry.js";
 import { computeArgValidityRate } from "../../arg-validity.js";
-import { extractTaskText, toRiWireOutcome, type RunOutcomeClass } from "../util.js";
+import { extractTaskText, toRiWireOutcome, type ObservedDialect, type RunOutcomeClass } from "../util.js";
 import type { ToolCallEntry } from "../execute-event-collectors.js";
 import { readActOrAnswerCounts } from "./act-or-answer-read.js";
 
@@ -114,7 +114,7 @@ export interface TelemetryEmitDeps {
   readonly entropyLog: readonly EntropyLogEntry[];
   readonly toolCallLog: readonly ToolCallEntry[];
   readonly effectiveRequiredTools: readonly string[] | undefined;
-  readonly dialectObserved: "native-fc" | "fenced-json" | "pseudo-code" | "nameless-shape" | "none";
+  readonly dialectObserved: ObservedDialect;
 }
 
 // ─── Main export ──────────────────────────────────────────────────────────────
@@ -160,6 +160,9 @@ export const emitTelemetryRunReport = (
 
         const modelId = String(ctx.selectedModel ?? config.defaultModel ?? "unknown");
         const toolsUsed = [...new Set(toolCallLog.map(t => t.toolName))];
+        // Calls keyed by the model reply that requested them, so a batched
+        // reply counts as one parallel iteration (RunReport and observation alike).
+        const replyLog = toolCallLog.map((t) => ({ turn: t.reply ?? t.iteration, toolName: t.toolName }));
 
         // Derive subagent invocations from toolCallLog.
         // Custom agent tool names come from the builder's agentTools config.
@@ -252,13 +255,8 @@ export const emitTelemetryRunReport = (
             entropyOscillationCount: entropyOscillationCount(entropyLog),
             finalCompositeEntropy: finalCompositeEntropy(entropyLog),
             entropyAreaUnderCurve: entropyAreaUnderCurve(entropyLog),
-            // Parallel turn count — uses real kernel iteration from ToolCallCompleted events
-            parallelTurnCount: countParallelTurnsFromLog(
-              toolCallLog.map((t) => ({
-                turn: t.iteration,
-                toolName: t.toolName,
-              })),
-            ),
+            // Model replies that carried 2+ tool calls (grouped by reply, see replyLog).
+            parallelTurnCount: countParallelTurnsFromLog(replyLog),
             // Classifier accuracy diff (Task 14)
             classifierFalsePositives: classifierAcc.falsePositives,
             classifierFalseNegatives: classifierAcc.falseNegatives,
@@ -279,10 +277,7 @@ export const emitTelemetryRunReport = (
         try {
           const observation = buildRunObservation({
             modelId,
-            toolCallLog: toolCallLog.map((t) => ({
-              turn: t.iteration,
-              toolName: t.toolName,
-            })),
+            toolCallLog: replyLog,
             totalTurns: ctx.iteration,
             dialect: dialectObserved,
             classifierRequired: effectiveRequiredTools ?? [],

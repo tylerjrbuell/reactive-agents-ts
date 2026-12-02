@@ -396,8 +396,30 @@ export type ExecutionReasoningResult = {
      * silently drops any field not explicitly listed here.
      */
     scratchpad?: Readonly<Record<string, string>>;
+    /**
+     * The tool-call dialect the kernel last resolved (`state.meta.lastDialectObserved`,
+     * relayed by `kernelTerminalMetadata`). Calibration learning and the RunReport
+     * read it; the whitelist rebuild dropped it, so every observation recorded
+     * "none" (calibration-by-class spike, 2026-12-02).
+     */
+    lastDialectObserved?: ObservedDialect;
   };
 };
+
+/** The tool-call dialects a run observation records (`RunObservation.dialect`). */
+export type ObservedDialect = "native-fc" | "fenced-json" | "pseudo-code" | "nameless-shape" | "none";
+
+const OBSERVED_DIALECTS: readonly ObservedDialect[] = ["native-fc", "fenced-json", "pseudo-code", "nameless-shape", "none"];
+
+/**
+ * The observed dialect on a reasoning result's metadata, or "none" when it is
+ * absent or not a known dialect (a run that made no tool call).
+ */
+export function readObservedDialect(metadata: unknown): ObservedDialect {
+  if (typeof metadata !== "object" || metadata === null) return "none";
+  const raw: unknown = Reflect.get(metadata, "lastDialectObserved");
+  return OBSERVED_DIALECTS.find((d) => d === raw) ?? "none";
+}
 
 export function normalizeReasoningResult(
   value: unknown,
@@ -535,6 +557,8 @@ export function normalizeReasoningResult(
         typeof md.scratchpad === "object" && md.scratchpad !== null
           ? (md.scratchpad as Readonly<Record<string, string>>)
           : undefined,
+      // Same whitelist-drop class: the observed dialect feeds the run observation.
+      lastDialectObserved: md.lastDialectObserved === undefined ? undefined : readObservedDialect(md),
     },
   };
 }

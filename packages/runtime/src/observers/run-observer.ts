@@ -1,7 +1,8 @@
 import { appendObservation, type RunObservation } from "@reactive-agents/reactive-intelligence";
 
 export interface ToolCallLogEntry {
-  readonly turn: number;
+  /** The model reply that requested the call; calls sharing it were batched in one reply. */
+  readonly turn: number | string;
   readonly toolName: string;
 }
 
@@ -36,7 +37,7 @@ export interface PersistOptions {
  * without re-implementing the logic.
  */
 export function countParallelTurnsFromLog(toolCallLog: readonly ToolCallLogEntry[]): number {
-  const turnCallCounts = new Map<number, number>();
+  const turnCallCounts = new Map<number | string, number>();
   for (const entry of toolCallLog) {
     turnCallCounts.set(entry.turn, (turnCallCounts.get(entry.turn) ?? 0) + 1);
   }
