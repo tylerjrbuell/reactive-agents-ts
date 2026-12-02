@@ -34,6 +34,7 @@ import { isTemplatedTerminateReason } from "../../loop/terminate-reason.js";
 import type { ArbitrationContext } from "./arbitration-types.js";
 import { arbitrateAndApply, arbitrationContextFromState } from "./arbitrator.js";
 import { terminatedByOfIntent, type ModelAnswerIntent } from "./intent-terminated-by.js";
+import { guardDisabled } from "../../../harness-config.js";
 
 /** The gate's decision on a model proposal and the next state. `arbiter` = the Arbitrator owned it outright. */
 export interface ModelExitDisposition {
@@ -53,8 +54,13 @@ export function disposeModelExit(
   intent: ModelAnswerIntent,
   extraMeta?: Record<string, unknown>,
 ): Effect.Effect<ModelExitDisposition, never, never> {
-  const contextOf = (s: KernelState) =>
-    arbitrationContextFromState(s, { task: input.task, requiredTools: input.requiredTools, currentTurnText: input.currentTurnText });
+  // The grounding redirect's off-switch rides the context of the one path a
+  // model answer reaches the grounded-terminal gate by.
+  const groundingOff = guardDisabled(input.harness, "grounding_redirect") ? { groundingRedirectOff: true as const } : {};
+  const contextOf = (s: KernelState): ArbitrationContext => ({
+    ...arbitrationContextFromState(s, { task: input.task, requiredTools: input.requiredTools, currentTurnText: input.currentTurnText }),
+    ...groundingOff,
+  });
   const ctx = contextOf(state);
   if (arbiterOwnsClaim(ctx, intent)) {
     return Effect.succeed({ decision: "arbiter", state: arbitrateAndApply(state, intent, ctx, extraMeta) });

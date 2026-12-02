@@ -13,11 +13,13 @@ import { ObservableLogger } from "@reactive-agents/observability";
 import type { LogEvent } from "@reactive-agents/observability";
 import { transitionState, asKernelStateLike } from "../../../kernel/state/kernel-state.js";
 import type { KernelState, KernelRunOptions, EventBusInstance } from "../../../kernel/state/kernel-state.js";
-import { appendGuidanceText } from "../../state/guidance-channel.js";
+import { appendGuidanceText, contributeGuidance } from "../../state/guidance-channel.js";
+import { resolveToolRecovery } from "../../state/tool-recovery.js";
+import { stepRecoveryFacts } from "../../loop/runner-helpers/recovery-steering.js";
 import type { StrategyServices } from "../../../kernel/utils/service-utils.js";
 import type { EntropyScoreLike } from "../../../kernel/loop/output-assembly.js";
 import type { HarnessPipeline } from "@reactive-agents/core";
-import { toolFailureStreak, toolCallArgsKey } from "./tool-failure-streak.js";
+import { toolFailureStreak, toolCallArgsKey, toolRecoveryPatchOf } from "./tool-failure-streak.js";
 import { namedUntriedRoute } from "./untried-route.js";
 import { evidenceProgress } from "../../assessment/guard-adapters.js";
 
@@ -466,6 +468,19 @@ export function runReactiveObserver(
                   const np = patch as { kind: "append-system-nudge"; text: string };
                   // Merge into errorRecovery so think.ts renders it in the next Guidance: block
                   s = transitionState(s, { pendingGuidance: appendGuidanceText(s.pendingGuidance, "errorRecovery", np.text) });
+                  break
+                }
+                case "tool-recovery": {
+                  // The tool-failure redirect's facts feed the kernel's ONE
+                  // recovery decision (state/tool-recovery.ts); no text of its own.
+                  const redirect = toolRecoveryPatchOf(patch);
+                  if (redirect === undefined) break;
+                  const decision = resolveToolRecovery(s.pendingGuidance?.toolRecovery, {
+                    facts: stepRecoveryFacts(s.steps, redirect),
+                    source: "controller",
+                    trigger: "controller",
+                  });
+                  s = transitionState(s, { pendingGuidance: contributeGuidance(s.pendingGuidance, [{ kind: "toolRecovery", decision }]) });
                   break
                 }
                 case "request-strategy-switch": {

@@ -1076,7 +1076,7 @@ describe("runKernel — required tools guard", () => {
         );
       }
 
-      if (callCount === 4 && typeof state.pendingGuidance?.errorRecovery === "string" && state.pendingGuidance.errorRecovery.includes("alternate path")) {
+      if (callCount === 4 && typeof state.pendingGuidance?.toolRecovery?.text === "string" && state.pendingGuidance.toolRecovery.text.includes("alternate path")) {
         const tools = new Set(state.toolsUsed);
         tools.add("http-get");
         return Effect.succeed(

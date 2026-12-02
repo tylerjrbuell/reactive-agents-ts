@@ -17,6 +17,7 @@ import { Effect } from "effect";
 import { openSignal, type PendingSignalRef, type SignalTarget } from "../../state/signal-ledger.js";
 import { transitionState, type KernelState, type PendingGuidance } from "../../state/kernel-state.js";
 import { emitHarnessSignalInjected } from "../../utils/diagnostics.js";
+import { toolRecoveryTarget, type ToolRecoveryDecision } from "../../state/tool-recovery.js";
 
 type InjectedSignalKind = Parameters<typeof emitHarnessSignalInjected>[0]["signalKind"];
 
@@ -79,30 +80,40 @@ export function injectSignal(state: KernelState, args: InjectSignalArgs): Effect
 }
 
 /**
- * Effect-classifier target for a tool-failure recovery steer: an offered
- * alternative when one exists, else a retry of the failed tool. The tool name
- * is REQUIRED by `classifySignalEffect` for both policies — without it the
- * effect degrades to ambiguous/ignored regardless of what the model did.
+ * Record the turn's ONE tool-recovery decision (state/tool-recovery.ts) when
+ * it reaches the model: one `harness-signal-injected` per turn, origin
+ * `tool-recovery:<branch>`, so activity keys read
+ * `signal:redirect@tool-recovery:retry` or `...:switch`. `sources` says which
+ * writers fed it (`kernel-steer`, `controller`). No-op when the decision is
+ * absent or the sent guidance does not carry its line (plan posture, a
+ * `prompt.guidance` transform that dropped it).
  */
-export function recoveryTarget(recovery: {
-  readonly failedUnresolved: readonly string[];
-  readonly alternativeCandidates: readonly string[];
-  readonly policyBlocked?: readonly string[];
-  readonly broken?: readonly { readonly toolName: string; readonly routedVia?: string }[];
-}): SignalTarget {
-  // A policy refusal never names an alternate (recovery-steering fix B): the
-  // steer asks for a retry of the SAME tool, so that is what to classify.
-  const blocked = recovery.policyBlocked?.[0];
-  if (blocked !== undefined) return { policy: "denied-tool-retry", tool: blocked };
-  // A broken tool is never retried (the steer says so): classify against the
-  // route the run took around it, or the first alternate; else nothing to check.
-  const dead = recovery.broken?.[0];
-  if (dead?.routedVia !== undefined) return { policy: "alternate-tool", tool: dead.routedVia };
-  const alternate = recovery.alternativeCandidates[0];
-  if (alternate !== undefined) return { policy: "alternate-tool", tool: alternate };
-  if (dead !== undefined) return { policy: "other" };
-  const failed = recovery.failedUnresolved[0];
-  return failed !== undefined ? { policy: "denied-tool-retry", tool: failed } : { policy: "other" };
+export function emitToolRecoveryRendered(
+  state: Pick<KernelState, "taskId" | "iteration">,
+  decision: ToolRecoveryDecision | undefined,
+  sentGuidance: string | null | undefined,
+): Effect.Effect<void, never> {
+  if (decision === undefined || !sentGuidance?.includes(decision.text)) return Effect.void;
+  const target = toolRecoveryTarget(decision);
+  return emitHarnessSignalInjected({
+    taskId: state.taskId,
+    iteration: state.iteration,
+    signalKind: "redirect",
+    origin: `tool-recovery:${decision.branch}`,
+    content: decision.text,
+    ...(target.tool !== undefined ? { targetTool: target.tool } : {}),
+    ...(target.policy !== undefined ? { targetPolicy: target.policy } : {}),
+    metadata: {
+      branch: decision.branch,
+      tool: decision.facts.tool,
+      repeats: decision.facts.repeats,
+      sources: decision.sources,
+      trigger: decision.trigger,
+      ...(decision.facts.notExecuted === true ? { notExecuted: true } : {}),
+      ...(decision.facts.argumentRejected === true ? { argumentRejected: true } : {}),
+      ...(decision.facts.route !== undefined ? { route: decision.facts.route } : {}),
+    },
+  });
 }
 
 /** Effect-classifier target for a missing-required-tool nudge (first missing tool). */

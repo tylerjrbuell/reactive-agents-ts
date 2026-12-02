@@ -28,6 +28,13 @@ import {
 import { canSubstitute } from "./tool-substitution.js";
 import { brokenTools, type BrokenTool } from "./tool-health.js";
 import { isArgumentValidationError } from "../../capabilities/act/recovery-hint.js";
+import {
+  decideToolRecovery,
+  resolveToolRecovery,
+  toolRecoveryText,
+  type ToolRecoveryDecision,
+  type ToolRecoveryFacts,
+} from "../../state/tool-recovery.js";
 
 export type ToolFailureRecovery = {
   readonly failedUnresolved: readonly string[];
@@ -60,6 +67,10 @@ export type ToolFailureRecovery = {
    * rejected notion-create-pages call to notion-update-page, which cannot create.
    */
   readonly argumentRejected?: readonly string[];
+  /** Subset of `failedUnresolved` whose most-recent failure never ran (`ObservationResult.notExecuted`). */
+  readonly notExecuted?: readonly string[];
+  /** Consecutive executed failures per failed tool since its last success (absent = 1). */
+  readonly repeats?: Readonly<Record<string, number>>;
 };
 
 export type RecoverySteeringKind = "stall" | "loop";
@@ -106,73 +117,111 @@ export function buildRecoverySteeringGuidance(
   maxFailureRecoveryRedirects: number,
   kind: RecoverySteeringKind,
 ): string {
-  const progress = `(${failureRecoveryRedirects}/${maxFailureRecoveryRedirects})`;
-
-  // Policy arm (fix B, 2026-10-23): a refusal cannot be lifted by tool
-  // rotation — NEVER name an alternate tool here. Re-surface the denial's own
-  // remedy and point the model back at the SAME tool's arguments.
-  const blockedTool = recovery.policyBlocked?.[0];
-  if (blockedTool !== undefined) {
-    const excerpt = recovery.policyErrors?.[blockedTool];
-    const remedy =
-      excerpt !== undefined && excerpt.length > 0 ? ` Its error states the remedy: "${excerpt}".` : "";
-    if (kind === "stall") {
-      return (
-        `Recovery required: ${blockedTool} was refused by tool policy.${remedy} ` +
-        `Fix ${blockedTool}'s own arguments per that error and retry it — no alternate tool can lift a policy denial. Do not finalize yet. ${progress}`
-      );
-    }
-    return (
-        `Recovery required: loop detected after policy-blocked tool ${blockedTool}.${remedy} ` +
-        `Retrying other tools cannot help — fix ${blockedTool}'s own arguments per the error before completion. ${progress}`
-    );
-  }
-
-  // Broken-tool arm: a tool that has failed over and over is unavailable, not
-  // mistyped. NEVER say "retry" for it; if the run already routed around it,
-  // say so (the campaign's misleading-guidance case: "retry web-search" after
-  // the model had switched to http-get).
-  const dead = recovery.broken?.[0];
-  if (dead !== undefined) {
-    const down = `${dead.toolName} is unavailable (it failed ${dead.failureStreak} times in a row)`;
-    if (dead.routedVia !== undefined) {
-      return (
-        `Recovery required: ${down} and you already have results from ${dead.routedVia}. ` +
-        `Do not call ${dead.toolName} again; continue the task with the evidence you have. ${progress}`
-      );
-    }
-    const alt = recovery.alternativeCandidates[0];
-    return (
-      `Recovery required: ${down}; retrying it will not help. ` +
-      (alt !== undefined ? `Use ${alt} instead, or ` : "") +
-      `deliver what you have and state that ${dead.toolName} was unavailable. ${progress}`
-    );
-  }
-
-  const nextPath =
-    recovery.alternativeCandidates[0] ??
-    recovery.failedUnresolved[0] ??
-    "an available tool";
-  const failedList = recovery.failedUnresolved.join(", ");
-
-  if (recovery.alternativeCandidates.length > 0) {
-    if (kind === "stall") {
-      return (
-        `Recovery required: prior tool path failed (${failedList}). Try an alternate path now: ${nextPath}. Do not finalize yet. ${progress}`
-      );
-    }
-    return (
-      `Recovery required: loop detected after failed tool path (${failedList}). Try alternate path ${nextPath} before completion. ${progress}`
-    );
-  }
-  if (kind === "stall") {
-    return (
-      `Recovery required: prior tool path failed (${failedList}). Retry ${nextPath} with corrected arguments/evidence. Do not finalize yet. ${progress}`
-    );
-  }
-  return (
-    `Recovery required: loop detected after failed tool path (${failedList}). Retry ${nextPath} with corrected arguments before completion. ${progress}`
+  const facts = recoveryFactsOf(recovery);
+  return toolRecoveryText(
+    decideToolRecovery(facts),
+    facts,
+    kind,
+    recoveryProgress(failureRecoveryRedirects, maxFailureRecoveryRedirects),
   );
+}
+
+/**
+ * The kernel steer's contribution to this turn's one recovery decision,
+ * folded with whatever the RI controller already contributed this turn
+ * (`state.pendingGuidance.toolRecovery`). Write it with the
+ * `{ kind: "toolRecovery", decision }` guidance signal.
+ */
+export function steerRecoveryDecision(
+  state: Pick<KernelState, "pendingGuidance">,
+  recovery: ToolFailureRecovery,
+  failureRecoveryRedirects: number,
+  maxFailureRecoveryRedirects: number,
+  kind: RecoverySteeringKind,
+  focus?: RecoveryFocus,
+): ToolRecoveryDecision {
+  return resolveToolRecovery(state.pendingGuidance?.toolRecovery, {
+    facts: recoveryFactsOf(recovery, focus),
+    source: "kernel-steer",
+    trigger: kind,
+    progress: recoveryProgress(failureRecoveryRedirects, maxFailureRecoveryRedirects),
+  });
+}
+
+/** The tool a steer is about when its trigger names one (the repeated-failure redirect), and its streak. */
+export interface RecoveryFocus {
+  readonly tool: string;
+  readonly repeats: number;
+}
+
+/** The redirect counter the kernel steer shows, e.g. `(1/2)`. */
+export function recoveryProgress(failureRecoveryRedirects: number, maxFailureRecoveryRedirects: number): string {
+  return `(${failureRecoveryRedirects}/${maxFailureRecoveryRedirects})`;
+}
+
+/**
+ * The scan's facts about the tool the steer is about, for the one recovery
+ * decision (state/tool-recovery.ts). The tool is the policy-refused one, else
+ * the persistently failing one, else the first unresolved failure (fix B
+ * order: a policy refusal is never steered to an alternate tool).
+ */
+export function recoveryFactsOf(recovery: ToolFailureRecovery, focus?: RecoveryFocus): ToolRecoveryFacts {
+  const dead = recovery.broken?.[0];
+  const tool =
+    focus?.tool ?? recovery.policyBlocked?.[0] ?? dead?.toolName ?? recovery.failedUnresolved[0] ?? "an available tool";
+  const policyExcerpt = recovery.policyErrors?.[tool];
+  const route = recovery.alternativeCandidates[0];
+  const unavailable = recovery.broken?.find((b) => b.toolName === tool);
+  return {
+    tool,
+    failedTools: recovery.failedUnresolved,
+    repeats: Math.max(recovery.repeats?.[tool] ?? 1, focus?.repeats ?? 1),
+    ...(recovery.notExecuted?.includes(tool) === true ? { notExecuted: true as const } : {}),
+    ...(recovery.policyBlocked?.includes(tool) === true ? { policy: policyExcerpt !== undefined ? { excerpt: policyExcerpt } : {} } : {}),
+    ...(unavailable !== undefined
+      ? { unavailable: { streak: unavailable.failureStreak, ...(unavailable.routedVia !== undefined ? { routedVia: unavailable.routedVia } : {}) } }
+      : {}),
+    ...(recovery.argumentRejected?.includes(tool) === true ? { argumentRejected: true as const } : {}),
+    ...(route !== undefined ? { route } : {}),
+  };
+}
+
+/**
+ * Facts about one tool for the same decision, from a writer that names the
+ * tool (the RI controller's tool-failure redirect: tool, batch streak,
+ * rejected arguments, a named untried route; loop guidance: the looped tool)
+ * plus what the step record says about that tool's latest failure (never
+ * ran, policy refusal, persistently failing).
+ */
+export function stepRecoveryFacts(
+  steps: readonly ReasoningStep[],
+  redirect: { readonly tool: string; readonly streak: number; readonly argumentsRejected?: boolean; readonly route?: string },
+): ToolRecoveryFacts {
+  let lastError: string | undefined;
+  let lastNotExecuted = false;
+  for (const step of steps) {
+    if (step.type !== "observation" || step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) continue;
+    const result = step.metadata?.observationResult;
+    if (result?.toolName !== redirect.tool || result.success !== false) continue;
+    lastError = result.displayText || step.content || "";
+    lastNotExecuted = result.notExecuted === true;
+  }
+  const unavailable = brokenTools(steps).find((b) => b.toolName === redirect.tool);
+  const policyDenied = lastError !== undefined && lastError.length > 0 && isPolicyDeniedToolError(lastError);
+  return {
+    tool: redirect.tool,
+    failedTools: [redirect.tool],
+    repeats: Math.max(1, redirect.streak),
+    ...(lastNotExecuted ? { notExecuted: true as const } : {}),
+    ...(policyDenied && lastError !== undefined
+      ? { policy: { excerpt: lastError.length > POLICY_ERROR_EXCERPT_CHARS ? `${lastError.slice(0, POLICY_ERROR_EXCERPT_CHARS)}…` : lastError } }
+      : {}),
+    ...(unavailable !== undefined
+      ? { unavailable: { streak: unavailable.failureStreak, ...(unavailable.routedVia !== undefined ? { routedVia: unavailable.routedVia } : {}) } }
+      : {}),
+    ...(redirect.argumentsRejected === true ? { argumentRejected: true as const } : {}),
+    ...(redirect.route !== undefined ? { route: redirect.route } : {}),
+  };
 }
 
 /**
@@ -215,6 +264,8 @@ export function getToolFailureRecoveryFromSteps(
   const successful = new Set<string>(Object.keys(opts.evidence.successfulCounts));
   /** Most-recent executed-failure text per tool — drives the policy-denial classification. */
   const lastErrorByTool = new Map<string, string>();
+  /** Whether each tool's most-recent failure never ran. */
+  const lastNotExecutedByTool = new Map<string, boolean>();
 
   for (const step of steps) {
     // A guard's refusal is not the tool's error: the call never ran.
@@ -225,6 +276,7 @@ export function getToolFailureRecoveryFromSteps(
     const toolName = result?.toolName;
     if (toolName && result.success === false) {
       lastErrorByTool.set(toolName, result.displayText || step.content || "");
+      lastNotExecutedByTool.set(toolName, step.metadata?.observationResult?.notExecuted === true);
     }
   }
 
@@ -292,6 +344,12 @@ export function getToolFailureRecoveryFromSteps(
     policyErrors,
     broken: brokenTools(steps).filter((b) => failedUnresolvedSet.has(b.toolName)),
     argumentRejected,
+    notExecuted: failedUnresolved.filter((name) => lastNotExecutedByTool.get(name) === true),
+    repeats: Object.fromEntries(
+      brokenTools(steps, 1)
+        .filter((b) => failedUnresolvedSet.has(b.toolName))
+        .map((b) => [b.toolName, b.failureStreak]),
+    ),
   };
 }
 

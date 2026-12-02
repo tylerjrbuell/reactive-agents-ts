@@ -99,14 +99,21 @@ describe("recovery guidance never recommends retrying a tool the run routed arou
     expect(text).toContain("state that web-search was unavailable");
   });
 
-  it("CONTROL: a tool below the streak keeps the retry-with-corrected-arguments steer", () => {
-    const steps = repeat(BROKEN_TOOL_STREAK - 1, () => failed("web-search"));
-    const recovery = getToolFailureRecoveryFromSteps(steps, {
-      availableToolNames: ["web-search", "file-write"],
-      requiredTools: ["web-search"],
-      evidence: evidenceOf(steps),
-    });
-    expect(buildRecoverySteeringGuidance(recovery, 1, 2, "stall")).toContain("Retry web-search with corrected arguments");
+  it("CONTROL: a tool below the streak is not called unavailable (one failure: retry; repeated: switch)", () => {
+    const scan = (steps: readonly ReasoningStep[]) =>
+      getToolFailureRecoveryFromSteps(steps, {
+        availableToolNames: ["web-search", "file-write"],
+        requiredTools: ["web-search"],
+        evidence: evidenceOf(steps),
+      });
+    const once = [failed("web-search")];
+    expect(buildRecoverySteeringGuidance(scan(once), 1, 2, "stall")).toContain("Retry web-search with corrected arguments");
+    // The same failure repeated: one switch instruction (state/tool-recovery.ts), never "unavailable" below the streak.
+    const below = repeat(BROKEN_TOOL_STREAK - 1, () => failed("web-search"));
+    const steer = buildRecoverySteeringGuidance(scan(below), 1, 2, "stall");
+    expect(steer).toContain(`web-search failed ${BROKEN_TOOL_STREAK - 1} times in a row; repeating the call will not help`);
+    expect(steer).not.toContain("unavailable");
+    expect(steer).not.toContain("Retry web-search");
   });
 });
 

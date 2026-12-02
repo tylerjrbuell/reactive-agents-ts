@@ -39,27 +39,22 @@ export const toolFailureRedirectHandler: InterventionHandler<"tool-failure-redir
       })
     }
 
-    // A failure is often recoverable (missing file, bad arguments): do not
-    // claim the tool is unavailable or order a final answer. Point at the
-    // error and ask for a changed approach.
-    // Rejected arguments: the tool works, so the fix is corrected arguments on
-    // the same tool (never another tool; kernel recovery steer a591f253e).
-    const text = route !== undefined
-      ? `"${decision.failingTool}" has failed ${decision.streakCount} times in a row with the same call. ` +
-        `Stop retrying it. You named \`${route}\` and have not tried it yet: try that route now. ` +
-        `If you have the evidence you need, answer from it.`
-      : decision.argumentsRejected === true
-      ? `"${decision.failingTool}" rejected its arguments ${decision.streakCount} times in a row. ` +
-        `Stop retrying the same call. Read the error above and call "${decision.failingTool}" again ` +
-        `with corrected arguments that match its parameters. ` +
-        `If you have the evidence you need, answer from it.`
-      : `"${decision.failingTool}" has failed ${decision.streakCount} times in a row. ` +
-        `Stop retrying that call. Read the error above, then change your approach: ` +
-        `different arguments, a different tool, or the next step of the task. ` +
-        `If you have the evidence you need, answer from it.`
+    // The redirect writes no text. It hands the kernel the facts it saw (tool,
+    // streak, rejected arguments, a named untried route); the kernel's ONE
+    // recovery decision picks retry or switch from them and from its own
+    // record, and renders one line. Before this, the controller's "stop
+    // retrying" nudge and the kernel's "retry X" steer shared one guidance
+    // slot: the steer replaced the nudge in 14 of 17 forked activations and
+    // contradicted it when both survived (guard fork ablation 2026-12-02).
     return Effect.succeed({
       applied: true,
-      patches: [{ kind: "append-system-nudge" as const, text }],
+      patches: [{
+        kind: "tool-recovery" as const,
+        tool: decision.failingTool,
+        streak: decision.streakCount,
+        ...(decision.argumentsRejected === true ? { argumentsRejected: true as const } : {}),
+        ...(route !== undefined ? { route } : {}),
+      }],
       cost: { tokensEstimated: 60, latencyMsEstimated: 0 },
       reason: `tool-streak-${decision.streakCount}`,
       telemetry: {

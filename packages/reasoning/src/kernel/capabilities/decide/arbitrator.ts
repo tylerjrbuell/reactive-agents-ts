@@ -23,7 +23,7 @@ import { budgetSignalOfState } from "./budget-signal.js";
 import { shouldVetoSuccess } from "./arbitration-veto.js";
 import { synthesisQualityRetry } from "./synthesis-retry.js";
 import { looksLikeSemanticAbstention } from "./abstention-detection.js";
-import { applyGroundedTerminalGate } from "./grounded-terminal-gate.js";
+import { applyGroundedTerminalGate, groundingRedirectSignals } from "./grounded-terminal-gate.js";
 import { deliveryConditions } from "../../contract/declared-deliverables.js";
 import type {
   ArbitrationContext,
@@ -605,7 +605,7 @@ export function applyTermination(
               },
             }),
           ],
-          pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "errorRecovery", text: verdict.reason }]),
+          pendingGuidance: contributeGuidance(state.pendingGuidance, groundingRedirectSignals(state.pendingGuidance, verdict)),
           meta: {
             ...state.meta,
             groundingRedirectCount: (state.meta.groundingRedirectCount ?? 0) + 1,

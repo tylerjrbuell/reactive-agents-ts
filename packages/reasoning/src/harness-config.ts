@@ -361,9 +361,11 @@ export interface HarnessConfig {
    */
   readonly repetitionBackstop?: RepetitionBackstop;
   /**
-   * Disabled guards: act-time tool-call guards to switch off for this agent,
-   * named by their `guard-fired` id ({@link GUARD_IDS}). A disabled guard
-   * never refuses a call; the other guards run in their usual order. Meant for
+   * Disabled guards: guards to switch off for this agent, by id
+   * ({@link GUARD_IDS}): the act-time tool-call guards (a disabled one never
+   * refuses a call; the others run in their usual order), the loop warning
+   * (`loop_guidance`) and the exit gate's grounding redirect
+   * (`grounding_redirect`); each id switches off only its own mechanism. Meant for
    * measurement (switching one mechanism off in an A/B or a forked run), not
    * for production. The tool policy gate (allowed / forbidden tools) is not a
    * guard and stays on. An id that names no guard is ignored and recorded as
@@ -374,10 +376,19 @@ export interface HarnessConfig {
 }
 
 /**
- * The act-time tool-call guard ids, in the order act runs them: the
- * round-level write-before-read guard (act/batch-read-first.ts), then the
- * default guard chain (`defaultGuards`, act/guard.ts). Each is the `guard`
- * name the guard reports in its `guard-fired` event.
+ * The guard ids `disabledGuards` can switch off. First the act-time tool-call
+ * guards, in the order act runs them: the round-level write-before-read guard
+ * (act/batch-read-first.ts), then the default guard chain (`defaultGuards`,
+ * act/guard.ts); each is the `guard` name it reports in its `guard-fired`
+ * event. Then two per-iteration guards outside act (2026-12-02, so a forked
+ * run can switch each off alone):
+ *  - `loop_guidance`: the loop warning sent to the model on a loop detection
+ *    (runner-helpers/loop-guidance.ts, `guard-fired` id `loop_guidance`). Off:
+ *    the warning is still counted, so the run stops exactly when it would
+ *    have; only the model-visible line is not sent.
+ *  - `grounding_redirect`: the exit gate's one-shot redirect of an answer no
+ *    successful tool call grounds (decide/grounded-terminal-gate.ts). Off: that
+ *    gate has no opinion and the rest of the exit decision runs unchanged.
  */
 export const GUARD_IDS = [
   "write_before_read_guard",
@@ -388,7 +399,17 @@ export const GUARD_IDS = [
   "repetition_guard",
   "meta_tool_dedup_guard",
   "unconsumed_evidence_guard",
+  "loop_guidance",
+  "grounding_redirect",
 ] as const;
+
+/** The guard ids that are not act-time tool-call guards (see {@link GUARD_IDS}). */
+export type IterationGuardId = "loop_guidance" | "grounding_redirect";
+
+/** True when the resolved harness switched guard `id` off (`disabledGuards`). */
+export function guardDisabled(harness: Pick<ResolvedHarness, "disabledGuards"> | undefined, id: GuardId): boolean {
+  return harness?.disabledGuards?.includes(id) === true;
+}
 
 /** One act-time tool-call guard id (see {@link GUARD_IDS}). */
 export type GuardId = (typeof GUARD_IDS)[number];

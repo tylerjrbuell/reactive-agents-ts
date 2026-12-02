@@ -32,7 +32,7 @@ import type { LogEvent } from "@reactive-agents/observability";
 import { makeStep } from "../../../kernel/capabilities/sense/step-utils.js";
 import { authorityOf } from "../../../kernel/capabilities/decide/authority.js";
 import { proposeExit, type ExitDisposition } from "../exit-gate.js";
-import { injectSignal, recoveryTarget, requiredToolTarget } from "../../capabilities/reflect/signal-injection.js";
+import { injectSignal, requiredToolTarget } from "../../capabilities/reflect/signal-injection.js";
 import {
   transitionState,
   DEFAULT_STALL_POLICY,
@@ -51,10 +51,8 @@ import {
 import { isStallExemptTool } from "../../assessment/guard-adapters.js";
 import { actionToolName } from "../../assessment/progress-arbiter.js";
 import { guardEvidence } from "../../../kernel/utils/guard-evidence.js";
-import {
-  buildRecoverySteeringGuidance,
-  getToolFailureRecovery,
-} from "./recovery-steering.js";
+import { getToolFailureRecovery, steerRecoveryDecision } from "./recovery-steering.js";
+import { toolRecoveryTarget } from "../../state/tool-recovery.js";
 
 /** Outcome of the stall / harness-deliverable phase-step. */
 export type StallOutcome = "break" | "next" | "proceed";
@@ -338,24 +336,23 @@ export function runStallDeliverableStep(
 
     if (shouldNudgeRecovery) {
       failureRecoveryRedirects++;
-      const guidance = buildRecoverySteeringGuidance(
-        recovery,
-        failureRecoveryRedirects,
-        maxFailureRecoveryRedirects,
-        "stall",
-      );
+      // One recovery decision per turn (state/tool-recovery.ts), folded with
+      // the RI controller's redirect when it fired this turn.
+      const decision = steerRecoveryDecision(state, recovery, failureRecoveryRedirects, maxFailureRecoveryRedirects, "stall");
+      const guidance = decision.text;
 
       const recoverySignal = yield* injectSignal(state, {
         taskId: currentOptions.taskId ?? state.taskId,
         signalKind: "redirect",
         origin: "runner.ts:897",
         content: guidance,
-        target: recoveryTarget(recovery),
-        field: "errorRecovery",
+        target: toolRecoveryTarget(decision),
+        field: "toolRecovery",
         metadata: {
           failedTools: recovery.failedUnresolved,
           alternatives: recovery.alternativeCandidates,
           redirectCount: failureRecoveryRedirects,
+          branch: decision.branch,
         },
       });
       state = recoverySignal.state;
@@ -375,7 +372,7 @@ export function runStallDeliverableStep(
             },
           }),
         ],
-        pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "errorRecovery", text: guidance }], recoverySignal.pendingSignals),
+        pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "toolRecovery", decision }], recoverySignal.pendingSignals),
         meta: {
           ...state.meta,
           recoveryPending: true,

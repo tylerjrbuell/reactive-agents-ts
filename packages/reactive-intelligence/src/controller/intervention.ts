@@ -8,7 +8,24 @@ export type InterventionMode = "dispatch" | "advisory" | "off";
 export type KernelStatePatch =
   | { kind: "early-stop"; reason: string }
   | { kind: "request-strategy-switch"; to: string; reason: string }
-  | { kind: "append-system-nudge"; text: string };
+  | { kind: "append-system-nudge"; text: string }
+  /**
+   * Facts about a failing tool for the kernel's ONE recovery decision (the
+   * kernel picks retry or switch and writes the one line; reasoning
+   * `kernel/state/tool-recovery.ts`). Carries no model-visible text, so the
+   * controller and the kernel's recovery steer can never contradict each other.
+   */
+  | {
+      kind: "tool-recovery";
+      /** The failing tool. */
+      tool: string;
+      /** Consecutive failed batches on the tool. */
+      streak: number;
+      /** The latest failure rejected the call's arguments. */
+      argumentsRejected?: true;
+      /** A route the model named and has not tried. */
+      route?: string;
+    };
 
 export interface InterventionCost {
   readonly tokensEstimated: number;

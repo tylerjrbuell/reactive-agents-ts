@@ -23,7 +23,9 @@ import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import { RunEnvelope, buildRunEnvelope } from "../../src/kernel/envelope/run-envelope.js";
 import { resolveDetectedLoop } from "../../src/kernel/loop/runner-helpers/loop-resolution.js";
-import { injectSignal, recoveryTarget } from "../../src/kernel/capabilities/reflect/signal-injection.js";
+import { injectSignal } from "../../src/kernel/capabilities/reflect/signal-injection.js";
+import { steerRecoveryDecision, type ToolFailureRecovery } from "../../src/kernel/loop/runner-helpers/recovery-steering.js";
+import { toolRecoveryTarget } from "../../src/kernel/state/tool-recovery.js";
 import { classifyToolProvenance, diffToolSurface } from "../../src/kernel/capabilities/reason/wire-facts.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
@@ -202,10 +204,13 @@ describe("harness signals carry ledger ids that render/effect can pair with", ()
     expect(r.state.pendingGuidance?.pendingSignals?.map((p) => p.signalId)).toEqual([ledger[0]!.signalId]);
   });
 
-  it("recoveryTarget names a tool (the classifier needs one) and never an alternate for policy refusals", () => {
-    expect(recoveryTarget({ failedUnresolved: ["a"], alternativeCandidates: ["b"] })).toEqual({ policy: "alternate-tool", tool: "b" });
-    expect(recoveryTarget({ failedUnresolved: ["a"], alternativeCandidates: [] })).toEqual({ policy: "denied-tool-retry", tool: "a" });
-    expect(recoveryTarget({ failedUnresolved: ["a"], alternativeCandidates: ["b"], policyBlocked: ["a"] })).toEqual({ policy: "denied-tool-retry", tool: "a" });
+  it("the recovery decision's target names a tool (the classifier needs one) and never an alternate for policy refusals", () => {
+    const targetOf = (recovery: ToolFailureRecovery) => toolRecoveryTarget(steerRecoveryDecision({}, recovery, 1, 2, "stall"));
+    expect(targetOf({ failedUnresolved: ["a"], alternativeCandidates: ["b"] })).toEqual({ policy: "alternate-tool", tool: "b" });
+    expect(targetOf({ failedUnresolved: ["a"], alternativeCandidates: [] })).toEqual({ policy: "denied-tool-retry", tool: "a" });
+    expect(targetOf({ failedUnresolved: ["a"], alternativeCandidates: ["b"], policyBlocked: ["a"] })).toEqual({ policy: "denied-tool-retry", tool: "a" });
+    // A repeated failure with no route named: switch, so no single tool answers it.
+    expect(targetOf({ failedUnresolved: ["a"], alternativeCandidates: [], repeats: { a: 2 } })).toEqual({ policy: "other" });
   });
 
   it("census pin: every emitHarnessSignalInjected site passes a ledger signalId, or is a named trace-only origin", () => {

@@ -35,7 +35,7 @@ import type { LogEvent } from "@reactive-agents/observability";
 import { makeStep } from "../../../kernel/capabilities/sense/step-utils.js";
 import { authorityOf } from "../../../kernel/capabilities/decide/authority.js";
 import { hasUnresolvedThoughts, lastDeliverableText } from "../../capabilities/reflect/unresolved-steps.js";
-import { injectSignal, recoveryTarget, requiredToolTarget } from "../../capabilities/reflect/signal-injection.js";
+import { injectSignal, requiredToolTarget } from "../../capabilities/reflect/signal-injection.js";
 import { UNRESOLVED_DELIVERABLE, carriedProtocolStrikes } from "../../capabilities/reason/unresolved-tool-call.js";
 import {
   transitionState,
@@ -60,10 +60,8 @@ import {
   deliverableTerminationReason,
   countDeliverableCandidates,
 } from "./deliverable.js";
-import {
-  buildRecoverySteeringGuidance,
-  getToolFailureRecovery,
-} from "./recovery-steering.js";
+import { getToolFailureRecovery, steerRecoveryDecision } from "./recovery-steering.js";
+import { toolRecoveryTarget } from "../../state/tool-recovery.js";
 
 /** Outcome of the loop-resolution phase-step. */
 export type LoopResolutionOutcome = "break" | "next";
@@ -168,23 +166,21 @@ export function resolveDetectedLoop(
 
     if (shouldNudgeRecovery) {
       failureRecoveryRedirects++;
-      const guidance = buildRecoverySteeringGuidance(
-        recovery,
-        failureRecoveryRedirects,
-        maxFailureRecoveryRedirects,
-        "loop",
-      );
+      // One recovery decision per turn (state/tool-recovery.ts).
+      const decision = steerRecoveryDecision(state, recovery, failureRecoveryRedirects, maxFailureRecoveryRedirects, "loop");
+      const guidance = decision.text;
       const recoverySignal = yield* injectSignal(state, {
         taskId: currentOptions.taskId ?? state.taskId,
         signalKind: "redirect",
         origin: "runner.ts:1173",
         content: guidance,
-        target: recoveryTarget(recovery),
-        field: "errorRecovery",
+        target: toolRecoveryTarget(decision),
+        field: "toolRecovery",
         metadata: {
           failedTools: recovery.failedUnresolved,
           redirectCount: failureRecoveryRedirects,
           trigger: "loop",
+          branch: decision.branch,
         },
       });
       state = recoverySignal.state;
@@ -204,7 +200,7 @@ export function resolveDetectedLoop(
             },
           }),
         ],
-        pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "errorRecovery", text: guidance }], recoverySignal.pendingSignals),
+        pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "toolRecovery", decision }], recoverySignal.pendingSignals),
         error: null,
       });
       return { outcome: "next", state, failureRecoveryRedirects, requiredToolNudgeCount };

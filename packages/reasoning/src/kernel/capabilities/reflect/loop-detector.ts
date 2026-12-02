@@ -116,6 +116,12 @@ export interface LoopDetection {
    * only — nothing branches on it.
    */
   readonly evidence?: GuardEvidence;
+  /**
+   * The tool the loop repeats, for the patterns that are about one tool
+   * (a: identical calls, d: same-name calls with no new evidence). Loop
+   * guidance feeds it to the one tool-recovery decision as a switch fact.
+   */
+  readonly tool?: string;
 }
 
 const PATTERN_A: LoopPatternId = { id: "a", name: "repeated-tool-call" };
@@ -226,7 +232,9 @@ export function detectLoopPattern(
       new Set(observed.map((o) => (o!.content ?? "").trim())).size > 1;
     if (allSame && !resultsVary && !planRecordedRepeat(opts, actionToolName(recentActions[0]!))) {
       const metaRepeat = verdictOf(recentActions[0]!).reason === "meta-tool";
+      const repeatedTool = actionToolName(recentActions[0]!);
       loop = {
+        ...(repeatedTool !== undefined ? { tool: repeatedTool } : {}),
         pattern: PATTERN_A,
         evidence: guardEvidence("sameToolCallRun", maxSameTool, maxSameTool),
         message:
@@ -258,6 +266,7 @@ export function detectLoopPattern(
         const anySubstantive = recent.some((a) => verdictOf(a).kind === "substantive");
         if (!anySubstantive) {
           loop = {
+            tool: name0,
             pattern: PATTERN_D,
             evidence: guardEvidence("nonSubstantiveSameToolCalls", threshold, threshold),
             message:

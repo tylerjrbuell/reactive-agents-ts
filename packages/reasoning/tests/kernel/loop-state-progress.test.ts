@@ -28,6 +28,7 @@ import { appendEntries } from "../../src/kernel/ledger/run-ledger.js";
 import { makeRunContract } from "../../src/testing/kernel-fixtures.js";
 import { detectLoopPattern } from "../../src/kernel/capabilities/reflect/loop-detector.js";
 import { loopGuidanceBudget, loopGuidanceCycles } from "../../src/kernel/loop/runner-helpers/loop-guidance.js";
+import { resolveHarnessConfig } from "../../src/harness-config.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { executePlanExecute } from "../../src/strategies/plan-execute.js";
 import { defaultReasoningConfig } from "../../src/types/config.js";
@@ -186,13 +187,13 @@ const tools = mockToolServiceLayer({
     Effect.succeed({ name, description: "test", parameters: SCHEMAS.find((s) => s.name === name)?.parameters ?? [] }),
 });
 
-async function run(turns: Parameters<typeof TestLLMServiceLayer>[0], maxIterations: number) {
+async function run(turns: Parameters<typeof TestLLMServiceLayer>[0], maxIterations: number, runInput: KernelInput = input) {
   return Effect.runPromise(
     Effect.gen(function* () {
       const events = yield* Ref.make<AgentEvent[]>([]);
       const bus = yield* EventBus;
       yield* bus.subscribe((ev) => Ref.update(events, (xs) => [...xs, ev]));
-      const pass = yield* runPass(reactKernel, input, opts(maxIterations));
+      const pass = yield* runPass(reactKernel, runInput, opts(maxIterations));
       const raw = yield* Ref.get(events);
       const trace = raw.flatMap((e, i): TraceEvent[] => {
         const t = toTraceEvent(e, i);
@@ -247,6 +248,28 @@ describe("loop detection never force-finalizes varied-progress work (kernel, scr
     expect(guided.length).toBe(loopGuidanceBudget(30, false));
     expect(stopped.length).toBeGreaterThan(0);
     expect(guided[guided.length - 1]!.idx).toBeLessThan(stopped[0]!.idx);
+  });
+
+  // Off-switch for fork-replay (2026-12-02): `disabledGuards: ["loop_guidance"]`
+  // suppresses only the warning. RED-ON-CUT (shown during the mission, then
+  // restored): drop the `guidanceOff` forward in turn-guard-operations.ts: the
+  // OFF arm still sends `loopDetected` lines and fires the guard.
+  it("PIN 5: loop_guidance off -> no warning reaches the model, and the loop stop comes at the same iteration", async () => {
+    const turns = [
+      call("todo", { action: "add", items: ["alpha"] }),
+      ...Array.from({ length: 16 }, (_, i) => call("todo", { action: "add", items: ["alpha"], note: `retry ${i + 1}` })),
+      { text: FINAL_TEXT },
+    ];
+    const on = await run(turns, 30);
+    const off = await run(turns, 30, { ...input, harness: resolveHarnessConfig({ disabledGuards: ["loop_guidance"] }) });
+    const sentKinds = (s: typeof on.state) => (s.meta.guidanceCost ?? []).flatMap((c) => c.kinds);
+    expect(sentKinds(on.state)).toContain("loopDetected");
+    expect(sentKinds(off.state)).not.toContain("loopDetected");
+    expect(guards(off.trace, "loop_guidance")).toEqual([]);
+    const firstStop = (trace: readonly TraceEvent[]) => guards(trace, "loop_resolution")[0]?.e.iter;
+    expect(firstStop(on.trace)).toBeGreaterThan(0);
+    expect(firstStop(off.trace)).toBe(firstStop(on.trace));
+    expect(off.state.iteration).toBe(on.state.iteration);
   });
 });
 

@@ -26,10 +26,12 @@ import { authorityOf } from "../../capabilities/decide/authority.js";
 import { classifyActions, type LoopDetection } from "../../capabilities/reflect/loop-detector.js";
 import { stepsSinceLoopResume } from "../../capabilities/reflect/loop-resume-epoch.js";
 import { makeStep } from "../../capabilities/sense/step-utils.js";
-import { contributeGuidance } from "../../state/guidance-channel.js";
+import { contributeGuidance, type GuidanceSignal } from "../../state/guidance-channel.js";
 import { transitionState, type KernelState } from "../../state/kernel-state.js";
+import { HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
+import { resolveToolRecovery } from "../../state/tool-recovery.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
-import { brokenTools } from "./tool-health.js";
+import { stepRecoveryFacts } from "./recovery-steering.js";
 
 /** Intervention actor stamped on every graduated loop-guidance step. */
 export const LOOP_GUIDANCE_ACTOR = "loop-guidance";
@@ -75,50 +77,77 @@ export function applyLoopGuidance(args: {
   readonly taskId: string;
   /** `loopDetection.guidanceCycles`: explicit budget (0 = stop on first detection). */
   readonly budgetOverride?: number;
+  /**
+   * `disabledGuards: ["loop_guidance"]` (measurement only). The warning is
+   * still recorded as a guidance cycle, so the budget runs out and the run
+   * stops exactly when it would have; the model is not sent the line, and no
+   * `guard-fired` event claims the guard acted.
+   */
+  readonly guidanceOff?: boolean;
 }): Effect.Effect<KernelState | null, never> {
   return Effect.gen(function* () {
     const { state, detection } = args;
     const budget = args.budgetOverride ?? loopGuidanceBudget(args.maxIterations, args.longHorizon);
     const used = loopGuidanceCycles(state.steps);
     if (used >= budget) return null;
-    // Name a persistently failing tool (tool-health.ts) instead of leaving the
-    // model to guess why it is looping; say whether it already has a route around it.
-    const broken = brokenTools(state.steps);
-    const brokenNote = broken
-      .map((b) =>
-        ` ${b.toolName} is unavailable (it failed ${b.failureStreak} times in a row): do not call it again` +
-        (b.routedVia !== undefined ? `; you already have results from ${b.routedVia}.` : "."),
-      )
-      .join("");
-    const text =
-      `${detection.message} (loop warning ${used + 1} of ${budget}: the run is stopped only if this ` +
-      `continues with no progress.)${brokenNote} Try a different approach, or deliver the answer you have.`;
-    yield* emitGuardFired({
-      taskId: args.taskId,
-      iteration: state.iteration,
-      guard: "loop_guidance",
-      outcome: "redirect",
-      reason: detection.pattern.name,
-      metadata: { pattern: detection.pattern.id, cycle: used + 1, budget, ...detection.evidence },
-    });
+    const count = `loop warning ${used + 1} of ${budget}: the run is stopped only if this continues with no progress`;
+    // A loop on one (domain) tool is a switch fact for the turn's ONE recovery
+    // decision (state/tool-recovery.ts): loop guidance writes no recovery line
+    // of its own, so it can never contradict a retry from the controller or
+    // the kernel steer. The fact carries the loop note (no instruction); the
+    // decision's line carries the instruction, including a persistently
+    // failing tool's state (tool-health.ts). Any other loop gets the
+    // detector's words and the count in `loopWarning`, a non-recovery slot.
+    const loopTool =
+      detection.tool !== undefined && !META_TOOLS.has(detection.tool) && !HARNESS_PSEUDO_TOOLS.has(detection.tool)
+        ? detection.tool
+        : undefined;
+    const guidanceSignals: readonly GuidanceSignal[] =
+      loopTool !== undefined
+        ? [{ kind: "toolRecovery", decision: resolveToolRecovery(state.pendingGuidance?.toolRecovery, {
+            facts: {
+              ...stepRecoveryFacts(state.steps, { tool: loopTool, streak: 1 }),
+              loop: { note: `Loop detected: ${loopTool} repeated without progress (${count}).` },
+            },
+            source: "loop-guidance",
+            trigger: "stall",
+          }) }]
+        : [{ kind: "loopDetected", detected: true }, { kind: "loopWarning", text: `${detection.message} (${count}.)` }];
+    const text = guidanceSignals.map((s) => (s.kind === "toolRecovery" ? s.decision.text : s.kind === "loopWarning" ? s.text : "")).join("");
+    const off = args.guidanceOff === true;
+    if (!off) {
+      yield* emitGuardFired({
+        taskId: args.taskId,
+        iteration: state.iteration,
+        guard: "loop_guidance",
+        outcome: "redirect",
+        reason: detection.pattern.name,
+        metadata: { pattern: detection.pattern.id, cycle: used + 1, budget, ...detection.evidence },
+      });
+    }
     return transitionState(state, {
       status: "thinking",
       steps: [
         ...state.steps,
-        makeStep("harness_signal", `⚠️ ${text}`, {
+        // The cycle record (the budget counts these) stays when the guard is
+        // off, so the stop comes at the same detection either way.
+        makeStep("harness_signal", off ? `loop warning ${used + 1}/${budget} not sent (loop_guidance off)` : `⚠️ ${text}`, {
           intervention: {
             actor: LOOP_GUIDANCE_ACTOR,
             authorityClass: authorityOf(LOOP_GUIDANCE_ACTOR),
             evidence: `pattern ${detection.pattern.id} (${detection.pattern.name}); warning ${used + 1}/${budget}`,
-            whatChanged: "loop-guidance: graduated warning instead of stopping the run",
+            whatChanged: off
+              ? "loop-guidance off: cycle counted, no warning sent"
+              : "loop-guidance: graduated warning instead of stopping the run",
             iter: state.iteration,
           },
         }),
       ],
-      pendingGuidance: contributeGuidance(state.pendingGuidance, [
-        { kind: "loopDetected", detected: true },
-        { kind: "errorRecovery", text },
-      ]),
+      ...(off
+        ? {}
+        : {
+            pendingGuidance: contributeGuidance(state.pendingGuidance, guidanceSignals),
+          }),
       error: null,
     });
   });

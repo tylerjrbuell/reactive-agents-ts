@@ -85,7 +85,8 @@ describe("1. writers merge by kind (a prior kind they do not own survives)", () 
       failureRecoveryRedirects: 0, requiredToolNudgeCount: 0, maxFailureRecoveryRedirects: 2, maxRequiredToolNudges: 2, emitLog: noLog,
     }))
     expect(r.outcome).toBe("next")
-    expect(r.state.pendingGuidance?.errorRecovery).toBeDefined()
+    // The recovery steer writes the one tool-recovery decision (state/tool-recovery.ts).
+    expect(r.state.pendingGuidance?.toolRecovery?.text).toContain("Recovery required")
     keepsPrior(r.state.pendingGuidance)
   })
 
@@ -106,7 +107,8 @@ describe("1. writers merge by kind (a prior kind they do not own survives)", () 
   it("stall recovery redirect (stall-deliverable.ts)", async () => {
     const r = await Effect.runPromise(runStallDeliverableStep(stallArgs(withFailedTool(base()), [])))
     expect(r.outcome).toBe("next")
-    expect(r.state.pendingGuidance?.errorRecovery).toBeDefined()
+    // The recovery steer writes the one tool-recovery decision (state/tool-recovery.ts).
+    expect(r.state.pendingGuidance?.toolRecovery?.text).toContain("Recovery required")
     keepsPrior(r.state.pendingGuidance)
   })
 })

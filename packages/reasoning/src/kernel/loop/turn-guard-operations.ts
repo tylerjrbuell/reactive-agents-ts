@@ -33,7 +33,6 @@ import { transitionState } from "../state/kernel-state.js";
 import { contributeGuidance } from "../state/guidance-channel.js";
 import { applyStrategySwitch } from "./runner-helpers/strategy-switch.js";
 import { openSignal } from "../state/signal-ledger.js";
-import { recoveryTarget } from "../capabilities/reflect/signal-injection.js";
 import { runStallDeliverableStep } from "./runner-helpers/stall-deliverable.js";
 import { stallThresholdInForce } from "../state/stall-policy.js";
 import {
@@ -54,10 +53,12 @@ import { emitHarnessSignalInjected } from "../utils/diagnostics.js";
 import { recompileOnAssessment } from "../policy/harness-plan.js";
 import { recordHarnessRecompiled } from "../ledger/emit.js";
 import {
-  buildRecoverySteeringGuidance,
   getToolFailureRecovery,
   detectRepeatedIdenticalToolFailure,
+  steerRecoveryDecision,
 } from "./runner-helpers/recovery-steering.js";
+import { toolRecoveryTarget } from "../state/tool-recovery.js";
+import { guardDisabled } from "../../harness-config.js";
 import {
   TIER_GUARD_THRESHOLDS,
   shouldExitOnLowDelta, lowDeltaEvidence,
@@ -199,22 +200,29 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           .reverse()
           .find((s) => s.type === "harness_signal");
         const signalContent = redirectSignal?.content ?? "grounded-terminal redirect";
+        // A redirect explained by failed tools wrote the turn's ONE
+        // tool-recovery decision (groundingRedirectSignals): track that line,
+        // and write no second recovery line on `errorRecovery`.
+        const recoveryDecision = t.state.pendingGuidance?.toolRecovery;
+        const groundingTarget = recoveryDecision !== undefined ? toolRecoveryTarget(recoveryDecision) : { policy: "synthesize" as const };
         // Signal consumption edge (2026-10-25): open a ledger entry + pending
         // ref so the render/effect chain can track this steer.
         const opened = openSignal(t.state.signalLedger ?? [], {
           signalKind: "redirect",
           origin: "capabilities/decide/arbitrator.ts:890:applyGroundedTerminalGate",
-          target: { policy: "synthesize" },
+          target: groundingTarget,
           iter: t.state.iteration,
           content: signalContent,
         });
         const priorRefs = t.state.pendingGuidance?.pendingSignals ?? [];
+        const groundingRef = { signalId: opened.signalId, field: recoveryDecision !== undefined ? "toolRecovery" as const : "errorRecovery" as const, target: groundingTarget };
         t.state = transitionState(t.state, {
           signalLedger: opened.ledger,
-          pendingGuidance: contributeGuidance(t.state.pendingGuidance, [{ kind: "errorRecovery", text: signalContent }], [
-            ...priorRefs,
-            { signalId: opened.signalId, field: "errorRecovery", target: { policy: "synthesize" } },
-          ]),
+          pendingGuidance: contributeGuidance(
+            t.state.pendingGuidance,
+            recoveryDecision !== undefined ? [] : [{ kind: "errorRecovery", text: signalContent }],
+            [...priorRefs, groundingRef],
+          ),
         });
         const signalId = opened.signalId;
         yield* emitHarnessSignalInjected({
@@ -224,9 +232,11 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           origin: "capabilities/decide/arbitrator.ts:890:applyGroundedTerminalGate",
           content: signalContent,
           signalId,
-          targetPolicy: "synthesize",
+          ...(groundingTarget.tool !== undefined ? { targetTool: groundingTarget.tool } : {}),
+          ...(groundingTarget.policy !== undefined ? { targetPolicy: groundingTarget.policy } : {}),
           metadata: {
             trigger: "grounded-terminal",
+            ...(recoveryDecision !== undefined ? { branch: recoveryDecision.branch } : {}),
             groundingRedirectCount: t.state.meta.groundingRedirectCount,
             requiredTools: t.currentInput.requiredTools ?? [],
           },
@@ -386,12 +396,13 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
             // it can be offered as a proposal rather than forced; the counter is
             // only committed if the redirect actually wins (below).
             const prospectiveRedirects = t.failureRecoveryRedirects + 1;
-            const guidance = buildRecoverySteeringGuidance(
-              repeatedRecovery,
-              prospectiveRedirects,
-              maxFailureRecoveryRedirects,
-              "stall",
-            );
+            // One recovery decision per turn (state/tool-recovery.ts), folded
+            // with the RI controller's redirect when it fired this turn.
+            const decision = steerRecoveryDecision(t.state, repeatedRecovery, prospectiveRedirects, maxFailureRecoveryRedirects, "stall", {
+              tool: repeated.toolName,
+              repeats: repeated.streak,
+            });
+            const guidance = decision.text;
 
             if (horizon !== undefined) {
               // Control plane (F3 seam) — resolve redirect vs abstain. Decomposed
@@ -413,18 +424,9 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
             }
 
             t.failureRecoveryRedirects++;
-            // A broken tool is steered AWAY from (recovery-steering's broken arm):
-            // classify against the route around it, never a retry of the same tool.
-            const brokenTarget = (repeatedRecovery.broken?.length ?? 0) > 0 ? recoveryTarget(repeatedRecovery) : undefined;
-            const recoveryTargetPolicy =
-              brokenTarget?.policy ??
-              ((repeatedRecovery?.alternativeCandidates?.length ?? 0) > 0
-                ? ("alternate-tool" as const)
-                : ("denied-tool-retry" as const));
-            const recoveryTargetTool =
-              brokenTarget?.tool ??
-              (repeatedRecovery?.alternativeCandidates?.[0] as string | undefined) ??
-              repeated.toolName;
+            // Classify against what the decision asked: the same tool for a
+            // retry, the named route for a switch (none named: `other`).
+            const { tool: recoveryTargetTool, policy: recoveryTargetPolicy } = toolRecoveryTarget(decision);
             const openedRecovery = openSignal(t.state.signalLedger ?? [], {
               signalKind: "redirect",
               origin: "loop/iterate-pass.ts:710:repeated-identical-failure",
@@ -435,9 +437,9 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
             const priorRefs = t.state.pendingGuidance?.pendingSignals ?? [];
             t.state = transitionState(t.state, {
               signalLedger: openedRecovery.ledger,
-              pendingGuidance: contributeGuidance(t.state.pendingGuidance, [{ kind: "errorRecovery", text: guidance }], [
+              pendingGuidance: contributeGuidance(t.state.pendingGuidance, [{ kind: "toolRecovery", decision }], [
                 ...priorRefs,
-                { signalId: openedRecovery.signalId, field: "errorRecovery", target: { tool: recoveryTargetTool, policy: recoveryTargetPolicy } },
+                { signalId: openedRecovery.signalId, field: "toolRecovery", target: { tool: recoveryTargetTool, policy: recoveryTargetPolicy } },
               ]),
             });
             yield* emitHarnessSignalInjected({
@@ -455,6 +457,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
                 errorClass: repeated.errorClass,
                 streak: repeated.streak,
                 redirectCount: t.failureRecoveryRedirects,
+                branch: decision.branch,
               },
             });
             t.state = transitionState(t.state, {
@@ -474,7 +477,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
                   },
                 }),
               ],
-              pendingGuidance: contributeGuidance(t.state.pendingGuidance, [{ kind: "errorRecovery", text: guidance }]),
+              pendingGuidance: contributeGuidance(t.state.pendingGuidance, [{ kind: "toolRecovery", decision }]),
               error: null,
             });
             return "continue";
@@ -675,6 +678,7 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           longHorizon: horizon !== undefined || t.state.meta.runContract?.horizon === "long",
           taskId: t.currentOptions.taskId ?? t.state.taskId,
           budgetOverride: options.loopDetection?.guidanceCycles,
+          guidanceOff: guardDisabled(t.currentInput.harness, "loop_guidance"),
         });
         if (guided !== null) {
           t.state = guided;

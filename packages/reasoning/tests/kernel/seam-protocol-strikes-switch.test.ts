@@ -133,7 +133,7 @@ describe("K3: shaped-only history terminates honestly", () => {
     const r = await resolve(await carriedOnly(), 0)
     expect(r.outcome).toBe("next")
     expect(r.failureRecoveryRedirects).toBe(1)
-    expect(r.state.pendingGuidance?.errorRecovery ?? "").toContain("web-search")
+    expect(r.state.pendingGuidance?.toolRecovery?.text ?? "").toContain("web-search")
   })
 
   test("loop resolution after the switch: tool_call_unresolved, no JSON/hint delivered", async () => {

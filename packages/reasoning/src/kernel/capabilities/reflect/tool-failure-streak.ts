@@ -82,3 +82,28 @@ export function toolFailureStreak(messages: readonly KernelMessage[]): ToolFailu
   }
   return { count, toolName, failedArgsKeys, ...(argumentsRejected ? { argumentsRejected: true as const } : {}) };
 }
+
+/** The RI controller's tool-failure redirect facts (patch kind `tool-recovery`), read structurally. */
+export interface ToolRecoveryPatch {
+  readonly tool: string;
+  readonly streak: number;
+  readonly argumentsRejected?: true;
+  readonly route?: string;
+}
+
+/**
+ * Narrow an applied controller patch to a `tool-recovery` redirect; undefined
+ * for any other kind or a malformed payload. Structural (no dependency on the
+ * reactive-intelligence package's patch type).
+ */
+export function toolRecoveryPatchOf(patch: { readonly kind: string; readonly [k: string]: unknown }): ToolRecoveryPatch | undefined {
+  if (patch.kind !== "tool-recovery") return undefined;
+  const { tool, streak, argumentsRejected, route } = patch;
+  if (typeof tool !== "string" || tool.length === 0 || typeof streak !== "number") return undefined;
+  return {
+    tool,
+    streak,
+    ...(argumentsRejected === true ? { argumentsRejected: true as const } : {}),
+    ...(typeof route === "string" && route.length > 0 ? { route } : {}),
+  };
+}

@@ -30,6 +30,7 @@ import { Effect } from "effect";
 import { estimateTokenCount } from "@reactive-agents/llm-provider";
 import type { TextPart } from "@reactive-agents/core";
 import type { PendingSignalRef } from "./signal-ledger.js";
+import type { ToolRecoveryDecision } from "./tool-recovery.js";
 
 // ── The record ───────────────────────────────────────────────────────────────
 
@@ -44,6 +45,13 @@ export interface PendingGuidance {
   readonly requiredToolsPending?: readonly string[];
   /** True when loop detection fired and the agent is repeating without progress. */
   readonly loopDetected?: boolean;
+  /**
+   * Loop guidance's facts for a loop that is not on one tool (repeated or
+   * consecutive thoughts, stale evidence, a meta-tool repeat): what the
+   * detector saw and the warning count. Not a tool-recovery instruction; a
+   * loop on a tool goes into {@link PendingGuidance.toolRecovery} instead.
+   */
+  readonly loopWarning?: string;
   /** Guidance produced by the ICS coordinator (synthesis/strategy signals). */
   readonly icsGuidance?: string;
   /** Guidance from the oracle / quality gate (e.g. readyToAnswer nudge). */
@@ -56,6 +64,14 @@ export interface PendingGuidance {
    * steer: its own kind, so a writer of `errorRecovery` cannot replace it.
    */
   readonly toolUnavailable?: string;
+  /**
+   * The ONE recovery decision after a tool failure (tool-recovery.ts). The
+   * kernel's recovery steer and the RI controller's tool-failure redirect
+   * both write it, each folding its facts into the turn's prior decision
+   * (`resolveToolRecovery`), so a turn renders one retry-or-switch line and
+   * no `errorRecovery` writer replaces it.
+   */
+  readonly toolRecovery?: ToolRecoveryDecision;
   /** Recovery hint when tool failures or errors occurred on the previous round. */
   readonly errorRecovery?: string;
   /** Post-act harness reminder (e.g. "you must still call X", "required tools satisfied"). */
@@ -82,7 +98,7 @@ export interface PendingGuidance {
 /** Every guidance kind: one per renderable `PendingGuidance` field. */
 export type GuidanceKind = Exclude<keyof PendingGuidance, "pendingSignals">;
 /** Kinds whose payload is a single text line. */
-export type GuidanceTextKind = Exclude<GuidanceKind, "requiredToolsPending" | "loopDetected">;
+export type GuidanceTextKind = Exclude<GuidanceKind, "requiredToolsPending" | "loopDetected" | "toolRecovery">;
 
 // ── The currency ─────────────────────────────────────────────────────────────
 
@@ -90,6 +106,7 @@ export type GuidanceTextKind = Exclude<GuidanceKind, "requiredToolsPending" | "l
 export type GuidanceSignal =
   | { readonly kind: "requiredToolsPending"; readonly tools: readonly string[] }
   | { readonly kind: "loopDetected"; readonly detected: boolean }
+  | { readonly kind: "toolRecovery"; readonly decision: ToolRecoveryDecision }
   | { readonly kind: GuidanceTextKind; readonly text: string };
 
 /** A text signal, or none when `text` is absent/empty (compose with spread). */
@@ -105,6 +122,7 @@ function foldSignals(into: MutableGuidance, signals: readonly GuidanceSignal[]):
   for (const s of signals) {
     if (s.kind === "requiredToolsPending") into.requiredToolsPending = s.tools;
     else if (s.kind === "loopDetected") into.loopDetected = s.detected;
+    else if (s.kind === "toolRecovery") into.toolRecovery = s.decision;
     else into[s.kind] = s.text;
   }
   return into;
@@ -171,10 +189,12 @@ const RENDER_RULES: { readonly [K in GuidanceKind]: RenderRule } = {
       ? `REQUIRED tools not yet called: ${g.requiredToolsPending.join(", ")}. Call these before giving a final answer.`
       : undefined,
   loopDetected: (g, o) => (g.loopDetected ? (o.loopDetectedMessage ?? LOOP_DETECTED_DEFAULT) : undefined),
+  loopWarning: textRule("loopWarning"),
   icsGuidance: textRule("icsGuidance"),
   oracleGuidance: textRule("oracleGuidance"),
   triageSteer: textRule("triageSteer"),
   toolUnavailable: textRule("toolUnavailable"),
+  toolRecovery: (g) => g.toolRecovery?.text || undefined,
   errorRecovery: textRule("errorRecovery"),
   actReminder: textRule("actReminder"),
   qualityGateHint: textRule("qualityGateHint"),
@@ -191,10 +211,12 @@ const RENDER_RULES: { readonly [K in GuidanceKind]: RenderRule } = {
 export const GUIDANCE_RENDER_ORDER: readonly GuidanceKind[] = [
   "requiredToolsPending",
   "loopDetected",
+  "loopWarning",
   "icsGuidance",
   "oracleGuidance",
   "triageSteer",
   "toolUnavailable",
+  "toolRecovery",
   "errorRecovery",
   "actReminder",
   "qualityGateHint",
@@ -248,7 +270,7 @@ export function renderGuidance(guidance: PendingGuidance | undefined, options: G
  * field carries non-blank text (array/boolean kinds never stamp).
  */
 export function guidanceFieldHasText(guidance: PendingGuidance | undefined, field: keyof PendingGuidance): boolean {
-  const v = guidance?.[field];
+  const v = field === "toolRecovery" ? guidance?.toolRecovery?.text : guidance?.[field];
   return typeof v === "string" && v.trim().length > 0;
 }
 

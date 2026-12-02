@@ -23,8 +23,8 @@
 // Pins:
 //   (a) a pending batch that avoids the failing tool: no decision;
 //   (b) a pending batch that still calls the failing tool: the first decision;
-//   (n) the first fire is the nudge, and the nudge does not claim the tool is
-//       unavailable nor order a final answer;
+//   (n) the first fire is the nudge: a `tool-recovery` patch of facts, no text
+//       (since 2026-12-02 the kernel's one recovery decision writes the line);
 //   (s) the lh r0 sequence through the real controller + dispatcher;
 //   (r1) after the nudge: changed args → no stop; identical retry → stop;
 //        empty batch (no-tool turn / post-act) → no stop;
@@ -131,13 +131,11 @@ describe("tool-failure-redirect: nudge first, early-stop on the ignored redirect
   const decision = evaluateToolFailureStreak(base)!;
   const entry = `tool-failure-redirect: ${decision.reason}`;
 
-  it("(n) the first fire (no prior applied redirect) is a nudge that does not misstate the failure", async () => {
+  it("(n) the first fire (no prior applied redirect) hands the kernel facts, never text of its own", async () => {
     const out = await fire(decision, []);
-    expect(out.patches.map((p) => p.kind)).toEqual(["append-system-nudge"]);
-    const text = (out.patches[0] as { text: string }).text;
-    expect(text).toContain('"file-read"');
-    expect(text).not.toMatch(/unavailable/i);
-    expect(text).not.toMatch(/final-answer/i);
+    // The kernel's one recovery decision (reasoning state/tool-recovery.ts)
+    // writes the model-visible line; the redirect carries only what it saw.
+    expect(out.patches).toEqual([{ kind: "tool-recovery", tool: "file-read", streak: decision.streakCount }]);
   });
 
   it("(b2) a fire after one applied nudge is an early-stop", async () => {
@@ -205,15 +203,15 @@ describe("tool-failure-redirect: the lh-pipeline-stages r0 sequence", () => {
   it("(s) nudge, then the switched batch of file-writes is not early-stopped", async () => {
     expect(
       await runSequence([call("file-write", "w1"), call("file-write", "w2"), call("file-write", "w3"), call("file-write", "w4"), call("recall", "r")]),
-    ).toEqual([["append-system-nudge"], []]);
+    ).toEqual([["tool-recovery"], []]);
   });
 
   it("(s2) control: a batch that retries the identical failed file-read is early-stopped", async () => {
-    expect(await runSequence([call("file-read", "clean")])).toEqual([["append-system-nudge"], ["early-stop"]]);
+    expect(await runSequence([call("file-read", "clean")])).toEqual([["tool-recovery"], ["early-stop"]]);
   });
 
   it("(s3) a batch that retries file-read with changed args is not early-stopped", async () => {
-    expect(await runSequence([call("file-read", "output/clean.csv")])).toEqual([["append-system-nudge"], []]);
+    expect(await runSequence([call("file-read", "output/clean.csv")])).toEqual([["tool-recovery"], []]);
   });
 });
 
@@ -221,7 +219,7 @@ describe("(r2) a suppressed redirect is not a prior fire", () => {
   it("suppressed first redirect (entropy floor), then a dispatched one → nudge, not early-stop", async () => {
     const belowFloor: InterventionContext = { ...context, adaptiveMinEntropy: 0.9 };
     const identical = { ...base, pendingToolCalls: [call("file-read", "clean")] };
-    expect(await observerSequence([identical, identical], [belowFloor, context])).toEqual([[], ["append-system-nudge"]]);
+    expect(await observerSequence([identical, identical], [belowFloor, context])).toEqual([[], ["tool-recovery"]]);
   });
 });
 
@@ -244,17 +242,16 @@ describe("(v) an argument-validation streak keeps the model on the same tool", (
     expect(decision.argumentsRejected).toBe(true);
     expect(decision.reason).toContain("corrected arguments");
     expect(decision.reason).not.toMatch(/different (approach or )?tool/i);
-    const text = ((await fire(decision, [])).patches[0] as { text: string }).text;
-    expect(text).toContain('"notion-create-pages"');
-    expect(text).toContain("corrected arguments");
-    expect(text).not.toMatch(/different tool/i);
+    // The kernel's one decision renders a retry from `argumentsRejected`.
+    expect((await fire(decision, [])).patches).toEqual([
+      { kind: "tool-recovery", tool: "notion-create-pages", streak: decision.streakCount, argumentsRejected: true },
+    ]);
   });
 
-  it("(v-control) any other failure keeps the alternate-tool redirect", async () => {
+  it("(v-control) any other failure carries no rejected-arguments fact", async () => {
     const decision = evaluateToolFailureStreak(base)!;
     expect(decision.argumentsRejected).toBeUndefined();
-    const text = ((await fire(decision, [])).patches[0] as { text: string }).text;
-    expect(text).toContain("a different tool");
+    expect((await fire(decision, [])).patches).toEqual([{ kind: "tool-recovery", tool: "file-read", streak: decision.streakCount }]);
   });
 
   it("(v-stop) an ignored argument redirect still escalates to an early-stop", async () => {
@@ -287,9 +284,9 @@ describe("(u) a named untried route is offered before any early stop", () => {
     const decision = evaluateToolFailureStreak({ ...base, untriedRoute: ROUTE })!;
     expect(decision.untriedRoute).toBe(ROUTE);
     expect(decision.reason).toContain(ROUTE);
-    const text = ((await fire(decision, [])).patches[0] as { text: string }).text;
-    expect(text).toContain(ROUTE);
-    expect(text).not.toMatch(/unavailable/i);
+    expect((await fire(decision, [])).patches).toEqual([
+      { kind: "tool-recovery", tool: "file-read", streak: decision.streakCount, route: ROUTE },
+    ]);
   });
 
   it("(u-budget) on the last allowed iteration the route is not offered", () => {
@@ -308,7 +305,7 @@ describe("(u) a named untried route is offered before any early stop", () => {
         // it ignores the route and retries once more
         { ...base, pendingToolCalls: identical, untriedRoute: ROUTE },
       ]),
-    ).toEqual([["append-system-nudge"], ["append-system-nudge"], ["early-stop"]]);
+    ).toEqual([["tool-recovery"], ["tool-recovery"], ["early-stop"]]);
   });
 
   it("(u-control) no route named: the identical retry after the nudge is still early-stopped", async () => {
@@ -317,6 +314,6 @@ describe("(u) a named untried route is offered before any early stop", () => {
         { ...base, pendingToolCalls: [] },
         { ...base, pendingToolCalls: identical },
       ]),
-    ).toEqual([["append-system-nudge"], ["early-stop"]]);
+    ).toEqual([["tool-recovery"], ["early-stop"]]);
   });
 });

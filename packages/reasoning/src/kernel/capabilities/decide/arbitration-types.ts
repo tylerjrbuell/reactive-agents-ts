@@ -73,6 +73,13 @@ export type Verdict =
       readonly action: "escalate";
       readonly nextStrategy: string;
       readonly reason: string;
+      /**
+       * Grounding redirect only: the failed-tool facts behind it, when failed
+       * tools explain the ungrounded answer. Present ⇒ the redirect writes
+       * the turn's ONE tool-recovery decision instead of its own recovery
+       * line (state/tool-recovery.ts; `groundingRedirectGuidance`).
+       */
+      readonly recovery?: import("../../state/tool-recovery.js").ToolRecoveryFacts;
     };
 
 // ─── ArbitrationContext: the run-wide signals the Arbitrator consults ────────
@@ -125,6 +132,13 @@ export interface ArbitrationContext {
    * byte-identical.
    */
   readonly assessmentPhase?: import("../../assessment/assess.js").RunPhase;
+  /**
+   * `disabledGuards: ["grounding_redirect"]` (measurement only): the
+   * grounded-terminal gate (grounded-terminal-gate.ts) has no opinion, so an
+   * ungrounded answer meets the rest of the exit decision as a grounded one
+   * would. Absent = on (the default). Set by the model-exit proposal path.
+   */
+  readonly groundingRedirectOff?: true;
   /**
    * A2 — grounding/coverage redirect budget for the terminal gate (default 1).
    * Absent → one-shot (today). ≥30-iter long-horizon runs raise it to 2.

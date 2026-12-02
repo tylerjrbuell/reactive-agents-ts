@@ -55,6 +55,7 @@ import { emitContentPartsDegraded } from "../../utils/content-part-degraded.js";
 import { recordCompactionMarker, recordCompactionNoShrink, recordResultTruncation } from "../../ledger/emit.js";
 import { filterRecallByOverflow, recallGateEnabled } from "./think-guards.js";
 import { LOOP_DETECTED_DEFAULT, guidanceFieldHasText, guidanceTurnCost, renderGuidance, type PendingGuidance } from "../../state/guidance-channel.js";
+import { emitToolRecoveryRendered } from "../reflect/signal-injection.js";
 import { emitPostureApplied, isPlanPosture, planPostureGuidanceParts, registerPostureSignal, stampPostureRendered, toolIndexUniverse } from "../../policy/run-posture.js";
 import { buildPlanProducerContext } from "../../policy/plan-producer-context.js";
 import { planFindingsLine, planTurnGuidance, planTurnTools, reconEligibleSchemas } from "../../policy/plan-recon.js";
@@ -614,6 +615,8 @@ export function handleThinking(
     const cost = yield* guidanceTurnCost(state.iteration, guidanceText,
       planPosture || guidanceText !== defaultGuidanceText ? [] : rendered.lines.map((l) => l.kind));
     if (cost) state = transitionState(state, { meta: { ...state.meta, guidanceCost: [...(state.meta.guidanceCost ?? []), cost] } });
+    // The turn's one tool-recovery decision, recorded with its branch when sent.
+    yield* emitToolRecoveryRendered(state, shownGuidance.toolRecovery, guidanceText);
     // Signal consumption edge (2026-10-25): stamp render for every pending
     // signal whose guidance field actually composed non-empty text. Stamp
     // requires the composed GuidanceContext slice to be non-empty (Review

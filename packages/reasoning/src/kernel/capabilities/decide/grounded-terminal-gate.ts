@@ -15,6 +15,33 @@ import {
 } from "../../loop/runner-helpers/grounded-terminal.js";
 import { evaluateTerminalGate } from "./terminal-gate.js";
 import type { ArbitrationContext, Verdict } from "./arbitration-types.js";
+import {
+  getToolFailureRecoveryFromSteps,
+  recoveryFactsOf,
+  recoveryProgress,
+} from "../../loop/runner-helpers/recovery-steering.js";
+import type { GuidanceSignal, PendingGuidance } from "../../state/guidance-channel.js";
+import { resolveToolRecovery, type ToolRecoveryFacts } from "../../state/tool-recovery.js";
+
+/**
+ * The guidance a grounding redirect contributes. With failed-tool facts it is
+ * the turn's ONE tool-recovery decision (folded with any earlier writer's
+ * facts), so a turn never renders a second "Recovery required" line; without
+ * them (no tool was tried) it is the grounding line on `errorRecovery`.
+ */
+export function groundingRedirectSignals(
+  prior: PendingGuidance | undefined,
+  verdict: { readonly reason: string; readonly recovery?: ToolRecoveryFacts },
+): readonly GuidanceSignal[] {
+  if (verdict.recovery === undefined) return [{ kind: "errorRecovery", text: verdict.reason }];
+  const decision = resolveToolRecovery(prior?.toolRecovery, {
+    facts: verdict.recovery,
+    source: "kernel-steer",
+    trigger: "stall",
+    progress: recoveryProgress(1, 1),
+  });
+  return [{ kind: "toolRecovery", decision }];
+}
 
 // ─── F1 — Grounded-terminal invariant gate (2026-07-02) ──────────────────────
 //
@@ -44,6 +71,8 @@ export function applyGroundedTerminalGate(
   ctx: ArbitrationContext,
 ): Verdict | null {
   if (verdict.action !== "exit-success") return null;
+  // Switched off (`disabledGuards: ["grounding_redirect"]`): no opinion.
+  if (ctx.groundingRedirectOff === true) return null;
   if (!TERMINAL_ANSWER_REASONS.has(verdict.terminatedBy)) return null;
   // Lever-8 precedent (2026-05-26): the final-answer TOOL is the model's
   // deliberate, structured exit channel — it already skips the controller
@@ -90,10 +119,14 @@ export function applyGroundedTerminalGate(
     buildCoverageGuidance: (missing) => missing.join(", "),
   });
   if (gate.decision === "redirect" && gate.check === "grounding") {
+    // Failed tools explain the ungrounded answer: the redirect is a recovery
+    // steer, so it carries the facts for the turn's ONE recovery decision.
+    const recovery = getToolFailureRecoveryFromSteps(ctx.steps, { requiredTools: ctx.requiredTools, evidence: ctx.evidence });
     return {
       action: "escalate",
       nextStrategy: GROUNDING_REDIRECT,
       reason: gate.guidance,
+      ...(recovery.failedUnresolved.length > 0 ? { recovery: recoveryFactsOf(recovery) } : {}),
     };
   }
   // gate.decision === "abstain": accept the verdict verbatim so the loop

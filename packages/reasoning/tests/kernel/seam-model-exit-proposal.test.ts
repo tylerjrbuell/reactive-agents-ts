@@ -53,6 +53,7 @@ import { artifactProduced } from "../../src/kernel/capabilities/verify/post-cond
 import { disposeExit, exitDeniedBefore } from "../../src/kernel/loop/exit-gate.js";
 import { disposeModelExit } from "../../src/kernel/capabilities/decide/model-exit-proposal.js";
 import type { ReasoningStep } from "../../src/types/index.js";
+import { resolveHarnessConfig } from "../../src/harness-config.js";
 
 const STRUCTURED_ANSWER =
   "## France: Population Summary\n\n" +
@@ -206,6 +207,28 @@ describe("2b — the model's final answer is a proposal the exit gate disposes",
     expect(result.status).not.toBe("done");
     expect(gateRecords(result.steps)).toHaveLength(0);
     expect(result.meta.groundingRedirectCount).toBe(1);
+  });
+
+  // Off-switch for fork-replay (2026-12-02). RED-ON-CUT (shown during the
+  // mission, then restored): drop the `groundingRedirectOff` early return in
+  // grounded-terminal-gate.ts: the redirect fires (count 1) with the switch on.
+  it("(a-off) grounding_redirect off: no grounding redirect; the rest of the exit decision still steers", async () => {
+    const result = await runThink({
+      text: STRUCTURED_ANSWER,
+      stopReason: "stop_sequence",
+      input: {
+        task: "What is the population of France? Use web-search.",
+        availableToolSchemas: [SEARCH_TOOL],
+        requiredTools: ["web-search"],
+        harness: resolveHarnessConfig({ disabledGuards: ["grounding_redirect"] }),
+      },
+    });
+    expect(result.meta.groundingRedirectCount).toBeUndefined();
+    expect(result.pendingGuidance?.errorRecovery ?? "").not.toContain("Grounding required");
+    // The rest of the exit decision still runs: the post-condition steer asks
+    // for the unmet required tool, so the ungrounded answer is not accepted.
+    expect(result.status).not.toBe("done");
+    expect(result.pendingGuidance?.errorRecovery).toContain("call the `web-search` tool");
   });
 
   it("(b) unmet delivery condition, thinking branch: the gate denies the final-looking answer", async () => {
