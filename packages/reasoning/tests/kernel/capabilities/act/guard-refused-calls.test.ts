@@ -42,7 +42,7 @@ function stateOf(steps: ReasoningStep[]): KernelState {
   });
 }
 
-const input = { requiredToolQuantities: {}, nextMovesPlanning: { maxBatchSize: 4 } } as KernelInput;
+const input = { task: "Read notes-1.txt to notes-6.txt and write each value to out-N.txt.", requiredToolQuantities: {}, nextMovesPlanning: { maxBatchSize: 4 } } as KernelInput;
 
 /** Turns 0-1 of 01M6Q2W4XTCW: one read ran, every other read/write was refused. */
 function traceShapeSteps(): ReasoningStep[] {
@@ -88,7 +88,13 @@ describe("repetitionGuard — a tool-gate refusal is not a prior call (01M6Q2W4X
     const steps = [1, 2, 3, 4].flatMap((n) => ran(read(`ran-${n}`, "notes-1.txt"), `value ${n}`));
     const outcome = repetitionGuard(read("again", "notes-1.txt"), stateOf([...traceShapeSteps(), ...steps]), input);
     expect(outcome.pass).toBe(false);
-    if (!outcome.pass) expect(outcome.observation).toContain("already called file-read 5 times");
+    // Past the ceiling an identical repeat of a call that succeeded is answered
+    // with its latest result, never refused empty (guard no-harm audit 2026-12-02, F3).
+    if (!outcome.pass) {
+      expect(outcome.guard).toBe("repetition_guard");
+      expect(outcome.replay).toBe(true);
+      expect(outcome.observation).toContain("value 4");
+    }
   });
 });
 

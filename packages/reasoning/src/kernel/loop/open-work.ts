@@ -44,7 +44,8 @@
 //                        surface ships every owed tool, so this is the
 //                        fallback for a tool that cannot ship).
 //   failed-write         an owed action call that failed and never succeeded
-//                        later: `evidence`.
+//                        later, and whose goal was not met another way
+//                        (`failedCallGoalMet`): `evidence`.
 //   refused-answer-turn  an owed action call an answer turn made and the
 //                        harness refused (it never ran): `evidence`.
 //
@@ -209,18 +210,18 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
     isPlanPosture(input) ? addAdvisory(`${text} (advisory: ${ADVISORY_TEXT["plan-posture"]})`, source, "plan-posture") : add(text, source, "evidence");
   const steps = state.steps;
   const schemaOf = (name: string) => schemas.find((t) => t.name === name || sanitizeToolName(t.name) === name);
-  const owed = (sent: string, at: number): string | undefined => {
+  const owed = (sent: string, at: number): { readonly tool: string; readonly series: boolean } | undefined => {
     const schema = schemaOf(sent);
     if (schema !== undefined && declaredRead(schema)) return undefined;
     const tool = schema?.name ?? sent;
     if (!isActionTool(tool) || steps.slice(at + 1).some((s) => succeededAt(s, tool))) return undefined;
     const series = schema !== undefined && declaredWrite(schema) && steps.slice(0, at).some((s) => succeededAt(s, tool));
-    return change !== undefined || series ? tool : undefined;
+    return change !== undefined || series ? { tool, series } : undefined;
   };
   for (const at of answerTurnSlips(steps).refusals) {
     const names = steps[at]!.metadata?.refusedCalls ?? [];
     for (const sent of names.length > 0 ? names : ["(unnamed)"]) {
-      const tool = owed(sent, at);
+      const tool = owed(sent, at)?.tool;
       if (tool !== undefined) {
         addOwed(`the \`${tool}\` call made on the answer turn did not run (tools were withheld), so its action is not done`, "refused-answer-turn");
       }
@@ -229,10 +230,51 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
   steps.forEach((s, at) => {
     const r = s.metadata?.observationResult;
     if (s.type !== "observation" || r?.success !== false || s.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) return;
-    const tool = owed(r.toolName, at);
-    if (tool !== undefined) addOwed(`the \`${tool}\` call failed and no later \`${tool}\` call succeeded, so its action is not done`, "failed-write");
+    const due = owed(r.toolName, at);
+    if (due === undefined || failedCallGoalMet(steps, at, due.tool, due.series, schemaOf)) return;
+    addOwed(`the \`${due.tool}\` call failed and no later \`${due.tool}\` call succeeded, so its action is not done`, "failed-write");
   });
   return items;
+}
+
+const isCallStep = (s: ReasoningStep | undefined): boolean => s?.type === "action" || s?.type === "observation";
+
+/**
+ * Whether a failed action call's goal was met another way, so it owes no work
+ * (guard no-harm audit 2026-12-02, F1: wiki/Research/Harness-Reports/2026-12-02-guard-no-harm-audit.md).
+ * The rule owed work for any failed action call, so 8 of 32 runs had a correct
+ * answer vetoed: qwen3:4b's `code-execute` failed, it wrote `mean.txt` with
+ * `file-write` and was vetoed 5 times; mimo's `df -h` succeeded beside a
+ * failed `du` in the same batch and the run ended failed. Met when:
+ *   - a call to the same tool in the same batch succeeded (the batch is the
+ *     action/observation block one think call records after its thought step);
+ *   - or, when the failure is not one write in a series of the same tool, a
+ *     different tool DECLARED to write (`effect: "write"` /
+ *     `mutatesExternalState: true`) succeeded after it: the requested change
+ *     landed another way. A tool of undeclared effect never counts (a Notion
+ *     search after a failed create does not make the page). The write the
+ *     request names keeps its own anchor (the named-write item above), so a
+ *     different write never closes that.
+ */
+function failedCallGoalMet(
+  steps: readonly ReasoningStep[],
+  at: number,
+  tool: string,
+  series: boolean,
+  schemaOf: (name: string) => ToolSchemaOf | undefined,
+): boolean {
+  let lo = at;
+  while (isCallStep(steps[lo - 1])) lo--;
+  let hi = at;
+  while (isCallStep(steps[hi + 1])) hi++;
+  if (steps.slice(lo, hi + 1).some((s) => succeededAt(s, tool))) return true;
+  if (series) return false;
+  return steps.slice(at + 1).some((s) => {
+    const other = s.metadata?.observationResult?.toolName;
+    if (other === undefined || other === tool || !succeededAt(s, other)) return false;
+    const schema = schemaOf(other);
+    return schema !== undefined && declaredWrite(schema);
+  });
 }
 
 /** The items that may hold a run back (declared or evidence basis): the gate's outstanding work. */

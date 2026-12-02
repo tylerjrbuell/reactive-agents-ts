@@ -241,12 +241,37 @@ function hasDistinctArguments(tc: ToolCallSpec, state: KernelState): boolean {
   return true;
 }
 
-/** Name fragments marking a tool whose call changes something outside the run. */
-const SIDE_EFFECT_PREFIXES = ["send", "create", "delete", "push", "merge", "fork", "update", "assign", "remove"] as const;
+/**
+ * True when the tool DECLARED that its call changes something outside the run
+ * (`effect: "write"` or `mutatesExternalState: true` on its schema). Never
+ * guessed from the tool's name: a name-word list (`send`, `create`, `update`,
+ * ...) refused distinct calls to any tool so named, and spared writes named
+ * otherwise (guard no-harm audit 2026-12-02, F2).
+ */
+function declaresWrite(input: KernelInput, name: string): boolean {
+  const schema = (input.allToolSchemas ?? input.availableToolSchemas ?? []).find((t) => t.name === name);
+  return schema !== undefined && (schema.effect === "write" || schema.mutatesExternalState === true);
+}
 
-function isSideEffectToolName(name: string): boolean {
-  const lowered = name.toLowerCase();
-  return SIDE_EFFECT_PREFIXES.some((p) => lowered.includes(p));
+/** Canonical identity of one call: tool name plus canonical arguments. */
+const callSignature = (name: string, args: unknown): string =>
+  JSON.stringify({ tool: name, args: canonicalizeArgs(args ?? {}) });
+
+/** The latest ran call identical to `tc` (canonical arguments) that succeeded, with its result. */
+function latestSucceededIdentical(
+  tc: ToolCallSpec,
+  state: KernelState,
+): { readonly obs: ReasoningStep; readonly index: number } | undefined {
+  const sig = callSignature(tc.name, tc.arguments);
+  let found: { readonly obs: ReasoningStep; readonly index: number } | undefined;
+  for (const { step, index } of ranActions(state.steps)) {
+    const stepTc = step.metadata?.toolCall as { name: string; arguments: unknown } | undefined;
+    if (!stepTc || callSignature(stepTc.name, stepTc.arguments) !== sig) continue;
+    const obs = observationForAction(state.steps, index);
+    // Latest match wins: its epoch is the one a mutation can have ended.
+    if (obs?.metadata?.observationResult?.success === true) found = { obs, index };
+  }
+  return found;
 }
 
 /**
@@ -257,10 +282,10 @@ function isSideEffectToolName(name: string): boolean {
  * trailing args, stays governed by {@link hasDistinctTarget}. A read-only query
  * on the same url/id with different parameters is a different query.
  */
-function distinctArgumentsEligible(tc: ToolCallSpec): boolean {
+function distinctArgumentsEligible(tc: ToolCallSpec, input: KernelInput): boolean {
   const args = tc.arguments as Record<string, unknown> | undefined;
   if (targetSignature(tc.name, args) === undefined) return true;
-  if (WORKSPACE_MUTATING_TOOLS.has(tc.name) || isSideEffectToolName(tc.name)) return false;
+  if (WORKSPACE_MUTATING_TOOLS.has(tc.name) || declaresWrite(input, tc.name)) return false;
   if (isConversationalReplyTool(tc.name)) return false;
   return typeof args?.command !== "string";
 }
@@ -449,43 +474,36 @@ export const duplicateGuard: Guard = (tc, state, input) => {
   // Canonical args (sorted keys, collapsed whitespace): gemini re-sent a call
   // with its keys in another order and it missed this guard, so the repetition
   // guard refused it with no data (owner trace 01M7SZPWPNY8, seq 1356 = 1267).
-  const callSig = (name: string, args: unknown): string =>
-    JSON.stringify({ tool: name, args: canonicalizeArgs(args ?? {}) });
-  const currentActionJson = callSig(tc.name, tc.arguments);
-
-  // Single pass over state.steps: find the first prior action matching this
-  // exact tool+args call that was followed by a successful observation.
-  // Previously this guard ran two identical scans (`.some()` to detect a
-  // duplicate, then `.findIndex()` to locate it) each re-running
-  // JSON.stringify() per step — O(N) stringify calls done twice, every
-  // proposed tool call, every kernel iteration. Both scans shared the exact
-  // same predicate and both short-circuit on first match, so `.some()` and
-  // `.findIndex()` always agreed on the same index; folding them into one
-  // loop halves the per-call cost without changing behavior.
   // The prior observation is paired to its action BY CALL ID — a parallel
   // batch records [actA, actB, obsA, obsB], so `steps[idx + 1]` would serve
-  // obsA as b's "already done" result (cross-path content bleed).
-  let priorObs: ReasoningStep | undefined;
-  let priorIdx = -1;
-  // Only calls that ran count: a guard-blocked call's answer is recorded
-  // success=true, and matching it nested the note ("[Already done] [Already done]").
-  for (const { step, index: idx } of ranActions(state.steps)) {
-    const stepTc = step.metadata?.toolCall as { name: string; arguments: unknown } | undefined;
-    if (!stepTc) continue;
-    if (callSig(stepTc.name, stepTc.arguments) !== currentActionJson) continue;
-    const next = observationForAction(state.steps, idx);
-    if (next?.metadata?.observationResult?.success === true) {
-      // Latest match wins: its epoch is the one a mutation can have ended.
-      priorObs = next;
-      priorIdx = idx;
-    }
-  }
-
-  if (priorObs === undefined) return { pass: true };
+  // obsA as b's "already done" result (cross-path content bleed). Only calls
+  // that ran count: a guard-blocked call's answer is recorded success=true, and
+  // matching it nested the note ("[Already done] [Already done]").
+  const prior = latestSucceededIdentical(tc, state);
+  if (prior === undefined) return { pass: true };
   // Workspace epoch: a successful mutating call after the prior result makes it
   // stale (re-running tests after writing the test file), so the call executes.
-  if (mutatedSince(state, priorIdx)) return { pass: true };
+  if (mutatedSince(state, prior.index)) return { pass: true };
+  return replayOutcome(tc, state, input, prior, "duplicate_guard", "");
+};
 
+/**
+ * The cached replay of an earlier successful identical call: its result (the
+ * full stored copy when it was compacted) plus the `Already done` note naming
+ * the work still outstanding. `staleNote` is appended when the workspace
+ * changed after that result. Shared by `duplicateGuard` and the repetition
+ * guard's identical-repeat path (one home for the replay).
+ */
+function replayOutcome(
+  tc: ToolCallSpec,
+  state: KernelState,
+  input: KernelInput,
+  prior: { readonly obs: ReasoningStep; readonly index: number },
+  guard: string,
+  staleNote: string,
+): GuardOutcome {
+  const priorObs = prior.obs;
+  const priorIdx = prior.index;
   // Surface prior result with advisory — don't re-execute
   const priorObsContent = priorObs.content ?? "";
   // HS-115 anti-scaffold closure: fall back to meta.nominatedTools when caller
@@ -540,41 +558,43 @@ export const duplicateGuard: Guard = (tc, state, input) => {
     if (full.length <= toolResultBudget("recall", 0, input.contextProfile?.maxTokens)) replayed = full;
     else storedNote = ` The full result is stored: read it with recall("${storedKey}", full: true).`;
   }
-  const replayNote = ` Already fetched at step ${priorIdx + 1}; this is that result.`;
+  const replayNote = ` Already fetched at step ${priorIdx + 1}; this is that result.${staleNote}`;
   const dupContent = `${replayed} [${DUPLICATE_REFUSAL_TAG}${replayNote}${storedNote} ${nextHint}]`;
 
   return {
     pass: false,
-    guard: "duplicate_guard",
+    guard,
     observation: dupContent,
     replay: true,
   };
-};
+}
 
-/** Blocks side-effect tools (send*, create*, delete*, etc.) from running twice. */
-export const sideEffectGuard: Guard = (tc, state, _input) => {
+/**
+ * Refuses an identical repeat (same tool, same canonical arguments) of a call
+ * to a tool declared to write (`declaresWrite`) that already succeeded: the
+ * repeat would make the same change twice. A distinct call (another page,
+ * another message) is new work and runs. Guard no-harm audit 2026-12-02, F2:
+ * this guard refused every second call to a tool whose NAME held `create`,
+ * `update`, `send`, ... whatever its arguments, so a real report page after a
+ * probe page, or a rename with a corrected id, never ran (mimo-v2.6 runs
+ * 01M8T7MHKAE9, 01M8QV2GWRTQ). `duplicateGuard` runs first and replays an
+ * identical repeat while the workspace is unchanged; this guard is reached
+ * when a write since then made that replay stale.
+ */
+export const sideEffectGuard: Guard = (tc, state, input) => {
   // Conversational reply tools are repeatable output channels, not once-only
   // mutations — the gateway contract requires calling them more than once
-  // (ack, then answer). Exempt them here; `duplicateGuard` (which runs first)
-  // still blocks an *identical* re-send, and `repetitionGuard` caps the count.
+  // (ack, then answer). `repetitionGuard` caps the count.
   if (isConversationalReplyTool(tc.name)) return { pass: true };
-
-  if (!isSideEffectToolName(tc.name)) return { pass: true };
-
-  const sideEffectAlreadyDone = state.steps.some((step, idx) => {
-    if (step.type !== "action") return false;
-    const stepTc = step.metadata?.toolCall as { name: string } | undefined;
-    if (stepTc?.name !== tc.name) return false;
-    const next = observationForAction(state.steps, idx);
-    return next?.metadata?.observationResult?.success === true;
-  });
-
-  if (!sideEffectAlreadyDone) return { pass: true };
-
+  // A workspace write repeated after the workspace changed may be needed
+  // again (the epoch rule `duplicateGuard` applies); only external writes are
+  // once-per-arguments.
+  if (WORKSPACE_MUTATING_TOOLS.has(tc.name) || !declaresWrite(input, tc.name)) return { pass: true };
+  if (latestSucceededIdentical(tc, state) === undefined) return { pass: true };
   return {
     pass: false,
     guard: "side_effect_guard",
-    observation: `⚠️ ${tc.name} already executed successfully with different parameters. Side-effect tools must NOT be called twice. Move on to the next step or give FINAL ANSWER.`,
+    observation: `⚠️ ${tc.name} already ran successfully with these exact arguments, so this call would make the same change again. Call it with different arguments for a different change, or move on to the next step.`,
   };
 };
 
@@ -653,7 +673,7 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   if (
     priorCallsOfSameTool < backstop &&
     !noNewInformation &&
-    distinctArgumentsEligible(tc) &&
+    distinctArgumentsEligible(tc, input) &&
     hasDistinctArguments(tc, state)
   ) {
     return { pass: true };
@@ -693,6 +713,22 @@ export const repetitionGuard: Guard = (tc, state, input) => {
     JSON.stringify(canonicalizeArgs(last.args)) !== JSON.stringify(canonicalizeArgs(tc.arguments ?? {}))
   ) {
     return { pass: true };
+  }
+
+  // Identical-repeat replay (guard no-harm audit 2026-12-02, F3, cogito run
+  // 01M8TG3D0B1DD7): an identical re-read of notes-4.txt came after a write to
+  // out-3.txt, so `duplicateGuard` (workspace epoch) let it through and this
+  // guard refused it with no data; the model re-sent it and the run hit its
+  // iteration cap with two files unwritten. A call identical to one that
+  // succeeded is answered with that result, marked as possibly out of date,
+  // never refused empty. Writes are excluded: replaying "written" for a write
+  // that must run again would claim work that did not happen.
+  if (!WORKSPACE_MUTATING_TOOLS.has(tc.name) && !declaresWrite(input, tc.name)) {
+    const prior = latestSucceededIdentical(tc, state);
+    if (prior !== undefined) {
+      const stale = mutatedSince(state, prior.index) ? " A write ran after it, so it may be out of date." : "";
+      return replayOutcome(tc, state, input, prior, "repetition_guard", stale);
+    }
   }
 
   // Build missing-tools hint with N/M count progress when quantities are known.

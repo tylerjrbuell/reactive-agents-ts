@@ -524,6 +524,36 @@ export function deriveDeliverablePaths(task: string): string[] {
   return deriveDeliverableItems(task).map((d) => d.path);
 }
 
+/** Header of an attached-file block: `[File: name (size)]` then an opening fence. */
+const ATTACHED_FILE_HEADER = /\[File: [^\]\n]*\]\n```/g;
+
+/**
+ * `task` with every attached-file block, header and body, blanked to spaces
+ * (same length, so offsets hold). The block format is `fileContextBlock` in
+ * `@reactive-agents/ui-core`: a `[File: name (size)]` header, then the file in
+ * one fence. The block is an input, not the request: the attached file's name
+ * and any path its content mentions after a write verb ("Write the plan to
+ * wiki/plan.md") are never deliverables the run owes (guard no-harm audit
+ * 2026-12-02, F4: correct summaries of an attached MEMORY.md were vetoed over
+ * paths quoted in it).
+ * The body ends at the last closing fence before the next header or the end
+ * of the text, so fences inside the file do not end it early.
+ */
+function blankAttachedFiles(task: string): string {
+  const heads = [...task.matchAll(ATTACHED_FILE_HEADER)];
+  if (heads.length === 0) return task;
+  let out = task;
+  heads.forEach((m, i) => {
+    const start = m.index ?? 0;
+    const bodyStart = start + m[0].length;
+    const bound = heads[i + 1]?.index ?? task.length;
+    const close = task.lastIndexOf("\n```", bound - 1);
+    const end = close >= bodyStart ? close : bound;
+    out = out.slice(0, start) + " ".repeat(end - start) + out.slice(end);
+  });
+  return out;
+}
+
 /** One derived deliverable path; `template` is the span of the bound template it was expanded from. */
 export interface DerivedDeliverable {
   readonly path: string;
@@ -535,7 +565,8 @@ export interface DerivedDeliverable {
  * template (`out-N.txt` → `./out-1.txt` …) carries the template's span in the
  * task. Same paths, same order.
  */
-export function deriveDeliverableItems(task: string): DerivedDeliverable[] {
+export function deriveDeliverableItems(rawTask: string): DerivedDeliverable[] {
+  const task = blankAttachedFiles(rawTask);
   const listMode = DELIVERABLE_LIST_INTRO.test(task);
   const globalPathRe = new RegExp(PATH_TOKEN.source, "g");
   const out: DerivedDeliverable[] = [];

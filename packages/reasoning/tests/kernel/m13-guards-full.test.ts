@@ -280,40 +280,49 @@ describe("M13: Guards Validation", () => {
       validator.recordCheck(false, !outcome.pass, latency);
     });
 
-    it("should block side-effect tools called twice", () => {
+    // Guard no-harm audit 2026-12-02 (F2): the guard keys on the DECLARED write
+    // effect and refuses only an identical repeat; tool names never decide.
+    const declaredWrites = (...names: string[]): Partial<KernelInput> => {
+      const schemas = names.map((name) => ({ name, description: name, parameters: [], mutatesExternalState: true, effect: "write" as const }));
+      return { allToolSchemas: schemas, availableToolSchemas: schemas };
+    };
+
+    it("should block an identical repeat of a declared write", () => {
       const state = makeKernelState({
         steps: [
-          { type: "action", content: "", metadata: { toolCall: { name: "send-email", arguments: {} } } },
+          { type: "action", content: "", metadata: { toolCall: { name: "send-email", arguments: { to: "a" } } } },
           { type: "observation", content: "Sent", metadata: { observationResult: { success: true } } },
         ],
       });
-      const input = makeKernelInput();
-      const toolCall = makeToolCall("send-email", {});
+      const input = makeKernelInput(declaredWrites("send-email"));
+      const toolCall = makeToolCall("send-email", { to: "a" });
 
       const start = performance.now();
       const outcome = sideEffectGuard(toolCall, state, input);
       const latency = performance.now() - start;
 
       expect(outcome.pass).toBe(false);
-      expect(outcome.observation).toContain("already executed");
+      expect(outcome.observation).toContain("already ran successfully with these exact arguments");
       validator.recordCheck(true, !outcome.pass, latency);
+      // A distinct call to the same tool is new work.
+      expect(sideEffectGuard(makeToolCall("send-email", { to: "b" }), state, input).pass).toBe(true);
     });
 
-    it("should detect side-effect prefixes: send, create, delete, push", () => {
-      const prefixes = ["send-email", "create-file", "delete-file", "push-commit"];
+    it("should key on the declared effect, never the name: send/create/delete/push", () => {
+      const names = ["send-email", "create-file", "delete-file", "push-commit"];
 
-      for (const toolName of prefixes) {
+      for (const toolName of names) {
         const state = makeKernelState({
           steps: [
             { type: "action", content: "", metadata: { toolCall: { name: toolName, arguments: {} } } },
             { type: "observation", content: "", metadata: { observationResult: { success: true } } },
           ],
         });
-        const input = makeKernelInput();
         const toolCall = makeToolCall(toolName, {});
 
-        const outcome = sideEffectGuard(toolCall, state, input);
-        expect(outcome.pass).toBe(false);
+        expect(sideEffectGuard(toolCall, state, makeKernelInput(declaredWrites(toolName))).pass).toBe(false);
+        // Undeclared effect: the name alone refuses nothing.
+        expect(sideEffectGuard(toolCall, state, makeKernelInput()).pass).toBe(true);
       }
     });
   });

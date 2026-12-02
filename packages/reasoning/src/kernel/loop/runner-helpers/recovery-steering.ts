@@ -79,6 +79,14 @@ export type RecoverySteeringKind = "stall" | "loop";
 const POLICY_DENIAL_PATTERN =
   /(?:\b(?:blocked|forbidden|sandbox)\b|\bnot allowed\b|allow(?:list|edtools?)\b|path traversal|permission denied|outside the working root)/i;
 
+// A tool's own error class wins over a policy word elsewhere in the text: a
+// missing file, an unknown resource or a code traceback is the call's error,
+// not a denial (guard no-harm audit 2026-12-02, F1: qwen3:4b run 01M8TFTE84MG's
+// `FileNotFoundError ... (host sandbox only)` hint matched `sandbox`, and the
+// steer said "code-execute was refused by tool policy").
+const TOOL_ERROR_PATTERN =
+  /\b(?:no such file|enoent|filenotfounderror|not found|does not exist|traceback)\b/i;
+
 /** Max refusal-text chars re-surfaced into the steer (keep the nudge compact). */
 const POLICY_ERROR_EXCERPT_CHARS = 240;
 
@@ -89,7 +97,7 @@ const POLICY_ERROR_EXCERPT_CHARS = 240;
  * pick the policy arm that never names an alternate tool.
  */
 export function isPolicyDeniedToolError(text: string): boolean {
-  return POLICY_DENIAL_PATTERN.test(text);
+  return POLICY_DENIAL_PATTERN.test(text) && !TOOL_ERROR_PATTERN.test(text);
 }
 
 export function buildRecoverySteeringGuidance(

@@ -130,10 +130,12 @@ describe("sideEffectGuard", () => {
     expect(result.pass).toBe(true);
   });
 
-  it("blocks a side-effect tool that already ran successfully", () => {
+  // Guard no-harm audit 2026-12-02 (F2): only an identical repeat of a call to
+  // a tool DECLARED to write is refused; a distinct call is new work.
+  it("blocks an identical repeat of a declared write that already ran successfully; a distinct one runs", () => {
     const priorAction = {
       id: "step-1", type: "action" as const, content: "send-email({})",
-      metadata: { toolCall: { name: "send-email", arguments: {} } }, timestamp: new Date(),
+      metadata: { toolCall: { name: "send-email", arguments: { to: "me@example.com" } } }, timestamp: new Date(),
     };
     const priorObs = {
       id: "step-2", type: "observation" as const, content: "Email sent",
@@ -141,11 +143,13 @@ describe("sideEffectGuard", () => {
       timestamp: new Date(),
     };
     const state = makeState({ steps: [priorAction, priorObs] as any });
-    const result = sideEffectGuard(makeTc("send-email", { to: "other@example.com" }), state, baseInput);
+    const declared = { ...baseInput, allToolSchemas: [{ name: "send-email", description: "send", parameters: [], effect: "write" }] };
+    const result = sideEffectGuard(makeTc("send-email", { to: "me@example.com" }), state, declared);
     expect(result.pass).toBe(false);
     if (!result.pass) {
-      expect(result.observation).toContain("Side-effect tools must NOT be called twice");
+      expect(result.observation).toContain("already ran successfully with these exact arguments");
     }
+    expect(sideEffectGuard(makeTc("send-email", { to: "other@example.com" }), state, declared).pass).toBe(true);
   });
 
   it("does NOT block a conversational reply tool called again with a different message", () => {

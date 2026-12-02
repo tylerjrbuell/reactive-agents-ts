@@ -25,6 +25,8 @@ import {
   metaToolDedupGuard,
 } from "../../src/kernel/capabilities/act/guard.js";
 import { withEvidence } from "./tool-evidence-fixture.js";
+import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
+import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 
 // ─── Test Data & Fixtures ───────────────────────────────────────────────────
 
@@ -223,7 +225,7 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
     if (observation.includes("BLOCKED")) return "blockedGuard";
     if (observation.includes("not available")) return "availableToolGuard";
     if (observation.includes("Already done")) return "duplicateGuard";
-    if (observation.includes("already executed successfully")) return "sideEffectGuard";
+    if (observation.includes("already ran successfully with these exact arguments")) return "sideEffectGuard";
     if (observation.includes("already called")) return "repetitionGuard";
     if (observation.includes("You just called")) return "metaToolDedupGuard";
     return "unknown";
@@ -349,7 +351,9 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
 
   // ─── Test: Side-effect guard ───
 
-  it("blocks side-effect tools (send*, create*, delete*) from running twice", () => {
+  // Guard no-harm audit 2026-12-02 (F2): a declared write refuses only an
+  // identical repeat; a distinct second send is new work and runs.
+  it("lets a distinct second call to a declared write through; an identical repeat is answered, not re-run", () => {
     const state = createMinimalState({
       steps: [
         {
@@ -382,7 +386,7 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
     });
 
     const input = createMinimalInput({
-      allToolSchemas: [{ name: "send-email", description: "Send email", parameters: [] }],
+      allToolSchemas: [{ name: "send-email", description: "Send email", parameters: [], mutatesExternalState: true, effect: "write" }],
     });
 
     const secondSendCall: ToolCallSpec = {
@@ -391,11 +395,25 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
       arguments: { to: "another@example.com" },
     };
 
-    const result = checkToolCall(defaultGuards)(secondSendCall, state, input);
+    expect(checkToolCall(defaultGuards)(secondSendCall, state, input).pass).toBe(true);
+
+    const identical: ToolCallSpec = { id: "send-3", name: "send-email", arguments: { to: "user@example.com" } };
+    const result = checkToolCall(defaultGuards)(identical, state, input);
     expect(result.pass).toBe(false);
     if (!result.pass) {
-      expect(result.observation).toContain("already executed successfully");
+      expect(result.observation).toContain("Already done");
     }
+    // Once the workspace changed the replay is stale, and side_effect_guard refuses the identical re-send.
+    const afterWrite = createMinimalState({
+      steps: [
+        ...state.steps,
+        makeStep("action", "", { toolCall: { id: "w1", name: "file-write", arguments: { path: "a.md" } } }),
+        makeStep("observation", "Wrote a.md", { toolCallId: "w1", observationResult: makeObservationResult("file-write", true, "Wrote a.md") }),
+      ],
+    });
+    const resent = checkToolCall(defaultGuards)(identical, afterWrite, input);
+    expect(resent.pass).toBe(false);
+    if (!resent.pass) expect(resent.guard).toBe("side_effect_guard");
   });
 
   // ─── Test: Repetition guard ───
