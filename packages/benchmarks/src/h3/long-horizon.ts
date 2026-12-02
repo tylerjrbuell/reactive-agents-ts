@@ -21,6 +21,7 @@ import { runEndingGuardEvents } from "@reactive-agents/trace"
 import type { H3Cell, H3Results } from "./run-h3.js"
 import { isMeasured } from "./report.js"
 import { passHatK, wilson } from "./stats.js"
+import { readH3Results } from "./results-paths.js"
 
 /** Iterations that count as "still growing" (pre-registered, do not tune on outcomes). */
 export const PROGRESS_WINDOW = 2
@@ -229,7 +230,7 @@ if (import.meta.main) {
     console.error("usage: bun run src/h3/long-horizon.ts <results.json>...")
     process.exit(2)
   }
-  const results = files.map((f) => JSON.parse(readFileSync(f, "utf8")) as H3Results)
+  const results = files.map(readH3Results)
   const k = Math.max(...results.map((r) => r.k))
   for (const s of summarizeLongHorizon(results.flatMap((r) => r.cells), k)) console.log(longHorizonLine(s))
 }

@@ -28,6 +28,7 @@ import { writeFixtures } from "../runner.js"
 import type { BenchmarkTask } from "../types.js"
 import { appendEvalGraded, buildEvalGraded, type EvalGradedPayload } from "../eval-graded.js"
 import { H3_SELECTABLE_TASKS } from "./tasks-v2.js"
+import { readH3Results } from "./results-paths.js"
 import { h3SuiteHash } from "./freeze.js"
 
 /** H3 tasks carry no judge dimension; an unreachable URL guarantees no judge call is ever attempted. */
@@ -155,7 +156,8 @@ export async function regradeResults(
   const suiteHash = h3SuiteHash()
   const out: RegradeOutcome[] = []
   for (const file of resultsFiles) {
-    const res = JSON.parse(readFileSync(file, "utf8")) as { readonly cells: readonly ResultsCell[] }
+    // Cell paths are stored repo-relative; resolve them against the file's repo root.
+    const res: { readonly cells: readonly ResultsCell[] } = readH3Results(file)
     for (const c of res.cells) {
       const task = H3_SELECTABLE_TASKS.find((t) => t.id === c.taskId)
       if (!task) {

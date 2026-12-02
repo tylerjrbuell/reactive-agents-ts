@@ -37,6 +37,7 @@ import { LH_TASKS } from "./long-horizon-tasks.js"
 import { h3Hashes, h3SuiteHash, lhHashes, lhSuiteHash } from "./freeze.js"
 import { longHorizonFactsFromTrace, type LongHorizonFacts } from "./long-horizon.js"
 import { tracedTokensOf } from "./report.js"
+import { readH3Results, resultsRootOf, storedCell } from "./results-paths.js"
 import {
   DEFAULT_CELL_TIMEOUT_SEC,
   checkContention,
@@ -180,6 +181,7 @@ export interface H3Cell {
   readonly causeLabel: string
   readonly causeAuthority: string | null
   readonly toolSurface: ReadonlyArray<string>
+  /** Absolute in memory; repo-relative on disk (`results-paths.ts`). Same for `traceDir` and `workDir`. */
   readonly traceFile: string | null
   readonly traceDir: string
   readonly failureModes: ReadonlyArray<string>
@@ -222,14 +224,16 @@ const gitSha = (): string => {
 }
 
 const loadResults = (out: string, k: number, suite: H3Suite): H3Results => {
-  if (existsSync(out)) return JSON.parse(readFileSync(out, "utf8")) as H3Results
+  if (existsSync(out)) return readH3Results(out)
   return { suite, version: H3_VERSION, gitSha: gitSha(), taskHashes: suite === "h3-lh" ? lhHashes() : h3Hashes(), k, cells: [] }
 }
 
+/** Write the results atomically, cell paths repo-relative (see results-paths.ts). */
 const persist = (out: string, r: H3Results): void => {
   mkdirSync(dirname(out), { recursive: true })
+  const root = resultsRootOf(out)
   const tmp = `${out}.tmp`
-  writeFileSync(tmp, JSON.stringify(r, null, 2), "utf8")
+  writeFileSync(tmp, JSON.stringify({ ...r, cells: r.cells.map((c) => storedCell(c, root)) }, null, 2), "utf8")
   renameSync(tmp, out)
 }
 

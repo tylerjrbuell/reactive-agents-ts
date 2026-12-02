@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import { parseTrace } from "@reactive-agents/trace"
 import type { H3Cell, H3Results } from "./run-h3.js"
 import { intervalsDisjoint, passHatK, wilson } from "./stats.js"
+import { readH3Results } from "./results-paths.js"
 
 export interface CellStats {
   readonly tier: string
@@ -142,7 +143,7 @@ export const resolvable = (a: CellStats, b: CellStats): boolean => intervalsDisj
 
 if (import.meta.main) {
   const files = process.argv.slice(2).filter((a) => !a.startsWith("--"))
-  const cells = files.flatMap((f) => (JSON.parse(readFileSync(f, "utf8")) as H3Results).cells)
+  const cells = files.flatMap((f) => readH3Results(f).cells)
   const stats = statsFor(cells, (c) => llmCallsOf(c.traceFile))
   if (process.argv.includes("--md")) console.log(markdownTable(stats))
   console.log(summaryLines(stats).join("\n"))

@@ -12,6 +12,13 @@
 //
 // Key families (stable across code versions: no line numbers, no ids):
 //   guard:<guard>:<outcome>          a guard-fired event that did not pass
+//   guard:<guard>:recovered@<source> a guard-fired event that PASSED because the
+//                                    harness recovered the input: its metadata
+//                                    names a `disposition` and a `source` other
+//                                    than `native` (e.g. tool_call_extracted on a
+//                                    tool call parsed from text). Routine passes
+//                                    (native calls, calibration, wire facts) stay
+//                                    out: they fire every run and mean nothing.
 //   signal:<signalKind>@<origin>     a harness signal injected into the run
 //                                    (origin with any `:<line>` suffix removed)
 //   strategy-switch:<from>-><to>     a strategy switch
@@ -47,10 +54,28 @@ export function mechanismActivity(trace: Trace): MechanismActivity {
   return keys;
 }
 
+/**
+ * The source a passed guard event recovered its input from, or null when the
+ * pass was routine. A recovery names a `disposition` and a non-`native` source
+ * (a tool call the model printed as text and the harness parsed: before this
+ * key a successful recovery left no activity at all, so `--mechanism` counted
+ * only the failures it prevented; H3 v0.20 HEAD report, 2026-12-02).
+ */
+function recoveredSource(metadata: Readonly<Record<string, unknown>> | undefined): string | null {
+  const source = metadata?.["source"];
+  const disposition = metadata?.["disposition"];
+  if (typeof source !== "string" || typeof disposition !== "string") return null;
+  return source === "native" ? null : source;
+}
+
 function collect(e: TraceEvent, keys: Set<string>, compiled: Set<string>): void {
   switch (e.kind) {
     case "guard-fired":
       if (e.outcome !== "pass") keys.add(`guard:${e.guard}:${e.outcome}`);
+      else {
+        const recovered = recoveredSource(e.metadata);
+        if (recovered !== null) keys.add(`guard:${e.guard}:recovered@${recovered}`);
+      }
       return;
     case "harness-signal-injected":
       keys.add(`signal:${e.signalKind}@${e.origin.replace(/:\d+(?::\d+)?$/, "")}`);

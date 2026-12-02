@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs"
 import { parseTrace } from "@reactive-agents/trace"
 import type { H3Cell, H3Results } from "./run-h3.js"
+import { readH3Results } from "./results-paths.js"
 
 export type CalibrationArm = "off" | "on" | "swap"
 
@@ -62,7 +63,7 @@ if (import.meta.main) {
     console.error("usage: --void <results.json> --arm off|on|swap")
     process.exit(2)
   }
-  const r = JSON.parse(readFileSync(file, "utf8")) as H3Results
+  const r = readH3Results(file)
   let kept = 0
   const voids: string[] = []
   for (const c of r.cells) {

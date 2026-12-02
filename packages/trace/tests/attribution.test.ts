@@ -262,6 +262,20 @@ describe("attributeFailure — harness reasons", () => {
     ]);
   });
 
+  it("mechanismActivity: a passed guard that recovered a text call is a key; routine passes are not", () => {
+    const act = mechanismActivity(trace([
+      guard(1, "tool_call_extracted", "pass", "mixed", { source: "text", dialect: "pseudo-code", tier: "pseudo", disposition: "mixed", callCount: 1 }),
+      guard(2, "tool_call_extracted", "pass", "calls", { source: "native", dialect: "native", tier: "native", disposition: "calls", callCount: 1 }),
+      guard(2, "profile_overrides_applied", "pass", "ok", { field: "f", from: 1, to: 2, source: "calibration" }),
+      guard(3, "tool_call_extracted", "warn", "unresolved", { source: "text", disposition: "unresolved", callCount: 0 }),
+    ]));
+    expect([...act].sort()).toEqual([
+      "guard:tool_call_extracted:recovered@text",
+      "guard:tool_call_extracted:warn",
+    ]);
+    expect(runsWithMechanism([act], "tool_call_extracted:recovered")).toBe(1);
+  });
+
   it("compareActivity lists changed keys, largest change first; runsWithMechanism counts runs", () => {
     const b = [new Set(["a"]), new Set(["a"])];
     const a = [new Set(["a", "b"]), new Set(["b", "c"])];

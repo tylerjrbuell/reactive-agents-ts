@@ -193,3 +193,34 @@ describe("compareTargeted — removal mode", () => {
     expect(l.entries[0]!.status).toBe("adopted")
   })
 })
+
+// Repro (H3 v0.20 HEAD report, 2026-12-02): cogito:8b h3-todo-heavy false-veto 1→2
+// on cells the grader PASSED read as a REGRESSED fix with no pass-rate change.
+describe("compareTargeted — run status contradicts the grade", () => {
+  const passedWith = (run: number, reason: string) => cell("c", "h3-todo-heavy", run, true, reason)
+  const before = [passedWith(0, "harness:false-veto"), ...[1, 2, 3, 4].map((i) => passedWith(i, "not-failed"))]
+  const after = [passedWith(0, "harness:false-veto"), passedWith(1, "harness:false-veto"), ...[2, 3, 4].map((i) => passedWith(i, "not-failed"))]
+
+  it("false-veto on graded-pass cells is reported apart and does not flip the verdict", () => {
+    const v = compareTargeted(before, after, "harness:false-veto", reasonOf)
+    expect(v.targetBefore).toBe(0)
+    expect(v.targetAfter).toBe(0)
+    expect(v.decision).toBe("no-change")
+    expect(v.before.statusContradictsGrade).toEqual({ "harness:false-veto": 1 })
+    expect(v.after.statusContradictsGrade).toEqual({ "harness:false-veto": 2 })
+    expect(v.rationale).toContain("run status contradicts the grade on 1→2 graded-pass cells (harness:false-veto 1→2)")
+  })
+
+  it("a contradiction is never a new harness reason for another target", () => {
+    const v = compareTargeted(before, after, "harness:premature-stop", reasonOf)
+    expect(v.newHarnessReasons).toEqual({})
+    expect(v.decision).toBe("no-change")
+  })
+
+  it("a failure reason on a failed cell still counts as itself", () => {
+    const failed = [cell("c", "h3-todo-heavy", 0, false, "harness:false-veto"), ...[1, 2, 3, 4].map((i) => passedWith(i, "not-failed"))]
+    const v = compareTargeted(failed, after, "harness:false-veto", reasonOf)
+    expect(v.targetBefore).toBe(1)
+    expect(v.before.statusContradictsGrade).toEqual({})
+  })
+})

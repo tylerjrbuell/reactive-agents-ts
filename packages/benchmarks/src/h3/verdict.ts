@@ -31,11 +31,15 @@
 // Attribution is recomputed from each cell's trace (`attributeFailure`), so a
 // fix to the attribution rules themselves re-scores old traces too.
 //
+// A cell the grader passed (`solved`) whose trace still names a failure reason
+// (`harness:false-veto`: finished work reported as failure) is counted apart, as
+// "run status contradicts the grade". It never counts toward the targeted or a
+// new harness reason, so a run-status defect cannot flip a pass-rate verdict.
+//
 // Mechanism activity (`mechanismActivity`, same traces) answers "did the change
 // run at all?". The verdict always lists the activity keys whose run count
 // changed. With `--mechanism`, it counts the after-runs in which that mechanism
 // fired; zero is `inert`: nothing that changed can be credited to it.
-import { readFileSync } from "node:fs"
 import {
   attributeFailure,
   compareActivity,
@@ -53,7 +57,8 @@ import {
 } from "../ledger.js"
 import { isMeasured, tracedTokensOf } from "./report.js"
 import { describePaired, pairedRead, taskKeyOf, type PairedRead } from "./paired.js"
-import type { H3Cell, H3Results } from "./run-h3.js"
+import type { H3Cell } from "./run-h3.js"
+import { readH3Results } from "./results-paths.js"
 import { wilson } from "./stats.js"
 
 /** Label used for a measured cell with no trace on disk (timeout, pruned trace). */
@@ -71,9 +76,22 @@ export interface ArmSummary {
   readonly timeouts: number
   /** Measured cells with no token figure at all (excluded from the mean, so the mean is NOT cost-complete when > 0). */
   readonly tokenUnknown: number
-  /** Attribution reason → run count (includes `not-failed` and `no-trace`). */
+  /**
+   * Attribution reason → run count (includes `not-failed` and `no-trace`). A
+   * graded-pass cell whose trace still names a failure reason counts here as
+   * {@link STATUS_CONTRADICTS_GRADE}, never under that reason.
+   */
   readonly reasons: Readonly<Record<string, number>>
+  /**
+   * Graded-pass (solved) cells whose run status says failure: attribution
+   * reason → run count. Kept apart so a run-status defect on work the grader
+   * passed (`harness:false-veto`) cannot flip a pass-rate verdict.
+   */
+  readonly statusContradictsGrade: Readonly<Record<string, number>>
 }
+
+/** Reason bucket for a solved cell whose run status says it failed (see {@link ArmSummary.statusContradictsGrade}). */
+export const STATUS_CONTRADICTS_GRADE = "status-contradicts-grade"
 
 /** Output of {@link compareTargeted}. */
 export interface TargetedVerdict {
@@ -126,9 +144,16 @@ function summarize(cells: readonly H3Cell[], reasonOf: (c: H3Cell) => string): A
   const measured = cells.filter(isMeasured)
   const solved = measured.filter((c) => c.solved).length
   const reasons: Record<string, number> = {}
+  const statusContradictsGrade: Record<string, number> = {}
   for (const c of measured) {
     const r = reasonOf(c)
-    reasons[r] = (reasons[r] ?? 0) + 1
+    // The grader passed the work, the trace says the run failed: that is a run-status
+    // defect, not a failed cell (H3 v0.20 HEAD report 2026-12-02: cogito false-veto 1→2
+    // on graded-pass cells read as a REGRESSED fix).
+    const contradicts = c.solved && r !== "not-failed" && r !== NO_TRACE
+    if (contradicts) statusContradictsGrade[r] = (statusContradictsGrade[r] ?? 0) + 1
+    const bucket = contradicts ? STATUS_CONTRADICTS_GRADE : r
+    reasons[bucket] = (reasons[bucket] ?? 0) + 1
   }
   // Timed-out cells stay in the token mean (their spend is real; dropping them made an arm
   // with more timeouts look cheaper). Cells with no recoverable figure are counted, not zeroed.
@@ -145,7 +170,21 @@ function summarize(cells: readonly H3Cell[], reasonOf: (c: H3Cell) => string): A
     timeouts: measured.filter((c) => c.error === "execution-timeout").length,
     tokenUnknown: measured.length - billed.length,
     reasons,
+    statusContradictsGrade,
   }
+}
+
+const sumOf = (r: Readonly<Record<string, number>>): number => Object.values(r).reduce((x, y) => x + y, 0)
+
+/** `; run status contradicts the grade on 1→2 graded-pass cells (harness:false-veto 1→2)`, or "" when none. */
+function contradictionNote(b: ArmSummary, a: ArmSummary): string {
+  const before = sumOf(b.statusContradictsGrade)
+  const after = sumOf(a.statusContradictsGrade)
+  if (before + after === 0) return ""
+  const byReason = [...new Set([...Object.keys(b.statusContradictsGrade), ...Object.keys(a.statusContradictsGrade)])]
+    .sort()
+    .map((r) => `${r} ${b.statusContradictsGrade[r] ?? 0}→${a.statusContradictsGrade[r] ?? 0}`)
+  return `; run status contradicts the grade on ${before}→${after} graded-pass cells (${byReason.join(", ")})`
 }
 
 /**
@@ -229,7 +268,14 @@ export function compareTargeted(
   const extra = regressedNew
     ? `; new harness reasons: ${Object.entries(newHarnessReasons).map(([r, v]) => `${r} ${v.before}→${v.after}`).join(", ")}`
     : ""
-  const missing = targetBefore === 0 ? `; ${reason} absent from the baseline cells (wrong target?)` : ""
+  const onPassedOnly = (b.statusContradictsGrade[reason] ?? 0) + (a.statusContradictsGrade[reason] ?? 0) > 0
+  const missing =
+    targetBefore === 0
+      ? onPassedOnly
+        ? `; ${reason} absent from the baseline's failed cells (it occurs on graded-pass cells: see run status contradicts the grade)`
+        : `; ${reason} absent from the baseline cells (wrong target?)`
+      : ""
+  const contradiction = contradictionNote(b, a)
   const firedNote = inert
     ? " (never ran: no delta is creditable to it)"
     : stillFires
@@ -248,7 +294,7 @@ export function compareTargeted(
   const act = changedKeys.length > 0 ? `\n  activity changed: ${changedKeys.join("; ")}` : "\n  activity changed: none"
   // A removal does not need its reason in the baseline: the claim is "same or better with less".
   const missingNote = removal === undefined ? missing : ""
-  const rationale = `${decision.toUpperCase()} · ${reason} ${targetBefore}→${targetAfter} · ${rate}${fired}${removalNote}${extra}${missingNote}${act}`
+  const rationale = `${decision.toUpperCase()} · ${reason} ${targetBefore}→${targetAfter} · ${rate}${fired}${removalNote}${extra}${missingNote}${contradiction}${act}`
 
   return {
     reason,
@@ -330,7 +376,7 @@ const cellsOf = (files: string): H3Cell[] =>
     files
       .split(",")
       .filter((f) => f.length > 0)
-      .flatMap((f) => (JSON.parse(readFileSync(f, "utf8")) as H3Results).cells),
+      .flatMap((f) => readH3Results(f).cells),
   )
 
 if (import.meta.main) {
