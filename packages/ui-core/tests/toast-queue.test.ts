@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { TOAST_DURATIONS_MS, addToast, createToastQueue, removeToast, removeToastByKey, tipOpenDelay, TIP_SHOW_DELAY_MS, type Toast } from "../src/index.js";
+import { TOAST_DURATIONS_MS, addToast, createPauseGate, createToastQueue, visibleToasts,removeToast, removeToastByKey, tipOpenDelay, TIP_SHOW_DELAY_MS, type Toast } from "../src/index.js";
 
 /** A manual clock: timers run when the test advances it. */
 function clock() {
@@ -100,6 +100,105 @@ describe("toast queue", () => {
     off();
     q.permanent("info", "z");
     expect(seen).toEqual([0, 1, 2]);
+  });
+});
+
+/** A manual clock with a readable `now`, so pause and resume can be measured. */
+function timedQueue(maxVisible?: number) {
+  let now = 0;
+  let next = 0;
+  let n = 0;
+  const pending = new Map<number, { at: number; run: () => void }>();
+  const q = createToastQueue({
+    setTimer: (run, ms) => {
+      pending.set((next += 1), { at: now + ms, run });
+      return next;
+    },
+    clearTimer: (h) => void pending.delete(h as number),
+    newId: () => `t${(n += 1)}`,
+    now: () => now,
+    ...(maxVisible === undefined ? {} : { maxVisible }),
+  });
+  const advance = (ms: number): void => {
+    now += ms;
+    for (const [h, t] of [...pending]) {
+      if (t.at <= now) {
+        pending.delete(h);
+        t.run();
+      }
+    }
+  };
+  return { q, advance, pendingCount: () => pending.size };
+}
+
+describe("toast queue: pause while hovered or focused", () => {
+  it("pause stops the countdown and resume continues with the time that was left", () => {
+    const { q, advance } = timedQueue();
+    q.info("a"); // 4000 ms
+    advance(3000);
+    q.pause();
+    advance(60_000);
+    expect(q.get()).toHaveLength(1);
+    q.resume();
+    advance(999);
+    expect(q.get()).toHaveLength(1);
+    advance(1);
+    expect(q.get()).toHaveLength(0);
+  });
+  it("a toast added while paused starts its countdown only on resume", () => {
+    const { q, advance, pendingCount } = timedQueue();
+    q.pause();
+    q.success("late");
+    expect(pendingCount()).toBe(0);
+    q.resume();
+    advance(TOAST_DURATIONS_MS.success);
+    expect(q.get()).toHaveLength(0);
+  });
+  it("pause and resume are idempotent", () => {
+    const { q, advance } = timedQueue();
+    q.info("a");
+    q.pause();
+    q.pause();
+    q.resume();
+    q.resume();
+    advance(TOAST_DURATIONS_MS.info);
+    expect(q.get()).toHaveLength(0);
+  });
+});
+
+describe("toast queue: at most maxVisible show, the rest wait", () => {
+  it("defaults to 3; extras wait, keep order, and only count down once visible", () => {
+    const { q, advance } = timedQueue();
+    expect(q.maxVisible).toBe(3);
+    for (const t of ["1", "2", "3", "4"]) q.info(t);
+    expect(visibleToasts(q.get(), q.maxVisible).map((t) => t.title)).toEqual(["1", "2", "3"]);
+    advance(TOAST_DURATIONS_MS.info);
+    // 1-3 timed out; 4 became visible only now and still has its full time.
+    expect(q.get().map((t) => t.title)).toEqual(["4"]);
+    advance(TOAST_DURATIONS_MS.info - 1);
+    expect(q.get()).toHaveLength(1);
+    advance(1);
+    expect(q.get()).toHaveLength(0);
+  });
+  it("a sticky prompt waiting behind visible toasts is not lost", () => {
+    const { q, advance } = timedQueue(1);
+    q.info("busy");
+    q.prompt({ title: "approve?", buttons: [] });
+    advance(TOAST_DURATIONS_MS.info);
+    expect(visibleToasts(q.get(), q.maxVisible).map((t) => t.title)).toEqual(["approve?"]);
+  });
+});
+
+describe("pause gate", () => {
+  it("pauses while hovered or focused and resumes only when neither holds", () => {
+    const calls: string[] = [];
+    const gate = createPauseGate({ pause: () => calls.push("pause"), resume: () => calls.push("resume") });
+    gate.set("hover", true);
+    gate.set("focus", true);
+    gate.set("hover", false);
+    expect(calls).toEqual(["pause"]);
+    gate.set("focus", false);
+    expect(calls).toEqual(["pause", "resume"]);
   });
 });
 

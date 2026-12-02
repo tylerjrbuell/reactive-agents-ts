@@ -105,5 +105,5 @@
   .roots-path { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cortex-t-sm); }
   .roots-problem { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-bad); }
   .roots-browser { padding-top: 4px; }
-  :global(.roots-access) { width: 11rem; }
+  :global(.roots-access) { width: 11rem; max-width: 100%; }
 </style>

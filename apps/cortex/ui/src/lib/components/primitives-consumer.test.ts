@@ -14,6 +14,8 @@ const { Toaster, Tooltip, tooltip } = await import("@reactive-agents/svelte/comp
 
 describe("Cortex consumes the toast queue and Toaster", () => {
   test("a prompt toast from the Cortex store renders its buttons and replaces by key", () => {
+    // Only three toasts show at once and other tests share this store: start from an empty stack.
+    for (const t of toast.get()) toast.remove(t.id);
     toast.prompt({ title: "Approve shell?", buttons: [{ label: "Approve", variant: "primary", onClick: () => {} }], key: "approval-1" });
     toast.prompt({ title: "Approve shell (again)?", buttons: [{ label: "Deny", variant: "danger", onClick: () => {} }], key: "approval-1" });
     const html = render(Toaster, { props: { toaster: toast, bottom: 40 } }).body;

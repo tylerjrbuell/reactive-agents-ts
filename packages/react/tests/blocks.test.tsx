@@ -361,7 +361,7 @@ describe("Toaster", () => {
   const make = () => createToaster({ setTimer: () => 0, clearTimer: noop });
   test("shows toasts as they are added, announces errors assertively, dismisses by button", () => {
     const toaster = make();
-    const { container, getByLabelText } = render(<Toaster toaster={toaster} />);
+    const { container } = render(<Toaster toaster={toaster} />);
     expect(container.querySelectorAll("[data-ra-toast]")).toHaveLength(0);
     act(() => void toaster.error("Failed", "Try again"));
     act(() => void toaster.info("FYI"));
@@ -370,8 +370,24 @@ describe("Toaster", () => {
     expect(toasts[0]?.getAttribute("role")).toBe("alert");
     expect(toasts[1]?.getAttribute("role")).toBe("status");
     fireEvent.click(container.querySelectorAll('button[aria-label="Dismiss"]')[0]!);
-    expect(container.querySelectorAll("[data-ra-toast]")).toHaveLength(1);
-    expect(getByLabelText("Dismiss")).toBeDefined();
+    // The dismissed card stays 150ms, marked leaving, so its slide-out plays.
+    expect(container.querySelectorAll("[data-ra-toast]:not([data-leaving])")).toHaveLength(1);
+    expect(container.querySelectorAll("[data-ra-toast][data-leaving]")).toHaveLength(1);
+    expect(container.querySelector("[data-ra-toast][data-leaving]")?.getAttribute("aria-hidden")).toBe("true");
+  });
+  test("hovering the stack holds the countdowns until the pointer leaves", () => {
+    const toaster = make();
+    const calls: string[] = [];
+    const spy = Object.assign(Object.create(toaster) as typeof toaster, { pause: () => calls.push("pause"), resume: () => calls.push("resume") });
+    const { container } = render(<Toaster toaster={spy} />);
+    const stack = container.querySelector("[data-ra-toaster]")!;
+    // React derives enter and leave from mouseover and mouseout, and focus from focusin and focusout.
+    fireEvent.mouseOver(stack, { relatedTarget: document.body });
+    fireEvent.focusIn(stack);
+    fireEvent.mouseOut(stack, { relatedTarget: document.body });
+    expect(calls).toEqual(["pause"]);
+    fireEvent.focusOut(stack, { relatedTarget: document.body });
+    expect(calls).toEqual(["pause", "resume"]);
   });
   test("a prompt button runs, then closes the toast", async () => {
     const toaster = make();
@@ -382,7 +398,7 @@ describe("Toaster", () => {
       fireEvent.click(getByText("Yes"));
     });
     expect(clicked).toBe(1);
-    expect(container.querySelectorAll("[data-ra-toast]")).toHaveLength(0);
+    expect(container.querySelectorAll("[data-ra-toast]:not([data-leaving])")).toHaveLength(0);
   });
 });
 

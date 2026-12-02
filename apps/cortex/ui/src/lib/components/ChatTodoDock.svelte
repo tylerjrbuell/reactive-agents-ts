@@ -3,8 +3,6 @@
   import type { ChecklistEvidenceWire, ChecklistReconciliationView } from "@reactive-agents/ui-core";
   import Tooltip from "$lib/components/Tooltip.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
-  // The dock sits above the composer: registering it lifts toasts clear of both (and of "Add").
-  import { toastKeepClear } from "$lib/toast-clearance.js";
 
   interface Props {
     /** The conversation's to-do list. */
@@ -56,7 +54,7 @@
 </script>
 
 {#if mode === "empty"}
-  <section class="dock" aria-label="Conversation to-do list" data-testid="todo-dock-empty" data-open={open} use:toastKeepClear>
+  <section class="dock" aria-label="Conversation to-do list" data-testid="todo-dock-empty" data-open={open}>
     <button type="button" class="pill" aria-expanded={open} aria-controls="todo-dock-body" onclick={() => setOpen(!open)} data-testid="todo-add-pill">
       <span class="chev"><Icon name="plus" size="sm" /></span>
       <span class="count">To-do</span>
@@ -72,7 +70,7 @@
     {/if}
   </section>
 {:else if mode === "full"}
-  <section class="dock" aria-label="Conversation to-do list" data-testid="todo-dock" data-open={open} use:toastKeepClear>
+  <section class="dock" aria-label="Conversation to-do list" data-testid="todo-dock" data-open={open}>
     <button type="button" class="pill" aria-expanded={open} aria-controls="todo-dock-body" onclick={() => setOpen(!open)} data-testid="todo-pill">
       <span class="chev" class:open><Icon name="chevron" size="sm" /></span>
       <span class="count">To-do {view.done}/{view.total}</span>

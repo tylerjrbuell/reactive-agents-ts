@@ -1,12 +1,13 @@
 <script lang="ts">
   /**
    * The app's toast stack: the framework's `Toaster` (`@reactive-agents/svelte/components`) fed by
-   * the Cortex toast store, lifted above any bottom bar that registered with `toastKeepClear`
-   * (Beacon's prompt bar), so it never covers Run.
+   * the Cortex toast store. Bottom-right corner on every page; Beacon alone sits higher so the
+   * stack does not hide its prompt bar (`toastBottomFor`).
    */
   import { Toaster } from "@reactive-agents/svelte/components";
+  import { page } from "$app/stores";
   import { toast } from "$lib/stores/toast-store.js";
-  import { toastBottom } from "$lib/toast-clearance.js";
+  import { toastBottomFor } from "$lib/toast-offset.js";
 </script>
 
-<Toaster toaster={toast} bottom={$toastBottom} />
+<Toaster toaster={toast} bottom={toastBottomFor($page.url.pathname)} />

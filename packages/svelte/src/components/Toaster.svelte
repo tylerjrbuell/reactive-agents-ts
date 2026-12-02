@@ -4,7 +4,10 @@
    * `createToaster()`) or share one through `setToaster`; with neither it renders nothing. Each
    * toast shows an icon for its kind, a title, an optional message and link, optional action
    * buttons, and a dismiss button. Errors and warnings are announced assertively (`role="alert"`),
-   * the rest politely (`role="status"`). Toasts time out by their own `durationMs`.
+   * the rest politely (`role="status"`). Toasts time out by their own `durationMs`; hovering or
+   * focusing the stack pauses every countdown. At most `toaster.maxVisible` (3) show at once; later
+   * ones wait for a free slot. At 640px or narrower the stack spans the width with 16px margins, and
+   * it keeps clear of the safe-area inset. A toast slides in and out (no motion under reduced motion).
    *
    * Customize: `--ra-*` variables (`--ra-surface-pop`, `--ra-shadow-pop`, `--ra-z-toast`, the
    * outcome colours); `class`; `bottom` (px, to lift the stack over a bottom bar); `side`; the
@@ -12,7 +15,8 @@
    * `data-ra-toast` and `data-kind` hooks.
    */
   import { untrack, type Snippet } from "svelte";
-  import type { Toast, ToastButton } from "@reactive-agents/ui-core";
+  import { createPauseGate, visibleToasts, type Toast, type ToastButton } from "@reactive-agents/ui-core";
+  import { fly } from "svelte/transition";
   import RaButton from "./RaButton.svelte";
   import RaIcon from "./RaIcon.svelte";
   import { getToaster, type ToasterStore } from "./toast.js";
@@ -41,7 +45,12 @@
   const toaster = $derived(given ?? inherited);
 
   // Seeded from the current stack so a server render (where effects do not run) shows it too.
-  let toasts = $state.raw<readonly Toast[]>(untrack(() => (given ?? inherited)?.get() ?? []));
+  let toasts = $state.raw<readonly Toast[]>(
+    untrack(() => {
+      const t = given ?? inherited;
+      return t ? visibleToasts(t.get(), t.maxVisible) : [];
+    }),
+  );
   $effect(() => {
     const t = toaster;
     if (!t) {
@@ -49,9 +58,23 @@
       return;
     }
     return t.subscribe((next) => {
-      toasts = next;
+      toasts = visibleToasts(next, t.maxVisible);
     });
   });
+
+  // Hovering or focusing the stack holds every countdown; leaving it continues them.
+  const gate = $derived(toaster ? createPauseGate(toaster) : undefined);
+  const holdIfLeaving = (e: FocusEvent | MouseEvent, source: "hover" | "focus") => {
+    const to = e.relatedTarget;
+    if (to instanceof Node && (e.currentTarget as HTMLElement).contains(to)) return;
+    gate?.set(source, false);
+  };
+
+  // Exit: slide out and fade; none under reduced motion.
+  const exit = (node: Element) => {
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return fly(node, { x: side === "left" ? -12 : 12, duration: reduce ? 0 : 150 });
+  };
 
   let busyId = $state<string | null>(null);
 
@@ -76,12 +99,23 @@
   const roleOf = (t: Toast): "alert" | "status" => (t.kind === "error" || t.kind === "warning" ? "alert" : "status");
 </script>
 
-<div class="ra-toaster {className}" data-ra-toaster data-side={side} style:bottom="{bottom}px" aria-live="polite">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="ra-toaster {className}"
+  data-ra-toaster
+  data-side={side}
+  style:bottom="{bottom}px"
+  aria-live="polite"
+  onmouseenter={() => gate?.set("hover", true)}
+  onmouseleave={(e) => holdIfLeaving(e, "hover")}
+  onfocusin={() => gate?.set("focus", true)}
+  onfocusout={(e) => holdIfLeaving(e, "focus")}
+>
   {#each toasts as t (t.id)}
     {#if item}
       {@render item(t, { dismiss: () => toaster?.remove(t.id) })}
     {:else}
-      <div class="ra-toast" role={roleOf(t)} data-ra-toast data-kind={t.kind}>
+      <div class="ra-toast" role={roleOf(t)} data-ra-toast data-kind={t.kind} out:exit|global>
         <span class="ra-toast-icon">
           {#if icon}{@render icon(t)}{:else}<RaIcon name={KIND_ICON[t.kind]} size={16} {icons} />{/if}
         </span>
@@ -115,9 +149,20 @@
     flex-direction: column;
     gap: 8px;
     pointer-events: none;
+    /* Keeps clear of a phone's home indicator; `bottom` (inline) is the offset above it. */
+    margin-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .ra-toaster[data-side="right"] { right: 24px; }
-  .ra-toaster[data-side="left"] { left: 24px; }
+  .ra-toaster[data-side="right"] { right: max(24px, env(safe-area-inset-right, 0px)); }
+  .ra-toaster[data-side="left"] { left: max(24px, env(safe-area-inset-left, 0px)); }
+  /* Narrow screens: the stack spans the width with 16px margins. */
+  @media (max-width: 640px) {
+    .ra-toaster[data-side="right"],
+    .ra-toaster[data-side="left"] {
+      left: max(16px, env(safe-area-inset-left, 0px));
+      right: max(16px, env(safe-area-inset-right, 0px));
+    }
+    .ra-toast { box-sizing: border-box; min-width: 0; max-width: none; width: 100%; }
+  }
   .ra-toast {
     --kind: var(--ra-accent);
     pointer-events: auto;

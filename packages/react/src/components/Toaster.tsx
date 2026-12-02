@@ -1,5 +1,5 @@
 import * as React from "react";
-import { createToastQueue, type IconRegistry, type Toast, type ToastButton, type ToastQueue, type ToastQueueOptions } from "@reactive-agents/ui-core";
+import { createPauseGate, createToastQueue, visibleToasts, type IconRegistry, type Toast, type ToastButton, type ToastQueue, type ToastQueueOptions } from "@reactive-agents/ui-core";
 import { RaButton } from "./RaButton.js";
 import { RaIcon } from "./icons.js";
 
@@ -78,7 +78,10 @@ const roleOf = (t: Toast): "alert" | "status" => (t.kind === "error" || t.kind =
  * `createToaster()`) or share one through `ToasterProvider`; with neither it renders nothing. Each
  * toast shows an icon for its kind, a title, an optional message and link, optional action
  * buttons, and a dismiss button. Errors and warnings are announced assertively (`role="alert"`),
- * the rest politely (`role="status"`). Toasts time out by their own `durationMs`.
+ * the rest politely (`role="status"`). Toasts time out by their own `durationMs`; hovering or
+ * focusing the stack pauses every countdown. At most `toaster.maxVisible` (3) show at once; later
+ * ones wait for a free slot. At 640px or narrower the stack spans the width with 16px margins, and
+ * it keeps clear of the safe-area inset. A toast slides in and out (none under reduced motion).
  *
  * Customize: `--ra-*` variables (`--ra-surface-pop`, `--ra-shadow-pop`, `--ra-z-toast`, the
  * outcome colours); `className`; `bottom`; `side`; the `icon` render prop (per toast) or the `item`
@@ -87,8 +90,35 @@ const roleOf = (t: Toast): "alert" | "status" => (t.kind === "error" || t.kind =
 export function Toaster({ toaster: given, bottom = 24, side = "right", dismissLabel = "Dismiss", icons, className = "", icon, item }: ToasterProps): React.ReactElement {
   const inherited = useToaster();
   const toaster = given ?? inherited;
-  const toasts = useToasts(toaster);
+  const all = useToasts(toaster);
+  const shown = React.useMemo(() => visibleToasts(all, toaster?.maxVisible ?? all.length), [all, toaster]);
   const [busyId, setBusyId] = React.useState<string | null>(null);
+
+  // Exit: a removed toast stays 150ms with `data-leaving` so its slide-out can play.
+  const [leaving, setLeaving] = React.useState<readonly { readonly toast: Toast; readonly index: number }[]>([]);
+  const lastShown = React.useRef<readonly Toast[]>(shown);
+  React.useEffect(() => {
+    const gone = lastShown.current.map((toast, index) => ({ toast, index })).filter((x) => !shown.some((s) => s.id === x.toast.id));
+    lastShown.current = shown;
+    if (gone.length === 0 || item) return; // a custom `item` card owns its own exit
+    setLeaving((l) => [...l, ...gone]);
+    const ids = new Set(gone.map((x) => x.toast.id));
+    const timer = setTimeout(() => setLeaving((l) => l.filter((x) => !ids.has(x.toast.id))), 150);
+    return () => clearTimeout(timer);
+  }, [shown, item]);
+  const rendered = React.useMemo(() => {
+    const out: { toast: Toast; leaving: boolean }[] = shown.map((toast) => ({ toast, leaving: false }));
+    for (const x of leaving) out.splice(Math.min(x.index, out.length), 0, { toast: x.toast, leaving: true });
+    return out;
+  }, [shown, leaving]);
+
+  // Hovering or focusing the stack holds every countdown; leaving it continues them.
+  const gate = React.useMemo(() => (toaster ? createPauseGate(toaster) : undefined), [toaster]);
+  const leave = (e: React.FocusEvent | React.MouseEvent, source: "hover" | "focus"): void => {
+    const to = e.relatedTarget;
+    if (to instanceof Node && e.currentTarget.contains(to)) return;
+    gate?.set(source, false);
+  };
 
   const runButton = async (t: Toast, b: ToastButton): Promise<void> => {
     setBusyId(t.id);
@@ -101,12 +131,22 @@ export function Toaster({ toaster: given, bottom = 24, side = "right", dismissLa
   };
 
   return (
-    <div className={`ra-toaster ${className}`.trim()} data-ra-toaster="" data-side={side} style={{ bottom: `${bottom}px` }} aria-live="polite">
-      {toasts.map((t) =>
+    <div
+      className={`ra-toaster ${className}`.trim()}
+      data-ra-toaster=""
+      data-side={side}
+      style={{ bottom: `${bottom}px` }}
+      aria-live="polite"
+      onMouseEnter={() => gate?.set("hover", true)}
+      onMouseLeave={(e) => leave(e, "hover")}
+      onFocus={() => gate?.set("focus", true)}
+      onBlur={(e) => leave(e, "focus")}
+    >
+      {rendered.map(({ toast: t, leaving: out }) =>
         item ? (
           <React.Fragment key={t.id}>{item(t, { dismiss: () => toaster?.remove(t.id) })}</React.Fragment>
         ) : (
-          <div key={t.id} className="ra-toast" role={roleOf(t)} data-ra-toast="" data-kind={t.kind}>
+          <div key={t.id} className="ra-toast" role={roleOf(t)} data-ra-toast="" data-kind={t.kind} {...(out ? { "data-leaving": "", "aria-hidden": true } : {})}>
             <span className="ra-toast-icon">{icon ? icon(t) : <RaIcon name={KIND_ICON[t.kind]} size={16} icons={icons} />}</span>
             <div className="ra-toast-body">
               <div className="ra-toast-title">{t.title}</div>

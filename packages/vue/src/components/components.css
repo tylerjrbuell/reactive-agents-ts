@@ -252,7 +252,7 @@
 }
 
 /* ListField */
-.ra-list { display: grid; gap: 6px; font-family: var(--ra-font); }
+.ra-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-family: var(--ra-font); }
 .ra-list-items { display: flex; margin: 0; padding: 0; list-style: none; }
 .ra-list[data-variant="chips"] .ra-list-items { flex-wrap: wrap; gap: 6px; }
 .ra-list[data-variant="rows"] .ra-list-items { flex-direction: column; gap: 4px; }
@@ -264,16 +264,21 @@
 .ra-list-x:hover { color: var(--ra-bad); background: var(--ra-surface-raised); }
 .ra-list-x:focus-visible { outline: 2px solid var(--ra-focus); outline-offset: 1px; }
 .ra-list-problem { flex-basis: 100%; margin: 0; font-size: var(--ra-text-xs); color: var(--ra-bad); }
-.ra-list-add { display: flex; align-items: center; gap: 6px; }
-.ra-list-entry { min-width: 0; flex: 1; height: 28px; box-sizing: border-box; }
+.ra-list-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ra-list-entry { min-width: 0; flex: 1 1 12rem; height: 28px; box-sizing: border-box; }
 
 /* VirtualList: flow-root so a row's own bottom margin counts in its measured height. */
 .ra-vi { display: flow-root; }
 
 /* Toaster */
-.ra-toaster { position: fixed; z-index: var(--ra-z-toast, 50); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.ra-toaster[data-side="right"] { right: 24px; }
-.ra-toaster[data-side="left"] { left: 24px; }
+.ra-toaster { position: fixed; z-index: var(--ra-z-toast, 50); display: flex; flex-direction: column; gap: 8px; pointer-events: none; margin-bottom: env(safe-area-inset-bottom, 0px); }
+.ra-toaster[data-side="right"] { right: max(24px, env(safe-area-inset-right, 0px)); }
+.ra-toaster[data-side="left"] { left: max(24px, env(safe-area-inset-left, 0px)); }
+/* Narrow screens: the stack spans the width with 16px margins. */
+@media (max-width: 640px) {
+  .ra-toaster[data-side="right"], .ra-toaster[data-side="left"] { left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); }
+  .ra-toast { box-sizing: border-box; min-width: 0; max-width: none; width: 100%; }
+}
 .ra-toast {
   --kind: var(--ra-accent);
   pointer-events: auto;
@@ -309,7 +314,9 @@
 .ra-toast-x:hover { color: var(--ra-fg); }
 .ra-toast-x:focus-visible { outline: 2px solid var(--ra-focus); outline-offset: 2px; }
 @keyframes ra-toast-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
-@media (prefers-reduced-motion: reduce) { .ra-toast { animation: none; } }
+@keyframes ra-toast-out { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(12px); } }
+.ra-toast-leave-active { animation: ra-toast-out 150ms ease-in forwards; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .ra-toast, .ra-toast-leave-active { animation: none; } }
 
 /* ContextGauge */
 .ra-gauge { display: grid; gap: 8px; min-width: 0; }

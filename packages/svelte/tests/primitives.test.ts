@@ -112,6 +112,40 @@ describe("Toaster", () => {
   });
 });
 
+describe("Toaster layout follows the standard toast conventions (svelte, react and vue CSS)", () => {
+  const sources = {
+    svelte: readFileSync(join(import.meta.dir, "../src/components/Toaster.svelte"), "utf8"),
+    react: readFileSync(join(import.meta.dir, "../../react/src/components.css"), "utf8"),
+    vue: readFileSync(join(import.meta.dir, "../../vue/src/components/components.css"), "utf8"),
+  };
+  test.each(Object.entries(sources))("%s: corner offset, safe area, full width at 640px, reduced motion", (_name, css) => {
+    expect(css).toMatch(/data-side="right"\]\s*\{\s*right:\s*max\(24px,\s*env\(safe-area-inset-right/);
+    expect(css).toContain("margin-bottom: env(safe-area-inset-bottom");
+    expect(css).toMatch(/@media \(max-width: 640px\)[^]*left: max\(16px[^]*right: max\(16px[^]*width: 100%/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce/);
+  });
+  test("the stack holds still while hovered or focused, and shows the queue's visible window", () => {
+    expect(sources.svelte).toContain("createPauseGate");
+    expect(sources.svelte).toContain("visibleToasts(next, t.maxVisible)");
+    expect(sources.svelte).toContain("onmouseenter");
+    expect(sources.svelte).toContain("onfocusin");
+  });
+});
+
+describe("ListField cannot outgrow its container (svelte, react and vue CSS)", () => {
+  const sources = {
+    svelte: readFileSync(join(import.meta.dir, "../src/components/ListField.svelte"), "utf8"),
+    react: readFileSync(join(import.meta.dir, "../../react/src/components.css"), "utf8"),
+    vue: readFileSync(join(import.meta.dir, "../../vue/src/components/components.css"), "utf8"),
+  };
+  test.each(Object.entries(sources))("%s: capped grid track, wrapping add row, shrinkable entry", (_name, css) => {
+    // An auto grid track grows to the widest nowrap row and pushes past the container.
+    expect(css).toMatch(/\.(ra-)?list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(css).toMatch(/\.(ra-list-)?add\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(css).toMatch(/\.(ra-list-)?entry\s*\{[^}]*flex:\s*1 1 12rem/);
+  });
+});
+
 describe("styles.css documents and defines the P2 tokens in light and dark", () => {
   const css = readFileSync(join(import.meta.dir, "../src/components/styles.css"), "utf8");
   const header = css.slice(0, css.indexOf(":root {"));

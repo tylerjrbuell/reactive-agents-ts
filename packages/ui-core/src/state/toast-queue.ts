@@ -78,14 +78,53 @@ export interface ToastQueueOptions {
   readonly clearTimer?: (handle: unknown) => void;
   /** A new unique toast id. */
   readonly newId?: () => string;
+  /** The clock in ms, used to keep the time left when the countdown pauses (default `Date.now`). */
+  readonly now?: () => number;
+  /** How many toasts show at once (default {@link DEFAULT_MAX_VISIBLE_TOASTS}); later ones wait their turn. */
+  readonly maxVisible?: number;
+}
+
+/** How many toasts show at once by default; the rest wait until one leaves. */
+export const DEFAULT_MAX_VISIBLE_TOASTS = 3;
+
+/** The toasts that show now: the oldest `max`. Later ones wait, and their countdown starts when they show. */
+export function visibleToasts(list: readonly Toast[], max: number): readonly Toast[] {
+  return list.length > max ? list.slice(0, Math.max(0, max)) : list;
+}
+
+/** Where a toast stack is held still: the pointer is over it, or focus is inside it. */
+export type PauseSource = "hover" | "focus";
+
+/**
+ * Pauses a queue while any {@link PauseSource} holds it and resumes when none does, so hovering
+ * and focusing at once do not resume early. Bindings call `set` from their pointer and focus events.
+ */
+export function createPauseGate(target: { pause(): void; resume(): void }): { set(source: PauseSource, on: boolean): void } {
+  const held = new Set<PauseSource>();
+  return {
+    set(source, on) {
+      const was = held.size > 0;
+      if (on) held.add(source);
+      else held.delete(source);
+      const now = held.size > 0;
+      if (now && !was) target.pause();
+      else if (!now && was) target.resume();
+    },
+  };
 }
 
 /** The toast queue: a store of the stack plus the helpers that add to it. */
 export interface ToastQueue {
   /** Svelte store contract: calls `run` now and on every change; returns the unsubscribe. */
   subscribe(run: (toasts: readonly Toast[]) => void): () => void;
-  /** The current stack. */
+  /** The current stack, including toasts still waiting for a free slot (see `maxVisible`). */
   get(): readonly Toast[];
+  /** How many toasts show at once; render `visibleToasts(stack, maxVisible)`. */
+  readonly maxVisible: number;
+  /** Hold every countdown (pointer over the stack, focus inside it). Idempotent. */
+  pause(): void;
+  /** Continue the countdowns with the time each had left. Idempotent. */
+  resume(): void;
   /** Add a toast; returns its id. */
   add(toast: NewToast): string;
   /** Dismiss one toast. */
@@ -121,32 +160,65 @@ export function createToastQueue(options: ToastQueueOptions = {}): ToastQueue {
   const setTimer = options.setTimer ?? ((run, ms) => setTimeout(run, ms));
   const clearTimer = options.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const newId = options.newId ?? defaultId;
+  const now = options.now ?? Date.now;
+  const maxVisible = Math.max(1, options.maxVisible ?? DEFAULT_MAX_VISIBLE_TOASTS);
 
   let list: readonly Toast[] = [];
+  let paused = false;
   const subscribers = new Set<(toasts: readonly Toast[]) => void>();
-  const timers = new Map<string, unknown>();
+  /** Running countdowns: the timer handle and when it ends. */
+  const timers = new Map<string, { handle: unknown; endsAt: number }>();
+  /** Time left on a countdown that was paused. */
+  const left = new Map<string, number>();
 
-  const publish = (next: readonly Toast[]): void => {
-    for (const [id, handle] of timers) {
-      if (!next.some((t) => t.id === id)) {
-        clearTimer(handle);
+  const remove = (id: string): void => publish(removeToast(list, id));
+
+  /** Start the countdown of every visible toast that has none, unless paused. */
+  const startTimers = (): void => {
+    if (paused) return;
+    for (const t of visibleToasts(list, maxVisible)) {
+      if (t.durationMs <= 0 || timers.has(t.id)) continue;
+      const ms = left.get(t.id) ?? t.durationMs;
+      left.delete(t.id);
+      timers.set(t.id, { handle: setTimer(() => remove(t.id), ms), endsAt: now() + ms });
+    }
+  };
+
+  function publish(next: readonly Toast[]): void {
+    for (const [id, t] of timers) {
+      if (!next.some((x) => x.id === id)) {
+        clearTimer(t.handle);
         timers.delete(id);
       }
     }
+    for (const id of left.keys()) if (!next.some((x) => x.id === id)) left.delete(id);
     list = next;
+    startTimers();
     for (const run of [...subscribers]) run(list);
-  };
-
-  const remove = (id: string): void => publish(removeToast(list, id));
+  }
 
   const add = (toast: NewToast): string => {
     const id = newId();
     publish(addToast(list, toast, id));
-    if (toast.durationMs > 0) timers.set(id, setTimer(() => remove(id), toast.durationMs));
     return id;
   };
 
   return {
+    maxVisible,
+    pause() {
+      if (paused) return;
+      paused = true;
+      for (const [id, t] of timers) {
+        clearTimer(t.handle);
+        left.set(id, Math.max(0, t.endsAt - now()));
+      }
+      timers.clear();
+    },
+    resume() {
+      if (!paused) return;
+      paused = false;
+      startTimers();
+    },
     subscribe(run) {
       subscribers.add(run);
       run(list);

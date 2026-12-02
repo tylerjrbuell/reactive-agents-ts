@@ -1,5 +1,6 @@
 /** Server-render of the Extra directories editor: rows, the read-write warning badge, problems and the add row. */
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderComponent } from "./kit/test-render.js";
 
@@ -23,5 +24,12 @@ describe("AdditionalRootsField", () => {
     expect(empty).not.toContain("<ul");
     const bad = markup(await renderComponent(file, { id: "r", roots: [{ path: "rel/dir" }], onChange: noop }));
     expect(bad).toContain("is relative");
+  });
+
+  test("the row cannot outgrow its card because the framework's ListField caps its own track; the field adds no override", () => {
+    const css = readFileSync(file, "utf8");
+    expect(css).not.toMatch(/:global\(\.(list|add)\b/);
+    const framework = readFileSync(join(import.meta.dir, "../../../../../../packages/svelte/src/components/ListField.svelte"), "utf8");
+    expect(framework).toMatch(/\.list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   });
 });

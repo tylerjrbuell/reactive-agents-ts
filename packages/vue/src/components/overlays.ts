@@ -1,13 +1,15 @@
 /**
  * Floating and long-list blocks: `VirtualList` and `Toaster` (plus the toast queue helpers).
  */
-import { defineComponent, h, inject, onBeforeUnmount, onMounted, onUpdated, provide, ref, type PropType, type VNode } from "vue";
+import { defineComponent, h, inject, onBeforeUnmount, onMounted, onUpdated, provide, ref, TransitionGroup, type PropType, type VNode } from "vue";
 import {
   buildOffsets,
   computeWindow,
+  createPauseGate,
   createToastQueue,
   scrollDeltaForIndex,
   shouldWindow,
+  visibleToasts,
   type ScrollAlign,
   type Toast,
   type ToastButton,
@@ -226,7 +228,10 @@ const roleOf = (t: Toast): "alert" | "status" => (t.kind === "error" || t.kind =
  * `createToaster()`) or share one through `provideToaster`; with neither it renders nothing. Each
  * toast shows an icon for its kind, a title, an optional message and link, optional action
  * buttons, and a dismiss button. Errors and warnings are announced assertively (`role="alert"`),
- * the rest politely (`role="status"`). Toasts time out by their own `durationMs`.
+ * the rest politely (`role="status"`). Toasts time out by their own `durationMs`; hovering or
+ * focusing the stack pauses every countdown. At most `toaster.maxVisible` (3) show at once; later
+ * ones wait for a free slot. At 640px or narrower the stack spans the width with 16px margins, and
+ * it keeps clear of the safe-area inset. A toast slides in and out (none under reduced motion).
  *
  * Customize: `--ra-*` variables (`--ra-surface-pop`, `--ra-shadow-pop`, `--ra-z-toast`, the
  * outcome colours); `bottom` (px, to lift the stack over a bottom bar); `side`; the `icon` slot
@@ -264,12 +269,35 @@ export const Toaster = defineComponent({
       }
     };
 
+    // Hovering or focusing the stack holds every countdown; leaving it continues them.
+    let gate: { toaster: ToasterStore; set: ReturnType<typeof createPauseGate>["set"] } | undefined;
+    const holds = (source: "hover" | "focus", on: boolean): void => {
+      const toaster = current();
+      if (!toaster) return;
+      if (gate?.toaster !== toaster) gate = { toaster, set: createPauseGate(toaster).set };
+      gate.set(source, on);
+    };
+    const leave = (e: MouseEvent | FocusEvent, source: "hover" | "focus"): void => {
+      const to = e.relatedTarget;
+      if (to instanceof Node && (e.currentTarget as HTMLElement).contains(to)) return;
+      holds(source, false);
+    };
+
     return (): VNode => {
       const toaster = current();
-      return h(
-        "div",
-        { class: "ra-toaster", "data-ra-toaster": "", "data-side": props.side, style: { bottom: `${props.bottom}px` }, "aria-live": "polite" },
-        (toasts.value ?? []).flatMap((t) => {
+      const attrs = {
+        class: "ra-toaster",
+        "data-ra-toaster": "",
+        "data-side": props.side,
+        style: { bottom: `${props.bottom}px` },
+        "aria-live": "polite",
+        onMouseenter: () => holds("hover", true),
+        onMouseleave: (e: MouseEvent) => leave(e, "hover"),
+        onFocusin: () => holds("focus", true),
+        onFocusout: (e: FocusEvent) => leave(e, "focus"),
+      };
+      const shown = visibleToasts(toasts.value ?? [], toaster?.maxVisible ?? Number.POSITIVE_INFINITY);
+      const cards = shown.flatMap((t) => {
           const dismiss = (): void => toaster?.remove(t.id);
           if (slots.item) return slots.item({ toast: t, dismiss });
           return h("div", { key: t.id, class: "ra-toast", role: roleOf(t), "data-ra-toast": "", "data-kind": t.kind }, [
@@ -290,8 +318,9 @@ export const Toaster = defineComponent({
             ]),
             h("button", { type: "button", class: "ra-toast-x", "aria-label": props.dismissLabel, onClick: dismiss }, [h(RaIcon, { name: "x", size: 14, icons: props.icons })]),
           ]);
-        }),
-      );
+      });
+      // Default cards slide out through a TransitionGroup; a custom `item` card owns its own exit.
+      return slots.item ? h("div", attrs, cards) : h(TransitionGroup, { tag: "div", name: "ra-toast", ...attrs }, () => cards);
     };
   },
 });

@@ -13,7 +13,6 @@
   import Button from "$lib/components/kit/Button.svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
   import { type AgentConfig, defaultConfig } from "$lib/types/agent-config.js";
-  import { toastKeepClear } from "$lib/toast-clearance.js";
   import { clickOutside } from "$lib/actions/click-outside.js";
 
   interface Props {
@@ -69,7 +68,7 @@
 </script>
 
 <div class="bar">
-  <div class="anchor" use:toastKeepClear>
+  <div class="anchor">
     {#if expanded}
       <div
         class="config"

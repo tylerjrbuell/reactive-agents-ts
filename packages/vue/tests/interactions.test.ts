@@ -389,8 +389,25 @@ describe("Toaster", () => {
   });
 });
 
+describe("Toaster pause", () => {
+  test("hovering the stack pauses the queue, leaving it resumes", async () => {
+    await withDom(async (mount) => {
+      const toaster = createToaster({ setTimer: () => 0, clearTimer: () => {} });
+      const calls: string[] = [];
+      const spy = Object.assign(Object.create(toaster) as typeof toaster, { pause: () => calls.push("pause"), resume: () => calls.push("resume") });
+      const m = mount(Toaster, { toaster: spy });
+      await m.flush();
+      const stack = must(m.root.querySelector("[data-ra-toaster]"), "stack");
+      const Ev = stack.ownerDocument.defaultView!.Event;
+      stack.dispatchEvent(new Ev("mouseenter"));
+      stack.dispatchEvent(new Ev("mouseleave"));
+      expect(calls).toEqual(["pause", "resume"]);
+    });
+  });
+});
+
 describe("ContextChart", () => {
-  const call = (id: number): ContextCall => ({ id, position: id, iteration: id, lane: "main", systemPrompt: "x".repeat(400), messages: [{ role: "tool", content: "y".repeat(4000) }], tokensIn: 1100 });
+  const call =(id: number): ContextCall => ({ id, position: id, iteration: id, lane: "main", systemPrompt: "x".repeat(400), messages: [{ role: "tool", content: "y".repeat(4000) }], tokensIn: 1100 });
 
   test("Enter and Space pick a bar; a click picks it; the host owns the selection", async () => {
     await withDom(async (mount, win) => {

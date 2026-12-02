@@ -93,7 +93,8 @@
 </div>
 
 <style>
-  .list { display: grid; gap: 6px; font-family: var(--ra-font); }
+  /* `minmax(0, 1fr)`: an auto track would grow to the widest nowrap row and push past the container. */
+  .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-family: var(--ra-font); }
   .items { display: flex; margin: 0; padding: 0; list-style: none; }
   [data-variant="chips"] .items { flex-wrap: wrap; gap: 6px; }
   [data-variant="rows"] .items { flex-direction: column; gap: 4px; }
@@ -127,7 +128,7 @@
   .x:hover { color: var(--ra-bad); background: var(--ra-surface-raised); }
   .x:focus-visible { outline: 2px solid var(--ra-focus); outline-offset: 1px; }
   .problem { flex-basis: 100%; margin: 0; font-size: var(--ra-text-xs); color: var(--ra-bad); }
-  .add { display: flex; align-items: center; gap: 6px; }
+  .add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .field {
     border: 1px solid var(--ra-border-strong);
     border-radius: var(--ra-radius);
@@ -137,5 +138,5 @@
     padding: 0 8px;
   }
   .field:focus-visible { outline: 2px solid var(--ra-focus); outline-offset: 1px; }
-  .entry { min-width: 0; flex: 1; height: 28px; box-sizing: border-box; }
+  .entry { min-width: 0; flex: 1 1 12rem; height: 28px; box-sizing: border-box; }
 </style>
