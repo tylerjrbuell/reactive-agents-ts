@@ -23,6 +23,10 @@
  *   --ra-signal          the "running now" dot
  *   --ra-ok / --ra-warn / --ra-bad   outcome colours
  *   --ra-focus           focus ring
+ * Floating surfaces (Tooltip, Toaster)
+ *   --ra-surface-pop     tooltip bubble and toast card background
+ *   --ra-shadow-pop      their shadow
+ *   --ra-z-toast / --ra-z-tooltip   stacking layers (toast 50, tooltip 60; the tooltip stays on top)
  * Shape and type
  *   --ra-radius          control corner radius
  *   --ra-font            interface font
@@ -40,6 +44,10 @@
   --ra-fg: #14161b;
   --ra-fg-muted: #434853;
   --ra-fg-subtle: #5f6571;
+  --ra-surface-pop: #ffffff;
+  --ra-shadow-pop: 0 6px 20px rgb(20 22 27 / 0.14), 0 0 0 1px var(--ra-border-strong);
+  --ra-z-toast: 50;
+  --ra-z-tooltip: 60;
   --ra-accent: #6d28d9;
   --ra-accent-fill: #6d28d9;
   --ra-accent-fg: #ffffff;
@@ -68,6 +76,8 @@
   --ra-fg: #eceef2;
   --ra-fg-muted: #b6b9c2;
   --ra-fg-subtle: #9599a5;
+  --ra-surface-pop: #262932;
+  --ra-shadow-pop: 0 8px 28px rgb(0 0 0 / 0.5), 0 0 0 1px var(--ra-border-strong);
   --ra-accent: #a78bfa;
   --ra-accent-fill: #7c3aed;
   --ra-accent-fg: #ffffff;
@@ -77,4 +87,54 @@
   --ra-warn: #fbbf24;
   --ra-bad: #f87171;
   --ra-focus: #22d3ee;
+}
+
+/*
+ * Tooltip bubble: the one shared element `use:tooltip` (and `<Tooltip>`) appends to <body>.
+ * Global on purpose: it lives outside any component. Position and caret offset are set inline.
+ * Override with `[data-ra-tooltip]` or the variables above.
+ */
+.ra-tip {
+  position: fixed;
+  z-index: var(--ra-z-tooltip, 60);
+  max-width: min(22rem, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: var(--ra-radius);
+  background: var(--ra-surface-pop, var(--ra-surface));
+  box-shadow: var(--ra-shadow-pop, none);
+  color: var(--ra-fg);
+  font-family: var(--ra-font);
+  font-size: var(--ra-text-xs);
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: ra-tip-in var(--ra-duration, 120ms) ease-out;
+}
+.ra-tip[hidden] { display: none; }
+.ra-tip-text { display: block; max-height: min(40vh, 18rem); overflow: hidden; }
+.ra-tip-caret {
+  position: absolute;
+  left: var(--ra-tip-caret-x, 50%);
+  width: 8px;
+  height: 8px;
+  background: var(--ra-surface-pop, var(--ra-surface));
+  transform: translateX(-50%) rotate(45deg);
+}
+.ra-tip[data-side="top"] .ra-tip-caret {
+  bottom: -4px;
+  box-shadow: 1px 1px 0 0 var(--ra-border-strong);
+}
+.ra-tip[data-side="bottom"] .ra-tip-caret {
+  top: -4px;
+  box-shadow: -1px -1px 0 0 var(--ra-border-strong);
+}
+@keyframes ra-tip-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ra-tip { animation: none; }
 }

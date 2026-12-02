@@ -1,10 +1,50 @@
 /**
- * Where a tooltip bubble goes (pure; `actions/tooltip.ts` measures and applies).
+ * Where a tooltip bubble goes (pure; a binding measures the DOM and applies the result).
  *
  * The bubble prefers the requested side, flips when it does not fit, takes the
  * roomier side when neither fits, and is clamped inside the viewport on both
  * axes. The caret points at the trigger's centre, clamped inside the bubble.
  */
+
+/** Hover delay before the first tooltip opens (ms). */
+export const TIP_SHOW_DELAY_MS = 450;
+/** After a tooltip closes, the next one within this window opens at once (ms). */
+export const TIP_WARM_MS = 500;
+
+/**
+ * How long to wait before a hover opens a tooltip: 0 when another tooltip is open or one closed
+ * within {@link TIP_WARM_MS} (moving across a toolbar feels continuous), else {@link TIP_SHOW_DELAY_MS}.
+ * @param now current time (ms)
+ * @param lastHiddenAt when a tooltip last closed (ms; 0 if never)
+ * @param otherOpen true while a tooltip for a different trigger is open
+ */
+export function tipOpenDelay(now: number, lastHiddenAt: number, otherOpen: boolean): number {
+  return otherOpen || now - lastHiddenAt < TIP_WARM_MS ? 0 : TIP_SHOW_DELAY_MS;
+}
+
+/** Tooltip text, or text plus options. Empty, `null` or `false` shows nothing. */
+export type TooltipParam =
+  | string
+  | { readonly text: string; readonly placement?: TipSide; readonly disabled?: boolean }
+  | null
+  | undefined
+  | false;
+
+/** A resolved tooltip: trimmed text and its preferred side. */
+export interface ResolvedTip {
+  readonly text: string;
+  readonly placement: TipSide;
+}
+
+/** Normalise a {@link TooltipParam}; `null` when it shows nothing. */
+export function resolveTip(param: TooltipParam): ResolvedTip | null {
+  if (param === null || param === undefined || param === false) return null;
+  const raw = typeof param === "string" ? { text: param } : param;
+  if ("disabled" in raw && raw.disabled === true) return null;
+  const text = raw.text.trim();
+  if (text.length === 0) return null;
+  return { text, placement: ("placement" in raw && raw.placement) || "top" };
+}
 
 /** A viewport rectangle (the subset of `DOMRect` placement reads). */
 export interface TipRect {

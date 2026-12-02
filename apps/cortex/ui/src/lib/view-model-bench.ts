@@ -11,8 +11,9 @@ import { attributeContext, contextFindings, contextTimeline } from "./context-at
 import { largeRun, runStateOf } from "./large-run-fixture.js";
 import { eventDedupeKey } from "./event-key.js";
 import { flattenTimeline } from "./timeline-items.js";
-import { renderComponent } from "./components/kit/test-render.js";
+import { registerSvelteLoader, renderComponent } from "./components/kit/test-render.js";
 import { createRawSnippet } from "svelte";
+import { render } from "svelte/server";
 import { join } from "node:path";
 
 const loops = Number(process.argv[2] ?? 30);
@@ -83,5 +84,7 @@ for (const r of rows) {
   oldEls += els(h);
 }
 const snip = createRawSnippet((it: () => { key: string }) => ({ render: () => `<button>${it().key}</button>` }));
-const w = strip(await renderComponent(join(dir, "VirtualList.svelte"), { items: flattenTimeline(groups), label: "x", item: snip }));
+registerSvelteLoader();
+const { VirtualList } = await import("@reactive-agents/svelte/components");
+const w = strip(render(VirtualList, { props: { items: flattenTimeline(groups), label: "x", item: snip } }).body);
 console.log(`Timeline DOM (collapsed rows): old ${rows.length} rows, ${oldEls} elements, ${(oldBytes / 1e3).toFixed(0)} KB | windowed ${(w.match(/role="listitem"/g) ?? []).length} rows, ${els(w)} elements, ${(w.length / 1e3).toFixed(1)} KB`);

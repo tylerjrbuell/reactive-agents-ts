@@ -1,0 +1,7 @@
+---
+"@reactive-agents/ui-core": minor
+"@reactive-agents/svelte": minor
+"@reactive-agents/cortex": patch
+---
+
+Drop-in list, tooltip and toast blocks. `@reactive-agents/ui-core` gains the headless rules: list windowing (`buildOffsets`, `computeWindow`, `shouldWindow`, `scrollDeltaForIndex`), tooltip placement and open rules (`placeTooltip`, `resolveTip`, `tipOpenDelay`) and a toast queue (`createToastQueue`, `addToast`, `removeToast`, `removeToastByKey`, `TOAST_DURATIONS_MS`) whose timers are injected, so it runs without a DOM or a framework and doubles as a Svelte store. `@reactive-agents/svelte/components` ships `VirtualList` (windowed list with an item snippet, overscan, `threshold` and `scrollToIndex`), `Tooltip` and the `tooltip` action (placement, hover delay, keyboard focus, Escape, `aria-describedby`, and an `enabled` flag the host controls) and `Toaster` with `createToaster`, `setToaster` and `getToaster` (toast kinds, links, action buttons, dismiss, a `bottom` offset, `icon` and `item` snippets). New `--ra-*` variables in `styles.css`: `--ra-surface-pop`, `--ra-shadow-pop`, `--ra-z-toast`, `--ra-z-tooltip`, each with light and dark values where they differ. Cortex now draws its Timeline list, hover tooltips and toasts with these blocks behind thin adapters (the Hover tooltips setting and the bottom-bar clearance), so behaviour is unchanged except that a toast's dismiss button no longer has its own hover tooltip.

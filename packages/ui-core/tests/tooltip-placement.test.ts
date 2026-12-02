@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { placeTooltip } from "./tooltip-placement.js";
+import { placeTooltip } from "../src/state/tooltip-placement.js";
 
 const viewport = { width: 1000, height: 800 };
 const bubble = { width: 120, height: 30 };

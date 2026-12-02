@@ -14,7 +14,7 @@
   import TraceFrameCard from "./TraceFrameCard.svelte";
   import TimelineFilterChips from "./TimelineFilterChips.svelte";
   import LlmCallDrawer from "./llm-call/LlmCallDrawer.svelte";
-  import VirtualList from "./VirtualList.svelte";
+  import { VirtualList } from "@reactive-agents/svelte/components";
   import { flattenTimeline } from "$lib/timeline-items.js";
   import { loopCallIds } from "$lib/llm-call-inspection.js";
   import { DEFAULT_VISIBLE, filterRows, countByCategory, type TimelineCategory } from "../stores/timeline-filter.js";

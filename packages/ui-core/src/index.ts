@@ -415,5 +415,10 @@ export * from "./state/run-control-state.js";
 export * from "./state/run-control-events.js";
 export * from "./state/run-controls.js";
 
+// UI primitives: list windowing math, tooltip placement and open rules, the toast queue.
+export * from "./state/virtual-window.js";
+export * from "./state/tooltip-placement.js";
+export * from "./state/toast-queue.js";
+
 // Voice: speech engines, dictation / read-aloud controllers, voice-mode reducer.
 export * from "./voice/index.js";

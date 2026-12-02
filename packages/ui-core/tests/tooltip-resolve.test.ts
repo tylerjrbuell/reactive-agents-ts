@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { resolveTip } from "./tooltip.js";
+import { resolveTip } from "../src/state/tooltip-placement.js";
 
 describe("resolveTip", () => {
   test("a string is the text, top by default, trimmed", () => {

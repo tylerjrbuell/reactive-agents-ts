@@ -5,13 +5,17 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { createRawSnippet } from "svelte";
-import { renderComponent } from "./kit/test-render.js";
+import { render } from "svelte/server";
+import { registerSvelteLoader, renderComponent } from "./kit/test-render.js";
 import { createTimelineStore } from "../stores/timeline-store.js";
 import { flattenTimeline } from "../timeline-items.js";
 import { largeRun, runStateOf } from "../large-run-fixture.js";
 import { writable, get } from "svelte/store";
 
-const list = join(import.meta.dir, "VirtualList.svelte");
+registerSvelteLoader();
+const { VirtualList } = await import("@reactive-agents/svelte/components");
+/** Render the framework's VirtualList (consumed from the package, as TracePanel does). */
+const renderList = async (props: Record<string, unknown>): Promise<string> => render(VirtualList, { props: props as never }).body;
 const row = join(import.meta.dir, "TimelineRow.svelte");
 const strip = (html: string): string => html.replace(/<!--[^]*?-->/g, "");
 const count = (html: string, re: RegExp): number => (html.match(re) ?? []).length;
@@ -22,7 +26,7 @@ const item = createRawSnippet((it: () => { key: string }) => ({ render: () => `<
 describe("VirtualList", () => {
   test("a long run mounts a window, not every row (node and byte budget)", async () => {
     expect(items.length).toBeGreaterThan(600);
-    const html = strip(await renderComponent(list, { items, label: "Trace events", item }));
+    const html = strip(await renderList({ items, label: "Trace events", item }));
     const mounted = count(html, /role="listitem"/g);
     expect(mounted).toBeLessThan(80);
     expect(mounted).toBeGreaterThan(5);
@@ -35,7 +39,7 @@ describe("VirtualList", () => {
 
   test("a short list renders whole, no padding", async () => {
     const few = items.slice(0, 20);
-    const html = strip(await renderComponent(list, { items: few, label: "x", item }));
+    const html = strip(await renderList({ items: few, label: "x", item }));
     expect(count(html, /role="listitem"/g)).toBe(20);
     expect(html).not.toContain("padding-top");
   });
@@ -44,7 +48,7 @@ describe("VirtualList", () => {
     const rows = items.flatMap((i) => (i.kind === "row" ? [i.row] : []));
     let all = 0;
     for (const r of rows) all += strip(await renderComponent(row, { row: r, expanded: false, onToggle: () => {} })).length;
-    const windowed = strip(await renderComponent(list, { items, label: "x", item })).length;
+    const windowed = strip(await renderList({ items, label: "x", item })).length;
     expect(all).toBeGreaterThan(windowed * 5);
   });
 });

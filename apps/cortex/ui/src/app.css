@@ -283,6 +283,11 @@ textarea::placeholder {
   --ra-text-sm:        var(--cortex-t-sm);
   --ra-duration:       var(--cortex-d-fast);
   --ra-measure:        var(--cortex-measure);
+  /* Floating surfaces: the tooltip bubble and toast cards keep Cortex's raised surface and shadow. */
+  --ra-surface-pop:    var(--cortex-surface-3);
+  --ra-shadow-pop:     var(--cortex-shadow-pop);
+  --ra-z-toast:        var(--cortex-z-toast);
+  --ra-z-tooltip:      var(--cortex-z-tooltip);
 }
 /* The running dot holds still under Cortex's own reduced-motion setting too. */
 html[data-motion="reduce"] [data-ra-status][data-tone="running"] .dot { animation: none; }
@@ -294,51 +299,8 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ── Tooltip ─────────────────────────────────────────────────────
-   The one shared bubble of `lib/actions/tooltip.ts` (and the Tooltip
-   component). Portalled to <body>, fixed, on the tooltip layer; position and
-   caret offset come from `placeTooltip`. Words in Geist at 12px. */
-.cx-tip {
-  position: fixed;
-  z-index: var(--cortex-z-tooltip);
-  max-width: min(22rem, calc(100vw - 16px));
-  padding: 6px 10px;
-  border-radius: var(--cortex-r-ctl);
-  background: var(--cortex-surface-3);
-  box-shadow: var(--cortex-shadow-pop);
-  color: var(--cortex-text);
-  font-family: var(--cortex-font-ui);
-  font-size: var(--cortex-t-xs);
-  font-weight: 400;
-  line-height: var(--cortex-lh-ui);
-  text-align: left;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-  animation: cx-tip-in var(--cortex-d-fast, 120ms) var(--cortex-ease-out);
-}
-.cx-tip[hidden] { display: none; }
-.cx-tip-text { display: block; max-height: min(40vh, 18rem); overflow: hidden; }
-.cx-tip-caret {
-  position: absolute;
-  left: var(--cx-tip-caret-x, 50%);
-  width: 8px;
-  height: 8px;
-  background: var(--cortex-surface-3);
-  transform: translateX(-50%) rotate(45deg);
-}
-.cx-tip[data-side="top"] .cx-tip-caret {
-  bottom: -4px;
-  box-shadow: 1px 1px 0 0 var(--cortex-line-strong);
-}
-.cx-tip[data-side="bottom"] .cx-tip-caret {
-  top: -4px;
-  box-shadow: -1px -1px 0 0 var(--cortex-line-strong);
-}
-@keyframes cx-tip-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
+/* The tooltip bubble (`.ra-tip`) and the toast cards come from `@reactive-agents/svelte`; the
+   `--ra-surface-pop`, `--ra-shadow-pop` and layer aliases above carry the Cortex look. */
 
 /* ── Animations ──────────────────────────────────────────────── */
 @keyframes ra-fade-up {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildOffsets, computeWindow, shouldWindow } from "./virtual-window.js";
+import { buildOffsets, computeWindow, scrollDeltaForIndex, shouldWindow } from "../src/state/virtual-window.js";
 
 const fixed = (n: number, h: number) => buildOffsets(n, () => h);
 
@@ -64,5 +64,33 @@ describe("shouldWindow", () => {
   test("small lists render whole", () => {
     expect(shouldWindow(50)).toBe(false);
     expect(shouldWindow(5000)).toBe(true);
+  });
+  test("a custom threshold moves the line", () => {
+    expect(shouldWindow(50, 20)).toBe(true);
+    expect(shouldWindow(50, 51)).toBe(false);
+  });
+});
+
+describe("scrollDeltaForIndex", () => {
+  const o = fixed(100, 30); // item i spans [30i, 30i+30)
+  test("start: item top meets the viewport top", () => {
+    expect(scrollDeltaForIndex(o, 10, 0, 300, "start")).toBe(300);
+    expect(scrollDeltaForIndex(o, 10, 450, 300, "start")).toBe(-150);
+  });
+  test("end: item bottom meets the viewport bottom", () => {
+    expect(scrollDeltaForIndex(o, 20, 0, 300, "end")).toBe(330);
+  });
+  test("center: item middle meets the viewport middle", () => {
+    expect(scrollDeltaForIndex(o, 20, 0, 300, "center")).toBe(465);
+  });
+  test("nearest: no move when visible, minimal move otherwise", () => {
+    expect(scrollDeltaForIndex(o, 3, 0, 300, "nearest")).toBe(0);
+    expect(scrollDeltaForIndex(o, 20, 0, 300, "nearest")).toBe(330);
+    expect(scrollDeltaForIndex(o, 2, 200, 300, "nearest")).toBe(-140);
+  });
+  test("an index outside the list does nothing", () => {
+    expect(scrollDeltaForIndex(o, -1, 0, 300)).toBe(0);
+    expect(scrollDeltaForIndex(o, 100, 0, 300)).toBe(0);
+    expect(scrollDeltaForIndex(o, 1.5, 0, 300)).toBe(0);
   });
 });
