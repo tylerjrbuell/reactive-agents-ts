@@ -24,6 +24,10 @@ const loadShippedAssets = (): typeof import("./shipped-assets.ts") =>
 const loadWorkflowInvariants = (): typeof import("./workflow-invariants.ts") =>
   createRequire(import.meta.url)("./workflow-invariants.ts") as typeof import("./workflow-invariants.ts")
 
+/** `domain-neutral-tools` parses TypeScript too; same lazy load. */
+const loadDomainNeutral = (): typeof import("./domain-neutral.ts") =>
+  createRequire(import.meta.url)("./domain-neutral.ts") as typeof import("./domain-neutral.ts")
+
 /**
  * Deterministic fixers, by builtin check id: `bun run repo check --only <id> --fix` runs the fixer, then the check.
  * Each returns the repo paths it changed.
@@ -237,6 +241,33 @@ export const builtins: Readonly<Record<string, Builtin>> = {
       }
     } catch (e) {
       return { ok: false, output: e instanceof Error ? e.message : String(e), next: "fix the YAML in the named workflow (bash scripts/check-actionlint.sh)" }
+    }
+  },
+
+  /**
+   * Fails when code (not comments) under packages/*\/src names a specific MCP server or vendor tool family
+   * (`if (tool.name.startsWith("notion"))`). Terms, exemptions and known couplings: tools/repo/domain-neutral.json.
+   */
+  "domain-neutral-tools": (root) => {
+    try {
+      const { auditDomainNeutral } = loadDomainNeutral()
+      const a = auditDomainNeutral(root)
+      if (a.fresh.length === 0 && a.stale.length === 0)
+        return { ok: true, output: `no vendor or MCP server names in code across ${a.scanned} src files (${a.tolerated} exempt or known)` }
+      const lines = [
+        ...a.fresh.map((h) => `${h.file}:${h.line}: names "${h.term}" in code (${JSON.stringify(h.token)})`),
+        ...a.stale.map((g) => `stale grandfathered entry (no longer hits; delete it): ${g.path} "${g.term}"`),
+      ]
+      return {
+        ok: false,
+        output: lines.join("\n"),
+        next:
+          a.fresh.length > 0
+            ? "derive the behavior from the tool catalog and its schemas, not a server name; a platform adapter that must name its platform gets an exemption with a reason in tools/repo/domain-neutral.json (tooling-warden review)"
+            : "delete the stale entry from grandfathered in tools/repo/domain-neutral.json",
+      }
+    } catch (e) {
+      return { ok: false, output: e instanceof Error ? e.message : String(e), next: "fix tools/repo/domain-neutral.json as the message says" }
     }
   },
 

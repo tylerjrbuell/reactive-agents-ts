@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "why": "Framework code must not couple behavior to a specific MCP server or vendor tool family. Tool healing (argument repair, recovery hints, disclosure, the exit gate's owed tools) works from the tool catalog and its schemas, for any server (owner rule, 2026-12-02; standing domain-neutral harness rule). Only code is read: identifiers, string literals, template text and regex literals. Comments and JSDoc may cite the trace that motivated a fix.",
+  "override": "No inline escape. A platform adapter that must name its platform (a channel adapter, a token-format redactor) gets an entry in `exemptions` with a reason, reviewed by tooling-warden. `protected` paths take no exemptions. `grandfathered` lists couplings found when the gate landed; it only shrinks (a stale entry fails) and each entry carries a reviewBy.",
+  "include": ["packages/*/src/**/*.ts", "packages/*/src/**/*.tsx"],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/*.d.ts", "**/__tests__/**"],
+  "terms": [
+    "notion",
+    "umami",
+    "slack",
+    "github",
+    "linear",
+    "jira",
+    "gmail",
+    "gdrive",
+    "discord",
+    "telegram",
+    "stripe",
+    "figma",
+    "airtable",
+    "hubspot",
+    "salesforce"
+  ],
+  "toolShapedOnly": ["linear", "slack", "stripe"],
+  "protected": ["packages/reasoning/src/**", "packages/tools/src/**"],
+  "exemptions": [
+    {
+      "id": "benchmarks-fixtures",
+      "paths": ["packages/benchmarks/src/**"],
+      "terms": ["*"],
+      "reason": "Private bench harness (never published). Its fixtures model real MCP rosters and tasks as data, which is what a domain-neutral harness is measured against."
+    },
+    {
+      "id": "channel-and-webhook-adapters",
+      "paths": ["packages/channels/src/**", "packages/gateway/src/**"],
+      "terms": ["telegram", "discord", "slack", "github"],
+      "reason": "Channel and webhook adapters exist to speak one platform's protocol (Telegram Bot API, GitHub webhook headers); the platform name is the adapter's identity, not a healing rule."
+    },
+    {
+      "id": "secret-format-redaction",
+      "paths": [
+        "packages/observability/src/redaction/default-patterns.ts",
+        "packages/diagnose/src/lib/leak-detector.ts",
+        "packages/testing/src/gate/scenarios/cf-11-redactor-strips-secrets.ts",
+        "packages/llm-provider/src/provider-key-store.ts",
+        "packages/runtime/src/builder/url-secrets.ts"
+      ],
+      "terms": ["github", "slack", "stripe"],
+      "reason": "Secret redaction matches token formats their issuers define (github_pat_, xoxb-, sk_live_); naming the issuer labels the pattern and its redaction marker."
+    },
+    {
+      "id": "scaffold-readme-link",
+      "paths": ["packages/create-reactive-agent/src/templates/shared.ts"],
+      "terms": ["github"],
+      "reason": "Generated project README links to the framework's GitHub repository; template text, no behavior."
+    }
+  ],
+  "grandfathered": [
+    {
+      "path": "packages/reasoning/src/kernel/capabilities/attend/tool-formatting.ts",
+      "term": "github",
+      "reason": "Intent keyword map: the `repository` intent lists `github` beside repo/branch, so tool ranking favors one vendor's tool names. Fix: drop the vendor keyword (repo/repository/branch already cover it).",
+      "owner": "kernel-warden",
+      "reviewBy": "2027-02-01"
+    },
+    {
+      "path": "packages/reasoning/src/kernel/contract/run-contract.ts",
+      "term": "discord",
+      "reason": "send-message capability regex names chat platforms (slack|discord|telegram|whatsapp|teams) as objects in task text. Task-language lexicon, not tool dispatch, but a vendor list in kernel logic. Owner decides: generic nouns only, or keep as lexicon.",
+      "owner": "kernel-warden",
+      "reviewBy": "2027-02-01"
+    },
+    {
+      "path": "packages/reasoning/src/kernel/contract/run-contract.ts",
+      "term": "telegram",
+      "reason": "Same regex as the discord entry (send-message capability lexicon).",
+      "owner": "kernel-warden",
+      "reviewBy": "2027-02-01"
+    },
+    {
+      "path": "packages/reasoning/src/strategies/planning/plan-prompts.ts",
+      "term": "github",
+      "reason": "Plan few-shot example uses toolName `github/list_commits`; every plan prompt shows the model a server tool it may not have. Fix: a neutral placeholder tool name.",
+      "owner": "kernel-warden",
+      "reviewBy": "2027-02-01"
+    },
+    {
+      "path": "packages/reasoning/src/structured-output/infer-required-tools.ts",
+      "term": "github",
+      "reason": "Required-tool inference prompt example names `github/list_commits`. Fix: a neutral placeholder tool name.",
+      "owner": "kernel-warden",
+      "reviewBy": "2027-02-01"
+    },
+    {
+      "path": "packages/tools/src/skills/todo.ts",
+      "term": "umami",
+      "reason": "The todo tool description (sent to the model every run) uses `umami/list_websites` as its example tool. Fix: a neutral placeholder tool name.",
+      "owner": "tools-warden",
+      "reviewBy": "2027-02-01"
+    },
+    {
+      "path": "packages/tools/src/adapters/agent-tool-adapter.ts",
+      "term": "github",
+      "reason": "Sub-agent delegation guidance uses `github.com/owner/repo` as its example of a concrete identifier. Prompt text, no branching. Fix: a neutral example (example.com/owner/repo).",
+      "owner": "tools-warden",
+      "reviewBy": "2027-02-01"
+    },
+    {
+      "path": "packages/tools/src/skills/shell-command-catalog.ts",
+      "term": "github",
+      "reason": "Public shell capability group `github` grants the `gh` CLI. Public API value (also in runtime agent-config); renaming is breaking. Owner decides whether a vendor-named group stays; tools/src takes no exemption, so it is tracked here.",
+      "owner": "tools-warden",
+      "reviewBy": "2027-02-01"
+    },
+    {
+      "path": "packages/tools/src/skills/shell-host-process.ts",
+      "term": "github",
+      "reason": "Passes GH_TOKEN/GITHUB_TOKEN only to a shell granted `gh`; follows the gh CLI's own env contract. Tracked with the `github` command group decision.",
+      "owner": "tools-warden",
+      "reviewBy": "2027-02-01"
+    },
+    {
+      "path": "packages/runtime/src/agent-config.ts",
+      "term": "github",
+      "reason": "Schema literal mirroring the shell capability group `github` (gh CLI). Moves with the shell-command-catalog decision.",
+      "owner": "runtime-warden",
+      "reviewBy": "2027-02-01"
+    }
+  ]
+}

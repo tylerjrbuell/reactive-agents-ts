@@ -657,6 +657,23 @@
       "reviewBy": "2027-02-20"
     },
     {
+      "id": "check-domain-neutral-tools",
+      "script": "builtin:domain-neutral-tools",
+      "why": "Framework code must not name a specific MCP server or vendor tool family in logic; tool healing stays catalog- and schema-driven for any server (owner rule 2026-12-02). Comments and JSDoc are not read. Terms, exemptions and known couplings: tools/repo/domain-neutral.json.",
+      "override": "No inline escape: add an exemption with a reason to tools/repo/domain-neutral.json (tooling-warden review). packages/reasoning/src and packages/tools/src take no exemptions.",
+      "scope": [
+        "packages/*/src/**",
+        "tools/repo/domain-neutral.json",
+        "tools/repo/src/lib/domain-neutral.ts"
+      ],
+      "stages": [
+        "pre-commit",
+        "ci"
+      ],
+      "owner": "tooling-warden",
+      "reviewBy": "2027-03-01"
+    },
+    {
       "id": "check-actionlint",
       "script": "scripts/check-actionlint.sh",
       "scope": [
