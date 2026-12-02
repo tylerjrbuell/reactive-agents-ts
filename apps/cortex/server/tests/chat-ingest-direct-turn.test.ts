@@ -1,7 +1,7 @@
 // Run: bun run repo test apps/cortex/server/tests/chat-ingest-direct-turn.test.ts
 //
 // A plain conversational (direct-llm) chat turn starts no run, but the framework still publishes its
-// `ChatTurn` events with the placeholder taskId "chat". Ingest must not turn that into a run row:
+// `ChatTurn` events with taskId "" (no run). Ingest must not turn that into a run row:
 // it would never end, and the top bar would show "1 agent running" forever.
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
@@ -29,8 +29,8 @@ describe("chat ingest of direct-llm turns", () => {
   it("files no run for the ChatTurn events of a direct-llm turn", async () => {
     const h = harness();
     await attachChatIngest(h.agent, h.sink, { sessionId: "s", stableAgentId: "chat-agent" });
-    h.emit(turn("user", "direct-llm", "chat"));
-    h.emit(turn("assistant", "direct-llm", "chat"));
+    h.emit(turn("user", "direct-llm", ""));
+    h.emit(turn("assistant", "direct-llm", ""));
     await flush();
     expect(h.sent).toEqual([]);
   });

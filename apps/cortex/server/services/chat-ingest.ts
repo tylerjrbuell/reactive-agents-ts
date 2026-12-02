@@ -134,10 +134,9 @@ export async function attachChatIngest(
     // Judgment events carry no `taskId` (framework gap: core `judgment-events.ts`). A chat
     // session runs one root at a time, so the turn's open root is the run that asked.
     const taskId = str(e.taskId) ?? (JUDGMENT_EVENT_TAGS.includes(e._tag) ? onlyOpenRoot() : undefined);
-    // A direct-llm turn starts no run, yet the framework publishes its `ChatTurn` events under the
-    // placeholder taskId "chat" (`packages/runtime/src/chat/engine.ts` publishTurns). Filing them would
-    // upsert a run row that nothing ever ends. The turn lives in the chat thread, not the run feed.
-    if (e._tag === "ChatTurn" && e["routedVia"] === "direct-llm") return;
+    // A direct-llm turn starts no run: the framework publishes its `ChatTurn` events with taskId ""
+    // (`packages/runtime/src/chat/engine.ts` publishTurns), which `str` reads as no run, so they fall
+    // into the branch below and no run row is filed. The turn lives in the chat thread, not the run feed.
     if (taskId === undefined) {
       // Session-level events (a mode switch, a user plan edit) have no run: file them under the
       // open root, or hold them for the next root so the run they shaped shows them.

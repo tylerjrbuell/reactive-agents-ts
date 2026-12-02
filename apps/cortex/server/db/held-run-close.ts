@@ -54,9 +54,10 @@ export function closeHeldChatRun(
 }
 
 /**
- * A direct-llm turn's `ChatTurn` events once created a phantom run keyed by the placeholder taskId
- * "chat" that nothing ever ended (fixed in `chat-ingest.ts`). End one left open at boot; the row and
- * its events are kept. Returns rows changed.
+ * Legacy cleanup. Older framework builds published a direct-llm turn's `ChatTurn` events under the
+ * placeholder taskId "chat", which created a phantom run nothing ever ended. The framework now
+ * publishes taskId "" (no run), so no new row appears, but a DB written before that can hold one.
+ * End one left open at boot; the row and its events are kept. Returns rows changed.
  */
 export function closePhantomChatRun(db: Database, now: number): number {
   const result = db
