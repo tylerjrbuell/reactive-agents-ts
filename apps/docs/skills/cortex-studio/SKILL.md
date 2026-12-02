@@ -65,6 +65,17 @@ The connection is best-effort: if Cortex is down, the agent runs normally and lo
 - A zero cost on a local provider (Ollama, LiteLLM) reads **free (local)**, not `$0.00`.
 - Pause, Stop and Terminate end their pending state on the framework's `RunControlApplied` event and show the latency ("Stopped in 230 ms"); `RunControlRequested` and `RunControlApplied` appear in the run Timeline.
 
+## Spend budgets
+
+Costs (`/runs/costs`) and Settings, Budgets list the same budgets. A budget has a scope (all runs, one agent, one model as `provider/model`), a period (per run, day or month, UTC), a USD limit and a warning percent (default 80). One budget per scope, target and period; at most 50.
+
+- **Per run**: handed to the framework as `.withBudget({ costLimit, warningRatio })`; the harness ends the run as stopped with `terminationReason: budget_exceeded` and the run header says "Stopped by budget: $X cap". The smaller of the agent's own `costLimit` and the cap wins. It is checked once per iteration, so a run can overshoot by several model calls (measured: a $0.08 cap stopped at $0.315 after 7 calls).
+- **Day and month**: a used-up budget blocks new runs and chat turns that spend money, answering HTTP 402 `{ error, blocked: { message, overrideToken, budgets } }`. Repeat the request with header `x-cortex-budget-override: <overrideToken>` to start once: single use, held in memory for 10 minutes, recorded. Nothing already running is stopped.
+- **Alerts**: toast, Costs banner, top-bar badge, alert history; one warn and one exceeded per budget and window.
+- **Routes**: `GET/POST /api/budgets`, `PATCH/DELETE /api/budgets/:id`, `GET /api/budgets/events?runId=`.
+- **Free**: `ollama`, `litellm` and `test` never count or block; a model with no known price adds no dollars.
+- **Limits**: running gateway agents are not start-blocked between fires; ad-hoc desk runs count only under the all-runs and model scopes; no channel notifications; Cortex keeps 50 runs per agent but archives budget spend for 62 days; deleting a run by hand does not archive its spend.
+
 ## Rerun and fork
 
 - **Rerun** (run header; the chevron opens a drawer) starts a NEW run from a finished run's task and saved launch config, optionally changing provider, model, strategy or iteration cap (1 to 200). The drawer lists what will change; nothing starts until confirmed. Needs a recorded launch config.

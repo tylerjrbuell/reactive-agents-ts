@@ -246,6 +246,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/features/cortex/local-setup-recipes/` | keep | self | Cortex | link to guides/local-models |
 | `/features/cortex/memory-and-skills/` | keep | self | Cortex | reduce overlap with lab-builder and chat-and-composer (377 and 304 shared shingles) |
 | `/features/cortex/rerun-and-fork/` | keep | self | Cortex | new page: rerun with changes, fork from an iteration, lineage |
+| `/features/cortex/budgets/` | keep | self | Cortex | new page: spend budgets, alerts, blocked starts and override once |
 | `/features/cortex/run-view-and-traces/` | keep | self | Cortex |  |
 | `/features/cortex/settings-and-keys/` | keep | self | Cortex |  |
 | `/features/cortex/tools-and-workspace/` | keep | self | Cortex | split out of lab-builder 2026-12-01 |

@@ -114,7 +114,7 @@ try {
 }
 ```
 
-`.withBudget({ tokenLimit, costLimit })` is enforced against cumulative run spend, not a fresh allowance for each kernel invocation. Multi-step strategies, direct LLM calls between kernels, structured-output retries, and continuation passes all draw from the same run-scoped meter. Compose's `budgetLimit()` kill switch reads that same spend, so builder budgets and composed budgets agree. See [Compose API](/reference/compose-api/).
+`.withBudget({ tokenLimit, costLimit })` is enforced against cumulative run spend, not a fresh allowance for each kernel invocation. Multi-step strategies, direct LLM calls between kernels, structured-output retries, and continuation passes all draw from the same run-scoped meter. Compose's `budgetLimit()` kill switch reads that same spend, so builder budgets and composed budgets agree. The limit is checked once per iteration, not inside a model call, so a run can overshoot it by several calls (one measured run with a $0.08 `costLimit` stopped at $0.315 after 7 calls). See [Compose API](/reference/compose-api/).
 
 ### Budget Persistence
 

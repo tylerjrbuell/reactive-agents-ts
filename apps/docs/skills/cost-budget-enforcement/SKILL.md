@@ -160,6 +160,7 @@ The same total is on the `RunCostFinalized` event (`totalCostUsd`, `costComplete
 
 - Budget limits are enforced per-process — multiple processes running the same agent each get their own daily/monthly counters; use an external store for true cross-process budget tracking
 - `withCostTracking()` with no args is still useful — it enables cost telemetry without enforcing limits (all defaults are generous)
+- `.withBudget({ tokenLimit, costLimit })` is a separate in-loop cap from `withCostTracking()`. The harness checks it once per iteration, not inside a model call, so a run can overshoot it by several calls (measured: a `$0.08` cap stopped at `$0.315` after 7 calls). Set it below what you can afford to lose
 - `withCircuitBreaker()` opens on LLM provider errors, not on budget exceeded errors — they are independent systems
 - Rate limiting queues requests rather than dropping them — set `maxConcurrent` based on your provider's actual concurrency limits to avoid provider-side 429s
 - `withDynamicPricing()` makes an external HTTP call during build. A failed fetch does not fail `build()`: it logs `LoadBearingFailure:dynamic-pricing` and falls back to your `withModelPricing` rows plus the bundled snapshot. With `withStrictValidation()` the build fails instead

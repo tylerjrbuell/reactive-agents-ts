@@ -99,6 +99,10 @@ The server log names the folder and the key store on every start (`data: ... · 
 | `REACTIVE_AGENTS_CORTEX_MIGRATE` | unset           | `1` copies an older `./.cortex` (data and keys) into the per-user folders on this start |
 | `REACTIVE_AGENTS_KEYS_DIR` | `~/.reactive-agents/keys` | Provider key store, shared with `rax keys`             |
 
+## Budgets
+
+**Settings > Budgets** lists the same spend budgets as the Costs page: USD limits per run, day or month, with a warning threshold. See [Spend budgets and alerts](/features/cortex/budgets/).
+
 ## Model pages
 
 The model link in a chat turn or under Defaults opens the **model page** (`/models/<provider>/<model>`): context window, max output, tool-call support and thinking, the remaining capability values, a note when the values are fallback defaults rather than measured ones (with what recorded runs on that model used), recent runs by name, and **Start a chat with this model**. Three more sections show what the model costs and how the harness adapts to it:
