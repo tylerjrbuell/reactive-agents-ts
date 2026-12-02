@@ -1,0 +1,2 @@
+# Raw frontier probe traces stay local (multi-MB, absolute paths in tool args); results.jsonl and summaries are committed.
+frontier/traces/
