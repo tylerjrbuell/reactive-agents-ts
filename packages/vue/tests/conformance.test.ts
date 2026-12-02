@@ -12,7 +12,7 @@
 import { describe, expect, test } from "bun:test";
 import { createRawSnippet, type Component as SvelteComponent } from "svelte";
 import { h, type Component as VueComponent, type VNode } from "vue";
-import { attributeContext, contextFindings, contextTimeline, createComposer, type ContextCall } from "@reactive-agents/ui-core";
+import { attributeContext, contextFindings, contextTimeline, createComposer, createComposerNotice, type ContextCall } from "@reactive-agents/ui-core";
 import * as vueBlocks from "../src/components/index.js";
 import { htmlSnippet, registerSvelteLoader, renderToHtml as renderSvelte } from "../../svelte/tests/render.js";
 import { parseHtml } from "./purify-env.js";
@@ -107,7 +107,16 @@ const slash = [
   { key: "/model", icon: "bolt", label: "/model", badge: "check", disabled: "no key", run: noop },
 ];
 
+const composerNotice = (withAction: boolean): ReturnType<typeof createComposerNotice> => {
+  const n = createComposerNotice({ newId: () => "n1", setTimer: () => 0, clearTimer: noop });
+  n.show({ message: "Draft replaced", ...(withAction ? { action: { label: "Restore", onClick: noop } } : {}) });
+  return n;
+};
+
 const CASES: readonly Case[] = [
+  { name: "ComposerNotice with action", block: "ComposerNotice", props: { notice: composerNotice(true), dismissLabel: "Close" } },
+  { name: "ComposerNotice message only", block: "ComposerNotice", props: { notice: composerNotice(false) } },
+  { name: "ComposerNotice empty", block: "ComposerNotice", props: { notice: createComposerNotice() } },
   { name: "ControlButton idle", block: "ControlButton", props: { kind: "pause" } },
   { name: "ControlButton pending", block: "ControlButton", props: { kind: "stop", pending: "stop" } },
   { name: "ControlButton icon only", block: "ControlButton", props: { kind: "terminate", iconOnly: true, "aria-label": "Terminate" } },

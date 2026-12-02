@@ -50,8 +50,12 @@ export interface ToasterProps {
   readonly toaster?: ToasterStore | undefined;
   /** Distance from the viewport bottom, px (default 24). */
   readonly bottom?: number;
-  /** Which bottom corner (default right). */
+  /** Which corner (default right). */
   readonly side?: "left" | "right";
+  /** Pin the stack to the bottom (default) or the top edge. */
+  readonly vertical?: "top" | "bottom";
+  /** Distance from the viewport top, px, when `vertical` is `top` (default 16; use the header height to sit below it). */
+  readonly top?: number;
   /** Accessible name of the dismiss button. */
   readonly dismissLabel?: string;
   /** Registry that wins over the one in context. */
@@ -79,15 +83,16 @@ const roleOf = (t: Toast): "alert" | "status" => (t.kind === "error" || t.kind =
  * toast shows an icon for its kind, a title, an optional message and link, optional action
  * buttons, and a dismiss button. Errors and warnings are announced assertively (`role="alert"`),
  * the rest politely (`role="status"`). Toasts time out by their own `durationMs`; hovering or
- * focusing the stack pauses every countdown. At most `toaster.maxVisible` (3) show at once; later
- * ones wait for a free slot. At 640px or narrower the stack spans the width with 16px margins, and
+ * focusing the stack pauses every countdown. At most `toaster.maxVisible` (3) timed toasts show at
+ * once; later ones wait for a free slot. Sticky toasts (no timeout) and errors always show at once.
+ * `vertical="top"` pins the stack under the top edge (`top` px). At 640px or narrower the stack spans the width with 16px margins, and
  * it keeps clear of the safe-area inset. A toast slides in and out (none under reduced motion).
  *
  * Customize: `--ra-*` variables (`--ra-surface-pop`, `--ra-shadow-pop`, `--ra-z-toast`, the
  * outcome colours); `className`; `bottom`; `side`; the `icon` render prop (per toast) or the `item`
  * render prop (replaces the whole card). Hooks: `data-ra-toaster`, `data-ra-toast`, `data-kind`.
  */
-export function Toaster({ toaster: given, bottom = 24, side = "right", dismissLabel = "Dismiss", icons, className = "", icon, item }: ToasterProps): React.ReactElement {
+export function Toaster({ toaster: given, bottom = 24, side = "right", vertical = "bottom", top = 16, dismissLabel = "Dismiss", icons, className = "", icon, item }: ToasterProps): React.ReactElement {
   const inherited = useToaster();
   const toaster = given ?? inherited;
   const all = useToasts(toaster);
@@ -135,7 +140,8 @@ export function Toaster({ toaster: given, bottom = 24, side = "right", dismissLa
       className={`ra-toaster ${className}`.trim()}
       data-ra-toaster=""
       data-side={side}
-      style={{ bottom: `${bottom}px` }}
+      data-vertical={vertical}
+      style={vertical === "top" ? { top: `${top}px` } : { bottom: `${bottom}px` }}
       aria-live="polite"
       onMouseEnter={() => gate?.set("hover", true)}
       onMouseLeave={(e) => leave(e, "hover")}

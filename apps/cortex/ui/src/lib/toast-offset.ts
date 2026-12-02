@@ -15,3 +15,24 @@ export const BEACON_TOAST_BOTTOM_PX = 96;
 export function toastBottomFor(pathname: string): number {
   return pathname === "/" ? BEACON_TOAST_BOTTOM_PX : TOAST_BOTTOM_PX;
 }
+
+/** Gap from the viewport top on routes that stack toasts at the top, clearing the app header, in px. */
+export const HEADER_TOAST_TOP_PX = 64;
+
+/** Where the toast stack sits: pinned to the bottom or the top edge, with the offset for that edge. */
+export interface ToastPlacement {
+  readonly vertical: "top" | "bottom";
+  /** Gap from the viewport top, used when `vertical` is `top`. */
+  readonly top: number;
+  /** Gap from the viewport bottom, used when `vertical` is `bottom`. */
+  readonly bottom: number;
+}
+
+/**
+ * Chat is bottom-heavy (composer, Send, quick bar), so its toasts go top-right under the header;
+ * every other route keeps the bottom-right corner (Beacon lifted over its prompt bar).
+ */
+export function toastPlacementFor(pathname: string): ToastPlacement {
+  const onChat = pathname === "/chat" || pathname.startsWith("/chat/") || pathname.startsWith("/chat?");
+  return { vertical: onChat ? "top" : "bottom", top: HEADER_TOAST_TOP_PX, bottom: toastBottomFor(pathname) };
+}

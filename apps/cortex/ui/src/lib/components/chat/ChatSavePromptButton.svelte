@@ -12,6 +12,7 @@
   import { chatGoalStore } from "$lib/stores/chat-goal.js";
   import { promptStore, type PromptSaveInput } from "$lib/stores/prompt-store.js";
   import { toast } from "$lib/stores/toast-store.js";
+  import { composerNotice } from "$lib/stores/chat-composer-notice.js";
   import { captureRunAs, type CapturedRunAs } from "$lib/prompt-snapshot.js";
 
   interface Props {
@@ -38,7 +39,7 @@
 
   async function save(input: PromptSaveInput): Promise<boolean> {
     const ok = await promptStore.save(input);
-    if (ok) toast.success("Prompt saved", input.snapshot ? "With this chat's configuration." : undefined);
+    if (ok) composerNotice.show({ message: input.snapshot ? "Prompt saved, with this chat's configuration." : "Prompt saved." });
     return ok;
   }
 </script>

@@ -8,7 +8,8 @@
    */
   import type { Snippet } from "svelte";
   import { tick } from "svelte";
-  import { Composer } from "@reactive-agents/svelte/components";
+  import { Composer, ComposerNotice } from "@reactive-agents/svelte/components";
+  import { composerNotice } from "$lib/stores/chat-composer-notice.js";
   import PromptPickerButton from "$lib/components/PromptPickerButton.svelte";
   import ChatSavePromptButton from "$lib/components/chat/ChatSavePromptButton.svelte";
   import { usePromptInChat } from "$lib/chat-prompt-tools.js";
@@ -95,6 +96,8 @@
 </script>
 
 <div class="composer-slot">
+<!-- Composer feedback (Draft replaced, Prompt saved, config applied): a strip on the composer's top edge, never a toast over Send. -->
+<div class="composer-notice"><ComposerNotice notice={composerNotice} icons={ICON_PATHS} /></div>
 <Composer
   bind:value={message}
   bind:caret
@@ -168,7 +171,10 @@
 {/snippet}
 
 <style>
-  .composer-slot { flex-shrink: 0; width: 100%; }
+  .composer-slot { position: relative; flex-shrink: 0; width: 100%; }
+  /* The notice sits on the composer's top edge, over the transcript, so nothing shifts and Send stays clear. */
+  .composer-notice { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 2; pointer-events: none; }
+  .composer-notice :global([data-ra-composer-notice]) { pointer-events: auto; }
   /* Plan mode: a calm accent edge and wash, no motion (the live glow is reserved for running). */
   :global(.ra-composer-wrap .cx-composer.plan) { border-color: var(--cortex-accent); background: color-mix(in srgb, var(--cortex-accent-tint) 40%, var(--cortex-surface-1)); }
   .planning { display: flex; align-items: center; gap: 6px; margin: 8px 14px 0; font-size: var(--cortex-t-xs); color: var(--cortex-accent); }

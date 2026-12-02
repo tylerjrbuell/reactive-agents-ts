@@ -1,6 +1,6 @@
 <script lang="ts">
   import { chatStore, type ChatTurn } from "$lib/stores/chat-store.js";
-  import { toast } from "$lib/stores/toast-store.js"; import { resumeOnBareContinue } from "$lib/stores/chat-resume-offer.js";
+  import { toast } from "$lib/stores/toast-store.js"; import { composerNotice } from "$lib/stores/chat-composer-notice.js"; import { resumeOnBareContinue } from "$lib/stores/chat-resume-offer.js";
   import { promptStore } from "$lib/stores/prompt-store.js"; import { requestPromptPick } from "$lib/stores/prompt-pick-request.js";
   import ChatDocumentFailures from "$lib/components/ChatDocumentFailures.svelte";
   import ChatTodoDock from "$lib/components/ChatTodoDock.svelte";
@@ -252,27 +252,20 @@
     if (r.stash !== null) offerRestore(r.stash);
   }
 
-  /** Restore toast for a stashed draft. Restore is a swap: the text it displaces gets its own Restore. */
+  /** Restore notice on the composer for a stashed draft. Restore is a swap: the text it displaces gets its own Restore. */
   function offerRestore(stash: string) {
-    toast.prompt({
-      kind: "info",
-      title: "Draft replaced",
-      message: "Your draft was set aside. Restore brings it back.",
-      durationMs: 8000,
-      key: "chat-draft-replaced",
-      buttons: [
-        {
-          label: "Restore",
-          variant: "primary",
-          onClick: () => {
-            const r = restoreDraft(message, stash);
-            message = r.message;
-            inputEl?.focus();
-            // Same key: the new toast replaces this one (the container's close is then a no-op).
-            if (r.stash !== null) offerRestore(r.stash);
-          },
+    composerNotice.show({
+      message: "Draft replaced. Your draft was set aside.",
+      action: {
+        label: "Restore",
+        onClick: () => {
+          const r = restoreDraft(message, stash);
+          message = r.message;
+          inputEl?.focus();
+          // A newer notice replaces this one (the notice then keeps the new one).
+          if (r.stash !== null) offerRestore(r.stash);
         },
-      ],
+      },
     });
   }
 
@@ -394,7 +387,7 @@
   async function patchConfig(what: string, patch: Record<string, unknown>) {
     try {
       await chatStore.patchSessionConfig(sessionId, patch);
-      toast.success(configAppliedNote(what, sending));
+      composerNotice.show({ message: configAppliedNote(what, sending) });
     } catch (e) {
       toast.error("Config failed", e instanceof Error ? e.message : String(e));
     }

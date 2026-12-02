@@ -15,6 +15,7 @@ export { tooltip } from "./tooltip.js";
 export type { TooltipActionParam, TooltipOptions } from "@reactive-agents/ui-core";
 export { default as VirtualList } from "./VirtualList.svelte";
 export { default as Toaster } from "./Toaster.svelte";
+export { default as ComposerNotice } from "./ComposerNotice.svelte";
 export { createToaster, getToaster, setToaster, type ToasterStore } from "./toast.js";
 export { default as Composer } from "./Composer.svelte";
 export { default as SlashMenu } from "./SlashMenu.svelte";

@@ -229,8 +229,9 @@ const roleOf = (t: Toast): "alert" | "status" => (t.kind === "error" || t.kind =
  * toast shows an icon for its kind, a title, an optional message and link, optional action
  * buttons, and a dismiss button. Errors and warnings are announced assertively (`role="alert"`),
  * the rest politely (`role="status"`). Toasts time out by their own `durationMs`; hovering or
- * focusing the stack pauses every countdown. At most `toaster.maxVisible` (3) show at once; later
- * ones wait for a free slot. At 640px or narrower the stack spans the width with 16px margins, and
+ * focusing the stack pauses every countdown. At most `toaster.maxVisible` (3) timed toasts show at
+ * once; later ones wait for a free slot. Sticky toasts (no timeout) and errors always show at once.
+ * `vertical="top"` pins the stack under the top edge (`top` px). At 640px or narrower the stack spans the width with 16px margins, and
  * it keeps clear of the safe-area inset. A toast slides in and out (none under reduced motion).
  *
  * Customize: `--ra-*` variables (`--ra-surface-pop`, `--ra-shadow-pop`, `--ra-z-toast`, the
@@ -245,8 +246,12 @@ export const Toaster = defineComponent({
     toaster: { type: Object as PropType<ToasterStore | undefined>, default: undefined },
     /** Distance from the viewport bottom, px (default 24). */
     bottom: { type: Number, default: 24 },
-    /** Which bottom corner (default right). */
+    /** Which corner (default right). */
     side: { type: String as PropType<"left" | "right">, default: "right" },
+    /** Pin the stack to the bottom (default) or the top edge. */
+    vertical: { type: String as PropType<"top" | "bottom">, default: "bottom" },
+    /** Distance from the viewport top, px, when `vertical` is `top` (default 16; use the header height to sit below it). */
+    top: { type: Number, default: 16 },
     /** Accessible name of the dismiss button. */
     dismissLabel: { type: String, default: "Dismiss" },
     /** Registry that wins over the provided one. */
@@ -289,7 +294,8 @@ export const Toaster = defineComponent({
         class: "ra-toaster",
         "data-ra-toaster": "",
         "data-side": props.side,
-        style: { bottom: `${props.bottom}px` },
+        "data-vertical": props.vertical,
+        style: props.vertical === "top" ? { top: `${props.top}px` } : { bottom: `${props.bottom}px` },
         "aria-live": "polite",
         onMouseenter: () => holds("hover", true),
         onMouseleave: (e: MouseEvent) => leave(e, "hover"),

@@ -18,6 +18,14 @@ describe("Composer footer on a narrow box", () => {
     expect(hint).toContain("overflow: hidden");
     expect(hint).toContain("white-space: nowrap");
   });
+  const css = {
+    svelte: source,
+    react: readFileSync(join(import.meta.dir, "../../react/src/components.css"), "utf8"),
+    vue: readFileSync(join(import.meta.dir, "../../vue/src/components/components.css"), "utf8"),
+  };
+  test.each(Object.entries(css))("%s: below 520px the key hints hide instead of clipping to a lone slash", (_name, text) => {
+    expect(text).toMatch(/@media \(max-width: 520px\)[^]*?(\.hint|\.ra-composer-hint) \{[^}]*display: none/);
+  });
 });
 
 const strip = (html: string): string => html.replace(/<!--[^]*?-->/g, "");

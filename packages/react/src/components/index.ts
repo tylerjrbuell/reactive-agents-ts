@@ -16,6 +16,7 @@ export { ContinueStopped, type ContinueStoppedProps } from "./ContinueStopped.js
 export { Tooltip, useTooltip, type TooltipProps, type TooltipActionParam, type TooltipOptions } from "./Tooltip.js";
 export { VirtualList, type VirtualListHandle, type VirtualListProps } from "./VirtualList.js";
 export { Toaster, ToasterProvider, createToaster, useToaster, useToasts, type ToasterProps, type ToasterProviderProps, type ToasterStore } from "./Toaster.js";
+export { ComposerNotice, type ComposerNoticeProps } from "./ComposerNotice.js";
 export { Composer, type ComposerProps } from "./Composer.js";
 export { useComposerState } from "../hooks/use-composer.js";
 export { SlashMenu, type SlashMenuProps } from "./SlashMenu.js";

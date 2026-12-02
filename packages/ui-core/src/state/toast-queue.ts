@@ -87,9 +87,18 @@ export interface ToastQueueOptions {
 /** How many toasts show at once by default; the rest wait until one leaves. */
 export const DEFAULT_MAX_VISIBLE_TOASTS = 3;
 
-/** The toasts that show now: the oldest `max`. Later ones wait, and their countdown starts when they show. */
+/** A toast that never waits for a slot: sticky (no timeout, such as an approval prompt) or an error. */
+const showsAtOnce = (t: Toast): boolean => t.durationMs <= 0 || t.kind === "error";
+
+/**
+ * The toasts that show now: sticky toasts and errors always, plus the oldest `max` of the rest.
+ * Later timed toasts wait, and their countdown starts when they show. Order is kept.
+ */
 export function visibleToasts(list: readonly Toast[], max: number): readonly Toast[] {
-  return list.length > max ? list.slice(0, Math.max(0, max)) : list;
+  let timed = 0;
+  const slots = Math.max(0, max);
+  const shown = list.filter((t) => showsAtOnce(t) || (timed += 1) <= slots);
+  return shown.length === list.length ? list : shown;
 }
 
 /** Where a toast stack is held still: the pointer is over it, or focus is inside it. */

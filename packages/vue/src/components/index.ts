@@ -25,6 +25,7 @@ export { Tooltip, withTooltip } from "./Tooltip.js";
 export { vTooltip } from "./tooltip-directive.js";
 export type { TooltipActionParam, TooltipOptions } from "@reactive-agents/ui-core";
 export { VirtualList, Toaster, createToaster, provideToaster, useToaster, type ToasterStore, type VirtualListItem } from "./overlays.js";
+export { ComposerNotice } from "./composer-notice.js";
 export { ContextAttribution, ContextChart, ContextFindings, ContextGauge } from "./context.js";
 export { CONTEXT_SERIES_VAR, contextSeriesColor, DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "@reactive-agents/ui-core";
 export { provideIconRegistry, useIconRegistry } from "./icons.js";

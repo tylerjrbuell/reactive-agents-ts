@@ -419,6 +419,7 @@ export * from "./state/run-controls.js";
 export * from "./state/virtual-window.js";
 export * from "./state/tooltip-placement.js";
 export * from "./state/toast-queue.js";
+export * from "./state/composer-notice.js";
 
 // Composer: slash command registry and parser, key rules, menu rows, mention trigger, queue and draft rules, `createComposer`.
 export * from "./composer/slash-commands.js";

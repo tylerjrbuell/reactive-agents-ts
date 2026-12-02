@@ -1,16 +1,16 @@
 <script lang="ts">
   /**
-   * The toast stack: fixed to the bottom corner, newest last. Pass a `toaster` (from
+   * The toast stack: fixed to the bottom corner (or the top, with `vertical="top"`), newest last. Pass a `toaster` (from
    * `createToaster()`) or share one through `setToaster`; with neither it renders nothing. Each
    * toast shows an icon for its kind, a title, an optional message and link, optional action
    * buttons, and a dismiss button. Errors and warnings are announced assertively (`role="alert"`),
    * the rest politely (`role="status"`). Toasts time out by their own `durationMs`; hovering or
-   * focusing the stack pauses every countdown. At most `toaster.maxVisible` (3) show at once; later
-   * ones wait for a free slot. At 640px or narrower the stack spans the width with 16px margins, and
+   * focusing the stack pauses every countdown. At most `toaster.maxVisible` (3) timed toasts show at
+   * once; later ones wait for a free slot. Sticky toasts (no timeout) and errors always show at once. At 640px or narrower the stack spans the width with 16px margins, and
    * it keeps clear of the safe-area inset. A toast slides in and out (no motion under reduced motion).
    *
    * Customize: `--ra-*` variables (`--ra-surface-pop`, `--ra-shadow-pop`, `--ra-z-toast`, the
-   * outcome colours); `class`; `bottom` (px, to lift the stack over a bottom bar); `side`; the
+   * outcome colours); `class`; `bottom` (px, to lift the stack over a bottom bar); `vertical` and `top`; `side`; the
    * `icon` snippet (per toast) or the `item` snippet (replaces the whole card); `data-ra-toaster`,
    * `data-ra-toast` and `data-kind` hooks.
    */
@@ -27,8 +27,12 @@
     toaster?: ToasterStore | undefined;
     /** Distance from the viewport bottom, px (default 24). */
     bottom?: number;
-    /** Which bottom corner (default right). */
+    /** Which corner (default right). */
     side?: "left" | "right";
+    /** Pin the stack to the bottom (default) or the top edge. */
+    vertical?: "top" | "bottom";
+    /** Distance from the viewport top, px, when `vertical` is `top` (default 16; use the header height to sit below it). */
+    top?: number;
     /** Accessible name of the dismiss button. */
     dismissLabel?: string;
     /** Registry that wins over the one in context. */
@@ -39,7 +43,7 @@
     /** Replaces the whole card of one toast; `dismiss` removes it. */
     item?: Snippet<[Toast, { dismiss: () => void }]>;
   }
-  const { toaster: given, bottom = 24, side = "right", dismissLabel = "Dismiss", icons, class: className = "", icon, item }: Props = $props();
+  const { toaster: given, bottom = 24, side = "right", vertical = "bottom", top = 16, dismissLabel = "Dismiss", icons, class: className = "", icon, item }: Props = $props();
 
   const inherited = getToaster();
   const toaster = $derived(given ?? inherited);
@@ -104,7 +108,9 @@
   class="ra-toaster {className}"
   data-ra-toaster
   data-side={side}
-  style:bottom="{bottom}px"
+  data-vertical={vertical}
+  style:bottom={vertical === "bottom" ? `${bottom}px` : undefined}
+  style:top={vertical === "top" ? `${top}px` : undefined}
   aria-live="polite"
   onmouseenter={() => gate?.set("hover", true)}
   onmouseleave={(e) => holdIfLeaving(e, "hover")}
@@ -152,6 +158,8 @@
     /* Keeps clear of a phone's home indicator; `bottom` (inline) is the offset above it. */
     margin-bottom: env(safe-area-inset-bottom, 0px);
   }
+  /* A top stack keeps clear of a notch or status bar instead of the home indicator. */
+  .ra-toaster[data-vertical="top"] { margin-bottom: 0; margin-top: env(safe-area-inset-top, 0px); }
   .ra-toaster[data-side="right"] { right: max(24px, env(safe-area-inset-right, 0px)); }
   .ra-toaster[data-side="left"] { left: max(24px, env(safe-area-inset-left, 0px)); }
   /* Narrow screens: the stack spans the width with 16px margins. */

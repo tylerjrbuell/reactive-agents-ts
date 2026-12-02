@@ -100,6 +100,17 @@ describe("Toaster", () => {
     expect(html).toContain("mine");
     expect(html).toContain('aria-label="Close"');
   });
+  test("vertical=top pins the stack under the top edge (top px) and marks it; bottom stays the default", () => {
+    const t = make();
+    t.info("x");
+    const top = draw(t, { vertical: "top", top: 64 });
+    expect(top).toContain("top: 64px");
+    expect(top).toContain('data-vertical="top"');
+    expect(top).not.toContain("bottom:");
+    const bottom = draw(t, {});
+    expect(bottom).toContain('data-vertical="bottom"');
+    expect(bottom).toContain("bottom: 24px");
+  });
   test("snippets: icon replaces the kind icon, item replaces the card", () => {
     const t = make();
     t.info("x");
@@ -123,6 +134,9 @@ describe("Toaster layout follows the standard toast conventions (svelte, react a
     expect(css).toContain("margin-bottom: env(safe-area-inset-bottom");
     expect(css).toMatch(/@media \(max-width: 640px\)[^]*left: max\(16px[^]*right: max\(16px[^]*width: 100%/);
     expect(css).toMatch(/prefers-reduced-motion: reduce/);
+  });
+  test.each(Object.entries(sources))("%s: a top stack drops the bottom safe-area margin and keeps clear of the top inset", (_name, css) => {
+    expect(css).toMatch(/data-vertical="top"\][^{]*\{[^}]*margin-top:\s*env\(safe-area-inset-top/);
   });
   test("the stack holds still while hovered or focused, and shows the queue's visible window", () => {
     expect(sources.svelte).toContain("createPauseGate");

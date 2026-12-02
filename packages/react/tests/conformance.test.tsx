@@ -10,12 +10,13 @@
 import { describe, expect, test } from "bun:test";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { attributeContext, contextFindings, contextTimeline, createToastQueue, type ContextCall, type RunStopKind, type SlashMenuItem, type StopWire } from "@reactive-agents/ui-core";
+import { attributeContext, contextFindings, contextTimeline, createComposerNotice, createToastQueue, type ContextCall, type RunStopKind, type SlashMenuItem, type StopWire } from "@reactive-agents/ui-core";
 import { htmlSnippet, htmlSnippetOf, registerSvelteLoader, renderToHtml } from "../../svelte/tests/render.js";
 import { parseHtml } from "../../svelte/tests/purify-env.js";
 import {
   ApprovalCard,
   Composer,
+  ComposerNotice,
   ConfigSection,
   ContextAttribution,
   ContextChart,
@@ -247,6 +248,19 @@ describe("ConfigSection and FieldRow and ListField", () => {
     );
     expect(react(<ListField id="f" items={items} variant="rows" onAdd={noop} onRemove={noop} />)).toEqual(svelte(S.ListField, { id: "f", items, variant: "rows", onAdd: noop, onRemove: noop }));
     expect(react(<ListField id="f" items={[]} onAdd={noop} onRemove={noop} />)).toEqual(svelte(S.ListField, { id: "f", items: [], onAdd: noop, onRemove: noop }));
+  });
+});
+
+describe("ComposerNotice", () => {
+  const noticeWith = (withAction: boolean): ReturnType<typeof createComposerNotice> => {
+    const n = createComposerNotice({ newId: () => "n1", setTimer: () => 0, clearTimer: noop });
+    n.show({ message: "Draft replaced", ...(withAction ? { action: { label: "Restore", onClick: noop } } : {}) });
+    return n;
+  };
+  test("message, action and dismiss; message only; empty", () => {
+    expect(react(<ComposerNotice notice={noticeWith(true)} dismissLabel="Close" />)).toEqual(svelte(S.ComposerNotice, { notice: noticeWith(true), dismissLabel: "Close" }));
+    expect(react(<ComposerNotice notice={noticeWith(false)} />)).toEqual(svelte(S.ComposerNotice, { notice: noticeWith(false) }));
+    expect(react(<ComposerNotice notice={createComposerNotice()} />)).toEqual(svelte(S.ComposerNotice, { notice: createComposerNotice() }));
   });
 });
 

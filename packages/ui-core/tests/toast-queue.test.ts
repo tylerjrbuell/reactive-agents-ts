@@ -189,6 +189,29 @@ describe("toast queue: at most maxVisible show, the rest wait", () => {
   });
 });
 
+describe("toast queue: sticky toasts and errors skip the wait", () => {
+  it("a sticky prompt shows at once past a full set of timed toasts and does not use a slot", () => {
+    const { q } = timedQueue(3);
+    for (const t of ["1", "2", "3", "4"]) q.info(t);
+    q.prompt({ title: "approve?", buttons: [] });
+    expect(visibleToasts(q.get(), q.maxVisible).map((t) => t.title)).toEqual(["1", "2", "3", "approve?"]);
+  });
+  it("an error shows at once even when the timed slots are full", () => {
+    const { q } = timedQueue(1);
+    q.info("a");
+    q.info("b");
+    q.error("boom");
+    expect(visibleToasts(q.get(), q.maxVisible).map((t) => t.title)).toEqual(["a", "boom"]);
+  });
+  it("an error counts down from the moment it shows", () => {
+    const { q, advance } = timedQueue(1);
+    q.info("a");
+    q.error("boom");
+    advance(TOAST_DURATIONS_MS.error);
+    expect(q.get().map((t) => t.title)).toEqual([]);
+  });
+});
+
 describe("pause gate", () => {
   it("pauses while hovered or focused and resumes only when neither holds", () => {
     const calls: string[] = [];

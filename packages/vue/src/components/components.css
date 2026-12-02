@@ -122,6 +122,8 @@
 /* The controls wrap onto a second row when they cannot fit; the hint never claims room from the send button. */
 .ra-composer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 8px 8px; }
 .ra-composer-hint { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px 6px; font-size: var(--ra-text-xs); color: var(--ra-fg-subtle); }
+/* A phone-width box has no room for the keyboard hints: hide them rather than show a lone "/". */
+@media (max-width: 520px) { .ra-composer-hint { display: none; } }
 .ra-kbd { padding: 0 5px; border: 1px solid var(--ra-border-strong); border-radius: 4px; font-family: var(--ra-font-mono); font-size: var(--ra-text-2xs, 11px); line-height: 18px; color: var(--ra-fg-muted); }
 .ra-send {
   display: inline-flex;
@@ -272,6 +274,7 @@
 
 /* Toaster */
 .ra-toaster { position: fixed; z-index: var(--ra-z-toast, 50); display: flex; flex-direction: column; gap: 8px; pointer-events: none; margin-bottom: env(safe-area-inset-bottom, 0px); }
+.ra-toaster[data-vertical="top"] { margin-bottom: 0; margin-top: env(safe-area-inset-top, 0px); }
 .ra-toaster[data-side="right"] { right: max(24px, env(safe-area-inset-right, 0px)); }
 .ra-toaster[data-side="left"] { left: max(24px, env(safe-area-inset-left, 0px)); }
 /* Narrow screens: the stack spans the width with 16px margins. */
@@ -313,6 +316,14 @@
 .ra-toast-x { flex: none; display: inline-flex; padding: 2px; border: 0; border-radius: 4px; background: transparent; color: var(--ra-fg-subtle); cursor: pointer; }
 .ra-toast-x:hover { color: var(--ra-fg); }
 .ra-toast-x:focus-visible { outline: 2px solid var(--ra-focus); outline-offset: 2px; }
+/* ComposerNotice: a slim strip for feedback about the composer. */
+.ra-notice { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 36px; padding: 4px 6px 4px 12px; border: 1px solid var(--ra-border-strong); border-radius: var(--ra-radius); background: var(--ra-surface-pop, var(--ra-surface)); box-shadow: var(--ra-shadow-pop, none); color: var(--ra-fg); font-family: var(--ra-font); font-size: var(--ra-text-xs); animation: ra-notice-in 150ms ease-out; }
+.ra-notice-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.ra-notice-x { flex: none; display: inline-flex; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--ra-fg-subtle); cursor: pointer; }
+.ra-notice-x:hover { color: var(--ra-fg); }
+.ra-notice-x:focus-visible { outline: 2px solid var(--ra-focus); outline-offset: 2px; }
+@keyframes ra-notice-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ra-notice { animation: none; } }
 @keyframes ra-toast-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes ra-toast-out { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(12px); } }
 .ra-toast-leave-active { animation: ra-toast-out 150ms ease-in forwards; pointer-events: none; }
