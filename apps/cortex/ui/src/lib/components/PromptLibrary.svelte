@@ -15,6 +15,7 @@
   import { tooltip } from "$lib/actions/tooltip.js";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
+  import { snapshotBadge } from "$lib/prompt-snapshot.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
@@ -130,6 +131,7 @@
           <span class="pick-h">
             <Badge tone={PROMPT_TYPE_TONE[p.type]}>{PROMPT_TYPE_LABEL[p.type]}</Badge>
             {#if p.name}<span class="name">{p.name}</span>{/if}
+            {#if snapshotBadge(p.snapshot)}<Badge data tone="accent">{snapshotBadge(p.snapshot)}</Badge>{/if}
             {#if attachmentCount(p.attachments) > 0}<span class="tools" use:tooltip={attachmentSummary(p.attachments)}><Icon name="tool" size="sm" />{attachmentCount(p.attachments)}</span>{/if}
           </span>
           <span class="snip">{p.body.slice(0, 80)}{p.body.length > 80 ? "…" : ""}</span>

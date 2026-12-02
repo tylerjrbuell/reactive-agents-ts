@@ -7,7 +7,8 @@
   import type { Snippet } from "svelte";
   import { tooltip } from "$lib/actions/tooltip.js";
   import PromptPickerButton from "$lib/components/PromptPickerButton.svelte";
-  import { offerPromptToolsToChat } from "$lib/chat-prompt-tools.js";
+  import ChatSavePromptButton from "$lib/components/chat/ChatSavePromptButton.svelte";
+  import { usePromptInChat } from "$lib/chat-prompt-tools.js";
   import ChatQueuedRow from "$lib/components/ChatQueuedRow.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import type { composerAction, QueuedMessage } from "$lib/chat-queue.js";
@@ -167,15 +168,13 @@
         {#if sending}<kbd>Enter</kbd> queue <kbd>Esc</kbd> clear{:else}<kbd>Enter</kbd> send <kbd>Shift Enter</kbd> new line{/if}
       </span>
       {#if footerTools}{@render footerTools()}{/if}
+      <ChatSavePromptButton text={message} />
       <PromptPickerButton
         types={["task", "snippet"]}
         defaultSaveType="task"
         fillVariables
         commandRequests
-        onSelect={(body, prompt) => {
-          void insertPrompt(body);
-          offerPromptToolsToChat(prompt);
-        }}
+        onSelect={(body, prompt) => void usePromptInChat(body, prompt, insertPrompt)}
       />
       {#if sendAction === "stop"}<ChatPauseButton />{/if}
       <button

@@ -1,6 +1,7 @@
 import { writable } from "svelte/store";
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
 import { normalizeAttachments, type PromptAttachments } from "$lib/prompt-attachments.js";
+import { normalizeSnapshot, type PromptSnapshot } from "$lib/prompt-snapshot.js";
 
 export const PROMPT_TYPES = ["system", "persona", "task", "snippet"] as const;
 
@@ -19,6 +20,8 @@ export interface StoredPrompt {
   tags: string;
   /** Tools and MCP servers picking this prompt prefills (`lib/prompt-attachments.ts`). */
   attachments: PromptAttachments;
+  /** Chat config (and how to run it) saved with the prompt (`lib/prompt-snapshot.ts`); null or absent for a plain prompt. */
+  snapshot?: PromptSnapshot | null;
   /** Times the prompt was picked; absent from an older server (read as 0). */
   useCount?: number;
   /** Epoch ms of the latest pick; null or absent when never used. */
@@ -34,8 +37,9 @@ export interface PromptSaveInput {
   tags?: string[];
   /** Omitted on update = keep what is stored. */
   attachments?: PromptAttachments;
+  /** Omitted on update = keep what is stored; `null` clears it. The server sweeps secrets before storing. */
+  snapshot?: PromptSnapshot | null;
 }
-
 const store = writable<StoredPrompt[]>([]);
 
 export const promptStore = {
@@ -47,7 +51,7 @@ export const promptStore = {
       if (res.ok) {
         const data: unknown = await res.json();
         if (Array.isArray(data)) {
-          store.set((data as Array<Omit<StoredPrompt, "attachments"> & { attachments?: unknown }>).map((p) => ({ ...p, attachments: normalizeAttachments(p.attachments) })));
+          store.set((data as Array<Omit<StoredPrompt, "attachments" | "snapshot"> & { attachments?: unknown; snapshot?: unknown }>).map((p) => ({ ...p, attachments: normalizeAttachments(p.attachments), snapshot: normalizeSnapshot(p.snapshot) })));
         }
       }
     } catch {
@@ -66,6 +70,7 @@ export const promptStore = {
           type: input.type ?? "snippet",
           tags: input.tags ?? [],
           ...(input.attachments ? { attachments: input.attachments } : {}),
+          ...(input.snapshot !== undefined ? { snapshot: input.snapshot } : {}),
         }),
       });
       if (res.ok) await promptStore.load();
@@ -86,6 +91,7 @@ export const promptStore = {
           type: input.type ?? "snippet",
           tags: input.tags ?? [],
           ...(input.attachments ? { attachments: input.attachments } : {}),
+          ...(input.snapshot !== undefined ? { snapshot: input.snapshot } : {}),
         }),
       });
       if (res.ok) await promptStore.load();

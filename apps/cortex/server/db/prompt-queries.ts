@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { cleanSnapshot, type PromptSnapshot } from "../services/prompt-snapshot.js";
 
 export const PROMPT_TYPES = ["system", "persona", "task", "snippet"] as const;
 export type PromptType = (typeof PROMPT_TYPES)[number];
@@ -93,6 +94,8 @@ export interface PromptRow {
   tags: string;
   /** Tools and MCP servers the prompt prefills when picked. */
   attachments: PromptAttachments;
+  /** Chat config (and how to run it) saved with the prompt; null for a plain prompt. */
+  snapshot: PromptSnapshot | null;
   /** How many times the prompt was picked (0 for a prompt never used). */
   useCount: number;
   /** Epoch ms of the latest pick, null when never used. */
@@ -107,7 +110,13 @@ export interface PromptInput {
   type?: PromptType | undefined;
   tags?: string[] | undefined;
   /** Omitted on update = keep what is stored. */
-  attachments?: (Partial<Omit<PromptAttachments, "skills">> & { skills?: { paths?: string[]; activate?: string[] } }) | undefined;}
+  attachments?: (Partial<Omit<PromptAttachments, "skills">> & { skills?: { paths?: string[]; activate?: string[] } }) | undefined;
+  /**
+   * A snapshot as the client sent it; cleaned (secrets dropped, size checked by the route) on the
+   * way in. Omitted on update = keep what is stored; an empty one clears it.
+   */
+  snapshot?: PromptSnapshot | null | undefined;
+}
 
 type RawRow = {
   id: number;
@@ -116,11 +125,24 @@ type RawRow = {
   type: string;
   tags: string;
   attachments_json: string;
+  snapshot_json: string | null;
   use_count: number;
   last_used_at: number | null;
   created_at: number;
   updated_at: number;
 };
+
+/** The JSON stored for a snapshot, cleaned again on the way in so no write path can skip the secret sweep; null when empty. */
+function snapshotJson(s: PromptSnapshot | null | undefined): string | null {
+  const r = cleanSnapshot(s);
+  return r.ok && r.snapshot ? JSON.stringify(r.snapshot) : null;
+}
+
+function storedSnapshot(raw: string | null): PromptSnapshot | null {
+  if (raw === null) return null;
+  const r = cleanSnapshot(raw);
+  return r.ok ? r.snapshot : null;
+}
 
 function mapRow(r: RawRow): PromptRow {
   return {
@@ -130,6 +152,7 @@ function mapRow(r: RawRow): PromptRow {
     type: isPromptType(r.type) ? r.type : "snippet",
     tags: r.tags,
     attachments: cleanAttachments(r.attachments_json),
+    snapshot: storedSnapshot(r.snapshot_json),
     useCount: r.use_count ?? 0,
     lastUsedAt: r.last_used_at ?? null,
     createdAt: r.created_at,
@@ -139,13 +162,14 @@ function mapRow(r: RawRow): PromptRow {
 
 export function insertPrompt(db: Database, input: PromptInput): number {
   const result = db
-    .prepare("INSERT INTO cortex_prompts (name, body, type, tags, attachments_json) VALUES (?, ?, ?, ?, ?)")
+    .prepare("INSERT INTO cortex_prompts (name, body, type, tags, attachments_json, snapshot_json) VALUES (?, ?, ?, ?, ?, ?)")
     .run(
       input.name ?? "",
       input.body,
       input.type ?? "snippet",
       JSON.stringify(input.tags ?? []),
       JSON.stringify(cleanAttachments(input.attachments)),
+      snapshotJson(input.snapshot),
     );
   return result.lastInsertRowid as number;
 }
@@ -153,7 +177,7 @@ export function insertPrompt(db: Database, input: PromptInput): number {
 export function listPrompts(db: Database): PromptRow[] {
   const rows = db
     .prepare(
-      "SELECT id, name, body, type, tags, attachments_json, use_count, last_used_at, created_at, updated_at FROM cortex_prompts ORDER BY created_at DESC",
+      "SELECT id, name, body, type, tags, attachments_json, snapshot_json, use_count, last_used_at, created_at, updated_at FROM cortex_prompts ORDER BY created_at DESC",
     )
     .all() as RawRow[];
   return rows.map(mapRow);
@@ -161,9 +185,11 @@ export function listPrompts(db: Database): PromptRow[] {
 
 export function updatePrompt(db: Database, id: number, input: PromptInput): void {
   const attachments = input.attachments === undefined ? null : JSON.stringify(cleanAttachments(input.attachments));
+  // snapshot: undefined keeps the stored one; anything else (even empty) replaces it.
+  const keepSnapshot = input.snapshot === undefined ? 1 : 0;
   db.prepare(
-    "UPDATE cortex_prompts SET name = ?, body = ?, type = ?, tags = ?, attachments_json = COALESCE(?, attachments_json), updated_at = (unixepoch('now','subsec') * 1000) WHERE id = ?",
-  ).run(input.name ?? "", input.body, input.type ?? "snippet", JSON.stringify(input.tags ?? []), attachments, id);
+    "UPDATE cortex_prompts SET name = ?, body = ?, type = ?, tags = ?, attachments_json = COALESCE(?, attachments_json), snapshot_json = CASE WHEN ? = 1 THEN snapshot_json ELSE ? END, updated_at = (unixepoch('now','subsec') * 1000) WHERE id = ?",
+  ).run(input.name ?? "", input.body, input.type ?? "snippet", JSON.stringify(input.tags ?? []), attachments, keepSnapshot, snapshotJson(input.snapshot), id);
 }
 
 /**

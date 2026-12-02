@@ -531,6 +531,10 @@ export function applySchema(db: Database): void {
   if (!promptCols.includes("last_used_at")) {
     db.exec("ALTER TABLE cortex_prompts ADD COLUMN last_used_at INTEGER");
   }
+  // Chat snapshot (config + how to run it, `services/prompt-snapshot.ts`); NULL = a plain prompt.
+  if (!promptCols.includes("snapshot_json")) {
+    db.exec("ALTER TABLE cortex_prompts ADD COLUMN snapshot_json TEXT");
+  }
 
   // Costs rollup (`GET /api/costs/rollup`): runs in a time window across all agents.
   db.exec("CREATE INDEX IF NOT EXISTS idx_runs_started ON cortex_runs(started_at DESC)");

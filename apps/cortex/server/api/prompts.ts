@@ -2,6 +2,7 @@ import { Elysia, t } from "elysia";
 import type { Database } from "bun:sqlite";
 import { insertPrompt, listPrompts, updatePrompt, deletePrompt, recordPromptUse } from "../db/prompt-queries.js";
 import { promptTransferRouter } from "./prompts-transfer.js";
+import { cleanSnapshot, type PromptSnapshot } from "../services/prompt-snapshot.js";
 
 const promptTypeSchema = t.Optional(
   t.Union([t.Literal("system"), t.Literal("persona"), t.Literal("task"), t.Literal("snippet")]),
@@ -19,6 +20,24 @@ const attachmentsSchema = t.Optional(
   }),
 );
 
+/**
+ * A chat snapshot: config is free-form here (it is the chat session's own config; the cleaner in
+ * `prompt-snapshot.ts` sweeps secrets and bounds size), `runAs` is validated again by the cleaner.
+ */
+const snapshotSchema = t.Optional(
+  t.Nullable(t.Object({ config: t.Optional(t.Record(t.String(), t.Unknown())), runAs: t.Optional(t.Record(t.String(), t.Unknown())) })),
+);
+
+type SnapshotBody = { config?: Record<string, unknown> | undefined; runAs?: Record<string, unknown> | undefined } | null | undefined;
+
+/** The snapshot to store (`undefined` = none sent), the paths dropped as secrets, or why it was refused. */
+function checkedSnapshot(body: SnapshotBody): { ok: true; snapshot: PromptSnapshot | null | undefined; dropped: readonly string[] } | { ok: false; error: string } {
+  if (body === undefined) return { ok: true, snapshot: undefined, dropped: [] };
+  if (body === null) return { ok: true, snapshot: null, dropped: [] };
+  const r = cleanSnapshot(body);
+  return r.ok ? { ok: true, snapshot: r.snapshot, dropped: r.dropped } : r;
+}
+
 export const promptRouter = (db: Database) =>
   new Elysia({ prefix: "/api/prompts" })
     // Export / import of the library (`prompts-transfer.ts`).
@@ -31,14 +50,20 @@ export const promptRouter = (db: Database) =>
           set.status = 400;
           return { error: "body is required" };
         }
+        const snap = checkedSnapshot(body.snapshot);
+        if (!snap.ok) {
+          set.status = 413;
+          return { error: snap.error };
+        }
         const id = insertPrompt(db, {
           name: body.name,
           body: body.body.trim(),
           type: body.type,
           tags: body.tags,
           attachments: body.attachments,
+          snapshot: snap.snapshot,
         });
-        return { id };
+        return { id, droppedSecrets: snap.dropped };
       },
       {
         body: t.Object({
@@ -47,6 +72,7 @@ export const promptRouter = (db: Database) =>
           type: promptTypeSchema,
           tags: t.Optional(t.Array(t.String())),
           attachments: attachmentsSchema,
+          snapshot: snapshotSchema,
         }),
       },
     )
@@ -58,12 +84,18 @@ export const promptRouter = (db: Database) =>
           set.status = 400;
           return { error: "invalid request" };
         }
+        const snap = checkedSnapshot(body.snapshot);
+        if (!snap.ok) {
+          set.status = 413;
+          return { error: snap.error };
+        }
         updatePrompt(db, id, {
           name: body.name,
           body: body.body.trim(),
           type: body.type,
           tags: body.tags,
           attachments: body.attachments,
+          snapshot: snap.snapshot,
         });
         return { ok: true };
       },
@@ -74,6 +106,7 @@ export const promptRouter = (db: Database) =>
           type: promptTypeSchema,
           tags: t.Optional(t.Array(t.String())),
           attachments: attachmentsSchema,
+          snapshot: snapshotSchema,
         }),
       },
     )

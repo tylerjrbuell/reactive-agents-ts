@@ -20,6 +20,7 @@
   import Switch from "$lib/components/kit/Switch.svelte";
   import EmptyState from "$lib/components/kit/EmptyState.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
+  import { snapshotBadge } from "$lib/prompt-snapshot.js";
   import PromptEditorDrawer from "$lib/components/prompt-editor/PromptEditorDrawer.svelte";
   import { attachmentBrief, attachmentCount, attachmentSummary } from "$lib/prompt-attachments.js";
   import { tagsOf as parseTags } from "$lib/prompt-editor-state.js";
@@ -200,6 +201,7 @@
                 <Badge data tone="io">{attachmentBrief(p.attachments, (id) => serverNames.get(id) ?? id)}</Badge>
               </span>
             {/if}
+            {#if snapshotBadge(p.snapshot)}<Badge data tone="accent">{snapshotBadge(p.snapshot)}</Badge>{/if}
             <span class="grow"></span>
             <IconButton icon="copy" size="sm" label={`Copy ${p.name || "prompt"}`} onclick={() => void copyBody(p)} />
             <IconButton icon="download" size="sm" label={`Export ${p.name || "prompt"}`} onclick={() => void exportPrompts([p.id], p.name || "prompt")} />

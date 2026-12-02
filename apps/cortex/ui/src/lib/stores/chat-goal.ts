@@ -42,8 +42,9 @@ export function createChatGoalStore(fetchFn: Fetch = (url, init) => fetch(url, i
     apply(sid, { goal, reason: reason ?? null });
     return goal;
   }
-  async function propose(sid: string, objective: string): Promise<GoalWire> {
-    const { goal, reason } = await call<{ goal: GoalWire; reason?: string | null }>(`${base(sid)}/goal`, post({ objective }));
+  /** Propose a goal; `extra` carries the criteria and budget a saved prompt brings (the endpoint takes both). */
+  async function propose(sid: string, objective: string, extra: { criteria?: readonly unknown[]; budget?: Record<string, number> } = {}): Promise<GoalWire> {
+    const { goal, reason } = await call<{ goal: GoalWire; reason?: string | null }>(`${base(sid)}/goal`, post({ objective, ...extra }));
     apply(sid, { goal, reason: reason ?? null });
     return goal;
   }
@@ -57,8 +58,9 @@ export function createChatGoalStore(fetchFn: Fetch = (url, init) => fetch(url, i
     apply(sid, { schedules });
     return schedules;
   }
-  async function createSchedule(sid: string, kind: "loop" | "cron", spec: string, prompt: string): Promise<ScheduleWire> {
-    const { schedule } = await call<{ schedule: ScheduleWire }>(`${base(sid)}/schedules`, post({ kind, spec, prompt }));
+  /** Create a loop or cron schedule; `limits` are the optional lifetime and per-run cost cap (the server defaults apply when absent). */
+  async function createSchedule(sid: string, kind: "loop" | "cron", spec: string, prompt: string, limits: { ttlMs?: number; maxCostUsd?: number } = {}): Promise<ScheduleWire> {
+    const { schedule } = await call<{ schedule: ScheduleWire }>(`${base(sid)}/schedules`, post({ kind, spec, prompt, ...limits }));
     await loadSchedules(sid);
     return schedule;
   }

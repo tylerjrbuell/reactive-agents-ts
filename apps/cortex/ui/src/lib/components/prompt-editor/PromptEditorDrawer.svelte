@@ -30,6 +30,8 @@
   import Select from "$lib/components/kit/Select.svelte";
   import PromptTextFields from "./PromptTextFields.svelte";
   import PromptEditorSection from "./PromptEditorSection.svelte";
+  import PromptSnapshotOffer from "./PromptSnapshotOffer.svelte";
+  import type { CapturedRunAs, PromptSnapshot } from "$lib/prompt-snapshot.js";
   import { SECTION_COMPONENTS } from "./sections.js";
 
   interface Props {
@@ -42,10 +44,15 @@
     /** Save the draft; resolves false when the server refused it (the drawer stays open). */
     onSave: (input: PromptSaveInput) => Promise<boolean>;
     onclose: () => void;
+    /** A new prompt starts with this text (saving the chat's composer input). */
+    initialBody?: string;
+    /** Offer to save the open chat's config (and its loop or goal) with a new prompt. */
+    snapshotOffer?: { cfg: Record<string, unknown>; captured: CapturedRunAs };
   }
-  const { prompt, initialType = "snippet", serverLabel = (id) => id, onSave, onclose }: Props = $props();
+  const { prompt, initialType = "snippet", serverLabel = (id) => id, onSave, onclose, initialBody = "", snapshotOffer }: Props = $props();
 
-  const baseline: PromptDraft = untrack(() => (prompt ? draftFromPrompt(prompt) : emptyDraft(initialType)));
+  const baseline: PromptDraft = untrack(() => (prompt ? draftFromPrompt(prompt) : { ...emptyDraft(initialType), body: initialBody }));
+  let snapshot = $state<PromptSnapshot | null>(null);
   let draft = $state<PromptDraft>(structuredClone(baseline));
   let saving = $state(false);
   let attempted = $state(false);
@@ -64,7 +71,7 @@
     failed = false;
     if (Object.keys(errors).length > 0) return;
     saving = true;
-    const ok = await onSave(draftToInput(draft));
+    const ok = await onSave({ ...draftToInput(draft), ...(snapshotOffer ? { snapshot } : {}) });
     saving = false;
     if (ok) onclose();
     else failed = true;
@@ -124,6 +131,10 @@
         </PromptEditorSection>
       {/each}
     </div>
+
+    {#if snapshotOffer}
+      <PromptSnapshotOffer cfg={snapshotOffer.cfg} captured={snapshotOffer.captured} text={draft.body.trim()} onchange={(s) => (snapshot = s)} />
+    {/if}
   </form>
 
   {#snippet actions()}

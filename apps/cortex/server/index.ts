@@ -19,6 +19,7 @@ import { costsRouter } from "./api/costs.js";
 import { crashedRunsRouter } from "./api/crashed-runs.js";
 import { chatRouter } from "./api/chat.js";
 import { chatModeRoute } from "./api/chat-mode-route.js";
+import { chatConfigReplaceRoute } from "./api/chat-config-replace-route.js";
 import { chatResumeRoute, loopStoppedRunsRouter } from "./api/loop-stop-routes.js";
 import { chatApprovalStartRoute } from "./api/chat-approval-start-route.js";
 import { chatPlanRoute } from "./api/chat-plan-route.js";
@@ -274,7 +275,8 @@ export async function startCortexServer(
     .use(loopStoppedRunsRouter(runtime.rawDb, runtime.runnerLayer))
     .use(chatResumeRoute(chatSessionService, detachedTurns))
     .use(chatApprovalStartRoute(chatSessionService, detachedTurns))
-    .use(chatModeRoute(chatSessionService))
+    // One `.use` for two routers (type-depth limit).
+    .use(new Elysia().use(chatModeRoute(chatSessionService)).use(chatConfigReplaceRoute(chatSessionService)))
     .use(chatPlanRoute(chatSessionService))
     .use(memoryRouter(memoryInspector, runtime.rawDb))
     .use(
