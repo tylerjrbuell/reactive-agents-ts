@@ -31,6 +31,15 @@
 //     (the short answer ends failed instead of partial).
 //   - exit-gate.ts `emitClaimResolution` call skipped: 3 fail (the
 //     correction-turn, shipped-partial and corrected event pins).
+// Follow-ups (2026-12-02 H3 claim-correction report), RED-ON-CUT, each shown then restored:
+//   - unverified-execution-claim.ts `standingClaimItems` returning nothing:
+//     1 fails (the cogito rw-7 shape: correction turn, then the early stop).
+//   - its terminal `preempted` / `shipped-partial` branch for a run ending
+//     with the claim among other work skipped: 2 fail (both early-stop shapes).
+//   - contract-outstanding.ts / verifier.ts switch filters skipped: 2 fail
+//     (gate and verifier halves of the rule-only switch).
+//   - claimed-actions.ts executor reach not read: 2 fail (no-command and
+//     command-runner wording); the code-only-outcome exception skipped: 1 fails.
 import { describe, expect, it } from "bun:test";
 import { Effect, Layer } from "effect";
 import { EventBus, EventBusLive, modelSynthesisDeliverable } from "@reactive-agents/core";
@@ -51,7 +60,10 @@ import { CLAIM_CORRECTION_REASON, UNVERIFIED_EXECUTION_CLAIM_GUARD } from "../..
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
 import { makeObservationResult } from "../../src/kernel/utils/observation-helpers.js";
 import { makeKernelInput, makeKernelState } from "../../src/testing/kernel-fixtures.js";
-import type { KernelInput, KernelState } from "../../src/kernel/state/kernel-state.js";
+import { transitionState, type KernelInput, type KernelState } from "../../src/kernel/state/kernel-state.js";
+import { passthroughOutputDeliverable } from "../../src/kernel/loop/runner-helpers/deliverable.js";
+import { executorReach } from "../../src/kernel/capabilities/verify/executor-reach.js";
+import { GUARD_IDS, resolveHarnessConfig } from "../../src/harness-config.js";
 import type { ReasoningStep } from "../../src/types/index.js";
 
 type Schema = NonNullable<KernelInput["availableToolSchemas"]>[number];
@@ -317,6 +329,176 @@ describe("seam-unverified-execution-claim: correct once, then partial (exit gate
     const d = await propose(state, modelExit(answer), plain);
     expect(d.decision).toBe("accept");
     expect(d.claimEvent).toBeUndefined();
+  });
+});
+
+// ─── Follow-ups from the live check (2026-12-02 H3 claim-correction report) ───
+
+/** cogito:8b rw-7 runs 1 and 3: the claim written as narration around a code-execute call. */
+const claimWithCall = (text: string): ReasoningStep =>
+  makeStep("thought", text, { assistantTurn: { disposition: "mixed", consumedSpans: [], callIds: ["call-1"] } });
+
+/** An earlier dispatcher early stop the gate denied once (its nudge is spent, so the next one ends the run). */
+const NUDGED = makeStep("harness_signal", "earlier nudge", {
+  exitGate: { proposedBy: "dispatcher_early_stop", gateDecision: "deny-once", reason: "dispatcher-early-stop", outstanding: ["write the final answer"] },
+});
+
+/**
+ * The correction turn, then the dispatcher early stop on the same iteration (no
+ * model call between). `output`: the run's `state.output` (null in the cogito
+ * trace: the early stop's deliverable is then the assembled candidate, which
+ * does not carry the claim).
+ */
+async function correctionThenEarlyStop(answer: ReasoningStep, text: string, output: string | null = null, kernelInput: KernelInput = input()) {
+  const state = makeKernelState({
+    status: "thinking", iteration: 6, llmCalls: 6, output,
+    toolsUsed: new Set(["file-read", "file-write", "code-execute"]),
+    steps: [READ, WROTE, NUDGED, REFUSED, answer],
+  });
+  const corrected = await propose(state, modelExit(text), kernelInput);
+  const stopped = await propose(corrected.state, { ...DISPATCHER_EARLY_STOP, deliverable: passthroughOutputDeliverable(corrected.state.output ?? null) }, kernelInput);
+  return { corrected, stopped };
+}
+
+describe("seam-unverified-execution-claim: a correction turn another exit preempts (finding 1)", () => {
+  it("cogito rw-7 shape: correction turn, then the dispatcher early stop on the same iteration: 'preempted', never 'corrected'; the claim is on the outstanding list; not success", async () => {
+    const { corrected, stopped } = await correctionThenEarlyStop(claimWithCall(CLAIM), CLAIM);
+    expect(corrected.decision).toBe("deny");
+    expect(corrected.claimEvent?.metadata?.["resolution"]).toBe("correction-turn");
+    expect(stopped.decision).toBe("handoff");
+    expect(stopped.claimEvent?.outcome).toBe("terminate");
+    expect(stopped.claimEvent?.metadata?.["resolution"]).toBe("preempted");
+    expect(stopped.claimEvent?.metadata?.["claims"]).toEqual(["✓ All tests pass"]);
+    expect(stopped.claimEvent?.metadata?.["endedBy"]).toBe("dispatcher_early_stop");
+    expect(stopped.guards.some((g) => g.metadata?.["resolution"] === "corrected")).toBe(false);
+    const record = stopped.state.steps.at(-1)?.metadata?.exitGate;
+    expect(record?.proposedBy).toBe("dispatcher_early_stop");
+    expect(record?.outstanding).toContain('unverified claim: "✓ All tests pass"');
+    expect(stopped.state.status).toBe("failed");
+    expect(String(stopped.state.error)).toContain('unverified claim: "✓ All tests pass"');
+  });
+
+  it("the claim still in state.output when the early stop comes: the run ends unfinished naming the claim, event terminate, never 'corrected'", async () => {
+    const { stopped } = await correctionThenEarlyStop(claimWithCall(CLAIM), CLAIM, CLAIM);
+    expect(stopped.decision).toBe("handoff");
+    expect(stopped.state.status).not.toBe("done");
+    expect(stopped.state.steps.at(-1)?.metadata?.exitGate?.outstanding).toContain('unverified claim: "✓ All tests pass"');
+    expect(stopped.claimEvent?.outcome).toBe("terminate");
+    expect(stopped.claimEvent?.metadata?.["resolution"]).toBe("preempted");
+  });
+
+  it("a model draft the early stop hands off: a partial whose Unfinished list names the claim", async () => {
+    const { stopped } = await correctionThenEarlyStop(makeStep("thought", LONG_CLAIM), LONG_CLAIM);
+    expect(stopped.decision).toBe("handoff");
+    expect(stopped.state.status).toBe("done");
+    expect(stopped.state.meta.deliverableDecision?.accepted).toBe(false);
+    expect(unfinishedOf(stopped.state)).toContain('unverified claim: "✓ All tests pass');
+    expect(stopped.claimEvent?.outcome).toBe("terminate");
+    expect(stopped.guards.some((g) => g.metadata?.["resolution"] === "corrected")).toBe(false);
+  });
+
+  it("a guard's exit the gate denied keeps the correction pending: the model's next answer without the claim is 'corrected'", async () => {
+    const { corrected } = await correctionThenEarlyStop(claimWithCall(CLAIM), CLAIM);
+    const guardDenied = makeStep("harness_signal", "guard nudge", {
+      exitGate: { proposedBy: "dispatcher_early_stop", gateDecision: "deny-once", reason: "dispatcher-early-stop", outstanding: [] },
+    });
+    const answered = transitionState(corrected.state, { steps: [...corrected.state.steps, guardDenied, makeStep("thought", CORRECTED)], output: CORRECTED });
+    const d = await propose(answered, modelExit(CORRECTED));
+    expect(d.decision).toBe("accept");
+    expect(d.claimEvent?.metadata?.["resolution"]).toBe("corrected");
+    expect(d.claimEvent?.metadata?.["how"]).toBe("removed");
+  });
+
+  it("an executor call that succeeded after the correction turn backs it: 'corrected', backed, even when a guard ends the run", async () => {
+    const { corrected } = await correctionThenEarlyStop(claimWithCall(CLAIM), CLAIM);
+    const ran = transitionState(corrected.state, { steps: [...corrected.state.steps, RAN] });
+    const d = await propose(ran, { ...DISPATCHER_EARLY_STOP, deliverable: passthroughOutputDeliverable(null) });
+    expect(d.claimEvent?.metadata?.["resolution"]).toBe("corrected");
+    expect(d.claimEvent?.metadata?.["how"]).toBe("backed");
+    expect(d.state.steps.at(-1)?.metadata?.exitGate?.outstanding.some((i) => i.startsWith("unverified claim")) ?? false).toBe(false);
+  });
+});
+
+describe("seam-unverified-execution-claim: rule-only switch (disabledGuards)", () => {
+  const off = (tools: readonly Schema[] = [CODE, FILE_WRITE, FILE_READ]): KernelInput =>
+    makeKernelInput({
+      task: TASK, availableToolSchemas: tools, allToolSchemas: tools,
+      harness: resolveHarnessConfig({ disabledGuards: ["unverified_execution_claim"] }),
+    });
+
+  it("'unverified_execution_claim' is a switchable guard id (fork-replay `guard:unverified_execution_claim`)", () => {
+    expect(GUARD_IDS).toContain("unverified_execution_claim");
+    expect(resolveHarnessConfig({ disabledGuards: ["unverified_execution_claim"] }).disabledGuards).toEqual(["unverified_execution_claim"]);
+  });
+
+  it("disabled: the claim exit is accepted, no correction turn, no event", async () => {
+    const d = await propose(runAt([READ, WROTE, REFUSED], LONG_CLAIM), modelExit(LONG_CLAIM), off());
+    expect(d.decision).toBe("accept");
+    expect(d.claimEvent).toBeUndefined();
+    const short = await propose(runAt([READ, WROTE, REFUSED], CLAIM, [correctionGiven("dispatcher_early_stop")]), earlyStop(CLAIM), off());
+    expect(short.claimEvent).toBeUndefined();
+    expect(short.state.steps.at(-1)?.metadata?.exitGate?.outstanding.some((i) => i.startsWith("unverified claim")) ?? false).toBe(false);
+  });
+
+  it("disabled: the terminal verifier does not reject the execution claim, and still rejects a claimed completed action", () => {
+    const verify = (content: string, tools: string[]) =>
+      defaultVerifier.verify({
+        action: "final-answer", content, actionSuccess: true, task: TASK, priorSteps: [WROTE, REFUSED], terminal: true,
+        availableUserTools: tools, unverifiedExecutionClaimOff: true,
+      }).checks.find((c) => c.name === "output-not-unbacked-action-claim");
+    expect(verify(CLAIM, ["code-execute", "file-write"])?.passed).toBe(true);
+    expect(verify("I've filed a report with the results.", ["report_file", "code-execute"])?.severity).toBe("reject");
+  });
+
+  it("everything else unchanged: a claimed completed action still holds the exit", async () => {
+    const tools = [CODE, FILE_WRITE, FILE_READ, tool("report_file", "file a report")];
+    const answer = "Fixed the off-by-one in src/a.ts and I've filed a report describing the fix in detail for the team.";
+    const d = await propose(runAt([READ, WROTE], answer), modelExit(answer), off(tools));
+    expect(d.state.steps.at(-1)?.metadata?.exitGate?.outstanding.join(" ") ?? "").toContain("report_file");
+  });
+});
+
+describe("seam-unverified-execution-claim: the correction names what the executors can run (finding 3)", () => {
+  /** code-execute's real definition shape: a language parameter with quoted values and "No shell commands". */
+  const CODE_DEF: Schema = {
+    name: "code-execute",
+    description: "Execute JavaScript/TypeScript (Bun, the default) or Python 3 (set language: 'python'). No shell commands: other languages fail.",
+    parameters: [
+      { name: "code", type: "string", description: "source", required: true },
+      { name: "language", type: "string", description: "Label: 'javascript' (default), 'typescript' (both run under Bun) or 'python' (Python 3). Other languages are rejected.", required: false },
+    ],
+  };
+  const SHELL_DEF: Schema = { name: "shell-execute", description: "Run an allowed shell command.", parameters: [{ name: "command", type: "string", description: "the command", required: true }] };
+  const correctionText = async (tools: readonly Schema[]) => {
+    const d = await propose(runAt([READ, WROTE, REFUSED], LONG_CLAIM), modelExit(LONG_CLAIM), input(tools));
+    return d.state.steps.at(-1)?.metadata?.exitGate?.outstanding.join(" ") ?? "";
+  };
+
+  it("no executor can run a command (the rw-7 surface): says so plainly, names each limit, and asks for the claim to be removed", async () => {
+    const said = await correctionText([CODE_DEF, FILE_WRITE, FILE_READ]);
+    expect(said).toContain("No tool on this run can run that check");
+    expect(said).toContain("`code-execute` runs javascript, typescript or python code, not commands");
+    expect(said).toContain("remove the claim and say plainly that it was not verified");
+    expect(said).not.toContain("Either run the check");
+  });
+
+  it("a command runner on the surface: names it as the way to run the check", async () => {
+    const said = await correctionText([CODE_DEF, SHELL_DEF, FILE_WRITE]);
+    expect(said).toContain("Either run the check with `shell-execute`");
+    expect(said).not.toContain("No tool on this run can run that check");
+  });
+
+  it("read from definitions, not names: an enum language parameter with a shell value runs commands; a silent definition keeps the plain wording", () => {
+    expect(executorReach({ name: "sandbox", description: "Run code.", parameters: [{ name: "language", type: "string", enum: ["python", "bash"] }] }).runsCommands).toBe(true);
+    expect(executorReach({ name: "evaluator", description: "Evaluates snippets.", parameters: [{ name: "code", type: "string" }] }).runsCommands).toBeUndefined();
+    expect(executorReach(CODE_DEF)).toEqual({ name: "code-execute", runsCommands: false, languages: ["javascript", "typescript", "python"] });
+  });
+
+  it("an outcome about code that ran keeps the plain wording (a code runner can back it)", async () => {
+    const text = "Rewrote the parser in src/a.ts so the edge cases are handled. The script ran successfully on the sample input.";
+    const d = await propose(runAt([READ, WROTE, REFUSED], text), modelExit(text), input([CODE_DEF, FILE_WRITE]));
+    const said = d.state.steps.at(-1)?.metadata?.exitGate?.outstanding.join(" ") ?? "";
+    expect(said).toContain("Either run the check so its result backs the claim");
   });
 });
 

@@ -27,6 +27,7 @@ import { NOT_A_CLAIM, sentenceAt } from "@reactive-agents/core";
 import { tokenizeToolName } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../../types/index.js";
 import { GUARD_OBSERVATION_TAG, HARNESS_PSEUDO_TOOLS, META_TOOLS } from "../../state/kernel-constants.js";
+import { describeExecutorLimit, executorReach, type ExecutorDefinition } from "./executor-reach.js";
 
 /** Completed-action verb forms and the stem a tool name would carry. */
 const ACTION_VERBS: Readonly<Record<string, string>> = {
@@ -311,13 +312,44 @@ export function requestedActionTools(
   return out;
 }
 
-/** The outstanding item an unbacked claim becomes (exit gate list, verifier reason). */
-export function describeUnbackedClaim(c: UnbackedClaim): string {
+/** An outcome only running something code-like can show ("the script ran successfully"), not a test, build or command result. */
+const CODE_ONLY_OUTCOME = (phrase: string): boolean =>
+  /\b(?:code|script|program)\b/i.test(phrase) && !/\b(?:tests?|suite|build|built|compiled?|compiles|exit(?:s|ed)?|command)\b/i.test(phrase);
+
+/**
+ * How the correction asks for the check, from what the claim's executors can
+ * run ({@link executorReach}, read from their definitions):
+ *   - one runs commands: name it as the way to run the check;
+ *   - every one is known not to run commands (a test, build or exit-code claim
+ *     needs a command): say plainly that no tool here can run it, with each
+ *     executor's limit, and ask for the claim to be removed;
+ *   - otherwise (a definition is missing or silent, or the claim is about
+ *     code that ran): the plain "run the check" wording.
+ */
+function executionCheckGuidance(c: UnbackedClaim, definitions: readonly ExecutorDefinition[]): string {
+  const remove = "remove the claim and say plainly that it was not verified";
+  const reach = c.tools.map((name) => definitions.find((d) => d.name === name)).map((d) => (d === undefined ? undefined : executorReach(d)));
+  const runner = reach.find((r) => r?.runsCommands === true);
+  if (runner !== undefined) return `Either run the check with \`${runner.name}\` so its result backs the claim, or ${remove}`;
+  if (!CODE_ONLY_OUTCOME(c.phrase) && reach.length > 0 && reach.every((r) => r?.runsCommands === false)) {
+    const limits = reach.flatMap((r) => (r === undefined ? [] : [describeExecutorLimit(r)])).join("; ");
+    return `No tool on this run can run that check (${limits}). Do not call a tool for it: ${remove}`;
+  }
+  return `Either run the check so its result backs the claim, or ${remove}`;
+}
+
+/**
+ * The outstanding item an unbacked claim becomes (exit gate list, verifier
+ * reason). `definitions`: the run's tool definitions, so an execution-outcome
+ * item can say what the run's executors can run ({@link executionCheckGuidance});
+ * without them the item keeps the plain wording.
+ */
+export function describeUnbackedClaim(c: UnbackedClaim, definitions: readonly ExecutorDefinition[] = []): string {
   if (c.kind === "execution-outcome") {
     const names = c.tools.map((t) => `\`${t}\``).join(" or ");
     return (
       `${UNVERIFIED_CLAIM_PREFIX}"${c.phrase}". No ${names} call ran successfully in this run, so nothing checked it. ` +
-      "Either run the check so its result backs the claim, or remove the claim and say plainly that it was not verified"
+      executionCheckGuidance(c, definitions)
     );
   }
   if (c.tools.length === 0) {

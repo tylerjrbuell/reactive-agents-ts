@@ -834,11 +834,11 @@ export function activeGuards(harness: Pick<ResolvedHarness, "disabledGuards"> | 
   const disabled = harness?.disabledGuards;
   if (disabled === undefined || disabled.length === 0) return defaultGuards;
   // The write-before-read guard (batch-read-first.ts), the per-iteration
-  // guards (loop guidance, grounding redirect) and the think-time mechanisms
-  // read their own switch; they are not in this chain.
+  // guards (loop guidance, grounding redirect, unverified execution claim) and
+  // the think-time mechanisms read their own switch; they are not in this chain.
   const off = new Set(
     disabled.flatMap((id) =>
-      id === "write_before_read_guard" || id === "loop_guidance" || id === "grounding_redirect" || isThinkGuardId(id)
+      id === "write_before_read_guard" || id === "loop_guidance" || id === "grounding_redirect" || id === "unverified_execution_claim" || isThinkGuardId(id)
         ? []
         : [GUARD_BY_ID[id]],
     ),

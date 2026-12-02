@@ -411,7 +411,8 @@ export interface HarnessConfig {
    * ({@link GUARD_IDS}): the act-time tool-call guards (a disabled one never
    * refuses a call; the others run in their usual order), the loop warning
    * (`loop_guidance`), the exit gate's grounding redirect
-   * (`grounding_redirect`) and the think-time mechanisms
+   * (`grounding_redirect`), the exit gate's unverified-execution-claim rule
+   * (`unverified_execution_claim`) and the think-time mechanisms
    * ({@link THINK_GUARD_IDS}; a disabled one acts as off whatever its mode);
    * each id switches off only its own mechanism. Meant for
    * measurement (switching one mechanism off in an A/B or a forked run), not
@@ -437,7 +438,7 @@ export const THINK_GUARD_IDS = ["act-or-answer", "final_turn_thinking"] as const
  * guards, in the order act runs them: the round-level write-before-read guard
  * (act/batch-read-first.ts), then the default guard chain (`defaultGuards`,
  * act/guard.ts); each is the `guard` name it reports in its `guard-fired`
- * event. Then two per-iteration guards outside act (2026-12-02, so a forked
+ * event. Then the per-iteration guards outside act (2026-12-02, so a forked
  * run can switch each off alone):
  *  - `loop_guidance`: the loop warning sent to the model on a loop detection
  *    (runner-helpers/loop-guidance.ts, `guard-fired` id `loop_guidance`). Off:
@@ -446,6 +447,11 @@ export const THINK_GUARD_IDS = ["act-or-answer", "final_turn_thinking"] as const
  *  - `grounding_redirect`: the exit gate's one-shot redirect of an answer no
  *    successful tool call grounds (decide/grounded-terminal-gate.ts). Off: that
  *    gate has no opinion and the rest of the exit decision runs unchanged.
+ *  - `unverified_execution_claim`: the exit gate's rule for an answer that
+ *    claims an execution outcome no successful executor call backs
+ *    (loop/unverified-execution-claim.ts). Off: such a claim is not an
+ *    outstanding item and the terminal verifier does not reject it, so the
+ *    rule never fires; claimed completed actions ("I've sent it") are still checked.
  * Then the think-time mechanisms ({@link THINK_GUARD_IDS}).
  */
 export const GUARD_IDS = [
@@ -459,11 +465,12 @@ export const GUARD_IDS = [
   "unconsumed_evidence_guard",
   "loop_guidance",
   "grounding_redirect",
+  "unverified_execution_claim",
   ...THINK_GUARD_IDS,
 ] as const;
 
 /** The guard ids that are not act-time tool-call guards (see {@link GUARD_IDS}). */
-export type IterationGuardId = "loop_guidance" | "grounding_redirect";
+export type IterationGuardId = "loop_guidance" | "grounding_redirect" | "unverified_execution_claim";
 
 /** True when the resolved harness switched guard `id` off (`disabledGuards`). */
 export function guardDisabled(harness: Pick<ResolvedHarness, "disabledGuards"> | undefined, id: GuardId): boolean {

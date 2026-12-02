@@ -47,17 +47,17 @@ describe("disabled guards: resolution", () => {
   });
 
   it("every guard id is switchable", () => {
-    // The act chain + write-before-read + the two per-iteration guards
-    // (loop_guidance, grounding_redirect) + the think-time mechanisms.
-    expect(GUARD_IDS).toHaveLength(defaultGuards.length + 3 + THINK_GUARD_IDS.length);
+    // The act chain + write-before-read + the three per-iteration guards
+    // (loop_guidance, grounding_redirect, unverified_execution_claim) + the think-time mechanisms.
+    expect(GUARD_IDS).toHaveLength(defaultGuards.length + 4 + THINK_GUARD_IDS.length);
     expect(GUARD_IDS.slice(-THINK_GUARD_IDS.length)).toEqual([...THINK_GUARD_IDS]);
     const h = resolveHarnessConfig({ disabledGuards: [...GUARD_IDS] });
     expect(activeGuards(h)).toEqual([]);
   });
 
   it("the per-iteration guard ids leave the act chain untouched", () => {
-    const h = resolveHarnessConfig({ disabledGuards: ["loop_guidance", "grounding_redirect"] });
-    expect(h.disabledGuards).toEqual(["loop_guidance", "grounding_redirect"]);
+    const h = resolveHarnessConfig({ disabledGuards: ["loop_guidance", "grounding_redirect", "unverified_execution_claim"] });
+    expect(h.disabledGuards).toEqual(["loop_guidance", "grounding_redirect", "unverified_execution_claim"]);
     expect(activeGuards(h)).toBe(defaultGuards);
   });
 

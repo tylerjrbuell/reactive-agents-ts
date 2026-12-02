@@ -26,6 +26,7 @@ import {
   unbackedClaimedActions,
 } from "../capabilities/verify/claimed-actions.js";
 import { resolveFabricationGuardMode } from "../capabilities/verify/evidence-grounding.js";
+import { guardDisabled } from "../../harness-config.js";
 import { deliveryConditions } from "../contract/declared-deliverables.js";
 import { blocksTerminal, type RequirementBasis } from "../contract/requirement-basis.js";
 import { unlandedActions } from "../contract/satisfiability.js";
@@ -82,12 +83,16 @@ export function classifyContractOutstanding(
     add(`perform the requested action: ${a.description}`, a.basis);
   }
   // An action the answer claims that no successful tool call backs (claimed-actions.ts).
-  // A required tool already named above is not repeated. Respects the fabrication-guard off switch.
+  // A required tool already named above is not repeated. Respects the fabrication-guard off switch;
+  // `disabledGuards: ["unverified_execution_claim"]` drops claimed execution outcomes only.
   if (resolveFabricationGuardMode(input.fabricationGuard) !== "off") {
     const skip = new Set(missing);
     const tools = (input.availableToolSchemas ?? []).map((t) => t.name).filter((t) => !skip.has(t));
+    const executionOff = guardDisabled(input.harness, "unverified_execution_claim");
+    const definitions = [...(input.availableToolSchemas ?? []), ...(input.allToolSchemas ?? [])];
     for (const c of unbackedClaimedActions(output, tools, succeededToolNames(state.steps), attemptedToolNames(state.steps))) {
-      add(describeUnbackedClaim(c), "evidence");
+      if (executionOff && c.kind === "execution-outcome") continue;
+      add(describeUnbackedClaim(c, definitions), "evidence");
     }
   }
   return { blocking, advisory };

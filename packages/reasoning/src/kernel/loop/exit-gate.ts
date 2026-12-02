@@ -97,7 +97,7 @@ export { hasHandoffMaterial, latestModelDraft };
 import { todoWrapUpAwaitingReply } from "../capabilities/decide/todo-wrap-up.js";
 import { artifactAnswer, deliverableEvidenceVerified, type DeliverableDecision } from "./runner-helpers/deliverable-decision.js";
 import { emitModelAnswerBoundRelease, modelDenialsSinceLastToolCall, modelDenialsSpent } from "./model-answer-bound.js";
-import { CLAIM_CORRECTION_REASON, disposeClaim, emitClaimResolution, unfinishedClaimLine } from "./unverified-execution-claim.js";
+import { CLAIM_CORRECTION_REASON, disposeClaim, emitClaimResolution, standingClaimItems, unfinishedClaimLine } from "./unverified-execution-claim.js";
 
 /** The guard that proposed an exit. */
 export type ExitProposer =
@@ -647,14 +647,18 @@ export function proposeExit(args: {
     const unavailable = unavailableRequiredTools(state, args.input);
     const replaced = new Set(unavailable.map((b) => `call the \`${b.toolName}\` tool`));
     const unavailableLines = unavailable.map(unavailableToolItem);
-    const outstanding = [
+    const own = [
       ...outstandingItems(state, args.input, judged).filter((item) => !replaced.has(item)),
       ...unavailableLines,
       ...(proposal.outstanding ?? []),
     ];
+    const history = gateHistory(state.steps, args.maxIterations); // a spent cap's reservation does not count (resume)
+    // A claim the correction turn named that the model has not answered yet still stands (unverified-execution-claim.ts).
+    const standing = standingClaimItems({ history, input: args.input, proposedBy: proposal.proposedBy, judged: own });
+    const outstanding = [...own, ...standing];
     const work = openWork(state, args.input, deliverableToContent(judged));
     yield* emitOpenWorkAdvisory(args.taskId, state.iteration, work); // would-block items made advisory (plan posture, unshipped owed tool)
-    const outstandingBasis = basisOfOutstanding(outstanding, { blocking: blockingWork(work), advisory: [] }, unavailableLines);
+    const outstandingBasis = basisOfOutstanding(outstanding, { blocking: blockingWork(work), advisory: [] }, [...unavailableLines, ...standing]);
     const unmeetableOnly = unavailableLines.length > 0 && outstanding.every((item) => unavailableLines.includes(item));
     // A guard stopping a run whose model honestly declined over an input that
     // always errored: an abstention with the model's text, not a failure.
@@ -675,14 +679,13 @@ export function proposeExit(args: {
     const progress = writeProgressArgs(state);
     // Only the answer is missing (open-work.ts: no open work of any basis): a
     // denial is an answer turn, and the next think call withholds tools.
-    const answerOnly = work.length === 0;
-    const history = gateHistory(state.steps, args.maxIterations); // a spent cap's reservation does not count (resume)
+    const answerOnly = work.length === 0 && standing.length === 0;
     // Bounds only a finished answer held over work (an answer-shape item keeps its own paths).
     const gap = answerGap(state, judged);
     const modelBound = proposal.proposedBy === "model" && (gap === undefined || !outstanding.includes(gap)) && modelDenialsSpent(history);
     // An unverified execution claim: one correction turn, then a partial (unverified-execution-claim.ts).
     const llmCalls = state.llmCalls ?? 0;
-    const claim = disposeClaim({ outstanding, history, kind: proposal.kind, roomForOneMore: state.iteration < args.maxIterations - 1 && llmCalls < args.maxIterations });
+    const claim = disposeClaim({ outstanding, history, kind: proposal.kind, roomForOneMore: state.iteration < args.maxIterations - 1 && llmCalls < args.maxIterations, standing: standing.length > 0 });
     const claimRules = claim === "correct" || claim === "ship-partial";
     const decision: ExitGateDecision = claim === "correct" ? (proposal.proposedBy === "model" ? "deny" : "deny-once") : claim === "ship-partial" ? "handoff" : disposeExit({
       ...(progress === undefined
@@ -728,7 +731,9 @@ export function proposeExit(args: {
     }
     yield* emitDisposition(args.taskId, state, record, inspected?.check);
     const output = deliverableToContent(judged);
-    yield* emitClaimResolution({ taskId: args.taskId, state, input: args.input, output, disposition: claim, history });
+    yield* emitClaimResolution({
+      taskId: args.taskId, state, input: args.input, output, disposition: claim, history, proposedBy: proposal.proposedBy, decision, outstanding,
+    });
     // Denials / handoff are interventions and land on the step record; an
     // accept changes nothing about the run, so it is recorded on the event only.
     if (decision !== "accept") {

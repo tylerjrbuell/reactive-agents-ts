@@ -18,6 +18,7 @@ import { harnessSynthesisDeliverable } from "@reactive-agents/core";
 import type { TaskIntent } from "../../kernel/capabilities/comprehend/task-intent.js";
 import { runTerminalSynthesis } from "./terminal-synthesis.js";
 import { authorityOf } from "../../kernel/capabilities/decide/authority.js";
+import { guardDisabled } from "../../harness-config.js";
 import {
   resolveResultSeverity,
   verifyAndEmit,
@@ -146,6 +147,7 @@ export function runTerminalVerifierGate(args: {
         terminal: true,
         grounding: effectiveInput.grounding,
         fabricationGuard: effectiveInput.fabricationGuard,
+        unverifiedExecutionClaimOff: guardDisabled(effectiveInput.harness, "unverified_execution_claim"),
         scratchpad: state.scratchpad,
         // H5 (2026-07-08 sweep, audit 02-#4, trace 01KWZ811 seq 1920-1926):
         // without terminatedBy, the authoritative terminal verify cannot see

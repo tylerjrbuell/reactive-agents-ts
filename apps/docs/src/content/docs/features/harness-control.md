@@ -116,10 +116,11 @@ iterations' worth of calls, or a plain `maxCalls` count, which wins.
 
 ### Disabling a guard for measurement
 
-`disabledGuards` switches off named act-time tool-call guards, so you can
-measure what one guard does: run the same tasks with and without it and compare
-(an ablation), or replay a forked run without it. It is not a production
-setting; every guard stays on by default.
+`disabledGuards` switches off named guards and harness mechanisms, so you can
+measure what one of them does: run the same tasks with and without it and
+compare (an ablation), or replay a forked run without it. It is not a production
+setting; every guard stays on by default. Each id switches off only its own
+mechanism.
 
 <!-- docs-skip-typecheck -->
 ```typescript
@@ -127,15 +128,33 @@ setting; every guard stays on by default.
 ```
 
 Each guard is named by the id it reports in its `guard-fired` event.
-`GUARD_IDS` (exported from `@reactive-agents/reasoning`) lists them in the order the kernel runs them:
+`GUARD_IDS` (exported from `@reactive-agents/reasoning`) lists them. First come
+the act-time tool-call guards, in the order the kernel runs them:
 `write_before_read_guard`, `blocked_guard`, `available_tool_guard`,
 `duplicate_guard`, `side_effect_guard`, `repetition_guard`,
-`meta_tool_dedup_guard`, `unconsumed_evidence_guard`. A disabled guard never
-refuses a call; the others run in their usual order. The tool policy gate
-(allowed and forbidden tools) is not a guard and stays on. An id that names no
-guard is ignored, not an error. `run-started.config` records the guards a run
-switched off as `mechanisms.disabledGuards` and the unknown ids as
-`mechanisms.ignoredGuardIds` (both `[]` by default).
+`meta_tool_dedup_guard`, `unconsumed_evidence_guard`. A disabled tool-call guard
+never refuses a call; the others run in their usual order.
+
+The other ids:
+
+- `loop_guidance`: the loop warning sent to the model when a loop is detected.
+  Off, the loop is still counted, so the run stops exactly when it would have;
+  only the warning line is not sent.
+- `grounding_redirect`: the exit gate's one-shot redirect of an answer that no
+  successful tool call grounds. Off, that check has no opinion and the rest of
+  the exit decision runs unchanged.
+- `unverified_execution_claim`: the exit gate's check of an answer that claims
+  an execution outcome no tool result shows. Off, only that outcome check is
+  skipped; claimed completed actions are still checked.
+- `act-or-answer`: the forced tool-call retry described below. Off, it acts as
+  `actOrAnswer: false` whatever its mode.
+- `final_turn_thinking`: the extra thinking on the final iteration. Off, it acts
+  as off whatever its mode.
+
+The tool policy gate (allowed and forbidden tools) is not a guard and stays on.
+An id that names no guard is ignored, not an error. `run-started.config` records
+the guards a run switched off as `mechanisms.disabledGuards` and the unknown ids
+as `mechanisms.ignoredGuardIds` (both `[]` by default).
 
 `actOrAnswer: true` handles an iteration where the model replies without calling a
 tool while tool work is still outstanding (a required tool not yet called, a

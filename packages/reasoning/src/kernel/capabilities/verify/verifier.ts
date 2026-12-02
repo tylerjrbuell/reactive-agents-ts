@@ -119,6 +119,13 @@ export interface VerificationContext {
    * via `.withFabricationGuard()`.
    */
   readonly fabricationGuard?: FabricationGuardMode;
+  /**
+   * True when the run switched the unverified-execution-claim rule off
+   * (`disabledGuards: ["unverified_execution_claim"]`, measurement only): the
+   * claimed-action check then ignores claimed execution outcomes ("all tests
+   * pass") and still checks claimed completed actions.
+   */
+  readonly unverifiedExecutionClaimOff?: boolean;
   /** Scratchpad for resolving storedKey→full tool data in the grounding corpus. */
   readonly scratchpad?: ReadonlyMap<string, string>;
 }
@@ -754,12 +761,12 @@ export const defaultVerifier: Verifier = {
           ctx.availableUserTools ?? [],
           succeededToolNames(ctx.priorSteps),
           attemptedToolNames(ctx.priorSteps),
-        );
+        ).filter((c) => ctx.unverifiedExecutionClaimOff !== true || c.kind !== "execution-outcome");
         checks.push({
           name: "output-not-unbacked-action-claim",
           passed: unbacked.length === 0,
           severity: unbacked.length === 0 ? "pass" : fabMode === "block" ? "reject" : "warn",
-          reason: unbacked.length === 0 ? undefined : unbacked.map(describeUnbackedClaim).join("; "),
+          reason: unbacked.length === 0 ? undefined : unbacked.map((c) => describeUnbackedClaim(c)).join("; "),
         });
       }
 
