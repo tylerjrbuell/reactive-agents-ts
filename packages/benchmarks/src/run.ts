@@ -37,6 +37,11 @@ import type { BenchmarkSession, SessionReport } from "./types.js"
 // the provider API keys — runs then silently terminate with `llm_error` at
 // stream init. Walk up from this file's location to find the workspace root
 // (package.json with `workspaces`) and load its .env if present.
+//
+// Called only at the CLI entry (bottom of this file), never at import: tests
+// import this module for `parseArgs`, and an import-time load leaked the
+// developer's keys and OLLAMA_ENDPOINT into the whole test process, which hid a
+// CI-only failure (2026-12-02). Pinned by tests/run-import-side-effects.test.ts.
 function loadWorkspaceEnv(): void {
   let dir = dirname(new URL(import.meta.url).pathname)
   while (dir !== "/") {
@@ -64,7 +69,6 @@ function loadWorkspaceEnv(): void {
     dir = dirname(dir)
   }
 }
-loadWorkspaceEnv()
 
 function printSessionSummary(report: SessionReport): void {
   const ablation = report.ablation ?? []
@@ -426,4 +430,9 @@ async function main() {
   }
 }
 
-main().catch(e => { console.error(e); process.exit(1) })
+// CLI entry only (`bun run src/run.ts ...`). Importing this module (tests use
+// `parseArgs`) must not load the .env or start a benchmark run.
+if (import.meta.main) {
+  loadWorkspaceEnv()
+  main().catch(e => { console.error(e); process.exit(1) })
+}
