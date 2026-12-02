@@ -14,6 +14,18 @@ import type { RunControlKind } from "../../streaming.js";
  */
 export type PriceSource = "provider-reported" | "price-book" | "user" | "unknown";
 
+/**
+ * Why a failed tool call failed (`ToolCallCompleted.failureKind`).
+ * Core-owned wire type; `@reactive-agents/tools` `ToolFailureKind` carries
+ * the same three values.
+ * - `"not-executed"`: the input never reached an interpreter or backend
+ *   (refused input, unsupported language, tool not on the run's tool
+ *   surface). Repeating the same call cannot succeed.
+ * - `"failed"`: the work ran and failed (runtime error, non-zero exit).
+ * - `"timed-out"`: the work ran and was killed at its timeout.
+ */
+export type ToolCallFailureKind = "not-executed" | "failed" | "timed-out";
+
 /** Task/agent lifecycle, execution, memory, LLM, tool, reasoning, guardrail and safety events. */
 export type CoreAgentEvent =
   // ─── Core task/agent events ───
@@ -310,6 +322,19 @@ export type CoreAgentEvent =
        * calls and on emitters that do not track the producing LLM call.
        */
       readonly llmCallId?: string;
+      /**
+       * True when the call never executed: the input never reached the tool's
+       * interpreter or backend (refused input, unsupported language, tool not
+       * on the run's tool surface). Implies `success: false`. Absent when the
+       * call executed, or when the emitter does not track it.
+       */
+      readonly notExecuted?: boolean;
+      /**
+       * Typed reason a failed call failed; see {@link ToolCallFailureKind}.
+       * Present only when `success` is false and the tool or kernel reported
+       * a kind. Absent on success and on emitters that do not carry it.
+       */
+      readonly failureKind?: ToolCallFailureKind;
     }
   // ─── Phase completion events (from @reactive-agents/runtime) ───
   | {

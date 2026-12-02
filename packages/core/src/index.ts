@@ -277,6 +277,8 @@ export type {
 } from "./services/event-bus.js";
 // Provenance of LLMRequestCompleted.estimatedCost (absent cost = price unknown).
 export type { PriceSource } from "./types/events/core-events.js";
+// Typed failure kind on ToolCallCompleted.failureKind (absent = not reported).
+export type { ToolCallFailureKind } from "./types/events/core-events.js";
 // Plan primitive: plan IS the advisory checklist (plan/execute posture).
 export {
   PlanSchema,
