@@ -401,6 +401,54 @@ export function applySchema(db: Database): void {
       subject     TEXT    NOT NULL,
       detail_json TEXT    NOT NULL DEFAULT '{}'
     );
+
+    -- Saved eval cases (services/eval-expectations.ts, db/eval-queries.ts). A case is a task, a
+    -- secret-free launch snapshot and expectations; a result is one graded run of a case, linked to
+    -- the cortex_runs row it produced. batch_id groups the results of one "run set".
+    CREATE TABLE IF NOT EXISTS cortex_eval_sets (
+      id          TEXT PRIMARY KEY,
+      name        TEXT    NOT NULL,
+      description TEXT    NOT NULL DEFAULT '',
+      created_at  INTEGER NOT NULL,
+      updated_at  INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS cortex_eval_cases (
+      id                TEXT PRIMARY KEY,
+      set_id            TEXT    NOT NULL REFERENCES cortex_eval_sets(id) ON DELETE CASCADE,
+      name              TEXT    NOT NULL,
+      task              TEXT    NOT NULL,
+      launch_json       TEXT    NOT NULL,
+      expectations_json TEXT    NOT NULL,
+      source_run_id     TEXT,
+      created_at        INTEGER NOT NULL,
+      updated_at        INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_eval_cases_set ON cortex_eval_cases(set_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS cortex_eval_results (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      case_id        TEXT    NOT NULL REFERENCES cortex_eval_cases(id) ON DELETE CASCADE,
+      set_id         TEXT    NOT NULL,
+      batch_id       TEXT    NOT NULL,
+      batch_kind     TEXT    NOT NULL,
+      run_id         TEXT,
+      started_at     INTEGER NOT NULL,
+      finished_at    INTEGER NOT NULL,
+      verdict        TEXT    NOT NULL,
+      error          TEXT,
+      checks_json    TEXT    NOT NULL DEFAULT '[]',
+      cost_usd       REAL    NOT NULL DEFAULT 0,
+      judge_cost_usd REAL    NOT NULL DEFAULT 0,
+      cost_complete  INTEGER NOT NULL DEFAULT 1,
+      iterations     INTEGER NOT NULL DEFAULT 0,
+      provider       TEXT,
+      model          TEXT,
+      override_json  TEXT,
+      output_excerpt TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_eval_results_case ON cortex_eval_results(case_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_eval_results_set ON cortex_eval_results(set_id, batch_id);
   `);
 
   // Migrations — safe to run on existing DBs (ALTER TABLE IF NOT EXISTS column)

@@ -38,6 +38,7 @@
     { label: "Chat", href: "/chat", icon: "chat" },
     { label: "Runs", href: "/runs", icon: "runs" },
     { label: "Lab", href: "/lab", icon: "lab" },
+    { label: "Evals", href: "/evals", icon: "checklist" },
   ];
 
   // The one run indicator: any agent running or a chat reply in flight (Stop / Pause pending reads calm).

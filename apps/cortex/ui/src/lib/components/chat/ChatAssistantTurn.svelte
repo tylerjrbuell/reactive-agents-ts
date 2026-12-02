@@ -19,6 +19,8 @@
   import { continueOffer } from "$lib/stores/chat-continue-offer.js";
   import RunContinuation from "$lib/components/run/RunContinuation.svelte";
   import { continuedFromLink } from "$lib/run-continuation.js";
+  import { chatStore } from "$lib/stores/chat-store.js";
+  import SaveEvalCaseDrawer from "$lib/components/evals/SaveEvalCaseDrawer.svelte";
 
   interface Props {
     turn: ChatTurn;
@@ -48,6 +50,7 @@
   }
   const { turn, index: i, entering, idle, provider, model, planHidden, isLast, onCopy, strategyLabel, onRerun, onTrace, onFork, planCard = false, onExecutePlan, pastPlanCard = false }: Props = $props();
 
+  let savingCase = $state(false);
   const TONE = { error: "bad", warn: "warn", quiet: "neutral" } as const;
   // Copy and read-aloud take the answer only: reasoning lives in the Thinking pill.
   const answerText = $derived(turnAnswerText(turn));
@@ -126,8 +129,12 @@
       ...(answerText.trim() !== "" ? [{ label: readingThis ? "Stop reading" : "Read aloud", icon: "speaker" as const, run: () => v.toggleRead(readId, answerText) }] : []),
       { label: "Open trace", icon: "trace", run: () => onTrace(turn.id) },
       { label: "Fork from here", icon: "fork", run: () => onFork(turn.id) },
+      ...(answerText.trim() !== "" && $chatStore.activeSessionId ? [{ label: "Save as eval case", icon: "checklist" as const, run: () => { savingCase = true; } }] : []),
     ]}
   />
+  {#if savingCase && $chatStore.activeSessionId}
+    <SaveEvalCaseDrawer open source={{ sessionId: $chatStore.activeSessionId, turnId: turn.id }} onclose={() => (savingCase = false)} />
+  {/if}
 </article>
 
 <style>

@@ -61,6 +61,7 @@ import { ChannelCredentials } from "./services/channel-credentials.js";
 import { dirname, resolve as resolvePath, sep } from "node:path";
 import { capabilitiesRouter } from "./api/capabilities.js";
 import { workspaceRouter } from "./api/workspace.js";
+import { evalsRouter } from "./api/evals.js";
 import { strategyConflictRouter } from "./api/strategy-conflict.js";
 import { ChatSessionBusyError, ChatSessionService } from "./services/chat-session-service.js";
 import { ChatScheduleService } from "./services/chat-schedule-service.js";
@@ -291,7 +292,8 @@ export async function startCortexServer(
     // One `.use` for both: the root chain is at the type-instantiation depth limit (TS2589).
     .use(new Elysia().use(promptRouter(runtime.rawDb)).use(toolsetRouter(runtime.rawDb)).use(variablesRouter(runtime.rawDb)))
     .use(templateResolveRouter())
-    .use(workspaceRouter(runtime.rawDb))
+    // One `.use` for two routers (type-depth limit). Saved eval cases (`api/evals.ts`).
+    .use(new Elysia().use(workspaceRouter(runtime.rawDb)).use(evalsRouter(runtime.rawDb, runtime.storeLayer, runtime.runnerLayer)))
     .ws("/ws/ingest", {
       maxPayloadLength: INGEST_MAX_BYTES,
       open() {

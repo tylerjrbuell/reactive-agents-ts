@@ -27,13 +27,13 @@ import { errorText } from "../services/loop-stop-resume.js";
 import type { RunSummary } from "../types.js";
 
 /** The framework's own provider and strategy names (and aliases): a change is validated against them. */
-const knownChoices = (): KnownChoices => ({
+export const knownChoices = (): KnownChoices => ({
   providers: new Set(listProviders().map((p) => p.id)),
   strategies: new Set(getCapabilityManifest().strategies.flatMap((s) => [s.name, ...(s.aliases ?? [])])),
 });
 
-type Failure = { readonly status: number; readonly error: string; readonly body?: Record<string, unknown> };
-const refuse = (status: number, error: string, body?: Record<string, unknown>): Failure => ({ status, error, ...(body ? { body } : {}) });
+export type Failure = { readonly status: number; readonly error: string; readonly body?: Record<string, unknown> };
+export const refuse =(status: number, error: string, body?: Record<string, unknown>): Failure => ({ status, error, ...(body ? { body } : {}) });
 
 /** The origin's row and launch snapshot, or why a Rerun / Fork cannot start from it. */
 const originOf = (runId: string) =>
@@ -50,7 +50,7 @@ const originOf = (runId: string) =>
   });
 
 /** The re-checks a new run's config passes before it starts: the workspace still exists, Code Action vs approvals. */
-function startChecks(launch: LaunchParams): Failure | undefined {
+export function startChecks(launch: LaunchParams): Failure | undefined {
   if (launch.workspace) {
     const ws = checkWorkspaceDir(launch.workspace);
     if (!ws.ok) return refuse(400, ws.error);

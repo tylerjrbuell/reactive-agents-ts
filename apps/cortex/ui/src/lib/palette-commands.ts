@@ -45,6 +45,7 @@ export function paletteCommands(deps: PaletteDeps): Command[] {
     { id: "go-chat", group: "Navigate", label: "Chat", description: "Conversations with an agent", icon: "chat", keywords: ["conversation", "session", "messages", "new"], action: go("/chat") },
     { id: "go-runs", group: "Navigate", label: "Runs", description: "Run history and traces", icon: "runs", keywords: ["history", "trace", "log"], action: go("/runs") },
     { id: "go-lab", group: "Navigate", label: "Lab", description: "Build, save and inspect agents", icon: "lab", keywords: ["builder", "configure"], action: go("/lab") },
+    { id: "go-evals", group: "Navigate", label: "Evals", description: "Saved eval cases and regression runs", icon: "checklist", keywords: ["test", "regression", "cases", "expectations", "pass rate"], action: go("/evals") },
     { id: "go-settings", group: "Navigate", label: "Settings", description: "Providers, defaults, appearance", icon: "settings", keywords: ["preferences", "config", "keys", "providers"], action: go("/settings") },
     ...LAB_TABS.map(
       (t): Command => ({

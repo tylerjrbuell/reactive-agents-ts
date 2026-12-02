@@ -22,6 +22,7 @@
   import RunLiveToolCalls from "$lib/components/run/RunLiveToolCalls.svelte";
   import CompareWithPicker from "$lib/components/run/CompareWithPicker.svelte";
   import RerunDrawer from "$lib/components/run/RerunDrawer.svelte";
+  import SaveEvalCaseDrawer from "$lib/components/evals/SaveEvalCaseDrawer.svelte";
   import { fetchRunLineage, type RunLineageInfo } from "$lib/rerun-lineage.js";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { loopCallIds } from "$lib/llm-call-inspection.js";
@@ -434,6 +435,7 @@
   }
 
   let comparing = $state(false);
+  let savingCase = $state(false);
 
   const exportItems = $derived<readonly RunMenuItem[]>([
     { label: "Run and events (JSON)", icon: "download", onSelect: exportJSON },
@@ -445,6 +447,7 @@
   const moreItems = $derived<readonly RunMenuItem[]>([
     ...(isRunSettled($runStore.status) && replayMax > 0 ? [{ label: `Replay (${loopsLabel(replayMax)})`, icon: "replay" as const, onSelect: enterReplay }] : []),
     { label: "Compare with…", icon: "steps", onSelect: () => (comparing = true) },
+    ...(isRunSettled($runStore.status) && $runStore.launchParams !== null ? [{ label: "Save as eval case…", icon: "checklist" as const, onSelect: () => (savingCase = true) }] : []),
     { label: "Rename", icon: "edit", onSelect: () => (renaming = true) },
     { label: "Copy run id", icon: "copy", onSelect: async () => { await navigator.clipboard.writeText(runId); toast.success("Run id copied", runId); } },
     { label: deletingRun ? "Deleting…" : "Delete run", icon: "trash", danger: true, disabled: deletingRun, onSelect: () => (showDeleteConfirm = true) },
@@ -599,6 +602,7 @@
 {/if}
 
 <CompareWithPicker open={comparing} {runId} onclose={() => (comparing = false)} />
+<SaveEvalCaseDrawer open={savingCase} source={{ runId }} onclose={() => (savingCase = false)} />
 <RerunDrawer open={rerunDrawer !== null} {runId} launch={$runStore.launchParams} forkIteration={rerunDrawer?.fork} onclose={() => (rerunDrawer = null)} onStarted={(id, what) => void onRerunStarted(id, what)} />
 
 <style>
