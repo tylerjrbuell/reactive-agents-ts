@@ -20,7 +20,7 @@
  * untouched. Model-visible behavior change: flagged for ablation.
  */
 import { Effect } from "effect";
-import { isNearDuplicateTitle, normalizeTitle, type AdvisoryItem } from "@reactive-agents/core";
+import { isNearDuplicateTitle, isOneTokenSwap, normalizeTitle, type AdvisoryItem } from "@reactive-agents/core";
 import { renderTodoChecklist } from "@reactive-agents/tools";
 import type { ReasoningStep } from "../../types/index.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
@@ -73,8 +73,9 @@ export function isRephrasedStep(candidate: string, existing: string): boolean {
   for (const w of a) if (b.has(w)) shared++;
   // Per-item steps: the same template with one item swapped ("Research XRP market
   // trends" vs "Research Bitcoin market trends") is distinct work, the word
-  // analogue of the numeric guard (2026-12-02 small-model report, C9).
-  if (a.size === b.size && shared === a.size - 1) return false;
+  // analogue of the numeric guard (2026-12-02 small-model report, C9). Core owns
+  // the swap rule; a plural, one-character or one-sided-digit change is no swap.
+  if (isOneTokenSwap(a, b)) return false;
   return shared / Math.min(a.size, b.size) >= PLAN_REPHRASE_OVERLAP;
 }
 

@@ -61,6 +61,12 @@ describe("isRephrasedStep", () => {
     expect(isRephrasedStep("Run tests", "Run linter")).toBe(false);
     expect(isRephrasedStep("Research XRP market trends", "Research Bitcoin market trends")).toBe(false);
   });
+  // The swap rule is core's isOneTokenSwap: a plural or one-sided-digit change is a
+  // rephrasing, not a per-item swap, so the overlap rule decides (core misses both).
+  it("treats plural and one-sided-digit changes as rephrasings, not item swaps", () => {
+    expect(isRephrasedStep("Review parser test file", "Review parser test files")).toBe(true);
+    expect(isRephrasedStep("Review parser test 4", "Review parser test four")).toBe(true);
+  });
 });
 
 const NONE: ReadonlySet<string> = new Set();

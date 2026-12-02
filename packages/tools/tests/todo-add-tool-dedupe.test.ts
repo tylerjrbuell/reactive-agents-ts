@@ -108,9 +108,11 @@ describe("local fold mirrors core tool-hint fallback", () => {
 });
 
 describe("near-duplicate: each branch pinned on its own", () => {
-  test("overlap-only: 8 of 9 shared words (0.89), neither title contains the other", () => {
+  test("overlap-only: 8 shared of 10 (0.8), unequal sizes, neither title contains the other", () => {
+    // Unequal sizes so core's one-word-swap guard (isOneTokenSwap) cannot fire; Jaccard
+    // here is 8/11 (0.73), so this also pins the unified shared/max rule.
     const a = "w1 w2 w3 w4 w5 w6 w7 w8 xa";
-    const b = "w1 w2 w3 w4 w5 w6 w7 w8 xb";
+    const b = "w1 w2 w3 w4 w5 w6 w7 w8 xb xc";
     expect(isNearDuplicateTitle(a, b)).toBe(true);
     expect(isNearDuplicateTitle(b, a)).toBe(true);
     const s = makeSession();
@@ -118,13 +120,23 @@ describe("near-duplicate: each branch pinned on its own", () => {
     expect(s.run({ action: "add", items: [b] }).changes).toEqual([]);
   });
   test("just under the overlap bar (3 of 5 = 0.6; 4 of 6 = 0.67) does not dedupe", () => {
-    // Unified core rule is shared/max (old tools rule was Jaccard): 7 of 8 shared now dedupes.
-    expect(isNearDuplicateTitle("w1 w2 w3 w4 w5 w6 w7 xa", "w1 w2 w3 w4 w5 w6 w7 xb")).toBe(true);
+    // Equal-size titles that differ by one content word are per-item steps, not
+    // rephrasings (core isOneTokenSwap): 7 of 8 shared stays distinct.
+    expect(isNearDuplicateTitle("w1 w2 w3 w4 w5 w6 w7 xa", "w1 w2 w3 w4 w5 w6 w7 xb")).toBe(false);
     expect(isNearDuplicateTitle("w1 w2 w3 w4 yy zz", "w1 w2 w3 w4 xa xb")).toBe(false);
     expect(isNearDuplicateTitle("a1 a2 a3 b1 b2", "a1 a2 a3 c1 c2")).toBe(false);
     const s = makeSession();
     s.run({ action: "add", items: ["a1 a2 a3 b1 b2"] });
     expect(s.run({ action: "add", items: ["a1 a2 a3 c1 c2"] }).changes.length).toBe(1);
+  });
+  test("one-word swap: per-item steps are both added (XRP vs Bitcoin)", () => {
+    // 5 of 6 words shared (0.83): over the overlap bar, so only the swap guard keeps both.
+    const xrp = "Research recent XRP market price trends";
+    const btc = "Research recent Bitcoin market price trends";
+    expect(isNearDuplicateTitle(xrp, btc)).toBe(false);
+    const s = makeSession();
+    s.run({ action: "add", items: [xrp, btc] }, "plan");
+    expect(s.items().length).toBe(2);
   });
   test("containment-only: low overlap but smaller title (2+ words) wholly inside the larger", () => {
     const cand = normalizeTitle("fetch stats");

@@ -235,14 +235,18 @@ export function planStepToolHint(text: string): string | undefined {
   return planStepToolHints(text)[0];
 }
 
-const TOOL_MARKER = /\(?\s*\btools?:\s*[`\w][\w./`-]*(?:\s*,\s*[`\w][\w./`-]*)*\s*\)?/gi;
+// The whole hint, including a leading "using"/"via"/"with" ("... using tool: web-search").
+// Leaving "using" behind made two hinted titles share one extra token, which pushed
+// one-item-swap pairs over the 80% overlap bar (2026-12-02 small-model report, C9).
+const TOOL_MARKER =
+  /(?:\b(?:using|via|with)\s+)?\(?\s*\btools?:\s*[`\w][\w./`-]*(?:\s*,\s*[`\w][\w./`-]*)*\s*\)?/gi;
 const TITLE_STOPWORDS: ReadonlySet<string> = new Set(["the", "a", "an", "of", "to", "and"]);
 
 /**
- * Comparison tokens of a step title: tool-hint markers (`(tool: x)`, `tools: a, b`)
- * stripped, case-folded, split on non-letter/digit runs, articles and the
- * stopwords `of`, `to`, `and` dropped. Pure; never throws; empty set for
- * non-string or wordless input.
+ * Comparison tokens of a step title: tool-hint markers (`(tool: x)`, `tools: a, b`,
+ * `using tool: x`, with the leading `using`/`via`/`with`) stripped, case-folded,
+ * split on non-letter/digit runs, articles and the stopwords `of`, `to`, `and`
+ * dropped. Pure; never throws; empty set for non-string or wordless input.
  */
 export function normalizeTitle(title: string): ReadonlySet<string> {
   if (typeof title !== "string") return new Set();
@@ -270,8 +274,13 @@ export function normalizeTitle(title: string): ReadonlySet<string> {
  * never duplicates, whatever the overlap. Per-item numbered steps ("Read notes-1.txt
  * and write out-1.txt" vs "... notes-2.txt ... out-2.txt", "Step 1: fetch X" vs
  * "Step 2: fetch X", "Q3 report" vs "Q4 report") are distinct work. When only one
- * side has digit tokens the normal rules apply ("Flip 4 coins" vs "Flip four coins"
- * still dedupe); a bare extra number on one side is not treated as a difference.
+ * side has digit tokens the normal rules apply ("Flip 4 coins and record results"
+ * vs "Flip four coins and record results" still dedupe); a bare extra number on
+ * one side is not treated as a difference.
+ *
+ * One-word-swap guard (checked second, the word analogue of the numeric guard):
+ * see {@link isOneTokenSwap}. "Research XRP market trends" vs "Research Bitcoin
+ * market trends" are per-item steps, never duplicates.
  *
  * Symmetric. A title with no tokens is never a duplicate. Pure; never throws.
  */
@@ -282,12 +291,43 @@ export function isNearDuplicateTitle(a: string, b: string): boolean {
   const da = [...ta].filter((w) => /\p{N}/u.test(w));
   const db = [...tb].filter((w) => /\p{N}/u.test(w));
   if (da.length > 0 && db.length > 0 && (da.length !== db.length || da.some((w) => !tb.has(w)))) return false;
+  if (isOneTokenSwap(ta, tb)) return false;
   let shared = 0;
   for (const w of ta) if (tb.has(w)) shared++;
   const min = Math.min(ta.size, tb.size);
   const max = Math.max(ta.size, tb.size);
   if (shared / max >= 0.8) return true;
   return min >= 2 && shared === min;
+}
+
+/** True when one token is the other plus a plural `s`/`es` ("trend" vs "trends"). */
+function isPluralVariant(x: string, y: string): boolean {
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return long === `${short}s` || long === `${short}es`;
+}
+
+/**
+ * True when two title token sets (from {@link normalizeTitle}, or a caller's own
+ * folded variant of it) are the same template with exactly one item swapped:
+ * equal size, at least 2 tokens, exactly one token differs on each side, and the
+ * swapped pair is a real content word change. "Research XRP market trends" vs
+ * "Research Bitcoin market trends" is a swap: two per-item steps, not a rephrasing.
+ *
+ * Not a swap (so the overlap rules decide): a plural variant ("trend" vs
+ * "trends"), a single-character token on either side, or a digit-bearing token on
+ * exactly one side ("4" vs "four"; two differing digit tokens are the numeric
+ * guard's case). Symmetric. Pure; never throws.
+ */
+export function isOneTokenSwap(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size || a.size < 2) return false;
+  const onlyA = [...a].filter((w) => !b.has(w));
+  const onlyB = [...b].filter((w) => !a.has(w));
+  if (onlyA.length !== 1 || onlyB.length !== 1) return false;
+  const x = onlyA[0] ?? "";
+  const y = onlyB[0] ?? "";
+  if (x.length < 2 || y.length < 2) return false;
+  if (/\p{N}/u.test(x) !== /\p{N}/u.test(y)) return false;
+  return !isPluralVariant(x, y);
 }
 
 /**
