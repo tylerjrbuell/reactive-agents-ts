@@ -55,6 +55,11 @@ export function stageChanges(
   for (const change of changes) round.staged.push({ change, toolCallId });
 }
 
+/** Ids of the round's tool calls that staged at least one checklist change (the calls that changed the list). */
+export function changedCallIds(round: ChecklistRound): ReadonlySet<string> {
+  return new Set(round.staged.map((s) => s.toolCallId));
+}
+
 /**
  * The advisory items as this run sees them right now: committed ledger facts
  * (own run only; merged sub-agent facts are excluded) followed by this round's

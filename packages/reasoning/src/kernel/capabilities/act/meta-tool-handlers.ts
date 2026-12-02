@@ -33,7 +33,7 @@ import type {
 } from "../../../kernel/state/kernel-state.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import { healBriefArgs, healPulseArgs } from "./meta-tool-arg-healing.js";
-import { stageChanges, viewItems, viewOps, type ChecklistRound } from "./checklist-round.js";
+import { changedCallIds, stageChanges, viewItems, viewOps, type ChecklistRound } from "./checklist-round.js";
 import { handleActivateSkillTool } from "./skill-activation.js";
 import type { ScratchpadSpills } from "./tool-execution.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
@@ -153,7 +153,7 @@ function handleTodoTool(
     const items = viewItems(round, state.ledger);
     const plan = isPlanPosture(context.input);
     // Plan posture: a recorded plan is not silently appended to with rephrased rows (policy/plan-todo-churn.ts).
-    const verdict = plan ? judgePlanTodoCall(tc.arguments ?? {}, items, allSteps.slice(state.steps.length)) : ({ kind: "pass" } as const);
+    const verdict = plan ? judgePlanTodoCall(tc.arguments ?? {}, items, allSteps.slice(state.steps.length), changedCallIds(round)) : ({ kind: "pass" } as const);
     if (verdict.kind !== "pass") {
       yield* emitPlanTodoChurn({ taskId: state.taskId, iteration: state.iteration, verdict, planSteps: items.length });
     }

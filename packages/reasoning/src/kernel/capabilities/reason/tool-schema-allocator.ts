@@ -45,7 +45,8 @@
  *
  * "all" ships every tool full and ignores the budget. "disclosed" (strict
  * `discover`, and lazy disclosure without the index) only presents a set that
- * disclosure already chose: rules 1-2, no ranking, no index.
+ * disclosure already chose: rules 1-2, no ranking, no index; an `essential`
+ * tool it did not pin ships compact (the owed tools, comprehend/owed-tools.ts).
  */
 import type { ToolSchema } from "../attend/tool-formatting.js";
 import { META_TOOLS as META_TOOL_SET } from "../../state/kernel-constants.js";
@@ -236,7 +237,7 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
     else if (input.promoted.has(ts.name)) spent += set(ts, "full", "promoted");
     else if (input.pinned.has(ts.name)) spent += set(ts, local ? "compact" : "full", "pinned");
     else if (input.succeeded?.has(ts.name) === true) spent += set(ts, "compact", "pinned");
-    else if (input.mode === "disclosed") spent += set(ts, local ? "compact" : "full", "disclosed");
+    else if (input.mode === "disclosed") spent += set(ts, local || input.essential?.has(ts.name) === true ? "compact" : "full", "disclosed");
     else rest.push(ts);
   }
 

@@ -38,6 +38,11 @@
 //                        group and object word (comprehend/requested-write.ts),
 //                        that tool's receipt is the anchor: `evidence` until it
 //                        succeeds, even when a different write succeeded.
+//                        Advisory instead (`advisoryBecause`) in plan
+//                        posture, or when the last think call did not ship
+//                        the named tool (comprehend/owed-tools.ts: the
+//                        surface ships every owed tool, so this is the
+//                        fallback for a tool that cannot ship).
 //   failed-write         an owed action call that failed and never succeeded
 //                        later: `evidence`.
 //   refused-answer-turn  an owed action call an answer turn made and the
@@ -52,27 +57,85 @@
 //
 // Pure reads of the kernel state; no I/O.
 
-import { isActionTool, requestedChange } from "@reactive-agents/core";
+import { Effect } from "effect";
+import { isActionTool } from "@reactive-agents/core";
 import type { KernelInput, KernelState } from "../state/kernel-state.js";
 import { GUARD_OBSERVATION_TAG } from "../state/kernel-constants.js";
 import { classifyContractOutstanding } from "./contract-outstanding.js";
 import { blocksTerminal, type RequirementBasis } from "../contract/requirement-basis.js";
-import { resolveCurrentTurn } from "../contract/current-turn.js";
 import { sanitizeToolName } from "../capabilities/attend/context-utils.js";
 import { requestedActionTools, succeededToolNames } from "../capabilities/verify/claimed-actions.js";
 import { rowsOwedWork } from "../capabilities/verify/checklist-evidence.js";
 import { answerTurnSlips } from "../capabilities/reason/unresolved-tool-call.js";
-import { requestedWriteTools } from "../capabilities/comprehend/requested-write.js";
+import { owedTools } from "../capabilities/comprehend/owed-tools.js";
+import { isPlanPosture } from "../policy/run-posture.js";
+import { emitGuardFired } from "../utils/diagnostics.js";
 import type { ReasoningStep } from "../../types/index.js";
+// `state.meta.lastShippedTools` (declared by wire-facts.ts' module augmentation).
+import "../capabilities/reason/wire-facts.js";
 
 /** Which record of the run an open-work item comes from. */
 export type OpenWorkSource = "contract" | "todo" | "requested-action" | "failed-write" | "refused-answer-turn";
+
+/**
+ * Why an item that would block is advisory instead:
+ *   plan-posture      the run is in plan posture: its recorded plan is the
+ *                     deliverable and write tools are withheld (as
+ *                     derive-conditions.ts `seedPostConditions` and
+ *                     contract/plan-declared.ts already rule for the contract);
+ *   owed-tool-unshipped  the owed tool was not on the last think call's wire
+ *                     (not permitted, or over the window), so the gate cannot
+ *                     demand it.
+ */
+export type OpenWorkAdvisoryCause = "plan-posture" | "owed-tool-unshipped";
 
 /** One piece of work the run still owes, with its provenance and what entitles it to block. */
 export interface OpenWorkItem {
   readonly text: string;
   readonly source: OpenWorkSource;
   readonly basis: RequirementBasis;
+  /** Set when an item that would block was made advisory (see {@link OpenWorkAdvisoryCause}). */
+  readonly advisoryBecause?: OpenWorkAdvisoryCause;
+}
+
+/** Trace `guard` name of the event recording a would-block item made advisory (activity key `guard:open-work-advisory:warn`). */
+export const OPEN_WORK_ADVISORY_GUARD = "open-work-advisory";
+
+const ADVISORY_TEXT: Readonly<Record<OpenWorkAdvisoryCause, string>> = {
+  "plan-posture": "plan posture records the plan; the write is not made in this run",
+  "owed-tool-unshipped": "the tool was not on this turn's tool list, so it cannot be called now",
+};
+
+/**
+ * Why the named-write item is advisory, or undefined when it may block. Plan
+ * posture first; then the wire check: the last think call shipped a tool list
+ * (`lastShippedTools`, sanitized wire names; empty = text-parse or an answer
+ * turn, unknown) and none of the named tools was on it.
+ */
+function requestedWriteAdvisory(state: KernelState, input: KernelInput, named: readonly string[]): OpenWorkAdvisoryCause | undefined {
+  if (isPlanPosture(input)) return "plan-posture";
+  const shipped = state.meta.lastShippedTools ?? [];
+  if (shipped.length === 0) return undefined;
+  const wire = new Set(shipped);
+  return named.some((t) => wire.has(t) || wire.has(sanitizeToolName(t))) ? undefined : "owed-tool-unshipped";
+}
+
+/**
+ * Record each would-block item that open work made advisory, as one
+ * `open-work-advisory` guard event (outcome `warn`), so traces and
+ * `verdict.ts --mechanism` can count the downgrade. No event when none.
+ */
+export function emitOpenWorkAdvisory(taskId: string, iteration: number, items: readonly OpenWorkItem[]): Effect.Effect<void> {
+  const downgraded = items.filter((i) => i.advisoryBecause !== undefined);
+  if (downgraded.length === 0) return Effect.void;
+  return emitGuardFired({
+    taskId,
+    iteration,
+    guard: OPEN_WORK_ADVISORY_GUARD,
+    outcome: "warn",
+    reason: `open work made advisory: ${[...new Set(downgraded.map((i) => i.advisoryBecause))].join(", ")}`,
+    metadata: { causes: downgraded.map((i) => i.advisoryBecause), items: downgraded.map((i) => i.text) },
+  });
 }
 
 type ToolSchemaOf = NonNullable<KernelInput["availableToolSchemas"]>[number];
@@ -96,6 +159,9 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
   const add = (text: string, source: OpenWorkSource, basis: RequirementBasis): void => {
     if (text.length > 0 && !items.some((i) => i.text === text)) items.push({ text, source, basis });
   };
+  const addAdvisory = (text: string, source: OpenWorkSource, advisoryBecause: OpenWorkAdvisoryCause): void => {
+    if (!items.some((i) => i.text === text)) items.push({ text, source, basis: "heuristic", advisoryBecause });
+  };
   const contract = classifyContractOutstanding(state, input, output);
   for (const b of contract.blocking) add(b.text, "contract", b.basis);
   for (const a of contract.advisory) add(a, "contract", "heuristic");
@@ -108,20 +174,26 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
   }
 
   const schemas = input.allToolSchemas ?? input.availableToolSchemas ?? [];
-  const mutating = schemas.filter((t) => isActionTool(t.name) && !declaredRead(t)).map((t) => t.name);
   const succeeded = succeededToolNames(state.steps);
-  const change = mutating.length > 0 ? requestedChange(resolveCurrentTurn(input.task, input.currentTurnText).text, mutating) : undefined;
+  // The owed-tool rule (comprehend/owed-tools.ts), shared with the tool surface.
+  const { change, mutating, writes: named } = owedTools(input);
   const ran = (t: string): boolean => succeeded.has(t) || succeeded.has(sanitizeToolName(t));
   // The write tool the request names (verb group + object word, e.g. "update
   // that page" -> `update-page`) is a literal anchor checked against the
   // receipts: until it succeeds the change is not made, whatever other write
   // ran (A/B 2026-12-01 F4: `create-pages` in place of `update-page` ended
   // success 9 of 10 times). No named tool: any write closes it, advisory only.
-  const named = change !== undefined ? requestedWriteTools(change, schemas.filter((t) => mutating.includes(t.name))) : [];
+  // It blocks only when the run could make it (2026-12-02 small-model report):
+  // in plan posture the recorded plan is the deliverable and writes are
+  // withheld (C2), and the gate never demands a tool the last think call did
+  // not ship (C1). Either way the item stays, advisory, and says why.
   if (named.length > 0 && !named.some((t) => ran(t.name))) {
     const tools = named.map((t) => `\`${t.name}\``).join(" or ");
     const other = mutating.some(ran) ? "; a different write tool succeeded, which is not the change asked for" : "";
-    add(`make the requested change ("${change}") with ${tools}: it has not succeeded yet${other}`, "requested-action", "evidence");
+    const text = `make the requested change ("${change}") with ${tools}: it has not succeeded yet${other}`;
+    const why = requestedWriteAdvisory(state, input, named.map((t) => t.name));
+    if (why === undefined) add(text, "requested-action", "evidence");
+    else addAdvisory(`${text} (advisory: ${ADVISORY_TEXT[why]})`, "requested-action", why);
   } else if (named.length === 0 && change !== undefined && !mutating.some(ran)) {
     add(`make the requested change ("${change}"): no tool that can make it has succeeded yet`, "requested-action", "heuristic");
   }
@@ -131,6 +203,10 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
   }
 
   // Owed action calls that never ran (refused on an answer turn) or failed.
+  // In plan posture the posture's own block of a write records as a failed
+  // call: advisory, like the named write above.
+  const addOwed = (text: string, source: OpenWorkSource): void =>
+    isPlanPosture(input) ? addAdvisory(`${text} (advisory: ${ADVISORY_TEXT["plan-posture"]})`, source, "plan-posture") : add(text, source, "evidence");
   const steps = state.steps;
   const schemaOf = (name: string) => schemas.find((t) => t.name === name || sanitizeToolName(t.name) === name);
   const owed = (sent: string, at: number): string | undefined => {
@@ -146,7 +222,7 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
     for (const sent of names.length > 0 ? names : ["(unnamed)"]) {
       const tool = owed(sent, at);
       if (tool !== undefined) {
-        add(`the \`${tool}\` call made on the answer turn did not run (tools were withheld), so its action is not done`, "refused-answer-turn", "evidence");
+        addOwed(`the \`${tool}\` call made on the answer turn did not run (tools were withheld), so its action is not done`, "refused-answer-turn");
       }
     }
   }
@@ -154,7 +230,7 @@ export function openWork(state: KernelState, input: KernelInput, output: string)
     const r = s.metadata?.observationResult;
     if (s.type !== "observation" || r?.success !== false || s.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) return;
     const tool = owed(r.toolName, at);
-    if (tool !== undefined) add(`the \`${tool}\` call failed and no later \`${tool}\` call succeeded, so its action is not done`, "failed-write", "evidence");
+    if (tool !== undefined) addOwed(`the \`${tool}\` call failed and no later \`${tool}\` call succeeded, so its action is not done`, "failed-write");
   });
   return items;
 }

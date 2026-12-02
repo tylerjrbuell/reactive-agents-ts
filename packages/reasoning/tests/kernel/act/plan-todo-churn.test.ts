@@ -8,6 +8,7 @@ import { Effect, Layer } from "effect";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import { EventBus, EventBusLive, foldAdvisory } from "@reactive-agents/core";
 import { mockToolServiceLayer } from "../../../src/testing/tool-service-mock.js";
+import { makeStep } from "../../../src/kernel/capabilities/sense/step-utils.js";
 import { reactKernel } from "../../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../../src/kernel/loop/run-pass.js";
 import type { KernelInput, KernelRunOptions, KernelState } from "../../../src/kernel/state/kernel-state.js";
@@ -58,13 +59,16 @@ describe("isRephrasedStep", () => {
     expect(isRephrasedStep("Ask the user which branch to summarise before fetching history.", PLAN[1]!)).toBe(false);
     expect(isRephrasedStep("Read notes-1.txt and write the summary to out-1.txt", "Read notes-2.txt and write the summary to out-2.txt")).toBe(false);
     expect(isRephrasedStep("Run tests", "Run linter")).toBe(false);
+    expect(isRephrasedStep("Research XRP market trends", "Research Bitcoin market trends")).toBe(false);
   });
 });
+
+const NONE: ReadonlySet<string> = new Set();
 
 describe("judgePlanTodoCall (pure)", () => {
   const items = PLAN.map((title, i) => ({ id: String(i + 1), title, status: "pending" as const }));
   it("answers an all-rephrased add with the list and the guidance line", () => {
-    const v = judgePlanTodoCall({ action: "add", items: [LIVE_PAIRS[0]![1], LIVE_PAIRS[2]![1]] }, items, []);
+    const v = judgePlanTodoCall({ action: "add", items: [LIVE_PAIRS[0]![1], LIVE_PAIRS[2]![1]] }, items, [], NONE);
     expect(v.kind).toBe("answer");
     if (v.kind !== "answer") return;
     expect(v.content).toContain("1. Verify the current directory");
@@ -72,13 +76,20 @@ describe("judgePlanTodoCall (pure)", () => {
   });
   it("trims restated entries and keeps genuinely new ones", () => {
     const fresh = "Ask the user which branch to summarise before fetching history.";
-    const v = judgePlanTodoCall({ action: "add", items: [LIVE_PAIRS[0]![1], fresh] }, items, []);
+    const v = judgePlanTodoCall({ action: "add", items: [LIVE_PAIRS[0]![1], fresh] }, items, [], NONE);
     expect(v.kind).toBe("trim");
     if (v.kind === "trim") expect(v.args.items).toEqual([fresh]);
   });
   it("passes the first add (empty list) and non-add actions", () => {
-    expect(judgePlanTodoCall({ action: "add", items: PLAN }, [], []).kind).toBe("pass");
-    expect(judgePlanTodoCall({ action: "done", id: 1 }, items, []).kind).toBe("pass");
+    expect(judgePlanTodoCall({ action: "add", items: PLAN }, [], [], NONE).kind).toBe("pass");
+    expect(judgePlanTodoCall({ action: "done", id: 1 }, items, [], NONE).kind).toBe("pass");
+  });
+  it("counts only the round's calls that changed the list toward the cap", () => {
+    const fresh = { action: "add", items: ["Ask the user which branch to summarise before fetching history."] };
+    const round = ["a", "b", "c"].map((id) =>
+      makeStep("action", "todo", { toolUsed: "todo", toolCall: { id, name: "todo", arguments: { action: "add", text: "x" } } }));
+    expect(judgePlanTodoCall(fresh, items, round, NONE).kind).toBe("pass");
+    expect(judgePlanTodoCall(fresh, items, round, new Set(["a", "b", "c"]))).toMatchObject({ kind: "answer", reason: "turn-cap" });
   });
 });
 
@@ -158,6 +169,33 @@ describe("plan posture: todo churn (kernel)", () => {
     const { state, guards } = await run([{ text: pad(), toolCalls: adds }, FINAL]);
     expect(items(state).length).toBe(PLAN_TODO_MAX_MUTATIONS_PER_TURN);
     expect(guards.some((g) => g.guard === PLAN_TODO_CHURN_GUARD && g.metadata?.cause === "turn-cap")).toBe(true);
+  });
+
+  // R4 (2026-12-02 small-model report, C9): a plan recorded as six one-item
+  // `todo add` calls per turn, re-sent whole each turn. Two faults kept it
+  // from completing: the cap counted re-sent duplicates (rows 1-3), so rows
+  // 4-6 were refused every turn; and per-item steps ("Research XRP ..." vs
+  // "Research Bitcoin ...") were judged rephrasings. Tools ride the `tools`
+  // arg here: core's own title rule (packages/core isNearDuplicateTitle) still
+  // folds "... using tool: web-search" titles, which is out of this package.
+  it("R4: duplicate adds re-sent each turn do not use up the cap; all six per-item rows land by turn 2", async () => {
+    const steps: readonly (readonly [string, string])[] = [
+      ["Get BTC, XRP, ETH and XLM prices", "coin-quote"],
+      ["Research Bitcoin market trends", "web-search"],
+      ["Research XRP market trends", "web-search"],
+      ["Research Ethereum market trends", "web-search"],
+      ["Research Stellar market trends", "web-search"],
+      ["Create the Notion page with the report", "notion/notion-create-pages"],
+    ];
+    const turn = () => ({
+      text: pad(),
+      toolCalls: steps.map(([t, tool]) => ({ name: "todo", args: { action: "add", items: [t], tools: [tool] } })),
+    });
+    const { state, guards } = await run([turn(), turn(), FINAL]);
+    expect(items(state)).toEqual(steps.map(([t]) => t));
+    // Turn 1 lands rows 1-3 and caps rows 4-6. Turn 2's re-sent rows 1-3 are answered
+    // as already recorded and do not count, so rows 4-6 land: the cap fires on turn 1 only.
+    expect(guards.filter((g) => g.guard === PLAN_TODO_CHURN_GUARD && g.metadata?.cause === "turn-cap").length).toBe(3);
   });
 
   it("execute posture is untouched: rephrased rows the core rule misses still append", async () => {

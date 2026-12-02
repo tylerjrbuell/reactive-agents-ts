@@ -83,7 +83,7 @@ import { terminate, type TerminateOptions, type TerminateReason } from "./termin
 import { missingRequiredToolsForInput } from "./runner-helpers/state-queries.js";
 import { inspectDecline, type DeclineCheck } from "./honest-decline-exit.js";
 import { basisOfOutstanding, classifyContractOutstanding } from "./contract-outstanding.js";
-import { advisoryWork, blockingWork, openWork } from "./open-work.js";
+import { advisoryWork, blockingWork, emitOpenWorkAdvisory, openWork } from "./open-work.js";
 import { unavailableRequiredTools, unavailableToolItem } from "./runner-helpers/tool-health.js";
 import {
   assembleDeliverable,
@@ -726,6 +726,7 @@ export function proposeExit(args: {
       ...(proposal.outstanding ?? []),
     ];
     const work = openWork(state, args.input, deliverableToContent(judged));
+    yield* emitOpenWorkAdvisory(args.taskId, state.iteration, work); // would-block items made advisory (plan posture, unshipped owed tool)
     const outstandingBasis = basisOfOutstanding(outstanding, { blocking: blockingWork(work), advisory: [] }, unavailableLines);
     const unmeetableOnly = unavailableLines.length > 0 && outstanding.every((item) => unavailableLines.includes(item));
     // A guard stopping a run whose model honestly declined over an input that

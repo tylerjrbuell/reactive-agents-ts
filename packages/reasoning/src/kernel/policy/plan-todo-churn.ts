@@ -14,7 +14,8 @@
  *      already in the other) is dropped. All dropped -> the model gets the
  *      existing list plus {@link planAlreadyRecordedMessage} instead of an append.
  *   2. CAP: at most {@link PLAN_TODO_MAX_MUTATIONS_PER_TURN} todo mutations per
- *      act round; the next gets the list plus a "present the plan" line.
+ *      act round; the next gets the list plus a "present the plan" line. A call
+ *      that left the list unchanged (a duplicate add) is not a mutation.
  * Each intervention emits a `plan-todo-churn` guard event. Execute posture is
  * untouched. Model-visible behavior change: flagged for ablation.
  */
@@ -54,9 +55,11 @@ function keyTokens(title: string): ReadonlySet<string> {
 /**
  * True when `candidate` restates `existing`: core's near-duplicate rule, or
  * (both titles have >= 4 key tokens) at least {@link PLAN_REPHRASE_OVERLAP} of
- * the smaller one's tokens appear in the other. Per-item numbered steps never
- * match: when both titles carry digit tokens and the sets differ they are
- * distinct work (core's numeric guard, kept). Symmetric, pure, never throws.
+ * the smaller one's tokens appear in the other. Per-item steps never match:
+ * when both titles carry digit tokens and the sets differ they are distinct
+ * work (core's numeric guard, kept), and two equal-size titles that differ by
+ * one swapped token are the same template for different items. Symmetric,
+ * pure, never throws.
  */
 export function isRephrasedStep(candidate: string, existing: string): boolean {
   if (isNearDuplicateTitle(candidate, existing)) return true;
@@ -68,6 +71,10 @@ export function isRephrasedStep(candidate: string, existing: string): boolean {
   if (da.length > 0 && db.length > 0 && (da.length !== db.length || da.some((w) => !b.has(w)))) return false;
   let shared = 0;
   for (const w of a) if (b.has(w)) shared++;
+  // Per-item steps: the same template with one item swapped ("Research XRP market
+  // trends" vs "Research Bitcoin market trends") is distinct work, the word
+  // analogue of the numeric guard (2026-12-02 small-model report, C9).
+  if (a.size === b.size && shared === a.size - 1) return false;
   return shared / Math.min(a.size, b.size) >= PLAN_REPHRASE_OVERLAP;
 }
 
@@ -93,13 +100,21 @@ export type PlanTodoChurnVerdict =
   /** Do not run the tool: answer with `content` (the existing list + one guidance line). */
   | { readonly kind: "answer"; readonly content: string; readonly reason: "already-recorded" | "turn-cap"; readonly dropped: number };
 
-/** Number of todo mutations already made in this act round (read off the round's action steps). */
-export function roundTodoMutations(roundSteps: readonly ReasoningStep[]): number {
+/**
+ * Number of todo mutations already made in this act round (read off the round's
+ * action steps). Only a call that changed the list counts: `changedCalls` holds
+ * the ids of the round's todo calls that staged a change. A duplicate add the
+ * core list skipped is not a mutation; counting it deadlocked plans recorded as
+ * one-item adds re-sent each turn (2026-12-02 small-model report, C9: rows 1-3
+ * re-sent used up the cap, rows 4-6 were refused every turn).
+ */
+export function roundTodoMutations(roundSteps: readonly ReasoningStep[], changedCalls: ReadonlySet<string>): number {
   let n = 0;
   for (const s of roundSteps) {
     if (s.type !== "action" || s.metadata?.toolUsed !== "todo") continue;
-    const action = s.metadata.toolCall?.arguments.action;
-    if (typeof action === "string" && MUTATING_ACTIONS.has(action)) n++;
+    const call = s.metadata.toolCall;
+    const action = call?.arguments.action;
+    if (typeof action === "string" && MUTATING_ACTIONS.has(action) && call !== undefined && changedCalls.has(call.id)) n++;
   }
   return n;
 }
@@ -107,17 +122,19 @@ export function roundTodoMutations(roundSteps: readonly ReasoningStep[]): number
 /**
  * Decide one `todo` call under plan posture. `items` is the list as the model
  * sees it (committed + this round's staged changes), `roundSteps` this round's
- * steps so far. Pure.
+ * steps so far, `changedCalls` the ids of this round's todo calls that changed
+ * the list (see {@link roundTodoMutations}). Pure.
  */
 export function judgePlanTodoCall(
   args: Record<string, unknown>,
   items: readonly AdvisoryItem[],
   roundSteps: readonly ReasoningStep[],
+  changedCalls: ReadonlySet<string>,
 ): PlanTodoChurnVerdict {
   const action = typeof args.action === "string" ? args.action : "";
   if (!MUTATING_ACTIONS.has(action)) return { kind: "pass" };
   const rendered = (line: string): string => `${renderTodoChecklist(items, "plan")}\n${line}`;
-  if (roundTodoMutations(roundSteps) >= PLAN_TODO_MAX_MUTATIONS_PER_TURN) {
+  if (roundTodoMutations(roundSteps, changedCalls) >= PLAN_TODO_MAX_MUTATIONS_PER_TURN) {
     return { kind: "answer", content: rendered(planTodoCapMessage(items.length)), reason: "turn-cap", dropped: 0 };
   }
   if (action !== "add" || items.length === 0) return { kind: "pass" };

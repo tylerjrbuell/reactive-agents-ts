@@ -26,6 +26,7 @@ import { emitErrorSwallowed, errorTag, AgentMemory } from "@reactive-agents/core
 import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import { resolveHarnessConfig, resolveToolSchemaBudget, type ResolvedHarness } from "../../../harness-config.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
+import { owedToolNames, owedTools } from "../comprehend/owed-tools.js";
 
 type ToolCapabilitySnapshot = {
   readonly availableToolSchemas: readonly ToolSchema[];
@@ -67,6 +68,9 @@ function dedupeToolSchemas(schemas: readonly ToolSchema[]): readonly ToolSchema[
  * minus META tools. Computed once, on the first discover-tools call. Without
  * it, discover-tools ranks only the model's query, so a task needing two
  * capabilities loaded only the one the query named (spike 2026-11-06).
+ * The owed tools (comprehend/owed-tools.ts: the write a requested change names
+ * and its lookups) lead the list, the same set the tool surface pins and the
+ * exit gate demands (2026-12-02 small-model report, D1).
  */
 export function taskRelevantToolNames(
   task: string | undefined,
@@ -75,10 +79,13 @@ export function taskRelevantToolNames(
   let memo: readonly string[] | undefined;
   return () => {
     if (memo === undefined) {
-      memo =
-        task && task.trim() !== ""
-          ? filterToolsByRelevance(task, catalog.filter((ts) => !META_TOOLS.has(ts.name))).primary.map((ts) => ts.name)
-          : [];
+      if (!task || task.trim() === "") memo = [];
+      else {
+        const domain = catalog.filter((ts) => !META_TOOLS.has(ts.name));
+        const owed = owedToolNames(owedTools({ task, allToolSchemas: domain }));
+        const ranked = filterToolsByRelevance(task, domain).primary.map((ts) => ts.name);
+        memo = [...new Set([...owed, ...ranked])];
+      }
     }
     return memo;
   };

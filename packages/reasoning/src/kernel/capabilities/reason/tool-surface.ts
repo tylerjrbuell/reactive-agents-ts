@@ -400,6 +400,15 @@ export interface ToolSurfaceInputs {
    * standing in for "called successfully".
    */
   readonly allocator?: AllocatorSettings;
+  /**
+   * The owed tools (comprehend/owed-tools.ts): the write tool a requested
+   * change names and its server's lookup tools, the set the exit gate's open
+   * work demands. A visibility pin in every disclosure mode, shipped at least
+   * compact, so the gate never demands a tool the surface hid (2026-12-02
+   * small-model report, D1). Bounded by permission (deny-list, a non-empty
+   * allowlist) and dropped by the pressure arm. Absent: none.
+   */
+  readonly owedTools?: readonly string[];
 }
 
 /** See {@link ToolSurfaceInputs.allocator}. */
@@ -448,6 +457,12 @@ export interface ResolvedToolSurface {
    * it, the tool index lists its `index` tools, compaction reads `spent`.
    */
   readonly allocation?: ToolSchemaAllocation;
+  /**
+   * Owed tools (`inputs.owedTools`) the owed pin put on this turn's surface:
+   * appended past the disclosure rule, or (under "auto") made essential
+   * beyond the change ranking's own set. Absent when none.
+   */
+  readonly owedPinned?: readonly string[];
 }
 
 /** First-match visibility reason for a tool that survived resolution. */
@@ -475,6 +490,7 @@ function visibleReason(
   if (heuristicSet.has(name)) return "heuristic-relevant (unclassified run)";
   if (usedSet.has(name)) return "already-used";
   if (discoveredSet.has(name)) return "discovered";
+  if ((inputs.owedTools ?? []).includes(name)) return "owed (the requested change names it or looks up its target; the exit gate demands it)";
   if ((inputs.allocator?.focused ?? []).includes(name)) return "focused";
   if (autoMode && entry?.reason === "pinned") return "agent-tool floor (defined by the agent or a builtin; only MCP tools are budgeted)";
   if (autoMode && entry?.reason === "ranked") return "admitted in relevance rank within the tool-schema budget";
@@ -583,6 +599,13 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     floor: [...(strictDiscover ? [] : (inputs.floorTools ?? [])), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
   });
   const change = autoMode ? changeRanking(inputs, effectiveSchemas) : undefined;
+  // Owed tools (comprehend/owed-tools.ts) are a visibility pin in every mode:
+  // the allocator's essential set under "auto", appended below otherwise.
+  // Permission still bounds them: the deny-list (`permitted`) and a non-empty allowlist.
+  const owedSet = new Set(
+    (inputs.owedTools ?? []).filter((n) => inputs.allowedTools.length === 0 || inputs.allowedTools.includes(n) || inputs.requiredTools.includes(n)),
+  );
+  const essential = new Set([...(change?.essential ?? []), ...owedSet]);
   // Rule 1c: a successful call pins the tool at the form it succeeded in
   // (compact), unless it needed promotion to full first.
   const compactSuccess = settings.compactSuccess ?? new Set<string>();
@@ -593,7 +616,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     succeeded: compactSuccess,
     promoted: settings.argumentErrors ?? new Set(),
     ranked: change?.ranked ?? [],
-    ...(change !== undefined ? { essential: change.essential } : {}),
+    ...(change !== undefined || essential.size > 0 ? { essential } : {}),
     budget: settings.budget,
     tier: settings.tier,
     cost: settings.cost,
@@ -624,13 +647,19 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     strictDiscover,
   });
 
-  const budgeted = pruned;
-
   // Stage 2b — the permitted set's disclosure rules (spec 2026-11-06 §12.3, F3).
   // Permitted domain = run catalog ∪ offered set, minus the deny-list and META.
   const pressureArm = pressureCritical && !inputs.lazyMode;
   const permittedDomain = dedupeByName(permitted([...inputs.augmented, ...(inputs.catalog ?? [])]))
     .filter((ts) => !META_TOOL_SET.has(ts.name));
+  // Owed tools the disclosure rule left out ship anyway (strict discover, the
+  // lazy prune, a catalog-only owed tool under "auto"); the pressure arm's
+  // final-answer-only narrowing is deliberate and stays.
+  const prunedNames = new Set(pruned.map((ts) => ts.name));
+  const owedAdded: readonly ToolSchema[] = pressureArm
+    ? []
+    : permittedDomain.filter((ts) => owedSet.has(ts.name) && !prunedNames.has(ts.name));
+  const budgeted = owedAdded.length > 0 ? [...pruned, ...owedAdded] : pruned;
   // Never-zero floor: a surface with no domain tool while some tool is
   // permitted gets the floor's picks (the pressure arm's final-answer-only
   // narrowing is deliberate and stays).
@@ -701,6 +730,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       pinned: need(visible),
       promoted: settings.argumentErrors ?? new Set(),
       ranked: [],
+      ...(owedSet.size > 0 ? { essential: owedSet } : {}),
       budget: settings.budget,
       tier: settings.tier,
       cost: settings.cost,
@@ -778,7 +808,13 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const universe = pinnedSchemas.length > 0
     ? dedupeByName([...effectiveSchemas, ...floor, ...pinnedSchemas])
     : floor.length > 0 ? [...effectiveSchemas, ...floor] : effectiveSchemas;
-  return { universe, visible, callable, reasons, allocation };
+  // Owed tools visible only because they are owed: appended above, or essential
+  // under "auto" without being part of the change ranking's own essential set.
+  const owedPinned = [
+    ...owedAdded.map((ts) => ts.name),
+    ...[...owedSet].filter((n) => autoMode && !(change?.essential.has(n) ?? false) && prunedNames.has(n)),
+  ].filter((n) => visibleNames.has(n));
+  return { universe, visible, callable, reasons, allocation, ...(owedPinned.length > 0 ? { owedPinned } : {}) };
 }
 
 /**

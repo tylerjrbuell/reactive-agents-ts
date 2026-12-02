@@ -102,8 +102,15 @@ export function toolEvidence(ledger: RunLedger | undefined): ToolEvidence {
   return foldToolEvidence(NO_TOOL_EVIDENCE, ledger ?? []);
 }
 
+/**
+ * A tool the model can attempt. Meta tools and the harness pseudo-tools
+ * (`system`, `completion-guard`, `abstention-legitimacy`: harness rejections
+ * written as tool results) are not: booking the completion-gap rejection as a
+ * failed `system` call put it in `permanentlyFailed`, and recovery steering
+ * told the model to "Retry system" (2026-12-02 small-model report, C4).
+ */
 function isCountableToolName(toolName: string): boolean {
-  return toolName.length > 0 && !META_TOOL_NAMES.has(toolName);
+  return toolName.length > 0 && !META_TOOL_NAMES.has(toolName) && !HARNESS_PSEUDO_TOOLS.has(toolName);
 }
 
 /**

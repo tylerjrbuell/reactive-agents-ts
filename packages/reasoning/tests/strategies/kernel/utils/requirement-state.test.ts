@@ -41,6 +41,18 @@ describe("requirement-state — answers derived from the run's tool evidence", (
     expect(evidence.successfulCounts["web-search"]).toBe(2);
   });
 
+  // R3 (2026-12-02 small-model report, C4): the completion-gap rejection is written as a failed
+  // tool result named `system` (think-guards.ts); booked as an attempt it landed in
+  // `permanentlyFailed` and recovery steering said "Retry system". Harness pseudo-tools never count.
+  it("R3: a harness rejection booked as tool `system` is not an attempted or failed tool", () => {
+    const evidence = foldToolEvidence(NO_TOOL_EVIDENCE, appendEntries(undefined, [
+      result("system", false, { preview: "Not done yet — missing steps" }),
+      result("completion-guard", false),
+    ]));
+    expect(evidence.permanentlyFailed).toEqual([]);
+    expect(evidence.attemptedCounts["system"]).toBeUndefined();
+  });
+
   it("counts every executed attempt regardless of success", () => {
     const evidence = evidenceOf([obs("gws-cli", false), obs("gws-cli", false), obs("web-search", true)]);
     expect(evidence.attemptedCounts["gws-cli"]).toBe(2);
