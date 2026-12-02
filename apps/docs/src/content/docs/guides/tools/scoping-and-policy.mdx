@@ -20,7 +20,7 @@ Tool schemas are usually the largest part of each request, so the framework size
 
 ```typescript
 agent.withTools({
-  disclosure: "auto",   // the default; or "all" | "discover"
+  disclosure: "auto",   // default on local and mid models; or "all" | "discover"
   schemaBudget: 4000,   // tokens for the tools array per turn (the default)
   focusedTools: ["crypto-price"], // always shipped with its full schema
 })
@@ -30,9 +30,11 @@ agent.withTools({
 
 | `disclosure` | What the model gets each turn | Pick it when |
 | --- | --- | --- |
-| `"auto"` (default, every model tier) | Tools the run needs with their full schema, other relevant tools in compact form while the budget lasts, the rest as one line each in a tool index | Almost always |
+| `"auto"` (default on `local` and `mid` models) | Tools the run needs with their full schema, other relevant tools in compact form while the budget lasts, the rest as one line each in a tool index | Most agents, on any tier. On large and frontier models it is an explicit choice |
 | `"all"` | Every permitted tool with its full schema. `schemaBudget` is ignored | A small tool set, or checking exactly what the model sees. You pay for every schema token |
-| `"discover"` | No domain tool schemas until the model calls `discover-tools`; tools it discovers then ship in full | Very large catalogs on strong models. Costs an extra turn |
+| `"discover"` (default on `large` and `frontier` models) | No domain tool schemas until the model calls `discover-tools`; tools it discovers then ship in full | Very large catalogs on strong models. Costs an extra turn |
+
+**The default depends on the model tier.** `local` and `mid` models default to `"auto"`; `large` and `frontier` models default to `"discover"`. Set `disclosure: "auto"` to use the budget on any tier. A run with no tier uses `local` on Ollama and `mid` on other providers. The `large` and `frontier` default stayed `"discover"` because the live A/B of `"auto"` did not show a lift above the noise band on any tier, so it ships as a choice there ([ablation report](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md)).
 
 **How `"auto"` fills the budget.** In order:
 
@@ -43,19 +45,20 @@ agent.withTools({
 
 On the `local` model tier, needed tools ship compact unless an argument error promotes them, because on a small model the needed schemas are most of the cost.
 
-`"auto"` is designed to cut schema tokens when an agent carries a large catalog, such as several MCP servers. The savings are an estimate, not a measurement: replaying recorded runs against a 42-tool MCP catalog predicted about 75% fewer `think` input tokens on gpt-4o-mini and about 3% fewer on qwen3:4b at the default budget. Live runs have not confirmed these numbers yet.
+`"auto"` is designed to cut schema tokens when an agent carries a large catalog, such as several MCP servers. The savings are an estimate, not a measurement: replaying recorded runs against a 42-tool MCP catalog predicted about 75% fewer `think` input tokens on gpt-4o-mini and about 3% fewer on qwen3:4b at the default budget. In the live A/B against the earlier per-tier modes, billed tokens fell about 63% on gpt-4o-mini and gemini-3.5-flash and did not change on qwen3:4b ([ablation report](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md)). Measure on your own tasks.
 
 **`schemaBudget`** is the token budget for the `tools` array per turn under `"auto"`. The default is 4,000. It must be an integer of at least 500, or `.withTools()` throws `ToolsOptionError`. `contextProfile.toolSchemaBudget` sets a budget below `.withTools`. It round-trips as `tools.schemaBudget` in `toConfig()` and `fromConfig()`.
 
 A call to a registered tool that was not shown still resolves and runs.
 
-**Precedence.** An explicit `.withTools({ disclosure })` wins over the deprecated `.withHarness({ lazyDisclosure, toolDiscovery, toolIndex })` switches, then the `RA_LAZY_TOOLS` / `RA_TOOL_DISCOVERY` / `RA_TOOL_INDEX` environment flags, then `contextProfile.toolDisclosureMode`, then the default `"auto"`. Each run records `{ mode, source, schemaBudget }` in `run-started.config.disclosure`, where `source` is `"withTools"`, `"harness"`, `"env"`, `"profile"` or `"default"`. Each turn's `tool-surface-resolved` trace event carries an `allocation` record: every tool's presentation (`full`, `compact` or `index`), why it got it, its tokens, and the turn's `spent`, `budget` and `overrun`.
+**Precedence.** An explicit `.withTools({ disclosure })` wins over the deprecated `.withHarness({ lazyDisclosure, toolDiscovery, toolIndex })` switches, then the `RA_LAZY_TOOLS` / `RA_TOOL_DISCOVERY` / `RA_TOOL_INDEX` environment flags, then `contextProfile.toolDisclosureMode`, then the tier default (`"auto"` on `local` and `mid`, `"discover"` on `large` and `frontier`). Each run records `{ mode, source, schemaBudget }` in `run-started.config.disclosure`, where `source` is `"withTools"`, `"harness"`, `"env"`, `"profile"` or `"default"`. Each turn's `tool-surface-resolved` trace event carries an `allocation` record: every tool's presentation (`full`, `compact` or `index`), why it got it, its tokens, and the turn's `spent`, `budget` and `overrun`.
 
 ### Migrating from per-tier disclosure
 
-Earlier releases picked the mode by model tier: `discover` on frontier and large models, an internal hybrid mode on mid, and `index` on local. Now `"auto"` is the default on every tier.
+Earlier releases defaulted to `discover` on frontier and large models, an internal hybrid mode on mid, and `index` on local. Now local and mid models default to `"auto"`, and frontier and large models keep `"discover"`.
 
-- **Frontier and large models no longer get `discover-tools` by default.** Hidden tools are listed in the tool index instead. To keep the old behavior, set `disclosure: "discover"`.
+- **Mid models no longer use the hybrid mode.** It is removed; mid models get `"auto"`, which does not register `discover-tools`. Set `disclosure: "discover"` to keep that flow.
+- **Frontier and large models are unchanged by default.** They still get `discover-tools`. Set `disclosure: "auto"` to use the schema budget instead.
 - **`disclosure: "index"` still works** as a deprecated alias of `"auto"`. It prints one notice per process, and saved configs that use it load as `"auto"`.
 - **`"all"` ignores the budget**, on the local tier too.
 - **`run-started.config.disclosure.source` is `"default"`** for an unset mode (it was `"tier"`), and the record gains `schemaBudget`.

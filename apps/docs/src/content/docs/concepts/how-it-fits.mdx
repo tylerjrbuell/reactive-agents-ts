@@ -144,7 +144,7 @@ The tools offered to the model on one iteration.
 
 ### Tool disclosure
 
-How the permitted tools are presented to the model: `.withTools({ disclosure })` takes `"auto"` (default), `"all"` or `"discover"`. Disclosure never changes which tools may run. See [Scoping and policy](/guides/tools/scoping-and-policy/).
+How the permitted tools are presented to the model: `.withTools({ disclosure })` takes `"auto"`, `"all"` or `"discover"`. The default depends on the model tier: `"auto"` on local and mid models, `"discover"` on large and frontier models. Disclosure never changes which tools may run. See [Scoping and policy](/guides/tools/scoping-and-policy/).
 
 ### Tool schema allocator
 

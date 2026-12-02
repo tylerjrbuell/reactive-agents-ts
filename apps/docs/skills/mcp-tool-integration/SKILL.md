@@ -126,7 +126,7 @@ PID-based naming prevents conflicts when multiple agents run concurrently.
 
 ### Large MCP catalogs: the schema budget
 
-MCP servers can bring dozens of tools, and their schemas dominate each request. The default `disclosure: "auto"` fits them into `schemaBudget` (4,000 tokens per iteration by default): the agent's own tools and any tool the run needs ship full, relevant MCP tools ship compact, and the rest become one-line index entries the model can still call by name. Pin a tool the task always needs with `focusedTools`:
+MCP servers can bring dozens of tools, and their schemas dominate each request. `disclosure: "auto"` (the default on local and mid models; large and frontier models default to `"discover"`, so set `"auto"` there to use the budget) fits them into `schemaBudget` (4,000 tokens per iteration by default): the agent's own tools and any tool the run needs ship full, relevant MCP tools ship compact, and the rest become one-line index entries the model can still call by name. Pin a tool the task always needs with `focusedTools`:
 
 ```ts
 .withMCP({ name: "notion", endpoint: "https://mcp.notion.com/mcp" })

@@ -35,7 +35,7 @@ Methods that bound a run and its cost: iteration, timeout and retry limits, cost
 | `toolResultMaxChars`      | `number`                                      | Max characters per compressed tool result before overflow compression           |
 | `toolResultPreviewItems`  | `number`                                      | Array items shown in a compressed tool result preview                           |
 | `toolSchemaDetail`        | `"names-only" \| "names-and-types" \| "full"` | Tool reference verbosity in the system prompt. It does not shape the `tools` array sent to the provider |
-| `toolDisclosureMode`      | `"auto" \| "full" \| "discover" \| "index"` (optional) | Disclosure mode below `.withTools({ disclosure })`; unset = `"auto"` on every tier. See [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown) |
+| `toolDisclosureMode`      | `"auto" \| "full" \| "discover" \| "index"` (optional) | Disclosure mode below `.withTools({ disclosure })`; unset = the tier default, `"auto"` on `local` and `mid`, `"discover"` on `large` and `frontier`. See [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown) |
 | `toolSchemaBudget`        | `number` (optional)                           | Tokens for the `tools` array per turn under `"auto"`; unset = 4,000. `.withTools({ schemaBudget })` wins |
 | `maxIterations`           | `number` (optional)                           | Max kernel iterations before failing                                            |
 | `temperature`             | `number` (optional)                           | LLM sampling temperature                                                        |

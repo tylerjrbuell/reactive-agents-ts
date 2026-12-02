@@ -271,9 +271,9 @@ sets the switches directly.
 
 | Mode | `.withTools` name | `lazyDisclosure` | `toolDiscovery` | `toolIndex` |
 | --- | --- | --- | --- | --- |
-| `"auto"` (default on every tier) | `"auto"` | on | off | on |
+| `"auto"` (default on `local` and `mid`) | `"auto"` | on | off | on |
 | `"full"` | `"all"` | off | off | off |
-| `"discover"` | `"discover"` | on | on | off |
+| `"discover"` (default on `large` and `frontier`) | `"discover"` | on | on | off |
 | `"index"` (deprecated alias of `"auto"`) | `"index"` | on | off | on |
 
 `fromDisclosureMode()` expands a mode into a plain `HarnessConfig`, so you can
@@ -289,12 +289,15 @@ const agent = ReactiveAgents.create()
   .withHarness({ ...fromDisclosureMode("discover"), verboseRules: true })
 ```
 
-No tier sets its own mode: `"auto"` is the default on `local`, `mid`, `large`
-and `frontier` alike. On the `local` tier the allocator ships needed tools in
-compact form, which is its only tier-dependent rule. Precedence, highest
+Each tier sets its default mode (`CONTEXT_PROFILES[tier].toolDisclosureMode`,
+read through `defaultToolDisclosureMode()`): `"auto"` on `local` and `mid`,
+`"discover"` on `large` and `frontier`. A run with no tier uses `local` on
+Ollama and `mid` on other providers. `"auto"` works on any tier when you set
+it. On the `local` tier the allocator ships needed tools in compact form,
+which is its only tier-dependent rule. Precedence, highest
 first: `.withTools({ disclosure })`, the switches on `.withHarness()`, the
 `RA_*` environment flags, `contextProfile.toolDisclosureMode`, then the
-default. `contextProfile.toolSchemaBudget` sets a budget below
+tier default. `contextProfile.toolSchemaBudget` sets a budget below
 `.withTools({ schemaBudget })`.
 
 ## Worked example: a small local model
