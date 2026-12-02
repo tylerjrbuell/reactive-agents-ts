@@ -191,7 +191,9 @@ describe("code-execute retry guidance (never-executed failures)", () => {
     guide(r.error);
   });
 
-  it.each(["const xs = [1,2 3]; return xs", "def f(x):\n  return x"])("syntax error %p carries the guide", async (code) => {
+  // Clearly-Python code now runs as Python (code-language.ts); Python-ish text
+  // that is not unmistakably Python still runs as JavaScript and gets the guide.
+  it.each(["const xs = [1,2 3]; return xs", "for x in [1, 2]: total += x"])("syntax error %p carries the guide", async (code) => {
     const r = (await run(code)) as { executed: boolean; error?: string };
     expect(r.executed).toBe(false);
     guide(r.error);
@@ -213,7 +215,7 @@ describe("code-execute retry guidance (never-executed failures)", () => {
   it("description states JS/TS and Python, stateless and cwd up front", () => {
     const d = codeExecuteToolFor().description;
     expect(d.indexOf("STATELESS")).toBeLessThan(d.indexOf("Best for"));
-    expect(d.slice(0, 400)).toContain("/tmp");
+    expect(d.slice(0, 400)).toContain("The working directory is the workspace root");
     expect(d.slice(0, 160)).toContain("Python 3");
   });
 });

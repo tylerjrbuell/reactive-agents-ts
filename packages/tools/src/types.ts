@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import type { MCPAuthConfig, MCPTokenStore } from "./mcp/auth/types.js";
+import { ToolFailureKindSchema } from "./tool-failure.js";
 
 // ─── Tool Definition ───
 
@@ -499,6 +500,12 @@ export const ToolOutputSchema = Schema.Struct({
    * @default undefined
    */
   error: Schema.optional(Schema.String),
+  /**
+   * Why the call failed, when the handler said so in its payload
+   * (`"not-executed"` | `"failed"` | `"timed-out"`, see `tool-failure.ts`).
+   * Set only when `success: false`.
+   */
+  failureKind: Schema.optional(ToolFailureKindSchema),
   /**
    * Total execution time in milliseconds.
    *

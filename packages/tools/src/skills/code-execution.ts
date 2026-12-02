@@ -1,16 +1,26 @@
 import { accessSync, constants as fsConstants, writeFileSync, unlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { stat } from "node:fs/promises";
+import { devNull, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import { Effect } from "effect";
 import { errorMessage } from "@reactive-agents/core";
 
 import type { ToolDefinition } from "../types.js";
+import type { ToolFailureKind } from "../tool-failure.js";
 import { ToolExecutionError } from "../errors.js";
 import { makeDockerSandbox, runSandboxEffect } from "../execution/docker-sandbox.js";
 import { sandboxDockerEnabled } from "../flags.js";
 import { HANDLER_TIMEOUT_GRACE_MS } from "./timeout-grace.js";
 import { runProcessGroup } from "./process-group.js";
+import { currentFileRoot } from "./file-root.js";
+import {
+  DETECTED_PYTHON_NOTE,
+  SUPPORTED_LANGUAGES_TEXT,
+  missingModuleHint,
+  resolveLanguage,
+  type CodeLanguage,
+} from "./code-language.js";
 
 /** A single-line static import (`import x from "m"`, `import "m"`, `import type {T} from "m"`). */
 const IMPORT_LINE_RE = /^\s*import\s+(?:[^'"\n]+\s+from\s+)?['"][^'"\n]+['"]\s*;?\s*$/;
@@ -47,20 +57,51 @@ __fn()
 `;
 }
 
-/** `language` labels that run as JavaScript/TypeScript under Bun. */
-const JS_TS_LANGUAGES: ReadonlySet<string> = new Set(["javascript", "typescript", "js", "ts"]);
-/** `language` labels that run as Python 3 under the host `python3`. */
-const PYTHON_LANGUAGES: ReadonlySet<string> = new Set(["python", "python3", "py"]);
+/**
+ * Failure payload. `success: false` makes `ToolService.execute` report a
+ * failed call and copy `failureKind` to `ToolOutput.failureKind`
+ * (see ../tool-failure.ts). `executed: false` is the historical marker kept
+ * for callers that read it; `failureKind` says whether the code ran.
+ */
+function failure(
+  failureKind: ToolFailureKind,
+  error: string,
+  extra: Readonly<Record<string, unknown>> = {},
+): Record<string, unknown> {
+  return { executed: false, success: false, failureKind, error, ...extra };
+}
 
-/** Language a code-execute call runs in. */
-type CodeLanguage = "js" | "python";
+/** The input never reached an interpreter. */
+const notExecuted = (error: string, extra?: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  failure("not-executed", error, extra);
 
-/** Resolve the `language` arg; `undefined` for an unsupported label. Empty means JavaScript. */
-const resolveLanguage = (raw: unknown): CodeLanguage | undefined => {
-  const label = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  if (label === "" || JS_TS_LANGUAGES.has(label)) return "js";
-  return PYTHON_LANGUAGES.has(label) ? "python" : undefined;
-};
+/**
+ * Where the code runs. `workspace`: the run's file root (the directory
+ * file-read and file-write resolve relative paths against). `tmp`: no
+ * workspace directory exists, so /tmp as before. `docker`: the container's
+ * own working directory, with no host files.
+ */
+type Workdir =
+  | { readonly kind: "workspace"; readonly path: string }
+  | { readonly kind: "tmp" }
+  | { readonly kind: "docker" };
+
+/** /tmp fallback working directory (also the default for {@link explainCodeError}). */
+const TMP_WORKDIR: Workdir = { kind: "tmp" };
+
+/** Result note when no workspace directory exists and the code ran in /tmp. */
+const TMP_WORKDIR_NOTE =
+  "No workspace directory was found for this run, so the code ran in /tmp: relative paths resolve under /tmp, not the workspace.";
+
+/** The run's file root as the working directory, or /tmp when it is not an existing directory. */
+async function resolveWorkdir(root: string): Promise<Workdir> {
+  try {
+    if ((await stat(root)).isDirectory()) return { kind: "workspace", path: root };
+  } catch {
+    /* missing or unreadable root: fall back to /tmp */
+  }
+  return TMP_WORKDIR;
+}
 
 /** Python traceback lines kept on failure: the cause is at the end. */
 const PYTHON_ERROR_TAIL_LINES = 20;
@@ -85,10 +126,15 @@ function findPython3(pathEnv: string): string | undefined {
 
 /** Bun's trailing version banner adds nothing the model can act on. */
 const BUN_BANNER_RE = /\n*Bun v\d[^\n]*\s*$/;
-/** ENOENT on a relative path: code-execute's cwd is /tmp, not the workspace. */
-const ENOENT_HINT =
-  " Hint: the working directory is /tmp, not the workspace, so relative paths do not resolve. " +
-  "Use the absolute path from the task (host sandbox only), or inline the data in the code.";
+/** Hint for a missing file, by where the code ran. */
+const enoentHint = (workdir: Workdir): string =>
+  workdir.kind === "workspace"
+    ? ` Hint: relative paths resolve against the working directory ${workdir.path} (the workspace root, ` +
+      "the same root the file tools use). Check the path, or inline the data in the code."
+    : workdir.kind === "tmp"
+      ? " Hint: the working directory is /tmp (no workspace directory was found for this run), so relative paths " +
+        "do not resolve to workspace files. Use an absolute path, or inline the data in the code."
+      : " Hint: the Docker sandbox has no access to host files. Inline the data in the code.";
 
 /** Bun parse failures (`error: Expected ";" but found ":"`) and thrown SyntaxError text. */
 const SYNTAX_ERROR_RE =
@@ -102,16 +148,18 @@ const SYNTAX_ERROR_RE =
 export const CODE_RETRY_GUIDE =
   " Retry with JavaScript/TypeScript, for example: " +
   "`const xs = [3, 5, 9]; return xs.reduce((a, b) => a + b, 0) / xs.length;`. " +
-  "Data must be inlined in the code: each call starts clean in /tmp and keeps no variables. " +
-  "To use a file's data, read it with the file-read tool first, then paste the numbers into the code.";
+  "Each call is a fresh process and keeps no variables, so data must be inlined in the code " +
+  "(on the host sandbox, code can also read a file by its workspace-relative path). " +
+  "Otherwise read the file with the file-read tool first, then paste the numbers into the code.";
 
 /** Retry guide for a never-executed Python failure (language: 'python'). */
 export const PYTHON_RETRY_GUIDE =
   " Retry with Python 3, for example: " +
   "`xs = [3, 5, 9]; print(sum(xs) / len(xs))`. " +
   "Print the answer: stdout arrives in `result`. " +
-  "Data must be inlined in the code: each call starts clean in /tmp and keeps no variables. " +
-  "To use a file's data, read it with the file-read tool first, then paste the numbers into the code.";
+  "Each call is a fresh process and keeps no variables, so data must be inlined in the code " +
+  "(on the host sandbox, code can also read a file by its workspace-relative path). " +
+  "Otherwise read the file with the file-read tool first, then paste the numbers into the code.";
 
 /** Retry guide matching the language the model used. */
 const retryGuideFor = (language: CodeLanguage): string =>
@@ -124,52 +172,54 @@ const withSyntaxGuide = (message: string): string =>
       `For Python code set language to "python".${CODE_RETRY_GUIDE}`
     : message;
 
-/** Keep the last lines of a Python traceback and scrub the temp-file path. */
-function explainPythonError(raw: string, fallback: string): string {
+/** Keep the last lines of a Python traceback, scrub the temp-file path, and add the matching hint. */
+function explainPythonError(raw: string, fallback: string, workdir: Workdir): string {
   const cleaned = raw.replace(/\S*code-exec-[^\s]*/g, "<code>").trim();
   const tail = cleaned.split("\n").slice(-PYTHON_ERROR_TAIL_LINES).join("\n");
   const message = tail.length > 0 ? tail : fallback;
-  const withHint = /FileNotFoundError|No such file or directory/i.test(message) ? message + ENOENT_HINT : message;
+  const withHint =
+    (/FileNotFoundError|No such file or directory/i.test(message) ? message + enoentHint(workdir) : message) +
+    missingModuleHint("python", message);
   return PYTHON_SYNTAX_ERROR_RE.test(withHint)
     ? `${withHint}\nThe code is not valid Python 3.${PYTHON_RETRY_GUIDE}`
     : withHint;
 }
 
 /** Result for a finished Python run: stdout is the answer, there is no `return`. */
-function parsePythonResult(stdout: string, stderr: string, exitCode: number): unknown {
+function parsePythonResult(stdout: string, stderr: string, exitCode: number, workdir: Workdir): Record<string, unknown> {
   const out = stdout.trim();
   if (exitCode !== 0) {
-    return {
-      executed: false,
-      error: explainPythonError(stderr, `Process exited with code ${exitCode} and wrote nothing to stderr.`),
-      output: out || "(no output)",
-      exitCode,
-    };
+    return failure(
+      "failed",
+      explainPythonError(stderr, `Process exited with code ${exitCode} and wrote nothing to stderr.`, workdir),
+      { output: out || "(no output)", exitCode },
+    );
   }
   return { executed: true, result: out === "" ? null : out, output: out || "(no output)", exitCode };
 }
 
 /**
  * Make a failure message non-empty and model-actionable: strip the temp-file
- * path and Bun banner, name the cause when the text is empty, and explain the
- * /tmp working directory on a missing file.
+ * path and Bun banner, name the cause when the text is empty, explain the
+ * working directory on a missing file, and name a missing package.
  */
-export function explainCodeError(raw: string, fallback: string): string {
+export function explainCodeError(raw: string, fallback: string, workdir: Workdir = TMP_WORKDIR): string {
   const cleaned = raw.replace(/\S*code-exec-[^\s]*/g, "<code>").replace(BUN_BANNER_RE, "").trim();
   const message = cleaned.length > 0 ? cleaned : fallback;
-  return withSyntaxGuide(/ENOENT|no such file or directory/i.test(message) ? message + ENOENT_HINT : message);
+  const packageHint = missingModuleHint("js", message);
+  if (packageHint !== "") return message + packageHint;
+  return withSyntaxGuide(/ENOENT|no such file or directory/i.test(message) ? message + enoentHint(workdir) : message);
 }
 
 /** Parse the wrapper's stdout sentinel into the code-execute result shape. */
-function parseCodeResult(stdout: string, stderr: string, exitCode: number): unknown {
+function parseCodeResult(stdout: string, stderr: string, exitCode: number, workdir: Workdir): Record<string, unknown> {
   const errorOutput = stderr.trim();
   if (exitCode !== 0) {
-    return {
-      executed: false,
-      error: explainCodeError(errorOutput, `Process exited with code ${exitCode} and wrote nothing to stderr.`),
-      output: "(no output)",
-      exitCode,
-    };
+    return failure(
+      "failed",
+      explainCodeError(errorOutput, `Process exited with code ${exitCode} and wrote nothing to stderr.`, workdir),
+      { output: "(no output)", exitCode },
+    );
   }
   const lines = stdout.trimEnd().split("\n");
   const sentinelLine = lines[lines.length - 1] ?? "";
@@ -179,27 +229,25 @@ function parseCodeResult(stdout: string, stderr: string, exitCode: number): unkn
   try {
     sentinel = JSON.parse(sentinelLine) as typeof sentinel;
   } catch {
-    return {
-      executed: false,
-      error:
-        `Unexpected output format (missing sentinel): the code finished with exit code ${exitCode} but the result line was not printed. ` +
+    return failure(
+      "failed",
+      `Unexpected output format (missing sentinel): the code finished with exit code ${exitCode} but the result line was not printed. ` +
         `stderr: ${errorOutput || "(none)"}. ` +
         "Hint: likely cause is process.exit(), or code that overwrote console.log/stdout. " +
         "Do not call process.exit(); end the code with `return <value>`.",
-      output: output || "(no output)",
-      exitCode,
-    };
+      { output: output || "(no output)", exitCode },
+    );
   }
   if (!sentinel.ok) {
-    return {
-      executed: false,
-      error: explainCodeError(
+    return failure(
+      "failed",
+      explainCodeError(
         sentinel.error ?? "",
         "The code threw a value with no message (for example `throw \"\"`). Throw an Error with a message to see the cause.",
+        workdir,
       ),
-      output: output || "(no output)",
-      exitCode,
-    };
+      { output: output || "(no output)", exitCode },
+    );
   }
   return {
     executed: true,
@@ -213,14 +261,12 @@ function parseCodeResult(stdout: string, stderr: string, exitCode: number): unkn
  * Result for code killed at its timeout. The code never returned, so there is
  * no `result`; console output printed before the kill is kept in `output`.
  */
-function timedOutCodeResult(stdout: string, exitCode: number, timeoutMs: number): unknown {
-  return {
-    executed: false,
-    timedOut: true,
-    error: `Code timed out after ${timeoutMs}ms and was killed. Output is partial; there is no return value. The exit code reflects the kill.`,
-    output: stdout.trim() || "(no output)",
-    exitCode,
-  };
+function timedOutCodeResult(stdout: string, exitCode: number, timeoutMs: number): Record<string, unknown> {
+  return failure(
+    "timed-out",
+    `Code timed out after ${timeoutMs}ms and was killed. Output is partial; there is no return value. The exit code reflects the kill.`,
+    { timedOut: true, output: stdout.trim() || "(no output)", exitCode },
+  );
 }
 
 /**
@@ -314,16 +360,14 @@ const resolveCodeSandbox =(config?: CodeExecuteConfig): "docker" | "host" =>
  * Environment facts the model needs, per sandbox. Each host-mode claim is
  * measured against the real handler in
  * `tests/builtin-description-truth.test.ts`: `fetch` exists, TypeScript
- * annotations run, cwd is `/tmp`, and host files are readable (so the host
- * subprocess is NOT described as isolated).
+ * annotations run, cwd is the workspace root, and host files are readable (so
+ * the host subprocess is NOT described as isolated).
  */
 const ENVIRONMENT_TEXT: Record<"docker" | "host", string> = {
   host:
     "ENVIRONMENT: runs as a Bun subprocess (JavaScript/TypeScript) or a host python3 subprocess (Python) on the host machine. " +
     "It is NOT isolated: it runs as the same OS user " +
-    "and can read host files. Environment variables are cleared except PATH and HOME. " +
-    "The working directory is /tmp, not the agent's working root: relative paths in fs calls resolve under /tmp. " +
-    "To read or write workspace files, use the file tools instead. " +
+    "and can read host files. Environment variables are cleared except PATH and HOME (.env files are not loaded). " +
     "fetch() is available, with the host's network access. " +
     "require() for built-in Node.js modules and dynamic import() work. Bun accepts TypeScript syntax, including type annotations. " +
     "No DOM APIs (DOMParser, document). ",
@@ -332,6 +376,18 @@ const ENVIRONMENT_TEXT: Record<"docker" | "host", string> = {
     "(fetch() calls fail), a read-only filesystem except /tmp, and no access to host files. " +
     "require() for built-in Node.js modules and dynamic import() work. " +
     "No DOM APIs (DOMParser, document). ",
+};
+
+/** Statelessness and where data comes from, per sandbox; stated up front in the description. */
+const WORKDIR_TEXT: Record<"docker" | "host", string> = {
+  host:
+    "STATELESS: each call is a fresh process; no variables carry over. " +
+    "The working directory is the workspace root (the same root file-read and file-write use), " +
+    "so a relative path such as 'data.csv' in code opens the workspace file (if the run has no workspace directory, " +
+    "it is /tmp and the result says so). ",
+  docker:
+    "STATELESS: each call is a fresh process in a throwaway container with no host files; no variables or files carry over, " +
+    "so inline all data in the code (read a file with the file tools first, then paste the values). ",
 };
 
 /**
@@ -345,8 +401,8 @@ export const codeExecuteToolFor = (config?: CodeExecuteConfig): ToolDefinition =
   name: "code-execute",
   description:
     "Execute JavaScript/TypeScript (Bun, the default) or Python 3 (set language: 'python'). No shell commands: other languages fail. " +
-    "STATELESS: each call is a fresh process in /tmp; no variables or files carry over, so inline all data in the code " +
-    "(or read a file by absolute path on the host sandbox; otherwise read it with the file tools first, then paste the values). " +
+    "Only built-in modules exist (Python standard library; Node.js/Bun built-ins): no third-party packages. " +
+    WORKDIR_TEXT[sandbox] +
     "Best for: math, aggregation, string transforms, JSON parsing, sorting, regex extraction. " +
     "Example: const rows = [3, 5, 9]; return rows.reduce((a, b) => a + b, 0) / rows.length; " +
     "IMPORTANT: The code runs in a separate process with NO access to stored results, tool outputs, " +
@@ -375,14 +431,16 @@ export const codeExecuteToolFor = (config?: CodeExecuteConfig): ToolDefinition =
       name: "language",
       type: "string",
       description:
-        "Optional label: 'javascript' (default), 'typescript' (both run under Bun) or 'python' (Python 3, host python3). " +
+        "Label: 'javascript' (default), 'typescript' (both run under Bun) or 'python' (Python 3, host python3). " +
+        "Set it for Python. Unlabeled code that is clearly Python runs as Python and the result says so. " +
         "Other languages are rejected.",
       required: false,
       default: "javascript",
     },
   ],
   returnType:
-    "{ executed: true, result: any, output: string, exitCode: number } on success; { executed: false, error: string } on failure",
+    "{ executed: true, result: any, output: string, exitCode: number } on success; " +
+    "{ executed: false, success: false, failureKind: 'not-executed' | 'failed' | 'timed-out', error: string } on failure",
   category: "code",
   riskLevel: "critical",
   // Handler kills at the resolved timeout; the outer ToolService race runs just after it.
@@ -431,31 +489,32 @@ export const codeExecuteHandler = (
   const timeoutMs = resolveCodeTimeout(config);
   const dockerSandbox = makeDockerSandbox({ timeoutMs });
   return (args: Record<string, unknown>): Effect.Effect<unknown, ToolExecutionError> =>
-  Effect.tryPromise({
+  Effect.flatMap(currentFileRoot, (fileRoot) => Effect.tryPromise({
     try: async (signal) => {
-      const rawCode = args.code as string;
+      const rawCode = typeof args.code === "string" ? args.code : "";
 
       // Guard: model passed a stored-result key as the code to execute.
-      if (/^_tool_result_\d+$/.test(rawCode?.trim?.())) {
-        return { executed: false, error: storageKeyRefusal(rawCode, config) };
+      if (/^_tool_result_\d+$/.test(rawCode.trim())) {
+        return notExecuted(storageKeyRefusal(rawCode, config));
       }
 
-      // Guard: non-JS language label (was an opaque enum rejection upstream).
-      const language = resolveLanguage(args.language);
-      if (language === undefined) {
-        return {
-          executed: false,
-          error:
-            `language "${String(args.language)}" is not supported: code-execute runs JavaScript/TypeScript (Bun) ` +
-            `or Python 3 only (no shell). Nothing was executed.${CODE_RETRY_GUIDE}`,
-        };
+      // Guard: unsupported language label (was an opaque enum rejection upstream).
+      const resolution = resolveLanguage(args.language, rawCode);
+      if (resolution.kind === "unsupported") {
+        return notExecuted(
+          `language "${resolution.label}" is not supported: code-execute runs JavaScript/TypeScript (Bun) ` +
+            `or Python 3 only (no shell). Nothing was executed. ${SUPPORTED_LANGUAGES_TEXT}${CODE_RETRY_GUIDE}`,
+        );
       }
+      const language = resolution.language;
+      // Unlabeled code detected as Python says so in every result: never a silent guess.
+      const languageNote = resolution.detected ? { languageNote: DETECTED_PYTHON_NOTE } : {};
 
       // Guard: shell input. Run as code it fails with a syntax or reference
       // error, which reads as "fix the code". `shellCommand: true` lets the
       // caller name a shell tool when one is offered.
-      if (typeof rawCode === "string" && isShellInput(rawCode)) {
-        return { executed: false, shellCommand: true, error: shellInputRefusal(rawCode, language) };
+      if (isShellInput(rawCode)) {
+        return notExecuted(shellInputRefusal(rawCode, language), { shellCommand: true });
       }
 
       // JavaScript: wrap user code in an async IIFE so `return` works, and inject
@@ -475,22 +534,17 @@ export const codeExecuteHandler = (
         // effect, whose release step removes the container.
         const dockerResult = await runSandboxEffect(
           signal,
-          dockerSandbox.execute(wrapped, language === "python" ? "python" : "bun").pipe(
-            Effect.catchAll((err) =>
-              Effect.succeed({
-                output: "",
-                stderr:
-                  `Docker sandbox failed: ${err.message || "no reason given"}. ` +
-                  `Nothing was executed. The sandbox is set to docker; check that Docker is installed and running.`,
-                exitCode: 1,
-                durationMs: 0,
-                truncated: false,
-                image: "unavailable",
-              }),
-            ),
-          ),
+          dockerSandbox.execute(wrapped, language === "python" ? "python" : "bun").pipe(Effect.either),
         );
-        return parse(dockerResult.output, dockerResult.stderr, dockerResult.exitCode);
+        if (dockerResult._tag === "Left") {
+          return notExecuted(
+            `Docker sandbox failed: ${dockerResult.left.message || "no reason given"}. ` +
+              `Nothing was executed. The sandbox is set to docker; check that Docker is installed and running.`,
+            languageNote,
+          );
+        }
+        const { output, stderr, exitCode } = dockerResult.right;
+        return { ...parse(output, stderr, exitCode, { kind: "docker" }), ...languageNote };
       }
 
       const hostPath = process.env.PATH ?? "/usr/bin:/bin";
@@ -498,12 +552,11 @@ export const codeExecuteHandler = (
       if (language === "python") {
         python3 = findPython3(hostPath);
         if (python3 === undefined) {
-          return {
-            executed: false,
-            error:
-              "python3 not found on the host (not on PATH). Nothing was executed. " +
+          return notExecuted(
+            "python3 not found on the host (not on PATH). Nothing was executed. " +
               "Retry with JavaScript/TypeScript (language: 'javascript'), which does not need python3.",
-          };
+            languageNote,
+          );
         }
       }
 
@@ -512,20 +565,30 @@ export const codeExecuteHandler = (
       try {
         writeFileSync(tmpFile, wrapped);
       } catch (e) {
-        return {
-          executed: false,
-          error: `Failed to write temp file: ${errorMessage(e)}`,
-        };
+        return notExecuted(`Failed to write temp file: ${errorMessage(e)}. Nothing was executed.`, languageNote);
       }
+
+      // Working directory: the run's file root, the same root file-read and
+      // file-write resolve relative paths against; /tmp when it is not an
+      // existing directory (the result then says so). This sets only where
+      // relative paths start: host mode is not isolated either way.
+      const workdir = await resolveWorkdir(fileRoot);
+      const cwd = workdir.kind === "workspace" ? workdir.path : "/tmp";
+      const notes = { ...languageNote, ...(workdir.kind === "tmp" ? { workdirNote: TMP_WORKDIR_NOTE } : {}) };
 
       // The code runs in its own process group; the timeout or a cancelled
       // tool call kills the group, so a child it spawned cannot outlive it.
       const run = await runProcessGroup({
-        // Python: -B no .pyc files, -s no user site-packages, -u unbuffered stdout
-        // (output printed before a timeout kill is kept).
-        argv: python3 !== undefined ? [python3, "-B", "-s", "-u", tmpFile] : ["bun", "run", tmpFile],
-        // Run in /tmp to prevent Bun from auto-loading .env files from the project.
-        cwd: "/tmp",
+        // Python: -I isolated mode (no user site-packages, no PYTHON* env, and the
+        // script's directory, the shared temp dir, is not on sys.path), -B no .pyc
+        // files, -u unbuffered stdout (output printed before a timeout kill is kept).
+        // Bun: the workspace may hold a .env or a bunfig.toml (preload scripts);
+        // --no-env-file and an empty --config keep both out of the code's process.
+        argv:
+          python3 !== undefined
+            ? [python3, "-I", "-B", "-u", tmpFile]
+            : ["bun", "--no-env-file", `--config=${devNull}`, "run", tmpFile],
+        cwd,
         // Minimal env: only PATH for executable resolution, HOME for bun internals.
         // No API keys, secrets, or application env vars are passed.
         env: {
@@ -539,8 +602,8 @@ export const codeExecuteHandler = (
         try { unlinkSync(tmpFile); } catch { /* best-effort cleanup */ }
       });
 
-      if (run.timedOut) return timedOutCodeResult(run.stdout, run.exitCode, timeoutMs);
-      return parse(run.stdout, run.stderr, run.exitCode);
+      if (run.timedOut) return { ...timedOutCodeResult(run.stdout, run.exitCode, timeoutMs), ...notes };
+      return { ...parse(run.stdout, run.stderr, run.exitCode, workdir), ...notes };
     },
     catch: (e) =>
       new ToolExecutionError({
@@ -548,5 +611,5 @@ export const codeExecuteHandler = (
         toolName: "code-execute",
         cause: e,
       }),
-  });
+  }));
 };

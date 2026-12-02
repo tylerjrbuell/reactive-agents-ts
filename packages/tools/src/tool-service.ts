@@ -24,6 +24,7 @@ import { builtinTools } from "./skills/builtin.js";
 import { ToolResultCache } from "./caching/tool-result-cache.js";
 import { ToolApprovalGate, definitionRequiresApproval } from "./governance/tool-approval-gate.js";
 import { annotateToolNameCorrection } from "./registry/resolve-tool-name.js";
+import { failureKindOf } from "./tool-failure.js";
 import { classifyMCPToolMutation } from "./mcp/read-only-classification.js";
 import { jsonSchemaToTypeString } from "./mcp/output-schema-type.js";
 import { mcpInputSchemaToParameters } from "./mcp/input-schema-parameters.js";
@@ -327,6 +328,12 @@ function handlerReportsFailure(result: unknown): boolean {
   return (result as Record<string, unknown>).success === false;
 }
 
+/** `{ failureKind }` from a failed payload (see tool-failure.ts), else `{}`. */
+function failureKindField(success: boolean, result: unknown): Pick<ToolOutput, "failureKind"> {
+  const kind = success ? undefined : failureKindOf(result);
+  return kind === undefined ? {} : { failureKind: kind };
+}
+
 /**
  * Live Effect-TS Layer providing the full ToolService implementation.
  *
@@ -442,6 +449,7 @@ export const ToolServiceLive = Layer.effect(
             return {
               toolName,
               success: cached.success,
+              ...failureKindField(cached.success, cached.result),
               result: noteName(cached.result),
               executionTimeMs,
               metadata: { cached: true, ...nameMetadata },
@@ -493,6 +501,7 @@ export const ToolServiceLive = Layer.effect(
         return {
           toolName,
           success,
+          ...failureKindField(success, result),
           result: noteName(result),
           executionTimeMs,
           ...(toolName === input.toolName ? {} : { metadata: nameMetadata }),

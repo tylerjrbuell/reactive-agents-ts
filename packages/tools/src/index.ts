@@ -25,6 +25,8 @@ export {
   FunctionCallingToolSchema,
 } from "./types.js";
 
+export { ToolFailureKindSchema, failureKindOf, type ToolFailureKind } from "./tool-failure.js";
+
 export { preflightToolCall } from "./preflight.js";
 
 // ─── Errors ───

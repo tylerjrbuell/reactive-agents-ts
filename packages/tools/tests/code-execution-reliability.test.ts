@@ -1,7 +1,11 @@
 import { Effect } from "effect";
 import { describe, it, expect } from "bun:test";
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { codeExecuteHandler, explainCodeError, hoistModuleSyntax } from "../src/skills/code-execution.js";
+import { withFileRoot } from "../src/skills/file-root.js";
 
 interface CodeResult {
   readonly executed: boolean;
@@ -48,8 +52,10 @@ describe("code-execute reliability (real Bun subprocess)", () => {
     expect(r.error).not.toMatch(/Bun v\d/);
   });
 
-  it("explains a missing relative file (cwd is /tmp)", async () => {
-    const r = await run("return require('fs').readFileSync('./definitely-missing.csv', 'utf8')");
+  it("explains a missing relative file (cwd is /tmp when the run has no workspace directory)", async () => {
+    const r = await withFileRoot(join(tmpdir(), "ce-reliability-missing-root"), () =>
+      run("return require('fs').readFileSync('./definitely-missing.csv', 'utf8')"),
+    );
     expect(r.executed).toBe(false);
     expect(r.error).toContain("ENOENT");
     expect(r.error).toContain("/tmp");
@@ -95,13 +101,14 @@ describe("code-execute seam: error shaping", () => {
 });
 
 describe("code-execute model-facing contract (compute-offload spike 2026-11-15)", () => {
-  it("description states JS/TS and Python, no shell, absolute-path data, and a compute example", async () => {
+  it("description states JS/TS and Python, no shell, workspace-relative data, built-ins only, and a compute example", async () => {
     const { codeExecuteToolFor } = await import("../src/skills/code-execution.js");
     const d = codeExecuteToolFor({ sandbox: "host" }).description;
     expect(d).toContain("Python 3");
     expect(d).toMatch(/no shell/i);
     expect(d).toContain("language: 'python'");
-    expect(d).toMatch(/absolute path/i);
+    expect(d).toMatch(/relative path such as 'data\.csv' in code opens the workspace file/);
+    expect(d).toMatch(/no third-party packages/);
     expect(d).toContain("Example:");
   });
 

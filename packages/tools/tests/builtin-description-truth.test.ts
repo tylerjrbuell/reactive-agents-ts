@@ -8,7 +8,7 @@
 // that the model-facing text agrees with the measurement.
 import { describe, expect, it } from "bun:test";
 import { Effect, Ref } from "effect";
-import { mkdtemp, realpath, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 
@@ -104,11 +104,25 @@ describe("code-execute (host): description matches measured behavior", () => {
     expect(hostText).toMatch(/TypeScript syntax/);
   });
 
-  it("working directory is /tmp, not the working root, and the docs say so", async () => {
-    const r = await runCode("return process.cwd()");
+  it("working directory is the workspace root (the file tools' root), and the docs say so", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ce-truth-root-"));
+    try {
+      const r = await withFileRoot(root, () => runCode("return process.cwd()"));
+      expect(await realpath(String(r.result))).toBe(await realpath(root));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+    expect(hostText).toMatch(/working directory is the workspace root/);
+    expect(hostText).toMatch(/same root file-read and file-write use/);
+  });
+
+  it("with no workspace directory the code runs in /tmp, and both the docs and the result say so", async () => {
+    const r = (await withFileRoot(join(tmpdir(), "ce-truth-missing-root-does-not-exist"), () =>
+      runCode("return process.cwd()"),
+    )) as { result?: unknown; workdirNote?: string };
     expect(await realpath(String(r.result))).toBe(await realpath("/tmp"));
-    expect(hostText).toMatch(/working directory is \/tmp/);
-    expect(hostText).toMatch(/not the agent's working root/);
+    expect(r.workdirNote).toContain("/tmp");
+    expect(hostText).toMatch(/it is \/tmp and the result says so/);
   });
 
   it("host files are readable, so host mode is not described as isolated", async () => {

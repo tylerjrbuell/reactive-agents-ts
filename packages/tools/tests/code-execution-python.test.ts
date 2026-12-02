@@ -1,7 +1,12 @@
 import { Effect } from "effect";
-import { describe, it, expect } from "bun:test";
+import { afterAll, describe, it, expect } from "bun:test";
+
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { codeExecuteHandler, codeExecuteToolFor, isShellInput } from "../src/skills/code-execution.js";
+import { withFileRoot } from "../src/skills/file-root.js";
 
 interface PyResult {
   readonly executed: boolean;
@@ -21,6 +26,17 @@ const runPy = async (
   language = "python",
 ): Promise<PyResult> =>
   (await Effect.runPromise(codeExecuteHandler({ sandbox: "host", ...config })({ code, language }))) as PyResult;
+
+/** Workspace roots made by this file; removed after the suite (/tmp may be RAM-backed). */
+const roots: string[] = [];
+const tempRoot = (prefix: string): string => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  roots.push(dir);
+  return dir;
+};
+afterAll(() => {
+  for (const dir of roots) rmSync(dir, { recursive: true, force: true });
+});
 
 describe("code-execute python (host python3 subprocess)", () => {
   pyIt("runs hello and returns stdout in result and output", async () => {
@@ -49,8 +65,11 @@ describe("code-execute python (host python3 subprocess)", () => {
     expect(r.output).toBe("(no output)");
   });
 
-  pyIt("runs in /tmp with a minimal env (no secrets)", async () => {
-    const r = await runPy("import os\nprint(os.getcwd())\nprint(os.environ.get('RA_PY_SECRET_PROBE'))");
+  pyIt("runs in the workspace root with a minimal env (no secrets)", async () => {
+    const root = realpathSync(tempRoot("ce-py-root-"));
+    const r = await withFileRoot(root, () =>
+      runPy("import os\nprint(os.getcwd())\nprint(os.environ.get('RA_PY_SECRET_PROBE'))"),
+    );
     process.env.RA_PY_SECRET_PROBE = "leak";
     try {
       const again = await runPy("import os\nprint(os.environ.get('RA_PY_SECRET_PROBE'))");
@@ -58,7 +77,41 @@ describe("code-execute python (host python3 subprocess)", () => {
     } finally {
       delete process.env.RA_PY_SECRET_PROBE;
     }
-    expect(r.result).toBe("/tmp\nNone");
+    expect(r.result).toBe(`${root}\nNone`);
+  });
+
+  pyIt("a relative path opens the workspace file", async () => {
+    const root = tempRoot("ce-py-rel-");
+    writeFileSync(join(root, "readings.csv"), "hour,temp\n0,10\n1,20\n2,33\n");
+    const r = await withFileRoot(root, () =>
+      runPy(
+        "import csv, statistics\n" +
+          "with open('readings.csv') as f:\n" +
+          "    print(round(statistics.mean(float(r['temp']) for r in csv.DictReader(f)), 2))",
+      ),
+    );
+    expect(r.executed).toBe(true);
+    expect(r.result).toBe("21.0");
+  });
+
+  pyIt("a missing third-party module is a failed run that names the standard library", async () => {
+    const r = (await runPy("import surely_not_installed_mod_xyz\nprint(1)")) as PyResult & {
+      success?: boolean;
+      failureKind?: string;
+    };
+    expect(r.success).toBe(false);
+    expect(r.failureKind).toBe("failed");
+    expect(r.error).toContain("ModuleNotFoundError");
+    expect(r.error).toContain("only the Python 3 standard library is available");
+  });
+
+  pyIt("unlabeled Python is detected, runs as Python, and the result says so", async () => {
+    const r = (await Effect.runPromise(
+      codeExecuteHandler({ sandbox: "host" })({ code: "import statistics\nprint(statistics.mean([3, 5, 10]))" }),
+    )) as PyResult & { languageNote?: string };
+    expect(r.executed).toBe(true);
+    expect(r.result).toBe("6");
+    expect(r.languageNote).toContain("language was not set");
   });
 
   pyIt("syntax error is a never-executed failure with the python retry guide", async () => {
