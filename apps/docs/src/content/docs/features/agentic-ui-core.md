@@ -42,8 +42,8 @@ bun add @reactive-agents/ui-core
 | Generative UI | `UiNode`, `isUiNode`, `uiTreeSchema`, `reconcileUiTree` |
 | Inbox | `InboxRun`, `fetchInbox` |
 | Durable rails | `InteractionResult`, `respondToInteraction`, `decideApproval` |
-| Lists, tooltips, toasts | `buildOffsets`, `computeWindow`, `shouldWindow`, `scrollDeltaForIndex`, `placeTooltip`, `resolveTip`, `tipOpenDelay`, `createToastQueue`, `addToast`, `removeToast`, `removeToastByKey`, `TOAST_DURATIONS_MS` (see [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/)) |
-| Composer | `createComposer`, `createSlashRegistry`, `parseSlash`, `matchCommands`, `composerKeyAction`, `queueMessage`, `queuedAfterRun`, `composerAction`, `replaceDraft`, `restoreDraft`, `mentionTrigger`, `SlashMenuItem` (see [Composer and slash menu](/features/agentic-ui-blocks/#composer-and-slash-menu)) |
+| Lists, tooltips, toasts | `buildOffsets`, `computeWindow`, `shouldWindow`, `scrollDeltaForIndex`, `placeTooltip`, `resolveTip`, `tipOpenDelay`, `createToastQueue`, `addToast`, `removeToast`, `removeToastByKey`, `TOAST_DURATIONS_MS` (see [Lists, Tooltips and Toasts](/features/agentic-ui-lists-toasts/)) |
+| Composer | `createComposer`, `createSlashRegistry`, `parseSlash`, `matchCommands`, `composerKeyAction`, `queueMessage`, `queuedAfterRun`, `composerAction`, `replaceDraft`, `restoreDraft`, `mentionTrigger`, `SlashMenuItem` (see [Composer and slash menu](/features/agentic-ui-composer/)) |
 | Testing (`/testing`) | `RunFixture`, `recordRunFixture`, `fixtureToSSE`, `mockAgentEndpoint` |
 
 ## Wire protocol
@@ -129,7 +129,8 @@ let trace = initialTurnTrace();
 for await (const event of connectRunStream({ endpoint: "/api/agent", body: { prompt } })) {
   trace = foldTurnTrace(trace, event);
   for (const seg of turnTranscriptOf(trace)) {
-    if (seg.kind === "prose") renderMarkdown(seg.text);
+    if (seg.kind === "thinking") renderThinkingPill(seg.text, seg.live);
+    else if (seg.kind === "prose") renderMarkdown(seg.text);
     else if (seg.kind === "tools") renderCollapsedRow(seg.label, seg.tools, seg.failed > seg.fixed, () => renderSteps(seg.steps));
     else if (seg.kind === "answer") renderAnswer(seg.text, { streaming: !seg.final });
     else renderEnding(seg.outcome); // failed / partial / abstained / interrupted / files only (see below)
@@ -262,7 +263,7 @@ The components ship as `.svelte` sources (built with `svelte-package`), so they 
 
 ### Lists, tooltips and toasts
 
-The chat composer and slash menu, windowed lists, tooltips and toasts are headless rules in `ui-core` plus `Composer`, `SlashMenu`, `VirtualList`, `Tooltip` / `use:tooltip` and `Toaster` components. They have their own page, which also covers approval and question cards and the config form shell: [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/).
+The chat composer and slash menu, windowed lists, tooltips and toasts are headless rules in `ui-core` plus `Composer`, `SlashMenu`, `VirtualList`, `Tooltip` / `use:tooltip` and `Toaster` components. They have their own pages, as do approval and question cards and the config form shell: [Drop-in UI Blocks](/features/agentic-ui-blocks/).
 
 The context-window gauge, chart, breakdown and findings, plus an optional sanitising `Markdown` component, are on [Context Window Views and Markdown](/features/agentic-ui-context-and-markdown/).
 

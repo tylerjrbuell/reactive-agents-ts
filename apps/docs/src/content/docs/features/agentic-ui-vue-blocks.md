@@ -16,11 +16,11 @@ related:
   - features/agentic-ui-react-blocks
 ---
 
-`@reactive-agents/vue/components` ships the same block set as `@reactive-agents/svelte/components`. The Svelte, React and Vue blocks share one token sheet (the `--ra-*` variables) and one set of view models in `@reactive-agents/ui-core`, so a prop, a label, a `data-ra-*` hook, a role and an aria attribute mean the same thing in every binding. This page covers what differs in Vue. For what each block does, read the Svelte pages: [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/) and [Context Window Views and Markdown](/features/agentic-ui-context-and-markdown/). The React equivalent is [React Drop-in Blocks](/features/agentic-ui-react-blocks/).
+`@reactive-agents/vue/components` ships the same block set as `@reactive-agents/svelte/components`. The Svelte, React and Vue blocks share one token sheet (the `--ra-*` variables) and one set of view models in `@reactive-agents/ui-core`, so a prop, a label, a `data-ra-*` hook, a role and an aria attribute mean the same thing in every binding. This page covers what differs in Vue. For what each block does, read the Svelte pages: [Drop-in UI Blocks](/features/agentic-ui-blocks/) and [Context Window Views and Markdown](/features/agentic-ui-context-and-markdown/). The React equivalent is [React Drop-in Blocks](/features/agentic-ui-react-blocks/).
 
 The blocks own no store and make no request. Props go down, events come up; you perform the decision and pass `busy` and `error` back. They are plain `defineComponent` render functions, so the package needs no SFC loader and its root stays plain TypeScript. A conformance test renders each block in Svelte and in Vue for the same input and compares structure, hooks and aria.
 
-The examples below are minimal and written against the real exports; `.vue` fragments are not type-checked by the docs build. If one drifts, the exports win.
+The examples below are minimal. They were compiled against the built packages (`svelte-check`, `tsc`, `vue-tsc`) when this page was last revised, though the docs build does not check them. Names your app supplies, such as `startRun` or `rows`, are yours. If one drifts, the exports win.
 
 ## Install and import
 

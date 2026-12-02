@@ -82,7 +82,7 @@ export function AgentChat() {
   const { text, events, status, error, output, run, cancel } = useAgentStream("/api/agent");
 
   const toolEvents = events.filter(
-    (e) => e.type === "ToolCallStart" || e.type === "ToolCallResult"
+    (e) => e._tag === "ToolCallStarted" || e._tag === "ToolCallCompleted"
   );
 
   return (
@@ -109,8 +109,8 @@ export function AgentChat() {
         <div className="tool-trace">
           {toolEvents.map((e, i) => (
             <div key={i} className="tool-step">
-              {e.type === "ToolCallStart" && `⚙ ${e.toolName}...`}
-              {e.type === "ToolCallResult" && `✓ ${e.toolName}`}
+              {e._tag === "ToolCallStarted" && `⚙ ${e.toolName}...`}
+              {e._tag === "ToolCallCompleted" && `✓ ${e.toolName}`}
             </div>
           ))}
         </div>
@@ -126,7 +126,7 @@ export function AgentChat() {
 
       {error && (
         <div className="error">
-          {error.message.includes("Budget") ? "Usage limit reached." : "Something went wrong."}
+          {error.includes("Budget") ? "Usage limit reached." : "Something went wrong."}
         </div>
       )}
     </div>
@@ -152,7 +152,7 @@ const { text, status, error, run, cancel } = useAgentStream("/api/agent");
     <button @click="cancel" v-if="status === 'streaming'">Stop</button>
     <button @click="run(input)" v-else>Send</button>
     <p>{{ text }}</p>
-    <p v-if="error" style="color:red">{{ error.message }}</p>
+    <p v-if="error" style="color:red">{{ error }}</p>
   </div>
 </template>
 ```
@@ -164,13 +164,14 @@ const { text, status, error, run, cancel } = useAgentStream("/api/agent");
 <script lang="ts">
   import { createAgentStream } from "@reactive-agents/svelte";
   const agent = createAgentStream("/api/agent");
+  let input = "";
 </script>
 
 <input
-  bind:value={$agent.input}
-  on:keydown={(e) => e.key === "Enter" && $agent.run($agent.input)}
+  bind:value={input}
+  on:keydown={(e) => e.key === "Enter" && agent.run(input)}
 />
-<button on:click={() => $agent.cancel()} disabled={$agent.status !== "streaming"}>Stop</button>
+<button on:click={() => agent.cancel()} disabled={$agent.status !== "streaming"}>Stop</button>
 <p>{$agent.text}</p>
 ```
 

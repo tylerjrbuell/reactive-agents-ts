@@ -219,7 +219,10 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/cookbook/testing-agents/` | keep | self | Cookbook |  |
 | `/cookbook/workspace-and-skills/` | keep | self | Cookbook |  |
 | `/features/a2a-protocol/` | keep | self | Build > Connect |  |
-| `/features/agentic-ui-blocks/` | keep | self | Build > Connect | new page: ui-core list, tooltip and toast rules plus Svelte components |
+| `/features/agentic-ui-blocks/` | keep | self | Build > Connect | hub "Drop-in UI Blocks": links the composer, lists-toasts and cards-config pages (split 2026-12-02 to stay under the length limit) |
+| `/features/agentic-ui-cards-config/` | keep | self | Build > Connect | new page: approval and question cards, config form shell |
+| `/features/agentic-ui-composer/` | keep | self | Build > Connect | new page: composer and slash menu |
+| `/features/agentic-ui-lists-toasts/` | keep | self | Build > Connect | new page: virtual list, tooltip, toaster |
 | `/features/agentic-ui-context-and-markdown/` | keep | self | Build > Connect | new page: context window views and sanitised Markdown (Svelte) |
 | `/features/agentic-ui-react-blocks/` | keep | self | Build > Connect | new page: the drop-in blocks for React |
 | `/features/agentic-ui-vue-blocks/` | keep | self | Build > Connect | new page: the drop-in blocks for Vue |

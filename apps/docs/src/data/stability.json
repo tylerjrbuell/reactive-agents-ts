@@ -40,6 +40,9 @@
   "pagePackages": {
     "features/a2a-protocol": "a2a",
     "features/agentic-ui-blocks": "svelte",
+    "features/agentic-ui-cards-config": "svelte",
+    "features/agentic-ui-composer": "svelte",
+    "features/agentic-ui-lists-toasts": "svelte",
     "features/agentic-ui-context-and-markdown": "svelte",
     "features/agentic-ui-core": "ui-core",
     "features/agentic-ui-react-blocks": "react",

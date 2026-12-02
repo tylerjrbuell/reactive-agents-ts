@@ -491,8 +491,20 @@ export default defineConfig({
                             link: 'features/agentic-ui-core/',
                         },
                         {
-                            label: 'Composer, Lists, Cards and Toasts',
+                            label: 'Drop-in UI Blocks',
                             link: 'features/agentic-ui-blocks/',
+                        },
+                        {
+                            label: 'Composer and Slash Menu',
+                            link: 'features/agentic-ui-composer/',
+                        },
+                        {
+                            label: 'Lists, Tooltips and Toasts',
+                            link: 'features/agentic-ui-lists-toasts/',
+                        },
+                        {
+                            label: 'Cards and Config Shell',
+                            link: 'features/agentic-ui-cards-config/',
                         },
                         {
                             label: 'Context Window Views and Markdown',

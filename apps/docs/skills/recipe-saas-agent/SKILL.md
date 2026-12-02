@@ -132,10 +132,10 @@ app.post("/api/stream", async (req, res) => {
   try {
     const stream = agent.runStream(prompt);
     for await (const event of stream) {
-      if (event.type === "TextDelta") {
-        res.write(`data: ${JSON.stringify({ text: event.content })}\n\n`);
+      if (event._tag === "TextDelta") {
+        res.write(`data: ${JSON.stringify({ text: event.text })}\n\n`);
       }
-      if (event.type === "StreamCompleted") break;
+      if (event._tag === "StreamCompleted") break;
     }
   } finally {
     res.end();

@@ -13,9 +13,9 @@ related:
   - features/agentic-ui-blocks
 ---
 
-Two more families of blocks follow the same split as [Agentic UI Core](/features/agentic-ui-core/) and [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/): headless rules in `@reactive-agents/ui-core`, thin Svelte 5 components on top. The first answers "where did the context window go?". The second renders untrusted markdown safely. Both use the `--ra-*` tokens from `@reactive-agents/svelte/styles.css`. React and Vue have the same blocks: see [React](/features/agentic-ui-react-blocks/) and [Vue](/features/agentic-ui-vue-blocks/).
+Two more families of blocks follow the same split as [Agentic UI Core](/features/agentic-ui-core/) and [Drop-in UI Blocks](/features/agentic-ui-blocks/): headless rules in `@reactive-agents/ui-core`, thin Svelte 5 components on top. The first answers "where did the context window go?". The second renders untrusted markdown safely. Both use the `--ra-*` tokens from `@reactive-agents/svelte/styles.css`. React and Vue have the same blocks: see [React](/features/agentic-ui-react-blocks/) and [Vue](/features/agentic-ui-vue-blocks/).
 
-The examples below are not type-checked by the docs build. They are written against the real exports; if one drifts, the exports win.
+The examples below were compiled against the built packages (`svelte-check`, `tsc`, `vue-tsc`) when this page was last revised, though the docs build does not check them. Names your app supplies, such as `startRun` or `rows`, are yours. If one drifts, the exports win.
 
 ## Context window views
 
@@ -162,4 +162,4 @@ The policy itself is plain data in `@reactive-agents/ui-core`, so another bindin
 ## What's Next
 
 - [Agentic UI Core](/features/agentic-ui-core/): the protocol, run state and the other Svelte blocks
-- [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/): the input, list and card blocks
+- [Drop-in UI Blocks](/features/agentic-ui-blocks/): the input, list and card blocks

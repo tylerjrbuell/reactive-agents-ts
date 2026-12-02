@@ -54,7 +54,7 @@ function Chat() {
       </button>
       {status === "streaming" && <button onClick={cancel}>Stop</button>}
       <p>{text}</p>
-      {error && <p style={{ color: "red" }}>{error.message}</p>}
+      {error && <p style={{ color: "red" }}>{error}</p>}
     </div>
   );
 }
@@ -72,18 +72,18 @@ const {
   text,      // string — accumulated text so far
   events,    // AgentStreamEvent[] — all events received
   status,    // "idle" | "streaming" | "completed" | "error"
-  error,     // Error | null
+  error,     // string | null — error message
   output,    // string | null — final output (set on completion)
-  run,       // (prompt: string) => void — start the agent
+  run,       // (prompt: string, body?: Record<string, unknown>) => void — start the agent
   cancel,    // () => void — abort the stream
 } = useAgentStream("/api/agent");
 
 // One-shot — waits for full result
 const {
-  output,    // string | null — final output
-  loading,   // boolean
-  error,     // Error | null
-  run,       // (prompt: string) => Promise<void>
+  output: result, // string | null — final output
+  loading,        // boolean
+  error: failure, // string | null — error message
+  run: ask,       // (prompt: string, body?: Record<string, unknown>) => Promise<string>
 } = useAgent("/api/agent");
 ```
 
@@ -110,15 +110,16 @@ const { output, loading, error: err, run: fetch } = useAgent("/api/agent");
 <script lang="ts">
   import { createAgentStream, createAgent } from "@reactive-agents/svelte";
 
-  // Returns a Svelte readable store
+  // Returns a Svelte readable store plus run() and cancel()
   const agent = createAgentStream("/api/agent");
-  // $agent: AgentStreamState = { text, status, error, run, cancel }
+  // $agent: AgentStreamState = { text, events, status, error, output }
+  // agent.run(prompt) and agent.cancel() live on the returned object, not in the state
 
   const oneShot = createAgent("/api/agent");
-  // $oneShot: AgentState = { output, loading, error, run }
+  // $oneShot: AgentState = { output, loading, error }; oneShot.run(prompt)
 </script>
 
-<button on:click={() => $agent.run("Explain AI")}>Ask</button>
+<button on:click={() => agent.run("Explain AI")}>Ask</button>
 <p>{$agent.text}</p>
 {#if $agent.status === "streaming"}<span>●</span>{/if}
 ```
@@ -155,7 +156,7 @@ Controlled: `<Composer bind:value {sending} {queued} onSubmit onStop onClearQueu
 - `SlashMenu` props `items`, `selected`, `onHover`, `onDismiss`, `header` (Back row), `footer` (text or `false`), `keepSelector`; snippets `row` and `empty`. Row fields `multi`, `group`, `disabled`, `badge`, `hint`, `detail`, `active`, `run`, `complete`. The input points `aria-activedescendant` at `menuOptionId(id, index)`. Hooks `data-ra-slash-menu`, `data-ra-menu-row`, `data-selected`, `data-active`, `data-disabled`.
 - Tokens: `--ra-composer-width` (48rem), `--ra-radius-panel`, `--ra-z-menu`, `--ra-text-md`, `--ra-text-2xs`, `--ra-lh-read`.
 
-Full reference: `/features/agentic-ui-blocks/`.
+Full reference: `/features/agentic-ui-composer/`.
 
 ### Lists, tooltips and toasts (Svelte 5)
 
@@ -164,6 +165,9 @@ Full reference: `/features/agentic-ui-blocks/`.
 ```svelte
 <script lang="ts">
   import { VirtualList, tooltip, Toaster, createToaster } from "@reactive-agents/svelte/components";
+  import RowView from "./RowView.svelte"; // your row view
+  type Row = { readonly key: string; readonly label: string }; // items need a stable `key`
+  let { rows }: { rows: Row[] } = $props();
   let list: VirtualList<Row>;
   const toast = createToaster();
 </script>
@@ -188,7 +192,7 @@ Full reference: `/features/agentic-ui-blocks/`.
 <ApprovalCard {approval} {busy} {error} mask={redact}
   onApprove={() => decide("approve")} onDeny={(reason) => decide("deny", reason)}
   onHide={() => (hidden = true)} />
-<QuestionCard {question} {busy} {error} onReply={reply} onInvalid={(m) => (error = m)}
+<QuestionCard {question} busy={questionBusy} {error} onReply={reply} onInvalid={(m) => (error = m)}
   onDismiss={() => sendDismiss(question)} />
 ```
 
@@ -214,7 +218,7 @@ Markdown is a separate optional subpath: `import { Markdown } from "@reactive-ag
 
 ### Drop-in blocks (React and Vue)
 
-`@reactive-agents/react/components` and `@reactive-agents/vue/components` ship the same blocks as `@reactive-agents/svelte/components` (`ControlButton`, `ContinueStopped`, `Composer`, `SlashMenu`, `ApprovalCard`, `QuestionCard`, `ConfigSection`, `FieldRow`, `ListField`, `VirtualList`, `Tooltip`, `Toaster`, the four context blocks), built on the same `@reactive-agents/ui-core` view models. Import `@reactive-agents/react/styles.css` or `@reactive-agents/vue/styles.css` once: it is the shared `--ra-*` token sheet (dark under `[data-ra-theme="dark"]` or a `.dark` ancestor) plus the block rules. Props, `labels`, `data-ra-*` hooks and aria match Svelte. The examples in the docs are not type-checked; the exports win.
+`@reactive-agents/react/components` and `@reactive-agents/vue/components` ship the same blocks as `@reactive-agents/svelte/components` (`ControlButton`, `ContinueStopped`, `Composer`, `SlashMenu`, `ApprovalCard`, `QuestionCard`, `ConfigSection`, `FieldRow`, `ListField`, `VirtualList`, `Tooltip`, `Toaster`, the four context blocks), built on the same `@reactive-agents/ui-core` view models. Import `@reactive-agents/react/styles.css` or `@reactive-agents/vue/styles.css` once: it is the shared `--ra-*` token sheet (dark under `[data-ra-theme="dark"]` or a `.dark` ancestor) plus the block rules. Props, `labels`, `data-ra-*` hooks and aria match Svelte. The examples were compiled against the built packages (`svelte-check`, `tsc`, `vue-tsc`); the docs build does not check them, so if one drifts, the exports win.
 
 React: `className` for `class`, camelCase callbacks (`onClick`, `onApprove`, `onSelect`), snippets are render props (`header`, `actions`, `icon`, `item`, `parameters`, and `iconSnippet` on `ControlButton`) and simple slots are `ReactNode` props. `Composer` is drop-in (`composer` from `createComposer`; read its state with `useComposerState`) or controlled (`value` + `onValueChange`, `onCaretChange`, `inputRef`, `onFiles`, `onShortcut`). `useTooltip(text)` is a ref callback and `Tooltip` a wrapper. The toaster is `createToaster()` with `ToasterProvider`, `useToaster` and `useToasts`; `VirtualList` takes `listRef` for `scrollToIndex`. Icons: the `icons` prop or `IconRegistryProvider`.
 
@@ -230,10 +234,10 @@ Full pages: `/features/agentic-ui-react-blocks/` and `/features/agentic-ui-vue-b
 
 ```ts
 // Default: "tokens" — TextDelta events only (minimal payload)
-return AgentStream.toSSE(agent.runStream(prompt));
+const tokensOnly: Response = AgentStream.toSSE(agent.runStream(prompt));
 
 // Full: all events including phase changes and tool calls
-return AgentStream.toSSE(agent.runStream(prompt, { density: "full" }));
+const everything: Response = AgentStream.toSSE(agent.runStream(prompt, { density: "full" }));
 // Use "full" density when the UI shows tool usage or reasoning steps
 ```
 
@@ -256,10 +260,10 @@ app.post("/api/agent", async (req, res) => {
 
   const stream = agent.runStream(prompt);
   for await (const event of stream) {
-    if (event.type === "TextDelta") {
+    if (event._tag === "TextDelta") {
       res.write(`data: ${JSON.stringify(event)}\n\n`);
     }
-    if (event.type === "StreamCompleted") break;
+    if (event._tag === "StreamCompleted") break;
   }
   res.end();
 });
@@ -268,15 +272,18 @@ app.post("/api/agent", async (req, res) => {
 ### Handling stream events client-side
 
 ```ts
+import { useAgentStream } from "@reactive-agents/react";
+
 const { events } = useAgentStream("/api/agent");
 
-// Event types when density: "full":
-// TextDelta       — { type: "TextDelta", content: string }
-// ToolCallStart   — { type: "ToolCallStart", toolName: string }
-// ToolCallResult  — { type: "ToolCallResult", toolName: string, result: unknown }
-// StreamCompleted — { type: "StreamCompleted", output: string }
-// StreamError     — { type: "StreamError", error: string }
-// StreamCancelled — { type: "StreamCancelled" }
+// Events are tagged by `_tag`. Some, with density: "full":
+// TextDelta         — { _tag: "TextDelta", text: string }
+// ToolCallStarted   — { _tag: "ToolCallStarted", toolName: string, callId: string }
+// ToolCallCompleted — { _tag: "ToolCallCompleted", toolName: string, callId: string, durationMs: number, success: boolean }
+// StreamCompleted   — { _tag: "StreamCompleted", output: string, metadata: ... }
+// StreamError       — { _tag: "StreamError", cause: string }
+// StreamCancelled   — { _tag: "StreamCancelled", reason: string, iterationsCompleted: number }
+// The full union is UiStreamEvent in @reactive-agents/ui-core.
 ```
 
 ### Pause, stop and terminate events

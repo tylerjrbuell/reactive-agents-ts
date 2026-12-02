@@ -15,11 +15,11 @@ related:
   - features/agentic-ui-vue-blocks
 ---
 
-`@reactive-agents/react/components` ships the same block set as `@reactive-agents/svelte/components`. The Svelte, React and Vue blocks share one token sheet (the `--ra-*` variables) and one set of view models in `@reactive-agents/ui-core`, so a prop, a label, a `data-ra-*` hook, a role and an aria attribute mean the same thing in every binding. This page covers what differs in React. For what each block does, read the Svelte pages: [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/) and [Context Window Views and Markdown](/features/agentic-ui-context-and-markdown/). The Vue equivalent is [Vue Drop-in Blocks](/features/agentic-ui-vue-blocks/).
+`@reactive-agents/react/components` ships the same block set as `@reactive-agents/svelte/components`. The Svelte, React and Vue blocks share one token sheet (the `--ra-*` variables) and one set of view models in `@reactive-agents/ui-core`, so a prop, a label, a `data-ra-*` hook, a role and an aria attribute mean the same thing in every binding. This page covers what differs in React. For what each block does, read the Svelte pages: [Drop-in UI Blocks](/features/agentic-ui-blocks/) and [Context Window Views and Markdown](/features/agentic-ui-context-and-markdown/). The Vue equivalent is [Vue Drop-in Blocks](/features/agentic-ui-vue-blocks/).
 
 The blocks own no store and make no request. You pass state and callbacks; they render and report.
 
-The examples below are minimal and written against the real exports; the docs build type-checks only some of them. If one drifts, the exports win.
+The examples below are minimal. They were compiled against the built packages (`svelte-check`, `tsc`, `vue-tsc`) when this page was last revised, though the docs build does not check them. Names your app supplies, such as `startRun` or `rows`, are yours. If one drifts, the exports win.
 
 ## Install and import
 
