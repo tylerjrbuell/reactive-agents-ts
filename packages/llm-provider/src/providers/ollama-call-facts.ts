@@ -5,14 +5,17 @@
  * - {@link ollamaUsage}: token usage from `prompt_eval_count` / `eval_count`.
  * - {@link ollamaTimings}: the load / prefill / decode split of the call's
  *   wall time, from Ollama's nanosecond `*_duration` fields.
+ * - {@link ollamaLogprobs}: per-token logprobs from the wire shape.
+ * - {@link withOllamaResolvedParams}: `num_ctx` used and the observed
+ *   thinking-off outcome, as `resolvedParams`.
  * - {@link resolveOllamaKeepAlive}: the `keep_alive` sent on every request.
  *   It decides whether the NEXT call pays `load_duration` again.
  *
  * One home for these so the complete(), stream() and completeStructured()
  * paths in the pinned `local.ts` shell read the wire identically.
  */
-import type { ProviderTimings } from '../provider-transparency.js'
-import type { TokenUsage } from '../types.js'
+import type { ProviderTimings, ResolvedParams } from '../provider-transparency.js'
+import type { TokenLogprob, TokenUsage } from '../types.js'
 import { LOCAL_COST_FIELDS } from '../price-book/price-usage.js'
 
 /** The fields of a final Ollama chat response (or `done` stream chunk) read here. */
@@ -75,6 +78,47 @@ export function ollamaTimings(response: OllamaCallFacts): ProviderTimings | unde
 export function withOllamaTimings(response: OllamaCallFacts): { readonly timings?: ProviderTimings } {
     const timings = ollamaTimings(response)
     return timings ? { timings } : {}
+}
+
+/** One per-token logprob entry as Ollama puts it on the wire (the SDK types lag the API). */
+type OllamaWireLogprob = {
+    readonly token: string
+    readonly logprob: number
+    readonly top_logprobs?: ReadonlyArray<{ readonly token: string; readonly logprob: number }>
+}
+
+/**
+ * Ollama's wire `logprobs` (a final response or one stream chunk) as
+ * `TokenLogprob[]`; `undefined` when the field is absent or not an array.
+ * Moved out of `local.ts` (2026-12-02) so complete() and stream() map it once.
+ */
+export function ollamaLogprobs(raw: unknown): TokenLogprob[] | undefined {
+    if (!Array.isArray(raw)) return undefined
+    return (raw as readonly OllamaWireLogprob[]).map((lp) => ({
+        token: lp.token,
+        logprob: lp.logprob,
+        ...(lp.top_logprobs
+            ? { topLogprobs: lp.top_logprobs.map((t) => ({ token: t.token, logprob: t.logprob })) }
+            : {}),
+    }))
+}
+
+/**
+ * Spreadable `{ resolvedParams }` for an Ollama call: the exact context window
+ * used (`num_ctx`) and whether a thinking-off request was observed to take
+ * effect (`thinkingSuppressed`, see `ResolvedParams`). `{}` when neither is known.
+ */
+export function withOllamaResolvedParams(
+    numCtx: number | undefined,
+    thinkingSuppressed: boolean | undefined,
+): { readonly resolvedParams?: ResolvedParams } {
+    if (numCtx === undefined && thinkingSuppressed === undefined) return {}
+    return {
+        resolvedParams: {
+            ...(numCtx !== undefined ? { contextWindow: numCtx } : {}),
+            ...(thinkingSuppressed !== undefined ? { thinkingSuppressed } : {}),
+        },
+    }
 }
 
 /** The `keep_alive` sent when the config sets none (unchanged since before it was configurable). */

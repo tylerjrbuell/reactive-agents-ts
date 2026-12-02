@@ -27,6 +27,22 @@ export const ResolvedParamsSchema = Schema.Struct({
   contextWindow: Schema.optional(Schema.Number),
   /** The effective max-output-tokens cap the provider applied this call. */
   maxOutputTokens: Schema.optional(Schema.Number),
+  /**
+   * Whether switching thinking off took effect, as OBSERVED in this response.
+   * Set only when the request asked for no thinking (`thinking: false`) and the
+   * provider sent its off switch:
+   *   - `true`: the response finished with no reasoning in it;
+   *   - `false`: the model reasoned anyway (separate thinking channel, or a
+   *     leading reasoning block in the content, which the provider moves to
+   *     `thinking` so it never reaches the answer). The call cost thinking
+   *     tokens; a harness mechanism that relies on the switch should not
+   *     count on it for this model;
+   *   - absent: not requested off, the provider does not report it, or the
+   *     response hit the token cap before any reasoning could be recognized.
+   * Decided from the response itself, never from the model's name. Ollama
+   * reports it today; other providers leave it absent.
+   */
+  thinkingSuppressed: Schema.optional(Schema.Boolean),
 });
 
 /** @see ResolvedParamsSchema */

@@ -15,7 +15,8 @@ import type {
     TokenLogprob,
 } from '../types.js'
 import { estimateTokenCount } from '../token-counter.js'
-import { ollamaUsage, resolveOllamaKeepAlive, withOllamaTimings } from './ollama-call-facts.js'
+import { ollamaLogprobs, ollamaUsage, resolveOllamaKeepAlive, withOllamaResolvedParams, withOllamaTimings } from './ollama-call-facts.js'
+import { makeLeadingReasoningSplitter, splitLeadingReasoning, thinkingOffOutcome } from '../thinking/leaked-reasoning.js'
 import { retryStreamBeforeFirstEmission, withRetryAndTimeout } from '../retry.js'
 import { getProviderDefaultModel } from '../provider-defaults.js'
 import { resolveCapability, registerProbedCapability } from '../capability-resolver.js'
@@ -383,7 +384,7 @@ export const LocalProviderLive = Layer.effect(
                     const wire = toOllamaMessages(request.messages, ollamaContentPolicy(capability))
                     yield* emitContentDegradations('ollama', model, wire.degraded)
 
-                    const response = yield* Effect.tryPromise({
+                    const { response, think } = yield* Effect.tryPromise({
                         // `signal` fires when the fiber is interrupted (e.g. by
                         // the timeout below) — forwarding it to getClient aborts
                         // the in-flight Ollama HTTP request so the server stops
@@ -408,7 +409,7 @@ export const LocalProviderLive = Layer.effect(
                                 capability
                             )
 
-                            return client.chat({
+                            const response = await client.chat({
                                 model,
                                 messages: msgs,
                                 ...ollamaToolRequestFields(request),
@@ -439,17 +440,20 @@ export const LocalProviderLive = Layer.effect(
                                         : {}),
                                 },
                             })
+                            return { response, think }
                         },
                         catch: (error) => ollamaError(error, model),
                     })
 
+                    // think:false but the model still reasoned: the leading block leaves the answer (thinking/leaked-reasoning.ts).
+                    const leaked = think === false ? splitLeadingReasoning(response.message?.content ?? '') : undefined
                     // toolChoice "required": the JSON content IS the call (./ollama-tools.ts).
-                    const forcedCall = parseOllamaForcedToolCall(request, response.message?.content)
-                    const content = forcedCall ? '' : response.message?.content ?? ''
+                    const forcedCall = parseOllamaForcedToolCall(request, leaked?.answer ?? response.message?.content)
+                    const content = forcedCall ? '' : leaked?.answer ?? response.message?.content ?? ''
                     // Extract thinking from Ollama response (available in SDK v0.6+ for thinking models)
                     const thinkingContent =
                         (response.message as { thinking?: string } | undefined)
-                            ?.thinking || undefined
+                            ?.thinking || leaked?.thinking
 
                     // M12 Hook 1/7 — give the provider adapter first crack at
                     // normalizing tool_calls from the raw response (e.g., qwen3
@@ -485,44 +489,17 @@ export const LocalProviderLive = Layer.effect(
 
                     const hasToolCalls = toolCalls && toolCalls.length > 0
 
-                    // Extract logprobs from Ollama response if present
-                    const rawLogprobs = (
-                        response as {
-                            logprobs?: Array<{
-                                token: string
-                                logprob: number
-                                top_logprobs?: Array<{
-                                    token: string
-                                    logprob: number
-                                }>
-                            }>
-                        }
-                    ).logprobs
-                    const logprobs: TokenLogprob[] | undefined = rawLogprobs
-                        ? rawLogprobs.map((lp) => ({
-                              token: lp.token,
-                              logprob: lp.logprob,
-                              ...(lp.top_logprobs
-                                  ? {
-                                        topLogprobs: lp.top_logprobs.map(
-                                            (tlp) => ({
-                                                token: tlp.token,
-                                                logprob: tlp.logprob,
-                                            })
-                                        ),
-                                    }
-                                  : {}),
-                          }))
-                        : undefined
+                    // Extract logprobs from Ollama response if present (./ollama-call-facts.ts).
+                    const logprobs = ollamaLogprobs((response as { logprobs?: unknown }).logprobs)
+                    const stopReason = hasToolCalls ? ('tool_use' as const) : mapStopReason(response.done_reason, 'ollama')
+                    const thinkingSuppressed = thinkingOffOutcome(think, thinkingContent !== undefined, stopReason === 'max_tokens')
 
                     return {
                         content,
                         // Shared table-driven done_reason mapping; the
                         // hasToolCalls override preserves the original
                         // ladder's short-circuit.
-                        stopReason: hasToolCalls
-                            ? ('tool_use' as const)
-                            : mapStopReason(response.done_reason, 'ollama'),
+                        stopReason,
                         // Usage + load/prefill/decode timings: ./ollama-call-facts.ts.
                         usage: ollamaUsage(response),
                         ...withOllamaTimings(response),
@@ -532,10 +509,8 @@ export const LocalProviderLive = Layer.effect(
                             ? { thinking: thinkingContent }
                             : {}),
                         ...(logprobs ? { logprobs } : {}),
-                        // Provider transparency: surface the exact context window used.
-                        ...(numCtx !== undefined
-                            ? { resolvedParams: { contextWindow: numCtx } }
-                            : {}),
+                        // Provider transparency: the exact context window used, and whether think:false took effect.
+                        ...withOllamaResolvedParams(numCtx, thinkingSuppressed),
                     } satisfies CompletionResponse
                 }).pipe((effect) =>
                     withRetryAndTimeout(effect, {
@@ -710,15 +685,21 @@ export const LocalProviderLive = Layer.effect(
                                 // opens for explicit opt-in OR a capable
                                 // model; incapable models emit zero
                                 // thinking_delta regardless of chunk shape.
+                                // think:false is sent only to capable models, so the gate stays open to report reasoning that still arrives.
                                 const thinkingStreamActive =
-                                    think === true ||
-                                    (think === undefined &&
-                                        capability.supportsThinkingMode === true)
+                                    think !== undefined ||
+                                    capability.supportsThinkingMode === true
 
                                 let fullContent = ''
                                 let fullThinking = ''
                                 const accumulatedLogprobs: TokenLogprob[] = []
                                 const accumulatedToolCalls: ToolCall[] = []
+                                // think:false: hold answer text until a leading reasoning block is ruled in or out.
+                                const splitter = think === false ? makeLeadingReasoningSplitter() : undefined
+                                const release = (part: { thinking?: string; text?: string }) => {
+                                    if (part.thinking) { fullThinking += part.thinking; emit.single({ type: 'thinking_delta', thinking: part.thinking }) }
+                                    if (part.text) { fullContent += part.text; emit.single({ type: 'text_delta', text: part.text }) }
+                                }
 
                                 for await (const chunk of stream) {
                                     resetIdleTimer()
@@ -745,11 +726,7 @@ export const LocalProviderLive = Layer.effect(
                                     }
 
                                     if (chunk.message?.content) {
-                                        fullContent += chunk.message.content
-                                        emit.single({
-                                            type: 'text_delta',
-                                            text: chunk.message.content,
-                                        })
+                                        release(splitter ? splitter.push(chunk.message.content) : { text: chunk.message.content })
                                     }
 
                                     // Handle tool calls in stream chunks (native function calling).
@@ -823,34 +800,17 @@ export const LocalProviderLive = Layer.effect(
                                     // exist on the wire but not in the TS definitions.
                                     const chunkExt = chunk as unknown as Record<string, unknown>
                                     if (wantLogprobs) {
-                                        const chunkLp = chunkExt.logprobs
-                                        if (Array.isArray(chunkLp)) {
-                                            for (const lp of chunkLp as { token: string; logprob: number; top_logprobs?: { token: string; logprob: number }[] }[]) {
-                                                accumulatedLogprobs.push({
-                                                    token: lp.token,
-                                                    logprob: lp.logprob,
-                                                    ...(lp.top_logprobs
-                                                        ? {
-                                                              topLogprobs:
-                                                                  lp.top_logprobs.map(
-                                                                      (t) => ({
-                                                                          token: t.token,
-                                                                          logprob:
-                                                                              t.logprob,
-                                                                      })
-                                                                  ),
-                                                          }
-                                                        : {}),
-                                                })
-                                            }
-                                        }
+                                        accumulatedLogprobs.push(...(ollamaLogprobs(chunkExt.logprobs) ?? []))
                                     }
 
                                     if (chunk.done) {
+                                        if (splitter) release(splitter.finish())
                                         const hasToolCalls =
                                             accumulatedToolCalls.length > 0
                                         const doneReason = chunkExt
                                             .done_reason as string | undefined
+                                        const stopReason = hasToolCalls ? ('tool_use' as const) : mapStopReason(doneReason, 'ollama')
+                                        const thinkingSuppressed = thinkingOffOutcome(think, fullThinking.length > 0, stopReason === 'max_tokens')
                                         emit.single({
                                             type: 'content_complete',
                                             content: fullContent,
@@ -864,14 +824,7 @@ export const LocalProviderLive = Layer.effect(
                                                 : {}),
                                             // Shared table-driven done_reason
                                             // mapping (mirrors complete()).
-                                            ...(hasToolCalls
-                                                ? { stopReason: 'tool_use' }
-                                                : {
-                                                      stopReason: mapStopReason(
-                                                          doneReason,
-                                                          'ollama',
-                                                      ),
-                                                  }),
+                                            stopReason,
                                         })
                                         if (accumulatedLogprobs.length > 0) {
                                             emit.single({
@@ -886,9 +839,7 @@ export const LocalProviderLive = Layer.effect(
                                             ...withOllamaTimings(chunk),
                                             // Provider transparency: exact context window used this call.
                                             // F7: reuses the single numCtx binding from stream setup.
-                                            ...(numCtx !== undefined
-                                                ? { resolvedParams: { contextWindow: numCtx } }
-                                                : {}),
+                                            ...withOllamaResolvedParams(numCtx, thinkingSuppressed),
                                         })
                                         clearIdleTimer()
                                         aborted = true
