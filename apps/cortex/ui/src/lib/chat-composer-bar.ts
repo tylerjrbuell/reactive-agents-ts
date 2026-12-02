@@ -6,7 +6,10 @@
  */
 import type { QuickBarChip, QuickBarChipContext } from "./chat-quickbar-chips.js";
 import { CHAT_DEFAULT_MAX_ITERATIONS, disclosureChoice, disclosureLabel, selectedTools } from "./chat-quickbar.js";
-import { FRAMEWORK_DEFAULT_SCHEMA_BUDGET, schemaBudgetOf } from "./tool-disclosure.js";
+import { FRAMEWORK_DEFAULT_SCHEMA_BUDGET, disclosureDefaultOf, schemaBudgetOf, type DisclosureChoice } from "./tool-disclosure.js";
+
+/** Re-exported so ChatPanel reads the selected model's disclosure default through this module (one import). */
+export { disclosureDefaultOf };
 import { approvalPolicyFrom, approvalSummary, asksBeforeRiskyToolsFrom } from "./approval-policy.js";
 import { durableRunsOn, durableRunsValue } from "./durable-runs.js";
 import type { IconName } from "./icons.js";
@@ -50,19 +53,25 @@ export function composerBar(
   return { shown: wanted.slice(0, max), hidden: Math.max(0, wanted.length - max) };
 }
 
-/** `Disclosure: auto (3 tools picked), fits ... · budget 4000 tokens (default)`: what is in force now, defaults spelled out. */
-export function disclosureSummary(cfg: Cfg): { readonly text: string; readonly explain: string } {
-  const mode = disclosureChoice({ rawConfig: cfg.rawConfig });
+/**
+ * `Disclosure: auto (default), fits ... · budget 4000 tokens (default)`: what is in force now, defaults
+ * spelled out. `defaultMode` is the selected model's tier default (`disclosureDefault` from the server);
+ * with no model chosen nothing is marked and the text says the default depends on model size.
+ */
+export function disclosureSummary(cfg: Cfg, defaultMode?: DisclosureChoice): { readonly text: string; readonly explain: string } {
+  const mode = disclosureChoice({ rawConfig: cfg.rawConfig }, defaultMode);
   const budget = schemaBudgetOf(cfg.rawConfig);
   const n = selectedTools(cfg).length;
   const tools = n > 0 ? ` (${n} tool${n === 1 ? "" : "s"} picked)` : "";
   const spend = mode === "all" ? "" : budget === undefined ? ` · budget ${FRAMEWORK_DEFAULT_SCHEMA_BUDGET} tokens (default)` : ` · budget ${budget} tokens`;
+  const modeNote = mode === defaultMode ? " (default)" : "";
   const explain =
     "Disclosure is how the permitted tools are shown to the model. It never changes which tools are permitted. " +
-    "Auto (default): the tools the run needs get their full schema and the rest fit a token budget, with a name index for any that do not. " +
+    "The default depends on the model's size: auto on local and mid models, discover on large and frontier ones. " +
+    "Auto: the tools the run needs get their full schema and the rest fit a token budget, with a name index for any that do not. " +
     "All: every tool's full schema, no budget. Discover: no schemas until the model calls discover-tools. " +
     "The schema budget is the tokens the tools array may use per call; the tools a run needs ship even past it.";
-  return { text: `Disclosure: ${mode}${tools}, ${disclosureLabel[mode]}${spend}`, explain };
+  return { text: `Disclosure: ${mode}${modeNote}${tools}, ${disclosureLabel[mode]}${spend}`, explain };
 }
 
 /** One row of the Config popover: the setting, its value now, and the slash picker it opens. */
@@ -89,7 +98,7 @@ const byCmd = (chips: readonly QuickBarChip[], cmd: string): QuickBarChip | unde
  * exists even when its chip does not (no documents yet, no MCP server), so every
  * setting is one click away. Empty when no provider is chosen (nothing to configure).
  */
-export function configGroups(chips: readonly QuickBarChip[], cfg: Cfg, ctx: Pick<QuickBarChipContext, "thinkingChoice" | "modelThinking" | "provider" | "model">): ConfigGroup[] {
+export function configGroups(chips: readonly QuickBarChip[], cfg: Cfg, ctx: Pick<QuickBarChipContext, "thinkingChoice" | "modelThinking" | "provider" | "model" | "disclosureDefault">): ConfigGroup[] {
   if (ctx.provider === "") return [];
   const row = (label: string, cmd: string, icon: IconName, fallback: string, on: (c: QuickBarChip | undefined) => boolean = (c) => c?.on === true): ConfigRow => {
     const c = byCmd(chips, cmd);
@@ -98,7 +107,7 @@ export function configGroups(chips: readonly QuickBarChip[], cfg: Cfg, ctx: Pick
   const mcp = Array.isArray(cfg.mcpServerIds) ? cfg.mcpServerIds.length : 0;
   const policy = approvalPolicyFrom(cfg);
   const asks = asksBeforeRiskyToolsFrom(cfg);
-  const disclosure = disclosureSummary(cfg);
+  const disclosure = disclosureSummary(cfg, ctx.disclosureDefault);
   const onBar = (c: QuickBarChip | undefined) => (c ? chipOnBar(c, cfg, ctx) : false);
   return [
     {
@@ -123,7 +132,7 @@ export function configGroups(chips: readonly QuickBarChip[], cfg: Cfg, ctx: Pick
         row("Tools", "/tools ", "tool", "No tools"),
         row("Shell", "/terminal ", "shell", "Shell off"),
         { label: "MCP servers", value: mcp > 0 ? `${mcp} on` : "None on", cmd: "/mcp ", icon: "server", on: mcp > 0 },
-        { label: "Tool disclosure", value: disclosure.text.replace(/^Disclosure: /, ""), cmd: "/tools disclosure", icon: "eye", on: disclosureChoice({ rawConfig: cfg.rawConfig }) !== "auto" || schemaBudgetOf(cfg.rawConfig) !== undefined },
+        { label: "Tool disclosure", value: disclosure.text.replace(/^Disclosure: /, ""), cmd: "/tools disclosure", icon: "eye", on: disclosureChoice({ rawConfig: cfg.rawConfig }, ctx.disclosureDefault) !== (ctx.disclosureDefault ?? "auto") || schemaBudgetOf(cfg.rawConfig) !== undefined },
         { label: "Approvals", value: approvalSummary(policy, asks), cmd: "/approvals ", icon: "pause", on: approvalSummary(policy, asks) !== "off" },
       ],
     },

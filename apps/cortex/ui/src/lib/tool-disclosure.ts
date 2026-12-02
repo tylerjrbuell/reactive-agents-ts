@@ -8,8 +8,30 @@
 /** Framework `.withTools({ disclosure })` values: how permitted tools are shown, never which are permitted. */
 export type DisclosureChoice = "auto" | "all" | "discover";
 
-/** Auto first: it is the framework default on every tier. */
+/**
+ * Auto first. The framework default is per model tier (auto on local and mid, discover on large
+ * and frontier); the server resolves it per model (`disclosureDefault` on `/api/models/:provider`)
+ * and the picker marks it with `disclosureOptionLabel`, so no tier table lives here.
+ */
 export const DISCLOSURE_CHOICES: readonly DisclosureChoice[] = ["auto", "all", "discover"];
+
+/** Picker label of a choice; `(default)` marks the one that is the selected model's tier default. */
+export function disclosureOptionLabel(choice: DisclosureChoice, defaultMode: DisclosureChoice | undefined): string {
+  const name = choice === "auto" ? "Auto" : choice === "all" ? "All" : "Discover";
+  return choice === defaultMode ? `${name} (default)` : name;
+}
+
+/** Text under the picker: which choice is the default, or why none is marked (no model chosen yet). */
+export function disclosureDefaultNote(defaultMode: DisclosureChoice | undefined): string {
+  return defaultMode === undefined
+    ? "Default depends on model size: auto on small and mid models, discover on large and frontier ones."
+    : `Default for this model's size: ${defaultMode}.`;
+}
+
+/** The default carried by the model row for `model` (undefined when no model is chosen or the row has none). */
+export function disclosureDefaultOf(models: readonly { readonly value: string; readonly disclosureDefault?: DisclosureChoice }[], model: string): DisclosureChoice | undefined {
+  return models.find((m) => m.value === model)?.disclosureDefault;
+}
 
 /** Short description of each choice (picker rows, Select descriptions, the summary line). */
 export const disclosureLabel: Readonly<Record<DisclosureChoice, string>> = {

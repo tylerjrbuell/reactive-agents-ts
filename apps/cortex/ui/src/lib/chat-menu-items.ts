@@ -16,6 +16,7 @@ import { AGENT_CONTROL_GROUPS, autoApplyControlGroups, enabledControlGroups, tog
 import type { InlineTrigger } from "./chat-inline-commands.js";
 import type { IconName } from "./icons.js";
 import { disclosureRows } from "./chat-disclosure-rows.js";
+import { disclosureDefaultOf } from "./tool-disclosure.js";
 import {
   ITERATION_PRESETS,
   effectiveIterations,
@@ -235,7 +236,7 @@ export function pickerItems(ctx: PickerContext): MenuItem[] {
       for (const p of catalog.presets.filter((p) => has(p.name))) {
         rows.push(configRow(`preset:${p.name}`, "agents", `Use ${p.name}'s tools`, () => ctx.apply(`Tools from ${p.name}`, presetPatch(p.config)), { hint: "saved agent", detail: toolsetSummary({ ...p.config, enableTools: true }) }));
       }
-      rows.push(...disclosureRows({ get cfg() { return ctx.cfg; }, apply: ctx.apply }, slash.arg));
+      rows.push(...disclosureRows({ get cfg() { return ctx.cfg; }, defaultMode: disclosureDefaultOf(models, model), apply: ctx.apply }, slash.arg));
       return rows;
     }
     case "agent": {

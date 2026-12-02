@@ -12,7 +12,8 @@
   import ApprovalPolicyFields from "../ApprovalPolicyFields.svelte";
   import { mcpToolAvailable } from "$lib/tool-selection.js";
   import { disclosureChoice, unlistedTools } from "$lib/chat-quickbar.js";
-  import { schemaBudgetOf } from "$lib/tool-disclosure.js";
+  import { disclosureDefaultOf, schemaBudgetOf } from "$lib/tool-disclosure.js";
+  import type { UiModelOption } from "$lib/framework-models.js";
   import type { ToolPick } from "$lib/builder-tool-picks.js";
   import type { McpCatalogRow, PanelAgentConfig } from "../types.js";
 
@@ -34,8 +35,11 @@
     splitShell?: boolean;
     /** Show another panel section (the approvals note links to Execution's durable-runs switch). */
     onShowSection?: (sectionId: string) => void;
+    /** The provider's models, for the selected model's tool disclosure default (per-tier, from the server). */
+    providerModels?: UiModelOption[];
   }
-  let { config = $bindable(), open, onToggle, toolsToggle, tools: AVAILABLE_TOOLS, shellPresets, mcpCatalog, loadMcpCatalog, splitShell = false, onShowSection }: Props = $props();
+  let { config = $bindable(), open, onToggle, toolsToggle, tools: AVAILABLE_TOOLS, shellPresets, mcpCatalog, loadMcpCatalog, splitShell = false, onShowSection, providerModels = [] }: Props = $props();
+  const disclosureDefault = $derived(disclosureDefaultOf(providerModels, config.model.trim()));
 
   function toggleTool(id: string) {
     const tools = config.tools.includes(id)
@@ -84,8 +88,8 @@
 <ConfigSection id="tools" icon="tool" title="Tools" {open} {onToggle}>
   {#snippet head()}
       <Badge tone={toolsToggle && !toolsToggle.enabled ? "neutral" : "io"}>{toolsToggle && !toolsToggle.enabled ? "Off" : `${toolCountForBadges} selected`}</Badge>
-      <!-- A non-default disclosure mode or a set budget shows while the section is closed; Auto with the default budget stays quiet. -->
-      {#if disclosureChoice({ rawConfig: config.rawConfig }) !== "auto"}<Badge tone="neutral">Disclosure: {disclosureChoice({ rawConfig: config.rawConfig })}</Badge>{/if}
+      <!-- A non-default disclosure mode or a set budget shows while the section is closed; the model's default stays quiet. -->
+      {#if disclosureChoice({ rawConfig: config.rawConfig }, disclosureDefault) !== (disclosureDefault ?? "auto")}<Badge tone="neutral">Disclosure: {disclosureChoice({ rawConfig: config.rawConfig }, disclosureDefault)}</Badge>{/if}
       {#if schemaBudgetOf(config.rawConfig) !== undefined}<Badge tone="neutral" data>Schema budget: {schemaBudgetOf(config.rawConfig)}</Badge>{/if}
   {/snippet}
         {#if toolsToggle}
@@ -110,7 +114,7 @@
         {/if}
         <div class="acp-stack transition-opacity {toolsToggle && !toolsToggle.enabled ? 'pointer-events-none opacity-45' : ''}" aria-disabled={toolsToggle ? !toolsToggle.enabled : undefined}>
         {#if !splitShell}<ShellWorkspaceFields bind:config {shellPresets} />{/if}
-        <ToolDisclosureField bind:rawConfig={config.rawConfig} tools={config.tools} />
+        <ToolDisclosureField bind:rawConfig={config.rawConfig} tools={config.tools} defaultMode={disclosureDefault} />
         <WebSearchProvidersField bind:rawConfig={config.rawConfig} />
         <div class="acp-field">
         <span class="config-label">Quick picks</span>

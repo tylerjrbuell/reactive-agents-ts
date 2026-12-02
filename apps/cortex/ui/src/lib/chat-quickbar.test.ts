@@ -89,8 +89,24 @@ describe("tool disclosure (`.withTools({ disclosure })`)", () => {
     expect(disclosureChoice({ rawConfig: { tools: { disclosure: "all" } } })).toBe("all");
   });
 
-  test("picking Auto stores nothing (it is the framework default) and replaces a legacy index", () => {
-    expect(disclosurePatch({ rawConfig: { tools: { disclosure: "index", builtins: ["read"] } } }, "auto")).toEqual({ rawConfig: { tools: { builtins: ["read"] } } });
+  test("unset reads as the model's tier default (discover on large and frontier), Auto when no model is chosen", () => {
+    expect(disclosureChoice({}, "discover")).toBe("discover");
+    expect(disclosureChoice({}, "auto")).toBe("auto");
+    expect(disclosureChoice({ rawConfig: { tools: { disclosure: "all" } } }, "discover")).toBe("all");
+    expect(disclosureChoice({ rawConfig: { tools: { disclosure: "index" } } }, "discover")).toBe("auto");
+  });
+
+  test("picking the model's tier default stores nothing and replaces a legacy index", () => {
+    expect(disclosurePatch({ rawConfig: { tools: { disclosure: "index", builtins: ["read"] } } }, "auto", "auto")).toEqual({ rawConfig: { tools: { builtins: ["read"] } } });
+    expect(disclosurePatch({}, "discover", "discover")).toEqual({ rawConfig: {} });
+  });
+
+  test("Auto on a model whose default is discover is stored, or the framework would still pick discover", () => {
+    expect(disclosurePatch({}, "auto", "discover")).toEqual({ rawConfig: { tools: { disclosure: "auto" } } });
+  });
+
+  test("with no known default every pick is stored", () => {
+    expect(disclosurePatch({}, "auto")).toEqual({ rawConfig: { tools: { disclosure: "auto" } } });
   });
 
   test("setting it keeps every other rawConfig key; clearing drops an emptied tools object", () => {

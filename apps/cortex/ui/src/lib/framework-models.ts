@@ -24,6 +24,8 @@ export type UiModelOption = {
   value: string;
   label: string;
   thinking?: boolean | null;
+  /** Tool disclosure a run gets on this model when none is set (framework per-tier default); absent = not known. */
+  disclosureDefault?: "auto" | "all" | "discover";
   price?: ModelPrice;
   listedBy?: ModelListedBy;
 };
@@ -58,6 +60,7 @@ type ModelRow = {
   name: string;
   label: string;
   supportsThinking?: boolean | null;
+  disclosureDefault?: "auto" | "all" | "discover";
   price?: ModelPrice;
   listedBy?: ModelListedBy;
 };
@@ -75,6 +78,7 @@ export function mapFrameworkBody(data: { models?: ModelRow[] }): UiModelOption[]
     value: m.name,
     label: m.label,
     ...(m.supportsThinking !== undefined ? { thinking: m.supportsThinking } : {}),
+    ...(m.disclosureDefault ? { disclosureDefault: m.disclosureDefault } : {}),
     ...(m.price ? { price: m.price } : {}),
     ...(m.listedBy ? { listedBy: m.listedBy } : {}),
   }));

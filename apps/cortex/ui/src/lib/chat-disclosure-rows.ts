@@ -6,7 +6,7 @@
  */
 import type { MenuItem } from "./chat-menu.js";
 import { disclosureChoice, disclosurePatch } from "./chat-quickbar.js";
-import { DISCLOSURE_CHOICES, FRAMEWORK_DEFAULT_SCHEMA_BUDGET, disclosureLabel, parseSchemaBudget, schemaBudgetOf, schemaBudgetPatch } from "./tool-disclosure.js";
+import { DISCLOSURE_CHOICES, type DisclosureChoice, FRAMEWORK_DEFAULT_SCHEMA_BUDGET, disclosureLabel, parseSchemaBudget, schemaBudgetOf, schemaBudgetPatch } from "./tool-disclosure.js";
 
 type Patch = Record<string, unknown>;
 
@@ -16,6 +16,8 @@ export const SCHEMA_BUDGET_PRESETS: readonly number[] = [2000, 4000, 8000];
 /** What the rows read and run: the session config (read again when a row runs) and the single-choice apply. */
 export interface DisclosureRowContext {
   readonly cfg: Patch;
+  /** The selected model's tier default (`disclosureDefault` from the server); undefined = no model chosen. */
+  readonly defaultMode?: DisclosureChoice;
   readonly apply: (what: string, patch: Patch) => void | Promise<void>;
 }
 
@@ -25,10 +27,11 @@ export function disclosureRows(ctx: DisclosureRowContext, arg: string): MenuItem
   const has = (...parts: string[]) => q === "" || parts.some((p) => p.toLowerCase().includes(q));
   const rows: MenuItem[] = [];
 
-  const shown = disclosureChoice(ctx.cfg);
+  const shown = disclosureChoice(ctx.cfg, ctx.defaultMode);
   for (const c of DISCLOSURE_CHOICES) {
     if (!has("disclosure", "show", c)) continue;
-    rows.push({ key: `disclosure:${c}`, icon: "eye", label: `Show tools: ${c}`, run: () => ctx.apply(`Tool disclosure: ${c}`, disclosurePatch(ctx.cfg, c)), active: shown === c, hint: "disclosure", detail: disclosureLabel[c] });
+    const mark = c === ctx.defaultMode ? " (default)" : "";
+    rows.push({ key: `disclosure:${c}`, icon: "eye", label: `Show tools: ${c}${mark}`, run: () => ctx.apply(`Tool disclosure: ${c}`, disclosurePatch(ctx.cfg, c, ctx.defaultMode)), active: shown === c, hint: "disclosure", detail: `${disclosureLabel[c]}${ctx.defaultMode === undefined && c === "auto" ? " · default depends on model size" : ""}` });
   }
 
   const budget = schemaBudgetOf(ctx.cfg.rawConfig);

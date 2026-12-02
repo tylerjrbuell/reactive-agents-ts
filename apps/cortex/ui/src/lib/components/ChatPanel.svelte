@@ -42,7 +42,7 @@
   import { selectedTools, terminalChoice } from "$lib/chat-quickbar.js";
   import { EMPTY_CATALOG, loadQuickbarCatalog, type QuickbarCatalog } from "$lib/chat-quickbar-data.js";
   import { quickBarChips, type QuickBarChipContext } from "$lib/chat-quickbar-chips.js";
-  import { composerBar, configGroups } from "$lib/chat-composer-bar.js";
+  import { composerBar, configGroups, disclosureDefaultOf } from "$lib/chat-composer-bar.js";
   import { btwStore } from "$lib/stores/chat-btw.js";
   import { quickAddMcpToChat } from "$lib/mcp-quick-add.js";
   import { autoDiscoverMcp } from "$lib/mcp-tool-discovery.js";
@@ -474,7 +474,7 @@
   const modelThinking = $derived(models.find((m) => m.value === model)?.thinking ?? null);
 
   // The composer bar: the model chip + settings changed from the defaults; the rest sit in its Config popover.
-  const chipCtx: QuickBarChipContext = $derived({ provider, model, modelThinking, thinkingChoice, strategyLabel, pinnedSkillCount: pinned.length, availableSkillCount: skillList?.length ?? 0, documentCount: docs.length, shellPresets: catalog.shellPresets, mcpServers: catalog.mcpServers, mcpDiscovery: catalog.mcpDiscovery, disabledMcpServers: catalog.disabledMcpServers });
+  const chipCtx: QuickBarChipContext = $derived({ provider, model, modelThinking, disclosureDefault: disclosureDefaultOf(models, model), thinkingChoice, strategyLabel, pinnedSkillCount: pinned.length, availableSkillCount: skillList?.length ?? 0, documentCount: docs.length, shellPresets: catalog.shellPresets, mcpServers: catalog.mcpServers, mcpDiscovery: catalog.mcpDiscovery, disabledMcpServers: catalog.disabledMcpServers });
   const allChips = $derived(quickBarChips(cfg, chipCtx));
   const bar = $derived(composerBar(allChips, cfg, chipCtx));
   // The Config rows' current values, shown next to each setting's slash alias in the one command list.

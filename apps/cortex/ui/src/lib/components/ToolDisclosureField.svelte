@@ -3,25 +3,26 @@
    * Tool disclosure and schema budget for the builder panel's Tools section. Maps to
    * `.withTools({ disclosure, schemaBudget })` via `rawConfig.tools`; shares its choices,
    * `disclosurePatch` and budget rules (`tool-disclosure.ts`) with the chat `/tools` picker.
-   * Auto (the framework default) stores nothing; an empty budget is the framework default
+   * The framework default is per model tier (`defaultMode`), marked "(default)" and stored as nothing; an empty budget is the framework default
    * (shown as the placeholder, never written). A summary line states what is in force now
    * (`disclosureSummary`, the same words as the chat Config popover) with a one-click explainer.
    */
   import { disclosureChoice, disclosurePatch } from "$lib/chat-quickbar.js";
   import { disclosureSummary } from "$lib/chat-composer-bar.js";
-  import { DISCLOSURE_CHOICES, FRAMEWORK_DEFAULT_SCHEMA_BUDGET, MIN_SCHEMA_BUDGET, disclosureLabel, parseSchemaBudget, schemaBudgetOf, schemaBudgetPatch, type DisclosureChoice } from "$lib/tool-disclosure.js";
+  import { DISCLOSURE_CHOICES, FRAMEWORK_DEFAULT_SCHEMA_BUDGET, MIN_SCHEMA_BUDGET, disclosureDefaultNote, disclosureLabel, disclosureOptionLabel, parseSchemaBudget, schemaBudgetOf, schemaBudgetPatch, type DisclosureChoice } from "$lib/tool-disclosure.js";
   import { untrack } from "svelte";
   import Select from "$lib/components/kit/Select.svelte";
 
-  let { rawConfig = $bindable(), tools = [] }: { rawConfig: Record<string, unknown>; tools?: readonly string[] } = $props();
+  /** `defaultMode`: the selected model's tier default (server `disclosureDefault`); omit when no model is chosen. */
+  let { rawConfig = $bindable(), tools = [], defaultMode }: { rawConfig: Record<string, unknown>; tools?: readonly string[]; defaultMode?: DisclosureChoice } = $props();
 
-  const current = $derived(disclosureChoice({ rawConfig }));
-  const summary = $derived(disclosureSummary({ tools: [...tools], rawConfig }));
+  const current = $derived(disclosureChoice({ rawConfig }, defaultMode));
+  const summary = $derived(disclosureSummary({ tools: [...tools], rawConfig }, defaultMode));
   const stored = $derived(schemaBudgetOf(rawConfig));
 
   function set(value: string) {
     const choice = DISCLOSURE_CHOICES.find((c): c is DisclosureChoice => c === value);
-    rawConfig = disclosurePatch({ rawConfig }, choice).rawConfig;
+    rawConfig = disclosurePatch({ rawConfig }, choice, defaultMode).rawConfig;
   }
 
   // The field keeps what is typed; only a valid value (or empty) reaches the config, so a half-typed
@@ -42,7 +43,8 @@
 <div class="acp-field">
   <label for="acp-tool-disclosure" class="config-label mb-0 text-[11px]">Tool disclosure</label>
   <Select id="acp-tool-disclosure" class="config-input text-[11px]" value={current} onchange={set}
-    options={DISCLOSURE_CHOICES.map((c) => ({ value: c, label: c === "auto" ? "Auto (default)" : c === "all" ? "All" : "Discover", description: disclosureLabel[c] }))} />
+    options={DISCLOSURE_CHOICES.map((c) => ({ value: c, label: disclosureOptionLabel(c, defaultMode), description: disclosureLabel[c] }))} />
+  <p class="acp-hint leading-relaxed" data-testid="disclosure-default-note">{disclosureDefaultNote(defaultMode)}</p>
   <label for="acp-schema-budget" class="config-label mb-0 mt-2 text-[11px]">Schema budget (tokens)</label>
   <input
     id="acp-schema-budget"

@@ -421,6 +421,14 @@ describe("/tools disclosure + schema budget rows", () => {
     expect(d).toEqual(["Show tools: auto", "Show tools: all", "Show tools: discover"]);
   });
 
+  test("the selected model's tier default is marked and active when nothing is stored", () => {
+    const models = [{ value: "big", label: "Big", disclosureDefault: "discover" as const }];
+    const p = picker("/tools disclosure", { cfg: {}, models, model: "big" });
+    const r = pickerItems(p.ctx);
+    expect(r.find((x) => x.key === "disclosure:discover")).toMatchObject({ label: "Show tools: discover (default)", active: true });
+    expect(r.find((x) => x.key === "disclosure:auto")?.label).toBe("Show tools: auto");
+  });
+
   test("a saved legacy index shows Auto as the active row", () => {
     const r = rows("/tools disclosure", { rawConfig: { tools: { disclosure: "index" } } }).rows;
     expect(r.find((x) => x.key === "disclosure:auto")?.active).toBe(true);

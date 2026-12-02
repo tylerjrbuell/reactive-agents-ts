@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   DISCLOSURE_CHOICES,
+  disclosureDefaultNote,
+  disclosureDefaultOf,
+  disclosureOptionLabel,
   FRAMEWORK_DEFAULT_SCHEMA_BUDGET,
   MIN_SCHEMA_BUDGET,
   disclosureLabel,
@@ -9,6 +12,26 @@ import {
   schemaBudgetOf,
   schemaBudgetPatch,
 } from "./tool-disclosure.js";
+
+describe("per-tier default marker", () => {
+  test("only the model's default choice carries (default)", () => {
+    expect(DISCLOSURE_CHOICES.map((c) => disclosureOptionLabel(c, "discover"))).toEqual(["Auto", "All", "Discover (default)"]);
+    expect(DISCLOSURE_CHOICES.map((c) => disclosureOptionLabel(c, "auto"))).toEqual(["Auto (default)", "All", "Discover"]);
+    expect(DISCLOSURE_CHOICES.map((c) => disclosureOptionLabel(c, undefined))).toEqual(["Auto", "All", "Discover"]);
+  });
+
+  test("the note names the default, or says it depends on model size", () => {
+    expect(disclosureDefaultNote("discover")).toContain("discover");
+    expect(disclosureDefaultNote(undefined)).toContain("depends on model size");
+  });
+
+  test("the default comes from the selected model's row", () => {
+    const models = [{ value: "a", disclosureDefault: "discover" as const }, { value: "b" }];
+    expect(disclosureDefaultOf(models, "a")).toBe("discover");
+    expect(disclosureDefaultOf(models, "b")).toBeUndefined();
+    expect(disclosureDefaultOf(models, "")).toBeUndefined();
+  });
+});
 
 describe("DISCLOSURE_CHOICES", () => {
   test("Auto first, then All, then Discover; every choice is described", () => {

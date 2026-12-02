@@ -29,6 +29,8 @@ export type QuickBarChipContext = {
   model: string;
   /** `false` when the selected model has no thinking mode; `null` when unknown. */
   modelThinking: boolean | null;
+  /** The selected model's tool disclosure default (framework per-tier default, from the server); undefined = no model chosen. */
+  disclosureDefault?: "auto" | "all" | "discover";
   thinkingChoice: "on" | "off" | "auto";
   strategyLabel: string;
   pinnedSkillCount: number;

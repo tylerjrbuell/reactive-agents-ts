@@ -24,6 +24,7 @@ import {
   OLLAMA_AUTH_MESSAGE,
   ollamaListKey,
 } from "../services/ollama-cloud.js";
+import { toolDisclosureDefaultFor, type DisclosureDefault } from "../services/tool-disclosure-default.js";
 import { checkOutboundUrl, noRedirect, type HostResolver } from "../outbound-url.js";
 import {
   installedProviderKeyStore,
@@ -45,6 +46,8 @@ export interface ModelEntry {
   readonly listedBy?: "live" | "static" | "price-book";
   /** true/false from the framework (or Ollama api/show); null = unknown. */
   readonly supportsThinking: boolean | null;
+  /** Tool disclosure a run gets on this model when none is set: the framework's per-tier default. */
+  readonly disclosureDefault: DisclosureDefault;
   /** $/1M token rates from the framework PriceBook; absent = price unknown. Ollama is `source: "local"`, $0. */
   readonly price?: ModelPrice;
 }
@@ -289,6 +292,7 @@ export async function buildModelsResponse(
       provider === "ollama" && m.source === "live" && baseUrl
         ? await ollamaSupportsThinking(listFetch, baseUrl, m.id)
         : m.supportsThinking,
+    disclosureDefault: toolDisclosureDefaultFor(provider, m.id),
     ...withPrice(provider, m.id),
   });
   const models = await Promise.all(resolved.models.map(toEntry));

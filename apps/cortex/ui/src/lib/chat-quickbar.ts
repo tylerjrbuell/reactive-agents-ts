@@ -157,20 +157,27 @@ export const terminalLabel: Readonly<Record<TerminalChoice, string>> = {
 // The choices, labels and budget rules live in tool-disclosure.ts (shared with the Builder field).
 export { DISCLOSURE_CHOICES, disclosureLabel, type DisclosureChoice };
 
-/** The session's effective choice from `rawConfig.tools.disclosure`: unset, legacy `index` and unknown values read as Auto. */
-export function disclosureChoice(cfg: Cfg): DisclosureChoice {
-  return normalizeDisclosure(obj(obj(cfg.rawConfig).tools).disclosure);
+/**
+ * The session's effective choice from `rawConfig.tools.disclosure`. Legacy `index` and unknown
+ * values read as Auto. Unset reads as `defaultMode` (the selected model's tier default, from the
+ * server); with no model chosen yet it reads as Auto, the default on local and mid models.
+ */
+export function disclosureChoice(cfg: Cfg, defaultMode?: DisclosureChoice): DisclosureChoice {
+  const saved = obj(obj(cfg.rawConfig).tools).disclosure;
+  return saved === undefined ? (defaultMode ?? "auto") : normalizeDisclosure(saved);
 }
 
 /**
- * Set `rawConfig.tools.disclosure`, keeping every other rawConfig key. Auto (or `undefined`)
- * clears it: Auto is the framework default, so Cortex stores nothing. `rawConfig` is
- * replaced whole by the PATCH, so the merge happens here.
+ * Set `rawConfig.tools.disclosure`, keeping every other rawConfig key. `undefined`, or the
+ * model's tier default (`defaultMode`), clears it so the framework default applies and follows
+ * a model change; any other pick is stored, Auto included (on a large or frontier model Auto is
+ * not the default). With no known default every pick is stored. `rawConfig` is replaced whole
+ * by the PATCH, so the merge happens here.
  */
-export function disclosurePatch(cfg: Cfg, choice: DisclosureChoice | undefined): { rawConfig: Record<string, unknown> } {
+export function disclosurePatch(cfg: Cfg, choice: DisclosureChoice | undefined, defaultMode?: DisclosureChoice): { rawConfig: Record<string, unknown> } {
   const raw = { ...obj(cfg.rawConfig) };
   const tools = { ...obj(raw.tools) };
-  if (choice === undefined || choice === "auto") delete tools.disclosure;
+  if (choice === undefined || choice === defaultMode) delete tools.disclosure;
   else tools.disclosure = choice;
   if (Object.keys(tools).length > 0) raw.tools = tools;
   else delete raw.tools;

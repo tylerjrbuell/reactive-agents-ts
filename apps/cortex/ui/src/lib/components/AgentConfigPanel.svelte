@@ -357,7 +357,7 @@
 
   {#if !compact && shows("tools")}
     <ToolsSection bind:config open={isOpen("tools")} onToggle={() => toggle("tools")}
-      {toolsToggle} tools={AVAILABLE_TOOLS} {shellPresets} {mcpCatalog} {loadMcpCatalog} splitShell={navMembers !== null} onShowSection={showSection} />
+      {toolsToggle} tools={AVAILABLE_TOOLS} {shellPresets} {mcpCatalog} {loadMcpCatalog} splitShell={navMembers !== null} onShowSection={showSection} {providerModels} />
   {/if}
 
   {#if navMembers?.includes("shell")}
