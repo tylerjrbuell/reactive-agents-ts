@@ -289,6 +289,30 @@ function codeDidNotExecute(toolName: string, value: unknown): boolean {
 }
 
 /**
+ * True when a tool's own payload says nothing ran: `{ executed: false }` with
+ * no `exitCode` (no process ran, so there is no exit status). code-execute
+ * returns this for input refused before execution (shell input, an
+ * unsupported language, no python3). Code that ran and failed carries an
+ * exit code and is not matched. Accepts the raw object or its JSON string.
+ */
+function payloadSaysNothingRan(value: unknown): boolean {
+  let payload: unknown = value;
+  if (typeof value === "string") {
+    try {
+      payload = JSON.parse(value);
+    } catch {
+      return false;
+    }
+  }
+  if (typeof payload !== "object" || payload === null) return false;
+  return Reflect.get(payload, "executed") === false && !("exitCode" in payload);
+}
+
+/** True for the tool service's typed "no such tool" failure: the call never reached a handler. */
+const isToolNotFound = (e: unknown): boolean =>
+  typeof e === "object" && e !== null && Reflect.get(e, "_tag") === "ToolNotFoundError";
+
+/**
  * Normalize tool-specific raw output to compact semantic representations.
  */
 function normalizeObservation(toolName: string, result: string, exposedTools?: ReadonlySet<string>): string {
@@ -701,7 +725,7 @@ export function executeNativeToolCall(
     /** Characters the conversation already holds; bounds a full recall read (attend/recall-read.ts). */
     contextUsedChars?: number;
   },
-): Effect.Effect<{ content: string; parts?: readonly ContentPart[]; success: boolean; storedKey?: string; delegatedToolsUsed?: readonly string[]; subAgentLedger?: RunLedger; childEnvelopes?: readonly SubAgentChildEnvelope[]; extractedFact?: string; fullContent?: string; spilled?: ScratchpadSpills }, never> {
+): Effect.Effect<{ content: string; parts?: readonly ContentPart[]; success: boolean; storedKey?: string; delegatedToolsUsed?: readonly string[]; subAgentLedger?: RunLedger; childEnvelopes?: readonly SubAgentChildEnvelope[]; extractedFact?: string; fullContent?: string; spilled?: ScratchpadSpills; notExecuted?: boolean }, never> {
   return toolService
     .execute({
       toolName: toolCall.name,
@@ -799,7 +823,9 @@ export function executeNativeToolCall(
             .trim();
         }
 
-        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent, ...(spilled.length > 0 ? { spilled } : {}) };
+        // The tool's own report that nothing ran (open-work.ts owes no work for it).
+        const notExecuted = !success && payloadSaysNothingRan(r.result);
+        return { content, ...(stringified.parts ? { parts: stringified.parts } : {}), success, ...(notExecuted ? { notExecuted: true } : {}), storedKey, delegatedToolsUsed,...(subAgentLedger ? { subAgentLedger } : {}), ...(childEnvelopes.length > 0 ? { childEnvelopes } : {}), extractedFact, fullContent, ...(spilled.length > 0 ? { spilled } : {}) };
       }),
       Effect.catchAll((e) => {
         const msg = e instanceof Error ? e.message : String(e);
@@ -820,6 +846,7 @@ export function executeNativeToolCall(
           return Effect.succeed({
             content: `[Tool error: ${msg}. ${suggestion} Use EXACT tool names from the system prompt.]`,
             success: false,
+            notExecuted: true,
           });
         }
         // The recovery hint used to fire only on the legacy text-parse path,
@@ -830,6 +857,8 @@ export function executeNativeToolCall(
         return Effect.succeed({
           content: `[Tool error: ${msg}${getRecoveryHint(toolCall.name, msg, config?.exposedToolNames, config?.toolSchema)}]`,
           success: false,
+          // A tool not on the surface never reached a handler: nothing ran.
+          ...(isToolNotFound(e) ? { notExecuted: true } : {}),
         });
       }),
     );

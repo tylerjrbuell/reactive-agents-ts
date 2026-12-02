@@ -90,6 +90,15 @@ export const ObservationResultSchema = Schema.Struct({
    */
   trustJustification: Schema.optional(Schema.String),
   /**
+   * The call never ran. Either the harness refused it before execution (tool
+   * policy, call budget, approval, a tool not on the surface), or the tool
+   * reported that nothing was executed (a payload `{ executed: false }` with
+   * no exit code, e.g. shell input sent to `code-execute`). Set only on a
+   * failed result. Open work (`kernel/loop/open-work.ts`) never counts such a
+   * call as owed work: nothing it was meant to do was attempted.
+   */
+  notExecuted: Schema.optional(Schema.Literal(true)),
+  /**
    * Child completion envelopes (Wave 5.3 delegation-laundering join). Stamped
    * only on delegation-tool observations (`spawn-agent` / `spawn-agents`,
    * single or batch — one entry per child). The parent terminal joins these

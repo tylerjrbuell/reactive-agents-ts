@@ -43,9 +43,12 @@
 //                        the named tool (comprehend/owed-tools.ts: the
 //                        surface ships every owed tool, so this is the
 //                        fallback for a tool that cannot ship).
-//   failed-write         an owed action call that failed and never succeeded
-//                        later, and whose goal was not met another way
-//                        (`failedCallGoalMet`): `evidence`.
+//   failed-write         an owed action call that ran, failed and never
+//                        succeeded later, and whose goal was not met another
+//                        way (`failedCallGoalMet`): `evidence`. A call that
+//                        never ran (`observationResult.notExecuted`: refused
+//                        before execution, a tool not on the surface, or the
+//                        tool's own "nothing was executed") owes nothing.
 //   refused-answer-turn  an owed action call an answer turn made and the
 //                        harness refused (it never ran): `evidence`.
 //
@@ -229,8 +232,8 @@ function collectOpenWork(
   }
 
   // Owed action calls that never ran (refused on an answer turn) or failed.
-  // In plan posture the posture's own block of a write records as a failed
-  // call: advisory, like the named write above.
+  // In plan posture an owed failed call is advisory, like the named write
+  // above. (A tool-policy block of the write never ran: it is skipped below.)
   const addOwed = (text: string, source: OpenWorkSource, tool: string): void =>
     isPlanPosture(input) ? addAdvisory(`${text} (advisory: ${ADVISORY_TEXT["plan-posture"]})`, source, "plan-posture") : add(text, source, "evidence", [tool]);
   const steps = state.steps;
@@ -255,6 +258,9 @@ function collectOpenWork(
   steps.forEach((s, at) => {
     const r = s.metadata?.observationResult;
     if (s.type !== "observation" || r?.success !== false || s.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) return;
+    // A call that never ran owes nothing (spike S2 rw-7: `bun test` sent to
+    // code-execute, refused as shell input, held 6 of 6 solved runs to failure).
+    if (r.notExecuted === true) return;
     const due = owed(r.toolName, at);
     if (due === undefined || failedCallGoalMet(steps, at, due.tool, due.series, schemaOf)) return;
     addOwed(`the \`${due.tool}\` call failed and no later \`${due.tool}\` call succeeded, so its action is not done`, "failed-write", due.tool);

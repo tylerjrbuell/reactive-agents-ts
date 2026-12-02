@@ -64,6 +64,12 @@ import type { ToolSchema } from "../attend/tool-formatting.js";
 import { conversationChars } from "../attend/recall-read.js";
 import { standingRunControl } from "../../utils/run-control-race.js";
 
+/**
+ * Marks a call refused before execution (tool policy, call budget, approval,
+ * no tool service): it never ran, so open work never owes it (open-work.ts).
+ */
+const NEVER_RAN = { notExecuted: true } as const;
+
 export interface ToolObserveContext {
   readonly iteration: number;
   readonly phase: "act";
@@ -507,7 +513,7 @@ export function executeToolAndObserve(
       if (decision.blocked) {
         const obsStep = makeStep("observation", decision.message, {
           toolCallId: ctx.callId,
-          observationResult: makeObservationResult(toolName, false, decision.message),
+          observationResult: makeObservationResult(toolName, false, decision.message, NEVER_RAN),
         });
         return {
           obsStep,
@@ -528,7 +534,7 @@ export function executeToolAndObserve(
       return {
         obsStep: makeStep("observation", budgetRefusal, {
           toolCallId: ctx.callId,
-          observationResult: makeObservationResult(toolName, false, budgetRefusal),
+          observationResult: makeObservationResult(toolName, false, budgetRefusal, NEVER_RAN),
         }),
         content: budgetRefusal,
         success: false,
@@ -597,7 +603,7 @@ export function executeToolAndObserve(
       return {
         obsStep: makeStep("observation", preflightRefusal, {
           toolCallId: ctx.callId,
-          observationResult: makeObservationResult(toolName, false, preflightRefusal),
+          observationResult: makeObservationResult(toolName, false, preflightRefusal, NEVER_RAN),
         }),
         content: preflightRefusal,
         success: false,
@@ -616,7 +622,7 @@ export function executeToolAndObserve(
     if (approval.gated && !approval.approved) {
       const obsStep = makeStep("observation", approval.message, {
         toolCallId: ctx.callId,
-        observationResult: makeObservationResult(toolName, false, approval.message),
+        observationResult: makeObservationResult(toolName, false, approval.message, NEVER_RAN),
       });
       return {
         obsStep,
@@ -633,7 +639,7 @@ export function executeToolAndObserve(
       const content = `[Tool "${toolName}" requested but ToolService is not available]`;
       const obsStep = makeStep("observation", content, {
         toolCallId: ctx.callId,
-        observationResult: makeObservationResult(toolName, false, content),
+        observationResult: makeObservationResult(toolName, false, content, NEVER_RAN),
       });
       return {
         obsStep,
@@ -823,6 +829,8 @@ export function executeToolAndObserve(
       // display text) so the parent terminal can join them worst-of. Set only
       // on delegation-tool results; every other tool is byte-identical.
       ...(exec.childEnvelopes && exec.childEnvelopes.length > 0 ? { childEnvelopes: [...exec.childEnvelopes] } : {}),
+      // The tool said nothing ran, or the tool is not on the surface (tool-execution.ts).
+      ...(exec.notExecuted === true ? { notExecuted: true } : {}),
     });
     // Attach a structured VerificationResult when the caller passes a
     // verifier + context (the kernel's batch path always does; the single

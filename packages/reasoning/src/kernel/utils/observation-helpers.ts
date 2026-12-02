@@ -89,6 +89,8 @@ export function makeObservationResult(
   options?: {
     readonly delegatedToolsUsed?: readonly string[];
     readonly childEnvelopes?: readonly NonNullable<ObservationResult["childEnvelopes"]>[number][];
+    /** The call never ran (see `ObservationResult.notExecuted`); kept only on a failed result. */
+    readonly notExecuted?: boolean;
   },
 ): ObservationResult {
   const category = categorizeToolName(toolName);
@@ -111,6 +113,7 @@ export function makeObservationResult(
     ...(options?.childEnvelopes && options.childEnvelopes.length > 0
       ? { childEnvelopes: [...options.childEnvelopes] }
       : {}),
+    ...(options?.notExecuted === true && !success ? { notExecuted: true } : {}),
     trustLevel: isTrusted ? "trusted" : "untrusted",
     ...(isTrusted ? { trustJustification: GRANDFATHER_TRUST_JUSTIFICATION } : {}),
   };

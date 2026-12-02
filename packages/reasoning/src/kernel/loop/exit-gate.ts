@@ -43,10 +43,11 @@
  *
  * The MODEL proposes too (Plan 9 item 2b): a final answer the model writes in
  * the think stage is a `proposedBy: "model"` proposal (`decide/model-exit-proposal.ts`).
- * It is not a stop, so it never hands off and never spends the guards' one
+ * It is not a stop, so it never spends the guards' one
  * deny-once nudge: with work outstanding it is denied (`deny`: the run
- * continues with the outstanding list as guidance) every time it is proposed,
- * and the iteration cap bounds it.
+ * continues with the outstanding list as guidance). A finished answer repeated
+ * after 2 denials with no tool call between is released as a `handoff`
+ * (`model-answer-bound.ts`); otherwise the iteration cap bounds it.
  *
  * Every disposition is recorded twice: a `harness_signal` step carrying typed
  * `metadata.exitGate`, and an `exit_gate` guard-fired event. The proposing
@@ -95,6 +96,7 @@ import { answerGap, evidenceAfter, hasHandoffMaterial, latestModelDraft } from "
 export { hasHandoffMaterial, latestModelDraft };
 import { todoWrapUpAwaitingReply } from "../capabilities/decide/todo-wrap-up.js";
 import { artifactAnswer, deliverableEvidenceVerified, type DeliverableDecision } from "./runner-helpers/deliverable-decision.js";
+import { emitModelAnswerBoundRelease, modelDenialsSinceLastToolCall, modelDenialsSpent } from "./model-answer-bound.js";
 
 /** The guard that proposed an exit. */
 export type ExitProposer =
@@ -456,11 +458,15 @@ export function disposeExit(args: {
   readonly budgetAnswerTurn?: boolean;
   /** An answer turn (a record with `answerTurnAt`) was already granted this run. */
   readonly answerTurnGiven?: boolean;
+  /** The model's answer was already denied the bounded number of times with no tool call between (model-answer-bound.ts). */
+  readonly modelDenialsSpent?: boolean;
 }): ExitGateDecision {
   if (args.outstanding.length === 0) return "accept";
   if (args.unmeetableOnly === true) return args.hasMaterial ? "handoff" : "accept";
-  // The model's answer is not a stop: deny it while work is outstanding (the cap bounds the run).
-  if (args.proposedBy === "model") return "deny";
+  // The model's answer is not a stop: deny it while work is outstanding.
+  // Bounded (model-answer-bound.ts): a finished answer repeated with no tool
+  // call between ends the denials and ships as a partial handoff.
+  if (args.proposedBy === "model") return args.modelDenialsSpent === true ? "handoff" : "deny";
   // One more think fits while `llmCalls < maxIterations` (the runner's own loop
   // bound; a guard runs after this turn's call was counted). Run
   // 01M73FK911EPZWMJAGSFZ7FPNB: `< maxIterations - 1` saw no room at llmCalls 9
@@ -670,6 +676,9 @@ export function proposeExit(args: {
     // denial is an answer turn, and the next think call withholds tools.
     const answerOnly = work.length === 0;
     const history = gateHistory(state.steps, args.maxIterations); // a spent cap's reservation does not count (resume)
+    // Bounds only a finished answer held over work (an answer-shape item keeps its own paths).
+    const gap = answerGap(state, judged);
+    const modelBound = proposal.proposedBy === "model" && (gap === undefined || !outstanding.includes(gap)) && modelDenialsSpent(history);
     const decision = disposeExit({
       ...(progress === undefined
         ? {}
@@ -687,7 +696,11 @@ export function proposeExit(args: {
       budgetAnswerTurn: args.input.harness?.budgetAnswerTurn === true,
       // An answer turn spent on a refused tool call was never answered: re-asked once.
       answerTurnGiven: history.some((s) => s.metadata?.exitGate?.answerTurnAt !== undefined) && !answerTurnReaskDue(history),
+      modelDenialsSpent: modelBound,
     });
+    if (modelBound && !unmeetableOnly && outstanding.length > 0) {
+      yield* emitModelAnswerBoundRelease({ taskId: args.taskId, iteration: state.iteration, denials: modelDenialsSinceLastToolCall(history), outstanding });
+    }
     const progressDenial = decision === "deny-once" && exitDeniedBefore(history) && progress?.writeProgress === true;
     const answerTurn = decision === "deny-once" && answerOnly;
     const record: ExitGateRecord = {
