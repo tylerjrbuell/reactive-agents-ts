@@ -28,6 +28,7 @@ import { t0DeterministicSession } from "./sessions/t0-deterministic.js"
 import { reliabilitySession } from "./sessions/reliability.js"
 import { saveBaseline, loadBaseline, computeDrift, exceedsThreshold, baselineCells, assertBaselineCells } from "./ci.js"
 import { resolveTasks, assertNonEmptySelection } from "./session.js"
+import { parseSeedArg } from "./seed.js"
 import { ALL_TASKS } from "./runner.js"
 import type { BenchmarkSession, SessionReport } from "./types.js"
 
@@ -188,6 +189,8 @@ export interface CliArgs {
   verbose?: boolean
   judgeUrl?: string
   allowContention?: boolean
+  /** Raw `--seed <base>` (validated by `parseSeedArg`): run i of every arm uses seed base+i. */
+  seed?: string
 }
 
 export function parseArgs(argv: string[]): CliArgs {
@@ -217,6 +220,9 @@ export function parseArgs(argv: string[]): CliArgs {
       case "--gate":         args.gate = next?.split(","); i++; break
       // Run despite host contention (foreign Ollama model/client, high load); recorded in provenance.
       case "--allow-contention": args.allowContention = true; break
+      // `--seed <base>` — seeded paired runs (seed.ts): run i of every variant
+      // decodes with seed base+i, so the gate's arms pair per run index.
+      case "--seed":         args.seed = next; i++; break
     }
   }
   return args
@@ -253,6 +259,12 @@ async function main() {
     }
     if (args.verbose) session = { ...session, logLevel: "verbose" } as typeof session
     if (args.judgeUrl) session = { ...session, judgeUrl: args.judgeUrl } as typeof session
+    const seedArg = parseSeedArg(args.seed, session.runs ?? 1)
+    if (!seedArg.ok) {
+      console.error(seedArg.error)
+      process.exit(2)
+    }
+    if (seedArg.seed !== undefined) session = { ...session, seed: seedArg.seed } as typeof session
     // Filter the session's models to a subset (by id or model string), keeping
     // each model's declared contextTier — e.g. run frontier tiers now and add
     // the local tier later. NOTE: runner.ts's output-file writer does a

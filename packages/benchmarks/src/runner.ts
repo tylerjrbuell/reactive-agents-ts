@@ -12,8 +12,8 @@ import { BENCHMARK_TASKS } from "./task-registry.js";
 import { ReactiveAgents } from "@reactive-agents/runtime";
 import { createRuntime } from "@reactive-agents/runtime";
 import type { RuntimeOptions } from "@reactive-agents/runtime";
-import { mkdtempSync, rmSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from "node:fs"
-import { benchRunDirPrefix, cleanupStaleBenchDirs } from "./bench-dirs.js"
+import { rmSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from "node:fs"
+import { cleanupStaleBenchDirs, openRunDir } from "./bench-dirs.js"
 import { join } from "node:path"
 import { execSync } from "node:child_process"
 import { serve } from "@reactive-agents/runtime-shim"
@@ -661,7 +661,7 @@ export async function runSession(
   const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   const replayCommand =
     `bun run --cwd packages/benchmarks bench --session ${session.id} --run-id ${runId}` +
-    (judgeUrlForGuard ? ` --judge-url ${judgeUrlForGuard}` : "");
+    (judgeUrlForGuard ? ` --judge-url ${judgeUrlForGuard}` : "") + (session.seed !== undefined ? ` --seed ${session.seed}` : "");
   // Both branches (with/without judge URL) collapsed: when judge wasn't probed,
   // probedJudgeModelSha/CodeSha are undefined and the nullish-coalesce yields
   // the sentinel naturally.
@@ -790,7 +790,7 @@ export async function runSession(
         const runScores: RunScore[] = []
 
         for (let i = 0; i < runCount; i++) {
-          const tmpDir = mkdtempSync(join(process.cwd(), benchRunDirPrefix()))
+          const { dir: tmpDir, run: seeded, fields: seedFields } = openRunDir(process.cwd(), session.seed, i, task.id) // --seed: base+i, pinned dir (seed.ts)
           try {
             writeFixtures(task, tmpDir)
             // Suppress agent output in silent and progress modes
@@ -811,9 +811,9 @@ export async function runSession(
                 // model-invented writes (report.md, generate.ts) land in the
                 // sandbox — not the repo root — where scoreTask reads them and
                 // the per-cell `finally` cleans them up. Concurrency-safe (ALS).
-                result = await withFileRoot(tmpDir, () =>
+                result = await seeded(() => withFileRoot(tmpDir, () =>
                   dispatch(task, model, variant, tmpDir, taskTimeoutMs, session.traceDir),
-                )
+                ))
               } finally {
                 console.log = consoleLog;
                 console.error = consoleError;
@@ -823,9 +823,9 @@ export async function runSession(
                 process.stdout.write = stdoutWrite;
               }
             } else {
-              result = await withFileRoot(tmpDir, () =>
+              result = await seeded(() => withFileRoot(tmpDir, () =>
                 dispatch(task, model, variant, tmpDir, taskTimeoutMs, session.traceDir),
-              )
+              ))
             }
             abstentionInputs.push({
               abstainExpected: task.abstainExpected ?? false,
@@ -856,7 +856,7 @@ export async function runSession(
               ...(diagnosis ? { diagnosis } : {}),
               ...(trust ? { trust } : {}),
               ...(result.billedTokens != null ? { billedTokens: result.billedTokens } : {}),
-              ...(result.cacheReadTokens != null ? { cacheReadTokens: result.cacheReadTokens } : {}),
+              ...(result.cacheReadTokens != null ? { cacheReadTokens: result.cacheReadTokens } : {}), ...seedFields,
             })
             if (diagnosis) {
               const diagLine = formatDiagnosisLine(diagnosis);

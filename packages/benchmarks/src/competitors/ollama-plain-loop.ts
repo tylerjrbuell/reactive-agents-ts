@@ -3,6 +3,7 @@ import { dirname, isAbsolute, relative, resolve } from "node:path"
 import { errorMessage } from "@reactive-agents/core"
 import type { CompetitorRunner, TaskRunResult } from "./types.js"
 import type { BenchmarkTask, ModelVariant } from "../types.js"
+import { envSeed } from "../seed.js"
 
 /**
  * Plain tool-loop baseline: the loop a developer writes by hand against
@@ -21,6 +22,16 @@ import type { BenchmarkTask, ModelVariant } from "../types.js"
  * endpoint ignores `num_ctx`, so it runs at the server default context (4096).
  */
 export const PLAIN_LOOP_OPTIONS = { temperature: 0.3, num_ctx: 32_768 } as const
+
+/**
+ * Request options for one plain-loop call: {@link PLAIN_LOOP_OPTIONS} plus the
+ * run's decoding seed when a seeded bench run set one (`--seed`, seed.ts), the
+ * same seed the RA arm's provider reads. Unseeded: no `seed` key, as before.
+ */
+export function plainLoopOptions(env: Readonly<Record<string, string | undefined>> = process.env): Record<string, number> {
+  const seed = envSeed(env)
+  return seed === undefined ? { ...PLAIN_LOOP_OPTIONS } : { ...PLAIN_LOOP_OPTIONS, seed }
+}
 
 /** Tool names the plain loop exposes (printed per arm in reports). */
 export const PLAIN_LOOP_TOOLS = ["file-read", "file-write"] as const
@@ -119,7 +130,7 @@ export const ollamaPlainLoopRunner: CompetitorRunner = {
         const res = await fetch(`${OLLAMA_URL}/api/chat`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ model: model.model, messages, tools, stream: false, options: PLAIN_LOOP_OPTIONS }),
+          body: JSON.stringify({ model: model.model, messages, tools, stream: false, options: plainLoopOptions() }),
           signal: abort.signal,
         })
         const body = (await res.json()) as OllamaChatResponse

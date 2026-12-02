@@ -1,10 +1,12 @@
 /**
- * Per-cell benchmark temp dirs (`.bench-run-<pid>-*`) and the sweep that
+ * Per-cell benchmark temp dirs (`.bench-run-<pid>-*`, or the pinned
+ * `.bench-run-seed<seed>-<task>` of a seeded run), how a run opens one, and the sweep that
  * removes ones leaked by killed/crashed runs without touching a concurrent
  * session's live fixtures.
  */
-import { readdirSync, rmSync, statSync } from "node:fs"
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path"
+import { localDateOf, seedForRun, seededWorkDir, withRunSeed } from "./seed.js"
 
 /** Prefix of a per-cell temp dir owned by this process: `.bench-run-<pid>-`. */
 export const benchRunDirPrefix = (pid: number = process.pid): string => `.bench-run-${pid}-`
@@ -61,4 +63,29 @@ export function cleanupStaleBenchDirs(baseDir: string = process.cwd()): number {
     /* readdir failed (cwd gone?) — nothing to sweep */
   }
   return removed
+}
+
+/** One run's work dir plus its seed scope (see `seed.ts`). */
+export interface RunDir {
+  /** Absolute work dir; fixture tasks name it in the task text. */
+  readonly dir: string
+  /** Run a dispatch under this run's decoding seed (no seed: runs it untouched). */
+  readonly run: <T>(fn: () => Promise<T>) => Promise<T>
+  /** RunScore fields for a seeded run (`seed`, `workDir`, `promptDate`); `{}` unseeded. */
+  readonly fields: { readonly seed?: number; readonly workDir?: string; readonly promptDate?: string }
+}
+
+/**
+ * Open the work dir for repeat `runIndex` of a cell. Unseeded: a fresh
+ * pid-scoped random dir, as always. Seeded (`seedBase` set): seed
+ * `seedBase + runIndex` and a pinned dir, so arm A run i and arm B run i send
+ * the same task text and decode with the same seed.
+ */
+export function openRunDir(baseDir: string, seedBase: number | undefined, runIndex: number, taskId: string): RunDir {
+  const seed = seedForRun(seedBase, runIndex)
+  if (seed === undefined) {
+    return { dir: mkdtempSync(join(baseDir, benchRunDirPrefix())), run: (fn) => fn(), fields: {} }
+  }
+  const dir = seededWorkDir(baseDir, seed, taskId)
+  return { dir, run: (fn) => withRunSeed(seed, fn), fields: { seed, workDir: dir, promptDate: localDateOf() } }
 }

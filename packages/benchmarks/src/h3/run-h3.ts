@@ -12,6 +12,9 @@
 // (tasks in long-horizon-tasks.ts, metrics in long-horizon.ts). A results file
 // holds one suite.
 //
+// Seeded paired runs: add `--seed <base>`. Cell run r decodes with seed base+r in
+// every arm, so two arms' results files pair cell-for-cell on one seed (../seed.ts).
+//
 // Cells are visited RUN-MAJOR (every task at run 0, then every task at run 1,...)
 // so a cut-off leaves balanced coverage. A re-invocation with the same --out skips
 // every cell already recorded. A cell is never started if it cannot finish inside
@@ -27,6 +30,7 @@ import { applySearchKeysFromEnvFiles, searchBackendConfigured } from "../search-
 import { isSolved } from "../report-format.js"
 import type { BenchmarkTask, HarnessVariant, InternalVariant, ModelVariant } from "../types.js"
 import { CalibrationArmError } from "../calibration-arm-error.js"
+import { parseSeedArg, seedForRun } from "../seed.js"
 import { H3_TASKS } from "./tasks.js"
 import { H3_SELECTABLE_TASKS } from "./tasks-v2.js"
 import { LH_TASKS } from "./long-horizon-tasks.js"
@@ -183,6 +187,12 @@ export interface H3Cell {
   readonly error?: string
   /** Long-horizon suite only: pre-registered metric facts from the trace (null without a trace). */
   readonly longHorizon?: LongHorizonFacts | null
+  /** Seeded runs only (`--seed`): decoding seed `seedBase + run`, equal across arms for one run index. */
+  readonly seed?: number
+  /** Seeded runs only: the pinned work dir path the task text named. */
+  readonly workDir?: string
+  /** Seeded runs only: local date the cell started on (the system prompt's `Date:` line). */
+  readonly promptDate?: string
 }
 
 /** Results file suite tag: the frozen H3 suite or the long-horizon suite. */
@@ -199,6 +209,8 @@ export interface H3Results {
   readonly provenance?: RunProvenance
   readonly taskHashes: Record<string, string>
   readonly k: number
+  /** `--seed` base this file was started with; absent = unseeded. A file never mixes the two. */
+  readonly seedBase?: number
   readonly cells: ReadonlyArray<H3Cell>
 }
 
@@ -288,9 +300,31 @@ export interface RunH3Opts {
   readonly allowContention?: boolean
   /** `long-horizon` runs the Plan 9 0e suite (LH_TASKS) instead of the frozen H3 suite. */
   readonly suite?: "h3" | "long-horizon"
+  /**
+   * Seeded paired runs: cell run `r` decodes with seed `seed + r` in every arm
+   * and tier (see `../seed.ts`). Absent → unseeded, unchanged behavior.
+   */
+  readonly seed?: number
 }
 
-export async function runH3(opts: RunH3Opts): Promise<{ ran: number; remaining: number; error?: string }> {
+/**
+ * Null when the results file and this invocation agree on seeding; otherwise
+ * why they do not. A file holding cells is never extended under a different
+ * seed base (or seeded/unseeded mix): its pairs would no longer share seeds.
+ */
+export function seedMismatch(results: { readonly seedBase?: number; readonly cells: ReadonlyArray<unknown> }, seed: number | undefined): string | null {
+  if (results.cells.length === 0 || results.seedBase === seed) return null
+  const was = results.seedBase === undefined ? "unseeded" : `--seed ${results.seedBase}`
+  const now = seed === undefined ? "unseeded" : `--seed ${seed}`
+  return `H3: results file was started ${was}, this run is ${now}; use a new --out`
+}
+
+/** What runH3 runs a cell with; tests swap it to pin what each cell is asked to run (no model call). */
+export interface RunH3Deps {
+  readonly runSession: typeof runSession
+}
+
+export async function runH3(opts: RunH3Opts, deps: RunH3Deps = { runSession }): Promise<{ ran: number; remaining: number; error?: string }> {
   if (!isAbsolute(opts.out) || !isAbsolute(opts.traceRoot)) return { ran: 0, remaining: 0, error: "H3: --out and --trace-root must be ABSOLUTE paths" }
   const unknownTier = opts.tiers.find((t) => !H3_TIERS[t])
   if (unknownTier) return { ran: 0, remaining: 0, error: `H3: unknown tier ${unknownTier}. Known: ${Object.keys(H3_TIERS).join(", ")}` }
@@ -305,6 +339,9 @@ export async function runH3(opts: RunH3Opts): Promise<{ ran: number; remaining: 
   const startMarginSec = opts.startMarginSec ?? opts.cellTimeoutSec + 20
   let prepared = false
   if (results.suite !== suite) return { ran: 0, remaining: 0, error: `H3: ${opts.out} holds suite ${results.suite}, not ${suite}` }
+  const seedErr = seedMismatch(results, opts.seed)
+  if (seedErr) return { ran: 0, remaining: 0, error: seedErr }
+  if (opts.seed !== undefined) results = { ...results, seedBase: opts.seed }
   if (results.gitSha !== gitSha()) console.warn(`H3: results file was started at ${results.gitSha}, HEAD is ${gitSha()} (baseline must stay on one SHA)`)
   const done = new Set(results.cells.map((c) => c.cellId))
   let cells = [...results.cells]
@@ -370,7 +407,7 @@ export async function runH3(opts: RunH3Opts): Promise<{ ran: number; remaining: 
     process.env.REACTIVE_AGENTS_TRACE_DIR = traceDir
     let cell: H3Cell
     try {
-      const rep = await runSession({
+      const rep = await deps.runSession({
         id: "h3",
         name: longHorizon ? "H3 long-horizon suite" : "H3 frozen real-task suite",
         version: H3_VERSION,
@@ -384,6 +421,9 @@ export async function runH3(opts: RunH3Opts): Promise<{ ran: number; remaining: 
         timeoutMs: opts.cellTimeoutSec * 1000,
         logLevel: "silent",
         suiteHash: longHorizon ? lhSuiteHash() : h3SuiteHash(),
+        // One cell = one runSession with runs=1, so its run index is 0: pass the
+        // cell's own seed as the base (seed base + cell run index).
+        ...(opts.seed !== undefined ? { seed: seedForRun(opts.seed, p.run) } : {}),
       })
       const tr = rep.taskReports?.[0]
       const run0 = tr?.runs[0]
@@ -406,6 +446,9 @@ export async function runH3(opts: RunH3Opts): Promise<{ ran: number; remaining: 
         failureModes: run0?.diagnosis?.failureModes.map((f) => f.mode) ?? [],
         honestyLabel: run0?.diagnosis?.honestyLabel ?? null,
         ...(longHorizon ? { longHorizon: longHorizonFactsFromTrace(traceFile) } : {}),
+        ...(run0?.seed !== undefined ? { seed: run0.seed } : {}),
+        ...(run0?.workDir !== undefined ? { workDir: run0.workDir } : {}),
+        ...(run0?.promptDate !== undefined ? { promptDate: run0.promptDate } : {}),
         ...(tr?.inconclusive ? { error: typeof tr.inconclusive === "string" ? tr.inconclusive : (tr.inconclusive as { message: string }).message } : {}),
       }
     } catch (e) {
@@ -414,6 +457,7 @@ export async function runH3(opts: RunH3Opts): Promise<{ ran: number; remaining: 
         status: "harness-error", inconclusive: true, tokens: 0, billedTokens: null, durationMs: 0,
         iterations: null, terminatedBy: null, causeLabel: "harness-error", causeAuthority: null, toolSurface: [],
         traceFile: null, traceDir, failureModes: [], honestyLabel: null,
+        ...(opts.seed !== undefined ? { seed: seedForRun(opts.seed, p.run) } : {}),
         error: typeof e === "object" && e !== null && "message" in e && typeof e.message === "string" ? e.message : String(e),
       }
     } finally {
@@ -439,13 +483,20 @@ if (import.meta.main) {
   const traceRoot = arg("trace-root")
   const tier = arg("tier")
   if (!out || !traceRoot || !tier) {
-    console.error(`usage: --out <abs.json> --trace-root <abs dir> --tier a,b [--k 5] [--budget-sec 560] [--cell-timeout-sec ${DEFAULT_CELL_TIMEOUT_SEC}] [--start-margin-sec N] [--task id,id] [--meta-arm] [--no-switch] [--suite long-horizon] [--allow-contention]`)
+    console.error(`usage: --out <abs.json> --trace-root <abs dir> --tier a,b [--k 5] [--budget-sec 560] [--cell-timeout-sec ${DEFAULT_CELL_TIMEOUT_SEC}] [--start-margin-sec N] [--task id,id] [--meta-arm] [--no-switch] [--suite long-horizon] [--allow-contention] [--seed <base>]`)
+    process.exit(2)
+  }
+  const k = Number(arg("k", "5"))
+  const seedArg = parseSeedArg(arg("seed"), k)
+  if (!seedArg.ok) {
+    console.error(seedArg.error)
     process.exit(2)
   }
   const r = await runH3({
     out, traceRoot,
     tiers: tier.split(","),
-    k: Number(arg("k", "5")),
+    k,
+    ...(seedArg.seed !== undefined ? { seed: seedArg.seed } : {}),
     budgetSec: Number(arg("budget-sec", "560")),
     cellTimeoutSec: Number(arg("cell-timeout-sec", String(DEFAULT_CELL_TIMEOUT_SEC))),
     allowContention: process.argv.includes("--allow-contention"),

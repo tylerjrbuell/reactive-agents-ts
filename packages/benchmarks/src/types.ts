@@ -268,6 +268,15 @@ export interface RunScore {
   readonly traceId?: string;
   readonly diagnosis?: RunDiagnosis;
   readonly trust?: TrustVerdict;
+  /**
+   * Seeded runs only (`BenchmarkSession.seed`): the decoding seed this run
+   * used, `seed base + runIndex`, equal across arms for one runIndex.
+   */
+  readonly seed?: number;
+  /** Seeded runs only: the work dir path the task text named (pinned, so equal across arms in one cwd). */
+  readonly workDir?: string;
+  /** Seeded runs only: local date (`YYYY-MM-DD`) the run started on, i.e. the system prompt's `Date:` line. */
+  readonly promptDate?: string;
 }
 
 export interface TaskVariantReport {
@@ -377,7 +386,7 @@ export interface SessionReproducibility {
   readonly runId: string;
   /**
    * Bash command that re-runs this session **as registered**. Includes
-   * `--session ${id}`, `--run-id ${runId}`, and (when set) `--judge-url`.
+   * `--session ${id}`, `--run-id ${runId}`, and (when set) `--judge-url` and `--seed`.
    *
    * Fidelity caveat: the command resolves through the session registry — it
    * does not materialize the full session config (provider, model, runs,
@@ -596,6 +605,13 @@ export interface BenchmarkSession {
   readonly models: ReadonlyArray<ModelVariant>;
   readonly harnessVariants: ReadonlyArray<HarnessVariant>;
   readonly runs?: number;
+  /**
+   * Base decoding seed for paired A/B runs (`--seed`). Run `i` of every
+   * (task, model, variant) cell uses seed `seed + i`, so the arms share a seed
+   * per run index while repeats differ. Absent → unseeded (provider default).
+   * See `seed.ts`.
+   */
+  readonly seed?: number;
   readonly traceDir?: string;
   readonly concurrency?: number;
   readonly timeoutMs?: number;
