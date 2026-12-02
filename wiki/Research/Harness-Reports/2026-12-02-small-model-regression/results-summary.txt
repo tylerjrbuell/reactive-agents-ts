@@ -1,0 +1,20 @@
+label | arm | model | pass/n | failed | silent-non-write | write-landed-but-failed | write attempts | validation errors | mean tokens | endings
+dc7 | mcp-title-auto | gemma4:e4b | 2/3 | 1 | 0 | 0 | 5 | 3 | 13346 | ok,ok,dispatcher-early-stop
+head | mcp-auto | gemma4:e4b | 3/3 | 0 | 0 | 0 | 4 | 1 | 14136 | ok,ok,ok
+head | mcp-auto | qwen3.5:latest | 3/3 | 0 | 0 | 0 | 6 | 3 | 23113 | ok,ok,ok
+head | mcp-catalog | gemma4:e4b | 3/3 | 0 | 0 | 0 | 3 | 0 | 11067 | ok,ok,ok
+head | mcp-catalog77 | gemma4:e4b | 3/3 | 0 | 0 | 0 | 3 | 0 | 15590 | ok,ok,ok
+head | mcp-discover | gemma4:e4b | 1/4 | 3 | 0 | 0 | 5 | 4 | 29271 | dispatcher-early-stop,failed,ok,failed
+head | mcp-discover | qwen3.5:latest | 2/3 | 1 | 0 | 0 | 9 | 7 | 46833 | ok,failed,ok
+head | mcp-discover | qwen3:4b | 0/1 | 1 | 0 | 0 | 0 | 0 | 0 | crash
+head | mcp-title-auto | gemma4:e4b | 1/3 | 2 | 0 | 0 | 8 | 7 | 27896 | ok,failed,failed
+head | mcp-title-auto | qwen3.5:latest | 2/3 | 1 | 0 | 0 | 5 | 3 | 36270 | ok,failed,ok
+head | notools | gemma4:e4b | 1/1 | 0 | 0 | 0 | 0 | 0 | 639 | ok
+head | plan-mcp-auto | gemma4:e4b | 0/3 | 3 | 0 | 0 | 0 | 0 | 118008 | dispatcher-early-stop,dispatcher-early-stop,dispatcher-early-stop
+head | plan-simple-auto | gemma4:e4b | 0/3 | 3 | 0 | 0 | 0 | 0 | 128901 | dispatcher-early-stop,dispatcher-early-stop,dispatcher-early-stop
+head | simple-auto | gemma4:e4b | 3/3 | 0 | 0 | 0 | 3 | 0 | 6708 | ok,ok,ok
+head | simple-discover | gemma4:e4b | 3/3 | 0 | 0 | 0 | 3 | 0 | 9933 | ok,ok,ok
+head | simple-discover | qwen3.5:latest | 1/1 | 0 | 0 | 0 | 1 | 0 | 11753 | ok
+head | simple-title-auto | gemma4:e4b | 3/3 | 0 | 0 | 0 | 3 | 0 | 6968 | ok,ok,ok
+pre2b0 | mcp-discover | gemma4:e4b | 2/3 | 1 | 0 | 0 | 3 | 1 | 20086 | failed,ok,ok
+pre2b0 | plan-mcp-auto | gemma4:e4b | 0/3 | 3 | 0 | 0 | 0 | 0 | 105147 | dispatcher-early-stop,dispatcher-early-stop,dispatcher-early-stop

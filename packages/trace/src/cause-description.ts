@@ -67,6 +67,7 @@ const SUBCAUSE_DESCRIPTIONS: ReadonlyMap<string, string> = new Map([
   ["user-stop/stop-requested", "Stopped by the user before the run finished"],
   ["tool-failure/policy-denied", "The command policy refused the tool call the task needed, and the agent declined"],
   ["plan-posture-veto/give-up-gate", "Plan mode limited the tools, then the give-up gate failed the plan-mode answer as an abstention"],
+  ["plan-posture-veto/exit-gate", "Plan mode limited the tools, then the exit gate refused the plan for work only the withheld tools could do"],
   ["success-with-warning/tolerated-partial", "Shipped as a success, but the run itself recorded the work as partial"],
 ]);
 

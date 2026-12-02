@@ -471,6 +471,12 @@ function statusOverrideVeto(f: Facts): { evidence: CauseEvidence[]; needs: strin
   };
 }
 
+/** The exit gate's `metadata.outstanding` items (strings only); empty when absent. */
+function outstandingOf(g: GuardFiredEvent): readonly string[] {
+  const items = metaOf(g)["outstanding"];
+  return Array.isArray(items) ? items.filter((i): i is string => typeof i === "string") : [];
+}
+
 const rulePlanPosture: Rule = (f) => {
   if (f.isSuccess) return undefined;
   const posture = f.guards.find((g) => g.guard === "posture-applied" && str(metaOf(g), "posture") === "plan");
@@ -479,11 +485,23 @@ const rulePlanPosture: Rule = (f) => {
   // the posture withheld the tools, then the run was failed for not using them
   // (Cortex scan 2026-12-01: 4 `unexplained` runs).
   const giveUp = o?.reason === "give-up-gate" && metaOf(o)["abstained"] === true;
-  if (!posture || o === undefined || (o.reason !== "contract-coverage" && !giveUp)) return undefined;
+  // The exit gate refusing a plan-mode answer for work the posture withholds is the
+  // same veto (small-model regression report 2026-12-02: a requested write left
+  // open work, so the gate denied the presented plan and the run failed; the
+  // attributor said model:never-engaged). Evidence: the exit gate denied with
+  // outstanding items, and the override names the gate verdict.
+  const gateDenial = o?.reason === "gate-verdict"
+    ? f.guards.find((g) => g.guard === "exit_gate" && g.outcome !== "pass" && outstandingOf(g).length > 0)
+    : undefined;
+  if (!posture || o === undefined || (o.reason !== "contract-coverage" && !giveUp && gateDenial === undefined)) return undefined;
   return {
     cause: "plan-posture-veto",
-    ...(giveUp ? { subCause: "give-up-gate" } : {}),
-    evidence: [ev1(posture, "plan posture restricted the tool surface"), ev1(o, `terminal_status_override reason=${o.reason}${giveUp ? " (abstained)" : ""}`)],
+    ...(giveUp ? { subCause: "give-up-gate" } : gateDenial !== undefined ? { subCause: "exit-gate" } : {}),
+    evidence: [
+      ev1(posture, "plan posture restricted the tool surface"),
+      ...(gateDenial !== undefined ? [ev1(gateDenial, `exit gate denied the answer; outstanding: ${outstandingOf(gateDenial)[0]}`)] : []),
+      ev1(o, `terminal_status_override reason=${o.reason}${giveUp ? " (abstained)" : ""}`),
+    ],
     needs: [],
   };
 };
