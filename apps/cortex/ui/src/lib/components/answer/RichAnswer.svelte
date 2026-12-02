@@ -9,7 +9,7 @@
   import { deliverablesOf, outlineOf, type DeclaredDeliverableLike, type DeliverableCallLike } from "@reactive-agents/ui-core";
   import { answerTitleOf, exportFileName, htmlDocument } from "$lib/answer-export.js";
   import { saveTextFile } from "$lib/chat-download.js";
-  import { toast } from "$lib/stores/toast-store.js";
+  import { toast, toastCopied } from "$lib/stores/toast-store.js";
   import GuardedMarkdown from "$lib/components/GuardedMarkdown.svelte";
   import DeliverablesStrip from "$lib/components/answer/DeliverablesStrip.svelte";
   import Button from "$lib/components/kit/Button.svelte";
@@ -55,7 +55,7 @@
       } else {
         await navigator.clipboard.writeText(renderedText());
       }
-      toast.success("Copied", "Answer copied");
+      toastCopied("Answer copied");
     } catch {
       toast.error("Copy failed");
     }
@@ -63,7 +63,7 @@
   async function copyMarkdown() {
     try {
       await navigator.clipboard.writeText(markdown);
-      toast.success("Copied", "Markdown copied");
+      toastCopied("Markdown copied");
     } catch {
       toast.error("Copy failed");
     }

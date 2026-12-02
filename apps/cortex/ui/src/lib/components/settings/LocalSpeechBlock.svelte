@@ -9,7 +9,7 @@
    */
   import { onDestroy, onMount } from "svelte";
   import { voice } from "$lib/stores/voice.js";
-  import { toast } from "$lib/stores/toast-store.js";
+  import { toast, toastCopied } from "$lib/stores/toast-store.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Input from "$lib/components/kit/Input.svelte";
   import Select from "$lib/components/kit/Select.svelte";
@@ -108,7 +108,7 @@
   async function copyCommand(command: string) {
     try {
       await navigator.clipboard.writeText(command);
-      toast.success("Copied", "Command copied to clipboard");
+      toastCopied("Command copied to clipboard");
     } catch {
       toast.error("Copy failed");
     }

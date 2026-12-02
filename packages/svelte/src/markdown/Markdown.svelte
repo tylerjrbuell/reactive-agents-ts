@@ -208,6 +208,14 @@
   .body :global(h1:first-child), .body :global(h2:first-child), .body :global(h3:first-child) { margin-top: 0; }
   .body :global(h4), .body :global(h5), .body :global(h6) { font-weight: 600; color: var(--ra-md-heading, var(--ra-fg)); margin: 1em 0 0.35em; font-size: 1em; }
   .body :global(ul), .body :global(ol) { margin: 0.35rem 0 0.5rem; padding-left: 1.25rem; }
+  /* A host's CSS reset (Tailwind preflight) sets list-style: none; restore markers, nested lists vary them. */
+  .body :global(ul) { list-style: disc outside; }
+  .body :global(ul ul) { list-style-type: circle; }
+  .body :global(ul ul ul) { list-style-type: square; }
+  .body :global(ol) { list-style: decimal outside; }
+  .body :global(ol ol) { list-style-type: lower-alpha; }
+  .body :global(ol ol ol) { list-style-type: lower-roman; }
+  .body :global(li::marker) { color: var(--ra-fg-subtle); }
   .body :global(li) { margin: 0.2em 0; line-height: var(--ra-lh-read, 1.6); color: var(--ra-md-text, var(--ra-fg)); }
   .body :global(blockquote) {
     margin: 0.5rem 0;

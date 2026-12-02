@@ -1,7 +1,19 @@
 // Run: bun test src/lib/stores/toast-store.test.ts --timeout 15000
 import { describe, it, expect } from "bun:test";
 import { get } from "svelte/store";
-import { toast } from "./toast-store.js";
+import { toast, toastCopied, COPIED_TOAST_KEY } from "./toast-store.js";
+
+describe("toast store — copy toasts", () => {
+  it("repeated copies show one toast carrying the latest message", () => {
+    toastCopied("Answer copied");
+    toastCopied("Answer copied");
+    toastCopied("Markdown copied");
+    const copies = get(toast).filter((t) => t.key === COPIED_TOAST_KEY);
+    expect(copies.length).toBe(1);
+    expect(copies[0]!.message).toBe("Markdown copied");
+    toast.removeByKey(COPIED_TOAST_KEY);
+  });
+});
 
 describe("toast store — interactive prompts", () => {
   it("prompt() adds a sticky toast with buttons", () => {

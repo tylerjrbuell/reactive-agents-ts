@@ -15,3 +15,11 @@ export type { Toast, ToastButton, ToastKind } from "@reactive-agents/ui-core";
 
 /** The app's toasts. */
 export const toast = createToaster();
+
+/** Key shared by every "Copied" toast, so repeated copies replace one another instead of stacking. */
+export const COPIED_TOAST_KEY = "copied";
+
+/** Success toast for a copy to the clipboard; a later copy replaces an earlier one still showing. */
+export function toastCopied(message: string): string {
+  return toast.success("Copied", message, undefined, COPIED_TOAST_KEY);
+}

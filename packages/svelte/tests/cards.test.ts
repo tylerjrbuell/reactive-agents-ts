@@ -34,6 +34,12 @@ describe("ApprovalCard", () => {
     expect(actions(approvalCard())).toEqual(["approve", "deny"]);
   });
 
+  test("the detail sentence is separated from the tool name by a space", () => {
+    const html = clean(approvalCard({ labels: { detail: "The run is paused" } }));
+    expect(html).toContain("</span>. The run is paused");
+    expect(html).not.toContain("</span>.The run is paused");
+  });
+
   test("a sub-agent is named as the one asking", () => {
     const html = clean(approvalCard({ approval: { ...approval, subAgent: "researcher" } }));
     expect(html).toContain('data-testid="approval-sub-agent"');
@@ -201,7 +207,8 @@ describe("ConfigSection", () => {
     const html = section({ icon: "bolt" });
     expect(html).toContain('id="ra-config-head-tools"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('aria-controls="ra-config-panel-tools"');
+    // No body is rendered, so the button must not point at a panel id that is not in the page.
+    expect(html).not.toContain("aria-controls");
     expect(html).toContain('data-ra-icon="bolt"');
     expect(html).not.toContain('id="body"');
   });
@@ -209,6 +216,8 @@ describe("ConfigSection", () => {
   test("open: the body shows in a labelled region", () => {
     const html = section({ open: true });
     expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('aria-controls="ra-config-panel-tools"');
+    expect(html).toContain('id="ra-config-panel-tools"');
     expect(html).toContain('id="body"');
     expect(html).toContain('role="region"');
   });

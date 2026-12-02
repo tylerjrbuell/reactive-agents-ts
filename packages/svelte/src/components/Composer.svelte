@@ -426,8 +426,10 @@
   .mirror { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; }
   /* Background only: no padding, border or weight change, so the mirror never shifts a glyph. */
   .mirror mark { color: transparent; background: var(--ra-accent-tint); border-radius: 3px; box-shadow: inset 0 -1px 0 var(--ra-accent); }
-  .foot { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px; }
-  .hint { margin-right: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--ra-text-xs); color: var(--ra-fg-subtle); }
+  /* The controls wrap onto a second row when they cannot fit; the hint never claims room from the send button. */
+  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 8px 8px; }
+  /* The hint takes the leftover width and clips on one line (it shrinks to nothing on a narrow box) instead of wrapping into a tall column that pushes Send off-screen. */
+  .hint { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px 6px; font-size: var(--ra-text-xs); color: var(--ra-fg-subtle); }
   kbd {
     padding: 0 5px;
     border: 1px solid var(--ra-border-strong);
@@ -442,6 +444,7 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
+    margin-left: auto; /* alone on a wrapped row it sits at the end, where the eye looks for it */
     min-width: 32px;
     height: 32px;
     padding: 0 8px;

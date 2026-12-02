@@ -100,7 +100,7 @@ export async function exportPlanAs(item: PlanExportItem): Promise<void> {
   }
   try {
     await navigator.clipboard.writeText(res.text);
-    toast.success("Plan copied", "Markdown, ready to paste");
+    toast.success("Plan copied", "Markdown, ready to paste", undefined, "plan-copied");
   } catch {
     toast.error("Could not copy", "The browser refused clipboard access");
   }

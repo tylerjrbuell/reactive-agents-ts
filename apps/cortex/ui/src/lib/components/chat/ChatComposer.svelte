@@ -21,6 +21,7 @@
   import ChatPauseButton from "$lib/components/chat/ChatPauseButton.svelte";
   import { interruptPhase } from "$lib/stores/chat-interrupt.js";
   import { settings } from "$lib/stores/settings.js";
+  import { toastKeepClear } from "$lib/toast-clearance.js";
   import { ICON_PATHS } from "$lib/icons.js";
   import { CHAT_MENU_ID } from "$lib/chat-menu.js";
   import { isModeShortcut, modeHint, nextMode, type ChatMode } from "$lib/chat-mode.js";
@@ -94,6 +95,8 @@
   }
 </script>
 
+<!-- The wrapper registers the composer's reach so toasts sit above it, never over Send. -->
+<div class="clear-wrap" use:toastKeepClear>
 <Composer
   bind:value={message}
   bind:caret
@@ -132,6 +135,7 @@
   {footerStart}
   {actions}
 />
+</div>
 
 {#snippet banner()}
   {#if mode === "plan"}
@@ -166,6 +170,7 @@
 {/snippet}
 
 <style>
+  .clear-wrap { flex-shrink: 0; width: 100%; }
   /* Plan mode: a calm accent edge and wash, no motion (the live glow is reserved for running). */
   :global(.ra-composer-wrap .cx-composer.plan) { border-color: var(--cortex-accent); background: color-mix(in srgb, var(--cortex-accent-tint) 40%, var(--cortex-surface-1)); }
   .planning { display: flex; align-items: center; gap: 6px; margin: 8px 14px 0; font-size: var(--cortex-t-xs); color: var(--cortex-accent); }

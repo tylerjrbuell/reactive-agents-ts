@@ -170,7 +170,14 @@ const rowToInteraction = (r: InteractionRow): ChatPendingInteraction => {
   };
 };
 
-const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** Shown when a failed resume carries no message of its own (a server `{ error: "" }` reaches the UI as nothing). */
+export const FALLBACK_RESUME_ERROR = "Could not resume this run";
+
+/** The error's own message, or {@link FALLBACK_RESUME_ERROR} when it is empty or blank. */
+export const errorMessage = (e: unknown): string => {
+  const msg = e instanceof Error ? e.message : String(e);
+  return msg.trim() === "" ? FALLBACK_RESUME_ERROR : msg;
+};
 
 const showValue = (v: unknown): string => {
   if (typeof v === "string") return v;

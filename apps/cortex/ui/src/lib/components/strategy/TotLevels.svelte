@@ -76,7 +76,7 @@
   .bar { flex: none; width: 56px; height: 6px; border-radius: 3px; background: var(--cortex-surface-2); overflow: hidden; }
   .fill { display: block; height: 100%; background: var(--cortex-text-3); }
   .node.path > .line .fill { background: var(--cortex-accent); }
-  .score { flex: none; font-family: var(--cortex-font-mono); font-size: var(--cortex-t-xs); font-variant-numeric: tabular-nums; }
+  .score { flex: none; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); font-variant-numeric: tabular-nums; }
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mark { flex: none; color: var(--cortex-accent); font-weight: 600; }
   .muted { flex: none; color: var(--cortex-text-3); }

@@ -4,7 +4,7 @@
    * FULL text. Use anywhere a model / tool payload of unknown size is displayed.
    */
   import { PREVIEW_CHARS, formatSize, nextReveal, visibleSlice } from "$lib/text-budget.js";
-  import { toast } from "$lib/stores/toast-store.js";
+  import { toast, toastCopied } from "$lib/stores/toast-store.js";
 
   interface Props {
     text: string;
@@ -27,7 +27,7 @@
   async function copyAll() {
     try {
       await navigator.clipboard.writeText(text);
-      toast.success("Copied", `${formatSize(text.length)} copied`);
+      toastCopied(`${formatSize(text.length)} copied`);
     } catch {
       toast.error("Copy failed");
     }

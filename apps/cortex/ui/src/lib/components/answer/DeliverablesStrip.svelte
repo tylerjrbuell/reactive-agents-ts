@@ -8,7 +8,7 @@
   import { deliverableFileName, type DeliverableItem } from "@reactive-agents/ui-core";
   import { deliverableActions, deliverableIcon, deliverableMeta, deliverableMime } from "$lib/answer-deliverables.js";
   import { saveTextFile } from "$lib/chat-download.js";
-  import { toast } from "$lib/stores/toast-store.js";
+  import { toast, toastCopied } from "$lib/stores/toast-store.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import GuardedMarkdown from "$lib/components/GuardedMarkdown.svelte";
   import BoundedText from "$lib/components/BoundedText.svelte";
@@ -26,7 +26,7 @@
   async function copy(d: DeliverableItem) {
     try {
       await navigator.clipboard.writeText(d.content ?? "");
-      toast.success("Copied", `${d.name} copied to clipboard`);
+      toastCopied(`${d.name} copied to clipboard`);
     } catch {
       toast.error("Copy failed");
     }

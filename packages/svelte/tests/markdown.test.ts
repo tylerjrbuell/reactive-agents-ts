@@ -2,6 +2,7 @@
  * The markdown subpath: sanitising pinned with XSS payloads (marked + DOMPurify over a happy-dom
  * window), the decorations, and the component's server render (raw text, never unsanitised HTML).
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { outlineOf } from "@reactive-agents/ui-core";
 import { registerSvelteLoader, renderToHtml } from "./render.js";
@@ -11,6 +12,17 @@ import { renderMarkdown, sanitizeMarkdownHtml } from "../src/markdown/render.js"
 
 registerSvelteLoader();
 const { Markdown } = await import("../src/markdown/index.js");
+
+describe("Markdown list markers", () => {
+  // A host reset (Tailwind preflight) sets `list-style: none`; the component brings its own markers.
+  const source = readFileSync(new URL("../src/markdown/Markdown.svelte", import.meta.url), "utf8");
+  test("ul shows bullets, ol numbers, and nested lists change style", () => {
+    expect(source).toMatch(/:global\(ul\) \{ list-style: disc/);
+    expect(source).toMatch(/:global\(ol\) \{ list-style: decimal/);
+    expect(source).toMatch(/:global\(ul ul\) \{ list-style-type: circle/);
+    expect(source).toMatch(/:global\(ol ol\) \{ list-style-type: lower-alpha/);
+  });
+});
 
 const purify = browserLikePurify();
 const md = (src: string, math?: (tex: string) => string): Promise<string> => renderMarkdown(src, { purify, ...(math ? { math } : {}) });

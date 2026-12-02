@@ -8,6 +8,18 @@ import { htmlSnippet, htmlSnippetOf, registerSvelteLoader, renderToHtml } from "
 registerSvelteLoader();
 const { Composer, SlashMenu, DEFAULT_COMPOSER_LABELS } = await import("../src/components/index.js");
 
+describe("Composer footer on a narrow box", () => {
+  const source = readFileSync(join(import.meta.dir, "../src/components/Composer.svelte"), "utf8");
+  test("the footer wraps and the hint clips on one line, so Send cannot be pushed out of view", () => {
+    expect(source).toMatch(/\.foot \{[^}]*flex-wrap: wrap/);
+    const hint = /\.hint \{([^}]*)\}/.exec(source)?.[1] ?? "";
+    expect(hint).toContain("flex: 1 1 0");
+    expect(hint).toContain("min-width: 0");
+    expect(hint).toContain("overflow: hidden");
+    expect(hint).toContain("white-space: nowrap");
+  });
+});
+
 const strip = (html: string): string => html.replace(/<!--[^]*?-->/g, "");
 const draw = (props: Record<string, unknown>): string => strip(renderToHtml(Composer, props as never));
 const drawMenu = (props: Record<string, unknown>): string => strip(renderToHtml(SlashMenu, props as never));

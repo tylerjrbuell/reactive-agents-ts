@@ -15,7 +15,7 @@
     type AgentSource,
     type ServerResult,
   } from "$lib/agent-export.js";
-  import { toast } from "$lib/stores/toast-store.js";
+  import { toast, toastCopied } from "$lib/stores/toast-store.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Chip from "$lib/components/kit/Chip.svelte";
   import Overlay from "$lib/components/kit/Overlay.svelte";
@@ -73,7 +73,7 @@
   async function copy() {
     try {
       await navigator.clipboard.writeText(code);
-      toast.success("Copied", `${filename} copied to the clipboard`);
+      toastCopied(`${filename} copied to the clipboard`);
     } catch {
       toast.error("Copy failed");
     }

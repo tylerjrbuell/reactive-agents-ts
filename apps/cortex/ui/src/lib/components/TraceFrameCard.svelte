@@ -15,7 +15,7 @@
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import { formatSize } from "$lib/text-budget.js";
-  import { toast } from "$lib/stores/toast-store.js";
+  import { toast, toastCopied } from "$lib/stores/toast-store.js";
   import { groupToolNames } from "$lib/tool-groups.js";
   import { throughputView } from "$lib/llm-throughput.js";
   import { tooltip } from "$lib/actions/tooltip.js";
@@ -47,7 +47,7 @@
   async function copy(text: string, label: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast.success("Copied", label);
+      toastCopied(label);
     } catch {
       toast.error("Copy failed");
     }

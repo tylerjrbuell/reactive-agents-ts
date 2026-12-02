@@ -89,6 +89,10 @@
     font-size: var(--cortex-t-2xs);
     white-space: nowrap;
   }
-  .ctx { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+  .ctx { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; max-width: 100%; margin-left: auto; }
+  /* A phone-width header: tighter side padding so the Trace button is never clipped. */
+  @media (max-width: 480px) {
+    .convo-h { padding-inline: 12px; }
+  }
   .ctx :global(.trace-on) { background: var(--cortex-surface-3); border-color: var(--cortex-line-strong); }
 </style>

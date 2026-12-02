@@ -12,7 +12,7 @@
   import BoundedText from "$lib/components/BoundedText.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
-  import { toast } from "$lib/stores/toast-store.js";
+  import { toast, toastCopied } from "$lib/stores/toast-store.js";
   import { voice } from "$lib/stores/voice.js";
   import ChatVoiceBar from "$lib/components/chat/ChatVoiceBar.svelte";
   import StructuredResult from "$lib/components/StructuredResult.svelte";
@@ -78,7 +78,7 @@
   async function copyDeliverable() {
     try {
       await navigator.clipboard.writeText(deliverableText);
-      toast.success("Copied", "Final answer copied to clipboard");
+      toastCopied("Final answer copied to clipboard");
     } catch {
       toast.error("Copy failed");
     }

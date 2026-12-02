@@ -10,7 +10,7 @@
     type PromptSaveInput,
     type PromptType,
   } from "$lib/stores/prompt-store.js";
-  import { toast } from "$lib/stores/toast-store.js";
+  import { toast, toastCopied } from "$lib/stores/toast-store.js";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
   import { formatRelativeTime } from "@reactive-agents/ui-core";
   import Badge from "$lib/components/kit/Badge.svelte";
@@ -136,7 +136,7 @@
   async function copyBody(p: StoredPrompt) {
     try {
       await navigator.clipboard.writeText(p.body);
-      toast.success("Copied", "Prompt body copied to clipboard");
+      toastCopied("Prompt body copied to clipboard");
     } catch {
       toast.error("Copy failed");
     }

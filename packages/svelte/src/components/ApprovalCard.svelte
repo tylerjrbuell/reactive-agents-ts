@@ -125,7 +125,7 @@
   {/if}
   <p class="what" data-ra-approval-text>
     {#if approval.subAgent}<span class="who" data-testid="approval-sub-agent">{approval.subAgent}</span> {labels.subAgentWants}{:else}{labels.agentWants}{/if}
-    <span class="tool">{approval.toolName}</span>.{#if labels.detail} {labels.detail}{/if}
+    <span class="tool">{approval.toolName}</span>.{#if labels.detail}{' '}{labels.detail}{/if}
   </p>
   {#if parameters}
     {@render parameters({ approval })}

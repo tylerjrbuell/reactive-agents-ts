@@ -48,7 +48,7 @@
   .loop { margin: 0; padding: 0; list-style: none; }
   .iter { display: flex; align-items: flex-start; gap: 6px; padding: 2px 4px; line-height: var(--cortex-lh-ui); }
   .iter.current { background: var(--cortex-accent-tint); border-radius: var(--cortex-r-chip); }
-  .num { flex: none; min-width: 14px; color: var(--cortex-text-3); font-family: var(--cortex-font-mono); font-variant-numeric: tabular-nums; }
+  .num { flex: none; min-width: 14px; color: var(--cortex-text-3); font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; }
   .iter.current .num { color: var(--cortex-accent); }
   .main { display: grid; min-width: 0; gap: 1px; }
   .thought { color: var(--cortex-text-3); overflow-wrap: anywhere; }
@@ -58,9 +58,9 @@
   .action[data-status="running"] .ico { color: var(--cortex-accent); }
   .action[data-status="failed"] .ico { color: var(--cortex-bad); }
   .call { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-  .tool, .server { font-family: var(--cortex-font-mono); }
+  .tool, .server { font-family: var(--cortex-font-data); }
   .server { color: var(--cortex-text-3); }
-  .args, .dur { color: var(--cortex-text-3); font-family: var(--cortex-font-mono); }
+  .args, .dur { color: var(--cortex-text-3); font-family: var(--cortex-font-data); }
   .args { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dur { margin-left: auto; font-variant-numeric: tabular-nums; }
   .obs { padding-left: 19px; color: var(--cortex-text-2); overflow-wrap: anywhere; }

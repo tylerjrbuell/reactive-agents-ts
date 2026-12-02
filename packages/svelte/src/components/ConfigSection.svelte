@@ -59,7 +59,7 @@
       id="{idPrefix}-head-{id}"
       class="trigger"
       aria-expanded={open}
-      aria-controls="{idPrefix}-panel-{id}"
+      aria-controls={open ? `${idPrefix}-panel-${id}` : undefined}
       onclick={() => onToggle()}
     >
       {#if icon}<span class="icon"><RaIcon name={icon} {icons} /></span>{/if}

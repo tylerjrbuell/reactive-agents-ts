@@ -57,7 +57,7 @@
     border-radius: var(--cortex-r-chip);
     background: var(--cortex-surface-2);
     color: var(--cortex-text-2);
-    font-family: var(--cortex-font-mono);
+    font-family: var(--cortex-font-data);
     font-size: var(--cortex-t-xs);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
