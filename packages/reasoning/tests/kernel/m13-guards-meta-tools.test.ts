@@ -22,7 +22,6 @@ import {
   duplicateGuard,
   sideEffectGuard,
   repetitionGuard,
-  metaToolDedupGuard,
 } from "../../src/kernel/capabilities/act/guard.js";
 import { withEvidence } from "./tool-evidence-fixture.js";
 import { makeStep } from "../../src/kernel/capabilities/sense/step-utils.js";
@@ -227,7 +226,6 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
     if (observation.includes("Already done")) return "duplicateGuard";
     if (observation.includes("already ran successfully with these exact arguments")) return "sideEffectGuard";
     if (observation.includes("already called")) return "repetitionGuard";
-    if (observation.includes("You just called")) return "metaToolDedupGuard";
     return "unknown";
   }
 
@@ -533,31 +531,6 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
     expect(repetitionGuard(thirdDistinct, state, input).pass).toBe(false);
   });
 
-  // ─── Test: Meta-tool dedup guard ───
-
-  it("blocks meta-tool spam (3+ consecutive identical calls)", () => {
-    const state = createMinimalState({
-      lastMetaToolCall: "pulse",
-      consecutiveMetaToolCount: 2, // Already called twice
-    });
-
-    const input = createMinimalInput({
-      allToolSchemas: [{ name: "pulse", description: "Check system pulse", parameters: [] }],
-    });
-
-    const thirdPulseCall: ToolCallSpec = {
-      id: "pulse-3",
-      name: "pulse",
-      arguments: {},
-    };
-
-    const result = checkToolCall(defaultGuards)(thirdPulseCall, state, input);
-    expect(result.pass).toBe(false);
-    if (!result.pass) {
-      expect(result.observation).toContain("You just called pulse");
-    }
-  });
-
   // ─── Test: Blocked tools ───
 
   it("respects blockedTools list from input", () => {
@@ -630,7 +603,7 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
       arguments: {},
     };
 
-    // Meta-tools bypass repetition guard, only caught by metaToolDedupGuard
+    // Meta-tools bypass the repetition guard
     const result = checkToolCall(defaultGuards)(eleventhPulseCall, state, input);
     expect(result.pass).toBe(true);
   });
@@ -972,7 +945,7 @@ describe("M13: Guards + Meta-tools Validation (RED + GREEN Phase)", () => {
 
     // ─── Test 4: Guard Coverage ───
     console.log("\n🛡️  GUARD PIPELINE COVERAGE:");
-    const guards = ["blockedGuard", "availableToolGuard", "duplicateGuard", "sideEffectGuard", "repetitionGuard", "metaToolDedupGuard"];
+    const guards = ["blockedGuard", "availableToolGuard", "duplicateGuard", "sideEffectGuard", "repetitionGuard"];
     console.log(`   Total Guards: ${guards.length}`);
     for (const guard of guards) {
       console.log(`   ✓ ${guard}`);

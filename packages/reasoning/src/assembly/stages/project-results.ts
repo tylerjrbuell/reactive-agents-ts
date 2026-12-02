@@ -101,9 +101,13 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
   };
 
   // Pre-pass: index the last tool_result event so we can route it to the
-  // recency budget while older results take the preserve budget.
+  // recency budget while older results take the preserve budget. A result
+  // whose call never ran (`notRun`: a tool-gate or guard refusal) carries no
+  // data and never takes the slot: in 5 of 5 traced runs a refused file-write
+  // displaced the file-read it followed, and the CSV the model needed got the
+  // older-result budget (root-cause taxonomy 2026-12-02, row 3).
   const toolResultEvents = c.log.events.filter((e) => e.kind === "tool_result");
-  const lastResultIdx = toolResultEvents.length - 1;
+  const lastResultIdx = toolResultEvents.reduce((last, e, i) => (e.kind === "tool_result" && e.notRun !== true ? i : last), -1);
   let resultSeen = 0;
   // Tool-result pairing invariant: every tool_use is answered by a result.
   const answered = new Set<string>();

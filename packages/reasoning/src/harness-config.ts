@@ -461,8 +461,6 @@ export const GUARD_IDS = [
   "duplicate_guard",
   "side_effect_guard",
   "repetition_guard",
-  "meta_tool_dedup_guard",
-  "unconsumed_evidence_guard",
   "loop_guidance",
   "grounding_redirect",
   "unverified_execution_claim",

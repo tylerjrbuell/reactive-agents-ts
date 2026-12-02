@@ -46,6 +46,13 @@ describe("disabled guards: resolution", () => {
     expect(activeGuards(h)).toBe(defaultGuards);
   });
 
+  it("the two removed guard ids (2026-12-02) are ignored, not an error", () => {
+    const h = resolveHarnessConfig({ disabledGuards: ["meta_tool_dedup_guard", "unconsumed_evidence_guard"] });
+    expect("disabledGuards" in h).toBe(false);
+    expect(h.ignoredGuardIds).toEqual(["meta_tool_dedup_guard", "unconsumed_evidence_guard"]);
+    expect(activeGuards(h)).toBe(defaultGuards);
+  });
+
   it("every guard id is switchable", () => {
     // The act chain + write-before-read + the three per-iteration guards
     // (loop_guidance, grounding_redirect, unverified_execution_claim) + the think-time mechanisms.

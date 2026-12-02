@@ -11,9 +11,8 @@ import type { KernelState, KernelInput } from "../../../kernel/state/kernel-stat
 import type { ToolCallSpec } from "@reactive-agents/tools";
 import { isParallelBatchSafeTool, isConversationalReplyTool } from "../decide/tool-gating.js";
 import { effectiveMissingRequired } from "../verify/requirement-state.js";
-import { findUnconsumedStoredKeys } from "../verify/unconsumed-evidence.js";
 import { resolveScratchpadValue } from "@reactive-agents/tools";
-import { META_TOOLS as META_TOOL_NAMES, INTROSPECTION_META_TOOLS, isDelegationTool } from "../../../kernel/state/kernel-constants.js";
+import { META_TOOLS as META_TOOL_NAMES, isDelegationTool } from "../../../kernel/state/kernel-constants.js";
 import { observationForAction } from "../sense/step-utils.js";
 import { notRunCallIds } from "../../utils/observation-helpers.js";
 import { contractOutstanding } from "../../loop/exit-gate.js";
@@ -347,66 +346,6 @@ function stoppedYielding(history: readonly ResultYield[]): boolean {
   if (history.length < NO_YIELD_STREAK) return false;
   return history.slice(-NO_YIELD_STREAK).every((h) => h.yielded === false);
 }
-
-/** Cap on total injected evidence chars — keeps the deterministic injection
- *  from blowing a local model's context window on a large fetched page. */
-const UNCONSUMED_EVIDENCE_INJECT_CHAR_CAP = 6000;
-
-/**
- * Deterministic evidence-grounding guard (2026-08-16 root fix). Root cause
- * (traced live against gemma4:e4b via `rax diagnose`): the harness's only
- * remedy for unread compressed evidence was an ADVISORY nudge suggesting the
- * model call `recall()` — measured firing correctly 5/5 times in one run and
- * being ignored 5/5 times. Soft nudges have no enforcement power over a weak
- * local model; the model went on to write a final answer from memory instead
- * of the evidence it had already fetched (in one traced case, fabricating
- * episode descriptions never present in any tool observation).
- *
- * This guard makes grounding deterministic instead of advisory: on the FIRST
- * `final-answer` attempt with unconsumed stored evidence, it blocks the call
- * and substitutes the model's own advisory-text budget for the ACTUAL full
- * content (via the same scratchpad the harness's own deliverable-assembly
- * fallback already resolves through — `runner-helpers/deliverable.ts`'s
- * `resolveStoredToolObservation`) — no tool call, no model compliance
- * required. Fires at most ONCE: a second `final-answer` attempt passes
- * regardless of remaining unconsumed keys, so the model can never be trapped
- * in a retry loop — it has now been shown the evidence directly; what it does
- * with it from there is the verifier's job, not this guard's.
- */
-export const unconsumedEvidenceGuard: Guard = (tc, state) => {
-  if (tc.name !== "final-answer") return { pass: true };
-  const priorFinalAnswerAttempts = state.steps.some((step) => {
-    if (step.type !== "action") return false;
-    const stepTc = step.metadata?.toolCall as { name?: string } | undefined;
-    return stepTc?.name === "final-answer";
-  });
-  if (priorFinalAnswerAttempts) return { pass: true };
-
-  const keys = findUnconsumedStoredKeys(state.steps);
-  if (keys.length === 0) return { pass: true };
-  const payloads = keys
-    .map((k) => state.scratchpad.get(k))
-    .filter((v): v is string => typeof v === "string" && v.length > 0)
-    .map(resolveScratchpadValue);
-  if (payloads.length === 0) return { pass: true };
-
-  let joined = payloads.join("\n\n---\n\n");
-  if (joined.length > UNCONSUMED_EVIDENCE_INJECT_CHAR_CAP) {
-    joined = `${joined.slice(0, UNCONSUMED_EVIDENCE_INJECT_CHAR_CAP)}\n…(truncated)`;
-  }
-
-  return {
-    pass: false,
-    guard: "unconsumed_evidence_guard",
-    observation:
-      `Before finalizing: earlier tool results were shown to you only as short previews. ` +
-      `Here is the COMPLETE content, expanded automatically — ground your answer in it (do not ` +
-      `invent details not present here), then call final-answer again:\n\n${joined}`,
-  };
-};
-
-/** Re-export for backward compatibility. */
-export const META_TOOL_SET = INTROSPECTION_META_TOOLS;
 
 // ─── Individual Guards ────────────────────────────────────────────────────────
 
@@ -762,52 +701,25 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   };
 };
 
-/**
- * Returns true when the same meta-introspection tool has been called
- * consecutiveCount times already and is being called again.
- *
- * Threshold: block on the 3rd+ consecutive identical call (consecutiveCount >= 2).
- * The first repeat (count === 1) is allowed with a warning via the guard message.
- */
-export function isConsecutiveMetaToolSpam(opts: {
-  toolName: string;
-  lastMetaToolCall: string | undefined;
-  consecutiveCount: number;
-}): boolean {
-  if (!META_TOOL_SET.has(opts.toolName)) return false;
-  return opts.toolName === opts.lastMetaToolCall && opts.consecutiveCount >= 2;
-}
-
-/**
- * Blocks a meta-introspection tool (brief/pulse/find/recall) when it has been
- * called 3+ consecutive times with the same tool name.
- * Redirects the model to either use a task tool or call final-answer.
- */
-export const metaToolDedupGuard: Guard = (tc, state) => {
-  if (!META_TOOL_SET.has(tc.name)) return { pass: true };
-  const lastMeta = state.lastMetaToolCall;
-  const count = state.consecutiveMetaToolCount ?? 0;
-  if (isConsecutiveMetaToolSpam({ toolName: tc.name, lastMetaToolCall: lastMeta, consecutiveCount: count })) {
-    return {
-      pass: false,
-      guard: "meta_tool_dedup_guard",
-      observation: `You just called ${tc.name} ${count} times in a row. Nothing has changed. Stop calling ${tc.name} and either use a task tool or call final-answer.`,
-    };
-  }
-  return { pass: true };
-};
-
 // ─── Default Pipeline ─────────────────────────────────────────────────────────
 
-/** Default guard chain used by the standard ReAct kernel. */
+/**
+ * Default guard chain used by the standard ReAct kernel.
+ *
+ * Two guards were removed on 2026-12-02 after 0 fires in 5,717 recorded runs
+ * (mechanism audit, cleanup item 6). The meta-tool repeat guard could not see
+ * brief/pulse/todo: act answers those before this chain runs, and the count
+ * resets whenever a call runs. The
+ * unconsumed-evidence guard matched only `final-answer`, which act's exit-gate
+ * branch also handles before this chain. Unconsumed evidence is still
+ * redirected at the exit gate (decide/termination-signals.ts).
+ */
 export const defaultGuards: Guard[] = [
   blockedGuard,
   availableToolGuard,
   duplicateGuard,
   sideEffectGuard,
   repetitionGuard,
-  metaToolDedupGuard,
-  unconsumedEvidenceGuard,
 ];
 
 /**
@@ -821,8 +733,6 @@ const GUARD_BY_ID: Readonly<Record<Exclude<GuardId, "write_before_read_guard" | 
   duplicate_guard: duplicateGuard,
   side_effect_guard: sideEffectGuard,
   repetition_guard: repetitionGuard,
-  meta_tool_dedup_guard: metaToolDedupGuard,
-  unconsumed_evidence_guard: unconsumedEvidenceGuard,
 };
 
 /**

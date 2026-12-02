@@ -6,6 +6,12 @@ import { resolveCapability } from "../../src/assembly/capability.js";
 import { emptyTrace } from "../../src/assembly/trace.js";
 import type { RunContract } from "../../src/kernel/contract/run-contract.js";
 import { makeRunAssessment } from "../../src/testing/kernel-fixtures.js";
+import { fromKernelState } from "../../src/assembly/from-kernel-state.js";
+import { CONTEXT_PROFILES } from "../../src/context/context-profile.js";
+import { blockedCallSteps } from "../../src/kernel/utils/observation-helpers.js";
+import { DUPLICATE_REFUSAL_TAG } from "../../src/kernel/capabilities/act/guard.js";
+import type { KernelState } from "../../src/kernel/state/kernel-state.js";
+import type { KernelMessage } from "../../src/kernel/state/kernel-message.js";
 
 function ctxWith(value: unknown) {
   // Test pins overflow→preview path via the small per-result preserve cap
@@ -303,5 +309,96 @@ describe("projectResults — full | preview+ref | cleared", () => {
     // neutered by the cap).
     const first = ctx.messages.find((m) => m.role === "tool_result")!;
     expect(first.content.length).toBeGreaterThan(bigResult.length * 0.5);
+  });
+});
+
+// F8 (root-cause taxonomy 2026-12-02, row 3): a refused call's tool_result
+// took the "latest result" slot. In 5 of 5 cut runs the tool gate refused the
+// file-write sent in the same round as the file-read; the refusal became the
+// latest tool_result and the CSV got the tighter budget for older results.
+// A call that never ran carries no data, so it never takes the latest slot.
+describe("projectResults — a refused call never takes the latest-result slot", () => {
+  const STORED = "_tool_result_1";
+  const baseState = (extra: Partial<KernelState>): KernelState =>
+    ({
+      taskId: "t", strategy: "reactive", kernelType: "react", steps: [], toolsUsed: new Set(),
+      scratchpad: new Map(), iteration: 1, tokens: 0, inputTokens: 0, outputTokens: 0, cost: 0,
+      status: "thinking", output: null, error: null, llmCalls: 0, meta: {}, controllerDecisionLog: [],
+      messages: [], ...extra,
+    }) as KernelState;
+  const round = (csv: string, refused: KernelMessage): Partial<KernelState> => ({
+    messages: [
+      { role: "user", content: "Summarize the CSV into report.md" },
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [
+          { id: "r1", name: "file-read", arguments: { path: "data.csv" } },
+          { id: "w1", name: "file-write", arguments: { path: "report.md", content: "x" } },
+        ],
+      },
+      { role: "tool_result", toolCallId: "r1", toolName: "file-read", content: "preview", storedKey: STORED },
+      refused,
+    ],
+    scratchpad: new Map([[STORED, csv]]),
+  });
+  /** A CSV longer than the older-result budget and within the latest-result budget. */
+  const sizedCsv = (): string => {
+    const cap = fromKernelState(baseState({}), CONTEXT_PROFILES.local, { system: "" }, { schemas: [] }, "goal").capability;
+    expect(cap.recencyBudgetChars).toBeGreaterThan(cap.toolResultPreserveBudget + 200);
+    const rows: string[] = ["sku,price"];
+    for (let i = 0; rows.join("\n").length < cap.toolResultPreserveBudget + 100; i++) rows.push(`sku-${i},${i}.00`);
+    return rows.join("\n");
+  };
+  const project = (state: KernelState) => {
+    const input = fromKernelState(state, CONTEXT_PROFILES.local, { system: "" }, { schemas: [] }, "goal");
+    return projectResultsStage({ ...input, systemPrompt: "", messages: [], toolSchemas: [], trace: emptyTrace(input.capability) });
+  };
+
+  it("tool-gate refusal (refused: true) after a real result: the real result renders in full", () => {
+    const csv = sizedCsv();
+    const lastRow = csv.split("\n").at(-1)!;
+    const refusal: KernelMessage = {
+      role: "tool_result", toolCallId: "w1", toolName: "file-write",
+      content: "file-write was not run: required tool(s) file-read are still missing", isError: true, refused: true,
+    };
+    const ctx = project(baseState(round(csv, refusal)));
+    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
+    expect(read.content).toContain(lastRow);
+    const projections = ctx.trace.messages.filter((m) => m.role === "tool_result").map((m) => m.projection);
+    expect(projections[0]).toBe("full");
+  });
+
+  it("act-phase guard refusal (guard-tagged observation step) after a real result: the real result renders in full", () => {
+    const csv = sizedCsv();
+    const lastRow = csv.split("\n").at(-1)!;
+    const text = "file-write was refused by a guard";
+    const [action, observation] = blockedCallSteps({ id: "w1", name: "file-write", arguments: {} }, text, true, { guard: true, toolUsed: true });
+    const refusal: KernelMessage = { role: "tool_result", toolCallId: "w1", toolName: "file-write", content: text };
+    const ctx = project(baseState({ ...round(csv, refusal), steps: [action, observation] }));
+    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
+    expect(read.content).toContain(lastRow);
+  });
+
+  it("a duplicate replay (guard-tagged, returns the earlier data) keeps the latest slot", () => {
+    const csv = sizedCsv();
+    const lastRow = csv.split("\n").at(-1)!;
+    const text = `${csv} [${DUPLICATE_REFUSAL_TAG} Already fetched at step 2; this is that result.]`;
+    const [action, observation] = blockedCallSteps({ id: "w1", name: "file-read", arguments: { path: "data.csv" } }, text, true, { guard: true, toolUsed: true });
+    const replay: KernelMessage = { role: "tool_result", toolCallId: "w1", toolName: "file-read", content: text };
+    const ctx = project(baseState({ ...round(csv, replay), steps: [action, observation] }));
+    const replayed = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "w1")!;
+    expect(replayed.content).toContain(lastRow);
+    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
+    expect(read.content).not.toContain(lastRow);
+  });
+
+  it("control: a real result after the CSV still takes the latest slot (the CSV compresses)", () => {
+    const csv = sizedCsv();
+    const lastRow = csv.split("\n").at(-1)!;
+    const realWrite: KernelMessage = { role: "tool_result", toolCallId: "w1", toolName: "file-write", content: "written" };
+    const ctx = project(baseState(round(csv, realWrite)));
+    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
+    expect(read.content).not.toContain(lastRow);
   });
 });

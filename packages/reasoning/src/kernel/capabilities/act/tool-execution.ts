@@ -812,8 +812,9 @@ export function executeNativeToolCall(
           // strip the hint then unconditionally re-add the exact same text two
           // lines later — dead code, the strip never survived. Removed the re-add
           // rather than the strip: grounding is no longer advisory-text-dependent
-          // now that `unconsumedEvidenceGuard` (act/guard.ts) deterministically
-          // injects the full stored content before `final-answer` can succeed, so
+          // now that the exit gate's unconsumed-evidence redirect
+          // (decide/termination-signals.ts) deterministically shows the full
+          // stored content before an answer is accepted, so
           // this hint was never load-bearing for correctness — only for the
           // model's (measured-unreliable) choice to call recall() proactively.
           content = content

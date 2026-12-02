@@ -17,6 +17,8 @@ import { resolveScratchpadValue } from "@reactive-agents/tools";
 import { contentText, normalizeContent, type RunPosture } from "@reactive-agents/core";
 import { frameGoalForPosture } from "../kernel/policy/plan-task-frame.js";
 import { mediaPartsOf } from "../kernel/capabilities/act/tool-result-content.js";
+import { notRunCallIds } from "../kernel/utils/observation-helpers.js";
+import { DUPLICATE_REFUSAL_TAG } from "../kernel/capabilities/act/guard.js";
 
 // ── fromKernelState ───────────────────────────────────────────────────────────
 
@@ -128,6 +130,17 @@ export function fromKernelState(
       preserveByCallId.set(callId, true);
     }
   }
+  // Calls an act-phase guard refused (its tagged observation); the tool gate's
+  // refusals are also marked on the message (`refused`). A duplicate replay is
+  // guard-tagged too but returns the earlier result's data, so it is not one.
+  const replayIds = new Set(
+    state.steps.flatMap((s) =>
+      s.type === "observation" && s.content.includes(DUPLICATE_REFUSAL_TAG) && typeof s.metadata?.toolCallId === "string"
+        ? [s.metadata.toolCallId]
+        : [],
+    ),
+  );
+  const notRun = new Set([...notRunCallIds(state.steps)].filter((id) => !replayIds.has(id)));
 
   // ── 2. Build EventLog ────────────────────────────────────────────────────
   //
@@ -219,6 +232,7 @@ export function fromKernelState(
         ...(preserveByCallId.get(msg.toolCallId) === true ? { preserve: true } : {}),
         ...(media.length > 0 ? { parts: media } : {}),
         ...(recovered ? { recovered: true as const } : {}),
+        ...(msg.refused === true || notRun.has(msg.toolCallId) ? { notRun: true as const } : {}),
       });
     }
   }

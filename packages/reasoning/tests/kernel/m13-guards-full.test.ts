@@ -24,11 +24,8 @@ import {
   duplicateGuard,
   sideEffectGuard,
   repetitionGuard,
-  metaToolDedupGuard,
   checkToolCall,
   defaultGuards,
-  META_TOOL_SET,
-  isConsecutiveMetaToolSpam,
 } from "../../src/kernel/capabilities/act/guard.js";
 import { META_TOOLS, INTROSPECTION_META_TOOLS } from "../../src/kernel/state/kernel-constants.js";
 
@@ -374,96 +371,6 @@ describe("M13: Guards Validation", () => {
 
       const outcome = repetitionGuard(toolCall, state, input);
       expect(outcome.pass).toBe(true);
-    });
-  });
-
-  describe("metaToolDedupGuard", () => {
-    it("should allow different meta-tools", () => {
-      const state = makeKernelState({ lastMetaToolCall: "brief" });
-      const input = makeKernelInput();
-      const toolCall = makeToolCall("pulse", {});
-
-      const start = performance.now();
-      const outcome = metaToolDedupGuard(toolCall, state, input);
-      const latency = performance.now() - start;
-
-      expect(outcome.pass).toBe(true);
-      validator.recordCheck(false, !outcome.pass, latency);
-    });
-
-    it("should allow first two consecutive meta-tool calls", () => {
-      const state = makeKernelState({ lastMetaToolCall: "brief", consecutiveMetaToolCount: 1 });
-      const input = makeKernelInput();
-      const toolCall = makeToolCall("brief", {});
-
-      const start = performance.now();
-      const outcome = metaToolDedupGuard(toolCall, state, input);
-      const latency = performance.now() - start;
-
-      expect(outcome.pass).toBe(true);
-      validator.recordCheck(false, !outcome.pass, latency);
-    });
-
-    it("should block 3+ consecutive identical meta-tool calls", () => {
-      const state = makeKernelState({ lastMetaToolCall: "brief", consecutiveMetaToolCount: 2 });
-      const input = makeKernelInput();
-      const toolCall = makeToolCall("brief", {});
-
-      const start = performance.now();
-      const outcome = metaToolDedupGuard(toolCall, state, input);
-      const latency = performance.now() - start;
-
-      expect(outcome.pass).toBe(false);
-      expect(outcome.observation).toContain("called");
-      expect(outcome.observation).toContain("times in a row");
-      validator.recordCheck(true, !outcome.pass, latency);
-    });
-
-    it("should not block regular tools", () => {
-      const state = makeKernelState({ lastMetaToolCall: "search", consecutiveMetaToolCount: 10 });
-      const input = makeKernelInput();
-      const toolCall = makeToolCall("search", { query: "test" });
-
-      const outcome = metaToolDedupGuard(toolCall, state, input);
-      expect(outcome.pass).toBe(true);
-    });
-  });
-
-  describe("isConsecutiveMetaToolSpam", () => {
-    it("should detect spam: same meta-tool 3+ times", () => {
-      const result = isConsecutiveMetaToolSpam({
-        toolName: "brief",
-        lastMetaToolCall: "brief",
-        consecutiveCount: 2,
-      });
-      expect(result).toBe(true);
-    });
-
-    it("should allow first repeat (count=1)", () => {
-      const result = isConsecutiveMetaToolSpam({
-        toolName: "brief",
-        lastMetaToolCall: "brief",
-        consecutiveCount: 1,
-      });
-      expect(result).toBe(false);
-    });
-
-    it("should not flag non-meta-tools", () => {
-      const result = isConsecutiveMetaToolSpam({
-        toolName: "search",
-        lastMetaToolCall: "search",
-        consecutiveCount: 10,
-      });
-      expect(result).toBe(false);
-    });
-
-    it("should not flag different tools", () => {
-      const result = isConsecutiveMetaToolSpam({
-        toolName: "pulse",
-        lastMetaToolCall: "brief",
-        consecutiveCount: 2,
-      });
-      expect(result).toBe(false);
     });
   });
 

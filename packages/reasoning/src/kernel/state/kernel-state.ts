@@ -580,7 +580,7 @@ export interface KernelState {
 
   /**
    * The last meta-tool that was called (brief, pulse, find, recall).
-   * Used by the meta-tool dedup guard to detect consecutive identical calls.
+   * No reader since the meta-tool dedup guard was removed (2026-12-02).
    */
   readonly lastMetaToolCall?: string;
 

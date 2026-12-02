@@ -12,8 +12,8 @@ import { resolveScratchpadValue } from "@reactive-agents/tools";
  * was ignored 5/5 times. This module is consumed by every deterministic
  * consumer of that signal instead of each maintaining its own copy:
  *   - `reflect/reactive-observer.ts` (tool-inject's remedy choice)
- *   - `act/guard.ts` (`unconsumedEvidenceGuard`, blocks the `final-answer`
- *     TOOL call)
+ *   - `decide/termination-signals.ts` (the exit gate's one-shot redirect that
+ *     shows the full stored content before an answer is accepted)
  *   - `decide/arbitrator.ts` (`llmEndTurnEvaluator`, blocks the far more
  *     common `end_turn` prose exit — the path the fabrication/honest-hedge
  *     variance traced this session actually went through)

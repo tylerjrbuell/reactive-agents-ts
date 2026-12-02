@@ -44,6 +44,13 @@ export type AgentEvent =
        * pairing break (`AssemblyTrace.pairing.recoveredRefs`). Absent ⇒ normal.
        */
       readonly recovered?: true;
+      /**
+       * The call never ran: the tool gate or an act-phase guard refused it
+       * (`KernelMessage.refused`, or a guard-tagged observation step). Such a
+       * result carries no data, so projectResultsStage never gives it the
+       * latest-result slot. Absent ⇒ the call ran.
+       */
+      readonly notRun?: true;
     }
   | { readonly kind: "observation"; readonly text: string }
   | { readonly kind: "goal_state"; readonly remaining: readonly string[] }

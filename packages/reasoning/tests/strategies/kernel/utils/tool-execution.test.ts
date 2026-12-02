@@ -448,9 +448,9 @@ describe("executeNativeToolCall recall store alignment", () => {
 
 // ── Bug 1 (2026-08-16 superseded): FC path stores the full result under
 // `storedKey`/`fullContent` WITHOUT an inline recall-hint nudge — grounding is
-// now enforced deterministically by `unconsumedEvidenceGuard`
-// (act/guard.ts), which resolves `storedKey` → full scratchpad content
-// itself before `final-answer` can succeed, rather than depending on the
+// now enforced deterministically by the exit gate's unconsumed-evidence
+// redirect (decide/termination-signals.ts), which resolves `storedKey` → full
+// scratchpad content itself before an answer is accepted, rather than depending on the
 // model choosing to call recall() off a text hint (measured unreliable:
 // fired correctly 5/5 times in a live run, ignored 5/5 times). The FC
 // message content stays a clean compressed preview with no hint text.

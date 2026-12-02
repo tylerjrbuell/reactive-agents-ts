@@ -745,7 +745,7 @@ export function handleActing(
           continue;
         }
 
-        // ── Guard pipeline (blocked / duplicate / side-effect / repetition / meta-dedup) ──
+        // ── Guard pipeline (blocked / available / duplicate / side-effect / repetition) ──
         const guardCheck = withRoundReadFirst(checkToolCall(activeGuards(input.harness)), normalizedPendingCalls, state);
         const guardOutcome = guardCheck(tc, transitionState(state, {
           steps: allSteps,
