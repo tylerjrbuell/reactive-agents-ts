@@ -123,6 +123,40 @@ const { output, loading, error: err, run: fetch } = useAgent("/api/agent");
 {#if $agent.status === "streaming"}<span>●</span>{/if}
 ```
 
+### Composer and slash menu (Svelte 5)
+
+`@reactive-agents/svelte/components` ships `Composer` (textarea, send / queue / stop button, queued-message strip, file drop and paste, slash menu) and `SlashMenu`. The rules live in `@reactive-agents/ui-core` and are framework-free: `createSlashRegistry(commands)` (`parse`, `match`, `resolve`, `find`), `parseSlash` (a single line starting with `/` and a letters-and-dashes word; `/usr/bin/env` is a message), `matchCommands` (exact, then prefix, then substring), `commandWantsArg`, `commandInsertText`, `composerKeyAction(event, { menuOpen, enterSends?, hasQueued })` (returns `ignore` for IME composition, `menu-move`, `menu-pick`, `menu-close`, `clear-queued`, `submit` or `none`; `composerKeyHandled` says whether to `preventDefault`), `queueMessage`, `queuedAfterRun`, `composerAction`, `lastRunFailed`, `replaceDraft`, `restoreDraft`, `mentionTrigger(text, caret, marker?)` for `@` or `#`, `menuOptionId`, `moveMenuIndex`.
+
+Drop-in: build a controller with `createComposer({ commands, onSend, onCommand?, onStop?, runsDuringRun?, menuItems? })` and pass `<Composer {composer} />`. The controller exposes `getState`, `subscribe`, `setText`, `setSending`, `submit`, `stop`, `sendAction`, `menu`, `keydown`, `choose`, `hover`, `dismissMenu`. Call `composer.setSending(true)` when a run starts and `setSending(false)` when it ends; a message typed during a run is queued and sent when the run ends normally. Pass `setSending(false, true)` after a stop or failure and the message stays queued.
+
+```svelte
+<script lang="ts">
+  import "@reactive-agents/svelte/styles.css";
+  import { createComposer, type SlashCommand } from "@reactive-agents/ui-core";
+  import { Composer } from "@reactive-agents/svelte/components";
+
+  const commands: SlashCommand[] = [{ name: "model", summary: "Switch model", arg: "<name>" }];
+  let running = $state(false); // your run state; startRun, runCommand, stopRun are your functions
+  const composer = createComposer({
+    commands,
+    onSend: (text) => startRun(text),
+    onCommand: (command, arg) => runCommand(command.name, arg),
+    onStop: () => stopRun(),
+  });
+  $effect(() => composer.setSending(running));
+</script>
+
+<Composer {composer} />
+```
+
+Controlled: `<Composer bind:value {sending} {queued} onSubmit onStop onClearQueued onSendQueuedNow />`, plus `menuOpen`, `menuIndex`, `menuItems`, `onMenuMove`, `onMenuPick`, `onMenuClose` when a menu is shown. Use it when the app already keeps that state; park a message typed during a run with `queueMessage(queued, text)`.
+
+- `Composer` snippets: `leading`, `attachments`, `banner`, `belowField`, `footerStart`, `hint`, `actions`, `trailing`, `emptyMenu`. Props `labels` (any subset of every visible string), `icons`, `class`, `boxClass`. Hooks `data-ra-composer`, `data-ra-composer-box`, `data-ra-composer-input`, `data-ra-send` (with `data-action`), `data-ra-queued`, `data-ra-menu-keep`.
+- `SlashMenu` props `items`, `selected`, `onHover`, `onDismiss`, `header` (Back row), `footer` (text or `false`), `keepSelector`; snippets `row` and `empty`. Row fields `multi`, `group`, `disabled`, `badge`, `hint`, `detail`, `active`, `run`, `complete`. The input points `aria-activedescendant` at `menuOptionId(id, index)`. Hooks `data-ra-slash-menu`, `data-ra-menu-row`, `data-selected`, `data-active`, `data-disabled`.
+- Tokens: `--ra-composer-width` (48rem), `--ra-radius-panel`, `--ra-z-menu`, `--ra-text-md`, `--ra-text-2xs`, `--ra-lh-read`.
+
+Full reference: `/features/agentic-ui-blocks/`.
+
 ### Lists, tooltips and toasts (Svelte 5)
 
 `@reactive-agents/svelte/components` (import `@reactive-agents/svelte/styles.css` once) ships `VirtualList`, `Tooltip` plus the `tooltip` action, and `Toaster`. The headless rules live in `@reactive-agents/ui-core` (`buildOffsets`, `computeWindow`, `shouldWindow`, `scrollDeltaForIndex`, `placeTooltip`, `resolveTip`, `tipOpenDelay`, `createToastQueue`, `addToast`, `removeToast`, `removeToastByKey`, `TOAST_DURATIONS_MS`), so React and Vue hosts can reuse them.

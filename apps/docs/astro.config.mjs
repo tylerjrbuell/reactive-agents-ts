@@ -491,7 +491,7 @@ export default defineConfig({
                             link: 'features/agentic-ui-core/',
                         },
                         {
-                            label: 'Lists, Tooltips and Toasts',
+                            label: 'Composer, Lists, Tooltips and Toasts',
                             link: 'features/agentic-ui-blocks/',
                         },
                     ],
