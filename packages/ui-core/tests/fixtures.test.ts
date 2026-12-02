@@ -28,6 +28,14 @@ describe("fixtures", () => {
     expect(got).toEqual(FIXTURE.events as UiStreamEvent[]);
   });
 
+  test("mockAgentEndpoint is directly usable as connectRunStream's fetchImpl", async () => {
+    const got: UiStreamEvent[] = [];
+    for await (const e of connectRunStream({ endpoint: "http://localhost/api/agent", body: { prompt: "2+2" }, fetchImpl: mockAgentEndpoint(FIXTURE) })) {
+      got.push(e);
+    }
+    expect(got).toEqual(FIXTURE.events as UiStreamEvent[]);
+  });
+
   test("recordRunFixture captures a stream verbatim", async () => {
     async function* src(): AsyncGenerator<SeqStamped<UiStreamEvent>> {
       yield { _tag: "TextDelta", text: "x", seq: 1 };

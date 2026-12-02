@@ -3,6 +3,7 @@ import {
   type SeqStamped,
   type UiStreamEvent,
 } from "../protocol/events.js";
+import type { FetchLike } from "../stream/connect.js";
 
 export interface RunFixture {
   readonly protocolVersion: number;
@@ -46,5 +47,5 @@ export const fixtureToSSE = (fixture: RunFixture): Response => {
  */
 export const mockAgentEndpoint =
   (fixture: RunFixture) =>
-  async (_req: Request): Promise<Response> =>
+  async (..._args: Parameters<FetchLike>): Promise<Response> =>
     fixtureToSSE(fixture);
