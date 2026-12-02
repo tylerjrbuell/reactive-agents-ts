@@ -5,6 +5,7 @@
  * ui-core's one vocabulary (`statusOfRun`).
  */
 import { foldRunCost, statusOfRun, turnOutcomeOf, type StatusTone, type StatusView } from "@reactive-agents/ui-core";
+import { isLocalProviderId } from "./local-cost.js";
 import { runStatusAfter } from "./run-live-status.js";
 import { isIdLike, runHeaderStatus, shortRunId } from "./run-view.js";
 
@@ -153,17 +154,21 @@ export function statusCounts(rows: readonly RunRow[], resumable: ReadonlySet<str
   return counts;
 }
 
-/** Token and cost totals over `rows`; `costComplete` is false when any row's cost is a lower bound. */
-export function runTotals(rows: readonly RunRow[]): { readonly tokens: number; readonly cost: number; readonly costComplete: boolean } {
+/**
+ * Token and cost totals over `rows`. `costComplete` is false when a row's cost is a lower bound; a
+ * zero-cost row on a local provider is free, not unpriced, so it never makes the total partial.
+ * `local` is true when every row ran on a local provider (the total then reads `free (local)`).
+ */
+export function runTotals(rows: readonly RunRow[]): { readonly tokens: number; readonly cost: number; readonly costComplete: boolean; readonly local: boolean } {
   let tokens = 0;
   let cost = 0;
   let costComplete = true;
   for (const r of rows) {
     tokens += r.tokensUsed;
     cost += r.cost ?? 0;
-    if (r.costComplete === false) costComplete = false;
+    if (r.costComplete === false && !(isLocalProviderId(r.provider) && (r.cost ?? 0) <= 0)) costComplete = false;
   }
-  return { tokens, cost, costComplete };
+  return { tokens, cost, costComplete, local: rows.length > 0 && rows.every((r) => isLocalProviderId(r.provider)) };
 }
 
 /** How long the run took (or has run so far, when it is live); `undefined` when unknown. */

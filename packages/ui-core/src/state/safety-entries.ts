@@ -24,8 +24,29 @@ export type SafetyKind = "intervention" | "guardrail" | "verifier" | "budget" | 
  */
 export type SafetyTone = "bad" | "warn" | "info" | "ok";
 
-/** When in the run the entry happened. */
+/**
+ * When in the run the entry happened, in the old wire words.
+ * @deprecated Use {@link SafetyPlace}: "phase" now means a lifecycle phase, and `"loop"` is an iteration.
+ */
 export type SafetyPhase = "before" | "loop" | "end";
+
+/**
+ * Where in the run the entry happened: before the first iteration (input guardrails), during an
+ * iteration (`SafetyEntry.iteration` names it), or after the last iteration (the result check and
+ * the answer screen).
+ */
+export type SafetyPlace = "before-first-iteration" | "during" | "after-last-iteration";
+
+const PLACE_OF_PHASE: Readonly<Record<SafetyPhase, SafetyPlace>> = {
+  before: "before-first-iteration",
+  loop: "during",
+  end: "after-last-iteration",
+};
+
+/** The {@link SafetyPlace} of a deprecated {@link SafetyPhase} value (for data stored with the old name). */
+export function safetyPlaceOfPhase(phase: SafetyPhase): SafetyPlace {
+  return PLACE_OF_PHASE[phase];
+}
 
 /** One safety entry. */
 export interface SafetyEntry {
@@ -37,8 +58,14 @@ export interface SafetyEntry {
   readonly title: string;
   /** Optional second line: why, or the numbers. */
   readonly detail?: string;
+  /** Where in the run it happened; the iteration is in `loop` when this is `"during"`. */
+  readonly place: SafetyPlace;
+  /**
+   * The same placement in the old wire words.
+   * @deprecated Read {@link SafetyEntry.place}; kept so existing consumers keep working.
+   */
   readonly phase: SafetyPhase;
-  /** 1-based loop when `phase` is `loop`. */
+  /** 1-based iteration number when `place` is `"during"` (named `loop` on the wire; unchanged). */
   readonly loop?: number;
   /** The event's `_tag`. */
   readonly source: string;
@@ -97,7 +124,7 @@ const DECISION_WORDS: Record<string, string> = {
   branch: "branched the reasoning",
 };
 
-type Body = Omit<SafetyEntry, "id" | "phase" | "loop" | "source" | "ts">;
+type Body = Omit<SafetyEntry, "id" | "phase" | "place" | "loop" | "source" | "ts">;
 
 function interventionOf(p: Record<string, unknown>): Body {
   const decision = str(p.decisionType) ?? "intervention";
@@ -327,7 +354,7 @@ export function safetyEntriesOf(events: readonly SafetyEventLike[]): readonly Sa
           : ended && loop > lastLoop && lastLoop > 0
             ? { phase: "end" }
             : { phase: "loop", loop };
-    return { id: `safety-${index}`, ...body, ...placed, source, ts };
+    return { id: `safety-${index}`, ...body, ...placed, place: safetyPlaceOfPhase(placed.phase), source, ts };
   });
 }
 
@@ -353,8 +380,10 @@ export function safetySummaryOf(entries: readonly SafetyEntry[]): SafetySummary 
 }
 
 /** Where an entry happened, in words: `Iteration 3`, `Before the first iteration`, `After the last iteration`. */
-export function safetyPlaceLabel(entry: Pick<SafetyEntry, "phase" | "loop">): string {
-  if (entry.phase === "before") return "Before the first iteration";
-  if (entry.phase === "end") return "After the last iteration";
+export function safetyPlaceLabel(entry: Pick<SafetyEntry, "loop"> & Partial<Pick<SafetyEntry, "place" | "phase">>): string {
+  // `place` wins; an entry stored before it existed still carries `phase`.
+  const place = entry.place ?? (entry.phase !== undefined ? safetyPlaceOfPhase(entry.phase) : "during");
+  if (place === "before-first-iteration") return "Before the first iteration";
+  if (place === "after-last-iteration") return "After the last iteration";
   return `Iteration ${entry.loop ?? 1}`;
 }

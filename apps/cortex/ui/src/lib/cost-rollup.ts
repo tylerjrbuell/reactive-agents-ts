@@ -105,6 +105,19 @@ export function allLocalModels(byModel: readonly Pick<CostBucket, "key">[]): boo
   return byModel.length > 0 && byModel.every((m) => isLocalProviderId(providerOfModelKey(m.key)));
 }
 
+/**
+ * The note for a sample that mixes local and hosted models: a zero-spend purpose, agent or day
+ * bucket cannot say whether its calls were free (local) or unpriced, so the UI says so rather
+ * than guess. `""` when the sample is all local, all hosted, or the group is `model` (each
+ * model row knows its own provider).
+ */
+export function mixedLocalNote(byModel: readonly Pick<CostBucket, "key">[], group: CostGroup): string {
+  if (group === "model") return "";
+  const local = byModel.filter((m) => isLocalProviderId(providerOfModelKey(m.key))).length;
+  if (local === 0 || local === byModel.length) return "";
+  return "This sample mixes local and hosted models. A bucket with no spend may hold free (local) calls or calls with no known price; the Model tab tells them apart.";
+}
+
 /** Tokens as text with the in/out split when there is one: `1.2k (900 in, 300 out)`. */
 export function tokensText(b: Pick<CostBucket, "tokens" | "tokensIn" | "tokensOut">): string {
   const split = b.tokensIn + b.tokensOut > 0 ? ` (${formatTokens(b.tokensIn)} in, ${formatTokens(b.tokensOut)} out)` : "";

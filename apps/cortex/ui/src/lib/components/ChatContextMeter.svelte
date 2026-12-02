@@ -19,6 +19,8 @@
     sessionCost: number;
     /** False when the cost is unpriced or a lower bound (a failed sub-agent is not counted). */
     costKnown?: boolean;
+    /** The session runs on a local provider: a zero cost reads `free (local)`. */
+    local?: boolean;
     /** The most recent assistant turn, for the "last turn" rows. */
     last?: { tokens: number; tokensIn?: number; tokensOut?: number; steps?: number; toolCalls: number } | undefined;
     /** Opens the consolidated inspector on the Context tab. */
@@ -35,6 +37,7 @@
     streaming = false,
     sessionCost,
     costKnown = true,
+    local = false,
     last,
     onOpenPanel,
   }: Props = $props();
@@ -64,7 +67,7 @@
           ["Session output", `${!splitComplete || sessionOutEstimated ? "~" : ""}${sessionTokensOut.toLocaleString()}`],
         ]
       : []),
-    ...(sessionCost > 0 || !costKnown ? [["Session cost", formatCost(sessionCost, costKnown)]] : []),
+    ...(sessionCost > 0 || !costKnown || (local && sessionTokens > 0) ? [["Session cost", formatCost(sessionCost, costKnown, local)]] : []),
     ...(last
       ? [
           ["Last reply", `${lastSplit!.estimated ? "~" : ""}${last.tokens.toLocaleString()} tokens`],
@@ -124,9 +127,9 @@
         {#if context}<span>{context.estimated ? "~" : ""}{formatTokens(context.tokensUsed)}{context.windowTokens !== undefined ? ` / ${formatTokens(context.windowTokens)}` : ""}</span>{:else if sessionTokens > 0}<span><RollingNumber value={sessionTokens} format={formatTokens} /> tok</span>{/if}
       </span>
     </span>
-    {#if sessionCost > 0 || (!costKnown && sessionTokens > 0)}
+    {#if sessionCost > 0 || ((!costKnown || local) && sessionTokens > 0)}
       <!-- No tooltip: hovering this button opens the details popover, which names the cost. -->
-      <span class="cost">{formatCost(sessionCost, costKnown)}</span>
+      <span class="cost">{formatCost(sessionCost, costKnown, local)}</span>
     {/if}
   </button>
 

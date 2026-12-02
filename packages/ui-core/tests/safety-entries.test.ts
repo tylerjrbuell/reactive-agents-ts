@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { safetyEntriesOf, safetyPlaceLabel, safetySummaryOf, SAFETY_EVENT_TAGS, safetyBodyOf } from "../src/index.js";
+import { safetyEntriesOf, safetyPlaceLabel, safetyPlaceOfPhase, safetySummaryOf, SAFETY_EVENT_TAGS, safetyBodyOf } from "../src/index.js";
 
 let t = 0;
 const ev = (type: string, payload: Record<string, unknown> = {}) => ({ type, payload, ts: ++t });
@@ -87,6 +87,30 @@ describe("safety entries: what stepped in, in plain words", () => {
     expect(safetyPlaceLabel(entries[0]!)).toBe("Before the first iteration");
     expect(safetyPlaceLabel(entries[1]!)).toBe("Iteration 1");
     expect(safetyPlaceLabel(entries[4]!)).toBe("After the last iteration");
+  });
+
+  it("each entry carries `place` (ontology words) beside the deprecated `phase`", () => {
+    const entries = safetyEntriesOf([
+      ev("GuardrailReviewFlagged", { side: "input" }),
+      ev("LLMRequestStarted"),
+      ev("ContextWindowWarning", { utilizationPct: 80 }),
+      ev("ReasoningIterationProgress", { iteration: 1 }),
+      ev("VerifierVerdictEmitted", { verified: true, source: "runtime" }),
+      ev("AgentCompleted", { success: true }),
+    ]);
+    expect(entries.map((e) => [e.phase, e.place])).toEqual([
+      ["before", "before-first-iteration"],
+      ["loop", "during"],
+      ["end", "after-last-iteration"],
+    ]);
+  });
+
+  it("safetyPlaceLabel reads `place`, and still reads an entry that only has the old `phase`", () => {
+    expect(safetyPlaceLabel({ place: "after-last-iteration" })).toBe("After the last iteration");
+    expect(safetyPlaceLabel({ place: "during", loop: 3 })).toBe("Iteration 3");
+    expect(safetyPlaceLabel({ phase: "before" })).toBe("Before the first iteration");
+    expect(safetyPlaceLabel({ phase: "end" })).toBe("After the last iteration");
+    expect(safetyPlaceOfPhase("loop")).toBe("during");
   });
 
   // Live repro (2026-11-11): an output PII screen blocked a finished one-loop run with no iteration on the event.

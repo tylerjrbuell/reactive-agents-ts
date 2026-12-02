@@ -10,6 +10,7 @@
   import type { ChatTotals } from "$lib/stores/chat-cost.js";
   import { buildSessionContext } from "$lib/chat-session-context.js";
   import { formatSessionCost as formatCost } from "$lib/stores/chat-cost.js";
+  import { isLocalProviderId } from "$lib/local-cost.js";
   import ChatTurnTimeline from "$lib/components/ChatTurnTimeline.svelte";
   import ContextSources from "$lib/components/ContextSources.svelte";
   import ContextWindowPanel from "$lib/components/context/ContextWindowPanel.svelte";
@@ -108,6 +109,7 @@
   const calls = $derived(turn?.toolCalls ?? []);
   const latestContextFor = (ts: readonly ChatTurn[]) => [...ts].reverse().find((t) => t.context)?.context;
   const sessionContext = $derived(buildSessionContext({ session, totals, turns, latestContext: turn?.context ?? latestContextFor(turns) }));
+  const sessionLocal = $derived(isLocalProviderId(sessionContext.provider));
   const assistantTurns = $derived(turns.filter((t) => t.role === "assistant"));
   const formatTs = (ts: number) => (ts ? new Date(ts).toLocaleString() : "–");
   const fmtNum = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
@@ -350,9 +352,9 @@
               ["Billed tokens", sessionContext.billedTokens ? sessionContext.billedTokens.toLocaleString() : "–"],
               ["Reasoning", sessionContext.reasoningTokens ? `${sessionContext.reasoningEstimated ? "~" : ""}${sessionContext.reasoningTokens.toLocaleString()}` : "–"],
               ["Sub-agent tokens", sessionContext.subAgentCount ? `${sessionContext.subAgentTokens.toLocaleString()} (${sessionContext.subAgentCount})` : "–"],
-              ["Sub-agent cost", sessionContext.subAgentCount ? formatCost(sessionContext.subAgentCostUsd, sessionContext.subAgentCostKnown) : "–"],
+              ["Sub-agent cost", sessionContext.subAgentCount ? formatCost(sessionContext.subAgentCostUsd, sessionContext.subAgentCostKnown, sessionLocal) : "–"],
               ["Thinking (~)", sessionContext.thinkingTokens ? `~${sessionContext.thinkingTokens.toLocaleString()}` : "–"],
-              ["Total cost", formatCost(sessionContext.costUsd, sessionContext.costKnown)],
+              ["Total cost", formatCost(sessionContext.costUsd, sessionContext.costKnown, sessionLocal)],
               ["Messages", String(sessionContext.messageCount)],
               ["User messages", String(sessionContext.userCount)],
               ["Assistant messages", String(sessionContext.assistantCount)],

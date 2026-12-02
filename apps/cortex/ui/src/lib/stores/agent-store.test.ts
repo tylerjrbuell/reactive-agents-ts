@@ -1,8 +1,10 @@
 import { describe, it, expect } from "bun:test";
 import { get } from "svelte/store";
 import {
+  agentRunDeskTooltipText,
   createAgentStore,
   entropyToState,
+  type AgentNode,
   type RunSummaryDto,
 } from "./agent-store.js";
 
@@ -297,5 +299,16 @@ describe("createAgentStore", () => {
     const a = get({ subscribe: store.subscribe })[0];
     expect(a?.savedAgentName).toBe("My saved agent");
     expect(a?.name).toBe("Run title");
+  });
+});
+
+describe("agentRunDeskTooltipText cost", () => {
+  const node = (over: Partial<AgentNode>): AgentNode => ({
+    agentId: "a", runId: "r", name: "n", state: "idle", entropy: 0, loopIteration: 0, reasoningSteps: 0, maxIterations: 0,
+    tokensUsed: 0, cost: 0, connectedAt: 0, lastEventAt: 0, ...over,
+  });
+  it("a zero-cost local run reads free (local); a hosted unpriced run reads price unknown", () => {
+    expect(agentRunDeskTooltipText(node({ provider: "ollama", costComplete: false }))).toContain("Cost (USD): free (local)");
+    expect(agentRunDeskTooltipText(node({ provider: "anthropic", costComplete: false }))).toContain("Cost (USD): price unknown");
   });
 });

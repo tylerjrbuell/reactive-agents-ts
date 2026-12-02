@@ -1,5 +1,6 @@
 import type { ChatTurn } from "./chat-store.js";
 import { formatCost } from "@reactive-agents/ui-core";
+import { FREE_LOCAL_LABEL } from "../local-cost.js";
 
 /** Server-computed session totals (`GET /api/chat/sessions/:id` -> `totals`). */
 export type ChatTotals = { tokens: number; costUsd: number; costKnown: boolean; tokensIn?: number; tokensOut?: number; splitComplete?: boolean };
@@ -24,9 +25,11 @@ export function sessionCostSummary(totals: ChatTotals | undefined, turns: readon
 /**
  * Session cost text. A known amount uses ui-core `formatCost` (the one cost
  * format; `<$0.0001`, never `$0.0000`); an unpriced or incomplete amount reads
- * as a lower bound (`≥ $0.012`), or `—` when nothing is known.
+ * as a lower bound (`≥ $0.012`), or `—` when nothing is known. On a local provider
+ * (`local`) a zero total reads `free (local)`, the one local-cost label.
  */
-export function formatSessionCost(usd: number, known: boolean): string {
+export function formatSessionCost(usd: number, known: boolean, local = false): string {
+  if (local && usd <= 0) return FREE_LOCAL_LABEL;
   if (known) return formatCost(usd);
   return usd > 0 ? `≥ ${formatCost(usd)}` : "—";
 }

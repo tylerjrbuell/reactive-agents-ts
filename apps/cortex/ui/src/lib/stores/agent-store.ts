@@ -10,7 +10,8 @@ import { buildRunHierarchy } from "../run-hierarchy.js";
 import { isAwaitingStatus, runStatusAfter } from "../run-live-status.js";
 import { isIdLike, taskHeadline } from "../run-view.js";
 import { effectiveBound, planBudgetEffective } from "../plan-budget.js";
-import { formatCostTotal, turnOutcomeOf } from "@reactive-agents/ui-core";
+import { turnOutcomeOf } from "@reactive-agents/ui-core";
+import { runCostText } from "../local-cost.js";
 import { runCostPatch } from "../run-cost-patch.js";
 
 export type AgentCognitiveState =
@@ -204,7 +205,7 @@ export function agentRunDeskTooltipText(agent: AgentNode): string {
     if (agent.reasoningSteps > 0) lines.push(`Reasoning steps: ${agent.reasoningSteps}`);
   }
   if (agent.tokensUsed > 0) lines.push(`Tokens: ${agent.tokensUsed.toLocaleString()}`);
-  if (agent.cost > 0 || agent.costComplete === false) lines.push(`Cost (USD): ${formatCostTotal(agent.cost, agent.costComplete !== false)}`);
+  if (agent.cost > 0 || agent.costComplete === false) lines.push(`Cost (USD): ${runCostText(agent.cost, agent.costComplete !== false, agent.provider)}`);
   if (agent.entropy > 0) lines.push(`Entropy: ${agent.entropy.toFixed(3)}`);
   if (agent.connectedAt > 0) {
     lines.push(`Connected: ${new Date(agent.connectedAt).toLocaleString()}`);

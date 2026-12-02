@@ -26,6 +26,7 @@ import type { Database } from "bun:sqlite";
 import type { AgentResult, ReactiveAgent } from "@reactive-agents/runtime";
 import type { InteractionQuestion } from "@reactive-agents/core";
 import type { AgentStreamEvent } from "@reactive-agents/runtime";
+import { closeAwaitingRun } from "../db/queries.js";
 import { runEventStream } from "./chat-resume-stream.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import type { StrategyStepLog } from "./strategy-steps.js";
@@ -347,6 +348,8 @@ export class ChatApprovals {
     const a = this.db.prepare(`DELETE FROM chat_pending_approvals WHERE session_id = ? AND run_id = ?`).run(sessionId, runId);
     const i = this.db.prepare(`DELETE FROM chat_pending_interactions WHERE session_id = ? AND run_id = ?`).run(sessionId, runId);
     await durableApprovals.finalize(runId);
+    // Nothing will resume it: the run ends `stopped` now, not at the next boot (`closeOrphanedChatRuns`).
+    closeAwaitingRun(this.db, runId, "stopped", this.now());
     return a.changes + i.changes > 0;
   }
 
@@ -522,6 +525,8 @@ export class ChatApprovals {
       } else {
         const reply = replyOf(result);
         this.host.persistExchange(sessionId, said, reply, result, toolsUsed, trace);
+        // The resumed run ended; if its terminal event did not reach ingest, the run must not stay awaiting.
+        closeAwaitingRun(this.db, runId, result.success ? "completed" : "failed", this.now());
         outcome = { ok: true, status: "completed", reply, success: result.success };
       }
     }

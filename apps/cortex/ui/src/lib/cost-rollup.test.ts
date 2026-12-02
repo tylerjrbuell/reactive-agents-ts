@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { allLocalModels, barBasis, barWidths, bucketTitle, fetchRunCostBreakdown, partialNote, purposeLabel, spendText, tokensText, type CostBucket } from "./cost-rollup.js";
+import { allLocalModels, mixedLocalNote, barBasis, barWidths, bucketTitle, fetchRunCostBreakdown, partialNote, purposeLabel, spendText, tokensText, type CostBucket } from "./cost-rollup.js";
 
 const b = (key: string, costUsd: number, tokens: number, over: Partial<CostBucket> = {}): CostBucket => ({
   key, calls: 1, runs: 1, tokensIn: 0, tokensOut: 0, tokens, costUsd, costComplete: true, ...over,
@@ -52,5 +52,16 @@ describe("cost-rollup view model", () => {
   test("an unknown run is null, a server error throws", async () => {
     expect(await fetchRunCostBreakdown("x", async () => new Response("", { status: 404 }))).toBeNull();
     await expect(fetchRunCostBreakdown("x", async () => new Response("", { status: 500 }))).rejects.toThrow("500");
+  });
+});
+
+describe("mixedLocalNote", () => {
+  test("only a mixed sample on a non-model group gets the note", () => {
+    const mixed = [{ key: "ollama/qwen3:4b" }, { key: "anthropic/claude" }];
+    expect(mixedLocalNote(mixed, "purpose")).toContain("mixes local and hosted");
+    expect(mixedLocalNote(mixed, "agent")).not.toBe("");
+    expect(mixedLocalNote(mixed, "model")).toBe("");
+    expect(mixedLocalNote([{ key: "ollama/qwen3:4b" }], "purpose")).toBe("");
+    expect(mixedLocalNote([{ key: "anthropic/claude" }], "day")).toBe("");
   });
 });

@@ -39,4 +39,11 @@ describe("formatSessionCost", () => {
     expect(formatSessionCost(0.00000795, true)).toBe("<$0.0001");
     expect(formatSessionCost(0.0042, true)).toBe("$0.0042");
   });
+
+  it("on a local provider a zero total reads free (local), known or not; a priced amount is kept", () => {
+    expect(formatSessionCost(0, true, true)).toBe("free (local)");
+    expect(formatSessionCost(0, false, true)).toBe("free (local)");
+    expect(formatSessionCost(0.0123, true, true)).toBe("$0.012");
+    expect(formatSessionCost(0, true, false)).toBe("$0.00");
+  });
 });

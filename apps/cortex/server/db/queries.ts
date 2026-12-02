@@ -513,6 +513,24 @@ export function closeOrphanedChatRuns(db: Database, now: number): number {
   return result.changes as number;
 }
 
+/**
+ * End a run still held at a human gate (`awaiting-approval` / `awaiting-interaction`). Used when the
+ * user dismisses the paused turn (`stopped`: nothing will resume it) and as the landing fallback when a
+ * decided run settles without its terminal event reaching ingest (`completed` / `failed`). A run in any
+ * other status is left alone, so a normal `AgentCompleted` is never overwritten. Returns rows changed.
+ */
+export function closeAwaitingRun(db: Database, runId: string, status: "stopped" | "completed" | "failed", now: number): number {
+  const result = db
+    .prepare(
+      `UPDATE cortex_runs
+          SET status = ?,
+              completed_at = COALESCE((SELECT MAX(ts) FROM cortex_events WHERE cortex_events.run_id = cortex_runs.run_id), ?)
+        WHERE run_id = ? AND status LIKE 'awaiting-%'`,
+    )
+    .run(status, now, runId);
+  return result.changes as number;
+}
+
 type EventRow = { ts: number; type: string; payload: string };
 
 function toObjectPayload(payload: string): Record<string, unknown> {

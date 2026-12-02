@@ -152,3 +152,19 @@ describe("applyRunLiveMessage", () => {
     expect(applyRunLiveMessage(same, { agentId: "a", runId: "r1", type: "ToolCallStarted", payload: {} }, 1)).toBe(same);
   });
 });
+
+describe("runTotals local cost", () => {
+  it("an all-local view is local, and zero-cost local rows never make the total partial", () => {
+    const t = runTotals([row({ runId: "l1", provider: "ollama", cost: 0, costComplete: false }), row({ runId: "l2", provider: "ollama", cost: 0, costComplete: false })]);
+    expect(t.local).toBe(true);
+    expect(t.costComplete).toBe(true);
+  });
+  it("a hosted unpriced row still marks the total partial and the view is not local", () => {
+    const t = runTotals([row({ runId: "l1", provider: "ollama", cost: 0, costComplete: false }), row({ runId: "h1", provider: "anthropic", cost: 0, costComplete: false })]);
+    expect(t.local).toBe(false);
+    expect(t.costComplete).toBe(false);
+  });
+  it("an empty view is not local", () => {
+    expect(runTotals([]).local).toBe(false);
+  });
+});

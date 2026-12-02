@@ -12,6 +12,7 @@
   import type { ExportFormat } from "$lib/chat-export.js";
   import type { ComponentProps } from "svelte";
   import { voice } from "$lib/stores/voice.js";
+  import { isLocalProviderId } from "$lib/local-cost.js";
   import type { VoiceTurnLike } from "$lib/voice/voice-text.js";
   import IconButton from "$lib/components/kit/IconButton.svelte";
 
@@ -47,7 +48,7 @@
   {/if}
   <ChatAgentBinding />
   <div class="ctx">
-    <ChatContextMeter {...meter} onOpenPanel={onOpenContext} />
+    <ChatContextMeter {...meter} local={isLocalProviderId(provider)} onOpenPanel={onOpenContext} />
     <IconButton icon="speaker" label={readingAll ? "Stop reading the conversation" : "Read the conversation aloud"} pressed={readingAll} disabled={empty} onclick={() => v.readTranscript(turns)} />
     <ChatExportMenu disabled={empty} {onExport} />
     <Button size="sm" icon="trace" aria-pressed={traceOpen} class={traceOpen ? "trace-on" : ""} onclick={onToggleTrace}>Trace</Button>
