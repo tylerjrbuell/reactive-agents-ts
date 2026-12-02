@@ -142,7 +142,7 @@ Presets compose with individual builder methods — later calls win, so `.withPr
 
 ### New builder methods
 
-- **`.withBudget({ tokenLimit?, costLimit? })`** — cumulative token/cost limit, checked when the agent proposes to finish, so a tool-calling run can overshoot (not a hard cap; a killswitch, distinct from `.withCostTracking()` accounting). See [Builder API](/reference/builder-api/).
+- **`.withBudget({ tokenLimit?, costLimit? })`** — cumulative token/cost limit, checked before each model call, so a tool-calling run stops at most one model call past the limit (not a hard cap; a killswitch, distinct from `.withCostTracking()` accounting). See [Builder API](/reference/builder-api/).
 - **`.withContract(taskContract)`** — declare a [`TaskContract`](/reference/builder-api/): required + forbidden tools, fixtures, a minimum model floor, and a success oracle. Required tools become an execute-time gate; forbidden tools are excluded from the tool schema. Enforced at `build()`.
 - **`.withLearning({ tier?, dbPath? })`** — enable the cross-run learning store (experience + skill learning).
 - **`.withSkillPersistence(enabled?)`** — persist learned `SkillRecord`s across process restarts (also enabled by `HarnessProfile.intelligent()`).

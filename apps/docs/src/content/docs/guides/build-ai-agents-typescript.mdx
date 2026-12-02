@@ -123,7 +123,7 @@ const agent = await createAgent({
   profile: "balanced",                   // memory + reactive intelligence + verifier
   tools: { builtins: true },             // opt in to built-in tools + MCP
   execution: { maxIterations: 15 },
-  budget: { tokenLimit: 100_000 },       // checked when the agent finishes; can overshoot
+  budget: { tokenLimit: 100_000 },       // checked before each model call; can end one call over
 });
 ```
   </TabItem>
@@ -138,7 +138,7 @@ const agent = await ReactiveAgents.create()
   .withProfile(HarnessProfile.balanced()) // memory + reactive intelligence + verifier
   .withTools({ builtins: true })          // opt in to built-in tools + MCP
   .withMaxIterations(15)
-  .withBudget({ tokenLimit: 100_000 })    // checked when the agent finishes; can overshoot
+  .withBudget({ tokenLimit: 100_000 })    // checked before each model call; can end one call over
   .build();
 ```
   </TabItem>
