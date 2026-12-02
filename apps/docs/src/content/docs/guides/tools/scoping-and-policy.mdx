@@ -34,7 +34,7 @@ agent.withTools({
 | `"all"` | Every permitted tool with its full schema. `schemaBudget` is ignored | A small tool set, or checking exactly what the model sees. You pay for every schema token |
 | `"discover"` (default on `large` and `frontier` models) | No domain tool schemas until the model calls `discover-tools`; tools it discovers then ship in full | Very large catalogs on strong models. Costs an extra turn |
 
-**The default depends on the model tier.** `local` and `mid` models default to `"auto"`; `large` and `frontier` models default to `"discover"`. Set `disclosure: "auto"` to use the budget on any tier. A run with no tier uses `local` on Ollama and `mid` on other providers. The `large` and `frontier` default stayed `"discover"` because the live A/B of `"auto"` did not show a lift above the noise band on any tier, so it ships as a choice there ([ablation report](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md)).
+**The default depends on the model tier.** `local` and `mid` models default to `"auto"`; `large` and `frontier` models default to `"discover"`. Set `disclosure: "auto"` to use the budget on any tier. A run with no tier uses `local` on Ollama and `mid` on other providers. The `large` and `frontier` default stayed `"discover"` because the live A/B of `"auto"` did not show a lift above the noise band on any tier, so it ships as a choice there ([ablation report](https://github.com/tylerjrbuell/reactive-agents-ts/blob/dev/wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md)).
 
 **How `"auto"` fills the budget.** In order:
 
@@ -45,7 +45,7 @@ agent.withTools({
 
 On the `local` model tier, needed tools ship compact unless an argument error promotes them, because on a small model the needed schemas are most of the cost.
 
-`"auto"` is designed to cut schema tokens when an agent carries a large catalog, such as several MCP servers. The savings are an estimate, not a measurement: replaying recorded runs against a 42-tool MCP catalog predicted about 75% fewer `think` input tokens on gpt-4o-mini and about 3% fewer on qwen3:4b at the default budget. In the live A/B against the earlier per-tier modes, billed tokens fell about 63% on gpt-4o-mini and gemini-3.5-flash and did not change on qwen3:4b ([ablation report](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md)). Measure on your own tasks.
+`"auto"` is designed to cut schema tokens when an agent carries a large catalog, such as several MCP servers. The savings are an estimate, not a measurement: replaying recorded runs against a 42-tool MCP catalog predicted about 75% fewer `think` input tokens on gpt-4o-mini and about 3% fewer on qwen3:4b at the default budget. In the live A/B against the earlier per-tier modes, billed tokens fell about 63% on gpt-4o-mini and gemini-3.5-flash and did not change on qwen3:4b ([ablation report](https://github.com/tylerjrbuell/reactive-agents-ts/blob/dev/wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md)). Measure on your own tasks.
 
 **`schemaBudget`** is the token budget for the `tools` array per turn under `"auto"`. The default is 4,000. It must be an integer of at least 500, or `.withTools()` throws `ToolsOptionError`. `contextProfile.toolSchemaBudget` sets a budget below `.withTools`. It round-trips as `tools.schemaBudget` in `toConfig()` and `fromConfig()`.
 
