@@ -445,3 +445,11 @@ export * from "./context/context-pressure.js";
 
 // Markdown policy: allowed tags and attributes, link rules, display-math split (no parser, no sanitiser).
 export * from "./markdown/markdown-policy.js";
+
+// Drop-in block support shared by every binding's components: label defaults, icon registry,
+// context series colours, the DOM tooltip and the markdown pipeline (parser and sanitiser are injected).
+export * from "./blocks/labels.js";
+export * from "./blocks/icons.js";
+export * from "./blocks/context-series.js";
+export * from "./blocks/tooltip-dom.js";
+export * from "./blocks/markdown-dom.js";

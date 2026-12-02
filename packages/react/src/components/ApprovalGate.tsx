@@ -6,6 +6,13 @@ export interface ApprovalGateProps {
   readonly className?: string;
 }
 
+/**
+ * A minimal, headless approve / deny prompt for a gated tool call.
+ *
+ * @deprecated Prefer `ApprovalCard` from `@reactive-agents/react/components`: the same prompt with
+ * a parameter summary, an optional deny reason, a busy and error state, secret masking and
+ * `labels`, matching the Svelte block. This component stays and keeps its markup for existing apps.
+ */
 export function ApprovalGate({ approval, onDecide, className }: ApprovalGateProps): React.ReactElement {
   return (
     <div className={className} data-ra-approval data-ra-tool={approval.toolName}>

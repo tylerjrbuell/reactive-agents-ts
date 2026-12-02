@@ -59,12 +59,33 @@ All hooks are thin wrappers over [`@reactive-agents/ui-core`](https://www.npmjs.
 | `useTaskInbox({ endpoint, pollMs? })` | You list durable runs as an inbox. |
 | `useRunCost`, `useRunSteps` | You show live cost or the tool and step trace. |
 | `useAgentStream`, `useAgent` | You want the streaming or one-shot classics. |
-| `AgentPrompt`, `ChoiceCard`, `ApprovalGate` | You render a durable interaction or approval. |
+| `AgentPrompt`, `ChoiceCard`, `ApprovalGate` | You render a durable interaction or approval (minimal; `ApprovalGate` and `AgentPrompt` are deprecated for `ApprovalCard` and `QuestionCard` below). |
 | `TaskInbox`, `CostMeter`, `StepTimeline` | You want headless inbox, cost and trace components. |
 | `AgentSurface`, `uiTreeSchema`, `ComponentRegistry` | You render model-generated UI from a registry of allowed components. |
 | `AgentDevtools` | You want a dev overlay with runs, events and cost. |
 
 Components are headless-first (`data-*` attributes and render props). A styled reference layer ships from `@reactive-agents/react/styles`. For zero-token tests, record and replay runs with `@reactive-agents/ui-core/testing`.
+
+## Drop-in blocks
+
+`@reactive-agents/react/components` is the same block set as `@reactive-agents/svelte/components`, built on the same `@reactive-agents/ui-core` view models: durable-run control (`ContinueStopped`, `ControlButton`), `Composer` and `SlashMenu`, `ApprovalCard` and `QuestionCard`, `ConfigSection`, `FieldRow`, `ListField`, `VirtualList`, `Tooltip` / `useTooltip`, `Toaster`, and the context blocks (`ContextGauge`, `ContextChart`, `ContextAttribution`, `ContextFindings`). The blocks own no store and make no request: you pass state and callbacks.
+
+```tsx
+import "@reactive-agents/react/styles.css"; // the --ra-* tokens, light and dark, plus the block rules
+import { createComposer } from "@reactive-agents/ui-core";
+import { Composer, ApprovalCard, Toaster, createToaster } from "@reactive-agents/react/components";
+
+const composer = createComposer({ commands: [{ name: "clear", summary: "Clear the chat" }], onSend: (text) => send(text) });
+const toaster = createToaster();
+
+<Composer composer={composer} />
+<ApprovalCard approval={approval} onApprove={approve} onDeny={(reason) => deny(reason)} onHide={hide} />
+<Toaster toaster={toaster} />
+```
+
+Prop names, `labels`, `data-ra-*` hooks, roles and aria attributes match the Svelte blocks. Svelte snippets are render props with the same names (`header`, `actions`, `icon`, `item`), `class` is `className`, and lowercase callbacks are camelCase (`onClick`, `onSelect`). Theme by setting the `--ra-*` variables (documented at the top of `styles.css`; `[data-ra-theme="dark"]` or a `.dark` ancestor switches the dark set). Icons are string ids: pass `icons` to one block or wrap a subtree in `IconRegistryProvider`.
+
+`Markdown` lives on the optional `@reactive-agents/react/markdown` subpath so apps that render no markdown install and bundle nothing extra. Install `marked` and `dompurify` (optional peer dependencies) to use it. Sanitising is always on: scripts, images, frames, forms, `style`/`class`/`on*` attributes and non-http(s)/mailto links never reach the page, and display math renders only through a `math` function you pass.
 
 ## Documentation
 

@@ -485,6 +485,13 @@
       "invoke": "bun packages/benchmarks/scripts/capture-golden-run.ts"
     },
     {
+      "id": "packages/react/scripts/build-styles.mjs",
+      "path": "packages/react/scripts/build-styles.mjs",
+      "kind": "build",
+      "summary": "Join the shared --ra-* tokens and React component rules into dist/styles.css",
+      "invoke": "bun run --cwd packages/react build"
+    },
+    {
       "id": "packages/judge-server/scripts/build-judge-container.sh",
       "path": "packages/judge-server/scripts/build-judge-container.sh",
       "kind": "build",

@@ -16,6 +16,13 @@ interface FormField {
   readonly required?: boolean;
 }
 
+/**
+ * A minimal, headless reply prompt for a pending agent question (choice, yes/no, form fields).
+ *
+ * @deprecated Prefer `QuestionCard` from `@reactive-agents/react/components`: the same prompt plus
+ * structured multi-question forms, free-text answers, a busy and error state, Dismiss and `labels`,
+ * matching the Svelte block. This component stays and keeps its markup for existing apps.
+ */
 export function AgentPrompt({ interaction, onRespond, className, children }: AgentPromptProps): React.ReactElement {
   if (children) return <>{children({ interaction, submit: onRespond })}</>;
 
