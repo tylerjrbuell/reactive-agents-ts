@@ -23,7 +23,7 @@ tags: [harness, spikes, measurement, cleanup, leverage]
 
 | # | Track | Question | Output | Status |
 |---|---|---|---|---|
-| S1 | Answer-vs-evidence spike | Can a trace-only value check catch wrong outputs, at what ceiling and false-fire rate? Prose-nudge compliance per tier. | `wiki/Research/Harness-Reports/2026-12-02-answer-vs-evidence-spike.md` | running |
+| S1 | Answer-vs-evidence spike | Can a trace-only value check catch wrong outputs, at what ceiling and false-fire rate? Prose-nudge compliance per tier. | `wiki/Research/Harness-Reports/2026-12-02-answer-vs-evidence-spike.md` | done `05f94717f`: REWORK. Detector sound (13.3pp ceiling on cogito:8b, 0 check errors in 192 passed runs), but anchored rescue ~0; only harness-computed profile feedback might reach ~8pp (needs a live test). Side finds: qwen3:14b writes before reading (8.3pp of tier); code-execute reports ok on failure and runs in /tmp |
 | S2 | Root-cause taxonomy | For every top failure reason (model and harness), what is the root cause, which structural mechanism would fix it, and what is its ceiling? | `wiki/Research/Harness-Reports/2026-12-02-root-cause-taxonomy.md` | running |
 | S3 | Mechanism harm and cost audit | For every guard, gate, controller decision and harness signal: fire rate, outcome when fired vs matched runs that did not fire, tokens and iterations spent, per tier. Keep, soften or delete. | `wiki/Research/Harness-Reports/2026-12-02-mechanism-audit.md` | running |
 | M1 | Fork-replay counterfactual | Can a seeded run be forked at the iteration before an activation, with the mechanism toggled, and reproduce its prefix? If yes, measure each activation's effect directly. | feasibility report + tool under `packages/benchmarks` | running |
