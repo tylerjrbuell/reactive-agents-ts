@@ -179,3 +179,4 @@ The skill defaults to `docs/superpowers/plans/`. **OVERRIDE to `wiki/Planning/Im
 - [[Implementation-Plans/2026-11-30-coding-agent-on-harness|2026-11-30 RA coding agent on the harness]] — domain-neutral gap map (generic primitives vs coding composition), sequence to `ollama launch` (draft)
 - [[2026-11-30-v0.20-launch-campaign|2026-11-30 v0.20 launch campaign]] — Show HN outline, Reddit draft, allowed facts, posting gate and UTM plan (draft; owner writes final HN text)
 - [[Implementation-Plans/2026-11-20-portable-agent-file|2026-11-20 portable agent file]] — one Open Agent Spec file runs the same agent in code, `rax run --agent` and Cortex; RA-only settings in `metadata` (active)
+- [[Implementation-Plans/2026-12-02-v0.20-best-release-goal|2026-12-02 v0.20 best-release goal]] — small-model lift with no harm before 0.20.0: text-call recovery, seeded A/B, guard softening, act-or-answer A/B, full H3 vs v0.19 (active)
