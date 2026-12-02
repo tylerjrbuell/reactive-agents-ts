@@ -103,3 +103,43 @@ describe("coerceTypes — F5 breadth", () => {
     expect(coerceTypes({ opts: "[1]" }, schema).healed.opts).toBe("[1]")
   })
 })
+
+describe("coerceTypes — malformed JSON array string (report class C3b)", () => {
+  const schema = {
+    name: "notion-create-pages",
+    description: "",
+    parameters: [{ name: "pages", type: "array", description: "", items: { type: "object" } }],
+  }
+
+  it("a malformed '['-led string is left as the string, never wrapped as [string]", () => {
+    // Witness shape (qwen3.5, 2026-12-02 probe): a surplus `}` closes the page early.
+    const pages = '[{"content": "# Report", "properties": {"title": [{"text": {"content": "T"}}]}}}, "creation_mode": "draft"}]'
+    const r = coerceTypes({ pages }, schema)
+    expect(r.healed.pages).toBe(pages)
+    expect(r.actions).toEqual([])
+  })
+
+  it("repairs mismatched closers into an array of objects", () => {
+    const r = coerceTypes({ pages: '[{"content": "# Report", "icon": "x"]}' }, schema)
+    expect(r.healed.pages).toEqual([{ content: "# Report", icon: "x" }])
+    expect(r.actions).toEqual([{ stage: "type-coerce", from: "string(array)", to: "array(repaired)" }])
+  })
+
+  it("refuses a repair whose items are not objects", () => {
+    expect(coerceTypes({ pages: '["a"}' }, schema).healed.pages).toBe('["a"}')
+  })
+
+  it("refuses to close a truncated array", () => {
+    expect(coerceTypes({ pages: '[{"content": "x"}' }, schema).healed.pages).toBe('[{"content": "x"}')
+  })
+
+  it("parses a valid JSON array string", () => {
+    const r = coerceTypes({ pages: '[{"content": "a, b"}]' }, schema)
+    expect(r.healed.pages).toEqual([{ content: "a, b" }])
+    expect(r.actions).toEqual([{ stage: "type-coerce", from: "string(array)", to: "array" }])
+  })
+
+  it("a plain string keeps today's single-item wrap", () => {
+    expect(coerceTypes({ pages: "solo" }, schema).healed.pages).toEqual(["solo"])
+  })
+})

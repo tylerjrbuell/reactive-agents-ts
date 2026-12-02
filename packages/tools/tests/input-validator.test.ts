@@ -237,12 +237,32 @@ describe("validateToolInput", () => {
       expect(result).toEqual({ tags: ["a", "b"] });
     });
 
-    it("falls back to the comma split for malformed or truncated input, without crashing", async () => {
-      expect(await Effect.runPromise(validateToolInput(tagsDef, { tags: "[" }))).toEqual({ tags: ["["] });
-      expect(await Effect.runPromise(validateToolInput(tagsDef, { tags: "[a, b" }))).toEqual({ tags: ["[a", "b"] });
-      expect(await Effect.runPromise(validateToolInput(tagsDef, { tags: '["a", "b"' }))).toEqual({
-        tags: ['["a"', '"b"'],
-      });
+    it("names the parse failure and its position for malformed or truncated input; never comma-splits it", async () => {
+      // A '['-led string that does not parse used to be comma-split into
+      // fragments; the model then saw an item error, not its JSON error.
+      const fail = (tags: string) => Effect.runPromise(validateToolInput(tagsDef, { tags }).pipe(Effect.flip));
+      const bare = await fail("[");
+      expect(bare.message).toContain('Parameter "tags": your JSON array does not parse (at char 1: unexpected end of text');
+      expect(bare.message).toContain("Send the array itself, not a string.");
+      expect((await fail("[a, b")).received).toBe("unparseable JSON string (at char 1: unexpected character)");
+      // Truncated: closing the array would guess, so it is refused with the position.
+      expect((await fail('["a", "b"')).message).toContain("at char 9: unexpected end of text");
+    });
+
+    it("a witness-shaped string with a surplus closer gets the parse error, not an item error", async () => {
+      // qwen3.5 notion-create-pages witness shape (2026-12-02 probe): one `}`
+      // too many closes the page early.
+      const pages = '[{"content": "# Report", "properties": {"title": [{"text": {"content": "T"}}]}}}, "creation_mode": "draft"}]';
+      const error = await Effect.runPromise(validateToolInput(pagesDef, { pages }).pipe(Effect.flip));
+      expect(error.message).toContain(`at char ${pages.indexOf('}}}, "creation') + 2}: expected "," or "]" after an array item`);
+      expect(error.message).not.toContain("item 0 is string");
+    });
+
+    it("repairs mismatched closers when every item is an object", async () => {
+      const result = await Effect.runPromise(
+        validateToolInput(pagesDef, { pages: '[{"content": "# Report", "icon": "x"]}' }),
+      );
+      expect(result).toEqual({ pages: [{ content: "# Report", icon: "x" }] });
     });
 
     it("a parsed array still meets the object-item check", async () => {

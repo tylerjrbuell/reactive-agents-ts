@@ -29,7 +29,7 @@ export function isJsonFilePath(filePath: string): boolean {
 
 /** One change a repair made. `at` is the index in the ORIGINAL text. */
 export interface JsonRepairEdit {
-  readonly kind: "escape-quote" | "drop-trailing-comma" | "single-quote" | "close-container"
+  readonly kind: "escape-quote" | "drop-trailing-comma" | "single-quote" | "close-container" | "swap-closer"
   readonly at: number
 }
 
@@ -67,12 +67,24 @@ function tryParse(text: string): Parsed {
 
 // ── Lenient repair (tool-call arguments) ─────────────────────────────────────
 
+/** Options for {@link repairJsonLenient}. */
+export interface LenientRepairOptions {
+  /**
+   * Replace a closer that does not match its opener (`"x"]}` where `"x"}]`
+   * is meant) with the matching one. The closer count is unchanged, so
+   * nothing is dropped. A surplus closer (nothing left open) still refuses.
+   * Default false.
+   */
+  readonly swapMismatchedClosers?: boolean
+}
+
 /**
  * Lenient JSON repair: trailing commas, single-quoted strings, and truncation
  * (missing closers). Refuses when the repair would be ambiguous (truncated
- * inside a string, dangling `key:`, mismatched closers) or does not parse.
+ * inside a string, dangling `key:`, mismatched closers unless
+ * `swapMismatchedClosers`) or does not parse.
  */
-export function repairJsonLenient(text: string): JsonRepairResult {
+export function repairJsonLenient(text: string, options: LenientRepairOptions = {}): JsonRepairResult {
   const strict = tryParse(text)
   if (strict.ok) return { ok: true, value: strict.value, text, edits: [] }
 
@@ -106,7 +118,12 @@ export function repairJsonLenient(text: string): JsonRepairResult {
     if (ch === "{" || ch === "[") stack.push(ch)
     else if (ch === "}" || ch === "]") {
       const open = stack.pop()
-      if ((ch === "}" && open !== "{") || (ch === "]" && open !== "[")) return { ok: false, reason: "unrepairable" }
+      if ((ch === "}" && open !== "{") || (ch === "]" && open !== "[")) {
+        if (open === undefined || options.swapMismatchedClosers !== true) return { ok: false, reason: "unrepairable" }
+        edits.push({ kind: "swap-closer", at: i })
+        out += open === "{" ? "}" : "]"
+        continue
+      }
     } else if (ch === ",") {
       const rest = text.slice(i + 1).match(/^\s*(.?)/)
       if (rest && (rest[1] === "}" || rest[1] === "]" || rest[1] === "")) {

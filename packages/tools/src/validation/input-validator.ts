@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import type { ToolDefinition, ToolParameter } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { healEnumArg } from "../skills/arg-healing.js";
-import { repairJsonLenient } from "../healing/json-repair.js";
+import { jsonArrayArgMessage, readJsonArrayArg } from "../healing/json-array-arg.js";
 import { jsonSchemaSingleType } from "../mcp/json-schema-type.js";
 import { didYouMeanHint } from "./param-suggestion.js";
 
@@ -176,23 +176,29 @@ export const validateToolInput = (
         continue;
       }
 
-      // Coerce string → array. A JSON-encoded array ("[{...}]") is parsed with
-      // the package's one lenient repair helper first: comma-splitting it broke
-      // an array of objects into string fragments (qwen3.5 `pages` for
-      // notion-create-pages, small-model regression report class C3b). A plain
-      // list ("a,b") is still comma-split; so is text that does not repair to
-      // an array. A truncated array ("[" or "[{...") is not closed here: that
-      // would silently drop what the model meant, so it falls back too. The
-      // parsed array then meets the type and item checks below.
+      // Coerce string → array. A JSON-encoded array ("[{...}]") is read by the
+      // package's one JSON-array reader (`healing/json-array-arg.ts`):
+      // comma-splitting it broke an array of objects into string fragments
+      // (qwen3.5 `pages` for notion-create-pages, small-model regression
+      // report class C3b). One that does not parse, or repairs only by closing
+      // a truncated container, fails here with the parse position and reason,
+      // so the model can fix its JSON. A plain list ("a,b") is still
+      // comma-split. The parsed array then meets the type and item checks below.
       if (param.type === "array" && typeof value === "string") {
-        const trimmed = value.trim();
-        const repaired = trimmed.startsWith("[") ? repairJsonLenient(trimmed) : undefined;
-        if (
-          repaired?.ok === true &&
-          Array.isArray(repaired.value) &&
-          !repaired.edits.some((e) => e.kind === "close-container")
-        ) {
-          value = repaired.value;
+        if (value.trim().startsWith("[")) {
+          const read = readJsonArrayArg(value, param.items?.type);
+          if (!read.ok) {
+            return yield* Effect.fail(
+              new ToolValidationError({
+                message: jsonArrayArgMessage(param.name, value, read),
+                toolName: definition.name,
+                parameter: param.name,
+                expected: param.type,
+                received: `unparseable JSON string (at char ${read.at}: ${read.reason})`,
+              }),
+            );
+          }
+          value = read.value;
         } else {
           validated[param.name] = value.split(",").map((s) => s.trim()).filter(Boolean);
           continue;

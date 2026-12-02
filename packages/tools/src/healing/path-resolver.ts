@@ -1,6 +1,7 @@
 import { resolve } from "node:path"
 import { homedir } from "node:os"
 import type { HealingAction } from "../drivers/tool-calling-driver.js"
+import { readJsonArrayArg } from "./json-array-arg.js"
 
 interface ToolSchema {
   readonly name: string
@@ -10,6 +11,8 @@ interface ToolSchema {
     readonly type: string
     readonly description?: string
     readonly required?: boolean
+    /** Array item shape; `type: "object"` gates the JSON-array repair. */
+    readonly items?: { readonly type?: string }
   }[]
 }
 
@@ -97,6 +100,16 @@ export function coerceTypes(
     } else if (param.type === "string" && typeof value === "number") {
       healed[param.name] = String(value)
       actions.push({ stage: "type-coerce", from: `number(${value})`, to: `string(${value})` })
+    } else if (param.type === "array" && typeof value === "string" && value.trim().startsWith("[")) {
+      // A JSON array sent as a string: parsed, or repaired when the repair is
+      // safe (`json-array-arg.ts`). One that does not parse is left as the
+      // string, never wrapped as `[string]`: the input validator then names
+      // the parse failure and its position (report class C3b).
+      const read = readJsonArrayArg(value, param.items?.type)
+      if (read.ok) {
+        healed[param.name] = read.value
+        actions.push({ stage: "type-coerce", from: "string(array)", to: read.repaired ? "array(repaired)" : "array" })
+      }
     } else if ((param.type === "array" || param.type === "object") && typeof value === "string") {
       // JSON-in-a-string → parsed value, only when it parses to the declared kind.
       try {
