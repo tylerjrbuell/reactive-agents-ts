@@ -23,7 +23,7 @@
  *   bun run scripts/check-doc-examples.ts <glob...>   # limit to matching source files
  */
 import { Glob } from "bun";
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { resolve, join, relative } from "node:path";
 import ts from "typescript";
 
@@ -152,6 +152,54 @@ function packageSubpaths(): Record<string, string[]> {
   return paths;
 }
 
+/**
+ * Map every package subpath export (`@reactive-agents/<pkg>/<sub>`) to its
+ * source entry, so the gate resolves the same on a fresh clone with no `dist`
+ * (the CI mirror) as on a built checkout.
+ *
+ * The src path is derived from the export's JS target:
+ * `dist/X/index.js` -> `src/X/index.ts`, `dist/X.js` -> `src/X.ts` (`.tsx` also
+ * tried). Non-code exports (`.css`, `.json`, anything not `.js`/`.mjs`) and
+ * exports whose derived src file does not exist are skipped: TS falls back to
+ * the package's real `exports` map for those, which is the pre-fix behavior.
+ */
+function packageExportSubpaths(): Record<string, string[]> {
+  const paths: Record<string, string[]> = {};
+  const glob = new Glob("packages/*/package.json");
+  for (const rel of glob.scanSync({ cwd: REPO_ROOT })) {
+    const pkgDir = rel.replace(/\/package\.json$/, "");
+    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, rel), "utf8")) as {
+      name?: string;
+      exports?: unknown;
+    };
+    if (!pkg.name || typeof pkg.exports !== "object" || pkg.exports === null) continue;
+    for (const [key, target] of Object.entries(pkg.exports as Record<string, unknown>)) {
+      if (key === "." || !key.startsWith("./") || key.includes("*")) continue;
+      const jsTarget = exportJsTarget(target);
+      if (!jsTarget) continue;
+      const m = /^\.\/dist\/(.+)\.m?js$/.exec(jsTarget);
+      if (!m) continue;
+      const src = ["ts", "tsx"]
+        .map((ext) => `${pkgDir}/src/${m[1]}.${ext}`)
+        .find((p) => existsSync(join(REPO_ROOT, p)));
+      if (src) paths[`${pkg.name}/${key.slice(2)}`] = [src];
+    }
+  }
+  return paths;
+}
+
+/** First JS file an export condition object (or plain string) points at. */
+function exportJsTarget(target: unknown): string | undefined {
+  if (typeof target === "string") return /\.m?js$/.test(target) ? target : undefined;
+  if (typeof target !== "object" || target === null) return undefined;
+  const conds = target as Record<string, unknown>;
+  for (const cond of ["import", "bun", "default", "svelte"]) {
+    const found = exportJsTarget(conds[cond]);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 function gateCompilerOptions(): ts.CompilerOptions {
   const json = {
     target: "ES2022",
@@ -178,8 +226,11 @@ function gateCompilerOptions(): ts.CompilerOptions {
     ignoreDeprecations: "6.0",
     baseUrl: REPO_ROOT,
     paths: {
+      // Per-package subpaths first; the meta-package entries below keep their
+      // existing mapping (reactive-agents/<x> -> packages/<x>/src/index.ts).
+      ...packageExportSubpaths(),
       "@reactive-agents/*": ["packages/*/src/index.ts"],
-      "reactive-agents": ["packages/reactive-agents/src/index.ts"],
+      "reactive-agents":["packages/reactive-agents/src/index.ts"],
       "reactive-agents/compose/killswitches": [
         "packages/compose/src/killswitches/index.ts",
       ],
