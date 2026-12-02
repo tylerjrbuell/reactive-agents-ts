@@ -22,6 +22,40 @@ A run's **Judgments** tab is the ledger of what the run asked: each answer with 
 
 A chat goal (`/goal`) turns its objective into criteria. Regex and must-include criteria are checked deterministically. A criterion that only a reader can decide is a **rubric** criterion: Cortex runs one tool-less, single-shot checker call on the chat's own provider and model per segment, and that call's cost and tokens count in the goal's spend. When the checker cannot decide, the verdict is "not yet decided", never a guess. See [Goals, plans and loops](/features/cortex/goals-plans-loops/).
 
+## Saved eval cases
+
+The **Evals** page (`/evals`) keeps eval cases: finished runs pinned with the checks they must keep passing, so you can re-run them after a change to a model, strategy or harness setting.
+
+**Pin a run as a case.** In the run view open **More actions**, then **Save as eval case**, or use **Save as eval case** under a chat reply. The case stores the task and the run's config with every credential removed (no key or URL secret is ever saved), plus the expectations you write. There are nine kinds:
+
+| Expectation | Passes when |
+|---|---|
+| `includes` | the answer contains the text |
+| `excludes` | the answer does not contain the text |
+| `output-equals` | the answer equals the text exactly (both trimmed) |
+| `regex` | the answer matches the pattern (flags `i`, `m`, `s`, `u` only) |
+| `tool-called` | the run called the named tool |
+| `tool-not-called` | the run never called the named tool |
+| `max-iterations` | the run used at most this many iterations (a whole number, 1 to 1000) |
+| `max-cost-usd` | the run cost at most this much |
+| `rubric` | a reader finds the criterion met |
+
+The text kinds can ignore case. A cost check is **Undecided** when a model call had no known price and the known cost is still under the limit, because the real cost may be higher.
+
+**Run a set.** The Evals page groups cases into sets. **Run set** runs every case as a new run and grades it. Each expectation shows its own **Passed**, **Failed** or **Undecided**, next to the model, iterations and cost, a link to the run the case produced and **Compare with the saved run**, a compare with the run the case came from. A failed check outranks an undecided one in the case's verdict. If you delete or prune a run later, its link in old results returns a 404; the verdict and numbers stay.
+
+**Run with changes.** **Run with changes** reruns one case or a whole set on another provider, model, strategy or iteration cap, so a model swap shows which expectations still hold.
+
+**History.** Each case keeps its history and shows **Regressed** when its latest result is not a pass and the one before it was. Each set charts its pass rate over time, one bar per set run.
+
+**Rubrics.** A rubric costs a model call, so it is asked only when every other check passed; otherwise it is skipped. It is an uncalibrated model reading, made by a tool-less single call on the provider and model the graded run used. It is not the calibrated judgment backend above, and a rubric the model cannot decide is **Undecided**.
+
+**Not graded.** A run that cannot be graded (it failed, was stopped, was blocked by a guardrail, waits on an approval or a question, or did not finish within 10 minutes) shows **Not graded**, never a pass.
+
+**Export suite.** **Export suite** writes the set as a framework `EvalSuite` for scripts and CI (see [Eval](/features/eval/)). It lists any check that format cannot express, per case, and leaves it out of the file.
+
+**Limits.** 100 sets, 50 cases per set, 20 expectations per case. At most 3 cases run at once in a batch and 2 batches at once; a batch can be cancelled.
+
 <Aside type="note">
-Cortex has no eval-suite screen of its own. Suites, graders and regression checks live in the framework: see [Eval](/features/eval/) and [Judgment layer](/features/judgment-layer/). To compare two runs after a change, use [Compare runs](/features/cortex/run-view-and-traces/#compare-runs).
+Cortex stores and runs cases; the framework owns the suite format, graders and judgment layer: see [Eval](/features/eval/) and [Judgment layer](/features/judgment-layer/). To compare two runs by hand, use [Compare runs](/features/cortex/run-view-and-traces/#compare-runs).
 </Aside>

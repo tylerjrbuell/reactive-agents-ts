@@ -73,6 +73,16 @@ The connection is best-effort: if Cortex is down, the agent runs normally and lo
 - Lineage: the new run shows "Rerun of ..." or "Forked from ... at iteration N", what changed and a Compare link; the origin lists "Reruns (n)". The original run is never changed.
 - Both re-check the workspace and Code Action vs approval rules like any new run. Lineage stores only the origin id and non-secret changes (a fork's edited instruction is only a flag), never the config or a secret.
 
+## Eval cases
+
+- UI: **Evals** (`/evals`). Pin a finished run with run view **More actions**, **Save as eval case**, or **Save as eval case** under a chat reply. A case stores the task, the run's config with credentials removed (no key or URL secret is saved) and expectations. Cases live in sets.
+- Nine expectation kinds: `includes`, `excludes`, `output-equals`, `regex`, `tool-called`, `tool-not-called`, `max-iterations`, `max-cost-usd`, `rubric`. A bad entry is refused by position, never dropped.
+- **Run set** runs each case as a new run and grades each expectation Passed, Failed or Undecided. **Run with changes** reruns a case or set on another provider, model, strategy or iteration cap. A case flags **Regressed** when the latest result is not a pass and the previous was; a set charts its pass rate.
+- A rubric is asked only when every other check passed; it is an uncalibrated model reading on the run's own model. A run that failed, was stopped, was blocked, waits on an approval or question, or exceeds 10 minutes is **Not graded**, never a pass. A result's run link 404s if that run is later deleted.
+- API (`/api/evals`): `GET|POST /sets`, `GET|PATCH|DELETE /sets/:id`, `GET /sets/:id/export` (framework `EvalSuite` plus notes on checks it cannot express), `GET /draft` (draft a case from a run), `POST /sets/:id/cases`, `PATCH|DELETE /cases/:id`, `GET /cases/:id/results`, `POST /cases/:id/run`, `POST /sets/:id/run` (optional `concurrency`, capped at 3), `GET /batches/:id`, `POST /batches/:id/cancel`.
+- Limits: 100 sets, 50 cases per set, 20 expectations per case, 3 cases at once, 2 batches at once (429 beyond that).
+- Cases run through the same workspace and approval checks as any new run.
+
 ## Safety rules
 
 1. Cortex has no login. Keep it on `127.0.0.1` unless the network is trusted.
@@ -92,4 +102,4 @@ Settings, Voice: pick the server engine and a Speaches preset (`http://localhost
 
 - Mic access needs `localhost` or https.
 - Goals own their chat session: plain messages return 409 while a goal is active.
-- Cortex shows judgments and rubric goal checks; eval suites live in `@reactive-agents/eval`, not a Cortex screen.
+- Cortex shows judgments and rubric goal checks and keeps saved eval cases (Evals page); the suite format and graders live in `@reactive-agents/eval`.
