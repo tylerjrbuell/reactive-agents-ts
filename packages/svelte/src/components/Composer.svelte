@@ -429,7 +429,7 @@
   /* The controls wrap onto a second row when they cannot fit; the hint never claims room from the send button. */
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 8px 8px; }
   /* The hint takes the leftover width and clips on one line (it shrinks to nothing on a narrow box) instead of wrapping into a tall column that pushes Send off-screen. */
-  .hint { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px 6px; font-size: var(--ra-text-xs); color: var(--ra-fg-subtle); }
+  .hint { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px 6px; font-size: var(--ra-text-xs); color: var(--ra-fg-subtle); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
   /* A phone-width box has no room for the keyboard hints (and no Enter key to name): hide them rather than show a lone "/". */
   @media (max-width: 520px) {
     .hint { display: none; }

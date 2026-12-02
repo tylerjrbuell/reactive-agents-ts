@@ -84,16 +84,16 @@
 
 <style>
   .sec h3 { margin: 0 0 8px; font-size: var(--cortex-t-xs); font-weight: 600; color: var(--cortex-text-2); }
-  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: var(--cortex-t-sm); color: var(--cortex-text); }
+  dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; font-size: var(--cortex-t-sm); color: var(--cortex-text); }
   dt { align-self: center; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
   .data { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); }
   .warn { color: var(--cortex-warn); }
   .ent { display: flex; align-items: center; gap: 12px; }
   .hint { margin: 6px 0 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); line-height: var(--cortex-lh-ui); }
-  .tools { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-  .tools li { display: flex; justify-content: space-between; gap: 8px; font-size: var(--cortex-t-sm); }
-  .tname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-io); }
+  .tools { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .tools li { display: flex; justify-content: space-between; gap: 8px; font-size: var(--cortex-t-sm); min-width: 0; }
+  .tname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-io); }
   .tname.bad { color: var(--cortex-bad); }
   .tools .data { color: var(--cortex-text-3); white-space: nowrap; }
 </style>

@@ -86,4 +86,9 @@
     .builder { grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: auto auto; overflow-y: auto; }
     .builder > :global(.launch) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--cortex-line); }
   }
+  /* Phones: the section list becomes a strip above the form, so the form keeps the full width. */
+  @media (max-width: 700px) {
+    .builder { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; }
+    .form { padding: 16px 16px 40px; overflow-y: visible; }
+  }
 </style>

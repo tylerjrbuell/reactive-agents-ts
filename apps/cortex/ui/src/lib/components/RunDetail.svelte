@@ -616,7 +616,7 @@
 <style>
   .run { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; background: var(--cortex-canvas); }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) 420px; flex: 1; min-height: 0; }
-  .left { display: grid; grid-auto-rows: max-content; gap: 20px; align-content: start; min-height: 0; overflow-y: auto; padding: 20px 24px 40px; --cortex-stick-inset: 20px; }
+  .left { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 20px; align-content: start; min-height: 0; overflow-y: auto; padding: 20px 24px 40px; --cortex-stick-inset: 20px; }
   .body > :global(.insp) { border-left: 1px solid var(--cortex-line); }
   /* Below 1360px the inspector stacks under the trace in one scroll. */
   @media (max-width: 1359px) {

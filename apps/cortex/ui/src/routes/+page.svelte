@@ -162,6 +162,7 @@
     height: 100%;
     min-height: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
   .wrap { width: 100%; max-width: 1280px; margin: 0 auto; box-sizing: border-box; }

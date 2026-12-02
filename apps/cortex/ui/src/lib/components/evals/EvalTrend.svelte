@@ -58,6 +58,9 @@
   /* Labels are HTML, not SVG text: the bars stretch to the width, text must not. */
   .axis { display: flex; justify-content: space-between; font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-2); }
   .key { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
+  /* Six columns of numbers: on a phone the table scrolls inside its disclosure rather than past the page edge (a block table scrolls reliably; a `details` box does not). */
+  .tbl { min-width: 0; }
+  .tbl table { display: block; max-width: 100%; overflow-x: auto; }
   .tbl summary { cursor: pointer; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
   .tbl summary:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; border-radius: 4px; }
   table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: var(--cortex-t-xs); font-variant-numeric: tabular-nums; }

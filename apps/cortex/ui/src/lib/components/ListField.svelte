@@ -89,9 +89,12 @@
               <input type="number" min="1" class="ci-frame ci-text w-16" aria-label={`${k} value`} value={v}
                 onchange={(e) => { const n = parseValue((e.currentTarget as HTMLInputElement).value); if (n !== undefined) emitRecord(entries.map(([ek, ev]) => [ek, ek === k ? n : ev])); }} />
             {:else}
-              <Select id={`${id}-value-${k}`} class="ci-frame ci-text w-24" aria-label={`${k} value`} value={String(v)}
-                options={valueKind.map((opt) => ({ value: opt, label: opt }))}
-                onchange={(next) => emitRecord(entries.map(([ek, ev]) => [ek, ek === k ? next : ev]))} />
+              <!-- The Select trigger fills its parent (its own width rule beats a utility class), so the 6rem width lives on this cell. -->
+              <div class="w-24 shrink-0">
+                <Select id={`${id}-value-${k}`} class="ci-frame ci-text" aria-label={`${k} value`} value={String(v)}
+                  options={valueKind.map((opt) => ({ value: opt, label: opt }))}
+                  onchange={(next) => emitRecord(entries.map(([ek, ev]) => [ek, ek === k ? next : ev]))} />
+              </div>
             {/if}
             <IconButton icon="x" size="sm" label={`Remove ${k}`} onclick={() => emitRecord(entries.filter(([ek]) => ek !== k))} />
           </div>
@@ -104,10 +107,12 @@
       {#if valueKind === "number"}
         <input type="number" min="1" class="ci-frame ci-text w-16" placeholder="cap" aria-label="Value" bind:value={draftValue} onkeydown={onKey} />
       {:else}
-        <Select id={`${id}-draft-value`} class="ci-frame ci-text w-24" aria-label="Value"
-          value={String(draftValue ?? "") || (valueKind[0] ?? "")}
-          options={valueKind.map((opt) => ({ value: opt, label: opt }))}
-          onchange={(next) => (draftValue = next)} />
+        <div class="w-24 shrink-0">
+          <Select id={`${id}-draft-value`} class="ci-frame ci-text" aria-label="Value"
+            value={String(draftValue ?? "") || (valueKind[0] ?? "")}
+            options={valueKind.map((opt) => ({ value: opt, label: opt }))}
+            onchange={(next) => (draftValue = next)} />
+        </div>
       {/if}
       <Button size="sm" onclick={add}>Add</Button>
     </div>

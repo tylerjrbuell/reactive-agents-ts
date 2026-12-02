@@ -54,6 +54,13 @@
   .n { text-align: right; font-family: var(--cortex-font-data); white-space: nowrap; }
   .n b { font-weight: 600; color: var(--cortex-text); }
   .err { color: var(--cortex-text-2); min-width: 0; overflow-wrap: anywhere; }
+  tbody th { overflow-wrap: anywhere; }
+  /* Phones: a fixed layout lets the long tool name and error text wrap inside the column; Rate and Runs hit stay in the run list. */
+  @media (max-width: 600px) {
+    table { table-layout: fixed; }
+    th:nth-child(3), td:nth-child(3), th:nth-child(4), td:nth-child(4) { display: none; }
+    .n { width: 84px; white-space: normal; }
+  }
   a { color: var(--cortex-text); text-decoration: underline; text-decoration-color: var(--cortex-line-strong); text-underline-offset: 3px; }
   a:hover { text-decoration-color: currentColor; }
   a:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; border-radius: 3px; }

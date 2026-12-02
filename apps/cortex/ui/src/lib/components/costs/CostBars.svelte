@@ -47,7 +47,7 @@
 
 <style>
   .cb { display: grid; gap: 6px; min-width: 0; }
-  ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(60px, 1.2fr) auto; column-gap: 12px; row-gap: 2px; }
+  ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(40px, 1.2fr) minmax(0, auto); column-gap: 12px; row-gap: 2px; }
   li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 5px 8px; border-radius: 6px; }
   li:hover { background: var(--cortex-surface-2); }
   .lab { display: grid; min-width: 0; }
@@ -59,6 +59,7 @@
   .other .fill { background: var(--cortex-line-strong); }
   .num { display: grid; justify-items: end; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-2); white-space: nowrap; }
   .num b { color: var(--cortex-text); font-weight: 600; }
-  .tok { color: var(--cortex-text-3); }
+  /* The token detail is the long cell ("15.3k (15.2k in, 117 out) tokens"): it wraps inside its column rather than pushing the row past a narrow panel. */
+  .tok { color: var(--cortex-text-3); white-space: normal; text-align: right; }
   .basis { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
 </style>

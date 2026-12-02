@@ -54,7 +54,8 @@
   .label { display: block; font-size: var(--ra-text-sm); font-weight: 500; color: var(--ra-fg); }
   .help { margin: 2px 0 0; font-size: var(--ra-text-xs); line-height: 1.45; color: var(--ra-fg-muted); }
   .help :global(code) { font-family: var(--ra-font-mono); font-size: var(--ra-text-2xs); }
-  .control { min-width: 0; display: flex; justify-content: flex-end; }
+  /* Wraps so a control paired with a button (a select and its Test) drops the button below on a narrow screen rather than overflowing. */
+  .control { min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   @media (max-width: 720px) {
     .row, .wide { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .control { justify-content: flex-start; }

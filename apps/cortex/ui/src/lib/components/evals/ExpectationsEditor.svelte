@@ -61,8 +61,9 @@
 
 <style>
   .ee { display: grid; gap: 8px; }
-  .row { display: flex; align-items: center; gap: 8px; }
-  .kind { flex: 0 0 200px; }
-  .val { flex: 1 1 auto; min-width: 0; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .kind { flex: 0 0 200px; max-width: 100%; }
+  /* The value keeps at least 140px: below that it wraps under the kind picker instead of shrinking to a sliver. */
+  .val { flex: 1 1 140px; min-width: 0; }
   .add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 </style>

@@ -137,9 +137,10 @@
 </aside>
 
 <style>
-  .insp { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--cortex-surface-1); }
+  /* Both grids name their column `minmax(0, 1fr)`: an implicit `auto` track grows to its widest nowrap child (a long tool name, a cost row) and pushes the panel past its edge. */
+  .insp { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--cortex-surface-1); }
   /* Eight tabs do not fit 420px on one row: they wrap, so every tab stays visible (arrow keys still move through all). */
   .insp :global(.insp-tabs) { flex-wrap: wrap; column-gap: 14px; row-gap: 0; padding: 0 16px; overflow: visible; }
   .trace-only-note { margin: 0; font-size: 12px; color: var(--cortex-text-2); }
-  .content { display: grid; gap: 16px; align-content: start; min-height: 0; overflow-y: auto; padding: 16px; }
+  .content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; min-height: 0; overflow-y: auto; padding: 16px; }
 </style>

@@ -38,7 +38,9 @@
   .cx-page-h {
     display: flex;
     align-items: flex-end;
-    gap: 16px;
+    /* Wraps so the action buttons drop below the title on a phone instead of pushing the page wider. */
+    flex-wrap: wrap;
+    gap: 12px 16px;
     padding: 24px 32px 16px;
   }
   .cx-page-h-main { min-width: 0; }

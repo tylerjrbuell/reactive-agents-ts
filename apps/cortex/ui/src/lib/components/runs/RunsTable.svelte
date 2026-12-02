@@ -121,6 +121,17 @@
     th:nth-child(6), td:nth-child(6),
     th:nth-child(9), td:nth-child(9) { display: none; }
   }
+  /* Phones: keep select, Status, Run, Cost and Pin; Model, Tokens and Started live in the run view. The name shortens so the row fits. */
+  @media (max-width: 600px) {
+    th:nth-child(4), td:nth-child(4),
+    th:nth-child(7), td:nth-child(7),
+    th:nth-child(10), td:nth-child(10) { display: none; }
+    .c-run a { max-width: 12ch; }
+    .sub { flex-wrap: wrap; gap: 0 8px; }
+    /* Bulk selection is a desktop action; on a phone the row opens the run. */
+    th:nth-child(1), td:nth-child(1) { display: none; }
+    th, td { padding-inline: 8px; }
+  }
   th {
     position: sticky;
     top: 0;

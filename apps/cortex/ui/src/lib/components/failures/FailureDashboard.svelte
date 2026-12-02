@@ -107,7 +107,7 @@
 </div>
 
 <style>
-  .fd { display: grid; gap: 14px; min-width: 0; }
+  .fd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
   .sample { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
   .sample.warn { color: var(--cortex-text); font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -122,7 +122,7 @@
   .tile.bad { box-shadow: inset 3px 0 0 var(--cortex-bad), inset 0 0 0 1px var(--cortex-line); }
   .tile.warn { box-shadow: inset 3px 0 0 var(--cortex-warn), inset 0 0 0 1px var(--cortex-line); }
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-  .grid.three { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .grid.three { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
   .foot { margin: 10px 0 0; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

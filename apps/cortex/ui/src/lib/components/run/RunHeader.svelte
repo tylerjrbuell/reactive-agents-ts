@@ -197,9 +197,11 @@
   .crumb a:hover { color: var(--cortex-text); text-decoration: underline; text-underline-offset: 2px; }
   .crumb a:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; border-radius: 4px; }
   .data { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); }
-  .title { display: flex; align-items: center; gap: 12px; margin-top: 4px; min-width: 0; }
+  /* Wraps: on a phone the status chips drop under the title rather than squeezing it to "Re…" and the chips into a tall column. */
+  .title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 4px; min-width: 0; }
   h1 {
     min-width: 0;
+    max-width: 100%;
     margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -212,7 +214,7 @@
   }
   .rename { max-width: 32rem; font-size: var(--cortex-t-lg); font-weight: 600; }
   .tol { font-size: var(--cortex-t-xs); color: var(--cortex-warn); }
-  .budget-stop { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: var(--cortex-r-chip); background: var(--cortex-bad-tint); color: var(--cortex-bad); font-size: var(--cortex-t-xs); font-weight: 500; text-decoration: none; }
+  .budget-stop { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 24px; white-space: nowrap; padding: 0 8px; border-radius: var(--cortex-r-chip); background: var(--cortex-bad-tint); color: var(--cortex-bad); font-size: var(--cortex-t-xs); font-weight: 500; text-decoration: none; }
   .budget-stop:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 1px; }
   .safety { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; font: inherit; font-size: var(--cortex-t-xs); white-space: nowrap; cursor: pointer; }
   .safety.tone-accent { background: var(--cortex-accent-tint); color: var(--cortex-accent); }

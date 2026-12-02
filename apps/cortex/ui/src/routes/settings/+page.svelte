@@ -464,7 +464,7 @@
   }
   .st-nav a:hover { color: var(--cortex-text); background: var(--cortex-surface-1); }
   .st-nav a[aria-current="true"] { background: var(--cortex-surface-2); color: var(--cortex-text); font-weight: 500; }
-  .st-col { display: grid; gap: 32px; min-width: 0; }
+  .st-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; min-width: 0; }
   .st-ok { color: var(--cortex-ok); }
   .st-bad { color: var(--cortex-bad); }
   .st-data { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); }

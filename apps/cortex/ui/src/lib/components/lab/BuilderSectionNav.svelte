@@ -85,5 +85,10 @@
   button:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: -2px; }
   .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .n { margin-left: auto; font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-accent); }
+  @media (max-width: 700px) {
+    .secnav { border-right: 0; border-bottom: 1px solid var(--cortex-line); max-height: 40vh; padding: 12px 16px; }
+    ul { display: flex; flex-wrap: wrap; }
+    button { width: auto; }
+  }
   .none { padding: 6px 10px; font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
 </style>
