@@ -6,6 +6,12 @@ description: >-
 sidebar:
   order: 2
 topic: getting-started
+head:
+  # StackBlitz embeds need crossOriginIsolated; this is the only docs page
+  # (besides /playground/) that registers the COI service worker.
+  - tag: script
+    attrs:
+      src: /coi-serviceworker.js
 ---
 
 import { Tabs, TabItem, Aside, Steps } from '@astrojs/starlight/components';

@@ -139,16 +139,18 @@ export default defineConfig({
                     content:
                         "try{if(localStorage.getItem('ra-whats-new')==='off')document.documentElement.setAttribute('data-ra-whats-new','off')}catch(e){}",
                 },
-                // MUST be first + non-deferred: a service worker that injects
-                // COOP/COEP client-side so the page is crossOriginIsolated. GitHub
-                // Pages can't send these headers, and the StackBlitz WebContainer
-                // playground iframe refuses to boot without isolation. Uses COEP
-                // credentialless (Chrome) to avoid breaking cross-origin analytics.
+                // The COI service worker (public/coi-serviceworker.js) injects
+                // COOP/COEP client-side so StackBlitz WebContainers can boot. It
+                // wraps every fetch of the pages that register it, so it is
+                // registered ONLY by the playground pages (src/pages/playground.astro
+                // and guides/playground.mdx), never site-wide. This one-time
+                // cleanup unregisters a copy registered by an earlier site-wide
+                // build (a stale worker also hijacks other apps on the same
+                // localhost origin). Playground pages are skipped.
                 {
                     tag: 'script',
-                    attrs: {
-                        src: '/coi-serviceworker.js',
-                    },
+                    content:
+                        "try{if(!/^\\/(guides\\/)?playground\\/?$/.test(location.pathname)&&navigator.serviceWorker)navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){var w=r.active||r.waiting||r.installing;if(w&&/coi-serviceworker\\.js$/.test(w.scriptURL))r.unregister()})}).catch(function(){})}catch(e){}",
                 },
                 {
                     tag: 'script',
