@@ -36,6 +36,12 @@
       "import": "./dist/components/index.js",
       "default": "./dist/components/index.js"
     },
+    "./markdown": {
+      "svelte": "./dist/markdown/index.js",
+      "types": "./dist/markdown/index.d.ts",
+      "import": "./dist/markdown/index.js",
+      "default": "./dist/markdown/index.js"
+    },
     "./styles.css": "./dist/components/styles.css"
   },
   "main": "./dist/index.js",
@@ -51,16 +57,29 @@
     "@reactive-agents/ui-core": "0.19.1"
   },
   "peerDependencies": {
-    "svelte": ">=4.0.0"
+    "svelte": ">=4.0.0",
+    "marked": ">=12.0.0",
+    "dompurify": "^3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "marked": {
+      "optional": true
+    },
+    "dompurify": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@sveltejs/package": "^2",
+    "dompurify": "^3.3.3",
+    "happy-dom": "^15.0.0",
+    "marked": "^17.0.5",
     "svelte": "^5.0.0",
     "tsup": "^8.0.0",
     "typescript": "^6.0.0"
   },
   "scripts": {
-    "build": "tsup src/index.ts src/testing.ts --format esm --dts --out-dir dist --external svelte --external @reactive-agents/ui-core && svelte-package -i src/components -o dist/components",
+    "build": "tsup src/index.ts src/testing.ts --format esm --dts --out-dir dist --external svelte --external @reactive-agents/ui-core && svelte-package -i src/components -o dist/components && svelte-package -i src/markdown -o dist/markdown",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json"
   }
 }

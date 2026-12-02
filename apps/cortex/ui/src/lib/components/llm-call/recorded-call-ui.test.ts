@@ -5,6 +5,7 @@ import type { TraceEvent } from "@reactive-agents/trace";
 import { attributeContext } from "../../context-attribution.js";
 import { buildCallInspections, type TracedEvent } from "../../llm-call-inspection.js";
 import { contextChangeTimeline } from "../../recorded-call-data.js";
+import { render } from "svelte/server";
 import { renderComponent } from "../kit/test-render.js";
 
 const markup = (html: string): string => html.replace(/<!--[^]*?-->/g, "");
@@ -56,7 +57,8 @@ describe("recorded call UI", () => {
   });
 
   test("breakdown shows recorded, cached and window source", async () => {
-    const html = markup(await renderComponent(join(import.meta.dir, "../context/ContextBreakdown.svelte"), { attribution: attributeContext(calls[0]!) }));
+    const { ContextAttribution } = await import("@reactive-agents/svelte/components");
+    const html = markup(render(ContextAttribution, { props: { attribution: attributeContext(calls[0]!) } }).body);
     expect(html).toContain("recorded");
     expect(html).not.toContain("estimated</");
     expect(html).toContain("300 cached");

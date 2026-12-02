@@ -6,7 +6,7 @@
    * that chose it and its wire tokens. Only rendered when the trace recorded an allocation.
    */
   import Badge from "$lib/components/kit/Badge.svelte";
-  import { formatTokens } from "$lib/context-chart.js";
+  import { formatContextTokens as formatTokens } from "@reactive-agents/ui-core";
   import type { CallInspection } from "$lib/llm-call-inspection.js";
   import type { ToolPresentation } from "$lib/tool-allocation.js";
 

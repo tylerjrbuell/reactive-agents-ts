@@ -1,29 +1,12 @@
-// apps/cortex/ui/src/lib/context-chart.ts
 /**
- * Geometry and wording for the context-window charts. Pure: the components stay
- * dumb and draw what this returns. No chart dependency, inline SVG only.
+ * Geometry and wording for the context-window charts. Pure: the components stay dumb and draw
+ * what this returns. No chart dependency, no colour (a binding maps section ids to its own
+ * series colours); inline SVG only.
  */
-import type { ContextAttribution, ContextSection, ContextSectionId, ContextTimeline } from "./context-attribution.js";
-
-/**
- * One kit-token colour per section. Hues are spread across the kit's accent, io, ok and
- * warn roles plus three neutrals; the legend names every slice and the table repeats the
- * numbers, so colour is never the only channel.
- */
-export const SECTION_COLOR: Readonly<Record<ContextSectionId, string>> = {
-  system: "var(--cortex-accent)",
-  guidance: "var(--cortex-warn)",
-  skills: "var(--cortex-ok)",
-  memory: "var(--cortex-io)",
-  tools: "var(--cortex-text-3)",
-  history: "var(--cortex-text-2)",
-  toolResults: "var(--cortex-bad)",
-  modelTurns: "var(--cortex-line-strong)",
-  other: "var(--cortex-mk-lilac)",
-};
+import type { ContextAttribution, ContextSection, ContextSectionId, ContextTimeline, ContextTimelinePoint } from "./context-attribution.js";
 
 /** Token counts as short text: 950, 1.2k, 12k. */
-export function formatTokens(n: number): string {
+export function formatContextTokens(n: number): string {
   if (!Number.isFinite(n)) return "0";
   const v = Math.round(n);
   if (v >= 10_000) return `${Math.round(v / 1000)}k`;
@@ -69,7 +52,7 @@ export interface BarSegment {
   readonly y: number;
   readonly h: number;
 }
-/** One bar of the per-loop chart. */
+/** One bar of the per-iteration chart. */
 export interface Bar {
   readonly callId: number;
   readonly x: number;
@@ -110,9 +93,35 @@ export function windowLineY(timeline: ContextTimeline, height: number): number |
 export function describeAttribution(a: ContextAttribution): string {
   const held = a.sections.filter((s) => s.tokens > 0);
   const missing = a.sections.filter((s) => s.source === "not-recorded").map((s) => s.label.toLowerCase());
-  const head = a.total > 0 ? `${formatTokens(a.total)} tokens${a.estimated ? " (estimated)" : ""}` : "Nothing attributed";
-  const win = a.windowShare !== undefined && a.window !== undefined ? `, ${formatShare(a.windowShare)} of a ${formatTokens(a.window)} window` : "";
-  const parts = held.map((s) => `${s.label} ${formatTokens(s.tokens)} (${formatShare(s.share)})`).join("; ");
+  const head = a.total > 0 ? `${formatContextTokens(a.total)} tokens${a.estimated ? " (estimated)" : ""}` : "Nothing attributed";
+  const win = a.windowShare !== undefined && a.window !== undefined ? `, ${formatShare(a.windowShare)} of a ${formatContextTokens(a.window)} window` : "";
+  const parts = held.map((s) => `${s.label} ${formatContextTokens(s.tokens)} (${formatShare(s.share)})`).join("; ");
   const gap = missing.length > 0 ? ` Not recorded: ${missing.join(", ")}.` : "";
   return `${head}${win}.${parts ? ` ${parts}.` : ""}${gap}`;
+}
+
+/** One line for a picked bar: its iteration, tokens, window share and largest section. */
+export function describePoint(p: ContextTimelinePoint): string {
+  const a = p.attribution;
+  const win = a.windowShare !== undefined ? `, ${formatShare(a.windowShare)} of the window` : "";
+  const top = a.top ? `. Largest: ${a.top.label.toLowerCase()} (${formatShare(a.top.share)})` : "";
+  return `Iteration ${p.iteration}: ${formatContextTokens(a.used)} tokens${win}${top}`;
+}
+
+/** Text alternative for the whole chart: how many calls, the range, the peak and the window. */
+export function describeTimeline(t: ContextTimeline): string {
+  const n = t.points.length;
+  if (n === 0) return "No model calls.";
+  const peak = t.points.reduce((a, b) => (b.attribution.used > a.attribution.used ? b : a));
+  const win = t.window !== undefined ? ` against a ${formatContextTokens(t.window)} token window` : " (window size unknown)";
+  return `Context size for ${n} model ${n === 1 ? "call" : "calls"}${win}. Peak ${formatContextTokens(peak.attribution.used)} tokens at iteration ${peak.iteration}.`;
+}
+
+/** The sections that hold tokens, largest first: the ranked list under a chart. Ties keep section order. */
+export function rankedSections(a: ContextAttribution): ContextSection[] {
+  return a.sections
+    .map((s, i) => ({ s, i }))
+    .filter((x) => x.s.tokens > 0)
+    .sort((x, y) => y.s.tokens - x.s.tokens || x.i - y.i)
+    .map((x) => x.s);
 }

@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { TraceEvent } from "@reactive-agents/trace";
+import { render } from "svelte/server";
 import { renderComponent } from "../kit/test-render.js";
 import { buildCallInspections, type TracedEvent } from "../../llm-call-inspection.js";
 import { attributeContext } from "../../context-attribution.js";
@@ -29,7 +30,7 @@ describe("ContextWindowPanel", () => {
   test("shows the donut for the latest call, the chart, the estimated badge and a table fallback", async () => {
     const html = markup(await renderComponent(file, { timeline: group(rows), window: 4000, onInspect: () => {} }));
     expect(html).toContain('data-testid="context-window-panel"');
-    expect(html).toContain('data-testid="context-timeline"');
+    expect(html).toContain("data-ra-context-chart");
     expect(html).toContain("Call 2, iteration 2");
     expect(html).toContain("estimated");
     expect(html).toContain("Show as a table");
@@ -39,7 +40,7 @@ describe("ContextWindowPanel", () => {
 
   test("names pressure at 83% of the window and offers Inspect call", async () => {
     const html = markup(await renderComponent(file, { timeline: group(rows), window: 4000, onInspect: () => {} }));
-    expect(html).toContain('data-testid="context-findings"');
+    expect(html).toContain("data-ra-context-findings");
     expect(html).toContain("83%");
     expect(html).toContain("tool results");
     expect(html).toContain("Inspect call");
@@ -59,23 +60,25 @@ describe("ContextWindowPanel", () => {
   });
 });
 
-describe("ContextBreakdown", () => {
-  const file = join(dir, "ContextBreakdown.svelte");
+/** The call breakdown is the package's `ContextAttribution`; these pin it over Cortex's trace-shape adapter. */
+describe("ContextAttribution over a traced call", () => {
+  const file = join(dir, "../llm-call/ContextSection.svelte");
   const events: TracedEvent[] = [{ seq: 1, iteration: 1, event: { runId: "r", timestamp: 1, iter: 1, seq: 1, kind: "llm-exchange", systemPrompt: text(10) } as unknown as TraceEvent }];
 
   test("a call with no text says so instead of drawing an empty ring", async () => {
     const [c] = buildCallInspections([{ seq: 1, iteration: 1, event: { runId: "r", timestamp: 1, iter: 1, seq: 1, kind: "llm-exchange" } as unknown as TraceEvent }]);
-    const html = markup(await renderComponent(file, { attribution: attributeContext(c!) }));
-    expect(html).toContain('data-testid="context-empty"');
+    const html = markup(await renderComponent(file, { call: c, diff: null }));
+    expect(html).toContain("data-ra-empty");
     expect(html).not.toContain("<circle");
   });
 
   test("has an accessible text alternative and a recorded badge when the source is recorded", async () => {
     const [c] = buildCallInspections(events);
-    const est = markup(await renderComponent(file, { attribution: attributeContext(c!, 100) }));
+    const est = markup(await renderComponent(file, { call: c, diff: null, window: 100 }));
     expect(est).toContain('role="img"');
     expect(est).toContain("aria-label=\"10 tokens (estimated)");
-    const rec = markup(await renderComponent(file, { attribution: attributeContext(c!, 100, () => [{ id: "system", tokens: 10 }]) }));
+    const { ContextAttribution } = await import("@reactive-agents/svelte/components");
+    const rec = markup(render(ContextAttribution, { props: { attribution: attributeContext(c!, 100, () => [{ id: "system", tokens: 10 }]) } }).body);
     expect(rec).toContain("recorded");
     expect(rec).not.toContain(">estimated<");
   });

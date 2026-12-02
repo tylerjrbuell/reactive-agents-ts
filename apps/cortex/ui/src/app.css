@@ -297,6 +297,33 @@ textarea::placeholder {
   --ra-lh-read:        var(--cortex-lh-read);
   /* Approval and question cards: the tool name keeps Cortex's data colour. */
   --ra-card-tool:      var(--cortex-io);
+  /* Context charts: one series colour per section of the window (the pre-extraction palette). */
+  --ra-ctx-system:       var(--cortex-accent);
+  --ra-ctx-guidance:     var(--cortex-warn);
+  --ra-ctx-skills:       var(--cortex-ok);
+  --ra-ctx-memory:       var(--cortex-io);
+  --ra-ctx-tools:        var(--cortex-text-3);
+  --ra-ctx-history:      var(--cortex-text-2);
+  --ra-ctx-tool-results: var(--cortex-bad);
+  --ra-ctx-model-turns:  var(--cortex-line-strong);
+  --ra-ctx-other:        var(--cortex-mk-lilac);
+  /* Markdown (`@reactive-agents/svelte/markdown`): the --cortex-md-* prose tokens above. */
+  --ra-md-text:              var(--cortex-md-text);
+  --ra-md-heading:           var(--cortex-md-h1);
+  --ra-md-blockquote:        var(--cortex-md-blockquote);
+  --ra-md-blockquote-border: var(--cortex-md-blockquote-border);
+  --ra-md-code-bg:           var(--cortex-md-code-bg);
+  --ra-md-code-fg:           var(--cortex-md-code-fg);
+  --ra-md-pre-bg:            var(--cortex-md-pre-bg);
+  --ra-md-pre-fg:            var(--cortex-md-pre-fg);
+  --ra-md-pre-border:        var(--cortex-md-pre-border);
+  --ra-md-link:              var(--cortex-md-link);
+  --ra-md-link-hover:        var(--cortex-md-link-hover);
+  --ra-md-hr:                var(--cortex-md-hr);
+  --ra-md-table-border:      var(--cortex-md-table-border);
+  --ra-md-th-text:           var(--cortex-md-th-text);
+  --ra-md-katex:             var(--cortex-md-katex);
+  --ra-md-callout-info:      var(--cortex-io);
 }
 /* The running dot holds still under Cortex's own reduced-motion setting too. */
 html[data-motion="reduce"] [data-ra-status][data-tone="running"] .dot { animation: none; }

@@ -9,7 +9,7 @@
  */
 import type { CallDiff, CallInspection } from "./llm-call-inspection.js";
 import { attributeContext } from "./context-attribution.js";
-import { formatShare, formatTokens } from "./context-chart.js";
+import { formatContextTokens as formatTokens, formatShare } from "@reactive-agents/ui-core";
 
 /** Every section id the inspector knows. Extend this union and the registry together. */
 export type SectionId = "response" | "tools" | "allocation" | "signals" | "context" | "prompt" | "messages" | "executed";

@@ -41,8 +41,8 @@
   // No toolbar without text (a run that only produced files shows just its deliverables).
   const showToolbar = $derived(markdown.trim() !== "" && (toolbar === "always" || substantial));
 
-  const renderedHtml = () => bodyEl?.querySelector(".markdown-deliverable")?.innerHTML ?? "";
-  const renderedText = () => (bodyEl?.querySelector(".markdown-deliverable") as HTMLElement | null)?.innerText ?? markdown;
+  const renderedHtml = () => bodyEl?.querySelector("[data-ra-markdown-body]")?.innerHTML ?? "";
+  const renderedText = () => (bodyEl?.querySelector("[data-ra-markdown-body]") as HTMLElement | null)?.innerText ?? markdown;
 
   /** Copy as rich text (HTML plus plain) so it pastes formatted into docs and mail; plain where rich is unavailable. */
   async function copyAnswer() {
@@ -150,7 +150,7 @@
   .bar { position: sticky; top: calc(var(--cortex-stick-inset, 0px) * -1); z-index: var(--cortex-z-sticky, 10); box-sizing: border-box; height: var(--answer-bar-h); flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 4px; padding: 0; background: var(--cortex-canvas); border-bottom: 1px solid var(--cortex-line); }
   .bar :global(.cx-btn) { white-space: nowrap; }
   /* Headings an Outline jump lands on stop below the bar instead of under it. */
-  .rich :global(.markdown-deliverable [id]) { scroll-margin-top: calc(var(--answer-bar-h) + 8px); }
+  .rich :global([data-ra-markdown-body] [id]) { scroll-margin-top: calc(var(--answer-bar-h) + 8px); }
   /* Narrow: the bar keeps icons only; every button still has its aria-label and menu. */
   @container (max-width: 420px) {
     .lbl { display: none; }

@@ -437,3 +437,11 @@ export * from "./cards/list-edit.js";
 
 // Voice: speech engines, dictation / read-aloud controllers, voice-mode reducer.
 export * from "./voice/index.js";
+
+// Context window: attribution, timeline, findings, chart geometry, pressure gauge reading.
+export * from "./context/context-attribution.js";
+export * from "./context/context-chart.js";
+export * from "./context/context-pressure.js";
+
+// Markdown policy: allowed tags and attributes, link rules, display-math split (no parser, no sanitiser).
+export * from "./markdown/markdown-policy.js";

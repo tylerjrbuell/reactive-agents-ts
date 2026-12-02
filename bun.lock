@@ -758,13 +758,22 @@
       },
       "devDependencies": {
         "@sveltejs/package": "^2",
+        "dompurify": "^3.3.3",
+        "happy-dom": "^15.0.0",
+        "marked": "^17.0.5",
         "svelte": "^5.0.0",
         "tsup": "^8.0.0",
         "typescript": "^6.0.0",
       },
       "peerDependencies": {
+        "dompurify": "^3.0.0",
+        "marked": ">=12.0.0",
         "svelte": ">=4.0.0",
       },
+      "optionalPeers": [
+        "dompurify",
+        "marked",
+      ],
     },
     "packages/testing": {
       "name": "@reactive-agents/testing",

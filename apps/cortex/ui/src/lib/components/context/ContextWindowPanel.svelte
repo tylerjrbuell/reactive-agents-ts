@@ -12,10 +12,9 @@
   import { attributeContext, contextFindings, contextTimeline, type ContextFinding, type RecordedContextSource } from "$lib/context-attribution.js";
   import type { TimelineGroup } from "$lib/stores/timeline-store.js";
   import { contextChangeTimeline } from "$lib/recorded-call-data.js";
-  import ContextBreakdown from "./ContextBreakdown.svelte";
+  import { ContextAttribution, ContextChart, ContextFindings } from "@reactive-agents/svelte/components";
+  import { settings } from "$lib/stores/settings.js";
   import ContextChanges from "./ContextChanges.svelte";
-  import ContextFindings from "./ContextFindings.svelte";
-  import ContextTimelineChart from "./ContextTimelineChart.svelte";
 
   interface Props {
     timeline: readonly TimelineGroup[];
@@ -60,13 +59,13 @@
   {:else}
     <ContextFindings {findings} onInspect={inspectFinding} />
     {#if tl.points.length > 1}
-      <ContextTimelineChart timeline={tl} selectedId={picked.id} onselect={(id) => (pickedId = id)} />
+      <ContextChart timeline={tl} selectedId={picked.id} onselect={(id) => (pickedId = id)} />
     {/if}
     <p class="which">
       Call {picked.position}, iteration {picked.iteration}{picked.model ? `, ${picked.model}` : ""}
       <button type="button" class="lnk" onclick={() => onInspect({ id: picked.id, iteration: picked.iteration })}>Inspect call</button>
     </p>
-    <ContextBreakdown {attribution} />
+    <ContextAttribution {attribution} tooltipEnabled={() => settings.get().tooltipsEnabled !== false} />
     <ContextChanges groups={changeGroups} {onInspect} />
   {/if}
 </section>

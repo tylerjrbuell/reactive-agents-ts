@@ -4,7 +4,7 @@
  * has no `allocation` field and reads as `undefined` (never "every tool shipped full").
  * The shape mirrors core `ToolSurfaceAllocation`; the UI reads the loose recorded JSON.
  */
-import { formatTokens } from "./context-chart.js";
+import { formatContextTokens as formatTokens } from "@reactive-agents/ui-core";
 
 /** How one tool was presented on the wire this turn. */
 export type ToolPresentation = "full" | "compact" | "index";

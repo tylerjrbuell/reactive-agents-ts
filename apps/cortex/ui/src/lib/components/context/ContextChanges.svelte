@@ -6,7 +6,7 @@
    */
   import { CONTEXT_SECTION_LABELS } from "$lib/context-attribution.js";
   import { SECTION_KIND_TO_SLICE, type ContextChangeGroup, type RecordedContextChange } from "$lib/recorded-call-data.js";
-  import { formatTokens } from "$lib/context-chart.js";
+  import { formatContextTokens as formatTokens } from "@reactive-agents/ui-core";
 
   interface Props {
     groups: readonly ContextChangeGroup[];

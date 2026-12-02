@@ -46,6 +46,17 @@
  *                           (defaults 280px and 340px)
  *   These take their colours from --ra-warn, --ra-fg*, --ra-surface*, --ra-border*, --ra-bad,
  *   --ra-accent and --ra-focus, which have light and dark values below, so they need no dark set.
+ * Context charts (ContextChart, ContextAttribution, ContextGauge, ContextFindings)
+ *   One series colour per section of the context window, light and dark sets below (each at
+ *   least 3:1 against --ra-surface). Colour is never the only channel: every slice is also named
+ *   in a legend, a ranked list and a table.
+ *   --ra-ctx-system  --ra-ctx-guidance  --ra-ctx-skills  --ra-ctx-memory  --ra-ctx-tools
+ *   --ra-ctx-history  --ra-ctx-tool-results  --ra-ctx-model-turns  --ra-ctx-other
+ * Markdown (the optional @reactive-agents/svelte/markdown subpath; all optional, each falls back
+ * to the base colours, so they need no dark set)
+ *   --ra-md-text / -heading / -blockquote / -blockquote-border / -code-bg / -code-fg / -pre-bg /
+ *   -pre-fg / -pre-border / -link / -link-hover / -hr / -table-border / -th-text / -katex
+ *   --ra-md-callout-info   the note and tip callout colour (default: --ra-focus)
  * Shape and type
  *   --ra-radius          control corner radius
  *   --ra-font            interface font
@@ -82,6 +93,15 @@
   --ra-warn: #92400e;
   --ra-bad: #b91c1c;
   --ra-focus: #0891b2;
+  --ra-ctx-system: #6d28d9;
+  --ra-ctx-guidance: #b45309;
+  --ra-ctx-skills: #047857;
+  --ra-ctx-memory: #0e7490;
+  --ra-ctx-tools: #64748b;
+  --ra-ctx-history: #1d4ed8;
+  --ra-ctx-tool-results: #b91c1c;
+  --ra-ctx-model-turns: #be185d;
+  --ra-ctx-other: #525252;
   --ra-radius: 6px;
   --ra-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --ra-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -112,6 +132,15 @@
   --ra-warn: #fbbf24;
   --ra-bad: #f87171;
   --ra-focus: #22d3ee;
+  --ra-ctx-system: #a78bfa;
+  --ra-ctx-guidance: #fbbf24;
+  --ra-ctx-skills: #4ade80;
+  --ra-ctx-memory: #22d3ee;
+  --ra-ctx-tools: #94a3b8;
+  --ra-ctx-history: #60a5fa;
+  --ra-ctx-tool-results: #f87171;
+  --ra-ctx-model-turns: #f472b6;
+  --ra-ctx-other: #a3a3a3;
 }
 
 /*

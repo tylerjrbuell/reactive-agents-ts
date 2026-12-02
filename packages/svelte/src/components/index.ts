@@ -35,4 +35,10 @@ export {
   type ListFieldLabels,
   type QuestionCardLabels,
 } from "./card-labels.js";
+export { default as ContextGauge } from "./ContextGauge.svelte";
+export { default as ContextChart } from "./ContextChart.svelte";
+export { default as ContextAttribution } from "./ContextAttribution.svelte";
+export { default as ContextFindings } from "./ContextFindings.svelte";
+export { CONTEXT_SERIES_VAR, contextSeriesColor } from "./context-series.js";
+export { DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "./context-labels.js";
 export { RA_DEFAULT_ICONS, getIconRegistry, iconMarkup, setIconRegistry, type IconRegistry } from "./icons.js";

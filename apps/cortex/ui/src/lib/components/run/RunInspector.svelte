@@ -13,7 +13,7 @@
   import RunCostByPurpose from "$lib/components/costs/RunCostByPurpose.svelte";
   import DecisionLog from "$lib/components/DecisionLog.svelte";
   import SignalMonitor from "$lib/components/SignalMonitor.svelte";
-  import ContextGauge from "$lib/components/ContextGauge.svelte";
+  import { ContextGauge } from "@reactive-agents/svelte/components";
   import ContextWindowPanel from "$lib/components/context/ContextWindowPanel.svelte";
   import type { TimelineGroup } from "$lib/stores/timeline-store.js";
   import MemoryPanel from "$lib/components/MemoryPanel.svelte";
