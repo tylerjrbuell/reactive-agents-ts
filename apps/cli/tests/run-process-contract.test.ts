@@ -158,6 +158,7 @@ interface Child {
 const children = new Set<Subprocess>();
 let scratch = "";
 let slowScenario = "";
+let slowToolScenario = "";
 let threeTurnScenario = "";
 
 beforeAll(() => {
@@ -165,6 +166,14 @@ beforeAll(() => {
   // One slow model turn: the run is still in its first LLM call when the test signals it.
   slowScenario = join(scratch, "slow.json");
   writeFileSync(slowScenario, JSON.stringify([{ text: "slow answer", delayMs: 8000 }]));
+  // One slow tool call. A graceful stop cuts an in-flight model call at once
+  // but waits for a running tool, so the stop stays pending for ~10 s; only
+  // terminate cuts the tool.
+  slowToolScenario = join(scratch, "slow-tool.json");
+  writeFileSync(
+    slowToolScenario,
+    JSON.stringify([{ toolCall: { name: "shell-execute", args: { command: "sleep 10" } } }, { text: "slept" }]),
+  );
   // Three iterations (two tool calls, then the answer), ~2.4 s in all.
   threeTurnScenario = join(scratch, "three.json");
   writeFileSync(
@@ -323,15 +332,32 @@ describe("rax run --agent: signals", () => {
     child.proc.kill("SIGTERM");
     const r = await child.finish();
     expect(r.err).toContain("stopping gracefully");
-    // Graceful: the in-flight turn finishes and the run reports a typed result.
+    // Graceful: stop cuts the in-flight model call and the run still reports a typed result.
     const last = parseLines(r.out).at(-1);
     expect(last?._tag).toBe("StreamCompleted");
     expect(r.code).toBe(exitCodeFor(last as TerminalStreamEvent));
   }, TEST_TIMEOUT_MS);
 
   it("a second SIGTERM terminates with 143", async () => {
-    const child = slowRun();
-    await child.waitForLine(/"phase":"think"/);
+    // The first SIGTERM must still be stopping when the second lands. A stop
+    // ends a model call in milliseconds, so signal during a slow tool instead:
+    // stop waits for the tool, terminate does not.
+    const child = spawnRax([
+      "run",
+      "--agent",
+      AGENT_SPEC,
+      "hi",
+      "--terminal",
+      "--allow-command",
+      "sleep",
+      "--workspace",
+      scratch,
+      "--test-scenario",
+      slowToolScenario,
+      "--events",
+      "jsonl",
+    ]);
+    await child.waitForLine(/"_tag":"ToolCallStarted"/);
     child.proc.kill("SIGTERM");
     await new Promise((r) => setTimeout(r, 300));
     child.proc.kill("SIGTERM");
