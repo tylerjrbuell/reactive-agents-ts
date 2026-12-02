@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { get } from "svelte/store";
+import { runningCount } from "../beacon-board.js";
 import { beaconDeskRunLabel, createAgentStore, liveFieldsFromEvents, type RunSummaryDto } from "./agent-store.js";
 
 const ULID = "01M740Q1WYW1YWP4AKDYYXYMQ1";
@@ -75,6 +76,29 @@ describe("agent store: Beacon fields from REST", () => {
     store.handleLiveMessage({ agentId: "a", runId: "r", type: "AgentStopped", payload: {} });
     await store.refresh();
     expect(list(store)[0]).toMatchObject({ runStatus: "stopped", state: "idle" });
+  });
+});
+
+describe("agent store: a run held at a human gate is not live", () => {
+  const rowAt = (status: string): RunSummaryDto => ({ runId: "r", agentId: "a", status, iterationCount: 1, tokensUsed: 0, cost: 0 });
+
+  it("RunPaused on the socket leaves live: not counted as running, no end time", () => {
+    const store = storeWith([rowAt("live")]);
+    store.handleLiveMessage({ agentId: "a", runId: "r", type: "RunPaused", payload: { gate: "interaction", taskId: "r" } });
+    const node = list(store)[0]!;
+    expect(node).toMatchObject({ runStatus: "awaiting-interaction", state: "idle" });
+    expect(node.completedAt).toBeUndefined();
+    expect(runningCount(list(store))).toBe(0);
+  });
+
+  it("a stored awaiting row seeds as not running; the resumed segment makes it running", async () => {
+    const store = storeWith([rowAt("awaiting-approval")]);
+    await store.refresh();
+    expect(list(store)[0]).toMatchObject({ runStatus: "awaiting-approval", state: "idle" });
+    expect(runningCount(list(store))).toBe(0);
+    store.handleLiveMessage({ agentId: "a", runId: "r", type: "AgentStarted", payload: {} });
+    expect(list(store)[0]).toMatchObject({ runStatus: "live", state: "running" });
+    expect(runningCount(list(store))).toBe(1);
   });
 });
 

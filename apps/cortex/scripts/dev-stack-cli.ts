@@ -105,6 +105,7 @@ async function start(flags: Flags, env: NodeJS.ProcessEnv): Promise<number> {
     // The request guard accepts the Vite UI's loopback Origin only on CORTEX_UI_PORT.
     ...(withUi ? { CORTEX_UI_PORT: String(uiPort) } : {}),
     ...(dataDir !== undefined ? { REACTIVE_AGENTS_CORTEX_DIR: dataDir } : {}),
+    ...(data.traceDir !== undefined ? { CORTEX_TRACE_DIR: data.traceDir, REACTIVE_AGENTS_TRACE_DIR: data.traceDir } : {}),
   };
 
   const started: PidRecord[] = [];

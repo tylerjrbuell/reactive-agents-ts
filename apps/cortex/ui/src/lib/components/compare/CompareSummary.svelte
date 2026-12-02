@@ -4,7 +4,8 @@
    * duration and output speed of both runs side by side, with B minus A where
    * a number moved. Every run Cortex stored has this, trace or not.
    */
-  import { formatCost, formatCostTotal, formatFirstToken, formatTokens, formatTurnDuration } from "@reactive-agents/ui-core";
+  import { formatCost, formatFirstToken, formatTokens, formatTurnDuration } from "@reactive-agents/ui-core";
+  import { runCostText } from "$lib/local-cost.js";
   import Status from "$lib/components/kit/Status.svelte";
   import { runRowStatus } from "$lib/runs-table.js";
   import { signedDelta, speedLabel, type CompareSide } from "$lib/run-compare.js";
@@ -42,8 +43,8 @@
       // A partial cost (an unpriced call) reads as a lower bound; the delta between lower bounds is not shown.
       {
         label: "Cost",
-        a: formatCostTotal(a.run.cost, a.run.costComplete !== false),
-        b: formatCostTotal(b.run.cost, b.run.costComplete !== false),
+        a: runCostText(a.run.cost, a.run.costComplete !== false, a.run.provider),
+        b: runCostText(b.run.cost, b.run.costComplete !== false, b.run.provider),
         delta: a.run.costComplete === false || b.run.costComplete === false ? undefined : num(a.run.cost, b.run.cost, formatCost),
         differs: a.run.cost !== b.run.cost,
       },

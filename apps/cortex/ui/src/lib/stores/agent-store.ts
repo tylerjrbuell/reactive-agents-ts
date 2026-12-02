@@ -7,7 +7,7 @@
 import { writable, derived } from "svelte/store";
 import { CORTEX_SERVER_URL } from "../constants.js";
 import { buildRunHierarchy } from "../run-hierarchy.js";
-import { runStatusAfter } from "../run-live-status.js";
+import { isAwaitingStatus, runStatusAfter } from "../run-live-status.js";
 import { isIdLike, taskHeadline } from "../run-view.js";
 import { effectiveBound, planBudgetEffective } from "../plan-budget.js";
 import { formatCostTotal, turnOutcomeOf } from "@reactive-agents/ui-core";
@@ -236,6 +236,8 @@ export function entropyToState(entropy: number, isRunning: boolean): AgentCognit
 
 /** Cognitive state of a run that ended: completed, error, or idle once stopped. */
 function settledState(runStatus: string): AgentCognitiveState {
+  // A run held at a human gate is neither running nor ended.
+  if (isAwaitingStatus(runStatus)) return "idle";
   return runStatus === "failed" ? "error" : runStatus === "stopped" || runStatus === "blocked" ? "idle" : "completed";
 }
 
@@ -253,7 +255,7 @@ function runToSeedNode(run: RunSummaryDto, now: number): AgentNode {
   const savedAgentName = run.agentRecordName?.trim() || undefined;
   const chatSessionName = run.chatSessionName?.trim() || undefined;
   const task = launchTaskOf(run.launchParams);
-  const terminal = run.status !== "live";
+  const terminal = run.status !== "live" && !isAwaitingStatus(run.status);
   const completedAt = terminal && run.completedAt != null ? run.completedAt : undefined;
   const lastEventAtSeed = terminal ? (run.completedAt ?? 0) : now;
   return {
@@ -633,7 +635,13 @@ export function createAgentStore(options?: CreateAgentStoreOptions) {
       // server's (`runStatusAfter`: a stopped run that then fails stays stopped).
       const prevRunStatus = existing?.runStatus ?? "live";
       const endedAs = runStatusAfter(prevRunStatus, msg.type, msg.payload);
-      if (endedAs !== undefined) {
+      if (endedAs !== undefined && (isAwaitingStatus(endedAs) || (endedAs === "live" && isAwaitingStatus(prevRunStatus)))) {
+        // Held at a human gate (not running, not ended), or its resumed segment started again.
+        patch.runStatus = endedAs;
+        patch.state = endedAs === "live" ? "running" : "idle";
+        patch.currentStepLabel = undefined;
+        patch.currentTool = undefined;
+      } else if (endedAs !== undefined) {
         patch.runStatus = endedAs;
         patch.state = settledState(endedAs);
         patch.completedAt = ended ? existing?.completedAt ?? nowFn() : nowFn();

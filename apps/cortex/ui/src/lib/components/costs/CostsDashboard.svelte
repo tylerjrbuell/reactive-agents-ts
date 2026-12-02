@@ -9,7 +9,7 @@
   import Panel from "$lib/components/kit/Panel.svelte";
   import Tabs from "$lib/components/kit/Tabs.svelte";
   import StatGrid from "$lib/components/settings/StatGrid.svelte";
-  import { COST_GROUPS, GROUP_LABEL, partialNote, spendText, tokensText, type CostGroup, type CostRollup } from "$lib/cost-rollup.js";
+  import { allLocalModels, COST_GROUPS, GROUP_LABEL, partialNote, spendText, tokensText, type CostGroup, type CostRollup } from "$lib/cost-rollup.js";
   import { tabId, tabPanelId } from "$lib/tablist.js";
   import CostBars from "./CostBars.svelte";
 
@@ -27,9 +27,10 @@
   const buckets = $derived({ purpose: rollup.byPurpose, model: rollup.byModel, agent: rollup.byAgent, day: rollup.byDay }[group]);
   const t = $derived(rollup.totals);
   const empty = $derived(rollup.sample.runs === 0);
-  const note = $derived(partialNote(t));
+  const local = $derived(allLocalModels(rollup.byModel));
+  const note = $derived(partialNote(t, local));
   const stats = $derived([
-    { label: "Spend", value: spendText(t), title: note || "Framework-priced spend over the period" },
+    { label: "Spend", value: spendText(t, local), title: note || "Framework-priced spend over the period" },
     { label: "Tokens", value: tokensText(t) },
     { label: "Model calls", value: String(t.calls) },
     { label: "Runs", value: String(rollup.sample.runs) },
@@ -56,7 +57,7 @@
       <div class="body">
         <Tabs items={tabs} value={group} label="Group costs by" idBase="costs-group" {onchange} />
         <div role="tabpanel" id={tabPanelId("costs-group", group)} aria-labelledby={tabId("costs-group", group)}>
-          <CostBars label="Cost by {GROUP_LABEL[group].toLowerCase()}" {group} {buckets} />
+          <CostBars label="Cost by {GROUP_LABEL[group].toLowerCase()}" {group} {buckets} {local} />
         </div>
       </div>
     </Panel>

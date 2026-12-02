@@ -7,14 +7,19 @@
    * reader. Dumb: used by the run view and the Costs page.
    */
   import { barBasis, barWidths, bucketTitle, purposeNote, spendText, tokensText, type CostBucket, type CostGroup } from "$lib/cost-rollup.js";
+  import { isLocalProviderId, providerOfModelKey } from "$lib/local-cost.js";
 
   interface Props {
     /** Accessible name of the list. */
     label: string;
     group: CostGroup;
     buckets: readonly CostBucket[];
+    /** Every model in the sample runs locally, so a zero spend reads `free (local)`. */
+    local?: boolean;
   }
-  const { label, group, buckets }: Props = $props();
+  const { label, group, buckets, local = false }: Props = $props();
+  // A model bucket knows its own provider (`provider/model` key); other groups use the sample-wide flag.
+  const localOf = (b: CostBucket): boolean => (group === "model" ? isLocalProviderId(providerOfModelKey(b.key)) : local);
 
   const widths = $derived(barWidths(buckets));
   const basis = $derived(barBasis(buckets));
@@ -31,7 +36,7 @@
         </span>
         <span class="track" aria-hidden="true"><span class="fill" style:width="{widths.get(b.key) ?? 0}%"></span></span>
         <span class="num">
-          <b>{spendText(b)}</b>
+          <b>{spendText(b, localOf(b))}</b>
           <span class="tok">{tokensText(b)} tokens</span>
         </span>
       </li>

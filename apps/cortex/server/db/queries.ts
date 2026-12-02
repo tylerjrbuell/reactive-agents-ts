@@ -4,6 +4,7 @@ import { deleteChatSessionsForRun } from "./chat-queries.js";
 import { completedStatusOf, runEndingOf } from "../services/run-ending.js";
 import { EMPTY_COST_TOTAL, foldRunCost } from "@reactive-agents/ui-core";
 import { foldLegacyRunCost } from "../services/run-cost.js";
+import { OPEN_RUN_STATUSES_SQL } from "./run-status.js";
 
 export function insertEvent(
   db: Database,
@@ -138,7 +139,14 @@ export function updateRunStats(
   if (patch.status !== undefined) {
     // A stopped (or guardrail-blocked) run that then reports a failure failed because of
     // that: it keeps its status. A run that reports success after all is `completed`.
-    sets.push(patch.status === "failed" ? "status = CASE WHEN status IN ('stopped', 'blocked') THEN status ELSE ? END" : "status = ?");
+    // `live` only revives a run held at a gate (the resumed segment started); it never reopens an ended run.
+    sets.push(
+      patch.status === "failed"
+        ? "status = CASE WHEN status IN ('stopped', 'blocked') THEN status ELSE ? END"
+        : patch.status === "live"
+          ? "status = CASE WHEN status LIKE 'awaiting-%' THEN ? ELSE status END"
+          : "status = ?",
+    );
     values.push(patch.status);
   }
   if (patch.ending !== undefined) {
@@ -462,7 +470,7 @@ export function pruneRuns(
           `
           SELECT run_id
           FROM cortex_runs
-          WHERE started_at < ? AND status != 'live'
+          WHERE started_at < ? AND status NOT IN ${OPEN_RUN_STATUSES_SQL}
         `,
         )
         .all(beforeTs) as Array<{ run_id: string }>);
@@ -497,7 +505,7 @@ export function closeOrphanedChatRuns(db: Database, now: number): number {
       -- Ended when it last reported, not at this boot (else its duration spans the downtime).
       SET status = 'stopped',
           completed_at = COALESCE((SELECT MAX(ts) FROM cortex_events WHERE cortex_events.run_id = cortex_runs.run_id), ?)
-      WHERE status = 'live'
+      WHERE status IN ${OPEN_RUN_STATUSES_SQL}
         AND (run_id IN (SELECT run_id FROM chat_roots) OR root_run_id IN (SELECT run_id FROM chat_roots))
     `,
     )
@@ -516,8 +524,7 @@ function toObjectPayload(payload: string): Record<string, unknown> {
   }
 }
 
-type DerivedRunStatus = "live" | "completed" | "failed" | "stopped" | "blocked";
-
+type DerivedRunStatus = "live" | "completed" | "failed" | "stopped" | "blocked" | "awaiting-approval" | "awaiting-interaction";
 /** A run ended from outside (stopped) or by a guardrail (blocked) keeps that status when a failure follows. */
 const keepsEnding = (s: DerivedRunStatus): s is "stopped" | "blocked" => s === "stopped" || s === "blocked";
 
@@ -567,6 +574,7 @@ export function recomputeRunStats(db: Database, runId: string): boolean {
         );
         break;
       case "ReasoningIterationProgress":
+        if (status === "awaiting-approval" || status === "awaiting-interaction") status = "live";
         iterationCount = Math.max(
           iterationCount,
           typeof p.iteration === "number" ? p.iteration : 0,
@@ -602,6 +610,13 @@ export function recomputeRunStats(db: Database, runId: string): boolean {
         break;
       case "DebriefCompleted":
         debrief = row.payload;
+        break;
+      case "RunPaused":
+        status = p.gate === "approval" ? "awaiting-approval" : "awaiting-interaction";
+        break;
+      case "AgentStarted":
+        // The resumed segment of a held run starts again: live.
+        if (status === "awaiting-approval" || status === "awaiting-interaction") status = "live";
         break;
     }
   }

@@ -32,6 +32,35 @@ describe("save: buildSnapshot", () => {
     expect(buildSnapshot({}, { includeConfig: false, runAs: "loop" }, {})).toBeNull();
   });
 
+  test("a loop keeps its lifetime and per-fire cost cap; a goal keeps regex and must-include criteria in full", () => {
+    const loop = captureRunAs(null, [sched({ createdAt: 1_000, expiresAt: Date.now() + 1e6, maxCostUsd: 0.25 })]).loop;
+    expect(loop).toMatchObject({ kind: "loop", scheduleKind: "loop", spec: "5m", maxCostUsd: 0.25 });
+    expect((loop as { ttlMs?: number }).ttlMs).toBeGreaterThan(0);
+    const g = goal({
+      criteria: [
+        { id: "c1", text: "says done", check: { kind: "rubric" } },
+        { id: "c2", text: "has ok", check: { kind: "regex", pattern: "^ok\\b" } },
+        { id: "c3", text: "names the file", check: { kind: "must-include", value: "report.md" } },
+        { id: "c4", text: "pattern not on the wire", check: { kind: "regex" } },
+      ],
+    });
+    expect(captureRunAs(g, []).goal).toMatchObject({
+      criteria: [
+        { id: "c1", text: "says done", check: { kind: "rubric" } },
+        { id: "c2", text: "has ok", check: { kind: "regex", pattern: "^ok\\b" } },
+        { id: "c3", text: "names the file", check: { kind: "must-include", value: "report.md" } },
+      ],
+    });
+  });
+
+  test("a saved loop and goal start through the existing paths with the caps and full criteria", () => {
+    const now = Date.now();
+    const loop = captureRunAs(null, [sched({ createdAt: now, expiresAt: now + 3_600_000, maxCostUsd: 0.5 })], now).loop;
+    expect(runAsStart(loop, "p")).toMatchObject({ kind: "loop", ttlMs: 3_600_000, maxCostUsd: 0.5 });
+    const crit = [{ id: "c2", text: "has ok", check: { kind: "regex" as const, pattern: "ok" } }];
+    expect(runAsStart({ kind: "goal", criteria: crit }, "o")).toMatchObject({ kind: "goal", criteria: crit });
+  });
+
   test("a finished goal and an expired loop are not offered", () => {
     expect(captureRunAs(goal({ status: "achieved" }), [sched({ expiresAt: 1 })])).toEqual({});
   });

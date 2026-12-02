@@ -16,6 +16,13 @@ export function runStatusAfter(
   type: string,
   payload: Readonly<Record<string, unknown>>,
 ): string | undefined {
+  // A run held at a human gate waits for the user: not running, not ended (the server's `RunPaused` rule).
+  if (type === "RunPaused") {
+    const held = awaitingStatusOf(payload);
+    return held === status ? undefined : held;
+  }
+  // The resumed segment of a held run reports again: live. Never reopens an ended run.
+  if ((type === "AgentStarted" || type === "ReasoningIterationProgress") && isAwaitingStatus(status)) return "live";
   const next =
     type === "AgentCompleted"
       ? payload.success === false
@@ -33,6 +40,16 @@ export function runStatusAfter(
   if (next === undefined) return undefined;
   const settled = next === "failed" && (status === "stopped" || status === "blocked") ? status : next;
   return settled === status ? undefined : settled;
+}
+
+/** True for a run held at a human gate (`awaiting-approval`, `awaiting-interaction`): waiting on the user, not running. */
+export function isAwaitingStatus(status: string | undefined): boolean {
+  return status === "awaiting-approval" || status === "awaiting-interaction";
+}
+
+/** The status a `RunPaused` leaves, from its `gate`. */
+export function awaitingStatusOf(payload: Readonly<Record<string, unknown>>): "awaiting-approval" | "awaiting-interaction" {
+  return payload.gate === "approval" ? "awaiting-approval" : "awaiting-interaction";
 }
 
 /**

@@ -16,6 +16,7 @@
  */
 import { existsSync } from "node:fs";
 import { Effect } from "effect";
+import { OPEN_RUN_STATUSES_SQL } from "../db/run-status.js";
 import { listDurableRuns } from "@reactive-agents/runtime";
 import { durableRunsDbPath, isDurableBuild, parseLaunch, type CrashedRun, type DeskRunDb } from "./crashed-runs.js";
 import { resumableRunsOf, type ResumableRunWire } from "./loop-stop-resume.js";
@@ -70,7 +71,7 @@ export const findLoopStoppedRuns = (
     const rows = db
       .prepare(
         `SELECT run_id, agent_id, started_at, display_name, launch_params_json FROM cortex_runs
-         WHERE status != 'live' AND launch_params_json IS NOT NULL ${opts.runId ? "AND run_id = ?" : ""}
+         WHERE status NOT IN ${OPEN_RUN_STATUSES_SQL} AND launch_params_json IS NOT NULL ${opts.runId ? "AND run_id = ?" : ""}
          ORDER BY started_at DESC LIMIT ${SCAN_LIMIT}`,
       )
       .all(...(opts.runId ? [opts.runId] : [])) as DeskRunRow[];

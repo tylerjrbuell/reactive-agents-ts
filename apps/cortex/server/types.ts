@@ -103,8 +103,11 @@ export interface RunSummary {
   readonly agentRecordName?: string;
   readonly startedAt: number;
   readonly completedAt?: number;
-  /** `stopped`: ended from outside (desk Stop, or a chat turn stopped or left mid-run). `blocked`: a guardrail ended the run. */
-  readonly status: "live" | "completed" | "failed" | "stopped" | "blocked";
+  /**
+   * `stopped`: ended from outside (desk Stop, or a chat turn stopped or left mid-run). `blocked`: a guardrail ended the run.
+   * `awaiting-approval` / `awaiting-interaction`: held at a human gate (`RunPaused`); not running, not ended.
+   */
+  readonly status: "live" | "completed" | "failed" | "stopped" | "blocked" | "awaiting-approval" | "awaiting-interaction";
   readonly iterationCount: number;
   readonly tokensUsed: number;
   /** USD spend; a lower bound when `costComplete` is false. */

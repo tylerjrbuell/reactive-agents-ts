@@ -463,7 +463,8 @@
   .st-ok { color: var(--cortex-ok); }
   .st-bad { color: var(--cortex-bad); }
   .st-data { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); }
-  .st-link { margin-left: 6px; color: var(--cortex-accent); }
+  /* 24px tap target (WCAG 2.5.8) without moving the row on desktop. */
+  .st-link { display: inline-flex; align-items: center; min-height: 24px; padding: 0 4px; margin-left: 6px; color: var(--cortex-accent); }
   .st-range { display: flex; align-items: center; gap: 10px; width: 100%; }
   .st-range input { flex: 1; min-width: 0; accent-color: var(--cortex-accent-fill); }
   .st-range input:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 2px; }

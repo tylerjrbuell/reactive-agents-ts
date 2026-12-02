@@ -350,6 +350,8 @@ export interface StackData {
   readonly mode: "env" | "cwd" | "isolated" | "live";
   /** Passed as `REACTIVE_AGENTS_CORTEX_DIR`; absent in `live` mode (the server resolves its usual dir). */
   readonly dataDir?: string;
+  /** Passed as `CORTEX_TRACE_DIR` (the dir the server's chat tracer and trace reader use); absent in `live` mode. */
+  readonly traceDir?: string;
   /** Printed when a launch that looks like a test would write into the live data dir. */
   readonly warning?: string;
 }
@@ -361,6 +363,15 @@ export interface StackData {
  * the default port is the user's own desk, so it stays live without a flag.
  */
 export function resolveStackData(input: StackDataInput): StackData {
+  const data = resolveStackDataDir(input);
+  if (data.dataDir === undefined) return data;
+  // Any stack with its own data dir keeps its run traces there too, so tests and audits never
+  // write into ~/.reactive-agents/traces. An outer CORTEX_TRACE_DIR still wins.
+  if (input.env.CORTEX_TRACE_DIR?.trim()) return data;
+  return { ...data, traceDir: join(data.dataDir, "traces") };
+}
+
+function resolveStackDataDir(input: StackDataInput): StackData {
   const outer = input.env.REACTIVE_AGENTS_CORTEX_DIR?.trim();
   if (outer) return { mode: "env", dataDir: resolve(outer) };
   if (input.flags.cwd !== undefined) return { mode: "cwd", dataDir: join(resolve(input.flags.cwd), ".cortex") };

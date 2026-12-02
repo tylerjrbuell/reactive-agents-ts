@@ -4,7 +4,8 @@
  * (server `services/cost-rollup.ts`), the labels and the bar geometry. Pure; the
  * components draw what this returns and the server does all the arithmetic.
  */
-import { formatCostTotal, formatTokens } from "@reactive-agents/ui-core";
+import { formatTokens } from "@reactive-agents/ui-core";
+import { costText, isLocalProviderId, providerOfModelKey } from "$lib/local-cost.js";
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
 
 /** One bucket: a purpose, model, agent, day or a total (server `CostBucket`). */
@@ -91,9 +92,17 @@ export function bucketTitle(group: CostGroup, b: CostBucket): string {
   return b.label ?? b.key;
 }
 
-/** Spend as text: exact when complete, `≥ $x` when some call had no known price. */
-export function spendText(b: Pick<CostBucket, "costUsd" | "costComplete">): string {
-  return formatCostTotal(b.costUsd, b.costComplete);
+/**
+ * Spend as text: exact when complete, `≥ $x` when some call had no known price. `local` (see
+ * {@link allLocalModels}) turns a zero total into `free (local)`, the one label for local inference.
+ */
+export function spendText(b: Pick<CostBucket, "costUsd" | "costComplete">, local = false): string {
+  return costText(b.costUsd, b.costComplete, local);
+}
+
+/** True when the model buckets are non-empty and every key (`provider/model`) names a local provider. */
+export function allLocalModels(byModel: readonly Pick<CostBucket, "key">[]): boolean {
+  return byModel.length > 0 && byModel.every((m) => isLocalProviderId(providerOfModelKey(m.key)));
 }
 
 /** Tokens as text with the in/out split when there is one: `1.2k (900 in, 300 out)`. */
@@ -119,8 +128,9 @@ export function barBasis(buckets: readonly CostBucket[]): "spend" | "tokens" {
 }
 
 /** The note that says why a total may be low, or `""` when it is complete. */
-export function partialNote(b: Pick<CostBucket, "costComplete">): string {
-  return b.costComplete ? "" : "Some model calls had no known price, so spend is at least this amount. Tokens are complete.";
+export function partialNote(b: Pick<CostBucket, "costComplete"> & Partial<Pick<CostBucket, "costUsd">>, local = false): string {
+  if (local && (b.costUsd ?? 0) <= 0) return "";
+  return b.costComplete ? "" :"Some model calls had no known price, so spend is at least this amount. Tokens are complete.";
 }
 
 /** `GET /api/costs/rollup` for a period and optional agent. */

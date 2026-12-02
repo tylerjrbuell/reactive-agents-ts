@@ -227,7 +227,8 @@
   .pk-help :global(code) { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); word-break: break-all; }
   .pk-warn { color: var(--cortex-warn); }
   .pk-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-  .pk-link { font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
+  /* 24px tap target (WCAG 2.5.8) without moving the row on desktop. */
+  .pk-link { display: inline-flex; align-items: center; min-height: 24px; padding: 0 4px; font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
   .pk-mask { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-2); }
   .pk-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .pk-form :global(input) { flex: 1; min-width: 220px; }

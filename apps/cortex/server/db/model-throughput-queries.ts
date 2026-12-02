@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { OPEN_RUN_STATUSES_SQL } from "./run-status.js";
 
 /** One stored `LLMRequestCompleted` payload of a recent run, with the run it belongs to. */
 export interface StoredLlmCall {
@@ -53,7 +54,7 @@ export function getRecentRunOutcomes(
          WHERE provider = ? AND model = ?
          ORDER BY started_at DESC
          LIMIT ?
-       ) WHERE status != 'live'`,
+       ) WHERE status NOT IN ${OPEN_RUN_STATUSES_SQL}`,
     )
     .all(provider, model, runLimit) as { runId: string; status: string; ending: string | null }[];
 }

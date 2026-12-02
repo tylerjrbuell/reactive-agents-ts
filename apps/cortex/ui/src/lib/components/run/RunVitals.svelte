@@ -6,7 +6,8 @@
    * disclosure chips. The line wraps; nothing is clipped. In replay the loop
    * meter follows the scrub. Numbers go through the ui-core formatters.
    */
-  import { formatCostTotal, formatTurnDuration, partialCostNote, throughputOfCalls } from "@reactive-agents/ui-core";
+  import { formatTurnDuration, partialCostNote, throughputOfCalls } from "@reactive-agents/ui-core";
+  import { isLocalProviderId, runCostText } from "$lib/local-cost.js";
   import { throughputView } from "$lib/llm-throughput.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
@@ -31,6 +32,7 @@
   }
   const { vitals, status, entropy, replayLoop, replayMax, strategyLabel }: Props = $props();
 
+  const freeLocal = $derived(isLocalProviderId(vitals.provider) && vitals.cost <= 0);
   const replaying = $derived(replayLoop !== null && replayMax > 0);
   const loopsKnown = $derived(vitals.maxIterations > 0 && vitals.loopIteration <= vitals.maxIterations);
   // replayMax is the trace's recorded loop count (one row per stored ReasoningIterationProgress).
@@ -56,7 +58,7 @@
 <div class="vitals" aria-label="Run vitals" role="group">
   <div class="vital"><span class="k">Duration</span><span class="v">{vitals.durationMs > 0 ? formatTurnDuration(vitals.durationMs) : "—"}</span></div>
   <div class="vital" use:tooltip={tokensTitle}><span class="k">Tokens</span><span class="v">{vitals.tokensUsed.toLocaleString()}</span></div>
-  <div class="vital" use:tooltip={partialCostNote(vitals.costComplete !== false) || undefined}><span class="k">Cost</span><span class="v">{formatCostTotal(vitals.cost, vitals.costComplete !== false)}</span></div>
+  <div class="vital" use:tooltip={(freeLocal ? "" : partialCostNote(vitals.costComplete !== false)) || undefined}><span class="k">Cost</span><span class="v">{runCostText(vitals.cost, vitals.costComplete !== false, vitals.provider)}</span></div>
   {#if speed}
     <div class="vital" use:tooltip={speed.title}>
       <span class="k">Speed</span><span class="v">{speed.text}{#if speed.ttft}<span class="sub">{` · ${speed.ttft}`}</span>{/if}</span>

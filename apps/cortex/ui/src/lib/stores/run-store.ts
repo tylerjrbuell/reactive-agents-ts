@@ -7,7 +7,7 @@ import { CORTEX_SERVER_URL } from "../constants.js";
 import { foldRunCost, foldRunStrategy, initialRunStrategy, isUserStopResult, runStrategyOf, type RunStrategyState, type StructuredOutputReportWire, type ThroughputSample } from "@reactive-agents/ui-core";
 import { throughputSampleOf } from "../llm-throughput.js";
 import { effectiveBound, planBudgetEffective } from "../plan-budget.js";
-import { abortStatusOf } from "../run-live-status.js";
+import { abortStatusOf, awaitingStatusOf, isAwaitingStatus } from "../run-live-status.js";
 import { createRunControls } from "./run-control.js";
 import { controlFactsOf } from "@reactive-agents/ui-core";
 import { isTraceOnlyRun, traceOnlyPatch } from "./trace-only-run.js";
@@ -18,7 +18,17 @@ import { runRootsOf, type ExtraRoot } from "../additional-roots.js";
  * `stopped`: ended from outside (desk Stop, or a chat turn stopped or left mid-run).
  * `blocked`: a guardrail ended it (`AgentAborted` reason `guardrail`).
  */
-export type RunStatus = "live" | "completed" | "failed" | "paused" | "stopped" | "blocked" | "loading";
+export type RunStatus =
+  | "live"
+  | "completed"
+  | "failed"
+  | "paused"
+  | "stopped"
+  | "blocked"
+  | "loading"
+  // Held at a human gate (`RunPaused`): waiting for the user's approval or reply; not running, not ended.
+  | "awaiting-approval"
+  | "awaiting-interaction";
 
 /** A finished run: nothing more will happen to it. */
 export function isRunSettled(status: RunStatus): boolean {
@@ -37,6 +47,9 @@ export function runStatusOfSummary(status: string): RunStatus {
       return "failed";
     case "paused":
       return "paused";
+    case "awaiting-approval":
+    case "awaiting-interaction":
+      return status;
     case "stopped":
     case "cancelled":
       return "stopped";
@@ -356,6 +369,9 @@ export function deriveStatus(current: RunStatus, msg: CortexLiveMsg): RunStatus 
     return "live";
   }
   if (msg.type === "ExecutionCancelled" || msg.type === "AgentStopped" || msg.type === "AgentTerminated") return "stopped";
+  // Held at a human gate: waiting for the user, not live. The resumed segment starts it again.
+  if (msg.type === "RunPaused" && !isRunSettled(current)) return awaitingStatusOf(msg.payload);
+  if ((msg.type === "AgentStarted" || msg.type === "ReasoningIterationProgress") && isAwaitingStatus(current)) return "live";
   if (current === "blocked" && (msg.type === "TaskFailed" || msg.type === "AgentCompleted" || msg.type === "DebriefCompleted")) {
     return current;
   }

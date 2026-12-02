@@ -50,6 +50,20 @@ describe("run view status (B3)", () => {
   });
 });
 
+describe("run view status: held at a human gate", () => {
+  it("RunPaused reads awaiting, not live; the resumed segment is live again", () => {
+    expect(deriveStatus("live", msg("RunPaused", { gate: "interaction" }))).toBe("awaiting-interaction");
+    expect(deriveStatus("live", msg("RunPaused", { gate: "approval" }))).toBe("awaiting-approval");
+    expect(deriveStatus("awaiting-approval", msg("AgentStarted"))).toBe("live");
+    expect(deriveStatus("completed", msg("RunPaused", { gate: "approval" }))).toBe("completed");
+  });
+
+  it("a stored awaiting row opens as awaiting, and is not settled", () => {
+    expect(runStatusOfSummary("awaiting-interaction")).toBe("awaiting-interaction");
+    expect(isRunSettled("awaiting-interaction")).toBe(false);
+  });
+});
+
 describe("run view status: a run the user stopped", () => {
   it("AgentCompleted success:false with a user-stop record reads stopped; a loop stop reads failed", () => {
     expect(deriveStatus("live", msg("AgentCompleted", { success: false, stop: { kind: "user-paused" } }))).toBe("stopped");

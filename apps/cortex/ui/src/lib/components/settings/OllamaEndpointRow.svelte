@@ -87,5 +87,6 @@
 <style>
   .ep { display: grid; gap: 8px; }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .ml { font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
+  /* 24px tap target (WCAG 2.5.8) without moving the row on desktop. */
+  .ml { display: inline-flex; align-items: center; min-height: 24px; padding: 0 4px; font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
 </style>

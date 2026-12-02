@@ -58,6 +58,10 @@ export const continuedFromOf = (event: AgentEvent): string | undefined => {
   return typeof parent === "string" && parent !== "" ? parent : undefined;
 };
 
+/** The stored status of a run held at a gate (`RunPaused.gate`): `awaiting-approval` or `awaiting-interaction`. */
+const awaitingStatusOf = (e: Readonly<Record<string, unknown>>): "awaiting-approval" | "awaiting-interaction" =>
+  e["gate"] === "approval" ? "awaiting-approval" : "awaiting-interaction";
+
 const deriveRunStats = (
   event: AgentEvent,
 ): Partial<{
@@ -86,6 +90,8 @@ const deriveRunStats = (
     const e = event as { provider?: string; model?: string; parentRunId?: unknown; rootRunId?: unknown; runId?: unknown; depth?: unknown };
     const continuedFrom = continuedFromOf(event);
     return {
+      // A resumed segment of a paused run starts again: live (a no-op for any other status).
+      status: "live",
       ...(continuedFrom !== undefined ? { continuedFrom } : {}),
       ...(typeof e.parentRunId === "string" && e.parentRunId ? { parentRunId: e.parentRunId } : {}),
       ...(typeof e.rootRunId === "string" && e.rootRunId ? { rootRunId: e.rootRunId } : {}),
@@ -114,9 +120,14 @@ const deriveRunStats = (
       ...strategyPatchOf(event),
     };
   }
+  // A run stopped at a human gate (tool approval or `request_user_input`): not running, not ended.
+  // It waits for the user, so it must not count as live until its resumed segment reports back.
+  if (event._tag === "RunPaused") return { status: awaitingStatusOf(eventRecord(event)) };
   if (event._tag === "ReasoningIterationProgress") {
     const e = event as { iteration?: number };
     return {
+      // The resumed segment of a paused run reports progress again: live (a no-op for any other status).
+      status: "live",
       iterationCount: e.iteration ?? 0,
       ...strategyPatchOf(event),
     };

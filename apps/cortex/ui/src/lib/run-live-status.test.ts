@@ -40,6 +40,21 @@ describe("runStatusAfter (B3: stopped runs leave the live list)", () => {
   });
 });
 
+describe("runStatusAfter: a run held at a human gate", () => {
+  test("RunPaused holds the run at its gate; it is not an ending", () => {
+    expect(runStatusAfter("live", "RunPaused", { gate: "interaction" })).toBe("awaiting-interaction");
+    expect(runStatusAfter("live", "RunPaused", { gate: "approval" })).toBe("awaiting-approval");
+    expect(runStatusAfter("awaiting-approval", "RunPaused", { gate: "approval" })).toBeUndefined();
+  });
+
+  test("the resumed segment revives only a held run, then it can end normally", () => {
+    expect(runStatusAfter("awaiting-interaction", "AgentStarted", {})).toBe("live");
+    expect(runStatusAfter("awaiting-interaction", "ReasoningIterationProgress", { iteration: 3 })).toBe("live");
+    expect(runStatusAfter("completed", "AgentStarted", {})).toBeUndefined();
+    expect(runStatusAfter("awaiting-interaction", "AgentCompleted", { success: true })).toBe("completed");
+  });
+});
+
 describe("runStatusAfter: a run the user stopped", () => {
   test("AgentCompleted success:false with stopped_by_request sets stopped, not failed", () => {
     const payload = { success: false, stop: { kind: "user-stopped" } };

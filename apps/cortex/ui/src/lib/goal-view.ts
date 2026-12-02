@@ -11,7 +11,11 @@ export type GoalVerdict = "achieved" | "progressing" | "stalled" | "blocked";
 export interface GoalCriterionWire {
   readonly id: string;
   readonly text: string;
-  readonly check: { readonly kind: "regex" | "must-include" | "rubric" };
+  /** The server sends the full check (core `GoalCriterionCheck`): a regex's `pattern`, a must-include's `value`. */
+  readonly check:
+    | { readonly kind: "rubric" }
+    | { readonly kind: "regex"; readonly pattern?: string }
+    | { readonly kind: "must-include"; readonly value?: string };
 }
 
 export interface GoalWire {
@@ -33,6 +37,10 @@ export interface ScheduleWire {
   readonly spec: string;
   readonly prompt: string;
   readonly expiresAt: number;
+  /** When the schedule was created; `expiresAt - createdAt` is its lifetime (`ttlMs`). Absent on older servers. */
+  readonly createdAt?: number;
+  /** Per-fire cost cap in USD. Absent on older servers. */
+  readonly maxCostUsd?: number;
   readonly runs: number;
   readonly lastStatus: string | null;
 }

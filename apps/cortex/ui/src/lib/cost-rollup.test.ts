@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { barBasis, barWidths, bucketTitle, fetchRunCostBreakdown, partialNote, purposeLabel, spendText, tokensText, type CostBucket } from "./cost-rollup.js";
+import { allLocalModels, barBasis, barWidths, bucketTitle, fetchRunCostBreakdown, partialNote, purposeLabel, spendText, tokensText, type CostBucket } from "./cost-rollup.js";
 
 const b = (key: string, costUsd: number, tokens: number, over: Partial<CostBucket> = {}): CostBucket => ({
   key, calls: 1, runs: 1, tokensIn: 0, tokensOut: 0, tokens, costUsd, costComplete: true, ...over,
@@ -18,6 +18,19 @@ describe("cost-rollup view model", () => {
     expect(spendText(b("x", 0, 1, { costComplete: false }))).toBe("price unknown");
     expect(partialNote({ costComplete: false })).toContain("at least");
     expect(partialNote({ costComplete: true })).toBe("");
+  });
+
+  test("a zero spend on local models reads free (local), complete or not", () => {
+    expect(spendText({ costUsd: 0, costComplete: false }, true)).toBe("free (local)");
+    expect(spendText({ costUsd: 0, costComplete: true }, true)).toBe("free (local)");
+    expect(partialNote({ costUsd: 0, costComplete: false }, true)).toBe("");
+  });
+
+  test("allLocalModels needs every model key to name a local provider", () => {
+    expect(allLocalModels([{ key: "ollama/qwen3:4b" }])).toBe(true);
+    expect(allLocalModels([{ key: "ollama/qwen3:4b" }, { key: "anthropic/claude" }])).toBe(false);
+    expect(allLocalModels([{ key: "qwen3" }])).toBe(false);
+    expect(allLocalModels([])).toBe(false);
   });
 
   test("tokens show the split when known", () => {

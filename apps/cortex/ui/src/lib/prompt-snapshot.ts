@@ -106,15 +106,36 @@ export interface CapturedRunAs {
   goal?: PromptRunAs;
 }
 
+/** A goal criterion's check as a snapshot keeps it, or null when the wire did not carry the pattern or value (an older server). */
+function snapshotCheckOf(check: GoalWire["criteria"][number]["check"]): SnapshotCriterion["check"] | null {
+  if (check.kind === "rubric") return { kind: "rubric" };
+  if (check.kind === "regex") return check.pattern ? { kind: "regex", pattern: check.pattern } : null;
+  return check.value ? { kind: "must-include", value: check.value } : null;
+}
+
+/** The loop a snapshot keeps: its schedule plus its lifetime (`expiresAt - createdAt`) and per-fire cost cap when the wire has them. */
+function loopRunAsOf(s: ScheduleWire): PromptRunAs {
+  const ttlMs = s.createdAt !== undefined ? s.expiresAt - s.createdAt : 0;
+  return {
+    kind: "loop",
+    scheduleKind: s.kind,
+    spec: s.spec,
+    ...(ttlMs > 0 ? { ttlMs } : {}),
+    ...(s.maxCostUsd !== undefined && s.maxCostUsd > 0 ? { maxCostUsd: s.maxCostUsd } : {}),
+  };
+}
+
 /** What the session's active loop and goal hold. A finished goal or an expired loop is not offered. */
 export function captureRunAs(goal: GoalWire | null, schedules: readonly ScheduleWire[], now: number = Date.now()): CapturedRunAs {
   const live = schedules.find((s) => s.expiresAt > now);
   const goalLive = goal && (goal.status === "active" || goal.status === "paused" || goal.status === "proposed") ? goal : null;
-  // The wire carries a criterion's kind but not its pattern or value: only rubric criteria can be saved exactly.
-  const criteria: SnapshotCriterion[] = (goalLive?.criteria ?? []).filter((c) => c.check.kind === "rubric").map((c) => ({ id: c.id, text: c.text, check: { kind: "rubric" } }));
+  const criteria = (goalLive?.criteria ?? []).flatMap((c): SnapshotCriterion[] => {
+    const check = snapshotCheckOf(c.check);
+    return check ? [{ id: c.id, text: c.text, check }] : [];
+  });
   const budget = goalLive ? { maxSegments: goalLive.budget.maxSegments, ...(goalLive.budget.maxCostUsd ? { maxCostUsd: goalLive.budget.maxCostUsd } : {}), ...(goalLive.budget.maxTokens ? { maxTokens: goalLive.budget.maxTokens } : {}), ...(goalLive.budget.maxWallClockMs ? { maxWallClockMs: goalLive.budget.maxWallClockMs } : {}) } : undefined;
   return {
-    ...(live ? { loop: { kind: "loop", scheduleKind: live.kind, spec: live.spec } as PromptRunAs } : {}),
+    ...(live ? { loop: loopRunAsOf(live) } : {}),
     ...(goalLive ? { goal: { kind: "goal", ...(criteria.length > 0 ? { criteria } : {}), ...(budget ? { budget } : {}) } as PromptRunAs } : {}),
   };
 }

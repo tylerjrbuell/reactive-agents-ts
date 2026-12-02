@@ -274,8 +274,18 @@ describe("stack data isolation", () => {
   });
 
   test("--cwd and an outer REACTIVE_AGENTS_CORTEX_DIR stay explicit", () => {
-    expect(resolveStackData({ ...base, port: 4399, flags: { cwd: "/s", live: false, isolated: false } })).toEqual({ mode: "cwd", dataDir: "/s/.cortex" });
-    expect(resolveStackData({ ...base, port: 4399, env: { REACTIVE_AGENTS_CORTEX_DIR: "/e" } })).toEqual({ mode: "env", dataDir: "/e" });
+    expect(resolveStackData({ ...base, port: 4399, flags: { cwd: "/s", live: false, isolated: false } })).toEqual({ mode: "cwd", dataDir: "/s/.cortex", traceDir: "/s/.cortex/traces" });
+    expect(resolveStackData({ ...base, port: 4399, env: { REACTIVE_AGENTS_CORTEX_DIR: "/e" } })).toEqual({ mode: "env", dataDir: "/e", traceDir: "/e/traces" });
+  });
+
+  test("an isolated stack keeps its run traces under the throwaway data dir", () => {
+    const r = resolveStackData({ ...base, port: 4399 });
+    expect(r.traceDir).toBe(join(stackDataDir("/run/x", 4399), "traces"));
+  });
+
+  test("an outer CORTEX_TRACE_DIR wins; a live stack has no trace override", () => {
+    expect(resolveStackData({ ...base, port: 4399, env: { CORTEX_TRACE_DIR: "/t" } }).traceDir).toBeUndefined();
+    expect(resolveStackData({ ...base, port: 4321 }).traceDir).toBeUndefined();
   });
 
   test("--live on a non-default port warns, naming the live path", () => {

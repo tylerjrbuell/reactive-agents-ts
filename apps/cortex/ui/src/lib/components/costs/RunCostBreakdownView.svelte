@@ -6,7 +6,7 @@
    * plainly: no calls recorded, a run whose calls recorded no purpose, and a
    * partial total.
    */
-  import { partialNote, spendText, tokensText, type RunCostBreakdown } from "$lib/cost-rollup.js";
+  import { allLocalModels, partialNote, spendText, tokensText, type RunCostBreakdown } from "$lib/cost-rollup.js";
   import CostBars from "./CostBars.svelte";
 
   interface Props {
@@ -16,17 +16,18 @@
 
   const empty = $derived(breakdown.totals.calls === 0 && breakdown.totals.tokens === 0 && breakdown.totals.costUsd === 0);
   const noPurpose = $derived(breakdown.source === "completed");
-  const note = $derived(partialNote(breakdown.totals));
+  const local = $derived(allLocalModels(breakdown.byModel));
+  const note = $derived(partialNote(breakdown.totals, local));
 </script>
 
 <div data-testid="run-cost-breakdown">
   {#if empty}
     <p class="hint">No model calls with a cost were recorded for this run.</p>
   {:else}
-    <p class="total"><b>{spendText(breakdown.totals)}</b><span>{tokensText(breakdown.totals)} tokens, {breakdown.totals.calls} {breakdown.totals.calls === 1 ? "call" : "calls"}</span></p>
+    <p class="total"><b>{spendText(breakdown.totals, local)}</b><span>{tokensText(breakdown.totals)} tokens, {breakdown.totals.calls} {breakdown.totals.calls === 1 ? "call" : "calls"}</span></p>
     {#if note}<p class="hint" data-testid="run-cost-partial">{note}</p>{/if}
     {#if noPurpose}<p class="hint">This run was recorded without call purposes, so its calls show as unattributed.</p>{/if}
-    <CostBars label="Cost by purpose" group="purpose" buckets={breakdown.byPurpose} />
+    <CostBars label="Cost by purpose" group="purpose" buckets={breakdown.byPurpose} {local} />
     {#if breakdown.byModel.length > 1}
       <h4>By model</h4>
       <CostBars label="Cost by model" group="model" buckets={breakdown.byModel} />

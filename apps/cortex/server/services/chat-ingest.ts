@@ -147,7 +147,8 @@ export async function attachChatIngest(
     if (e._tag === "AgentStarted") {
       if (str(e.parentRunId) === undefined) chatRoots.add(taskId);
       open.add(taskId);
-    } else if (ENDS.has(e._tag)) {
+    } else if (ENDS.has(e._tag) || e._tag === "RunPaused") {
+      // A run held at a gate is waiting for the user, not open: a later turn close must not stop it.
       open.delete(taskId);
     }
     // A child's own agentId is its identity; the chat's stable id only labels the root.
