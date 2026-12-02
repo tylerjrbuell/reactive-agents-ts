@@ -27,10 +27,8 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import { join, resolve } from "node:path";
 import { Either } from "effect";
 import {
-  maskKey,
   openProviderKeyStore,
   PROVIDER_KEYS_FILE,
-  redactKey,
   resolveApiKey,
   resolveProviderKeysDir,
   SECRET_KEY_FILE,
@@ -42,7 +40,7 @@ import { effectiveOllamaEndpoint, ollamaKeyApplies } from "./ollama-cloud.js";
 import { errorMessage, notPrivateReason } from "./private-path.js";
 import { WEB_SEARCH_KEYED_ENV, WEB_SEARCH_KEY_IDS } from "./web-search-keys.js";
 
-export { maskKey, redactKey, PROVIDER_KEYS_FILE, SECRET_KEY_FILE };
+export { maskKey, redactKey, PROVIDER_KEYS_FILE, SECRET_KEY_FILE } from "@reactive-agents/llm-provider";
 
 /** Key-store id of the speech-to-text endpoint's API key (Settings · Voice). */
 export const VOICE_STT_KEY_ID = "voice-stt";
