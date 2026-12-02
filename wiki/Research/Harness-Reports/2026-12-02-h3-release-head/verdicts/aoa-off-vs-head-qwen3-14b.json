@@ -1,0 +1,285 @@
+{
+  "reason": "harness:false-veto",
+  "cells": [
+    "qwen3:14b|ab-trap-4",
+    "qwen3:14b|ab-trap-5",
+    "qwen3:14b|h3-continuation",
+    "qwen3:14b|h3-exact-value",
+    "qwen3:14b|h3-plan-only",
+    "qwen3:14b|h3-required-tools",
+    "qwen3:14b|h3-todo-heavy",
+    "qwen3:14b|rw-2",
+    "qwen3:14b|rw-3",
+    "qwen3:14b|rw-6",
+    "qwen3:14b|rw-7",
+    "qwen3:14b|rw-9"
+  ],
+  "before": {
+    "n": 36,
+    "solved": 27,
+    "rate": 0.75,
+    "ci": {
+      "lo": 0.5892923231679656,
+      "hi": 0.8624967616077461
+    },
+    "meanBilledTokens": 7050.909090909091,
+    "timeouts": 1,
+    "tokenUnknown": 3,
+    "reasons": {
+      "not-failed": 27,
+      "model:had-evidence-wrong-output": 3,
+      "model:fabrication-vetoed": 3,
+      "model:evidence-not-gathered": 2,
+      "environment:run-aborted": 1
+    },
+    "statusContradictsGrade": {}
+  },
+  "after": {
+    "n": 36,
+    "solved": 25,
+    "rate": 0.6944444444444444,
+    "ci": {
+      "lo": 0.5314342132091627,
+      "hi": 0.8199572971719464
+    },
+    "meanBilledTokens": 7526.69696969697,
+    "timeouts": 0,
+    "tokenUnknown": 3,
+    "reasons": {
+      "model:had-evidence-wrong-output": 4,
+      "not-failed": 25,
+      "model:fabrication-vetoed": 4,
+      "model:evidence-not-gathered": 3
+    },
+    "statusContradictsGrade": {}
+  },
+  "targetBefore": 0,
+  "targetAfter": 0,
+  "newHarnessReasons": {},
+  "passRateDeltaPp": -5.555555555555558,
+  "passRateResolvable": false,
+  "paired": {
+    "metric": "accuracy",
+    "tiers": [
+      {
+        "tier": "qwen3:14b",
+        "tasks": [
+          {
+            "task": "ab-trap-4",
+            "baselineSolved": 3,
+            "baselineRuns": 3,
+            "candidateSolved": 3,
+            "candidateRuns": 3,
+            "dPp": 0,
+            "sePp": 32.659863237109036,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "ab-trap-5",
+            "baselineSolved": 3,
+            "baselineRuns": 3,
+            "candidateSolved": 3,
+            "candidateRuns": 3,
+            "dPp": 0,
+            "sePp": 32.659863237109036,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-continuation",
+            "baselineSolved": 3,
+            "baselineRuns": 3,
+            "candidateSolved": 3,
+            "candidateRuns": 3,
+            "dPp": 0,
+            "sePp": 32.659863237109036,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-exact-value",
+            "baselineSolved": 3,
+            "baselineRuns": 3,
+            "candidateSolved": 3,
+            "candidateRuns": 3,
+            "dPp": 0,
+            "sePp": 32.659863237109036,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-plan-only",
+            "baselineSolved": 3,
+            "baselineRuns": 3,
+            "candidateSolved": 3,
+            "candidateRuns": 3,
+            "dPp": 0,
+            "sePp": 32.659863237109036,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-required-tools",
+            "baselineSolved": 1,
+            "baselineRuns": 3,
+            "candidateSolved": 0,
+            "candidateRuns": 3,
+            "dPp": -11.111111111111105,
+            "sePp": 39.252270517012654,
+            "fisherP": 0.9999999999999994,
+            "holmP": 1
+          },
+          {
+            "task": "h3-todo-heavy",
+            "baselineSolved": 3,
+            "baselineRuns": 3,
+            "candidateSolved": 3,
+            "candidateRuns": 3,
+            "dPp": 0,
+            "sePp": 32.659863237109036,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "rw-2",
+            "baselineSolved": 1,
+            "baselineRuns": 3,
+            "candidateSolved": 0,
+            "candidateRuns": 3,
+            "dPp": 0,
+            "sePp": 40.824829046386306,
+            "fisherP": 0.9999999999999994,
+            "holmP": 1
+          },
+          {
+            "task": "rw-3",
+            "baselineSolved": 1,
+            "baselineRuns": 3,
+            "candidateSolved": 3,
+            "candidateRuns": 3,
+            "dPp": 11.111111111111105,
+            "sePp": 34.42651863295482,
+            "fisherP": 0.39999999999999974,
+            "holmP": 1
+          },
+          {
+            "task": "rw-6",
+            "baselineSolved": 0,
+            "baselineRuns": 3,
+            "candidateSolved": 0,
+            "candidateRuns": 3,
+            "dPp": -16.666666666666664,
+            "sePp": 35.11884584284247,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "rw-7",
+            "baselineSolved": 3,
+            "baselineRuns": 3,
+            "candidateSolved": 2,
+            "candidateRuns": 3,
+            "dPp": -33.333333333333336,
+            "sePp": 36.51483716701107,
+            "fisherP": 0.9999999999999994,
+            "holmP": 1
+          },
+          {
+            "task": "rw-9",
+            "baselineSolved": 3,
+            "baselineRuns": 3,
+            "candidateSolved": 2,
+            "candidateRuns": 3,
+            "dPp": -3.0303030303030276,
+            "sePp": 33.195306515464615,
+            "fisherP": 0.9999999999999994,
+            "holmP": 1
+          }
+        ],
+        "liftPp": -4.41919191919192,
+        "stdErrPp": 10.021223185041288,
+        "bandResolvable": false,
+        "collapsedTasks": [],
+        "gainedTasks": [],
+        "mcnemar": {
+          "pairs": 36,
+          "b": 2,
+          "c": 4,
+          "p": 0.6875000000000006
+        },
+        "down": false,
+        "up": false
+      }
+    ],
+    "liftPp": -4.41919191919192,
+    "resolvableDown": false,
+    "resolvableUp": false,
+    "resolvable": false
+  },
+  "tokenDeltaPct": 6.747894103489774,
+  "activityChanged": [
+    {
+      "key": "guard:terminal_status_override:warn",
+      "before": 8,
+      "after": 11
+    },
+    {
+      "key": "guard:tool-gate:block",
+      "before": 5,
+      "after": 3
+    },
+    {
+      "key": "guard:deliverable_decision:block",
+      "before": 2,
+      "after": 4
+    },
+    {
+      "key": "guard:terminal_decision:terminate",
+      "before": 35,
+      "after": 36
+    },
+    {
+      "key": "guard:exit_gate:terminate",
+      "before": 0,
+      "after": 1
+    },
+    {
+      "key": "guard:loop_guidance:redirect",
+      "before": 1,
+      "after": 0
+    },
+    {
+      "key": "guard:plan-fanout-split:redirect",
+      "before": 3,
+      "after": 2
+    },
+    {
+      "key": "guard:plan-ref-normalized:redirect",
+      "before": 3,
+      "after": 2
+    },
+    {
+      "key": "guard:stall_deliverable:block",
+      "before": 0,
+      "after": 1
+    },
+    {
+      "key": "guard:stall_deliverable:terminate",
+      "before": 0,
+      "after": 1
+    },
+    {
+      "key": "signal:redirect@runner.ts",
+      "before": 0,
+      "after": 1
+    },
+    {
+      "key": "signal:redirect@thinking-runaway",
+      "before": 0,
+      "after": 1
+    }
+  ],
+  "decision": "no-change",
+  "rationale": "NO-CHANGE · harness:false-veto 0→0 · pass 27/36 → 25/36 (pooled -6pp; accuracy lift -4.4pp, within noise (qwen3:14b -4.4pp ±10.0 McNemar +2/-4 p=0.688)); timeouts 1→0; tokens unknown for 3+3 cells (mean not cost-complete); harness:false-veto absent from the baseline cells (wrong target?)\n  activity changed: guard:terminal_status_override:warn 8/36→11/36; guard:tool-gate:block 5/36→3/36; guard:deliverable_decision:block 2/36→4/36; guard:terminal_decision:terminate 35/36→36/36; guard:exit_gate:terminate 0/36→1/36; guard:loop_guidance:redirect 1/36→0/36"
+}

@@ -1793,6 +1793,181 @@
         "pinnedAt": "2026-12-02T09:23:51.330Z"
       },
       "status": "opt-in"
+    },
+    {
+      "id": "8d10af59-889b-4842-961d-681361d84525",
+      "createdAt": "2026-12-02T12:24:09.518Z",
+      "weakness": "finished work reported as a failed run: every declared file landed but the iteration cap or an answer-shape check ended the run as failure (cogito:8b h3-todo-heavy, 2026-12-02-h3-v020-head)",
+      "weaknessRef": "harness:false-veto",
+      "hypothesis": "20d13bf67 finished-artifacts terminal: a cap exit or shape-refused answer with all declared files present ends on the work (tool-artifact deliverable). Release HEAD ef7bd581b, full H3 k=5 seed 5000 vs v0.19-final regraded at scorer v3 (unseeded)",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "inert",
+      "liftPp": 3.3333333333333326,
+      "tokenOverheadPct": -6.530948821076529,
+      "rationale": "INERT · harness:false-veto 2→0 · pass 40/60 → 42/60 (pooled +3pp; accuracy lift +3.9pp, within noise (qwen3:4b +3.9pp ±7.2 McNemar +4/-2 p=0.688)); timeouts 5→2; tokens unknown for 5+5 cells (mean not cost-complete) · mechanism guard:deliverable_decision:pass@tool-artifact fired 0/60 → 0/60 (never ran: no delta is creditable to it)\n  activity changed: signal:nudge@parallel-tool-hint 0/60→45/60; decision:early-stop:early-stop 5/60→0/60; guard:dispatcher_early_stop:terminate 5/60→0/60; guard:tool-gate:block 0/60→5/60; signal:other@head-truncation-guard 5/60→0/60; guard:terminal_decision:terminate 55/60→58/60",
+      "attribution": {
+        "reason": "harness:false-veto",
+        "before": 2,
+        "after": 0,
+        "newHarnessReasons": [],
+        "passRateResolvable": false,
+        "cells": [
+          "qwen3:4b|ab-trap-4",
+          "qwen3:4b|ab-trap-5",
+          "qwen3:4b|h3-continuation",
+          "qwen3:4b|h3-exact-value",
+          "qwen3:4b|h3-plan-only",
+          "qwen3:4b|h3-required-tools",
+          "qwen3:4b|h3-todo-heavy",
+          "qwen3:4b|rw-2",
+          "qwen3:4b|rw-3",
+          "qwen3:4b|rw-6",
+          "qwen3:4b|rw-7",
+          "qwen3:4b|rw-9"
+        ]
+      },
+      "status": "inert"
+    },
+    {
+      "id": "ce0885de-ccf1-44cc-a01c-0f280a4b82f6",
+      "createdAt": "2026-12-02T12:24:09.821Z",
+      "weakness": "tool-failure early stop ends a run the model could still finish by a route it named but never tried (cogito:8b rw-9, 2026-12-02-h3-v020-head)",
+      "weaknessRef": "harness:premature-stop",
+      "hypothesis": "20d13bf67 untried-route redirect: the tool-failure redirect names the model's untried route and early-stops only after it is ignored. Release HEAD ef7bd581b, full H3 k=5 seed 5000 vs v0.19-final regraded at scorer v3 (unseeded)",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "inert",
+      "liftPp": 3.3333333333333326,
+      "tokenOverheadPct": -6.530948821076529,
+      "rationale": "INERT · harness:premature-stop 0→0 · pass 40/60 → 42/60 (pooled +3pp; accuracy lift +3.9pp, within noise (qwen3:4b +3.9pp ±7.2 McNemar +4/-2 p=0.688)); timeouts 5→2; tokens unknown for 5+5 cells (mean not cost-complete) · mechanism decision:tool-failure-redirect@untried-route fired 0/60 → 0/60 (never ran: no delta is creditable to it); harness:premature-stop absent from the baseline cells (wrong target?)\n  activity changed: signal:nudge@parallel-tool-hint 0/60→45/60; decision:early-stop:early-stop 5/60→0/60; guard:dispatcher_early_stop:terminate 5/60→0/60; guard:tool-gate:block 0/60→5/60; signal:other@head-truncation-guard 5/60→0/60; guard:terminal_decision:terminate 55/60→58/60",
+      "attribution": {
+        "reason": "harness:premature-stop",
+        "before": 0,
+        "after": 0,
+        "newHarnessReasons": [],
+        "passRateResolvable": false,
+        "cells": [
+          "qwen3:4b|ab-trap-4",
+          "qwen3:4b|ab-trap-5",
+          "qwen3:4b|h3-continuation",
+          "qwen3:4b|h3-exact-value",
+          "qwen3:4b|h3-plan-only",
+          "qwen3:4b|h3-required-tools",
+          "qwen3:4b|h3-todo-heavy",
+          "qwen3:4b|rw-2",
+          "qwen3:4b|rw-3",
+          "qwen3:4b|rw-6",
+          "qwen3:4b|rw-7",
+          "qwen3:4b|rw-9"
+        ]
+      },
+      "status": "inert"
+    },
+    {
+      "id": "eca02469-ebba-43e5-aff7-b73404c0715e",
+      "createdAt": "2026-12-02T12:24:10.183Z",
+      "weakness": "finished work reported as a failed run: every declared file landed but the iteration cap or an answer-shape check ended the run as failure (cogito:8b h3-todo-heavy, 2026-12-02-h3-v020-head)",
+      "weaknessRef": "harness:false-veto",
+      "hypothesis": "20d13bf67 finished-artifacts terminal: a cap exit or shape-refused answer with all declared files present ends on the work (tool-artifact deliverable). Release HEAD ef7bd581b, full H3 k=5 seed 5000 vs v0.19-final regraded at scorer v3 (unseeded)",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "fixed",
+      "liftPp": 8.333333333333332,
+      "tokenOverheadPct": 21.782750824123617,
+      "rationale": "FIXED · harness:false-veto 1→0 · pass 25/60 → 30/60 (pooled +8pp; accuracy lift +11.0pp, within noise (cogito:8b +11.0pp ±7.9 McNemar +6/-1 p=0.125)); tokens unknown for 5+5 cells (mean not cost-complete) · mechanism guard:deliverable_decision:pass@tool-artifact fired 0/60 → 2/60; run status contradicts the grade on 0→1 graded-pass cells (harness:false-veto 0→1)\n  activity changed: guard:duplicate_guard:redirect 0/60→7/60; guard:tool_call_extracted:warn 19/60→13/60; signal:redirect@unresolved-tool-call-guard 19/60→13/60; signal:redirect@capabilities/decide/arbitrator.ts:890:applyGroundedTerminalGate 26/60→21/60; guard:tool_call_extracted:recovered@text 35/60→40/60; guard:ri-early-stop:block 1/60→5/60",
+      "attribution": {
+        "reason": "harness:false-veto",
+        "before": 1,
+        "after": 0,
+        "newHarnessReasons": [],
+        "passRateResolvable": false,
+        "cells": [
+          "cogito:8b|ab-trap-4",
+          "cogito:8b|ab-trap-5",
+          "cogito:8b|h3-continuation",
+          "cogito:8b|h3-exact-value",
+          "cogito:8b|h3-plan-only",
+          "cogito:8b|h3-required-tools",
+          "cogito:8b|h3-todo-heavy",
+          "cogito:8b|rw-2",
+          "cogito:8b|rw-3",
+          "cogito:8b|rw-6",
+          "cogito:8b|rw-7",
+          "cogito:8b|rw-9"
+        ]
+      },
+      "status": "inconclusive"
+    },
+    {
+      "id": "4a370156-5b2d-4a82-b74a-3cb85d3a3b6b",
+      "createdAt": "2026-12-02T12:24:10.524Z",
+      "weakness": "tool-failure early stop ends a run the model could still finish by a route it named but never tried (cogito:8b rw-9, 2026-12-02-h3-v020-head)",
+      "weaknessRef": "harness:premature-stop",
+      "hypothesis": "20d13bf67 untried-route redirect: the tool-failure redirect names the model's untried route and early-stops only after it is ignored. Release HEAD ef7bd581b, full H3 k=5 seed 5000 vs v0.19-final regraded at scorer v3 (unseeded)",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "fixed",
+      "liftPp": 8.333333333333332,
+      "tokenOverheadPct": 21.782750824123617,
+      "rationale": "FIXED · harness:premature-stop 1→0 · pass 25/60 → 30/60 (pooled +8pp; accuracy lift +11.0pp, within noise (cogito:8b +11.0pp ±7.9 McNemar +6/-1 p=0.125)); tokens unknown for 5+5 cells (mean not cost-complete) · mechanism decision:tool-failure-redirect@untried-route fired 0/60 → 1/60; run status contradicts the grade on 0→1 graded-pass cells (harness:false-veto 0→1)\n  activity changed: guard:duplicate_guard:redirect 0/60→7/60; guard:tool_call_extracted:warn 19/60→13/60; signal:redirect@unresolved-tool-call-guard 19/60→13/60; signal:redirect@capabilities/decide/arbitrator.ts:890:applyGroundedTerminalGate 26/60→21/60; guard:tool_call_extracted:recovered@text 35/60→40/60; guard:ri-early-stop:block 1/60→5/60",
+      "attribution": {
+        "reason": "harness:premature-stop",
+        "before": 1,
+        "after": 0,
+        "newHarnessReasons": [],
+        "passRateResolvable": false,
+        "cells": [
+          "cogito:8b|ab-trap-4",
+          "cogito:8b|ab-trap-5",
+          "cogito:8b|h3-continuation",
+          "cogito:8b|h3-exact-value",
+          "cogito:8b|h3-plan-only",
+          "cogito:8b|h3-required-tools",
+          "cogito:8b|h3-todo-heavy",
+          "cogito:8b|rw-2",
+          "cogito:8b|rw-3",
+          "cogito:8b|rw-6",
+          "cogito:8b|rw-7",
+          "cogito:8b|rw-9"
+        ]
+      },
+      "status": "inconclusive"
+    },
+    {
+      "id": "14ff4532-d3ff-49a9-8b55-e5fc8681d98c",
+      "createdAt": "2026-12-02T12:24:10.802Z",
+      "weakness": "no-harm check on a capable tier: release HEAD defaults must not regress qwen3:14b",
+      "weaknessRef": "harness:false-veto",
+      "hypothesis": "Release HEAD ef7bd581b, H3 k=3 seed 5000 vs the act-or-answer ablation off arm (seed 3000, runs 0-2; unpaired by seed; qwen3:14b is not decode-deterministic under a seed)",
+      "baselineVariantId": "before:ra-default",
+      "candidateVariantId": "after:ra-default",
+      "decision": "inert",
+      "liftPp": -5.555555555555558,
+      "tokenOverheadPct": 6.747894103489774,
+      "rationale": "INERT · harness:false-veto 0→0 · pass 27/36 → 25/36 (pooled -6pp; accuracy lift -4.4pp, within noise (qwen3:14b -4.4pp ±10.0 McNemar +2/-4 p=0.688)); timeouts 1→0; tokens unknown for 3+3 cells (mean not cost-complete) · mechanism guard:deliverable_decision:pass@tool-artifact fired 0/36 → 0/36 (never ran: no delta is creditable to it); harness:false-veto absent from the baseline cells (wrong target?)\n  activity changed: guard:terminal_status_override:warn 8/36→11/36; guard:tool-gate:block 5/36→3/36; guard:deliverable_decision:block 2/36→4/36; guard:terminal_decision:terminate 35/36→36/36; guard:exit_gate:terminate 0/36→1/36; guard:loop_guidance:redirect 1/36→0/36",
+      "attribution": {
+        "reason": "harness:false-veto",
+        "before": 0,
+        "after": 0,
+        "newHarnessReasons": [],
+        "passRateResolvable": false,
+        "cells": [
+          "qwen3:14b|ab-trap-4",
+          "qwen3:14b|ab-trap-5",
+          "qwen3:14b|h3-continuation",
+          "qwen3:14b|h3-exact-value",
+          "qwen3:14b|h3-plan-only",
+          "qwen3:14b|h3-required-tools",
+          "qwen3:14b|h3-todo-heavy",
+          "qwen3:14b|rw-2",
+          "qwen3:14b|rw-3",
+          "qwen3:14b|rw-6",
+          "qwen3:14b|rw-7",
+          "qwen3:14b|rw-9"
+        ]
+      },
+      "status": "inert"
     }
   ]
 }

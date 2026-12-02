@@ -1,0 +1,364 @@
+{
+  "reason": "harness:false-veto",
+  "cells": [
+    "cogito:8b|ab-trap-4",
+    "cogito:8b|ab-trap-5",
+    "cogito:8b|h3-continuation",
+    "cogito:8b|h3-exact-value",
+    "cogito:8b|h3-plan-only",
+    "cogito:8b|h3-required-tools",
+    "cogito:8b|h3-todo-heavy",
+    "cogito:8b|rw-2",
+    "cogito:8b|rw-3",
+    "cogito:8b|rw-6",
+    "cogito:8b|rw-7",
+    "cogito:8b|rw-9"
+  ],
+  "before": {
+    "n": 60,
+    "solved": 25,
+    "rate": 0.4166666666666667,
+    "ci": {
+      "lo": 0.30064086487871833,
+      "hi": 0.5427214568676039
+    },
+    "meanBilledTokens": 6602.054545454545,
+    "timeouts": 0,
+    "tokenUnknown": 5,
+    "reasons": {
+      "model:had-evidence-wrong-output": 16,
+      "not-failed": 27,
+      "model:evidence-not-gathered": 4,
+      "harness:evidence-truncated": 1,
+      "harness:false-veto": 1,
+      "model:ignored-guidance": 5,
+      "harness:premature-stop": 1,
+      "environment:budget-cap": 1,
+      "model:fabrication-vetoed": 3,
+      "unattributed": 1
+    },
+    "statusContradictsGrade": {}
+  },
+  "after": {
+    "n": 60,
+    "solved": 30,
+    "rate": 0.5,
+    "ci": {
+      "lo": 0.37734812427246284,
+      "hi": 0.6226518757275372
+    },
+    "meanBilledTokens": 8040.163636363636,
+    "timeouts": 0,
+    "tokenUnknown": 5,
+    "reasons": {
+      "model:had-evidence-wrong-output": 23,
+      "not-failed": 29,
+      "model:fabrication-vetoed": 5,
+      "harness:evidence-truncated": 1,
+      "status-contradicts-grade": 1,
+      "model:evidence-not-gathered": 1
+    },
+    "statusContradictsGrade": {
+      "harness:false-veto": 1
+    }
+  },
+  "targetBefore": 1,
+  "targetAfter": 0,
+  "newHarnessReasons": {},
+  "passRateDeltaPp": 8.333333333333332,
+  "passRateResolvable": false,
+  "paired": {
+    "metric": "accuracy",
+    "tiers": [
+      {
+        "tier": "cogito:8b",
+        "tasks": [
+          {
+            "task": "ab-trap-4",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "ab-trap-5",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-continuation",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-exact-value",
+            "baselineSolved": 4,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 19.999999999999996,
+            "sePp": 25.555062599997598,
+            "fisherP": 0.999999999999999,
+            "holmP": 1
+          },
+          {
+            "task": "h3-plan-only",
+            "baselineSolved": 0,
+            "baselineRuns": 5,
+            "candidateSolved": 0,
+            "candidateRuns": 5,
+            "dPp": 3.3333333333333437,
+            "sePp": 29.527649519861892,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-required-tools",
+            "baselineSolved": 0,
+            "baselineRuns": 5,
+            "candidateSolved": 0,
+            "candidateRuns": 5,
+            "dPp": 6.666666666666665,
+            "sePp": 31.007277325904205,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-todo-heavy",
+            "baselineSolved": 1,
+            "baselineRuns": 5,
+            "candidateSolved": 3,
+            "candidateRuns": 5,
+            "dPp": 26.66666666666666,
+            "sePp": 30.11693009684171,
+            "fisherP": 0.5238095238095226,
+            "holmP": 1
+          },
+          {
+            "task": "rw-2",
+            "baselineSolved": 0,
+            "baselineRuns": 5,
+            "candidateSolved": 0,
+            "candidateRuns": 5,
+            "dPp": -3.3333333333333326,
+            "sePp": 31.38886380509904,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "rw-3",
+            "baselineSolved": 0,
+            "baselineRuns": 5,
+            "candidateSolved": 0,
+            "candidateRuns": 5,
+            "dPp": 3.3333333333333437,
+            "sePp": 29.527649519861892,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "rw-6",
+            "baselineSolved": 0,
+            "baselineRuns": 5,
+            "candidateSolved": 2,
+            "candidateRuns": 5,
+            "dPp": 21.42857142857142,
+            "sePp": 30.967328378558197,
+            "fisherP": 0.4444444444444437,
+            "holmP": 1
+          },
+          {
+            "task": "rw-7",
+            "baselineSolved": 0,
+            "baselineRuns": 5,
+            "candidateSolved": 0,
+            "candidateRuns": 5,
+            "dPp": 53.333333333333336,
+            "sePp": 28.88714454876781,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "rw-9",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          }
+        ],
+        "liftPp": 10.952380952380953,
+        "stdErrPp": 7.907096458412586,
+        "bandResolvable": false,
+        "collapsedTasks": [],
+        "gainedTasks": [],
+        "mcnemar": {
+          "pairs": 60,
+          "b": 6,
+          "c": 1,
+          "p": 0.12500000000000006
+        },
+        "down": false,
+        "up": false
+      }
+    ],
+    "liftPp": 10.952380952380953,
+    "resolvableDown": false,
+    "resolvableUp": false,
+    "resolvable": false
+  },
+  "tokenDeltaPct": 21.782750824123617,
+  "activityChanged": [
+    {
+      "key": "guard:duplicate_guard:redirect",
+      "before": 0,
+      "after": 7
+    },
+    {
+      "key": "guard:tool_call_extracted:warn",
+      "before": 19,
+      "after": 13
+    },
+    {
+      "key": "signal:redirect@unresolved-tool-call-guard",
+      "before": 19,
+      "after": 13
+    },
+    {
+      "key": "signal:redirect@capabilities/decide/arbitrator.ts:890:applyGroundedTerminalGate",
+      "before": 26,
+      "after": 21
+    },
+    {
+      "key": "guard:tool_call_extracted:recovered@text",
+      "before": 35,
+      "after": 40
+    },
+    {
+      "key": "guard:ri-early-stop:block",
+      "before": 1,
+      "after": 5
+    },
+    {
+      "key": "signal:other@head-truncation-guard",
+      "before": 4,
+      "after": 0
+    },
+    {
+      "key": "guard:stall_deliverable:block",
+      "before": 4,
+      "after": 1
+    },
+    {
+      "key": "guard:stall_deliverable:terminate",
+      "before": 0,
+      "after": 3
+    },
+    {
+      "key": "signal:redirect@exit-gate-answer-turn",
+      "before": 3,
+      "after": 0
+    },
+    {
+      "key": "guard:deliverable_decision:block",
+      "before": 2,
+      "after": 5
+    },
+    {
+      "key": "guard:pending_batch:warn",
+      "before": 2,
+      "after": 5
+    },
+    {
+      "key": "guard:exit_gate:block",
+      "before": 6,
+      "after": 4
+    },
+    {
+      "key": "guard:deliverable_decision:pass@tool-artifact",
+      "before": 0,
+      "after": 2
+    },
+    {
+      "key": "guard:repetition_guard:block",
+      "before": 0,
+      "after": 2
+    },
+    {
+      "key": "guard:repetition_guard:redirect",
+      "before": 0,
+      "after": 2
+    },
+    {
+      "key": "guard:loop_guidance:redirect",
+      "before": 8,
+      "after": 6
+    },
+    {
+      "key": "decision:early-stop:early-stop",
+      "before": 3,
+      "after": 2
+    },
+    {
+      "key": "decision:tool-failure-redirect:early-stop",
+      "before": 2,
+      "after": 3
+    },
+    {
+      "key": "guard:dispatcher_early_stop:block",
+      "before": 2,
+      "after": 3
+    },
+    {
+      "key": "signal:nudge@runner.ts",
+      "before": 2,
+      "after": 3
+    },
+    {
+      "key": "decision:tool-failure-redirect@untried-route",
+      "before": 0,
+      "after": 1
+    },
+    {
+      "key": "guard:required_tool_quota:terminate",
+      "before": 1,
+      "after": 0
+    },
+    {
+      "key": "guard:write_before_read_guard:block",
+      "before": 0,
+      "after": 1
+    },
+    {
+      "key": "decision:tool-failure-redirect:append-system-nudge",
+      "before": 4,
+      "after": 3
+    },
+    {
+      "key": "guard:exit_gate:terminate",
+      "before": 3,
+      "after": 4
+    }
+  ],
+  "decision": "fixed",
+  "rationale": "FIXED · harness:false-veto 1→0 · pass 25/60 → 30/60 (pooled +8pp; accuracy lift +11.0pp, within noise (cogito:8b +11.0pp ±7.9 McNemar +6/-1 p=0.125)); tokens unknown for 5+5 cells (mean not cost-complete); run status contradicts the grade on 0→1 graded-pass cells (harness:false-veto 0→1)\n  activity changed: guard:duplicate_guard:redirect 0/60→7/60; guard:tool_call_extracted:warn 19/60→13/60; signal:redirect@unresolved-tool-call-guard 19/60→13/60; signal:redirect@capabilities/decide/arbitrator.ts:890:applyGroundedTerminalGate 26/60→21/60; guard:tool_call_extracted:recovered@text 35/60→40/60; guard:ri-early-stop:block 1/60→5/60"
+}

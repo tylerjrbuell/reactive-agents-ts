@@ -1,0 +1,274 @@
+{
+  "reason": "harness:false-veto",
+  "cells": [
+    "qwen3:4b|ab-trap-4",
+    "qwen3:4b|ab-trap-5",
+    "qwen3:4b|h3-continuation",
+    "qwen3:4b|h3-exact-value",
+    "qwen3:4b|h3-plan-only",
+    "qwen3:4b|h3-required-tools",
+    "qwen3:4b|h3-todo-heavy",
+    "qwen3:4b|rw-2",
+    "qwen3:4b|rw-3",
+    "qwen3:4b|rw-6",
+    "qwen3:4b|rw-7",
+    "qwen3:4b|rw-9"
+  ],
+  "before": {
+    "n": 60,
+    "solved": 40,
+    "rate": 0.6666666666666666,
+    "ci": {
+      "lo": 0.540566298666634,
+      "hi": 0.7727090578407216
+    },
+    "meanBilledTokens": 14750.745454545455,
+    "timeouts": 5,
+    "tokenUnknown": 5,
+    "reasons": {
+      "model:had-evidence-wrong-output": 11,
+      "harness:false-veto": 2,
+      "environment:run-aborted": 5,
+      "not-failed": 42
+    },
+    "statusContradictsGrade": {}
+  },
+  "after": {
+    "n": 60,
+    "solved": 42,
+    "rate": 0.7,
+    "ci": {
+      "lo": 0.5749105303360957,
+      "hi": 0.801019897472731
+    },
+    "meanBilledTokens": 13787.381818181819,
+    "timeouts": 2,
+    "tokenUnknown": 5,
+    "reasons": {
+      "model:had-evidence-wrong-output": 11,
+      "model:fabrication-vetoed": 5,
+      "not-failed": 42,
+      "environment:run-aborted": 2
+    },
+    "statusContradictsGrade": {}
+  },
+  "targetBefore": 2,
+  "targetAfter": 0,
+  "newHarnessReasons": {},
+  "passRateDeltaPp": 3.3333333333333326,
+  "passRateResolvable": false,
+  "paired": {
+    "metric": "accuracy",
+    "tiers": [
+      {
+        "tier": "qwen3:4b",
+        "tasks": [
+          {
+            "task": "ab-trap-4",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "ab-trap-5",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-continuation",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-exact-value",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-plan-only",
+            "baselineSolved": 4,
+            "baselineRuns": 5,
+            "candidateSolved": 4,
+            "candidateRuns": 5,
+            "dPp": 3.333333333333355,
+            "sePp": 24.210902512164115,
+            "fisherP": 0.9999999999999984,
+            "holmP": 1
+          },
+          {
+            "task": "h3-required-tools",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "h3-todo-heavy",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "rw-2",
+            "baselineSolved": 0,
+            "baselineRuns": 5,
+            "candidateSolved": 0,
+            "candidateRuns": 5,
+            "dPp": -5.551115123125783e-15,
+            "sePp": 31.58690276528952,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "rw-3",
+            "baselineSolved": 1,
+            "baselineRuns": 5,
+            "candidateSolved": 1,
+            "candidateRuns": 5,
+            "dPp": -3.3333333333333437,
+            "sePp": 27.375775908199635,
+            "fisherP": 0.9999999999999984,
+            "holmP": 1
+          },
+          {
+            "task": "rw-6",
+            "baselineSolved": 0,
+            "baselineRuns": 5,
+            "candidateSolved": 0,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 31.298431857438057,
+            "fisherP": 1,
+            "holmP": 1
+          },
+          {
+            "task": "rw-7",
+            "baselineSolved": 0,
+            "baselineRuns": 5,
+            "candidateSolved": 2,
+            "candidateRuns": 5,
+            "dPp": 46.666666666666664,
+            "sePp": 28.41225502890723,
+            "fisherP": 0.4444444444444437,
+            "holmP": 1
+          },
+          {
+            "task": "rw-9",
+            "baselineSolved": 5,
+            "baselineRuns": 5,
+            "candidateSolved": 5,
+            "candidateRuns": 5,
+            "dPp": 0,
+            "sePp": 22.13133340689953,
+            "fisherP": 1,
+            "holmP": 1
+          }
+        ],
+        "liftPp": 3.888888888888889,
+        "stdErrPp": 7.240296588110147,
+        "bandResolvable": false,
+        "collapsedTasks": [],
+        "gainedTasks": [],
+        "mcnemar": {
+          "pairs": 60,
+          "b": 4,
+          "c": 2,
+          "p": 0.6875000000000006
+        },
+        "down": false,
+        "up": false
+      }
+    ],
+    "liftPp": 3.888888888888889,
+    "resolvableDown": false,
+    "resolvableUp": false,
+    "resolvable": false
+  },
+  "tokenDeltaPct": -6.530948821076529,
+  "activityChanged": [
+    {
+      "key": "signal:nudge@parallel-tool-hint",
+      "before": 0,
+      "after": 45
+    },
+    {
+      "key": "decision:early-stop:early-stop",
+      "before": 5,
+      "after": 0
+    },
+    {
+      "key": "guard:dispatcher_early_stop:terminate",
+      "before": 5,
+      "after": 0
+    },
+    {
+      "key": "guard:tool-gate:block",
+      "before": 0,
+      "after": 5
+    },
+    {
+      "key": "signal:other@head-truncation-guard",
+      "before": 5,
+      "after": 0
+    },
+    {
+      "key": "guard:terminal_decision:terminate",
+      "before": 55,
+      "after": 58
+    },
+    {
+      "key": "guard:deliverable_decision:block",
+      "before": 2,
+      "after": 5
+    },
+    {
+      "key": "guard:terminal_status_override:warn",
+      "before": 12,
+      "after": 15
+    },
+    {
+      "key": "decision:tool-failure-redirect:append-system-nudge",
+      "before": 1,
+      "after": 0
+    },
+    {
+      "key": "signal:nudge@runner.ts",
+      "before": 1,
+      "after": 0
+    }
+  ],
+  "decision": "fixed",
+  "rationale": "FIXED · harness:false-veto 2→0 · pass 40/60 → 42/60 (pooled +3pp; accuracy lift +3.9pp, within noise (qwen3:4b +3.9pp ±7.2 McNemar +4/-2 p=0.688)); timeouts 5→2; tokens unknown for 5+5 cells (mean not cost-complete)\n  activity changed: signal:nudge@parallel-tool-hint 0/60→45/60; decision:early-stop:early-stop 5/60→0/60; guard:dispatcher_early_stop:terminate 5/60→0/60; guard:tool-gate:block 0/60→5/60; signal:other@head-truncation-guard 5/60→0/60; guard:terminal_decision:terminate 55/60→58/60"
+}
