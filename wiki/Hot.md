@@ -14,18 +14,18 @@ updated: 2026-12-01
 
 ## 2026-12-01 — on `dev` (unpushed; v0.20 release held)
 
-- **Held for:** re-run of the tool schema allocator A/B after root fixes (first run REJECT: lookup tools were index-only). Gate now vetoes a single-task collapse.
-- **Landed:** one open-work check for finishing; evidence-based progress window; per-call context attribution in traces; MCP secret redaction in exports; model-written channel ack retired (narration default); gateway persona and single-consumer fixes; Gemini schema sanitizer.
-- **In flight:** real-time stop/pause/terminate; sandbox extra roots + `~`; memory capability-claim filter; public ontology rollout.
+- **Next:** release v0.20.0 (gates, release docs, ask owner before tag), then the public framing audit for the adoption campaign.
+- **Allocator A/B rerun:** gate OPT-IN (+8.9pp, billed -42%, no task veto; [[2026-12-01-tool-schema-allocator-ablation-rerun]]). Owner decision: tool disclosure default is per tier, `auto` on local/mid and `discover` on large/frontier (`defaultToolDisclosureMode`). Index stubs count toward the budget; a compact success stays compact.
+- **Landed:** real-time run control (pause/stop cut the model call, only terminate cuts a running tool; events on bus and `runStream`); providers abort HTTP on interrupt; `withTools({ additionalRoots })`; discover-tools stays within the schema budget; open-work finishing check; per-call context attribution; MCP secret redaction; channel narration acks; Gemini schema sanitizer; memory capability-claim filter; public ontology rollout.
+- **Open after release:** unify tier-less default (kernel-direct gets `discover`, runtime gets `auto`); export tools `expandHome` (runtime copies it); gate rationale wording; stub path untested by any A/B task.
 
 ## 2026-11-12 — on `dev` (77 commits today)
 
 - **Security pass:** shell sed/awk/find escapes closed, SSRF guard covers IPv6 mapped/NAT64/6to4 forms, one shared redaction list (exporter, logger, trace), owner-only file modes, CI actions pinned by SHA, Cortex asks before risky tools by default (opt-out), channels fail closed without `accessControl`, root test preload strips provider keys (`REACTIVE_AGENTS_TEST_LIVE=1` opts out).
-- **Cortex UI:** Config popover merged with the slash menu, kit `Select`, live goal/loop output, channels + Gateway overview, speech coordinator and voice fixes, Speaches supervisor, desktop notifications, session-control capabilities, voice speed and spoken answers, structured `request_user_input` end to end, web-search keys (Settings; reach agents via `withTools({ webSearch })`).
+- **Cortex UI:** config popover and slash menu, live goal/loop output, channels + Gateway overview, voice fixes, structured `request_user_input`, web-search keys. Detail in `wiki/Log.md`.
 - **Channel routing:** `ChannelRouter` slice one, SessionBridge lifecycle, RouteMeter, `withChannels` routes, single consumer, history hygiene, Cortex channel hub H1 (server slice). Owner reports real Telegram verified. Spec: [[2026-11-12-channel-routing]]; decisions [[2026-11-12-channel-routing-decisions]]; trace diagnosis [[2026-11-12-telegram-gateway-trace-diagnosis]].
 - **Kernel:** retrieval tools no longer count as landed side effects; iteration-0 satisfiability abstains when only read-only tools are visible.
 - **Chat tool intent** is capability-based (`b64f9855b`); `.withToolIntent` takes capability (default), message or a classifier; wording regex deprecated.
-- **In flight (uncommitted):** kernel tool-visibility fix; Cortex dropping its copies of framework code.
 
 ## Open
 
