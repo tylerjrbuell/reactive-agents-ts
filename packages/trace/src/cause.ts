@@ -477,6 +477,29 @@ function outstandingOf(g: GuardFiredEvent): readonly string[] {
   return Array.isArray(items) ? items.filter((i): i is string => typeof i === "string") : [];
 }
 
+/** The tools a `posture-applied` guard says the posture left callable; undefined when not recorded. */
+function postureAllowedTools(posture: GuardFiredEvent): ReadonlySet<string> | undefined {
+  const tools = metaOf(posture)["allowedTools"];
+  return Array.isArray(tools) ? new Set(tools.filter((t): t is string => typeof t === "string")) : undefined;
+}
+
+/**
+ * The first outstanding item that names (in backticks, as the exit gate writes tool
+ * names) a tool the plan posture withheld: the requested write the posture forbids.
+ * An item naming no tool ("write the final answer ...") is not one, so a run denied
+ * only for a missing answer does not read as a posture veto (G7, report 2026-12-02).
+ * Without a recorded allow-list nothing matches: no guess.
+ */
+function withheldToolItem(g: GuardFiredEvent, allowed: ReadonlySet<string> | undefined): string | undefined {
+  if (allowed === undefined) return undefined;
+  return outstandingOf(g).find((item) =>
+    [...item.matchAll(/`([^`]+)`/g)].some((m) => {
+      const name = m[1]!;
+      return !allowed.has(name) && !allowed.has(name.replace(/^[^/]+\//, ""));
+    }),
+  );
+}
+
 const rulePlanPosture: Rule = (f) => {
   if (f.isSuccess) return undefined;
   const posture = f.guards.find((g) => g.guard === "posture-applied" && str(metaOf(g), "posture") === "plan");
@@ -488,10 +511,12 @@ const rulePlanPosture: Rule = (f) => {
   // The exit gate refusing a plan-mode answer for work the posture withholds is the
   // same veto (small-model regression report 2026-12-02: a requested write left
   // open work, so the gate denied the presented plan and the run failed; the
-  // attributor said model:never-engaged). Evidence: the exit gate denied with
-  // outstanding items, and the override names the gate verdict.
+  // attributor said model:never-engaged). Evidence: an exit-gate denial whose
+  // outstanding item names a tool the posture withheld, and the override names the
+  // gate verdict. A denial only for a missing answer is not this veto (G7).
+  const allowed = posture !== undefined ? postureAllowedTools(posture) : undefined;
   const gateDenial = o?.reason === "gate-verdict"
-    ? f.guards.find((g) => g.guard === "exit_gate" && g.outcome !== "pass" && outstandingOf(g).length > 0)
+    ? f.guards.find((g) => g.guard === "exit_gate" && g.outcome !== "pass" && withheldToolItem(g, allowed) !== undefined)
     : undefined;
   if (!posture || o === undefined || (o.reason !== "contract-coverage" && !giveUp && gateDenial === undefined)) return undefined;
   return {
@@ -499,7 +524,7 @@ const rulePlanPosture: Rule = (f) => {
     ...(giveUp ? { subCause: "give-up-gate" } : gateDenial !== undefined ? { subCause: "exit-gate" } : {}),
     evidence: [
       ev1(posture, "plan posture restricted the tool surface"),
-      ...(gateDenial !== undefined ? [ev1(gateDenial, `exit gate denied the answer; outstanding: ${outstandingOf(gateDenial)[0]}`)] : []),
+      ...(gateDenial !== undefined ? [ev1(gateDenial, `exit gate denied the answer; outstanding: ${withheldToolItem(gateDenial, allowed) ?? ""}`)] : []),
       ev1(o, `terminal_status_override reason=${o.reason}${giveUp ? " (abstained)" : ""}`),
     ],
     needs: [],

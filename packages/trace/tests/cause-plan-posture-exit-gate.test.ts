@@ -13,8 +13,19 @@ import { analyzeCause, attributeFailure, causeDescription, loadTrace, parseTrace
 import type { Trace } from "../src/index.js";
 
 const FIX = join(import.meta.dir, "fixtures", "cortex-plan-posture-exit-gate.jsonl");
+// G7 (same report, "After fixes"): probe run fix__plan-mcp-auto__gemma4_e4b__3 at
+// 1177aa510. Plan posture; the exit gate denied only "write the final answer" (the
+// requested write was already advisory); the G2 rule mislabelled it a posture veto.
+const ANSWER_ONLY = join(import.meta.dir, "fixtures", "plan-posture-answer-missing-denial.jsonl");
 const without = (t: Trace, drop: (e: Trace["events"][number]) => boolean): Trace =>
   parseTrace(t.events.filter((e) => !drop(e)).map((e) => JSON.stringify(e)).join("\n"));
+type Ev = Trace["events"][number];
+/** The trace with every event passed through `edit` (red-on-cut by mutation). */
+const mapped = (t: Trace, edit: (e: Ev) => Ev): Trace =>
+  parseTrace(t.events.map((e) => JSON.stringify(edit(e))).join("\n"));
+const isExitGate = (e: Ev): boolean => e.kind === "guard-fired" && e.guard === "exit_gate";
+const withOutstanding = (e: Ev, outstanding: readonly string[]): Ev =>
+  e.kind === "guard-fired" ? { ...e, metadata: { ...(e.metadata ?? {}), outstanding: [...outstanding] } } : e;
 
 describe("plan posture: the exit gate refused the plan for a withheld write", () => {
   it("01M8T6GANA: posture-applied + exit-gate denial + gate-verdict override -> plan-posture-veto/exit-gate -> harness", async () => {
@@ -36,5 +47,37 @@ describe("plan posture: the exit gate refused the plan for a withheld write", ()
     const t = await loadTrace(FIX);
     const cut = without(t, (e) => e.kind === "guard-fired" && e.guard === "posture-applied");
     expect(analyzeCause(cut).cause).not.toBe("plan-posture-veto");
+  });
+
+  it("red-on-cut: when the denial names no withheld tool it is not a plan-posture veto", async () => {
+    const t = await loadTrace(FIX);
+    const cut = mapped(t, (e) => (isExitGate(e) ? withOutstanding(e, ["write the final answer to the task (no answer has been written yet)"]) : e));
+    expect(analyzeCause(cut).cause).not.toBe("plan-posture-veto");
+  });
+
+  it("red-on-cut: without the posture's recorded allow-list nothing is guessed", async () => {
+    const t = await loadTrace(FIX);
+    const cut = mapped(t, (e) => {
+      if (e.kind !== "guard-fired" || e.guard !== "posture-applied") return e;
+      const { allowedTools: _dropped, ...rest } = e.metadata ?? {};
+      return { ...e, metadata: rest };
+    });
+    expect(analyzeCause(cut).cause).not.toBe("plan-posture-veto");
+  });
+});
+
+describe("plan posture: an exit-gate denial only for a missing answer is not a posture veto (G7)", () => {
+  it("fix__plan-mcp-auto__gemma4_e4b__3: outstanding is only 'write the final answer' -> not plan-posture-veto", async () => {
+    const t = await loadTrace(ANSWER_ONLY);
+    expect(analyzeCause(t).cause).not.toBe("plan-posture-veto");
+    expect(attributeFailure(t).reason).not.toBe("harness:plan-posture-veto");
+  });
+
+  it("red-on-cut: the same run with the withheld write outstanding reads plan-posture-veto/exit-gate", async () => {
+    const t = await loadTrace(ANSWER_ONLY);
+    const write =
+      'make the requested change ("create a notion page with the markdown report") with `notion/notion-create-pages`: it has not succeeded yet';
+    const cut = mapped(t, (e) => (isExitGate(e) ? withOutstanding(e, [write]) : e));
+    expect(analyzeCause(cut)).toMatchObject({ cause: "plan-posture-veto", subCause: "exit-gate" });
   });
 });
