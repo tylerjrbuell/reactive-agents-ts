@@ -67,6 +67,7 @@ import { handleDispatcherEarlyStop } from "./iterate-early-stop-seam.js";
 import { runAutoCheckpointStep, applyExecutionLane, runIcsNudgeStep } from "./iterate-guard-seams.js";
 import { forkIterLearnWrite } from "./iterate-learn-seam.js";
 import { reserveBudgetAnswerTurn } from "./budget-answer-turn.js";
+import { proposeBudgetExitBeforeThink } from "./budget-pre-call.js";
 import { proposeBrokenToolExit } from "./broken-tool-exit.js";
 import { applyInputOrderGuidance } from "./iterate-input-order-seam.js";
 import { applyComputeOffloadGuidance } from "./iterate-compute-offload-seam.js";
@@ -386,6 +387,14 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       t.state = beforeThink.state;
       if (beforeThink.exit) {
         return beforeThink.exit;
+      }
+
+      // A spent run budget ends the run before the model call (budget-pre-call.ts).
+      if (dispatchesThink) {
+        const overBudget = yield* proposeBudgetExitBeforeThink({
+          state: t.state, input: t.currentInput, taskId: t.currentOptions.taskId ?? t.state.taskId,
+        });
+        if (overBudget !== null) return overBudget;
       }
 
       // The last think call the budget allows is the model's answer turn when

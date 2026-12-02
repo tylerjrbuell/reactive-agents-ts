@@ -208,17 +208,22 @@ const disposed = (decision: ExitGateDecision, state: KernelState): ExitDispositi
  *                    not a `TerminateReason`, so it cannot go through
  *                    `terminate()`. `aborted` (a `terminate` abort) fails the
  *                    run; otherwise the run ends done with the current output.
+ *   - `arbitrated` — the Arbitrator (the verdict oracle) already applied the
+ *                    terminal transition to the proposed state (the run-budget
+ *                    check before a think call, `budget-pre-call.ts`); the
+ *                    gate accepts that state as is.
  */
 export type HarnessExitEnd =
   | { readonly via: "terminate"; readonly options: TerminateOptions }
   | { readonly via: "fail"; readonly error: string }
-  | { readonly via: "killswitch"; readonly terminatedBy: string; readonly aborted: boolean };
+  | { readonly via: "killswitch"; readonly terminatedBy: string; readonly aborted: boolean }
+  | { readonly via: "arbitrated" };
 
 /**
  * An exit the HARNESS proposes on its own authority: a run-control stop or
  * terminate request, a killswitch abort, the zero-evidence stand-down, the
- * pace terminal synthesis, a control-plane abstain, the protocol terminal and
- * the required-tools quota. The gate's harness-authority rule accepts it
+ * pace terminal synthesis, a control-plane abstain, the protocol terminal,
+ * the required-tools quota and a spent run budget. The gate's harness-authority rule accepts it
  * outright, exactly as these sites ended the run before (no outstanding check,
  * no record, never denied or handed off). A deny-once policy for harness exits
  * is a later, lift-gated item.
@@ -232,6 +237,7 @@ export interface HarnessExitProposal {
 export function proposeHarnessExit(state: KernelState, proposal: HarnessExitProposal): ExitDisposition {
   const { end } = proposal;
   if (end.via === "terminate") return disposed("accept", terminate(state, end.options));
+  if (end.via === "arbitrated") return disposed("accept", state);
   if (end.via === "fail") {
     return disposed("accept", transitionState(state, { status: "failed", error: end.error }));
   }
