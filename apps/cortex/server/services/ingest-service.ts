@@ -25,6 +25,7 @@ import { completedStatusOf, runEndingOf } from "./run-ending.js";
 import { strategyClaimsOf } from "@reactive-agents/ui-core";
 import { runCostPatchOf, type RunCostPatch } from "./run-cost.js";
 import { scrubSecrets } from "./secret-scrub.js";
+import { budgetAlertsAfter } from "./budget-ingest.js";
 
 /** An `AgentEvent` as the loose record the run-fold helpers and wire payloads read (the one cast, in one place). */
 const eventRecord = (event: AgentEvent): Record<string, unknown> => event as unknown as Record<string, unknown>;
@@ -266,6 +267,11 @@ export const CortexIngestServiceLive = (db: Database) =>
                 ]).pipe(Effect.asVoid);
               }),
             );
+
+            // Budgets: new warn / exceeded crossings and budget stops go to the desk channel as alerts.
+            for (const alert of budgetAlertsAfter(db, msg.event, runId)) {
+              yield* bridge.broadcast(CORTEX_DESK_LIVE_AGENT_ID, alert);
+            }
 
             yield* Effect.sync(() => {
               const canonicalAgentId = getRunAgentId(db, runId) ?? agentId;

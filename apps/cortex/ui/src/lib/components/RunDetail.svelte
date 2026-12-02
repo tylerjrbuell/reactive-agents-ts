@@ -24,6 +24,7 @@
   import RerunDrawer from "$lib/components/run/RerunDrawer.svelte";
   import SaveEvalCaseDrawer from "$lib/components/evals/SaveEvalCaseDrawer.svelte";
   import { fetchRunLineage, type RunLineageInfo } from "$lib/rerun-lineage.js";
+  import { fetchRunBudgetEvents, stoppedChip } from "$lib/budgets.js";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { loopCallIds } from "$lib/llm-call-inspection.js";
   import { contextWindowOf } from "$lib/context-attribution.js";
@@ -405,6 +406,12 @@
     void $runStore.status;
     void fetchRunLineage(runId).then((i) => (lineageInfo = i));
   });
+  // A run a budget stopped says so in its header (`lib/budgets.ts`); read once the run has ended.
+  let budgetStop = $state<ReturnType<typeof stoppedChip>>(undefined);
+  $effect(() => {
+    if (!isRunSettled($runStore.status)) return;
+    void fetchRunBudgetEvents(runId).then((evs) => (budgetStop = stoppedChip(evs)));
+  });
   async function onRerunStarted(newRunId: string, what: "rerun" | "fork") {
     rerunDrawer = null;
     toast.success(what === "fork" ? "Fork started" : "Rerun started", "Opening the new run.");
@@ -472,6 +479,7 @@
     tolerated={$runStore.status === "completed" && $runStore.vitals.toleratedBy
       ? `The kernel ended partial and the runtime shipped success (${$runStore.vitals.toleratedBy})${$runStore.vitals.statusReason ? `: ${$runStore.vitals.statusReason}` : ""}`
       : undefined}
+    {budgetStop}
     chatSessionId={$runStore.chatSessionId}
     chatSessionName={$runStore.chatSessionName}
     continuedFrom={$runStore.continuedFrom}

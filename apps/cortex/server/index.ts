@@ -16,6 +16,8 @@ import { modelsRouter } from "./api/models.js";
 import { modelThroughputRouter } from "./api/model-throughput.js";
 import { modelInsightsRouter } from "./api/model-insights.js";
 import { costsRouter } from "./api/costs.js";
+import { budgetsRouter } from "./api/budgets.js";
+import { useBudgetDatabase } from "./services/budget-gate.js";
 import { crashedRunsRouter } from "./api/crashed-runs.js";
 import { chatRouter } from "./api/chat.js";
 import { chatModeRoute } from "./api/chat-mode-route.js";
@@ -157,6 +159,8 @@ export async function startCortexServer(
   useToolsetDatabase(runtime.rawDb);
   // Global variables resolve at every launch boundary (services/global-variables.ts).
   useVariableDatabase(runtime.rawDb);
+  // Spend budgets: the start check and the per-run cap read them (services/budget-gate.ts).
+  useBudgetDatabase(runtime.rawDb);
 
   // Provider keys saved in Settings live in the per-user key store shared with `rax`
   // (services/provider-key-store.ts); every build path reads them through `providerKeyForAgent`.
@@ -271,7 +275,7 @@ export async function startCortexServer(
     .use(modelsRouter)
     .use(modelThroughputRouter(runtime.rawDb))
     // One `.use` for two routers: this chain is at the compiler's type-depth limit (TS2589).
-    .use(new Elysia().use(modelInsightsRouter(runtime.rawDb)).use(costsRouter(runtime.rawDb)))
+    .use(new Elysia().use(modelInsightsRouter(runtime.rawDb)).use(costsRouter(runtime.rawDb)).use(budgetsRouter(runtime.rawDb)))
     .use(crashedRunsRouter(runtime.rawDb, runtime.runnerLayer))
     .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id)))
     .use(loopStoppedRunsRouter(runtime.rawDb, runtime.runnerLayer))

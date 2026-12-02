@@ -25,6 +25,7 @@ import { effectiveApprovalPolicy } from "../services/approval-policy.js";
 import { effectiveDurableRuns } from "../services/durable-default.js";
 import { runControlAck } from "../services/run-control-ack.js";
 import { runLineageRouter } from "./run-lineage-routes.js";
+import { BUDGET_OVERRIDE_HEADER, blockedAsValue } from "../services/budget-gate.js";
 
 /**
  * Body schema for `POST /api/runs`: the run-launch inputs plus the shared
@@ -162,7 +163,7 @@ export const runsRouter = (
     .use(runLineageRouter(storeLayer, runnerLayer))
     .post(
       "/",
-      async ({ body, set }) => {
+      async ({ body, set, headers }) => {
         const b: Static<typeof RunConfigBody> = body;
         const ws = typeof b.workspace === "string" && b.workspace.trim() !== "" ? checkWorkspaceDir(b.workspace) : undefined;
         if (ws && !ws.ok) {
@@ -175,13 +176,20 @@ export const runsRouter = (
           set.status = 409;
           return conflict;
         }
-        const launch = runBodyToLaunchParams(b, ws?.ok ? ws.path : undefined);
+        const override = headers[BUDGET_OVERRIDE_HEADER];
+        const launch = { ...runBodyToLaunchParams(b, ws?.ok ? ws.path : undefined), ...(override ? { budgetOverrideToken: override } : {}) };
         const program = Effect.gen(function* () {
           const runner = yield* CortexRunnerService;
-          return yield* runner.start(launch);
+          return yield* blockedAsValue(runner.start(launch));
         });
         try {
-          return await Effect.runPromise(program.pipe(Effect.provide(runnerLayer)));
+          const out = await Effect.runPromise(program.pipe(Effect.provide(runnerLayer)));
+          if ("budgetBlocked" in out) {
+            // A used-up day or month budget: 402 with the block (and the single-use override token).
+            set.status = 402;
+            return out.budgetBlocked;
+          }
+          return out;
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           set.status = msg.includes("Unresolved template variable") ? 400 : 500;

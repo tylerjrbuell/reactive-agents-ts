@@ -24,6 +24,7 @@ import { forkPointsOf, resolveForkSource } from "../services/fork-source.js";
 import { applyRunChanges, launchOf, parseRunChanges, type KnownChoices, type RunLineage } from "../services/run-lineage.js";
 import { listProviders } from "./models.js";
 import { errorText } from "../services/loop-stop-resume.js";
+import { BUDGET_OVERRIDE_HEADER, blockedAsValue, checkRunStart } from "../services/budget-gate.js";
 import type { RunSummary } from "../types.js";
 
 /** The framework's own provider and strategy names (and aliases): a change is validated against them. */
@@ -67,27 +68,33 @@ export const runLineageRouter = (
 ) => {
   const both = Layer.merge(storeLayer, runnerLayer);
   return new Elysia()
-    .post("/:runId/rerun", async ({ params, body, set }) => {
+    .post("/:runId/rerun", async ({ params, body, set, headers }) => {
       const checked = parseRunChanges(body, knownChoices());
       if (!checked.ok) {
         set.status = 400;
         return { error: checked.error };
       }
+      const override = headers[BUDGET_OVERRIDE_HEADER];
       const program = Effect.gen(function* () {
         const origin = yield* originOf(params.runId);
         if ("status" in origin) return origin;
-        const launch = applyRunChanges(origin.launch, checked.changes);
+        const launch = { ...applyRunChanges(origin.launch, checked.changes), ...(override ? { budgetOverrideToken: override } : {}) };
         const refused = startChecks(launch);
         if (refused) return refused;
         const runner = yield* CortexRunnerService;
         const store = yield* CortexStoreService;
-        const started = yield* runner.start(launch);
+        const started = yield* blockedAsValue(runner.start(launch));
+        if ("budgetBlocked" in started) return started;
         const lineage: RunLineage = { kind: "rerun", of: params.runId, changes: checked.changes };
         yield* store.setRunLineage(started.runId, lineage);
         return { ...started, lineage };
       });
       try {
         const out = await Effect.runPromise(program.pipe(Effect.provide(both)));
+        if ("budgetBlocked" in out) {
+          set.status = 402;
+          return out.budgetBlocked;
+        }
         if ("status" in out) {
           set.status = out.status;
           return { error: out.error, ...out.body };
@@ -98,7 +105,7 @@ export const runLineageRouter = (
         return { error: errorText(e) };
       }
     }, { body: t.Optional(t.Unknown()) })
-    .post("/:runId/fork", async ({ params, body, set }) => {
+    .post("/:runId/fork", async ({ params, body, set, headers }) => {
       const raw: Record<string, unknown> = body !== null && typeof body === "object" ? (body as Record<string, unknown>) : {};
       const at = raw.at;
       if (typeof at !== "number" || !Number.isInteger(at) || at < 0) {
@@ -123,6 +130,9 @@ export const runLineageRouter = (
         const launch: LaunchParams = checked.task !== undefined ? { ...changed, prompt: checked.task } : changed;
         const refused = startChecks(launch);
         if (refused) return refused;
+        // A fork spends like a start: a used-up day or month budget refuses it (402), overridable once.
+        const block = checkRunStart({ provider: launch.provider ?? "test", ...(launch.model ? { model: launch.model } : {}) }, headers[BUDGET_OVERRIDE_HEADER]);
+        if (block) return refuse(402, block.message, { blocked: block });
         // The checkpoint is read from the ORIGIN's store; the config the new run builds with has the changes.
         const found = yield* resolveForkSource(origin.run, origin.launch, at, home).pipe(
           Effect.map((r) => ({ ok: true as const, ...r })),

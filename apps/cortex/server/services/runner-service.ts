@@ -32,6 +32,7 @@ import { deskRunControl } from "./desk-run-control.js";
 import { structuredOutputExtractedEvent } from "./structured-output-event.js";
 import { ingestRunFailure, makeDeskContinue, makeDeskDerived, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
 import type { RunLineage } from "./run-lineage.js";
+import { launchGate } from "./budget-gate.js";
 
 export interface LaunchParams {
   readonly prompt: string;
@@ -139,6 +140,8 @@ export interface LaunchParams {
    * from tests (e.g. the durable interaction-rail e2e), never from the desk UI.
    */
   readonly testScenario?: readonly TestTurn[];
+  /** Single-use token from a refused start (`budget-gate.ts`): this start passes a used-up budget once; never saved. */
+  readonly budgetOverrideToken?: string;
 }
 
 /**
@@ -499,6 +502,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
             );
           }
           const providerRaw = params.provider ?? process.env.CORTEX_RUNNER_PROVIDER ?? "test";
+          yield* launchGate(params, providerRaw); // a used-up day or month budget refuses this start (once overridable)
 
           const mcpConfigs =
             params.mcpServerIds && params.mcpServerIds.length > 0
@@ -520,7 +524,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
             // Snapshot the resolved launch config so the run can be repeated
             // (Rerun) or opened prefilled (Edit & Rerun). Secrets never reach
             // here — the `{{secret.*}}` namespace is left unresolved by design.
-            launchParamsJson: JSON.stringify(params),
+            launchParamsJson: JSON.stringify({ ...params, budgetOverrideToken: undefined }),
           });
           const control: StopControl = { sawStopEvent: false };
           const unsubscribe = yield* forwardToIngest(agent, agentId, runId, control);

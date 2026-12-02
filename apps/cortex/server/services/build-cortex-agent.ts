@@ -33,6 +33,7 @@ import {
 import { cortexParamsToAgentConfig } from "./cortex-to-agent-config.js";
 import type { CortexApprovalPolicy } from "./approval-policy.js";
 import { providerKeyForAgent } from "./provider-key-store.js";
+import { withRunCap } from "./budget-gate.js";
 import { webSearchOptionOf } from "./web-search-keys.js";
 import { revealMcpSecrets } from "./global-variables.js";
 import type { ChannelAdapter } from "@reactive-agents/channels";
@@ -165,7 +166,7 @@ export interface BuildCortexAgentParams {
   /** RAG document ingestion — `.withDocuments()`. */
   readonly documents?: readonly DocumentSpec[];
   /** Cost/token budget caps (v0.12) — `.withBudget()`. Arbitrator terminates the run when crossed. */
-  readonly budget?: { readonly tokenLimit?: number; readonly costLimit?: number };
+  readonly budget?: { readonly tokenLimit?: number; readonly costLimit?: number; readonly warningRatio?: number };
   /** Numeric evidence-grounding (v0.12) — `.withGrounding()`. Checks figures in the answer against tool data. */
   readonly grounding?: { readonly mode: "warn" | "block"; readonly tolerance?: number };
   /**
@@ -257,9 +258,12 @@ export async function buildCortexAgent(
  * (`extraTools`) and Cortex's trace dir. `CORTEX_OVERLAY_CALLS` (cortex-agent-source.ts) lists them.
  */
 export async function cortexAgentBuilder(
-  params: BuildCortexAgentParams,
+  rawParams: BuildCortexAgentParams,
   agentNameFallback?: string,
 ): Promise<ReactiveAgentBuilder> {
+  // A per-run budget becomes the framework's own `.withBudget({ costLimit })` here, the one funnel
+  // chat, desk runs and gateway agents share, so the harness stops the run (`budget-gate.ts`).
+  const params = withRunCap(rawParams);
   const baseConfig = cortexParamsToAgentConfig(params, agentNameFallback);
   // `{{secret.NAME}}` in an MCP server's command/args/env/headers/url is substituted here, in memory,
   // at the one funnel every build path shares. Exports read `cortexParamsToAgentConfig` directly, so a

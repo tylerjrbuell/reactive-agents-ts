@@ -3,11 +3,14 @@
    * Costs: where LLM spend and tokens go across runs, by what each call was for,
    * model, agent and day. The page owns the data and the URL (`?days=` and
    * `?agentId=`); `components/costs/` draw it and `lib/cost-rollup.ts` holds the
-   * rules. Alerts and budgets are not here.
+   * rules. Budgets (limits, alerts, the banner) live in `components/budgets/` and read the app-wide
+   * `budgetState`; the rollup below them is recorded spend.
    */
   import { page } from "$app/stores";
   import CortexDeskShell from "$lib/components/CortexDeskShell.svelte";
   import CostsDashboard from "$lib/components/costs/CostsDashboard.svelte";
+  import BudgetBanner from "$lib/components/budgets/BudgetBanner.svelte";
+  import BudgetsSection from "$lib/components/budgets/BudgetsSection.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import PageHeader from "$lib/components/kit/PageHeader.svelte";
@@ -74,6 +77,8 @@
     </div>
 
     <div class="wrap body">
+      <BudgetBanner />
+      <div class="budgets"><BudgetsSection /></div>
       {#if error}
         <div class="note err" role="alert">
           <span>Could not load costs: {error}</span>
@@ -94,6 +99,7 @@
   .page { position: relative; z-index: 1; height: 100%; min-height: 0; overflow-y: auto; }
   .wrap { max-width: 1280px; margin: 0 auto; }
   .body { padding: 0 32px 48px; }
+  .budgets { margin-bottom: 24px; }
   .win { display: inline-flex; padding: 2px; border-radius: var(--cortex-r-ctl); background: var(--cortex-surface-2); box-shadow: inset 0 0 0 1px var(--cortex-line); }
   .win a { padding: 4px 12px; border-radius: 6px; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); text-decoration: none; }
   .win a:hover { color: var(--cortex-text); }

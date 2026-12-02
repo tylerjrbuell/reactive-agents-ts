@@ -17,6 +17,7 @@
   import { providerModelsLink } from "$lib/provider-links.js";
   import { keyRowLabelOf } from "$lib/provider-keys.js";
   import { aboutVersionsOf, keyEnvOf, savePatchOf, SETTINGS_SECTIONS, type AboutVersions } from "$lib/settings-page.js";
+  import BudgetsSection from "$lib/components/budgets/BudgetsSection.svelte";
   import OllamaEndpointRow from "$lib/components/settings/OllamaEndpointRow.svelte";
   import ProviderKeysPanel from "$lib/components/settings/ProviderKeysPanel.svelte";
   import VoiceSettingsPanel from "$lib/components/settings/VoiceSettingsPanel.svelte";
@@ -357,6 +358,10 @@
                 }}
               />            {/snippet}
           </SettingsRow>
+        </SettingsGroup>
+
+        <SettingsGroup id="budgets" title="Budgets" description="Spend limits per run, day or month, with a warning threshold. The same budgets are on the Costs page." bare>
+          <BudgetsSection titled={false} />
         </SettingsGroup>
 
         <SettingsGroup id="appearance" title="Appearance" description="These apply at once.">

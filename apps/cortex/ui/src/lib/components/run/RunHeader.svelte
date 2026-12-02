@@ -29,6 +29,8 @@
     view: StatusView;
     /** Why a tolerated run shipped success (`AgentCompleted.outcome`), shown beside the status. */
     tolerated?: string;
+    /** A budget ended this run (`lib/budgets.ts` `stoppedChip`): "Stopped by budget: $0.01 cap", linking to the Costs page. */
+    budgetStop?: { readonly text: string; readonly title: string } | undefined;
     chatSessionId?: string;
     chatSessionName?: string;
     /** The run this one continues (a Continue's new run); the crumb links to it. */
@@ -133,6 +135,7 @@
       {/if}
       <Status tone={p.view.tone} label={p.view.label} />
       {#if p.tolerated}<span class="tol" use:tooltip={p.tolerated}>tolerated</span>{/if}
+      {#if p.budgetStop}<a class="budget-stop" href="/runs/costs" use:tooltip={p.budgetStop.title} data-testid="run-budget-stop"><Icon name="alert" size="sm" />{p.budgetStop.text}</a>{/if}
       {#if p.safety && p.safety.count > 0}
         <button type="button" class="safety tone-{p.safety.tone}" onclick={p.safety.onOpen} use:tooltip={"Open the Safety tab"}>
           <Icon name="alert-circle" size="sm" />{safetyCountLabel(p.safety.count)}
@@ -209,6 +212,8 @@
   }
   .rename { max-width: 32rem; font-size: var(--cortex-t-lg); font-weight: 600; }
   .tol { font-size: var(--cortex-t-xs); color: var(--cortex-warn); }
+  .budget-stop { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: var(--cortex-r-chip); background: var(--cortex-bad-tint); color: var(--cortex-bad); font-size: var(--cortex-t-xs); font-weight: 500; text-decoration: none; }
+  .budget-stop:focus-visible { outline: 2px solid var(--cortex-focus); outline-offset: 1px; }
   .safety { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; font: inherit; font-size: var(--cortex-t-xs); white-space: nowrap; cursor: pointer; }
   .safety.tone-accent { background: var(--cortex-accent-tint); color: var(--cortex-accent); }
   .safety.tone-warn { background: var(--cortex-warn-tint); color: var(--cortex-warn); }

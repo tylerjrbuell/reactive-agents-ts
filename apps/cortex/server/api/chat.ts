@@ -16,6 +16,7 @@ import { AgentConfigBodyFields } from "./agent-config-body.js";
 import { startChatSession } from "./chat-session-config.js";
 import type { SavedAgentLookup } from "../services/chat-agent-binding.js";
 import { turnBlockOf } from "../services/chat-turn-block.js";
+import { chatTurnBudgetBlock } from "./chat-budget.js";
 
 /**
  * Body schema for chat session create / PATCH config: the chat-session switches plus
@@ -594,11 +595,16 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
     )
     .post(
       "/sessions/:sessionId/chat",
-      async ({ params, body, set }) => {
+      async ({ params, body, set, headers }) => {
         const blocked = turnBlockOf(goals, svc, params.sessionId);
         if (blocked) {
           set.status = 409;
           return blocked;
+        }
+        const overBudget = chatTurnBudgetBlock(svc, params.sessionId, headers);
+        if (overBudget) {
+          set.status = 402;
+          return overBudget;
         }
         try {
           const posture = parsePosture(body.posture);
@@ -643,11 +649,16 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
     )
     .post(
       "/sessions/:sessionId/chat/stream",
-      async ({ params, body, set }) => {
+      async ({ params, body, set, headers }) => {
         const blocked = turnBlockOf(goals, svc, params.sessionId);
         if (blocked) {
           set.status = 409;
           return blocked;
+        }
+        const overBudget = chatTurnBudgetBlock(svc, params.sessionId, headers);
+        if (overBudget) {
+          set.status = 402;
+          return overBudget;
         }
         const posture = parsePosture(body.posture);
         if (posture === null) {

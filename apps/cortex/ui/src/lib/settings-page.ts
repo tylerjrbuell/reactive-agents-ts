@@ -18,6 +18,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "web-search", label: "Web search" },
   { id: "voice", label: "Voice" },
   { id: "notifications", label: "Notifications" },
+  { id: "budgets", label: "Budgets" },
   { id: "appearance", label: "Appearance" },
   { id: "storage", label: "Storage" },
   { id: "developer", label: "Developer" },

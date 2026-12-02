@@ -14,6 +14,7 @@
   import Status from "$lib/components/kit/Status.svelte";
   import type { IconName } from "$lib/icons.js";
   import TopBarEdge from "$lib/components/TopBarEdge.svelte";
+  import BudgetBadge from "$lib/components/budgets/BudgetBadge.svelte";
   import { busyBarState } from "$lib/chat-busy-bar.js";
   import { chatStore } from "$lib/stores/chat-store.js";
   import { interruptPhase } from "$lib/stores/chat-interrupt.js";
@@ -77,6 +78,7 @@
   </nav>
 
   <div class="right">
+    <BudgetBadge />
     {#if running > 0}
       <span class="live-pill"><Status tone="running" label="Running" dotOnly />{running} {running === 1 ? "agent" : "agents"} running</span>
     {/if}

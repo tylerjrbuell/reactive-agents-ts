@@ -202,7 +202,8 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   xai: "xAI",
   test: "Test (deterministic)",
 };
-const LOCAL_PROVIDERS: ReadonlySet<string> = new Set(["ollama", "litellm", "test"]);
+/** Providers with no per-token bill (also read by `services/budget-evaluator.ts`: never counted, never blocked). */
+export const LOCAL_PROVIDERS: ReadonlySet<string> =new Set(["ollama", "litellm", "test"]);
 
 /**
  * Providers Cortex can run: every framework `LLMProviderType` literal except `custom`

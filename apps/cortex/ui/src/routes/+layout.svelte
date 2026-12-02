@@ -15,6 +15,9 @@
   import { pendingInteractions, startInteractionWatcher } from "$lib/stores/interaction-watcher.js";
   import { notifyRunEnd, setNotificationNavigator, startDesktopNotifier } from "$lib/stores/desktop-notifier.js";
   import { settings, type CortexSettings } from "$lib/stores/settings.js";
+  import { startBudgets } from "$lib/stores/budget-start.js";
+  import { refreshBudgets } from "$lib/stores/budget-watcher.js";
+  import { BUDGET_ALERT_TYPE } from "$lib/budgets.js";
   import { createWsClient } from "$lib/stores/ws-client.js";
   import { createAgentStore, beaconDeskRunLabel } from "$lib/stores/agent-store.js";
   import { createStageStore } from "$lib/stores/stage-store.js";
@@ -38,6 +41,10 @@
   let stopApprovalWatcher: (() => void) | null = null;
   let stopInteractionWatcher: (() => void) | null = null;
   let stopDesktopNotifier: (() => void) | null = null;
+  // Spend budgets: state, alerts, and the "override once" flow for a refused start (lib/stores/budget-start.ts).
+  // Started here, not in onMount: a store created by a child (the run view's) keeps the `fetch` it saw at
+  // creation, and children are created before this layout's onMount runs. This layout is client-only (ssr = false).
+  const stopBudgets = startBudgets();
   const wsClient = createWsClient("/ws/live/cortex-broadcast");
 
   let isDark = $state(true);
@@ -125,6 +132,11 @@
         payload?: Record<string, unknown>;
       };
       if (!msg?.agentId || !msg.runId || !msg.type) return;
+      // A new budget alert: re-read the budgets (toast + banner); it is not an agent event.
+      if (msg.type === BUDGET_ALERT_TYPE) {
+        void refreshBudgets();
+        return;
+      }
 
       agentStore.handleLiveMessage({
         agentId: msg.agentId,
@@ -212,6 +224,7 @@
   });
 
   onDestroy(() => {
+    stopBudgets();
     wsClient.close();
     agentStore.destroy();
   });

@@ -97,6 +97,10 @@ describe("runTotals / runDurationMs", () => {
     expect(t.costComplete).toBe(true);
     expect(runTotals([...rows, row({ runId: "p", cost: 0.5, costComplete: false })]).costComplete).toBe(false);
   });
+  it("a budget alert on the desk channel is not a run event: it adds no row", () => {
+    const rows = [row({ runId: "r9" })];
+    expect(applyRunLiveMessage(rows, { agentId: "cortex-broadcast", runId: "r-new", type: "CortexBudgetAlert", payload: { kind: "warn" } }, 1)).toEqual(rows);
+  });
   it("a live unpriced call marks the row partial without adding dollars", () => {
     const start = [row({ runId: "r9", status: "live", cost: 0.1 })];
     const next = applyRunLiveMessage(start, { agentId: "a", runId: "r9", type: "LLMRequestCompleted", payload: { tokensUsed: 5, priceSource: "unknown" } }, 1);

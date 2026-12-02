@@ -8,6 +8,7 @@ import { foldRunCost, statusOfRun, turnOutcomeOf, type StatusTone, type StatusVi
 import { isLocalProviderId } from "./local-cost.js";
 import { runStatusAfter } from "./run-live-status.js";
 import { isIdLike, runHeaderStatus, shortRunId } from "./run-view.js";
+import { BUDGET_ALERT_TYPE } from "./budgets.js";
 
 /** One row of `GET /api/runs` as the table holds it. */
 export interface RunRow {
@@ -204,6 +205,8 @@ function tokensOf(p: Readonly<Record<string, unknown>>): number {
  */
 export function applyRunLiveMessage(rows: readonly RunRow[], msg: RunLiveMessage, now: number): readonly RunRow[] {
   if (!msg.agentId || !msg.runId || !msg.type) return rows;
+  // A budget alert rides the same channel but is not a run event: it must not create a row.
+  if (msg.type === BUDGET_ALERT_TYPE) return rows;
   const p = msg.payload ?? {};
   const idx = rows.findIndex((r) => r.runId === msg.runId);
   const base: RunRow =

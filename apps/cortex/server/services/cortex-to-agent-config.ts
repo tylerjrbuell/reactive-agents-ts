@@ -323,6 +323,8 @@ export function cortexParamsToAgentConfig(
     draft.budget = {
       ...(tokenLimit !== undefined ? { tokenLimit } : {}),
       ...(costLimit !== undefined ? { costLimit } : {}),
+      // Set by a Cortex per-run budget (`services/budget-gate.ts`); a saved config has none.
+      ...(typeof params.budget?.warningRatio === "number" && params.budget.warningRatio > 0 && params.budget.warningRatio < 1 ? { warningRatio: params.budget.warningRatio } : {}),
     };
   }
 

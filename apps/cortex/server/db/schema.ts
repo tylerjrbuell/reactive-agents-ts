@@ -449,6 +449,52 @@ export function applySchema(db: Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_eval_results_case ON cortex_eval_results(case_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_eval_results_set ON cortex_eval_results(set_id, batch_id);
+
+    -- Spend budgets (services/budget-evaluator.ts, db/budget-queries.ts). scope: global | agent |
+    -- model; period: run (the framework enforces it) | day | month (UTC). Additive: an older DB gets
+    -- both tables empty and behaves exactly as before.
+    CREATE TABLE IF NOT EXISTS cortex_budgets (
+      id         TEXT PRIMARY KEY,
+      scope      TEXT    NOT NULL,
+      scope_id   TEXT,
+      period     TEXT    NOT NULL,
+      limit_usd  REAL    NOT NULL,
+      warn_pct   INTEGER NOT NULL DEFAULT 80,
+      enabled    INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- Alert history. kind: warn | exceeded (once per budget, window and kind: the unique index below),
+    -- stopped (a run the budget ended), blocked (a start refused), overridden (a start allowed once).
+    CREATE TABLE IF NOT EXISTS cortex_budget_events (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      budget_id  TEXT,
+      kind       TEXT    NOT NULL,
+      window_key TEXT    NOT NULL DEFAULT '',
+      run_id     TEXT,
+      at         INTEGER NOT NULL,
+      spent_usd  REAL    NOT NULL DEFAULT 0,
+      limit_usd  REAL    NOT NULL DEFAULT 0,
+      message    TEXT    NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_events_dedupe
+      ON cortex_budget_events(budget_id, kind, window_key) WHERE kind IN ('warn', 'exceeded');
+    CREATE INDEX IF NOT EXISTS idx_budget_events_run ON cortex_budget_events(run_id);
+    CREATE INDEX IF NOT EXISTS idx_budget_events_at ON cortex_budget_events(at DESC);
+
+    -- A priced run's cost, kept when retention (50 runs per agent) drops its row, so a month budget
+    -- keeps counting it. Only retention writes here; deleting a run by hand does not.
+    CREATE TABLE IF NOT EXISTS cortex_budget_spend_archive (
+      run_id        TEXT PRIMARY KEY,
+      agent_id      TEXT    NOT NULL,
+      provider      TEXT,
+      model         TEXT,
+      started_at    INTEGER NOT NULL,
+      cost_usd      REAL    NOT NULL,
+      cost_complete INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE INDEX IF NOT EXISTS idx_budget_archive_started ON cortex_budget_spend_archive(started_at);
   `);
 
   // Migrations — safe to run on existing DBs (ALTER TABLE IF NOT EXISTS column)
@@ -599,6 +645,18 @@ export function applySchema(db: Database): void {
 }
 
 /** Enforce retention: keep only the 50 most recent runs per agent. */
+/** Spend kept for budgets after retention drops a run: older than this (ms) it can no longer be in any budget window. */
+const SPEND_ARCHIVE_MS = 62 * 86_400_000;
+
+/** Copy a run's cost into `cortex_budget_spend_archive` (priced runs only) and drop archive rows no window can reach. */
+function archiveRunSpend(db: Database, runId: string): void {
+  db.prepare(
+    `INSERT OR IGNORE INTO cortex_budget_spend_archive (run_id, agent_id, provider, model, started_at, cost_usd, cost_complete)
+     SELECT run_id, agent_id, provider, model, started_at, cost_usd, cost_complete FROM cortex_runs WHERE run_id = ? AND cost_usd > 0`,
+  ).run(runId);
+  db.prepare("DELETE FROM cortex_budget_spend_archive WHERE started_at < ?").run(Date.now() - SPEND_ARCHIVE_MS);
+}
+
 export function enforceRetention(db: Database, agentId: string): void {
   const staleRunIds = db
     .prepare(
@@ -614,6 +672,8 @@ export function enforceRetention(db: Database, agentId: string): void {
   if (staleRunIds.length === 0) return;
 
   for (const { run_id } of staleRunIds) {
+    // Spend outlives the run row: a month budget must still count a pruned run's cost.
+    archiveRunSpend(db, run_id);
     deleteRun(db, run_id);
   }
 }
