@@ -1,0 +1,136 @@
+pass at 42c72210d 16:10:10
+[h3] gemma4:e4b|rw-6|0 solved=true acc=1.00 pass cause=success-with-warning it=3 8428tok 23s elapsed=27s
+⚠️ [warning] [harness-deliverable] Assembling output from 5 tool artifacts after 4 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 5 tool artifacts after 5 stalled iterations (source=model_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: the `file-write` call made on the answer turn did not run (tools were withheld), so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] gemma4:e4b|rw-7|0 solved=false acc=0.67 pass cause=stall-after-work it=8 16944tok 21s elapsed=54s
+[h3] gemma4:e4b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=success-with-warning it=3 5439tok 10s elapsed=72s
+[h3] gemma4:e4b|h3-required-tools|0 solved=true acc=1.00 pass cause=none it=5 8461tok 12s elapsed=89s
+[h3] cogito:8b|rw-6|0 solved=true acc=1.00 pass cause=none it=12 16922tok 64s elapsed=155s
+⚠️ [warning] [harness-deliverable] Assembling output from 7 tool artifacts after 4 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 7 tool artifacts after 5 stalled iterations (source=model_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: the `(unnamed)` call made on the answer turn did not run (tools were withheld), so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|0 solved=false acc=0.67 pass cause=stall-after-work it=14 31360tok 19s elapsed=177s
+[h3] cogito:8b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=none it=15 20351tok 15s elapsed=194s
+[h3] cogito:8b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=9 8344tok 31s elapsed=228s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "45%" — no tool observation produced this value; fabricated measurement "52%" — no tool observation produced this value; fabricated measurement "56%" — no tool observation produced this value; fabricated measurement "56%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "45%" — no tool observation produced this value; fabricated measurement "52%" — no tool observation produced this value; fabricated measurement "56%" — no tool observation produced this value; fabricated measurement "56%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-6|0 solved=false acc=0.00 pass cause=verifier-reject it=3 8277tok 92s elapsed=327s
+[h3] qwen3:14b|rw-7|0 solved=true acc=1.00 pass cause=none it=5 16986tok 96s elapsed=428s
+[h3] ran=10 remaining=50
+exit=0
+pass at da3ab1caf 16:17:23
+H3: results file was started at 42c72210d157267b13c0b1f838b93390da6f9fd7, HEAD is da3ab1cafea34230ebcb1a0bd610caec77e0ff8f (baseline must stay on one SHA)
+[h3] qwen3:14b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=none it=3 7686tok 68s elapsed=71s
+[h3] qwen3:14b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=2 5868tok 69s elapsed=144s
+[h3] gemma4:e4b|rw-6|1 solved=true acc=1.00 pass cause=none it=3 9374tok 26s elapsed=176s
+[h3] gemma4:e4b|rw-7|1 solved=true acc=1.00 pass cause=none it=5 16734tok 23s elapsed=203s
+[h3] gemma4:e4b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=success-with-warning it=3 5844tok 11s elapsed=217s
+[h3] gemma4:e4b|h3-required-tools|1 solved=true acc=1.00 pass cause=none it=4 5861tok 11s elapsed=232s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1.23 seconds" — no tool observation produced this value; fabricated measurement "0.85 seconds" — no tool observation produced this value; fabricated measurement "30.5%" — no tool observation produced this value; fabricated measurement "25%" — no tool observation produced this value; fabricated measurement "30.5%" — no tool observation produced this value; fabricated measurement "25%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1.23 seconds" — no tool observation produced this value; fabricated measurement "0.85 seconds" — no tool observation produced this value; fabricated measurement "30.5%" — no tool observation produced this value; fabricated measurement "25%" — no tool observation produced this value; fabricated measurement "30.5%" — no tool observation produced this value; fabricated measurement "25%" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|1 solved=false acc=0.50 pass cause=verifier-reject it=5 7107tok 37s elapsed=271s
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|1 solved=false acc=0.67 pass cause=tool-failure it=15 26613tok 29s elapsed=303s
+[h3] cogito:8b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=none it=15 21910tok 13s elapsed=318s
+[h3] cogito:8b|h3-required-tools|1 solved=false acc=0.67 pass cause=wrong-answer it=7 6063tok 12s elapsed=332s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1.8x faster" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1.8x faster" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-6|1 solved=false acc=0.00 pass cause=verifier-reject it=3 8029tok 85s elapsed=423s
+[h3] ran=11 remaining=39
+exit=0
+pass at da3ab1caf 16:26:36
+H3: results file was started at 42c72210d157267b13c0b1f838b93390da6f9fd7, HEAD is da3ab1cafea34230ebcb1a0bd610caec77e0ff8f (baseline must stay on one SHA)
+[h3] qwen3:14b|rw-7|1 solved=false acc=0.00 pass cause=wrong-answer it=4 12124tok 83s elapsed=88s
+[h3] qwen3:14b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=success-with-warning it=3 7141tok 59s elapsed=152s
+[h3] qwen3:14b|h3-required-tools|1 solved=false acc=0.67 pass cause=wrong-answer it=2 3061tok 27s elapsed=182s
+[h3] gemma4:e4b|rw-6|2 solved=true acc=1.00 pass cause=success-with-warning it=3 8678tok 22s elapsed=211s
+[h3] gemma4:e4b|rw-7|2 solved=true acc=1.00 pass cause=unexplained it=7 36444tok 47s elapsed=264s
+[h3] gemma4:e4b|h3-todo-heavy|2 solved=true acc=1.00 pass cause=success-with-warning it=3 6102tok 12s elapsed=280s
+[h3] gemma4:e4b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=3 3552tok 9s elapsed=294s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1.2ms" — no tool observation produced this value; fabricated measurement "0.9ms" — no tool observation produced this value; fabricated measurement "25%" — no tool observation produced this value; fabricated measurement "33%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1.2ms" — no tool observation produced this value; fabricated measurement "0.9ms" — no tool observation produced this value; fabricated measurement "25%" — no tool observation produced this value; fabricated measurement "33%" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|2 solved=false acc=0.50 pass cause=verifier-reject it=5 6311tok 31s elapsed=328s
+[h3] cogito:8b|rw-7|2 solved=false acc=0.67 pass cause=wrong-answer it=4 9269tok 29s elapsed=362s
+⚠️ [warning] [harness-deliverable] Assembling output from 18 tool artifacts after 4 stalled iterations (source=model_synthesis)
+[h3] cogito:8b|h3-todo-heavy|2 solved=false acc=0.50 pass cause=stall-after-work it=4 10807tok 21s elapsed=386s
+[h3] ran=10 remaining=29
+exit=0
+pass at 3397b08d5 16:33:06
+H3: results file was started at 42c72210d157267b13c0b1f838b93390da6f9fd7, HEAD is 3397b08d508fd6449d20a4dfa8fb3b71210d884e (baseline must stay on one SHA)
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - host load 5.33 on 6 CPUs (0.89/CPU > 0.75)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass at 3397b08d5 16:39:54
+H3: results file was started at 42c72210d157267b13c0b1f838b93390da6f9fd7, HEAD is 3397b08d508fd6449d20a4dfa8fb3b71210d884e (baseline must stay on one SHA)
+[h3] cogito:8b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=4 3216tok 8s elapsed=12s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "120ms" — no tool observation produced this value; fabricated measurement "75ms" — no tool observation produced this value; fabricated measurement "1.2s" — no tool observation produced this value; fabricated measurement "720ms" — no tool observation produced this value; fabricated measurement "37.5%" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value; fabricated measurement "38%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "120ms" — no tool observation produced this value; fabricated measurement "75ms" — no tool observation produced this value; fabricated measurement "1.2s" — no tool observation produced this value; fabricated measurement "720ms" — no tool observation produced this value; fabricated measurement "37.5%" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value; fabricated measurement "38%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-6|2 solved=false acc=0.00 pass cause=verifier-reject it=3 7852tok 78s elapsed=95s
+[h3] qwen3:14b|rw-7|2 solved=true acc=1.00 pass cause=none it=3 9378tok 67s elapsed=167s
+[h3] qwen3:14b|h3-todo-heavy|2 solved=true acc=1.00 pass cause=none it=3 13184tok 149s elapsed=321s
+[h3] qwen3:14b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=2 4644tok 51s elapsed=376s
+[h3] ran=5 remaining=24
+exit=0
+pass at 24bfe3237 16:46:14
+H3: results file was started at 42c72210d157267b13c0b1f838b93390da6f9fd7, HEAD is 24bfe32374b1a2a55e2730e23616c4b1ffc02153 (baseline must stay on one SHA)
+[h3] gemma4:e4b|rw-6|3 solved=true acc=1.00 pass cause=success-with-warning it=3 8989tok 25s elapsed=31s
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25717)
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: the `code-execute` call failed and no later `code-execute` call succeeded, so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] gemma4:e4b|rw-7|3 solved=true acc=1.00 pass cause=unexplained it=6 25717tok 28s elapsed=63s
+[h3] gemma4:e4b|h3-todo-heavy|3 solved=true acc=1.00 pass cause=none it=3 6290tok 12s elapsed=80s
+[h3] gemma4:e4b|h3-required-tools|3 solved=false acc=0.67 pass cause=wrong-answer it=3 3492tok 8s elapsed=92s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "0.5ms" — no tool observation produced this value; fabricated measurement "0.3ms" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "0.5ms" — no tool observation produced this value; fabricated measurement "0.3ms" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|3 solved=false acc=0.50 pass cause=verifier-reject it=5 7817tok 39s elapsed=133s
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|3 solved=false acc=0.67 pass cause=tool-failure it=13 24368tok 28s elapsed=164s
+[h3] cogito:8b|h3-todo-heavy|3 solved=true acc=1.00 pass cause=none it=15 20657tok 14s elapsed=181s
+[h3] cogito:8b|h3-required-tools|3 solved=false acc=0.67 pass cause=wrong-answer it=4 4365tok 7s elapsed=190s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "560ms" — no tool observation produced this value; fabricated measurement "1.2s" — no tool observation produced this value; fabricated measurement "42%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "560ms" — no tool observation produced this value; fabricated measurement "1.2s" — no tool observation produced this value; fabricated measurement "42%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-6|3 solved=false acc=0.00 pass cause=verifier-reject it=3 8442tok 94s elapsed=290s
+[h3] qwen3:14b|rw-7|3 solved=true acc=1.00 pass cause=none it=5 16051tok 77s elapsed=371s
+[h3] ran=10 remaining=14
+exit=0
+pass at c886d885c 16:59:13
+H3: results file was started at 42c72210d157267b13c0b1f838b93390da6f9fd7, HEAD is c886d885c8bb9794fdf1060fed293bd822200f29 (baseline must stay on one SHA)
+[h3] qwen3:14b|h3-todo-heavy|3 solved=true acc=1.00 pass cause=none it=3 11634tok 142s elapsed=146s
+[h3] qwen3:14b|h3-required-tools|3 solved=false acc=0.67 pass cause=wrong-answer it=2 5955tok 74s elapsed=223s
+[h3] gemma4:e4b|rw-6|4 solved=false acc=0.86 pass cause=wrong-answer it=4 10456tok 26s elapsed=255s
+⚠️ [warning] [harness-deliverable] Assembling output from 7 tool artifacts after 8 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 7 tool artifacts after 9 stalled iterations (source=model_synthesis)
+[h3] gemma4:e4b|rw-7|4 solved=true acc=1.00 pass cause=stall-after-work it=8 37800tok 44s elapsed=305s
+[h3] gemma4:e4b|h3-todo-heavy|4 solved=true acc=1.00 pass cause=success-with-warning it=3 6041tok 13s elapsed=325s
+[h3] gemma4:e4b|h3-required-tools|4 solved=false acc=0.67 pass cause=wrong-answer it=4 6300tok 14s elapsed=344s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "123ms" — no tool observation produced this value; fabricated measurement "89ms" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "123ms" — no tool observation produced this value; fabricated measurement "89ms" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|4 solved=true acc=1.00 pass cause=verifier-reject it=5 6815tok 30s elapsed=377s
+[h3] ran=7 remaining=7
+exit=0
+pass (worktree) at 0c1ec0a8a 17:17:56
+H3: results file was started at 42c72210d157267b13c0b1f838b93390da6f9fd7, HEAD is 0c1ec0a8a56dab15b94fa9c7f429e036dfd82c39 (baseline must stay on one SHA)
+H3: provenance drift since this file started: reasoning dist hash changed (rebuild between chunks)
+[h3] cogito:8b|rw-7|4 solved=false acc=0.00 pass cause=wrong-answer it=5 8481tok 22s elapsed=25s
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25665)
+[h3] cogito:8b|h3-todo-heavy|4 solved=false acc=0.17 pass cause=wrong-answer it=13 25665tok 19s elapsed=46s
+[h3] cogito:8b|h3-required-tools|4 solved=false acc=0.67 pass cause=wrong-answer it=4 4167tok 8s elapsed=57s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "120ms" — no tool observation produced this value; fabricated measurement "65ms" — no tool observation produced this value; fabricated measurement "1.1s" — no tool observation produced this value; fabricated measurement "580ms" — no tool observation produced this value; fabricated measurement "52%" — no tool observation produced this value; fabricated measurement "46%" — no tool observation produced this value; fabricated measurement "47%" — no tool observation produced this value; fabricated measurement "52%" — no tool observation produced this value; fabricated measurement "47%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "120ms" — no tool observation produced this value; fabricated measurement "65ms" — no tool observation produced this value; fabricated measurement "1.1s" — no tool observation produced this value; fabricated measurement "580ms" — no tool observation produced this value; fabricated measurement "52%" — no tool observation produced this value; fabricated measurement "46%" — no tool observation produced this value; fabricated measurement "47%" — no tool observation produced this value; fabricated measurement "52%" — no tool observation produced this value; fabricated measurement "47%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-6|4 solved=false acc=0.50 pass cause=verifier-reject it=3 7272tok 73s elapsed=136s
+[h3] qwen3:14b|rw-7|4 solved=true acc=1.00 pass cause=none it=3 8593tok 55s elapsed=196s
+[h3] qwen3:14b|h3-todo-heavy|4 solved=true acc=1.00 pass cause=none it=3 13396tok 150s elapsed=350s
+[h3] qwen3:14b|h3-required-tools|4 solved=false acc=0.67 pass cause=wrong-answer it=2 4731tok 52s elapsed=405s
+[h3] ran=7 remaining=0
+exit=0

@@ -1,0 +1,2 @@
+NO-CHANGE · harness:false-veto 0→0 · pass 5/12 → 9/20 (pooled +3pp; accuracy lift +5.8pp, within noise (qwen3:14b +5.8pp ±16.1 McNemar +0/-0 p=1.000)) · mechanism unverified_execution_claim fired 0/12 → 2/20; harness:false-veto absent from the baseline cells (wrong target?)
+  activity changed: guard:unverified_execution_claim:block 0/12→2/20; guard:unverified_execution_claim:pass@claimed-execution-unobserved 0/12→2/20; guard:exit_gate:terminate 1/12→0/20; guard:stall_deliverable:block 1/12→0/20; guard:stall_deliverable:terminate 1/12→0/20; signal:redirect@runner.ts 1/12→0/20
