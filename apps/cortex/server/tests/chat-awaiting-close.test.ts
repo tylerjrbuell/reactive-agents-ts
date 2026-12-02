@@ -10,7 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { applySchema } from "../db/schema.js";
-import { closeAwaitingRun, upsertRun } from "../db/queries.js";
+import { upsertRun } from "../db/queries.js";
+import { closeAwaitingRun, closePhantomChatRun } from "../db/held-run-close.js";
 import { ChatSessionService } from "../services/chat-session-service.js";
 
 let root: string;
@@ -35,6 +36,16 @@ const statusOf = (runId: string) => db.prepare("SELECT status, completed_at FROM
 const hold = (runId: string, status: "awaiting-approval" | "awaiting-interaction") => {
   upsertRun(db, "chat-agent", runId);
   db.prepare("UPDATE cortex_runs SET status = ? WHERE run_id = ?").run(status, runId);
+};
+
+/**
+ * Mark the run as real ingest does: the row is keyed by the ingest `taskId` (a ULID), NOT by the
+ * durable run id the pending approval carries, and the chat-root events carry the chat `sessionId`.
+ */
+const holdAsIngest = (sessionId: string, taskId: string, status: "awaiting-approval" | "awaiting-interaction") => {
+  upsertRun(db, "chat-agent", taskId);
+  db.prepare("UPDATE cortex_runs SET status = ? WHERE run_id = ?").run(status, taskId);
+  db.prepare("INSERT INTO cortex_events (agent_id, run_id, session_id, seq, ts, type, payload) VALUES ('chat-agent', ?, ?, 0, ?, 'RunPaused', '{}')").run(taskId, sessionId, Date.now());
 };
 
 async function gatedSession(tag: string, after: readonly Record<string, unknown>[] = [{ text: "wrote it" }]): Promise<string> {
@@ -73,6 +84,15 @@ describe("closeAwaitingRun", () => {
     expect(statusOf("gate-1")).toEqual({ status: "stopped", completed_at: 5 });
     expect(closeAwaitingRun(db, "done-1", "stopped", 5)).toBe(0);
     expect(statusOf("done-1").status).toBe("completed");
+  });
+});
+
+describe("boot sweep of the phantom direct-turn run", () => {
+  it("ends an open run named 'chat' (kept, never deleted) and leaves ended ones alone", () => {
+    upsertRun(db, "chat-agent", "chat");
+    expect(closePhantomChatRun(db, 99)).toBe(1);
+    expect(statusOf("chat").status).toBe("stopped");
+    expect(closePhantomChatRun(db, 100)).toBe(0);
   });
 });
 
@@ -121,6 +141,37 @@ describe("a chat run held at a gate ends when the user acts on it", () => {
     hold(runId, "awaiting-interaction");
     expect(await svc.approvals.dismiss(id, runId)).toBe(true);
     expect(statusOf(runId).status).toBe("stopped");
+  }, 30_000);
+
+  it("dismiss closes the run row keyed by the ingest taskId, which differs from the durable run id", async () => {
+    const id = await gatedSession("dismiss-ids");
+    const runId = await pauseTurn(id);
+    const taskId = "01TASKULIDNOTTHEDURABLEID0";
+    expect(taskId).not.toBe(runId);
+    holdAsIngest(id, taskId, "awaiting-approval");
+    expect(await svc.approvals.dismiss(id, runId)).toBe(true);
+    expect(statusOf(taskId).status).toBe("stopped");
+    expect(statusOf(taskId).completed_at).not.toBeNull();
+  }, 30_000);
+
+  it("approve settles the run row keyed by the ingest taskId (terminal event never reached ingest)", async () => {
+    const id = await gatedSession("approve-ids");
+    const runId = await pauseTurn(id);
+    const taskId = "01TASKULIDAPPROVEDIFFERENT0";
+    holdAsIngest(id, taskId, "awaiting-approval");
+    expect((await svc.approvals.resolve(id, runId, "approved")).ok).toBe(true);
+    expect(statusOf(taskId).status).toBe("completed");
+  }, 30_000);
+
+  it("dismissing one of two paused turns closes only the run it held", async () => {
+    const id = await gatedSession("dismiss-two");
+    const runId = await pauseTurn(id);
+    holdAsIngest(id, "01OTHERPAUSEDRUNOLDER0000", "awaiting-approval");
+    db.prepare("UPDATE cortex_events SET ts = ts - 60000 WHERE run_id = '01OTHERPAUSEDRUNOLDER0000'").run();
+    holdAsIngest(id, "01THISPAUSEDRUNNEWER00000", "awaiting-approval");
+    expect(await svc.approvals.dismiss(id, runId)).toBe(true);
+    expect(statusOf("01THISPAUSEDRUNNEWER00000").status).toBe("stopped");
+    expect(statusOf("01OTHERPAUSEDRUNOLDER0000").status).toBe("awaiting-approval");
   }, 30_000);
 
   it("a run that already ended is not overwritten by a dismissal", async () => {

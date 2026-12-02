@@ -15,7 +15,7 @@ import { Effect } from "effect";
 import { parseCron, shouldFireAt } from "@reactive-agents/gateway";
 import { cortexLog, formatErrorDetails } from "../cortex-log.js";
 import type { Database } from "bun:sqlite";
-import { getGatewayAgents, getGatewayAgent, updateGatewayAgent, upsertRun, updateRunStats } from "../db/queries.js";
+import { getGatewayAgents, getGatewayAgent, upsertRun, updateRunStats } from "../db/queries.js";
 import { getEnabledMcpConfigsByIds } from "../db/mcp-queries.js";
 import { structuredOutputExtractedEvent } from "./structured-output-event.js";
 import { runCostSettled } from "./run-cost-settled.js";

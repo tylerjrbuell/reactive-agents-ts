@@ -2,6 +2,7 @@ import { describe, it, expect } from "bun:test";
 import {
   accessOf,
   addRoot,
+  isRootListed,
   hasWritableRoot,
   removeRoot,
   rootIssues,
@@ -32,6 +33,13 @@ describe("extra directories list", () => {
     expect(rootsBody([{ path: " /a ", access: "read-write" }, { path: "/a" }, { path: "  " }])).toEqual([{ path: "/a", access: "read-write" }]);
     expect(rootsBody([])).toBeUndefined();
     expect(rootsBody(undefined)).toBeUndefined();
+  });
+
+  it("isRootListed spots a path already in the list (trimmed), never an empty one", () => {
+    const list = [{ path: "/a" }];
+    expect(isRootListed(list, " /a ")).toBe(true);
+    expect(isRootListed(list, "/b")).toBe(false);
+    expect(isRootListed(list, "  ")).toBe(false);
   });
 
   it("add, set access and remove return new lists; add refuses empty and repeated paths", () => {

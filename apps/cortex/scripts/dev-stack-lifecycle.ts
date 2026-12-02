@@ -389,6 +389,20 @@ function resolveStackDataDir(input: StackDataInput): StackData {
   return { mode: "live" };
 }
 
+/**
+ * Why a stack must not start, or `undefined` when it may. A stack on the default port (the owner's own
+ * desk) or one that would write into the live data dir needs an explicit `--live`: an agent or script
+ * that forgets its isolation flags must fail loudly, never start a second server on live data.
+ */
+export function liveRefusal(port: number, mode: StackData["mode"], live: boolean): string | undefined {
+  if (live || (port !== DEFAULT_STACK_PORT && mode !== "live")) return undefined;
+  const reasons = [
+    ...(port === DEFAULT_STACK_PORT ? [`port ${DEFAULT_STACK_PORT} is the live desk's`] : []),
+    ...(mode === "live" ? ["it would write into the live Cortex data dir"] : []),
+  ];
+  return `refusing to start: ${reasons.join(" and ")}. Pass --live to confirm, or run a separate instance: --port <N> with --cwd <dir> or --isolated.`;
+}
+
 /** One row of the status table. */
 export interface StatusRow {
   readonly role: StackRole;

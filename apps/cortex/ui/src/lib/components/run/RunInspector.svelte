@@ -9,6 +9,7 @@
   import RunOverview from "$lib/components/RunOverview.svelte";
   import RunConfigSnapshot from "$lib/components/RunConfigSnapshot.svelte";
   import DebriefPanel from "$lib/components/DebriefPanel.svelte";
+  import { TRACE_ONLY_COST_NOTE } from "$lib/stores/trace-only-run.js";
   import RunCostByPurpose from "$lib/components/costs/RunCostByPurpose.svelte";
   import DecisionLog from "$lib/components/DecisionLog.svelte";
   import SignalMonitor from "$lib/components/SignalMonitor.svelte";
@@ -41,6 +42,8 @@
     runId: string;
     agentId: string;
     status: RunStatus;
+    /** The run exists only as a trace file: there is no cost record to fetch. */
+    traceOnly?: boolean;
     vitals: RunVitals;
     signal: SignalData;
     entropy: readonly number[];
@@ -70,6 +73,7 @@
     runId,
     agentId,
     status,
+    traceOnly = false,
     vitals,
     signal,
     entropy,
@@ -103,7 +107,11 @@
   <div class="content" role="tabpanel" id={tabPanelId(ID, tab)} aria-labelledby={tabId(ID, tab)}>
     {#if tab === "summary"}
       <RunOverview {vitals} {status} {signal} {entropy} {strategyLabel} />
-      <RunCostByPurpose {runId} {status} />
+      {#if traceOnly}
+        <p class="trace-only-note">{TRACE_ONLY_COST_NOTE}</p>
+      {:else}
+        <RunCostByPurpose {runId} {status} />
+      {/if}
       <DebriefPanel {debrief} {status} {runId} {launchParams} />
       <RunConfigSnapshot {launchParams} />
     {:else if tab === "safety"}
@@ -132,5 +140,6 @@
   .insp { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--cortex-surface-1); }
   /* Eight tabs do not fit 420px on one row: they wrap, so every tab stays visible (arrow keys still move through all). */
   .insp :global(.insp-tabs) { flex-wrap: wrap; column-gap: 14px; row-gap: 0; padding: 0 16px; overflow: visible; }
+  .trace-only-note { margin: 0; font-size: 12px; color: var(--cortex-text-2); }
   .content { display: grid; gap: 16px; align-content: start; min-height: 0; overflow-y: auto; padding: 16px; }
 </style>

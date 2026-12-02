@@ -13,6 +13,12 @@ describe("redactUrlSecrets (framework rule, Cortex placeholder)", () => {
     expect(redactUrlSecrets("https://discord.com/api/webhooks/123/abcDEF").value).toBe(`https://discord.com/api/webhooks/${P}/${P}`);
   });
 
+  it("keeps a {{name}} template placeholder in the path literal (not %7B%7B-encoded) beside a redacted secret", () => {
+    expect(redactUrlSecrets("https://h/{{project}}/key/abc").value).toBe(`https://h/{{project}}/key/${P}`);
+    expect(redactUrlSecrets("https://h/{{secret.A}}/v1/sk-abc123/mcp").value).toBe(`https://h/{{secret.A}}/v1/${P}/mcp`);
+    expect(redactUrlSecrets("https://h/{{project}}/mcp")).toEqual({ value: "https://h/{{project}}/mcp", redacted: false });
+  });
+
   it("removes userinfo and credential query values, keeping other parameters", () => {
     expect(redactUrlSecrets("https://user:pw@host/mcp?api_key=zzz&x=1#f").value).toBe(`https://host/mcp?api_key=${P}&x=1#f`);
   });

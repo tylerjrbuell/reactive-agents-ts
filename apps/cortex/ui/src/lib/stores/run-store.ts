@@ -175,6 +175,8 @@ export interface RunState {
   /** Populated from `DebriefCompleted` — shape matches framework `DebriefPayload`. */
   readonly debrief: unknown | null;
   readonly isChat: boolean;
+  /** Set when the run exists only as a framework trace file (`source: "trace"`): no stored events, so cost and duration are unknown. */
+  readonly traceOnly?: true;
   /** Accumulated streaming text from TextDelta events (live only, not persisted).
    *  Resets at each ReasoningIterationProgress boundary. */
   readonly streamText: string;

@@ -26,16 +26,24 @@ export function isTraceOnlyRun(run: { readonly source?: unknown }): run is Trace
   return run.source === "trace";
 }
 
+/** What the run view says where a trace-only run has no cost record (no events were stored). */
+export const TRACE_ONLY_COST_NOTE = "No cost record for a trace-only run";
+
 /**
- * The run state a trace-only envelope sets: its settled status, for a failure the reason, and
- * the iteration and token totals the trace carries (laid over the current vitals).
+ * The run state a trace-only envelope sets: its settled status, for a failure the reason, the
+ * provider / model / strategy and the iteration and token totals the trace carries (laid over the
+ * current vitals), and `traceOnly` so the view shows cost and duration as unknown, not $0.00 / 0.
  */
-export function traceOnlyPatch(run: TraceOnlyRunWire, vitals: RunVitals): Pick<RunState, "status" | "errorMessage" | "vitals"> {
+export function traceOnlyPatch(run: TraceOnlyRunWire, vitals: RunVitals): Pick<RunState, "status" | "errorMessage" | "vitals" | "traceOnly"> {
   return {
     status: run.status,
     errorMessage: run.errorMessage ?? null,
+    traceOnly: true,
     vitals: {
       ...vitals,
+      ...(run.provider ? { provider: run.provider } : {}),
+      ...(run.model ? { model: run.model } : {}),
+      ...(run.strategy ? { strategy: run.strategy } : {}),
       ...(run.iterationCount !== undefined ? { loopIteration: run.iterationCount, reasoningSteps: run.iterationCount } : {}),
       ...(run.tokensUsed !== undefined ? { tokensUsed: run.tokensUsed } : {}),
     },

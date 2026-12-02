@@ -25,8 +25,7 @@
 import type { Database } from "bun:sqlite";
 import type { AgentResult, ReactiveAgent } from "@reactive-agents/runtime";
 import type { InteractionQuestion } from "@reactive-agents/core";
-import type { AgentStreamEvent } from "@reactive-agents/runtime";
-import { closeAwaitingRun } from "../db/queries.js";
+import { closeHeldChatRun } from "../db/held-run-close.js";
 import { runEventStream } from "./chat-resume-stream.js";
 import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import type { StrategyStepLog } from "./strategy-steps.js";
@@ -345,12 +344,20 @@ export class ChatApprovals {
 
   /** Drop a paused turn (approval or question) without resuming it (the user gave up on it). */
   async dismiss(sessionId: string, runId: string): Promise<boolean> {
+    const heldAt = this.heldAtOf(runId);
     const a = this.db.prepare(`DELETE FROM chat_pending_approvals WHERE session_id = ? AND run_id = ?`).run(sessionId, runId);
     const i = this.db.prepare(`DELETE FROM chat_pending_interactions WHERE session_id = ? AND run_id = ?`).run(sessionId, runId);
     await durableApprovals.finalize(runId);
     // Nothing will resume it: the run ends `stopped` now, not at the next boot (`closeOrphanedChatRuns`).
-    closeAwaitingRun(this.db, runId, "stopped", this.now());
+    closeHeldChatRun(this.db, { sessionId, durableRunId: runId, heldAt: heldAt ?? this.now() }, "stopped", this.now());
     return a.changes + i.changes > 0;
+  }
+
+  /** When the turn was held (approval or question row), for matching it to its run row. */
+  private heldAtOf(runId: string): number | undefined {
+    const a = this.db.prepare(`SELECT created_at FROM chat_pending_approvals WHERE run_id = ?`).get(runId) as { created_at: number } | null;
+    const i = this.db.prepare(`SELECT created_at FROM chat_pending_interactions WHERE run_id = ?`).get(runId) as { created_at: number } | null;
+    return a?.created_at ?? i?.created_at;
   }
 
   /** Forget every paused turn of a session (session deleted / cleared). */
@@ -508,6 +515,7 @@ export class ChatApprovals {
     trace?: StoredTurnTrace,
     legEvents?: readonly ChatStreamEvent[],
   ): Promise<ChatApprovalOutcome> {
+    const heldAt = this.heldAtOf(runId);
     this.db.prepare(`DELETE FROM chat_pending_interactions WHERE run_id = ?`).run(runId);
     let said = userMessage;
     if (asked) {
@@ -526,7 +534,7 @@ export class ChatApprovals {
         const reply = replyOf(result);
         this.host.persistExchange(sessionId, said, reply, result, toolsUsed, trace);
         // The resumed run ended; if its terminal event did not reach ingest, the run must not stay awaiting.
-        closeAwaitingRun(this.db, runId, result.success ? "completed" : "failed", this.now());
+        closeHeldChatRun(this.db, { sessionId, durableRunId: runId, heldAt: heldAt ?? this.now() }, result.success ? "completed" : "failed", this.now());
         outcome = { ok: true, status: "completed", reply, success: result.success };
       }
     }

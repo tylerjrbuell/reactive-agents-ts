@@ -8,6 +8,7 @@
    */
   import { formatTurnDuration, partialCostNote, throughputOfCalls } from "@reactive-agents/ui-core";
   import { isLocalProviderId, runCostText } from "$lib/local-cost.js";
+  import { TRACE_ONLY_COST_NOTE } from "$lib/stores/trace-only-run.js";
   import { throughputView } from "$lib/llm-throughput.js";
   import { tooltip } from "$lib/actions/tooltip.js";
   import Badge from "$lib/components/kit/Badge.svelte";
@@ -29,8 +30,10 @@
     replayMax: number;
     /** Strategy id to display name (framework manifest). */
     strategyLabel: (id: string) => string;
+    /** A trace-only run has no stored events: cost and duration read "unknown", not $0.00 / "—". */
+    traceOnly?: boolean;
   }
-  const { vitals, status, entropy, replayLoop, replayMax, strategyLabel }: Props = $props();
+  const { vitals, status, entropy, replayLoop, replayMax, strategyLabel, traceOnly = false }: Props = $props();
 
   const freeLocal = $derived(isLocalProviderId(vitals.provider) && vitals.cost <= 0);
   const replaying = $derived(replayLoop !== null && replayMax > 0);
@@ -56,9 +59,9 @@
 </script>
 
 <div class="vitals" aria-label="Run vitals" role="group">
-  <div class="vital"><span class="k">Duration</span><span class="v">{vitals.durationMs > 0 ? formatTurnDuration(vitals.durationMs) : "—"}</span></div>
+  <div class="vital"><span class="k">Duration</span><span class="v">{traceOnly ? "unknown" : vitals.durationMs > 0 ? formatTurnDuration(vitals.durationMs) : "—"}</span></div>
   <div class="vital" use:tooltip={tokensTitle}><span class="k">Tokens</span><span class="v">{vitals.tokensUsed.toLocaleString()}</span></div>
-  <div class="vital" use:tooltip={(freeLocal ? "" : partialCostNote(vitals.costComplete !== false)) || undefined}><span class="k">Cost</span><span class="v">{runCostText(vitals.cost, vitals.costComplete !== false, vitals.provider)}</span></div>
+  <div class="vital" use:tooltip={(traceOnly ? TRACE_ONLY_COST_NOTE : freeLocal ? "" : partialCostNote(vitals.costComplete !== false)) || undefined}><span class="k">Cost</span><span class="v">{traceOnly ? "unknown" : runCostText(vitals.cost, vitals.costComplete !== false, vitals.provider)}</span></div>
   {#if speed}
     <div class="vital" use:tooltip={speed.title}>
       <span class="k">Speed</span><span class="v">{speed.text}{#if speed.ttft}<span class="sub">{` · ${speed.ttft}`}</span>{/if}</span>

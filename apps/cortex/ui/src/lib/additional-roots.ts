@@ -81,6 +81,12 @@ export function rootIssues(roots: readonly ExtraRoot[]): RootIssue[] {
 /** True when the list lets the agent change files outside its workspace. */
 export const hasWritableRoot = (roots: readonly ExtraRoot[]): boolean => roots.some((r) => accessOf(r) === "read-write");
 
+/** True when `path` (trimmed) is already in the list: `addRoot` ignores it, so the editor says so. */
+export const isRootListed = (roots: readonly ExtraRoot[], path: string): boolean => {
+  const p = path.trim();
+  return p !== "" && roots.some((r) => r.path.trim() === p);
+};
+
 /** `Add` result: the list with the path appended, or unchanged when it is empty or already there. */
 export function addRoot(roots: readonly ExtraRoot[], path: string, access: RootAccess = "read"): ExtraRoot[] {
   const p = path.trim();

@@ -110,6 +110,9 @@
     align-items: center;
     gap: 8px;
     flex: none;
+    /* A 22px mark alone (narrow bar, label hidden) is under the 24px minimum target size. */
+    min-width: 28px;
+    min-height: 28px;
     font-size: var(--cortex-t-md);
     font-weight: 600;
     letter-spacing: -0.01em;

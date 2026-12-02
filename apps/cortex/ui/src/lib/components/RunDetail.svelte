@@ -491,7 +491,7 @@
       : undefined}
   />
 
-  <RunVitals vitals={$runStore.vitals} status={$runStore.status} {entropy} {replayLoop} {replayMax} {strategyLabel} />
+  <RunVitals vitals={$runStore.vitals} status={$runStore.status} traceOnly={$runStore.traceOnly === true} {entropy} {replayLoop} {replayMax} {strategyLabel} />
   {#if replayLoop !== null}
     <RunReplayBar
       loop={replayLoop}
@@ -544,6 +544,7 @@
       {runId}
       agentId={$runStore.agentId}
       status={$runStore.status}
+      traceOnly={$runStore.traceOnly === true}
       vitals={$runStore.vitals}
       signal={$signalStore}
       {entropy}

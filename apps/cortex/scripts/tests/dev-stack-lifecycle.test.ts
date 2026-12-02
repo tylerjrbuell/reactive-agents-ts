@@ -7,6 +7,7 @@ import { join } from "node:path";
 import {
   classify,
   cmdlineMatches,
+  liveRefusal,
   parsePidRecord,
   pidFileName,
   readRecords,
@@ -20,7 +21,7 @@ import {
   stopRecords,
   type PidRecord,
 } from "../dev-stack-lifecycle.js";
-import { parseFlags } from "../dev-stack-cli.js";
+import { foregroundRefusal, parseFlags, runLifecycle } from "../dev-stack-cli.js";
 
 const dirs: string[] = [];
 const servers: Server[] = [];
@@ -308,5 +309,37 @@ describe("stack data isolation", () => {
     const f = parseFlags(["--live", "--isolated"]);
     expect(f?.switches.has("live")).toBe(true);
     expect(f?.switches.has("isolated")).toBe(true);
+  });
+});
+
+describe("live-data guard", () => {
+  test("liveRefusal: default port or live data dir needs --live; a separate instance does not", () => {
+    expect(liveRefusal(4321, "live", false)).toContain("--live");
+    expect(liveRefusal(4321, "isolated", false)).toContain("--live");
+    expect(liveRefusal(4399, "live", false)).toContain("--live");
+    expect(liveRefusal(4321, "live", true)).toBeUndefined();
+    expect(liveRefusal(4399, "isolated", false)).toBeUndefined();
+    expect(liveRefusal(4399, "cwd", false)).toBeUndefined();
+    expect(liveRefusal(4399, "env", false)).toBeUndefined();
+  });
+
+  test("a bare invocation (no subcommand) prints usage and exits 2, starting nothing", async () => {
+    expect(await runLifecycle("", [], {})).toBe(2);
+    expect(await runLifecycle("bogus", [], {})).toBe(2);
+  });
+
+  test("start on the default port without --live is refused (exit 1) before anything spawns", async () => {
+    const runDir = scratch();
+    const env = { CORTEX_RUN_DIR: runDir };
+    expect(await runLifecycle("start", ["--no-ui"], env)).toBe(1);
+    expect(await runLifecycle("start", ["--no-ui", "--port", "4321", "--isolated"], env)).toBe(1);
+    expect(readRecords(runDir).records).toEqual([]);
+  });
+
+  test("the foreground run needs --live unless a data dir is set", () => {
+    expect(foregroundRefusal([], {})).toContain("--live");
+    expect(foregroundRefusal(["--live"], {})).toBeUndefined();
+    expect(foregroundRefusal([], { REACTIVE_AGENTS_CORTEX_DIR: "/e" })).toBeUndefined();
+    expect(foregroundRefusal(["--bogus"], {})).toBeDefined();
   });
 });

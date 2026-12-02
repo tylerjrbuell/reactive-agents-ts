@@ -51,7 +51,7 @@
     "dev": "bun run server/index.ts",
     "dev:server": "bun run server/index.ts",
     "dev:ui": "cd ui && bun run dev",
-    "start": "bun run scripts/dev-stack.ts",
+    "start": "bun run scripts/dev-stack.ts run --live",
     "dev-stack": "bun run scripts/dev-stack.ts",
     "build": "tsup",
     "build:ui": "cd ui && bun run build",

@@ -1,5 +1,7 @@
 /**
  * `dev-stack.ts start | stop | status`: the detached, pid-file flavour of the dev stack.
+ * `dev-stack.ts run --live` is the foreground stack (`bun start`). A bare invocation prints usage and
+ * exits 2; a stack on :4321 or on the live data dir (`start` or `run`) needs `--live` (`liveRefusal`).
  *
  *   start  [--port N] [--ui-port N] [--cwd DIR] [--run-dir DIR] [--no-ui] [--live | --isolated] [--timeout-ms N]
  *   stop   [--port N] [--run-dir DIR]
@@ -21,6 +23,7 @@ import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   pidFileName,
+  liveRefusal,
   readRecords,
   removeStackData,
   resolveRunDir,
@@ -67,7 +70,7 @@ const toPort = (raw: string | undefined, fallback: number): number | undefined =
   return Number.isInteger(n) && n > 0 && n < 65536 ? n : undefined;
 };
 
-const USAGE = "usage: dev-stack.ts start|stop|status [--port N] [--ui-port N] [--cwd DIR] [--run-dir DIR] [--no-ui] [--live | --isolated] [--timeout-ms N]";
+const USAGE = "usage: dev-stack.ts run --live | start|stop|status [--port N] [--ui-port N] [--cwd DIR] [--run-dir DIR] [--no-ui] [--live | --isolated] [--timeout-ms N]";
 
 async function start(flags: Flags, env: NodeJS.ProcessEnv): Promise<number> {
   const port = toPort(flags.values.get("port") ?? env.CORTEX_PORT, 4321);
@@ -95,6 +98,11 @@ async function start(flags: Flags, env: NodeJS.ProcessEnv): Promise<number> {
     runDir,
     flags: { cwd: flags.values.get("cwd"), live: flags.switches.has("live"), isolated: flags.switches.has("isolated") },
   });
+  const refusal = liveRefusal(port, data.mode, flags.switches.has("live"));
+  if (refusal !== undefined) {
+    console.error(refusal);
+    return 1;
+  }
   const dataDir = data.dataDir;
   if (data.warning !== undefined) console.warn(`warning: ${data.warning}`);
   if (data.mode === "isolated" && dataDir !== undefined) console.log(`data dir (throwaway, removed on stop): ${dataDir}`);
@@ -184,6 +192,18 @@ async function status(flags: Flags, env: NodeJS.ProcessEnv): Promise<number> {
   }
   for (const m of malformed) console.log(`ignored malformed pid file: ${m}`);
   return rows.some((r) => r.state !== "alive") ? 1 : 0;
+}
+
+/**
+ * Why the foreground stack (`dev-stack.ts run`, what `bun start` runs) must not start, or `undefined`.
+ * It uses the server's usual data dir on :4321 unless `REACTIVE_AGENTS_CORTEX_DIR` points elsewhere, so
+ * it needs `--live` (a bare `bun run dev-stack` once started a server on the owner's live data).
+ */
+export function foregroundRefusal(args: readonly string[], env: NodeJS.ProcessEnv): string | undefined {
+  const flags = parseFlags(args);
+  if (!flags || [...flags.values.keys()].length > 0 || [...flags.switches].some((s) => s !== "live")) return `${USAGE}\n(run takes only --live)`;
+  if (flags.switches.has("live") || env.REACTIVE_AGENTS_CORTEX_DIR?.trim()) return undefined;
+  return "refusing to start: the foreground stack uses the live Cortex data dir on port 4321. Pass --live (bun start does), or set REACTIVE_AGENTS_CORTEX_DIR for a separate dir.";
 }
 
 /** Run a lifecycle subcommand; resolves to the process exit code. */

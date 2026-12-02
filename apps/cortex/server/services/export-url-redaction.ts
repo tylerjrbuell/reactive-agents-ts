@@ -11,9 +11,19 @@ import type { BuildCortexAgentParams } from "./build-cortex-agent.js";
 /** What replaces a secret path segment, query value or userinfo in a Cortex export. */
 export const URL_SECRET_PLACEHOLDER = "{{secret.URL_SECRET}}";
 
-/** `s` with its URL secrets replaced by the placeholder, and whether any was. */
-export const redactUrlSecrets = (s: string): { readonly value: string; readonly redacted: boolean } =>
-  frameworkRedact(s, { placeholder: URL_SECRET_PLACEHOLDER });
+/**
+ * `s` with its URL secrets replaced by the placeholder, and whether any was. The framework rule rebuilds the
+ * URL through `new URL`, which percent-encodes a `{{name}}` template placeholder the user wrote in the path
+ * (`/v1/%7B%7Bname%7D%7D`), and the placeholder would then never resolve. Those are set aside under inert
+ * markers around the call and put back verbatim.
+ */
+export const redactUrlSecrets = (s: string): { readonly value: string; readonly redacted: boolean } => {
+  const held: string[] = [];
+  const shielded = s.replace(/\{\{[^{}]*\}\}/g, (m) => `zph${held.push(m) - 1}z`);
+  const r = frameworkRedact(shielded, { placeholder: URL_SECRET_PLACEHOLDER });
+  if (held.length === 0) return r;
+  return { value: r.value.replace(/zph(\d+)z/g, (m, i: string) => held[Number(i)] ?? m), redacted: r.redacted };
+};
 
 /**
  * The build params of an export with URL secrets replaced where Cortex holds a URL: a saved MCP server's

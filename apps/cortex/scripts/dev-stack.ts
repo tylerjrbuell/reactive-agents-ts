@@ -5,16 +5,25 @@
  * Vite proxies `/api` and `/ws` to the API (host/port from `CORTEX_PORT`, default 4321).
  * Open the **Vite** URL in the browser, not the API port alone.
  *
- * Used by `apps/cortex` `bun start` and root `bun cortex`.
+ * Used by `apps/cortex` `bun start` (`dev-stack.ts run --live`) and root `bun cortex`.
  *
  * Subcommands `start | stop | status` run a DETACHED stack tracked by pid files instead
- * (`dev-stack-cli.ts`); `stop` kills only pids it recorded. With no subcommand this file behaves
- * exactly as above.
+ * (`dev-stack-cli.ts`); `stop` kills only pids it recorded. `run --live` is the foreground stack
+ * above. A bare invocation (no subcommand) prints usage and exits 2: it used to start a server on
+ * :4321 against the live data dir, which an audit did by accident.
  */
 const subcommand = process.argv[2];
-if (subcommand === "start" || subcommand === "stop" || subcommand === "status") {
+if (subcommand !== "run") {
   const { runLifecycle } = await import("./dev-stack-cli.js");
-  process.exit(await runLifecycle(subcommand, process.argv.slice(3)));
+  process.exit(await runLifecycle(subcommand ?? "", process.argv.slice(3)));
+}
+{
+  const { foregroundRefusal } = await import("./dev-stack-cli.js");
+  const refusal = foregroundRefusal(process.argv.slice(3), process.env);
+  if (refusal !== undefined) {
+    console.error(refusal);
+    process.exit(1);
+  }
 }
 
 const cortexRoot = new URL("..", import.meta.url).pathname;

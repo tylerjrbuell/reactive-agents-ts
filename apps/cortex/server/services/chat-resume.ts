@@ -20,7 +20,7 @@
 import { existsSync } from "node:fs";
 import { Effect } from "effect";
 import { listDurableRuns } from "@reactive-agents/runtime";
-import type { AgentResult, AgentStreamEvent, ReactiveAgent, ResumeRunOptions } from "@reactive-agents/runtime";
+import type { AgentResult, ReactiveAgent, ResumeRunOptions } from "@reactive-agents/runtime";
 import { resumeEventStream } from "./chat-resume-stream.js";
 import { durableRunsDbPath } from "./crashed-runs.js";
 import { ChatRunControl } from "./chat-run-control.js";

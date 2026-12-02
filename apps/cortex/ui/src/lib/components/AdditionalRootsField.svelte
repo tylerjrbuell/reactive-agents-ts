@@ -16,6 +16,7 @@
     accessLabel,
     accessOf,
     addRoot,
+    isRootListed,
     removeRoot,
     rootIssues,
     setRootAccess,
@@ -35,6 +36,8 @@
   let browsing = $state(false);
 
   const issues = $derived(rootIssues(roots));
+  // Add ignores a path that is already listed; say so instead of doing nothing.
+  const alreadyListed = $derived(isRootListed(roots, draft));
   const accessOptions = [
     { value: "read", label: accessLabel("read"), description: "List and read files" },
     { value: "read-write", label: accessLabel("read-write"), description: "Also create, edit and delete" },
@@ -92,6 +95,7 @@
     <Button size="sm" icon={browsing ? "x" : "folder"} aria-expanded={browsing} onclick={() => (browsing = !browsing)}>{browsing ? "Close" : "Browse"}</Button>
     <Button size="sm" onclick={() => add()}>Add</Button>
   </div>
+  {#if alreadyListed}<p class="roots-problem" role="status">{draft.trim()} is already listed.</p>{/if}
   {#if browsing}
     <div class="roots-browser">
       <WorkspaceBrowser current="" onUse={(p) => add(p, draftAccess)} onCancel={() => (browsing = false)} />

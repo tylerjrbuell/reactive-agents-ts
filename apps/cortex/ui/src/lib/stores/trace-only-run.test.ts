@@ -31,6 +31,24 @@ describe("run view for a trace-only run", () => {
     expect(v.tokensUsed).toBe(900);
   });
 
+  it("keeps the provider, model and strategy the trace summary carries, and marks the run trace-only", async () => {
+    const fetchImpl = (async () => new Response(JSON.stringify({ ...traceBody, provider: "anthropic", model: "claude-x", strategy: "reactive" }), { status: 200 })) as unknown as typeof fetch;
+    const store = createRunStore("T1", { fetchImpl });
+    await new Promise((r) => setTimeout(r, 20));
+    const s = get(store);
+    expect(s.vitals.provider).toBe("anthropic");
+    expect(s.vitals.model).toBe("claude-x");
+    expect(s.vitals.strategy).toBe("reactive");
+    expect(s.traceOnly).toBe(true);
+  });
+
+  it("a stored run is not marked trace-only", async () => {
+    const fetchImpl = (async () => new Response(JSON.stringify({ runId: "R1", agentId: "a", status: "completed", startedAt: 1 }), { status: 200 })) as unknown as typeof fetch;
+    const store = createRunStore("R1", { fetchImpl });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(get(store).traceOnly).toBeUndefined();
+  });
+
   it("a completed trace reads completed with no error", async () => {
     const fetchImpl = (async () => new Response(JSON.stringify({ ...traceBody, status: "completed", errorMessage: undefined }), { status: 200 })) as unknown as typeof fetch;
     const store = createRunStore("T1", { fetchImpl });

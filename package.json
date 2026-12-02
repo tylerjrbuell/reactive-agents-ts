@@ -28,7 +28,7 @@
     "typecheck": "bun run repo guard && turbo run typecheck --concurrency=3",
     "lint": "eslint 'packages/**/*.ts' 'apps/**/*.ts'",
     "clean": "find packages apps -name 'dist' -type d -exec rm -rf {} + 2>/dev/null || true && rm -rf .turbo && bun run repo guard && CLEAN=true turbo run build --concurrency=3 --force",
-    "cortex": "bun run apps/cortex/scripts/dev-stack.ts",
+    "cortex": "bun run apps/cortex/scripts/dev-stack.ts run --live",
     "repo": "bun tools/repo/src/cli.ts",
     "rax": "bun ./apps/cli/src/index.ts",
     "rax:diagnose": "bun ./packages/diagnose/src/cli.ts",

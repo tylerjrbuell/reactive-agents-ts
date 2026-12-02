@@ -84,6 +84,7 @@ import { cortexBanner, cortexLog } from "./cortex-log.js";
 import { applyCortexProcessDefaults, cortexEnv } from "./env-config.js";
 import { CortexStartRefusedError } from "./errors.js";
 import { closeOrphanedChatRuns, getGatewayAgent } from "./db/queries.js";
+import { closePhantomChatRun } from "./db/held-run-close.js";
 import { listMcpServers } from "./db/mcp-queries.js";
 import { isLoopbackHost, resolveCortexHostname } from "./listen-host.js";
 import { bindRefusal, guardConfigFromEnv, guardRequest, type RequestGuardConfig } from "./request-guard.js";
@@ -181,7 +182,7 @@ export async function startCortexServer(
   void runtime.gateway.hydrate();
 
   // Chat runs run in this process: any still `live` from before a restart can never end (B3).
-  const orphaned = closeOrphanedChatRuns(runtime.rawDb, Date.now());
+  const orphaned = closeOrphanedChatRuns(runtime.rawDb, Date.now()) + closePhantomChatRun(runtime.rawDb, Date.now());
   if (orphaned > 0) cortexLog("info", "server", "closed chat runs left live by a restart", { count: orphaned });
 
   const chatSessionService = new ChatSessionService(runtime.rawDb, { ingestLayer: runtime.ingestLayer });
