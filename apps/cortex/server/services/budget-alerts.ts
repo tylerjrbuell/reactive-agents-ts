@@ -5,7 +5,7 @@
  * per-run cap. Rules live in `budget-evaluator.ts`; this module only reads, measures and records.
  *
  * Alerts reach the UI two ways: a live message on the desk channel (`ingest-service` broadcasts what
- * {@link evaluateAlerts} returns) and `GET /api/budgets/status`, which the UI reads on load.
+ * {@link evaluateAlerts} returns) and `GET /api/budgets` (each budget carries its status), which the UI reads on load.
  */
 import type { CortexDb } from "../db/toolset-queries.js";
 import {
