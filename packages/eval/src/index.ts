@@ -60,7 +60,19 @@ export {
   DEFAULT_RUBRIC_MIN_CONFIDENCE,
   UNCALIBRATED_MIN_CONFIDENCE,
 } from "./graders/rubric.js";
-export { gradeCase, gradedResult, hasCaseGrader, RUBRIC_DIMENSION } from "./graders/case-verdict.js";
+export {
+  gradeCase,
+  gradedResult,
+  hasCaseGrader,
+  RUBRIC_DIMENSION,
+  BEHAVIOR_DIMENSION,
+  TEXT_DIMENSION,
+} from "./graders/case-verdict.js";
+
+// Behaviour and free-text graders (deterministic, from run facts and final text)
+export type { ExpectedBehavior, TextCheck, BehaviorFacts } from "./types/case-checks.js";
+export { ExpectedBehaviorSchema, TextCheckSchema } from "./types/case-checks.js";
+export { gradeBehavior, gradeText } from "./graders/behavior.js";
 export type { CaseGrade } from "./graders/case-verdict.js";
 
 // Errors

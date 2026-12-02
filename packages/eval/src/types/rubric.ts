@@ -105,9 +105,23 @@ export const RubricVerdictSchema = Schema.Struct({
 });
 export type RubricVerdict = typeof RubricVerdictSchema.Type;
 
-/** One check's line in a case's breakdown. */
+/**
+ * One check's line in a case's breakdown: `structured`, `rubric`, an
+ * `expectedBehavior` field (`shouldUseTool`, `shouldAskUser`, `maxSteps`,
+ * `maxCost`) or a text check kind (`contains`, `not-contains`, `matches`).
+ */
 export const CheckBreakdownSchema = Schema.Struct({
-  check: Schema.Literal("structured", "rubric"),
+  check: Schema.Literal(
+    "structured",
+    "rubric",
+    "shouldUseTool",
+    "shouldAskUser",
+    "maxSteps",
+    "maxCost",
+    "contains",
+    "not-contains",
+    "matches",
+  ),
   verdict: CaseVerdictSchema,
   detail: Schema.optional(Schema.String),
 });

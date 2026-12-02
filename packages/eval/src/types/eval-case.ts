@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { ExpectedBehaviorSchema, TextCheckSchema } from "./case-checks.js";
 import { RubricSchema } from "./rubric.js";
 import { StructuredExpectationSchema } from "./structured-expectation.js";
 
@@ -7,14 +8,19 @@ export const EvalCaseSchema = Schema.Struct({
   name: Schema.String,
   input: Schema.String,
   expectedOutput: Schema.optional(Schema.String),
-  expectedBehavior: Schema.optional(
-    Schema.Struct({
-      shouldUseTool: Schema.optional(Schema.String),
-      shouldAskUser: Schema.optional(Schema.Boolean),
-      maxSteps: Schema.optional(Schema.Number),
-      maxCost: Schema.optional(Schema.Number),
-    }),
-  ),
+  /**
+   * How the run must behave (tool used, step and cost limits, asking the
+   * user). Graded from the runner's facts with no LLM call; a case with it
+   * is graded like a `structured` case (the suite's judge dimensions are not
+   * scored for it) and its score is recorded under the `behavior` dimension.
+   */
+  expectedBehavior: Schema.optional(ExpectedBehaviorSchema),
+  /**
+   * Free-text checks over `actualOutput` (contains, not-contains, regex).
+   * Graded with no LLM call, like `expectedBehavior`; the score is recorded
+   * under the `text` dimension.
+   */
+  text: Schema.optional(Schema.Array(TextCheckSchema)),
   tags: Schema.optional(Schema.Array(Schema.String)),
   /**
    * Deterministic expectations for a typed result. A case with `structured`

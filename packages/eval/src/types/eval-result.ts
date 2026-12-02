@@ -39,7 +39,7 @@ export const EvalResultSchema = Schema.Struct({
   verdict: Schema.optional(CaseVerdictSchema),
   /** The rubric judge's verdict: raw answer, confidence, calibration and backend. */
   rubric: Schema.optional(RubricVerdictSchema),
-  /** Per-check breakdown (structured, rubric) behind `verdict`. */
+  /** Per-check breakdown (structured, behaviour, text, rubric) behind `verdict`. */
   checks: Schema.optional(Schema.Array(CheckBreakdownSchema)),
 });
 export type EvalResult = typeof EvalResultSchema.Type;

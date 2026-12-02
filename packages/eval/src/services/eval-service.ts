@@ -12,6 +12,7 @@ type LLMCompleter = {
 import type { EvalCase, EvalSuite } from "../types/eval-case.js";
 import type { EvalResult, EvalRun, EvalRunSummary, DimensionScore } from "../types/eval-result.js";
 import type { EvalConfig } from "../types/config.js";
+import type { BehaviorFacts } from "../types/case-checks.js";
 import { DEFAULT_EVAL_CONFIG } from "../types/config.js";
 import { EvalError, BenchmarkError } from "../errors/errors.js";
 import type { EvalStore } from "./eval-store.js";
@@ -43,6 +44,14 @@ export type SuiteAgentRunner = (input: string) => Effect.Effect<
      * when it is absent they parse `actualOutput` as JSON.
      */
     readonly structuredOutput?: unknown;
+    /**
+     * Tool names the SUT called, in order (duplicates kept). Grades
+     * `expectedBehavior.shouldUseTool`; without it that check is
+     * `inconclusive`.
+     */
+    readonly toolsCalled?: readonly string[];
+    /** Whether the SUT asked the user something. Grades `expectedBehavior.shouldAskUser`. */
+    readonly askedUser?: boolean;
     readonly metrics?: {
       readonly latencyMs?: number;
       readonly costUsd?: number;
@@ -68,7 +77,16 @@ export class EvalService extends Context.Tag("EvalService")<
       agentConfig: string,
       dimensions: readonly string[],
       actualOutput: string,
-      metrics?: { latencyMs?: number; costUsd?: number; tokensUsed?: number; stepsExecuted?: number },
+      metrics?: {
+        latencyMs?: number;
+        costUsd?: number;
+        tokensUsed?: number;
+        stepsExecuted?: number;
+        /** Tool names the run called; grades `expectedBehavior.shouldUseTool`. */
+        toolsCalled?: readonly string[];
+        /** Whether the run asked the user; grades `expectedBehavior.shouldAskUser`. */
+        askedUser?: boolean;
+      },
     ) => Effect.Effect<EvalResult, EvalError>;
 
     readonly compare: (
@@ -221,6 +239,23 @@ const scoreDimensionsWithEngine = (
     return { scores, judgmentDims: new Set(judgmentScores.keys()) };
   });
 
+/**
+ * The facts `expectedBehavior` is graded on, from what the runner reported.
+ * A fact it did not report stays absent (its check is then inconclusive),
+ * never defaulted to 0.
+ */
+const behaviorFacts = (reported: {
+  readonly stepsExecuted?: number;
+  readonly costUsd?: number;
+  readonly toolsCalled?: readonly string[];
+  readonly askedUser?: boolean;
+}): BehaviorFacts => ({
+  ...(reported.toolsCalled !== undefined ? { toolsCalled: reported.toolsCalled } : {}),
+  ...(reported.askedUser !== undefined ? { askedUser: reported.askedUser } : {}),
+  ...(reported.stepsExecuted !== undefined ? { steps: reported.stepsExecuted } : {}),
+  ...(reported.costUsd !== undefined ? { costUsd: reported.costUsd } : {}),
+});
+
 /** Verdict tallies for a run's graded (structured/rubric) cases. */
 const verdictCounts = (run: EvalRun): { pass: number; fail: number; inconclusive: number } => ({
   pass: run.results.filter((r) => r.verdict === "pass").length,
@@ -358,16 +393,19 @@ export const makeEvalServiceLive = (store?: EvalStore) =>
 
               const sutCostUsd = sutRun.metrics?.costUsd ?? 0;
 
-              // A case with `structured` expectations is graded field by
-              // field from data, with no judge call (golden rule 5). A
-              // `rubric` is asked only after those checks pass. The grade is
-              // asked once: repeats would add nothing to the data checks.
+              // A case with `structured`, `expectedBehavior` or `text`
+              // expectations is graded from data, with no judge call (golden
+              // rule 5). A `rubric` is asked only after those checks pass.
+              // The grade is asked once: repeats would add nothing to the
+              // data checks. Behaviour facts the runner did not report stay
+              // undefined so their checks are inconclusive, not passed.
               if (hasCaseGrader(evalCase)) {
                 const grade = yield* gradeCase(
                   evalCase,
                   sutRun.actualOutput,
                   sutRun.structuredOutput,
                   Option.getOrUndefined(judgment),
+                  behaviorFacts({ ...sutRun.metrics, toolsCalled: sutRun.toolsCalled, askedUser: sutRun.askedUser }),
                 );
                 results.push(gradedResult(evalCase, agentConfig, grade, sutRun.actualOutput, {
                   latencyMs: sutRun.metrics?.latencyMs ?? Date.now() - start,
@@ -492,7 +530,13 @@ export const makeEvalServiceLive = (store?: EvalStore) =>
           const costUsd = metrics?.costUsd ?? 0;
 
           if (hasCaseGrader(evalCase)) {
-            const grade = yield* gradeCase(evalCase, actualOutput, undefined, Option.getOrUndefined(judgment));
+            const grade = yield* gradeCase(
+              evalCase,
+              actualOutput,
+              undefined,
+              Option.getOrUndefined(judgment),
+              behaviorFacts(metrics ?? {}),
+            );
             return gradedResult(evalCase, agentConfig, grade, actualOutput, {
               latencyMs: metrics?.latencyMs ?? Date.now() - start,
               costUsd,

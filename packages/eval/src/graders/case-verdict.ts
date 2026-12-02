@@ -1,8 +1,10 @@
 /**
- * Grades one case that declares `structured` expectations, a `rubric`, or both.
+ * Grades one case that declares `structured` expectations, `expectedBehavior`,
+ * `text` checks, a `rubric`, or any mix of them.
  *
- * Order (golden rule 5, deterministic before LLM): structured checks run
- * first. The rubric is asked only when they pass or are absent, so a case
+ * Order (golden rule 5, deterministic before LLM): structured, behaviour and
+ * text checks run first. The rubric is asked only when they all pass or are
+ * absent, so a case
  * data already failed costs no judge call. The result is one grade with a
  * per-check breakdown.
  */
@@ -12,6 +14,8 @@ import type { EvalCase } from "../types/eval-case.js";
 import type { DimensionScore, EvalResult } from "../types/eval-result.js";
 import type { GradeFieldResult } from "../types/structured-expectation.js";
 import type { CaseVerdict, CheckBreakdown, RubricVerdict } from "../types/rubric.js";
+import type { BehaviorFacts } from "../types/case-checks.js";
+import { gradeBehavior, gradeText } from "./behavior.js";
 import { gradeStructuredCase } from "./case-grading.js";
 import { gradeRubric } from "./rubric.js";
 
@@ -32,9 +36,38 @@ export interface CaseGrade {
   readonly error?: string;
 }
 
-/** Whether a case is graded by data and/or judgment instead of the suite's judge dimensions. */
+/** Dimension name a case's `expectedBehavior` score is recorded under. */
+export const BEHAVIOR_DIMENSION = "behavior";
+
+/** Dimension name a case's `text` checks score is recorded under. */
+export const TEXT_DIMENSION = "text";
+
+/**
+ * Whether a case is graded by data and/or judgment instead of the suite's
+ * judge dimensions: it declares `structured`, `rubric`, `expectedBehavior`
+ * or `text`.
+ */
 export const hasCaseGrader = (evalCase: EvalCase): boolean =>
-  evalCase.structured !== undefined || evalCase.rubric !== undefined;
+  evalCase.structured !== undefined ||
+  evalCase.rubric !== undefined ||
+  evalCase.expectedBehavior !== undefined ||
+  (evalCase.text !== undefined && evalCase.text.length > 0);
+
+/**
+ * Score of one group of deterministic checks: passed over decided. None when
+ * the group is empty or any of its checks is inconclusive (the case is then
+ * inconclusive and has no score to average).
+ */
+const groupScore = (dimension: string, checks: readonly CheckBreakdown[]): DimensionScore[] => {
+  if (checks.length === 0 || checks.some((c) => c.verdict === "inconclusive")) return [];
+  const passed = checks.filter((c) => c.verdict === "pass").length;
+  const failures = checks
+    .filter((c) => c.verdict === "fail")
+    .map((c) => `${c.check}: ${c.detail ?? "failed"}`)
+    .join("; ");
+  const summary = `${passed}/${checks.length} checks passed`;
+  return [{ dimension, score: passed / checks.length, details: failures ? `${summary}; ${failures}` : summary }];
+};
 
 /** Build the `EvalResult` for a graded case. */
 export const gradedResult = (
@@ -62,14 +95,19 @@ export const gradedResult = (
 const mean = (xs: readonly number[]): number => (xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
 /**
- * Grade a case with `structured` and/or `rubric`. `judgment` is the optional
- * service; without it a rubric is `inconclusive`.
+ * Grade a case with `structured`, `expectedBehavior`, `text` and/or `rubric`.
+ * `judgment` is the optional service; without it a rubric is `inconclusive`.
+ * `facts` is what the run did (tools called, steps, cost) for
+ * `expectedBehavior`; a fact it lacks makes the checks that need it
+ * `inconclusive`. The rubric is asked only when every deterministic check
+ * passed.
  */
 export const gradeCase = (
   evalCase: EvalCase,
   actualOutput: string,
   structuredOutput: unknown,
   judgment: JudgmentService["Type"] | undefined,
+  facts: BehaviorFacts = {},
 ): Effect.Effect<CaseGrade> =>
   Effect.gen(function* () {
     const structured =
@@ -80,8 +118,12 @@ export const gradeCase = (
       structured === undefined || structuredVerdict === undefined
         ? []
         : [{ check: "structured", verdict: structuredVerdict, ...(structured.error !== undefined ? { detail: structured.error } : {}) }];
+    const behaviorChecks = gradeBehavior(evalCase.expectedBehavior, facts);
+    const textChecks = gradeText(evalCase.text, actualOutput);
+    const deterministic = [...structuredCheck, ...behaviorChecks, ...textChecks];
+    const firstUndecided = [...behaviorChecks, ...textChecks].find((c) => c.verdict === "inconclusive");
 
-    const runRubric = evalCase.rubric !== undefined && structuredVerdict !== "fail" && structuredVerdict !== "inconclusive";
+    const runRubric = evalCase.rubric !== undefined && deterministic.every((c) => c.verdict === "pass");
     const rubric =
       runRubric && evalCase.rubric !== undefined
         ? yield* gradeRubric(
@@ -97,6 +139,8 @@ export const gradeCase = (
 
     const scores: DimensionScore[] = [
       ...(structured?.scores ?? []),
+      ...groupScore(BEHAVIOR_DIMENSION, behaviorChecks),
+      ...groupScore(TEXT_DIMENSION, textChecks),
       ...(rubric !== undefined && rubric.verdict !== "inconclusive" && rubric.score !== undefined
         ? [{
             dimension: RUBRIC_DIMENSION,
@@ -107,7 +151,7 @@ export const gradeCase = (
         : []),
     ];
     const checks: CheckBreakdown[] = [
-      ...structuredCheck,
+      ...deterministic,
       ...(rubric !== undefined ? [{ check: "rubric" as const, verdict: rubric.verdict, detail: rubric.reason }] : []),
     ];
 
@@ -117,7 +161,9 @@ export const gradeCase = (
         ? "fail"
         : "pass";
     const error =
-      structured?.error ?? (rubric?.verdict === "inconclusive" ? `rubric grade inconclusive: ${rubric.reason}` : undefined);
+      structured?.error ??
+      (firstUndecided !== undefined ? `${firstUndecided.check} check inconclusive: ${firstUndecided.detail ?? ""}` : undefined) ??
+      (rubric?.verdict === "inconclusive" ? `rubric grade inconclusive: ${rubric.reason}` : undefined);
 
     return {
       scores,

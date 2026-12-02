@@ -66,6 +66,7 @@ Provide `createEvalLayer()` plus a `JudgeLLMService` implementation when running
 | Export | Use it when |
 |---|---|
 | `gradeOutput`, `gradeStructured`, `gradeFields`, `gradeSchema` | You can compute the grade from data: field equality, numeric tolerance, contains, regex, length, type, schema validity. |
+| `gradeBehavior`, `gradeText` | You grade how a run behaved (tool used, step and cost limits) or what its text says (contains, not-contains, regex). The runner applies them to `EvalCase.expectedBehavior` and `EvalCase.text`. |
 | `gradeRubric`, `gradeCase` | A rubric-based judgment is needed after deterministic checks. |
 | `EvalService`, `makeEvalServicePersistentLive` | You run suites, compare runs or check regressions. |
 | `JudgeLLMService`, `JudgeFromLLMServiceLive` | You wire the frozen judge. |
