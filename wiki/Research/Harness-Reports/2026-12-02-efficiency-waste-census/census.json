@@ -1,0 +1,747 @@
+{
+ "cogito:8b": {
+  "runs": 168,
+  "solved": 67,
+  "thinkCalls": 862,
+  "nonLoopCalls": 132,
+  "totTok": 1425365,
+  "llmMs": 2638184,
+  "wallMs": 2646894,
+  "rates": {
+   "a": 767.1719107108153,
+   "b": -0.362311314517206,
+   "c": 9.450666972051094
+  },
+  "byClass": {
+   "productive": {
+    "calls": 350,
+    "tok": 448573,
+    "ms": 575510
+   },
+   "final-answer": {
+    "calls": 31,
+    "tok": 20987,
+    "ms": 6992
+   },
+   "answer-roundtrip": {
+    "calls": 66,
+    "tok": 113507,
+    "ms": 116704
+   },
+   "narration": {
+    "calls": 61,
+    "tok": 78354,
+    "ms": 239222
+   },
+   "veto": {
+    "calls": 59,
+    "tok": 52396,
+    "ms": 346635
+   },
+   "malformed": {
+    "calls": 49,
+    "tok": 44144,
+    "ms": 240261
+   },
+   "runaway": {
+    "calls": 18,
+    "tok": 42963,
+    "ms": 304345
+   },
+   "empty": {
+    "calls": 72,
+    "tok": 113383,
+    "ms": 186029
+   },
+   "refused": {
+    "calls": 67,
+    "tok": 173284,
+    "ms": 29041
+   },
+   "duplicate": {
+    "calls": 55,
+    "tok": 105796,
+    "ms": 56305
+   },
+   "failed": {
+    "calls": 34,
+    "tok": 30697,
+    "ms": 59120
+   },
+   "nonloop:planner": {
+    "calls": 34,
+    "tok": 82517,
+    "ms": 250580
+   },
+   "nonloop:plan-step": {
+    "calls": 63,
+    "tok": 60404,
+    "ms": 120401
+   },
+   "nonloop:plan-final-synthesis": {
+    "calls": 32,
+    "tok": 55808,
+    "ms": 103277
+   },
+   "nonloop:terminal-synthesis": {
+    "calls": 1,
+    "tok": 835,
+    "ms": 1625
+   },
+   "nonloop:verify": {
+    "calls": 2,
+    "tok": 1717,
+    "ms": 2137
+   }
+  },
+  "waste": {
+   "calls": 452,
+   "tok": 726086,
+   "ms": 1715300
+  },
+  "toolCalls": {
+   "total": 608,
+   "byClass": {
+    "needed": 407,
+    "refused": 79,
+    "duplicate": 56,
+    "never-ran": 27,
+    "failed": 39
+   },
+   "batchable": 59,
+   "parallelCalls": 35,
+   "callsWithTools": 506
+  },
+  "prefix": {
+   "pairs": 737,
+   "now": 0.739513806916376,
+   "reordered": 0.7445610205446397,
+   "reorderedStableTools": 0.8410483830647097,
+   "breaks": {
+    "messages": 533,
+    "tools": 144,
+    "none": 28,
+    "system": 32
+   },
+   "pairTokIn": 963570
+  },
+  "thinking": {
+   "thinkTok": 0,
+   "outTok": 197938,
+   "runaways": 24,
+   "runawayTok": 48246,
+   "runawayMs": 317893,
+   "over1024": 0,
+   "over2048": 0,
+   "over4096": 0
+  },
+  "levers": {
+   "L1 prefetch task-named inputs": {
+    "calls": 24,
+    "tok": 16447,
+    "ms": 122440
+   },
+   "L2 batch independent reads": {
+    "calls": 55,
+    "tok": 80788,
+    "ms": 27579
+   },
+   "L5 thinking cap 2048 (+ runaway calls)": {
+    "calls": 24,
+    "tok": 48246,
+    "ms": 317893
+   },
+   "L6 deterministic overhead calls": {
+    "calls": 37,
+    "tok": 85069,
+    "ms": 254342
+   },
+   "L7 finish when deliverables exist": {
+    "calls": 28,
+    "tok": 48648,
+    "ms": 40196
+   },
+   "L8 answer round-trip": {
+    "calls": 98,
+    "tok": 169315,
+    "ms": 219981
+   },
+   "L3 stable prefix (prefill tokens newly cacheable)": {
+    "calls": 0,
+    "tok": 4863.343635786383,
+    "ms": 0
+   },
+   "L9 compact stale tool results": {
+    "calls": 0,
+    "tok": 186760,
+    "ms": 0
+   }
+  }
+ },
+ "gemini-3.5-flash": {
+  "runs": 6,
+  "solved": 5,
+  "thinkCalls": 86,
+  "nonLoopCalls": 4,
+  "totTok": 371929,
+  "llmMs": 218159,
+  "wallMs": 220414,
+  "rates": {
+   "a": 1183.1212365800045,
+   "b": -0.020505944655452142,
+   "c": 5.827328974723306
+  },
+  "byClass": {
+   "productive": {
+    "calls": 48,
+    "tok": 162289,
+    "ms": 96183
+   },
+   "bookkeeping": {
+    "calls": 24,
+    "tok": 114450,
+    "ms": 38521
+   },
+   "answer-roundtrip": {
+    "calls": 6,
+    "tok": 52945,
+    "ms": 33115
+   },
+   "refused": {
+    "calls": 5,
+    "tok": 18987,
+    "ms": 6802
+   },
+   "failed": {
+    "calls": 3,
+    "tok": 15747,
+    "ms": 23483
+   },
+   "nonloop:terminal-synthesis": {
+    "calls": 4,
+    "tok": 7511,
+    "ms": 20055
+   }
+  },
+  "waste": {
+   "calls": 12,
+   "tok": 42245,
+   "ms": 50340
+  },
+  "toolCalls": {
+   "total": 109,
+   "byClass": {
+    "needed": 89,
+    "refused": 6,
+    "never-ran": 10,
+    "failed": 4
+   },
+   "batchable": 0,
+   "parallelCalls": 25,
+   "callsWithTools": 80
+  },
+  "prefix": {
+   "pairs": 80,
+   "now": 0.7855007032429822,
+   "reordered": 0.7855007032429822,
+   "reorderedStableTools": 0.9357606687497283,
+   "breaks": {
+    "tools": 12,
+    "messages": 68
+   },
+   "pairTokIn": 337885
+  },
+  "thinking": {
+   "thinkTok": 0,
+   "outTok": 17755,
+   "runaways": 0,
+   "runawayTok": 0,
+   "runawayMs": 0,
+   "over1024": 0,
+   "over2048": 0,
+   "over4096": 0
+  },
+  "levers": {
+   "L1 prefetch task-named inputs": {
+    "calls": 0,
+    "tok": 0,
+    "ms": 0
+   },
+   "L2 batch independent reads": {
+    "calls": 0,
+    "tok": 0,
+    "ms": 0
+   },
+   "L5 thinking cap 2048 (+ runaway calls)": {
+    "calls": 0,
+    "tok": 0,
+    "ms": 0
+   },
+   "L6 deterministic overhead calls": {
+    "calls": 4,
+    "tok": 7511,
+    "ms": 20055
+   },
+   "L7 finish when deliverables exist": {
+    "calls": 0,
+    "tok": 0,
+    "ms": 0
+   },
+   "L8 answer round-trip": {
+    "calls": 6,
+    "tok": 52945,
+    "ms": 33115
+   },
+   "L3 stable prefix (prefill tokens newly cacheable)": {
+    "calls": 0,
+    "tok": 0,
+    "ms": 0
+   },
+   "L9 compact stale tool results": {
+    "calls": 0,
+    "tok": 103060,
+    "ms": 0
+   }
+  }
+ },
+ "gemma4:e4b": {
+  "runs": 104,
+  "solved": 83,
+  "thinkCalls": 315,
+  "nonLoopCalls": 87,
+  "totTok": 1024457,
+  "llmMs": 1807441,
+  "wallMs": 1667497,
+  "rates": {
+   "a": 2241.039095629539,
+   "b": -0.497138497088252,
+   "c": 3.015152243241732
+  },
+  "byClass": {
+   "productive": {
+    "calls": 169,
+    "tok": 359648,
+    "ms": 818791
+   },
+   "final-answer": {
+    "calls": 18,
+    "tok": 17812,
+    "ms": 13785
+   },
+   "answer-roundtrip": {
+    "calls": 56,
+    "tok": 159661,
+    "ms": 136662
+   },
+   "veto": {
+    "calls": 19,
+    "tok": 71160,
+    "ms": 60830
+   },
+   "refused": {
+    "calls": 16,
+    "tok": 64814,
+    "ms": 32254
+   },
+   "duplicate": {
+    "calls": 4,
+    "tok": 11122,
+    "ms": 12127
+   },
+   "failed": {
+    "calls": 33,
+    "tok": 95319,
+    "ms": 96539
+   },
+   "nonloop:planner": {
+    "calls": 22,
+    "tok": 60760,
+    "ms": 133875
+   },
+   "nonloop:plan-step": {
+    "calls": 43,
+    "tok": 122418,
+    "ms": 423936
+   },
+   "nonloop:plan-final-synthesis": {
+    "calls": 22,
+    "tok": 61743,
+    "ms": 78642
+   }
+  },
+  "waste": {
+   "calls": 94,
+   "tok": 303175,
+   "ms": 335625
+  },
+  "toolCalls": {
+   "total": 374,
+   "byClass": {
+    "needed": 318,
+    "refused": 10,
+    "failed": 35,
+    "duplicate": 4,
+    "never-ran": 7
+   },
+   "batchable": 11,
+   "parallelCalls": 47,
+   "callsWithTools": 222
+  },
+  "prefix": {
+   "pairs": 239,
+   "now": 0.74883873840842,
+   "reordered": 0.7488394372814018,
+   "reorderedStableTools": 0.8219320822188411,
+   "breaks": {
+    "tools": 76,
+    "messages": 162,
+    "system": 1
+   },
+   "pairTokIn": 493982
+  },
+  "thinking": {
+   "thinkTok": 153619,
+   "outTok": 242747,
+   "runaways": 0,
+   "runawayTok": 0,
+   "runawayMs": 0,
+   "over1024": 22915,
+   "over2048": 4424,
+   "over4096": 0
+  },
+  "levers": {
+   "L1 prefetch task-named inputs": {
+    "calls": 58,
+    "tok": 50900,
+    "ms": 295381
+   },
+   "L2 batch independent reads": {
+    "calls": 11,
+    "tok": 17786,
+    "ms": 7196
+   },
+   "L5 thinking cap 2048 (+ runaway calls)": {
+    "calls": 0,
+    "tok": 4424,
+    "ms": 13339.033524101424
+   },
+   "L6 deterministic overhead calls": {
+    "calls": 22,
+    "tok": 60760,
+    "ms": 133875
+   },
+   "L7 finish when deliverables exist": {
+    "calls": 46,
+    "tok": 212055,
+    "ms": 134405
+   },
+   "L8 answer round-trip": {
+    "calls": 78,
+    "tok": 221404,
+    "ms": 215304
+   },
+   "L3 stable prefix (prefill tokens newly cacheable)": {
+    "calls": 0,
+    "tok": 0.34523067331670976,
+    "ms": 0
+   },
+   "L9 compact stale tool results": {
+    "calls": 0,
+    "tok": 141827,
+    "ms": 0
+   }
+  }
+ },
+ "qwen3:14b": {
+  "runs": 139,
+  "solved": 92,
+  "thinkCalls": 297,
+  "nonLoopCalls": 112,
+  "totTok": 978283,
+  "llmMs": 8336131,
+  "wallMs": 7613200,
+  "rates": {
+   "a": 1720.6557134777893,
+   "b": -0.4937218256677403,
+   "c": 16.45925403066628
+  },
+  "byClass": {
+   "productive": {
+    "calls": 154,
+    "tok": 351286,
+    "ms": 3494908
+   },
+   "final-answer": {
+    "calls": 27,
+    "tok": 28270,
+    "ms": 128695
+   },
+   "answer-roundtrip": {
+    "calls": 75,
+    "tok": 216196,
+    "ms": 1240686
+   },
+   "narration": {
+    "calls": 14,
+    "tok": 72953,
+    "ms": 584829
+   },
+   "veto": {
+    "calls": 14,
+    "tok": 28086,
+    "ms": 112087
+   },
+   "runaway": {
+    "calls": 1,
+    "tok": 7947,
+    "ms": 122961
+   },
+   "failed": {
+    "calls": 12,
+    "tok": 14599,
+    "ms": 76438
+   },
+   "nonloop:planner": {
+    "calls": 28,
+    "tok": 70658,
+    "ms": 345620
+   },
+   "nonloop:plan-step": {
+    "calls": 56,
+    "tok": 123033,
+    "ms": 1865974
+   },
+   "nonloop:plan-final-synthesis": {
+    "calls": 28,
+    "tok": 65255,
+    "ms": 363933
+   }
+  },
+  "waste": {
+   "calls": 69,
+   "tok": 194243,
+   "ms": 1241935
+  },
+  "toolCalls": {
+   "total": 412,
+   "byClass": {
+    "needed": 380,
+    "failed": 12,
+    "refused": 20
+   },
+   "batchable": 0,
+   "parallelCalls": 87,
+   "callsWithTools": 166
+  },
+  "prefix": {
+   "pairs": 195,
+   "now": 0.5458864022508529,
+   "reordered": 0.5458864022508529,
+   "reorderedStableTools": 0.7521347325110542,
+   "breaks": {
+    "tools": 112,
+    "messages": 83
+   },
+   "pairTokIn": 326827
+  },
+  "thinking": {
+   "thinkTok": 259459,
+   "outTok": 330604,
+   "runaways": 1,
+   "runawayTok": 7947,
+   "runawayMs": 122961,
+   "over1024": 93046,
+   "over2048": 31747,
+   "over4096": 3524
+  },
+  "levers": {
+   "L1 prefetch task-named inputs": {
+    "calls": 61,
+    "tok": 69015,
+    "ms": 686433
+   },
+   "L2 batch independent reads": {
+    "calls": 0,
+    "tok": 0,
+    "ms": 0
+   },
+   "L5 thinking cap 2048 (+ runaway calls)": {
+    "calls": 1,
+    "tok": 39694,
+    "ms": 645492.9377115624
+   },
+   "L6 deterministic overhead calls": {
+    "calls": 28,
+    "tok": 70658,
+    "ms": 345620
+   },
+   "L7 finish when deliverables exist": {
+    "calls": 2,
+    "tok": 7180,
+    "ms": 17984
+   },
+   "L8 answer round-trip": {
+    "calls": 103,
+    "tok": 281451,
+    "ms": 1604619
+   },
+   "L3 stable prefix (prefill tokens newly cacheable)": {
+    "calls": 0,
+    "tok": 0,
+    "ms": 0
+   },
+   "L9 compact stale tool results": {
+    "calls": 0,
+    "tok": 39305,
+    "ms": 0
+   }
+  }
+ },
+ "qwen3:4b": {
+  "runs": 58,
+  "solved": 42,
+  "thinkCalls": 133,
+  "nonLoopCalls": 40,
+  "totTok": 706635,
+  "llmMs": 3633167,
+  "wallMs": 3273633,
+  "rates": {
+   "a": 351.1868929850068,
+   "b": -0.3956333733249613,
+   "c": 6.457102281932362
+  },
+  "byClass": {
+   "productive": {
+    "calls": 67,
+    "tok": 314596,
+    "ms": 1601388
+   },
+   "final-answer": {
+    "calls": 15,
+    "tok": 17424,
+    "ms": 36265
+   },
+   "answer-roundtrip": {
+    "calls": 28,
+    "tok": 88174,
+    "ms": 260542
+   },
+   "narration": {
+    "calls": 2,
+    "tok": 10335,
+    "ms": 46793
+   },
+   "veto": {
+    "calls": 5,
+    "tok": 5502,
+    "ms": 12941
+   },
+   "runaway": {
+    "calls": 9,
+    "tok": 75061,
+    "ms": 418596
+   },
+   "failed": {
+    "calls": 7,
+    "tok": 17518,
+    "ms": 101413
+   },
+   "nonloop:planner": {
+    "calls": 10,
+    "tok": 24482,
+    "ms": 52713
+   },
+   "nonloop:plan-step": {
+    "calls": 20,
+    "tok": 101674,
+    "ms": 871885
+   },
+   "nonloop:plan-final-synthesis": {
+    "calls": 10,
+    "tok": 51869,
+    "ms": 230631
+   }
+  },
+  "waste": {
+   "calls": 33,
+   "tok": 132898,
+   "ms": 632456
+  },
+  "toolCalls": {
+   "total": 152,
+   "byClass": {
+    "needed": 137,
+    "refused": 5,
+    "failed": 7,
+    "duplicate": 3
+   },
+   "batchable": 3,
+   "parallelCalls": 26,
+   "callsWithTools": 74
+  },
+  "prefix": {
+   "pairs": 90,
+   "now": 0.5732214426918196,
+   "reordered": 0.5732214426918196,
+   "reorderedStableTools": 0.7408538159033725,
+   "breaks": {
+    "tools": 43,
+    "messages": 44,
+    "none": 3
+   },
+   "pairTokIn": 118250
+  },
+  "thinking": {
+   "thinkTok": 314234,
+   "outTok": 385301,
+   "runaways": 9,
+   "runawayTok": 75061,
+   "runawayMs": 418596,
+   "over1024": 206607,
+   "over2048": 131777,
+   "over4096": 41406
+  },
+  "levers": {
+   "L1 prefetch task-named inputs": {
+    "calls": 25,
+    "tok": 83018,
+    "ms": 474671
+   },
+   "L2 batch independent reads": {
+    "calls": 3,
+    "tok": 12663,
+    "ms": 56454
+   },
+   "L5 thinking cap 2048 (+ runaway calls)": {
+    "calls": 9,
+    "tok": 206838,
+    "ms": 1269493.5674062008
+   },
+   "L6 deterministic overhead calls": {
+    "calls": 10,
+    "tok": 24482,
+    "ms": 52713
+   },
+   "L7 finish when deliverables exist": {
+    "calls": 0,
+    "tok": 0,
+    "ms": 0
+   },
+   "L8 answer round-trip": {
+    "calls": 38,
+    "tok": 140043,
+    "ms": 491173
+   },
+   "L3 stable prefix (prefill tokens newly cacheable)": {
+    "calls": 0,
+    "tok": 0,
+    "ms": 0
+   },
+   "L9 compact stale tool results": {
+    "calls": 0,
+    "tok": 9844,
+    "ms": 0
+   }
+  }
+ }
+}
