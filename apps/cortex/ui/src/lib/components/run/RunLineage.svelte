@@ -21,7 +21,7 @@
 
   let open = $state(false);
   const origin = $derived(lineage ? runLinkOf(lineage.of) : undefined);
-  const changed = $derived(lineage ? changesWords(lineage.changes) : "");
+  const changed = $derived(lineage ? changesWords(lineage.changes, lineage.kind === "fork") : "");
   const parts = $derived(lineage ? lineageParts(lineage) : { before: "", after: "" });
 </script>
 
@@ -49,7 +49,7 @@
           <span>{c.lineage.kind === "fork" ? "fork" : "rerun"}</span>
           <span class="st">{c.status}</span>
           {#if c.model}<span class="data">{c.model}</span>{/if}
-          {#if changesWords(c.lineage.changes)}<span class="chg">{changesWords(c.lineage.changes)}</span>{/if}
+          {#if changesWords(c.lineage.changes, c.lineage.kind === "fork")}<span class="chg">{changesWords(c.lineage.changes, c.lineage.kind === "fork")}</span>{/if}
           <a href={compareHref(runId, c.runId)}>Compare</a>
         </li>
       {/each}

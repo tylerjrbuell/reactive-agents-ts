@@ -21,6 +21,7 @@
     changesOfDraft,
     draftOfLaunch,
     forkAtOf,
+    iterationCapHint,
     maxIterationsProblem,
     startFork,
     startRerun,
@@ -98,7 +99,7 @@
   const capProblem = $derived(maxIterationsProblem(draft.maxIterations));
   const changes = $derived(changesOfDraft(original, draft));
   const taskEdited = $derived(fork && draft.task.trim() !== "" && draft.task.trim() !== original.task.trim());
-  const rows = $derived(changeRows(original, changes, taskEdited));
+  const rows = $derived(changeRows(original, changes, taskEdited, fork));
   const verb = $derived(fork ? "Fork" : "Rerun");
 
   async function confirm() {
@@ -134,7 +135,7 @@
     <Field id="rr-strategy" label="Reasoning strategy">
       <Select id="rr-strategy" value={draft.strategy} options={strategyOptions} onchange={(v) => (draft = { ...draft, strategy: v })} />
     </Field>
-    <Field id="rr-cap" label="Iteration cap" hint="Blank keeps the original cap." {...(capProblem ? { error: capProblem } : {})}>
+    <Field id="rr-cap" label="Iteration cap" hint={iterationCapHint(fork)} {...(capProblem ? { error: capProblem } : {})}>
       <Input id="rr-cap" inputmode="numeric" placeholder={original.maxIterations || "default"} autocomplete="off" bind:value={draft.maxIterations} invalid={capProblem !== undefined} describedBy={capProblem ? "rr-cap-error" : "rr-cap-hint"} />
     </Field>
     {#if fork}

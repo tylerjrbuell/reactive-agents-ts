@@ -8,6 +8,7 @@ import {
   draftOfLaunch,
   fetchRunLineage,
   forkAtOf,
+  iterationCapHint,
   iterationOfCheckpoint,
   lineageWords,
   maxIterationsProblem,
@@ -40,6 +41,18 @@ describe("maxIterationsProblem", () => {
     expect(maxIterationsProblem("")).toBeUndefined();
     expect(maxIterationsProblem("12")).toBeUndefined();
     for (const bad of ["0", "-1", "2.5", "abc", "201"]) expect(maxIterationsProblem(bad)).toBeDefined();
+  });
+});
+
+describe("iterationCapHint (a fork's cap counts past the fork point)", () => {
+  it("tells a rerun the cap is the run's total and a fork that it is how many more iterations it may run", () => {
+    expect(iterationCapHint(false)).toBe("Blank keeps the original cap.");
+    expect(iterationCapHint(true)).toBe("Blank keeps the original cap. A fork may run this many more iterations after the fork point.");
+  });
+  it("labels the fork's change row for what it is", () => {
+    const original = draftOfLaunch(launch);
+    expect(changeRows(original, { maxIterations: 3 }, false, true)).toEqual([{ label: "Iterations after the fork point", from: "8", to: "3" }]);
+    expect(changeRows(original, { maxIterations: 3 }, false, false)).toEqual([{ label: "Iteration cap", from: "8", to: "3" }]);
   });
 });
 
@@ -86,6 +99,7 @@ describe("words", () => {
   it("words the recorded changes", () => {
     expect(changesWords({ model: "m", maxIterations: 2, instructionEdited: true })).toBe("model m, iteration cap 2, instruction edited");
     expect(changesWords({})).toBe("");
+    expect(changesWords({ maxIterations: 2 }, true)).toBe("2 iterations after the fork point");
   });
   it("heads the children by kind and count", () => {
     const c = (kind: "rerun" | "fork"): RunChild => ({ runId: kind, startedAt: 1, status: "completed", lineage: { kind, of: "o", changes: {} } });

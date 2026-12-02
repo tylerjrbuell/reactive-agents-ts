@@ -27,10 +27,11 @@ const fail = (message: string) => Effect.fail(new CortexError({ message }));
 /**
  * Why a Fork at framework checkpoint `at` (0-based) found nothing, in the run view's 1-based
  * iteration numbers (the drawer says "Fork from iteration 2" for checkpoint 1). Runs made before
- * Cortex kept every checkpoint (see `cortex-to-agent-config.ts`) hold only their last one.
+ * the framework kept every checkpoint by default (`compactCheckpoints: false`, runtime c8915b71b)
+ * hold only their last one.
  */
 export const noCheckpointMessage = (at: number): string =>
-  `No saved state at or before iteration ${at + 1}. Runs made by an older Cortex keep only their last iteration; fork a newer run.`;
+  `No saved state at or before iteration ${at + 1}. Runs made by an older version keep only their last iteration; fork a newer run.`;
 
 /** The run's durable record, or a plain-words reason there is none. */
 const durableRecordOf = (run: RunSummary, launch: LaunchParams, home?: string) =>

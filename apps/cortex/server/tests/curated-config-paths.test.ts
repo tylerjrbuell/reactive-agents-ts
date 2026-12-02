@@ -51,12 +51,9 @@ describe("curated config paths", () => {
       [],
     );
     const config = cortexParamsToAgentConfig(params);
-    // Cortex defaults a value the user can still set under All framework options (no curated control exists, so
-    // the generic field stays and a saved `rawConfig` value wins): `cortex-to-agent-config.ts` keeps every checkpoint.
-    const DEFAULT_ONLY = new Set(["durableRuns.retention.compactCheckpoints"]);
     const doubled = genericConfigFields(manifest.configFields)
       .map((f) => f.path)
-      .filter((p) => !DEFAULT_ONLY.has(p) && getPath(config, p) !== undefined);
+      .filter((p) => getPath(config, p) !== undefined);
     expect(doubled).toEqual([]);
   });
 

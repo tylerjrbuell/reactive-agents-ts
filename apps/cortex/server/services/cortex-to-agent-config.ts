@@ -343,14 +343,9 @@ export function cortexParamsToAgentConfig(
     draft.durableRuns = {
       ...(params.durableRuns?.dir ? { dir: params.durableRuns.dir } : {}),
       ...(params.durableRuns?.checkpointEvery !== undefined ? { checkpointEvery: params.durableRuns.checkpointEvery } : {}),
-      // Cortex hardcode, justified: "Fork from here" restarts from a per-iteration checkpoint, but the
-      // framework default (`compactCheckpoints: true`) drops all but a finished run's last checkpoint at
-      // the next build of the same agent id (a fork child and every later chat turn share it), so a
-      // second fork of the same run failed. Count/age limits (50 runs, 30 days) still bound growth.
-      // An explicit `rawConfig.durableRuns.retention` is left to win.
-      ...((params.rawConfig?.durableRuns as { retention?: unknown } | null | undefined)?.retention !== undefined
-        ? {}
-        : { retention: { compactCheckpoints: false } }),
+      // No `retention` here: the framework default (`compactCheckpoints: false`) keeps every
+      // iteration's checkpoint, which "Fork from here" needs. An explicit `rawConfig.durableRuns.retention`
+      // is applied on top by the generic overlay.
     };
     // Agentic-UI interaction rail (`request_user_input` pauses): on with durable
     // runs, where a pause can persist and resume. An AgentConfig path since

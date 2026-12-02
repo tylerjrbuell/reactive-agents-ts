@@ -106,8 +106,15 @@ export interface ChangeRow {
   readonly to: string;
 }
 
-/** The "what will change versus the original" rows; empty when nothing differs. */
-export function changeRows(original: RerunDraft, changes: RunChanges, editedTask = false): ChangeRow[] {
+/**
+ * The hint under the cap field. A Rerun's cap is the run's total; a Fork gets the forking agent's cap
+ * counted past the fork point (framework rule: a fork forked at iteration 4 with a cap of 3 can run 3 more).
+ */
+export const iterationCapHint = (fork: boolean): string =>
+  fork ? "Blank keeps the original cap. A fork may run this many more iterations after the fork point." : "Blank keeps the original cap.";
+
+/** The "what will change versus the original" rows; empty when nothing differs. `fork` words the cap row for a Fork. */
+export function changeRows(original: RerunDraft, changes: RunChanges, editedTask = false, fork = false): ChangeRow[] {
   const keep = (v: string): string => (v === "" ? "default" : v);
   return [
     ...(changes.provider !== undefined ? [{ label: "Provider", from: keep(original.provider), to: changes.provider }] : []),
@@ -118,7 +125,7 @@ export function changeRows(original: RerunDraft, changes: RunChanges, editedTask
         ? [{ label: "Model", from: keep(original.model), to: "the new provider's default" }]
         : []),
     ...(changes.strategy !== undefined ? [{ label: "Strategy", from: keep(original.strategy), to: changes.strategy }] : []),
-    ...(changes.maxIterations !== undefined ? [{ label: "Iteration cap", from: keep(original.maxIterations), to: String(changes.maxIterations) }] : []),
+    ...(changes.maxIterations !== undefined ? [{ label: fork ? "Iterations after the fork point" : "Iteration cap", from: keep(original.maxIterations), to: String(changes.maxIterations) }] : []),
     ...(editedTask ? [{ label: "Instruction", from: "original", to: "edited" }] : []),
   ];
 }
@@ -145,12 +152,13 @@ export function lineageParts(l: RunLineage): { readonly before: string; readonly
 }
 
 /** The changes a run's lineage records, as short words ("model llama3, iteration cap 4"); empty when none. */
-export function changesWords(c: RunChanges): string {
+export function changesWords(c: RunChanges, fork = false): string {
   return [
     ...(c.provider ? [`provider ${c.provider}`] : []),
     ...(c.model ? [`model ${c.model}`] : []),
     ...(c.strategy ? [`strategy ${c.strategy}`] : []),
-    ...(c.maxIterations !== undefined ? [`iteration cap ${c.maxIterations}`] : []),
+    // A fork's cap counts iterations past the fork point, not the run's total.
+    ...(c.maxIterations !== undefined ? [fork ? `${c.maxIterations} iterations after the fork point` : `iteration cap ${c.maxIterations}`] : []),
     ...(c.instructionEdited ? ["instruction edited"] : []),
   ].join(", ");
 }

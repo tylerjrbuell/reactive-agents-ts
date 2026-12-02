@@ -363,12 +363,14 @@ describe("cortexParamsToAgentConfig — reasoning kernel default", () => {
     const c = cortexParamsToAgentConfig({ provider: "test" });
     expect((c.features as { reasoning?: boolean } | undefined)?.reasoning).toBe(true);
   });
-  it("durable runs keep every iteration's checkpoint, so Fork from here keeps working after the next run", () => {
-    // The framework default compacts a finished run to its last checkpoint at the next build of the
-    // same agent id; a fork child (and every later chat turn) shares that id, so a second fork of the
-    // origin used to fail with "No checkpoint at or before iteration N".
+  it("durable runs are built forkable: Cortex sets no retention, so the framework default keeps every checkpoint", () => {
+    // The framework default is `compactCheckpoints: false` (runtime c8915b71b), so a finished run stays
+    // forkable at every iteration with no Cortex override. A `compactCheckpoints: true` here would make a
+    // second fork of the same run fail with "No checkpoint at or before iteration N".
     const c = cortexParamsToAgentConfig({ provider: "test", durableRuns: { enabled: true } });
-    expect((c.durableRuns as { retention?: { compactCheckpoints?: boolean } } | undefined)?.retention?.compactCheckpoints).toBe(false);
+    const retention = (c.durableRuns as { retention?: { compactCheckpoints?: boolean } } | undefined)?.retention;
+    expect(retention?.compactCheckpoints).not.toBe(true);
+    expect(retention).toBeUndefined();
   });
   it("an explicit rawConfig retention wins over the checkpoint default", () => {
     const c = cortexParamsToAgentConfig({
