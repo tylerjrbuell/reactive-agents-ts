@@ -41,6 +41,7 @@ In a chat, these slash commands drive longer work:
 - `/goal`, `/plan`, `/execute` (`/go`), `/loop`, `/schedule`: see [Goals, plans and loops](/features/cortex/goals-plans-loops/). Goal segments, schedule fires and loop ticks stream live into the open chat (tokens, tool chips, to-do updates) like a turn you typed, and reloading the page mid-segment reattaches to it.
 - `/agent on` — opt the chat into agent session control ("let the agent manage this chat"). Off by default.
 - `/tools` — the tool disclosure picker (`auto`, `all`, `discover`; unset, the framework uses `auto` on local and mid models and `discover` on large and frontier models) and the schema budget (`/tools budget 3000`; whole tokens, 500 or more, empty = the framework default of 4000). A saved `index` mode loads as `auto`.
+- `/directories` — extra folders the chat's agent may use besides its workspace (read only unless you allow writes). A quick-bar chip shows once one is set. A chat bound to a saved agent shows that agent's folders read only.
 - `/mcp` — turn an MCP server on for this chat, or `/mcp add <command or URL>`.
 - `/btw <question>` — a read-only side question about the run in progress; never changes the run.
 

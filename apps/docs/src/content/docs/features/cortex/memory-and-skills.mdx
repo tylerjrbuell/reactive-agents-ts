@@ -18,7 +18,7 @@ Two views. **Agent skills**: the skills an agent learned or loaded, kept with it
 
 ## What one run used
 
-The run view and chat inspector **Context** tab opens with the run's knowledge sources: the skills it had active and why (pinned, matched the task, loaded by the agent), the memories it recalled (tier, summary, relevance, importance, the query that surfaced each, linked to the Memory studio), and the memories it wrote. When memory recall ignored memories that claimed what the agent can do with its tools, a note under the recalled list says how many ("3 memories claiming tool access were ignored for this run"), so a stale claim never overrides the tools the run really had. The run view's **Memory** tab shows the tiers a run loaded and flushed. The framework writes a debrief and working memory only when memory is on (Builder, Memory, **Debrief after each run**).
+The run view and chat inspector **Context** tab opens with the run's knowledge sources: the skills it had active and why (pinned, matched the task, loaded by the agent), the memories it recalled (tier, summary, relevance, importance, the query that surfaced each, linked to the Memory studio), and the memories it wrote. When memory recall ignored memories that claimed what the agent can do with its tools, a note under the recalled list says how many ("3 memories claiming tool access were ignored for this run"; the chat inspector shows the same note, from a count the chat server stores on each turn), so a stale claim never overrides the tools the run really had. The run view's **Memory** tab shows the tiers a run loaded and flushed. The framework writes a debrief and working memory only when memory is on (Builder, Memory, **Debrief after each run**).
 
 ## Skills in chat
 
