@@ -31,7 +31,7 @@ const agent = await ReactiveAgents.create()
 const handle = agent.runStream("Compute 137*89, add 4455, divide by 7 — use the calculator for every step.");
 
 handle.status();   // "running" | "paused" | "stopped" | "terminated" | "completed"
-handle.pause();    // freeze at the next iteration boundary
+handle.pause();    // freeze now: cuts an in-flight model call, waits for a running tool
 handle.resume();   // continue from paused
 handle.stop();     // graceful: synthesize, emit StreamCompleted
 handle.terminate(); // hard kill: interrupt the run's fiber tree (in-flight sub-agents included)

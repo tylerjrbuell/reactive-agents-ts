@@ -219,7 +219,7 @@ A durable run that is paused, stopped, loop-guarded, out of budget, timed out, e
 | `resumeOfferOf(kind, { canRetry })` | Which buttons a stop offers: Resume for a pause, Continue and Retry for a stop, Retry with an Adjust path for a failure |
 | `continueBody`, `parseExtraIterations` | The request body for a note and an extra-iterations grant; the framework default is left out |
 | `continueTarget`, `continueKindOf`, `endingSupersededByContinue` | Whether Continue is offered for the latest reply, and one card per stop |
-| `beginControl`, `ackControl`, `settleControl`, `applyControlEvent` | The pending state of a Pause, Stop or Terminate (the framework honours one at the run's next step), including `RunControlRequested` / `RunControlApplied` events (`controlFactsOf`) |
+| `beginControl`, `ackControl`, `settleControl`, `applyControlEvent` | The pending state of a Pause, Stop or Terminate (a model call is cut at once; Pause and Stop wait for a running tool, see [How fast control takes effect](/guides/durable-execution/#how-fast-control-takes-effect)), including `RunControlRequested` / `RunControlApplied` events (`controlFactsOf`) |
 | `controlLabel`, `controlDisabled`, `controlNote` | "Pausing…" / "Stopping…" / "Terminating…", which buttons a pending control turns off, and the plain wait note |
 | `interruptToast`, `controlAckOf` | What to tell the person once the host answered, and a reader for the host's ack |
 

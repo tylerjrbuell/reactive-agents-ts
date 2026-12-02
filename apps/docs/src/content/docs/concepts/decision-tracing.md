@@ -152,6 +152,17 @@ Every trace opens with `run-started` and ends with `run-completed` or, when the 
 - `config` is `{ mechanisms, builder, env }`: resolved mechanism states (lean harness, long horizon, adaptive harness, strategy switching, resolved harness flags, and so on), the builder settings that were set (provider, model, strategy, limits, tool-list sizes and names, requirement and contract counts), and the `RA_*` environment variables that were set. It never contains prompts, API keys, or values of secret-looking variables.
 - `origin` is who started the run: `user` (default), `gateway`, `cortex-chat`, `cortex-utility`, `subagent` (derived for delegated children), `scheduled` or `eval`. Pass it with `agent.run(input, { origin })` or `agent.runStream(input, { origin })`.
 
+## What each model call was made of
+
+Every `llm-exchange` the kernel records says what the request contained, so you can see where a context window went:
+
+- `callId`: one per request, retries included. `tool-call-start`, `tool-call-end` and `signal-rendered` carry `llmCallId`, the `callId` of the request that produced them; `exchangeByCallId` from `@reactive-agents/trace` joins a tool call to its exchange.
+- `contextWindow`: the window used for the call and where it came from (`provider`, `declared` or `capability`).
+- `toolSchemas`: each tool's wire size and estimated tokens. Full schema bodies are recorded only when the tool set changed since the previous request; `resolveToolSchemaBodies` finds them.
+- `context` (think requests): per-section sizes (persona, environment, goal, skills, tool index, task, history, tool results, standing frame, guidance) and the items the window lost since the last request (compacted, compressed or spilled to disk), each reported once. Section `chars` are exact; section `tokens` are estimates, labelled `tokenSource: "estimate"`.
+
+Model calls made outside the kernel's think step get a `callId` and a window, but no tool-schema manifest and no section record. All fields are optional, so older traces read unchanged. Cortex draws its Context tab and LLM call inspector from these fields.
+
 ## Reading the trace: `rax diagnose debrief`
 
 The debrief command folds every rationale-bearing event into a single timeline:

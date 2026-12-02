@@ -19,7 +19,7 @@ Methods that decide who the agent is and which model runs it: identity and promp
 | ------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `withName`         | `(name: string) => this`                    | Display name / `agentId` basis                                                                          |
 | `withAgentId`      | `(id: string) => this`                      | Pin a **stable** `agentId` instead of the generated `${name}-${Date.now()}`. All memory and run data keyed on `agentId` accumulates across builds that share the ID (e.g. a UUID or Cortex session ID) |
-| `withPersona`      | `(persona: AgentPersona) => this`           | Structured steering: `{ name?, role?, background?, instructions?, tone? }`                              |
+| `withPersona`      | `(persona: AgentPersona) => this`           | Structured steering: `{ name?, role?, background?, instructions?, tone?, traits?, responseStyle? }`. `traits` is a string array; `responseStyle` is `"prose"`, `"bullet-points"` or `"structured"`. A bad value throws `PersonaOptionError` |
 | `withSystemPrompt` | `(prompt: string) => this`                  | Custom system prompt; if persona is set, persona text is prepended                                      |
 | `withEnvironment`  | `(context: Record<string, string>) => this` | Extra key/value context merged into the system prompt (framework already injects date/time/tz/platform) |
 

@@ -54,6 +54,13 @@ Tool inputs are validated against their schemas before execution:
 
 Invalid inputs are rejected before the tool handler runs.
 
+The error the model sees is built to be acted on:
+
+- It lists the tool's parameters (names, types, required markers, enum values, and the shape of array items and nested objects), capped at 600 characters. This applies when the framework rejects the arguments and when an MCP server does.
+- An unknown argument name close to a real one gets a suggestion, for example `Did you mean "page_id" instead of "id"?`. Close means it differs only in case or separators, is a substring, or is within edit distance 2. The check is deterministic.
+- A call whose every argument is an unknown parameter name fails validation with the tool's signature instead of running as a bare call. Tools with no parameters still ignore a stray argument.
+- When the same call fails validation twice, the harness asks the model to fix the arguments and call the same tool again, instead of suggesting a different tool with a similar name.
+
 ## Tool Result Compression
 
 Large tool results (e.g. an MCP `list_commits` returning 31K characters) are automatically compressed so the agent receives accurate, structured data instead of garbled truncated JSON.

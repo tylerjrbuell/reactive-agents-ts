@@ -95,7 +95,7 @@ const agent = await ReactiveAgents.create()
 |--------|--------|-------|
 | `.withName(name)` | `string` | Display name; defaults to "agent" |
 | `.withAgentId(id)` | `string` | Override auto-generated ID |
-| `.withPersona(p)` | `{ role?, background?, instructions?, tone? }` | Generates system prompt from fields |
+| `.withPersona(p)` | `{ name?, role?, background?, instructions?, tone?, traits?, responseStyle? }` | Generates system prompt from fields; `traits: string[]`, `responseStyle: "prose" \| "bullet-points" \| "structured"` |
 | `.withSystemPrompt(s)` | `string` | Raw system prompt — overwrites `.withPersona()` |
 | `.withEnvironment(ctx)` | `Record<string, string>` | Key-value pairs injected into system prompt |
 

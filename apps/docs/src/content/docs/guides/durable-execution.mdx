@@ -205,19 +205,53 @@ A loop stop is one kind of stop. Every durable run that does not complete is con
 ```typescript
 const running = agent.run("Research and write up the release");
 // later, from anywhere in the same process:
-await agent.pauseRun(runId);        // takes effect at the next iteration boundary; resolves once persisted
+await agent.pauseRun(runId);        // cuts an in-flight model call; resolves once persisted
 const row = (await agent.listRuns()).find((r) => r.runId === runId);
 // row.status === "paused", row.stop.kind === "user-paused", row.resumable === true
 const resumed = await agent.resumeRun(runId, { note: "Skip the benchmarks." });
 ```
 
-- A pause or stop lands at the next iteration boundary. A tool that is already running finishes first and its result is journaled, so it never runs again on resume.
+- A pause or stop during a model call cuts that call; the run keeps its last committed state. A tool that is already running finishes first and its result is journaled, so it never runs again on resume. See [How fast control takes effect](#how-fast-control-takes-effect).
 - The final checkpoint is the state after the last finished iteration, so resume repeats no completed step or tool call. A failed tool call is not recorded as done and runs again.
 - A resumed run is a durable run again: it checkpoints, shows in `agent.activeRunIds()` and can be paused or stopped again.
 - Resuming a user stop or pause adds a plain "continue where you left off"; a loop stop adds corrective guidance; an error, spent budget or timeout resumes the state as it is. `note` and `extraIterations` work for all of them.
 - The cost on the hot path is one remembered reference per iteration. The final snapshot is serialized once, when the run is interrupted.
 
 A durable chat turn that runs tools carries the same fields on its `ChatReply` (`runId`, `loopStop`, `resumable`). If the run failed, the history note for that turn says what was done and that Continue is available.
+
+### How fast control takes effect
+
+`pause()`, `stop()` and `terminate()` on a `runStream()` handle, and `agent.pauseRun()` / `agent.stopRun()`, act on work that is in flight. They do not wait for the next iteration:
+
+| Verb | During a model call | During a tool call |
+| --- | --- | --- |
+| `pause()` | Cuts the call; the call is issued again after `resume()` | Waits for the tool to return, keeps its result, then pauses |
+| `stop()` | Cuts the call; the run ends through its usual stop exit with its last committed state, so `resumeRun` continues from there | Waits for the tool to return, keeps its result, then stops |
+| `terminate()` | Cuts the call | Cuts the tool |
+
+Pause and stop never cut a running tool, because a cut tool's outcome is unknown and a resumed run would call it again, which can repeat a write. Only `terminate()` cuts a tool. The runtime's tests pin each cut under 500 ms.
+
+Cutting reaches past the fiber:
+
+- **Model requests are aborted.** Anthropic, OpenAI (and the OpenAI-compatible Groq and xAI providers), Gemini and LiteLLM abort the HTTP request when a call is interrupted or hits its timeout, so the provider stops generating. Ollama already did. Gemini's SDK documents its abort as client-side: the connection closes, but Google may still bill tokens generated before the abort.
+- **Tool work is stopped.** An interrupted `shell-execute` or host-mode `code-execute` call kills its whole process group, children included. An interrupted MCP tool call aborts its request, so the server receives `notifications/cancelled`.
+
+Each verb leaves a record:
+
+- `handle.controlEvents()` returns the run's control timeline: one `RunControlRequested` entry when a verb changes the run, and one `RunControlApplied` entry (`requestedAt`, `appliedAt`, `latencyMs`) when the run honors it. A repeated or no-op verb records nothing.
+- The same two events go on the EventBus with the run's `taskId` (`agent.on("RunControlApplied", …)`), and on the `runStream()` itself at every density, so a UI can show "Stopping…" until the run obeys. The applied event comes before the terminal event.
+- After `terminate()`, `StreamCancelled` arrives once the run's in-flight work has been interrupted, waiting at most 1 s, so `controlEvents()` read after the stream ends includes the terminate's `RunControlApplied`.
+
+{/* docs-skip-typecheck */}
+```typescript
+const handle = agent.runStream("Summarize the open issues");
+setTimeout(() => handle.stop({ reason: "enough" }), 2_000);
+for await (const event of handle) {
+  if (event._tag === "RunControlApplied") console.log(`${event.kind} applied in ${event.latencyMs} ms`);
+}
+```
+
+A controller without the interruption seam (a hand-written `RunControllerLike` test double, for example) keeps the old behavior: control takes effect at the next iteration.
 
 ### Tool effects are recorded
 
@@ -230,6 +264,7 @@ On `resumeRun()`, the run reads those rows:
 
 - **Succeeded:** the stored result is injected into the thread. The tool is not run again.
 - **No terminal row (crashed mid-call):** the call is replayed, and the run's trust receipt names it `ambiguous-then-replayed`, so you can see which effects may have run twice.
+- **`interrupted` (a `terminate()` cut the call):** the row records the verb in `interruptKind`. Resume treats it like a crash mid-call: the side effect may have happened, so the call is replayed and the receipt names it `ambiguous-then-replayed`. Existing run stores gain the column when opened.
 
 ```typescript
 async function recoverAfterCrash(crashedRunId: string) {
