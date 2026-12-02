@@ -231,6 +231,18 @@ export class LLMConfig extends Context.Tag("LLMConfig")<
     readonly ollamaTimeoutMs?: number;
 
     /**
+     * How long the Ollama server keeps the model loaded after each call
+     * (Ollama's `keep_alive` request field). A duration string (`"30m"`, `"1h"`),
+     * seconds as a number, `0` to unload right after the call, or a negative
+     * value to keep it loaded indefinitely. A model unloaded between calls pays
+     * its load time again on the next call (see `CompletionResponse.timings.loadMs`).
+     * Sent on every Ollama request: complete(), stream() and completeStructured().
+     *
+     * @default "5m"
+     */
+    readonly ollamaKeepAlive?: string | number;
+
+    /**
      * Per-call hard timeout (ms) for cloud providers
      * (Anthropic/OpenAI/Gemini/LiteLLM and OpenAI-compat siblings).
      *

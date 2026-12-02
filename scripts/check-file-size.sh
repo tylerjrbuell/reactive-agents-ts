@@ -107,6 +107,9 @@ GIANT_BAR=1000
 #            runner.ts stays 944 (cap-proposal delegate line offset by a comment trim).
 # 2026-11-04 runner.ts 944->927: D9 writing-tools resolution extracted to
 #            kernel/contract/strategy-contract.ts.
+# 2026-12-02 llm-provider local.ts 1139->1127 and types.ts 978->960: SHRINK by ollama
+#   timings/keep_alive (usage shaping deduped into providers/ollama-call-facts.ts; ResolvedParams
+#   cluster moved to provider-transparency.ts).
 # 2026-11-10 llm-provider/src/providers/local.ts 1150->1149: SHRINK by token-split honesty
 #            (provider-warden): absent Ollama prompt/eval counts are undefined, not ?? 0.
 # 2026-11-06 tools/src/mcp/mcp-client.ts 1125->1120: SHRINK by Plan 9 Phase 4 stage E;
@@ -246,9 +249,9 @@ SIZE_BASELINE=(
   "runtime/src/runtime.ts:1105"
   "benchmarks/src/tasks/real-world.ts:1481"
   "reasoning/src/kernel/state/kernel-state.ts:1257"
-  "llm-provider/src/providers/local.ts:1139"
+  "llm-provider/src/providers/local.ts:1127"
   "runtime/src/builder/types.ts:1061"
-  "llm-provider/src/types.ts:978"
+  "llm-provider/src/types.ts:960"
   "reasoning/src/kernel/capabilities/act/act.ts:1005"
   "reasoning/src/strategies/reflexion.ts:849"
   "tools/src/mcp/mcp-client.ts:1111"

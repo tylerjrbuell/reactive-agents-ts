@@ -1,6 +1,8 @@
 import { Schema } from "effect";
 import type { ContentBlock, ToolMessageBlock } from "./content-blocks.js";
 import { PriceSourceSchema } from "./price-book/schema.js";
+import { ProviderTimingsSchema, ResolvedParamsSchema, type ProviderTimings, type ResolvedParams } from "./provider-transparency.js";
+export { ProviderTimingsSchema, ResolvedParamsSchema, type ProviderTimings, type ResolvedParams } from "./provider-transparency.js";
 
 // ─── LLM Provider Type ───
 
@@ -625,30 +627,6 @@ export type CompletionRequest = import("./request-seed.js").CompletionSeed & {
  * };
  * ```
  */
-/**
- * Effective parameters the PROVIDER actually resolved and applied for a call —
- * the provider-transparency mechanism. Downstream consumers (Cortex's
- * context-window gauge, the trace/diagnose layers) read these as ground truth
- * instead of re-deriving assumptions (e.g. recomputing num_ctx precedence, which
- * would drift from the provider). Each provider populates what it can; every
- * field is optional. Extend this struct rather than adding ad-hoc response fields.
- */
-export const ResolvedParamsSchema = Schema.Struct({
-  /**
-   * The exact context window (in tokens) the provider used for this call. For
-   * Ollama this is the resolved `options.num_ctx` (request override → explicit
-   * config override → capability recommendation); for fixed-window providers it
-   * is the model's context window. This — not the model's assumed max — is the
-   * correct denominator for context-occupancy reporting.
-   */
-  contextWindow: Schema.optional(Schema.Number),
-  /** The effective max-output-tokens cap the provider applied this call. */
-  maxOutputTokens: Schema.optional(Schema.Number),
-});
-
-/** @see ResolvedParamsSchema */
-export type ResolvedParams = Schema.Schema.Type<typeof ResolvedParamsSchema>;
-
 export const CompletionResponseSchema = Schema.Struct({
   /** Generated response content (text only, no content blocks) */
   content: Schema.String,
@@ -663,6 +641,8 @@ export const CompletionResponseSchema = Schema.Struct({
    * (transparency). Optional — providers populate what they can.
    */
   resolvedParams: Schema.optional(ResolvedParamsSchema),
+  /** Server-measured load / prefill / decode split of this call's wall time (ms). Absent = unreported. */
+  timings: Schema.optional(ProviderTimingsSchema),
   /** Tool calls emitted by the model (if any) */
   toolCalls: Schema.optional(Schema.Array(ToolCallSchema)),
   /** Internal reasoning from thinking models (e.g. <think> blocks from qwen3, DeepSeek-R1) */
@@ -790,6 +770,8 @@ export type StreamEvent =
        * the non-streaming `complete()` path exposes via `CompletionResponse.resolvedParams`.
        */
       readonly resolvedParams?: ResolvedParams;
+      /** Server-measured wall-time split, mirroring `CompletionResponse.timings`. */
+      readonly timings?: ProviderTimings;
     }
   | {
       /** Token-level log probabilities (accumulated over the full response) */

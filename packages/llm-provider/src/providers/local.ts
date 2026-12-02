@@ -14,7 +14,8 @@ import type {
     ToolCall,
     TokenLogprob,
 } from '../types.js'
-import { estimateTokenCount, LOCAL_COST_FIELDS } from '../token-counter.js'
+import { estimateTokenCount } from '../token-counter.js'
+import { ollamaUsage, resolveOllamaKeepAlive, withOllamaTimings } from './ollama-call-facts.js'
 import { retryStreamBeforeFirstEmission, withRetryAndTimeout } from '../retry.js'
 import { getProviderDefaultModel } from '../provider-defaults.js'
 import { resolveCapability, registerProbedCapability } from '../capability-resolver.js'
@@ -413,7 +414,7 @@ export const LocalProviderLive = Layer.effect(
                                 ...ollamaToolRequestFields(request),
                                 stream: false,
                                 ...(think !== undefined ? { think } : {}),
-                                keep_alive: '5m',
+                                keep_alive: resolveOllamaKeepAlive(config),
                                 options: {
                                     temperature:
                                         request.temperature ??
@@ -449,9 +450,6 @@ export const LocalProviderLive = Layer.effect(
                     const thinkingContent =
                         (response.message as { thinking?: string } | undefined)
                             ?.thinking || undefined
-                    // Absent count = unknown (undefined), never a measured 0.
-                    const inputTokens = response.prompt_eval_count
-                    const outputTokens = response.eval_count
 
                     // M12 Hook 1/7 — give the provider adapter first crack at
                     // normalizing tool_calls from the raw response (e.g., qwen3
@@ -525,12 +523,9 @@ export const LocalProviderLive = Layer.effect(
                         stopReason: hasToolCalls
                             ? ('tool_use' as const)
                             : mapStopReason(response.done_reason, 'ollama'),
-                        usage: {
-                            inputTokens,
-                            outputTokens,
-                            totalTokens: (inputTokens ?? 0) + (outputTokens ?? 0),
-                            ...LOCAL_COST_FIELDS, // Local models are free ($0, price-book)
-                        },
+                        // Usage + load/prefill/decode timings: ./ollama-call-facts.ts.
+                        usage: ollamaUsage(response),
+                        ...withOllamaTimings(response),
                         model: response.model ?? model,
                         toolCalls,
                         ...(thinkingContent
@@ -680,7 +675,7 @@ export const LocalProviderLive = Layer.effect(
                                     tools: toOllamaTools(request.tools),
                                     stream: true,
                                     ...(think !== undefined ? { think } : {}),
-                                    keep_alive: '5m',
+                                    keep_alive: resolveOllamaKeepAlive(config),
                                     options: {
                                         temperature:
                                             request.temperature ??
@@ -886,16 +881,9 @@ export const LocalProviderLive = Layer.effect(
                                         }
                                         emit.single({
                                             type: 'usage',
-                                            usage: {
-                                                // Absent = unknown (undefined), never a measured 0.
-                                                inputTokens: chunk.prompt_eval_count,
-                                                outputTokens: chunk.eval_count,
-                                                totalTokens:
-                                                    (chunk.prompt_eval_count ??
-                                                        0) +
-                                                    (chunk.eval_count ?? 0),
-                                                ...LOCAL_COST_FIELDS,
-                                            },
+                                            // The done chunk carries the final counts and *_duration fields.
+                                            usage: ollamaUsage(chunk),
+                                            ...withOllamaTimings(chunk),
                                             // Provider transparency: exact context window used this call.
                                             // F7: reuses the single numCtx binding from stream setup.
                                             ...(numCtx !== undefined
@@ -1029,7 +1017,7 @@ export const LocalProviderLive = Layer.effect(
                                     stream: false,
                                     format: ollamaFormat,
                                     ...(think !== undefined ? { think } : {}),
-                                    keep_alive: '5m',
+                                    keep_alive: resolveOllamaKeepAlive(config),
                                     options: {
                                         temperature:
                                             request.temperature ??

@@ -65,7 +65,7 @@ export const createLLMProviderLayer = (
   provider: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test" = "anthropic",
   testScenario?: TestTurn[],
   model?: string,
-  modelParams?: { thinking?: boolean; thinkingOptions?: import("./thinking/index.js").ThinkingOptions; temperature?: number; maxTokens?: number; numCtx?: number; seed?: number; ollamaTimeoutMs?: number; baseUrl?: string; apiKey?: string; headers?: Record<string, string> },
+  modelParams?: { thinking?: boolean; thinkingOptions?: import("./thinking/index.js").ThinkingOptions; temperature?: number; maxTokens?: number; numCtx?: number; seed?: number; ollamaTimeoutMs?: number; ollamaKeepAlive?: string | number; baseUrl?: string; apiKey?: string; headers?: Record<string, string> },
   circuitBreaker?: Partial<CircuitBreakerConfig> | false,
   pricingRegistry?: PricingRegistry,
 ) => {
@@ -90,6 +90,8 @@ export const createLLMProviderLayer = (
   // Run-level decoding seed (LLMConfig.defaultSeed); a per-request seed still wins.
   if (modelParams?.seed !== undefined) configOverrides.defaultSeed = modelParams.seed;
   if (modelParams?.ollamaTimeoutMs !== undefined) configOverrides.ollamaTimeoutMs = modelParams.ollamaTimeoutMs;
+  // How long Ollama keeps the model loaded between calls (LLMConfig.ollamaKeepAlive; default "5m").
+  if (modelParams?.ollamaKeepAlive !== undefined) configOverrides.ollamaKeepAlive = modelParams.ollamaKeepAlive;
   // Single generic override: apiKey is read by every adapter; baseUrl/headers
   // by the OpenAI-compatible ones — see LLMConfig.providerConfig JSDoc.
   if (modelParams?.baseUrl !== undefined || modelParams?.apiKey !== undefined || modelParams?.headers !== undefined) {

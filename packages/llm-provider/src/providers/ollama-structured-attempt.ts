@@ -2,14 +2,14 @@
  * One Ollama `completeStructured()` attempt, read off the non-streaming chat
  * response: content, usage, stop reason and thinking size.
  *
- * Ollama has no `mapOllamaResponse`; the complete() path builds usage inline
- * from `prompt_eval_count` / `eval_count`. This mirrors that for the
- * structured path so the structured-usage sink (and its per-attempt report)
- * is populated for the local provider too.
+ * Usage comes from the shared `ollamaUsage` (`prompt_eval_count` /
+ * `eval_count`), the same shaping the complete() and stream() paths use, so
+ * the structured-usage sink (and its per-attempt report) is populated for the
+ * local provider too.
  */
 import { reportedStopReason } from '../params/stop-reason.js'
 import type { StructuredAttemptResult } from '../structured-parse-retry.js'
-import { LOCAL_COST_FIELDS } from '../price-book/price-usage.js'
+import { ollamaUsage } from './ollama-call-facts.js'
 
 /** The fields of an Ollama chat response a structured attempt reads. */
 export type OllamaStructuredResponse = {
@@ -28,19 +28,12 @@ export type OllamaStructuredResponse = {
 export function ollamaStructuredAttempt(
     response: OllamaStructuredResponse
 ): StructuredAttemptResult {
-    // Absent count = unknown (undefined), never a measured 0.
-    const inputTokens = response.prompt_eval_count
-    const outputTokens = response.eval_count
     const stopReason = reportedStopReason(response.done_reason, 'ollama')
     const thinking = response.message?.thinking
     return {
         content: response.message?.content ?? '',
-        usage: {
-            inputTokens,
-            outputTokens,
-            totalTokens: (inputTokens ?? 0) + (outputTokens ?? 0),
-            ...LOCAL_COST_FIELDS, // Local models are free ($0, price-book)
-        },
+        // Same usage shaping as complete() and stream() (./ollama-call-facts.ts).
+        usage: ollamaUsage(response),
         ...(stopReason !== undefined ? { stopReason } : {}),
         ...(typeof thinking === 'string' && thinking.length > 0
             ? { thinkingChars: thinking.length }

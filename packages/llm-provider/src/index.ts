@@ -189,6 +189,7 @@ export type {
   TruncationStrategy,
   StructuredOutputCapabilities,
   TokenLogprob,
+  ProviderTimings,
 } from "./types.js";
 
 // ─── Schemas ───
@@ -210,6 +211,7 @@ export {
   ToolCallSchema,
   isToolCallRequired,
   CompletionResponseSchema,
+  ProviderTimingsSchema,
   makeCacheable,
   isImageSource,
 } from "./types.js";
