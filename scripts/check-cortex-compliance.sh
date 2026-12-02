@@ -34,6 +34,10 @@
 # red-on-cut by apps/cortex/server/tests/check-cortex-compliance.test.ts.
 
 set -u
+# Byte-wise matching: the patterns are ASCII, and grep/awk under a UTF-8 locale took ~2x as
+# long (0.87 s vs 0.46 s on 2026-12-02), over the 1 s pre-commit budget once the repo CLI is
+# added. Counts were identical in both locales (--measure diff).
+export LC_ALL=C
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CORTEX_DIR="$ROOT/apps/cortex"

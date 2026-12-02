@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test"
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { spawnSync } from "node:child_process"
+import { createRequire } from "node:module"
 import { main, type Streams } from "../src/cli.ts"
 import { preBash } from "../src/commands/hook.ts"
 import { describeRun, pruneRunLogs } from "../src/commands/test.ts"
@@ -192,7 +193,11 @@ describe("pre-commit hook blocks the 6ec74ba62 case", () => {
     cpSync(join(REPO_ROOT, "tools", "repo", "src"), join(r, "tools", "repo", "src"), { recursive: true })
     mkdirSync(join(r, ".githooks"))
     cpSync(join(REPO_ROOT, ".githooks", "pre-commit"), join(r, ".githooks", "pre-commit"))
-    symlinkSync(join(REPO_ROOT, "node_modules"), join(r, "node_modules"))
+    // Link the node_modules the CLI really resolves its deps from. In a git worktree under
+    // .claude/worktrees/ that is the main checkout's (found by walking up), and
+    // REPO_ROOT/node_modules can be missing or an empty dir holding only .cache.
+    const deps = dirname(dirname(createRequire(join(REPO_ROOT, "tools", "repo", "src", "cli.ts")).resolve("yaml/package.json")))
+    symlinkSync(deps, join(r, "node_modules"))
     writeFileSync(
       join(r, "tools", "repo", "checks.json"),
       checksJson([entry({ id: "catalog-coverage", script: "builtin:catalog-coverage", scope: ["tools/repo/catalog.json"], stages: ["ci", "pre-commit"] })]),
