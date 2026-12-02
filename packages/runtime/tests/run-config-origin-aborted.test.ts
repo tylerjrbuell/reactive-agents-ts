@@ -22,6 +22,7 @@ process.env.REACTIVE_AGENTS_TRACE_DIR = TRACE_DIR;
 delete process.env.REACTIVE_AGENTS_TRACE;
 
 const SECRET = "sk-ant-SUPERSECRET-0123456789";
+const PIN_HOME = "/home/pin-user/private-ra-home";
 
 afterAll(() => {
   if (PRIOR_DIR === undefined) delete process.env.REACTIVE_AGENTS_TRACE_DIR;
@@ -29,6 +30,7 @@ afterAll(() => {
   if (PRIOR_FLAG !== undefined) process.env.REACTIVE_AGENTS_TRACE = PRIOR_FLAG;
   delete process.env.RA_SAFE_PIN_FLAG;
   delete process.env.RA_PIN_API_KEY;
+  delete process.env.RA_PIN_HOME_DIR;
   rmSync(TRACE_DIR, { recursive: true, force: true });
 });
 
@@ -41,6 +43,7 @@ describe("run-started config + origin", () => {
   test("config is populated, deterministic, secret-free; origin defaults to user", async () => {
     process.env.RA_SAFE_PIN_FLAG = "1";
     process.env.RA_PIN_API_KEY = SECRET;
+    process.env.RA_PIN_HOME_DIR = PIN_HOME;
     const agent = await ReactiveAgents.create()
       .withTestScenario([{ text: "FINAL ANSWER: ok" }])
       .withSystemPrompt(`never leak ${SECRET}`)
@@ -64,8 +67,10 @@ describe("run-started config + origin", () => {
     expect(cfg.mechanisms.leanHarness).toBe(false);
     expect(typeof cfg.mechanisms.lazyDisclosure).toBe("boolean");
     expect(cfg.env.RA_SAFE_PIN_FLAG).toBe("1");
-    expect(cfg.env.RA_PIN_API_KEY).toBeUndefined();
+    expect(cfg.env.RA_PIN_API_KEY).toBe("<redacted>");
+    expect(cfg.env.RA_PIN_HOME_DIR).toBe("<set>");
     expect(JSON.stringify(started)).not.toContain(SECRET);
+    expect(JSON.stringify(started)).not.toContain(PIN_HOME);
     expect(started.origin).toBe("user");
   });
 
@@ -642,7 +647,25 @@ describe("pure helpers", () => {
     const b = buildRunConfigSnapshot({ config: base, provider: "p", model: "m", lean: false, env: { RA_X: "1", RA_TOKEN_Q: SECRET } });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     expect(JSON.stringify(a)).not.toContain(SECRET);
-    expect(a.env).toEqual({ RA_X: "1" });
+    expect(a.env).toEqual({ RA_TOKEN_Q: "<redacted>", RA_X: "1" });
+  });
+
+  test("env records only boolean/number values: a path or free text records <set>, a secret name <redacted>", () => {
+    const home = "/home/someone/.ra-test-home";
+    const s = buildRunConfigSnapshot({
+      config: base, provider: "p", model: "m", lean: false,
+      env: {
+        RA_TEST_REAL_HOME: home, RA_ABL_CAL_DIR: "./cal dir", RA_NOTE: "free text",
+        RA_FLAG: " on ", RA_N: "-2.5", RA_SEED: "4000", RA_BOOL: "False",
+        RA_PIN_API_KEY: SECRET, RA_EMPTY: "", NOT_RA: home,
+      },
+    });
+    expect(s.env).toEqual({
+      RA_ABL_CAL_DIR: "<set>", RA_BOOL: "False", RA_FLAG: "on", RA_N: "-2.5",
+      RA_NOTE: "<set>", RA_PIN_API_KEY: "<redacted>", RA_SEED: "4000", RA_TEST_REAL_HOME: "<set>",
+    });
+    expect(JSON.stringify(s)).not.toContain(home);
+    expect(JSON.stringify(s)).not.toContain(SECRET);
   });
 
   test("snapshot is size-bounded", () => {

@@ -11,7 +11,8 @@
  * Invariants:
  *  - Deterministic: fixed key order, sorted env keys, sorted tool names.
  *  - Secret-free: no prompts, no API/signing keys, no env values for keys that
- *    look secret, no `taskContext`/`environmentContext` values. Tool lists are
+ *    look secret, no path or free-text env values (only booleans/numbers), no
+ *    `taskContext`/`environmentContext` values. Tool lists are
  *    names/counts only. Directory paths appear only for the additional roots
  *    a developer granted (`builder.tools.additionalRoots`).
  *  - Size-bounded: lists are capped; the whole document is capped at
@@ -39,9 +40,10 @@ import type { RunSkillsRecord } from "./bootstrap/skill-resolve.js";
 /** Hard cap on the serialized snapshot (chars). */
 export const RUN_CONFIG_MAX_CHARS = 8 * 1024;
 const LIST_CAP = 50;
-const ENV_VALUE_CAP = 120;
 
 const SECRET_ENV_NAME = /KEY|TOKEN|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL/i;
+/** Values recorded verbatim: booleans and numbers. Anything else (paths, free text) records `<set>`. */
+const FLAG_ENV_VALUE = /^(?:true|false|on|off|yes|no|-?\d+(?:\.\d+)?)$/i;
 
 /** The snapshot document. */
 export type RunConfigSnapshot = {
@@ -65,14 +67,19 @@ export type RunConfigSnapshot = {
   readonly truncated?: true;
 };
 
-/** `RA_*` env vars that are set, minus secret-looking names; sorted; values capped. */
+/**
+ * `RA_*` env vars that are set (non-empty), sorted. A secret-looking name records
+ * `<redacted>`; a boolean or number value records trimmed; any other value
+ * (a path, free text) records `<set>`, so traces never carry home directories.
+ * Same rule as the benchmarks provenance `raEnvFlags`.
+ */
 export function readRaEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of Object.keys(env).sort()) {
-    if (!name.startsWith("RA_") || SECRET_ENV_NAME.test(name)) continue;
-    const v = env[name];
+    if (!name.startsWith("RA_")) continue;
+    const v = env[name]?.trim();
     if (v === undefined || v === "") continue;
-    out[name] = v.length > ENV_VALUE_CAP ? `${v.slice(0, ENV_VALUE_CAP)}…` : v;
+    out[name] = SECRET_ENV_NAME.test(name) ? "<redacted>" : FLAG_ENV_VALUE.test(v) ? v : "<set>";
   }
   return out;
 }
