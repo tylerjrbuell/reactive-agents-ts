@@ -190,6 +190,7 @@ export function agentConfigToBuilderCalls(config: AgentConfig): readonly Builder
           enableStrategySwitching: r?.enableStrategySwitching,
           maxStrategySwitches: r?.maxStrategySwitches,
           fallbackStrategy: r?.fallbackStrategy ? r.fallbackStrategy : undefined,
+          maxIterations: r?.maxIterations,
           auditRationale: r?.auditRationale,
           synthesis: r?.synthesis,
           synthesisModel: r?.synthesisModel,

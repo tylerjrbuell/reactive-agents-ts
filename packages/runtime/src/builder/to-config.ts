@@ -197,6 +197,8 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
     if (ro?.enableStrategySwitching !== undefined) r["enableStrategySwitching"] = ro.enableStrategySwitching;
     if (ro?.maxStrategySwitches !== undefined) r["maxStrategySwitches"] = ro.maxStrategySwitches;
     if (ro?.fallbackStrategy) r["fallbackStrategy"] = ro.fallbackStrategy;
+    // The declared value only; the effective cap is `execution.maxIterations` below.
+    if (ro?.maxIterations !== undefined) r["maxIterations"] = ro.maxIterations;
     if (ro?.auditRationale !== undefined) r["auditRationale"] = ro.auditRationale;
     if (ro?.harness !== undefined) r["harness"] = ro.harness;
     if (ro?.synthesis !== undefined) r["synthesis"] = ro.synthesis;

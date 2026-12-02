@@ -47,6 +47,8 @@ export const ReasoningConfigSchema = Schema.Struct({
   enableStrategySwitching: Schema.optional(Schema.Boolean),
   maxStrategySwitches: Schema.optional(Schema.Number),
   fallbackStrategy: Schema.optional(Schema.String),
+  /** Iteration cap, as `.withReasoning({ maxIterations })`. `execution.maxIterations` wins when both are set. */
+  maxIterations: ReasoningOptionsJsonSchema.fields.maxIterations,
   /** Opt-in: emit per-tool-call decision rationale into the debrief (audit feature; speed/token tax on smaller models). */
   auditRationale: Schema.optional(Schema.Boolean),
   /** Harness mechanism switches (W3). Set via `.withHarness({...})`; precedence config over environment variable over built-in default. */
@@ -384,6 +386,7 @@ export const CostTrackingConfigSchema = Schema.Struct({
 });
 
 export const ExecutionConfigSchema = Schema.Struct({
+  /** Iteration cap (`.withMaxIterations(n)`). Wins over `reasoning.maxIterations` when both are set. */
   maxIterations: Schema.optional(Schema.Number),
   minIterations: Schema.optional(Schema.Number),
   timeoutMs: Schema.optional(Schema.Number),

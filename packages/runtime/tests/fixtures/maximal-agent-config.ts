@@ -26,6 +26,8 @@ export const MAXIMAL_CONFIG: AgentConfig = {
     enableStrategySwitching: true,
     maxStrategySwitches: 3,
     fallbackStrategy: "reactive",
+    // Differs from execution.maxIterations (12) so the roundtrip sees both.
+    maxIterations: 9,
     auditRationale: true,
     synthesis: "deep",
     synthesisModel: "claude-haiku-4-5",
