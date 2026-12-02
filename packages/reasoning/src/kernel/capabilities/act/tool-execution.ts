@@ -396,14 +396,19 @@ function normalizeObservation(toolName: string, result: string, exposedTools?: R
       const exitCode =
         typeof shell.exitCode === "number" ? shell.exitCode : undefined;
 
-      if (mainOutput.trim().length > 0) {
-        if (exitCode !== undefined && exitCode !== 0 && errOutput.trim().length > 0) {
-          return `${mainOutput}\n\n[stderr]\n${errOutput}`;
-        }
-        return mainOutput;
+      // Stderr is part of a command's outcome on success too: `bun test`
+      // prints its banner on stdout and its results on stderr, so dropping
+      // stderr on exit 0 left the model unable to confirm a pass. When stderr
+      // is non-empty it is kept, with the exit code, whatever the exit code.
+      // With empty stderr, a non-zero exit code is still named so the model
+      // can tell the command failed; exit 0 leaves stdout alone (no growth).
+      // The compression step after this one bounds the combined text.
+      const hasOut = mainOutput.trim().length > 0;
+      const exitTag = exitCode !== undefined ? `\n\n[exit code ${exitCode}]` : "";
+      if (errOutput.trim().length > 0) {
+        return hasOut ? `${mainOutput}\n\n[stderr]\n${errOutput}${exitTag}` : `${errOutput}${exitTag}`;
       }
-
-      if (errOutput.trim().length > 0) return errOutput;
+      if (hasOut) return exitCode !== undefined && exitCode !== 0 ? `${mainOutput}${exitTag}` : mainOutput;
     }
 
     if (typeof parsed.subAgentName === "string" && typeof parsed.summary === "string") {
