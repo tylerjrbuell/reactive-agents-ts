@@ -200,6 +200,65 @@ describe("validateToolInput", () => {
     expect(result).toEqual({ coins: ["BTC"] });
   });
 
+  describe("a JSON-encoded array string for an array param (report class C3b)", () => {
+    const pagesDef = makeDef([
+      {
+        name: "pages",
+        type: "array",
+        items: { type: "object", properties: { content: { type: "string" } } },
+        description: "Pages",
+        required: true,
+      },
+    ]);
+    const tagsDef = makeDef([
+      { name: "tags", type: "array", items: { type: "string" }, description: "Tags", required: true },
+    ]);
+
+    it("parses an array of objects whole; a comma inside a value does not split it", async () => {
+      // qwen3.5 sent notion-create-pages `pages` as a string; the comma split
+      // turned each object into string fragments.
+      const pages = JSON.stringify([{ content: "a, b" }, { content: "c" }]);
+      const result = await Effect.runPromise(validateToolInput(pagesDef, { pages }));
+      expect(result).toEqual({ pages: [{ content: "a, b" }, { content: "c" }] });
+    });
+
+    it("parses a JSON array of strings", async () => {
+      const result = await Effect.runPromise(validateToolInput(tagsDef, { tags: '["a","b"]' }));
+      expect(result).toEqual({ tags: ["a", "b"] });
+    });
+
+    it("repairs a trailing comma through the shared lenient helper", async () => {
+      const result = await Effect.runPromise(validateToolInput(tagsDef, { tags: ' ["a", "b",] ' }));
+      expect(result).toEqual({ tags: ["a", "b"] });
+    });
+
+    it("still comma-splits a plain list", async () => {
+      const result = await Effect.runPromise(validateToolInput(tagsDef, { tags: "a,b" }));
+      expect(result).toEqual({ tags: ["a", "b"] });
+    });
+
+    it("falls back to the comma split for malformed or truncated input, without crashing", async () => {
+      expect(await Effect.runPromise(validateToolInput(tagsDef, { tags: "[" }))).toEqual({ tags: ["["] });
+      expect(await Effect.runPromise(validateToolInput(tagsDef, { tags: "[a, b" }))).toEqual({ tags: ["[a", "b"] });
+      expect(await Effect.runPromise(validateToolInput(tagsDef, { tags: '["a", "b"' }))).toEqual({
+        tags: ['["a"', '"b"'],
+      });
+    });
+
+    it("a parsed array still meets the object-item check", async () => {
+      const error = await Effect.runPromise(
+        validateToolInput(pagesDef, { pages: '["title"]' }).pipe(Effect.flip),
+      );
+      expect(error.received).toBe("string at index 0");
+    });
+
+    it("does not change the caller's arguments object", async () => {
+      const args = { pages: '[{"content":"x"}]' };
+      await Effect.runPromise(validateToolInput(pagesDef, args));
+      expect(args.pages).toBe('[{"content":"x"}]');
+    });
+  });
+
   it("should coerce stringified boolean 'true'/'false' for boolean params", async () => {
     // Repro: qwen3.5 / cogito emit `"full": "true"` instead of `"full": true`.
     // Surfaced in Phase-A context-stress bench 2026-06-01 — recall tool dropped

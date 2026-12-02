@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import type { ToolDefinition, ToolParameter } from "../types.js";
 import { ToolValidationError } from "../errors.js";
 import { healEnumArg } from "../skills/arg-healing.js";
+import { repairJsonLenient } from "../healing/json-repair.js";
 import { jsonSchemaSingleType } from "../mcp/json-schema-type.js";
 import { didYouMeanHint } from "./param-suggestion.js";
 
@@ -147,7 +148,7 @@ export const validateToolInput = (
     }
 
     for (const param of definition.parameters) {
-      const value = args[param.name];
+      let value = args[param.name];
 
       // Treat null the same as undefined — many LLMs (especially smaller models)
       // emit "param": null for fields they intended to omit.
@@ -175,10 +176,27 @@ export const validateToolInput = (
         continue;
       }
 
-      // Coerce string → array: models (especially small ones) often pass "a,b" instead of ["a","b"]
+      // Coerce string → array. A JSON-encoded array ("[{...}]") is parsed with
+      // the package's one lenient repair helper first: comma-splitting it broke
+      // an array of objects into string fragments (qwen3.5 `pages` for
+      // notion-create-pages, small-model regression report class C3b). A plain
+      // list ("a,b") is still comma-split; so is text that does not repair to
+      // an array. A truncated array ("[" or "[{...") is not closed here: that
+      // would silently drop what the model meant, so it falls back too. The
+      // parsed array then meets the type and item checks below.
       if (param.type === "array" && typeof value === "string") {
-        validated[param.name] = value.split(",").map((s) => s.trim()).filter(Boolean);
-        continue;
+        const trimmed = value.trim();
+        const repaired = trimmed.startsWith("[") ? repairJsonLenient(trimmed) : undefined;
+        if (
+          repaired?.ok === true &&
+          Array.isArray(repaired.value) &&
+          !repaired.edits.some((e) => e.kind === "close-container")
+        ) {
+          value = repaired.value;
+        } else {
+          validated[param.name] = value.split(",").map((s) => s.trim()).filter(Boolean);
+          continue;
+        }
       }
 
       // Coerce stringified boolean: small models (qwen3.5, cogito) emit
