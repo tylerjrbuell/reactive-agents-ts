@@ -41,7 +41,8 @@ With controller features enabled:
   controller: {
     earlyStop: true,           // Stop when entropy converges
     strategySwitch: true,      // Switch strategy on flat entropy
-  },
+    toolFailureRedirect: true, // Nudge after the same tool fails twice in a row
+  },                           // keys you leave out keep their defaults
   telemetry: true,             // Opt in to anonymous usage data (default in config is off)
 })
 ```
@@ -84,7 +85,20 @@ The sensor tracks entropy over time and classifies the trajectory shape:
 
 ## Reactive Controller
 
-When enabled, the controller evaluates entropy data after each reasoning step and can trigger **10 types of interventions** — 3 core decisions plus 7 intelligence decisions added by the Living Intelligence System:
+When enabled, the controller evaluates entropy and tool results after each reasoning step and can make **three decisions**: early stop, strategy switch and tool-failure redirect. Each one has a `controller` flag. Earlier releases listed more decision types (context compression, temperature adjust, skill activate, prompt switch, tool inject, memory boost, skill reinject, human escalate); their evaluators never changed a run and were removed.
+
+### Turning One Decision Off
+
+Each `controller` key merges over its default on its own, so you can switch off one decision and keep the others:
+
+<!-- docs-skip-typecheck -->
+```typescript
+.withReactiveIntelligence({
+  controller: { earlyStop: false }, // strategy switch and tool-failure redirect stay on
+})
+```
+
+The controller honors these flags for every decision it makes. Before this fix, passing any `controller` object replaced the whole default: `{ earlyStop: false }` also switched off strategy switching and the tool-failure redirect, and no controller ran at all. A config with `earlyStop`, `strategySwitch` and `contextCompression` all off composes no controller, so the tool-failure redirect does not run either unless you set `toolFailureRedirect: true`. `run-started.config` records the resolved flags as `mechanisms.reactiveController` (`{ composed, earlyStop, strategySwitch, toolFailureRedirect }`).
 
 ### Early Stop
 
@@ -98,55 +112,34 @@ When entropy converges (decreasing scores for 2+ consecutive iterations) and the
 // Saved 5 iterations (maxIterations was 10)
 ```
 
-### Context Compression
-
-When context pressure exceeds 80%, the controller recommends compressing tool results and older conversation history to free up context window space before the agent's output quality degrades.
+Flag: `controller.earlyStop` (default `true`).
 
 ### Strategy Switch
 
 When entropy is flat for 3+ iterations with high behavioral loop scores, the controller recommends switching from the current reasoning strategy to an alternative (e.g., ReAct to plan-execute-reflect). The switch only runs when strategy switching is enabled with `.withReasoning({ enableStrategySwitching: true })`, which is off by default.
 
-### Temperature Adjust
+Flag: `controller.strategySwitch` (default `true`).
 
-When semantic entropy diverges over 3+ iterations, the controller lowers the temperature by 0.1 to reduce hallucination risk.
+### Tool-Failure Redirect
 
-### Skill Activate
+When the same tool fails in 2 or more consecutive batches, the controller nudges the model to change its approach. This signal does not depend on entropy: a model retrying a broken tool can look confident. If the model ignores the nudge and repeats the identical failing call (same tool, same arguments), a later redirect stops the run early. A batch that no longer calls the failing tool counts as a changed approach and fires nothing.
 
-When entropy patterns match a high-confidence skill's task categories, the controller pre-activates the skill by injecting its instructions into context.
+Flag: `controller.toolFailureRedirect` (default `true`; set `false` to turn it off).
 
-### Prompt Switch
+### Observing Decisions
 
-When entropy has been flat for 4+ iterations, the controller switches to a different prompt variant (selected by the Thompson Sampling bandit).
-
-### Tool Inject
-
-When high structural entropy signals a knowledge gap and tools are available, the controller injects a tool (preferring `web-search`) into the active tool set.
-
-### Memory Boost
-
-When the agent is stuck with keyword/recent retrieval, the controller switches to semantic RAG to provide better context.
-
-### Skill Reinject
-
-When context compaction removes skill content (detected via `<skill_content>` XML tags), the controller re-injects the skill.
-
-### Human Escalate
-
-When 3+ different decision types have been tried and entropy remains high, the controller emits an `AgentNeedsHuman` event and pauses.
-
-### Creator Control
-
-All controller decisions can be intercepted and overridden:
+`onControllerDecision` is called for each `ReactiveDecision` event:
 
 <!-- docs-skip-typecheck -->
 ```typescript
 .withReactiveIntelligence({
   onControllerDecision: (decision, ctx) => {
-    if (decision.decision === "human-escalate") return "reject";
-    return "accept";
+    console.log(`iteration ${ctx.iteration}: ${decision.decision}`);
   },
 })
 ```
+
+The hook's type allows returning `"accept"` or `"reject"`, but the runtime does not read the return value today: the hook observes decisions, it does not override them. To prevent a decision, turn off its `controller` flag.
 
 ## Local Learning Engine
 
@@ -241,7 +234,7 @@ Entropy scoring is event-driven. All reasoning strategies publish `ReasoningStep
 
 Key events:
 - `EntropyScored` — fired after each thought is scored (composite, sources, trajectory)
-- `ReactiveDecision` — fired when the controller triggers an intervention (early-stop, compress, switch-strategy)
+- `ReactiveDecision` — fired when the controller triggers an intervention (early-stop, switch-strategy, tool-failure-redirect)
 
 ```typescript
 const agent = await ReactiveAgents.create()
@@ -274,8 +267,9 @@ interface ReactiveIntelligenceConfig {
     branching?: boolean;           // default: false
     contextCompression?: boolean;  // deprecated: no effect (evaluator removed)
     strategySwitch?: boolean;      // default: true
+    toolFailureRedirect?: boolean; // default: true
     causalAttribution?: boolean;   // default: false
-  };
+  };                               // each key merges over its default on its own
   learning: {
     banditSelection?: boolean;   // default: true
     skillSynthesis?: boolean;    // default: true

@@ -92,6 +92,7 @@ agent.withHarness({
 | `autoTick` | `boolean` | `true` | `RA_AUTO_TICK` (`=0` to disable) |
 | `bookkeepingRefund` | `boolean` | `true` | `RA_BOOKKEEPING_REFUND` (`=0` to disable) |
 | `repetitionBackstop` | `{ maxCalls?, iterationFraction? }` | `{ iterationFraction: 0.75 }` | none — config-only |
+| `disabledGuards` | `string[]` (guard ids from `GUARD_IDS`) | `[]` (every guard on) | none — config-only; for measurement and ablation, see [Disabling a guard](#disabling-a-guard-for-measurement) |
 
 `budgetAnswerTurn` is on by default since v0.19.0. When a run holds tool
 evidence and only the answer is missing, the last think call its iteration
@@ -112,6 +113,29 @@ listed as `unresolved` on `result.metadata.extensions.checklist`.
 `repetitionBackstop` caps how many times one tool may run with new arguments
 while its results still add information: `ceil(maxIterations * iterationFraction)`
 iterations' worth of calls, or a plain `maxCalls` count, which wins.
+
+### Disabling a guard for measurement
+
+`disabledGuards` switches off named act-time tool-call guards, so you can
+measure what one guard does: run the same tasks with and without it and compare
+(an ablation), or replay a forked run without it. It is not a production
+setting; every guard stays on by default.
+
+<!-- docs-skip-typecheck -->
+```typescript
+.withHarness({ disabledGuards: ["repetition_guard"] })
+```
+
+Each guard is named by the id it reports in its `guard-fired` event.
+`GUARD_IDS` (exported from `@reactive-agents/reasoning`) lists them in the order the kernel runs them:
+`write_before_read_guard`, `blocked_guard`, `available_tool_guard`,
+`duplicate_guard`, `side_effect_guard`, `repetition_guard`,
+`meta_tool_dedup_guard`, `unconsumed_evidence_guard`. A disabled guard never
+refuses a call; the others run in their usual order. The tool policy gate
+(allowed and forbidden tools) is not a guard and stays on. An id that names no
+guard is ignored, not an error. `run-started.config` records the guards a run
+switched off as `mechanisms.disabledGuards` and the unknown ids as
+`mechanisms.ignoredGuardIds` (both `[]` by default).
 
 `actOrAnswer: true` handles an iteration where the model replies without calling a
 tool while tool work is still outstanding (a required tool not yet called, a

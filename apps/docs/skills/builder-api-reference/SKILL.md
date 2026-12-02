@@ -98,7 +98,7 @@ const agent = await ReactiveAgents.create()
 | `.withAgentId(id)` | `string` | Override auto-generated ID |
 | `.withPersona(p)` | `{ name?, role?, background?, instructions?, tone?, traits?, responseStyle? }` | Generates system prompt from fields; `traits: string[]`, `responseStyle: "prose" \| "bullet-points" \| "structured"` |
 | `.withSystemPrompt(s)` | `string` | Raw system prompt — overwrites `.withPersona()` |
-| `.withEnvironment(ctx)` | `Record<string, string>` | Key-value pairs injected into system prompt |
+| `.withEnvironment(ctx)` | `Record<string, string>` | Key-value pairs injected into system prompt. A key named exactly `Date`, `Time`, `Timezone` or `Platform` replaces that built-in line instead of adding a second one |
 
 ### Provider & model
 
@@ -118,7 +118,9 @@ const agent = await ReactiveAgents.create()
 | `.withReasoning(opts?)` | `{ defaultStrategy?, maxIterations?, enableStrategySwitching?, maxStrategySwitches?, fallbackStrategy? }` | Strategies: `"reactive"`, `"plan-execute-reflect"`, `"tree-of-thought"`, `"reflexion"`, `"adaptive"` |
 | `.withMaxIterations(n)` | `number` | Hard cap; overrides `.withReasoning` value |
 | `.withRequiredTools(cfg)` | `{ tools?, adaptive?, maxRetries? }` | Forces tool calls before completion |
-| `.withHarness(config)` | `HarnessConfig` (plain object; the callback overload is `.compose()`) | Per-agent harness mechanism switches. `parallelToolHint` is on by default: the system prompt asks the model to batch independent tool calls in one reply, only for models whose calibration rates parallel calls `reliable`; `"always"` forces it for any model; `{ parallelToolHint: false }` or `RA_PARALLEL_TOOL_HINT=0` turns it off. Opt-in, off by default and unmeasured: `actionGrounding: true` fails a run whose turn asks for a change but made no successful action call (or claims a change when every action call failed); `verifyCommand: "bun test"` runs that command through `shell-execute` after a run with a successful action call, and a non-zero exit fails the run (needs the terminal and an allowlist permitting the program, else only a warning). Fields and defaults: docs `features/harness-control` |
+| `.withHarness(config)` | `HarnessConfig` (plain object; the callback overload is `.compose()`) | Per-agent harness mechanism switches. `parallelToolHint` is on by default: the system prompt asks the model to batch independent tool calls in one reply, only for models whose calibration rates parallel calls `reliable`; `"always"` forces it for any model; `{ parallelToolHint: false }` or `RA_PARALLEL_TOOL_HINT=0` turns it off. Opt-in, off by default and unmeasured: `actionGrounding: true` fails a run whose turn asks for a change but made no successful action call (or claims a change when every action call failed); `verifyCommand: "bun test"` runs that command through `shell-execute` after a run with a successful action call, and a non-zero exit fails the run (needs the terminal and an allowlist permitting the program, else only a warning). `disabledGuards: ["repetition_guard"]` switches off named tool-call guards by id (`GUARD_IDS` from `@reactive-agents/reasoning`), for measurement and ablation only; unknown ids are ignored. Fields and defaults: docs `features/harness-control` |
+| `.withStallPolicy(policy)` | `{ ignoredNudgeTolerance?, escalateNudgeContent?, stallThreshold? }` | `stallThreshold` sets the stall threshold whether or not a reactive controller runs; unset it stays 4 with a controller, 2 without |
+| `.withReactiveIntelligence(opts?)` | `{ controller?: { earlyStop?, strategySwitch?, toolFailureRedirect? }, entropy?, telemetry?, ... }` or `false` | On by default. Each `controller` key merges over its default (all `true`), so `{ controller: { earlyStop: false } }` turns off only early stop |
 
 ### Tools
 

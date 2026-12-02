@@ -80,20 +80,15 @@ eventBus.subscribe("CalibrationDrift", (event) => {
 
 ## Controller Evaluators
 
-The RI controller runs 10 decision evaluators in sequence. Each evaluator examines entropy signals and may produce a decision:
+The RI controller runs 3 decision evaluators in sequence. Each one examines entropy or tool signals and may produce a decision, and each is gated by its own `controller` flag:
 
-| Evaluator | Decision | Trigger |
-|-----------|----------|---------|
-| **Early Stop** | `early-stop` | Entropy converging for N iterations below convergence threshold |
-| **Strategy Switch** | `switch-strategy` | Flat entropy trajectory suggesting current strategy is ineffective |
-| **Context Compression** | `compress` | Context pressure exceeds compression threshold |
-| **Temperature Adjust** | `temp-adjust` | Entropy too high or too low relative to calibrated thresholds |
-| **Skill Activate** | `skill-activate` | Entropy pattern matches a known skill's activation profile |
-| **Prompt Switch** | `prompt-switch` | Current prompt variant underperforming based on entropy signals |
-| **Tool Inject** | `tool-inject` | Entropy pattern suggests a specific tool would help |
-| **Memory Boost** | `memory-boost` | Switch from keyword to semantic memory retrieval |
-| **Skill Reinject** | `skill-reinject` | Reactivate a previously successful skill |
-| **Human Escalate** | `human-escalate` | All automated interventions exhausted |
+| Evaluator | Decision | Trigger | Flag (default) |
+|-----------|----------|---------|----------------|
+| **Early Stop** | `early-stop` | Entropy converging for N iterations below convergence threshold | `earlyStop` (`true`) |
+| **Strategy Switch** | `switch-strategy` | Flat entropy trajectory suggesting current strategy is ineffective | `strategySwitch` (`true`) |
+| **Tool-Failure Redirect** | `tool-failure-redirect` | The same tool failed in 2+ consecutive batches; a nudge first, then an early stop if the model repeats the identical failing call | `toolFailureRedirect` (`true`) |
+
+The `controller` keys merge over their defaults one by one, so `{ earlyStop: false }` turns off only early stop. The other evaluators that earlier releases listed (compress, temperature adjust, skill activate, prompt switch, tool inject, memory boost, skill reinject, human escalate) were removed because they never changed a run.
 
 ## Decision Lifecycle
 
@@ -119,6 +114,7 @@ The exit gate checks for `early-stop` decisions and ends the kernel loop, potent
   controller: {
     earlyStop: true,          // Stop when entropy converges
     strategySwitch: true,     // Switch strategy on flat entropy
+    toolFailureRedirect: true, // Nudge after repeated failures of one tool
   },
   calibrationDbPath: "./data/calibration.sqlite",
 })

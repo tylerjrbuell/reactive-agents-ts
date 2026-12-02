@@ -220,6 +220,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.harness.budgetAnswerTurn` | `boolean` | no |  |
 | `reasoning.harness.compactCallConstraints` | `boolean` | no |  |
 | `reasoning.harness.computeOffload` | `boolean` | no |  |
+| `reasoning.harness.disabledGuards` | `array` | no |  |
 | `reasoning.harness.inputCoverage` | `boolean` | no |  |
 | `reasoning.harness.lazyDisclosure` | `boolean` | no |  |
 | `reasoning.harness.leanFinalTurn` | `boolean` | no |  |
@@ -299,6 +300,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `skills.paths` | `array` | no |  |
 | `stallPolicy.escalateNudgeContent` | `boolean` | no |  |
 | `stallPolicy.ignoredNudgeTolerance` | `number` | no |  |
+| `stallPolicy.stallThreshold` | `number` | no |  |
 | `systemPrompt` | `string` | no |  |
 | `taskContext` | `object` | no |  |
 | `temperature` | `number` | no |  |
