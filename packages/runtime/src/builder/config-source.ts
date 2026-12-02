@@ -13,7 +13,7 @@
 import type { AgentConfig } from "../agent-config.js";
 import { HarnessProfile, type HarnessProfileName } from "../capabilities/profile.js";
 import { agentConfigToBuilderCalls, type BuilderCall } from "./config-calls.js";
-import { redactSecrets } from "./secrets.js";
+import { envName, redactSecrets, urlHasCredentials } from "./secrets.js";
 
 /** Options for {@link agentConfigToSource}. */
 export interface AgentConfigSourceOptions {
@@ -53,6 +53,16 @@ const methodHint = (method: string): string => {
   if (method === "withMCP") return "MCP";
   return method.replace(/^with(out)?/, "");
 };
+
+/**
+ * The env name for a URL with credentials passed as a positional arg
+ * (`withRemoteAgent(name, url)`): the name the Agent Spec export gives the same
+ * field (`AGENTTOOLS_<NAME>_REMOTEURL`), else `<METHOD>_ARG_<i>`.
+ */
+const positionalUrlName = (c: BuilderCall, i: number): string =>
+  c.method === "withRemoteAgent" && typeof c.args[0] === "string"
+    ? envName(["agentTools", c.args[0], "remoteUrl"])
+    : envName([methodHint(c.method), "ARG", String(i)]);
 
 const printKey = (key: string): string => (IDENTIFIER.test(key) ? key : JSON.stringify(key));
 
@@ -103,7 +113,16 @@ const printCall = (c: BuilderCall): { readonly line: string; readonly usesProfil
     if (expr) return { line: `.withProfile(${expr})`, usesProfile: true };
   }
   // A JSON Schema holds field names, never secrets: a property named `headers` must print as-is.
-  const args = c.args.map((a) => printValue(c.method === "withOutputSchema" ? a : redactSecrets(a, [methodHint(c.method)], toEnvRef), 1));
+  const args = c.args.map((a, i) =>
+    printValue(
+      c.method === "withOutputSchema"
+        ? a
+        : typeof a === "string" && urlHasCredentials(a)
+          ? toEnvRef(positionalUrlName(c, i))
+          : redactSecrets(a, [methodHint(c.method)], toEnvRef),
+      1,
+    ),
+  );
   return { line: `.${c.method}(${args.join(", ")})`, usesProfile: false };
 };
 
@@ -118,9 +137,11 @@ const printCall = (c: BuilderCall): { readonly line: string; readonly usesProfil
  * Secrets are never printed. MCP `env` values print as `process.env.<KEY>`,
  * MCP `headers` values as `process.env.MCP_<SERVER>_<HEADER>`, and strings
  * under a secret-looking key (`apiKey`, `clientSecret`, `privateKey`, `token`,
- * `password`, ...) or URLs with credentials as an upper-snake name built from
- * where they sit (a gateway webhook `secret` on `/hook` becomes
- * `process.env.GATEWAY_HOOK_SECRET`). Secret MCP stdio args print as
+ * `password`, ...) or URLs with credentials (userinfo, a credential query
+ * parameter, or a secret path segment such as `/v1/sk-.../mcp`; see
+ * `redactUrlSecrets`) as an upper-snake name built from where they sit (a
+ * gateway webhook `secret` on `/hook` becomes `process.env.GATEWAY_HOOK_SECRET`,
+ * a remote agent URL `process.env.AGENTTOOLS_<NAME>_REMOTEURL`). Secret MCP stdio args print as
  * `process.env.MCP_<SERVER>_<FLAG>`. Each reference ends in `?? ""`.
  *
  * `outputSchema` prints as `.withOutputSchema(<JSON Schema>, options)`.

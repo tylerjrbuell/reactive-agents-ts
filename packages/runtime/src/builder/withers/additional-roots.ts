@@ -83,41 +83,86 @@ const expandTilde = (raw: string): string => {
   return raw;
 };
 
+/** Why an `additionalRoots` value or entry is refused. */
+export type AdditionalRootIssueReason = "not-an-array" | "not-an-object" | "missing-path" | "bad-access" | "unsupported-tilde";
+
+/** One problem {@link validateAdditionalRoots} found. */
+export interface AdditionalRootIssue {
+  /** What is wrong. */
+  readonly reason: AdditionalRootIssueReason;
+  /** Index of the bad entry; absent when the whole value is wrong (`"not-an-array"`). */
+  readonly index?: number;
+  /** The entry's `path` as given, when it has a string one. */
+  readonly path?: string;
+  /** A sentence that names the entry and what is allowed. */
+  readonly message: string;
+}
+
+const issue = (reason: AdditionalRootIssueReason, message: string, index?: number, p?: string): AdditionalRootIssue => ({
+  reason,
+  message,
+  ...(index !== undefined ? { index } : {}),
+  ...(p !== undefined ? { path: p } : {}),
+});
+
+/** The issue of one entry, or `undefined` when it is valid. */
+const entryIssue = (entry: unknown, i: number): AdditionalRootIssue | undefined => {
+  if (!isRecord(entry)) return issue("not-an-object", `entry ${i} is not an object.`, i);
+  const p = entry["path"];
+  if (typeof p !== "string" || p.trim() === "") return issue("missing-path", `entry ${i} needs a non-empty string path.`, i);
+  const access = entry["access"];
+  if (access !== undefined && access !== "read" && access !== "read-write") {
+    return issue("bad-access", `entry ${i} ('${p}') has access ${JSON.stringify(access)}; use ${ACCESS_CHOICES}.`, i, p);
+  }
+  if (p.startsWith("~") && p !== "~" && !p.startsWith("~/")) {
+    return issue("unsupported-tilde", `entry ${i} ('${p}'): only '~' and '~/dir' expand; give an absolute path instead.`, i, p);
+  }
+  return undefined;
+};
+
 /**
- * Validate and normalize `additionalRoots`. Each entry needs a non-empty
- * string `path` and an optional `access` of `"read"` or `"read-write"`.
- * `~user`-style paths are refused (only `~` and `~/x` expand). Paths are
- * stored absolute; a repeated path keeps its first entry. Fails with
- * `ToolsOptionError` (option `"additionalRoots"`) naming the bad entry and
- * what is allowed. `label` names the API in the message.
+ * Check an `additionalRoots` value with the rules `.withTools({ additionalRoots })`
+ * applies, without building an agent: a host can validate a request before the
+ * next build. Each entry needs a non-empty string `path` and an optional
+ * `access` of `"read"` or `"read-write"`; only `~` and `~/dir` expand. Pure:
+ * paths are not resolved and the file system is not read.
+ *
+ * @param input - The value to check (any JSON value).
+ * @returns Every issue found, one per bad entry; empty when the value is valid.
+ *
+ * @example
+ * ```typescript
+ * const issues = validateAdditionalRoots([{ path: "~/docs" }, { path: "/data", access: "write" }]);
+ * // [{ reason: "bad-access", index: 1, path: "/data", message: "entry 1 ('/data') has access \"write\"; ..." }]
+ * ```
+ */
+export const validateAdditionalRoots = (input: unknown): ReadonlyArray<AdditionalRootIssue> =>
+  Array.isArray(input)
+    ? input.flatMap((entry, i) => entryIssue(entry, i) ?? [])
+    : [issue("not-an-array", "must be an array of roots.")];
+
+/**
+ * Validate and normalize `additionalRoots` ({@link validateAdditionalRoots}
+ * rules). `~` expands to the user's home and relative paths resolve against
+ * `process.cwd()`. Paths are stored absolute; a repeated path keeps its first
+ * entry. Fails with `ToolsOptionError` (option `"additionalRoots"`) naming the
+ * first bad entry and what is allowed. `label` names the API in the message.
  */
 export const resolveAdditionalRoots = (
   raw: unknown,
   label = "withTools({ additionalRoots })",
 ): Either.Either<ReadonlyArray<AllowedRoot>, ToolsOptionError> => {
-  const fail = (why: string) =>
-    Either.left(
+  const [first] = validateAdditionalRoots(raw);
+  if (first) {
+    return Either.left(
       new ToolsOptionError({
         option: "additionalRoots",
-        message: `${label}: ${why} Each entry is { path: "/abs/dir", access?: ${ACCESS_CHOICES} } (access defaults to "read").`,
+        message: `${label}: ${first.message} Each entry is { path: "/abs/dir", access?: ${ACCESS_CHOICES} } (access defaults to "read").`,
       }),
     );
-  if (!Array.isArray(raw)) return fail("must be an array of roots.");
-  const out: AllowedRoot[] = [];
-  for (const [i, entry] of raw.entries()) {
-    if (!isRecord(entry)) return fail(`entry ${i} is not an object.`);
-    const p = entry["path"];
-    if (typeof p !== "string" || p.trim() === "") return fail(`entry ${i} needs a non-empty string path.`);
-    const access = entry["access"];
-    if (access !== undefined && access !== "read" && access !== "read-write") {
-      return fail(`entry ${i} ('${p}') has access ${JSON.stringify(access)}; use ${ACCESS_CHOICES}.`);
-    }
-    if (p.startsWith("~") && p !== "~" && !p.startsWith("~/")) {
-      return fail(`entry ${i} ('${p}'): only '~' and '~/dir' expand; give an absolute path instead.`);
-    }
-    out.push({ path: path.resolve(expandTilde(p)), access: access ?? "read" });
   }
-  return Either.right(normalizeRoots(out));
+  const entries = raw as ReadonlyArray<AdditionalRootInput>;
+  return Either.right(normalizeRoots(entries.map((e) => ({ path: path.resolve(expandTilde(e.path)), access: e.access ?? "read" }))));
 };
 
 /**

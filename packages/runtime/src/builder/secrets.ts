@@ -14,7 +14,9 @@
  *   (`<HINT>_<SERVER>_<HEADER>`);
  * - any string under a key that matches {@link isSecretKey} (`apiKey`,
  *   `clientSecret`, `privateKey`, `token`, `password`, ...);
- * - a URL with userinfo or a credential-looking query parameter (the whole URL);
+ * - a URL with userinfo, a credential-looking query parameter or a secret path
+ *   segment such as `/v1/sk-abc123/mcp` or a webhook token (the whole URL; the
+ *   rule lives in `url-secrets.ts`, {@link urlHasCredentials});
  * - an MCP stdio arg that holds a secret: the value after `--api-key`, the
  *   value part of `--token=...`, or a string with a known key prefix (`sk-`,
  *   `ghp_`, `xoxb-`, ...);
@@ -28,6 +30,9 @@
  * `[redacted:NAME]` markers instead of references, so the `AgentConfig` it
  * returns never holds a revealed MCP secret.
  */
+import { KEY_PREFIX, stripUrlCredentials, urlHasCredentials, urlSecretValues } from "./url-secrets.js";
+
+export { stripUrlCredentials, urlHasCredentials } from "./url-secrets.js";
 
 /** Records keyed by user names (tools, models): never treated as secrets. */
 const NAME_KEYED_RECORDS: ReadonlySet<string> = new Set(["riskLevels", "maxCallsPerTool", "pricingRegistry"]);
@@ -35,8 +40,6 @@ const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const SECRET_KEY = /secret|passw(or)?d|token|credential|(private|api|access|signing|encryption)[_-]?key|^key$/i;
 /** A flag whose value is a reference, not the secret itself (`--token-file`, `--key-id`). */
 const NON_SECRET_FLAG = /(file|path|dir|env|id|name|type|url)$/i;
-const SECRET_QUERY_PARAM = /token|key|secret|passw(or)?d|auth|sig|credential/i;
-const KEY_PREFIX = /^(sk-|sk_|rk_|pk_live_|ghp_|gho_|ghs_|ghu_|github_pat_|glpat-|xox[abposr]-|AKIA|AIza|hf_|npm_)[A-Za-z0-9_-]{6,}/;
 const FLAG = /^--?([A-Za-z][\w-]*)$/;
 const FLAG_WITH_VALUE = /^(--?([A-Za-z][\w-]*)=)(.+)$/;
 
@@ -73,25 +76,6 @@ const envKeyName = (key: string): string => (IDENTIFIER.test(key) ? key : envNam
 export const isSecretKey = (key: string): boolean => SECRET_KEY.test(key);
 
 const isSecretFlag = (flag: string): boolean => isSecretKey(flag) && !NON_SECRET_FLAG.test(flag);
-
-/** True when a string is an http(s)/ws(s) URL that carries userinfo or a credential-looking query parameter. */
-export const urlHasCredentials = (value: string): boolean => {
-  if (!/^(https?|wss?):\/\/\S+$/i.test(value) || !URL.canParse(value)) return false;
-  const url = new URL(value);
-  if (url.username || url.password) return true;
-  for (const key of url.searchParams.keys()) if (SECRET_QUERY_PARAM.test(key)) return true;
-  return false;
-};
-
-/** The URL without userinfo and without credential-looking query parameters. */
-export const stripUrlCredentials = (value: string): string => {
-  if (!urlHasCredentials(value)) return value;
-  const url = new URL(value);
-  url.username = "";
-  url.password = "";
-  for (const key of [...url.searchParams.keys()]) if (SECRET_QUERY_PARAM.test(key)) url.searchParams.delete(key);
-  return url.toString();
-};
 
 /**
  * Name of the secret in stdio arg `i`: `<HINT>_<FLAG>` for `--flag=value`
@@ -158,11 +142,7 @@ export const mcpSecretValues = (server: unknown): readonly string[] => {
     });
   }
   const endpoint = server["endpoint"];
-  if (typeof endpoint === "string" && URL.canParse(endpoint)) {
-    const url = new URL(endpoint);
-    out.push(decodeURIComponent(url.username), decodeURIComponent(url.password));
-    for (const [k, v] of url.searchParams) if (SECRET_QUERY_PARAM.test(k)) out.push(v);
-  }
+  if (typeof endpoint === "string") out.push(...urlSecretValues(endpoint));
   return [...new Set(out.filter((v) => v.length >= SECRET_VALUE_MIN))];
 };
 
