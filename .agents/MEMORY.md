@@ -39,6 +39,11 @@ Filed, not built: with no `.withRequiredTools()`/`TaskContract`, the framework h
 
 ## Working rules (cross-cutting, keep applying)
 
+- **Bench from a pinned worktree** (2026-12-02): live H3/A/B arms run from a worktree at one SHA, never the main checkout. Stop other Ollama clients (Cortex dev stack, `repo ci` runs) first. Run the bundle and one A/A noise arm per tier before per-mechanism arms. When a bench stalls, read its log before diagnosing; the 2026-12-02 stall was contention, not SHA drift.
+- **Warden briefs carry the standing constraints and a settled design** (2026-12-02):
+  - Constraints: no commit, push or tag; Edit tool only; no git stash; no docs metrics or README sync (owner approval pending); never touch the main checkout's dist; a decision rule stated before measuring.
+  - Settle the design before dispatch: a reversed ask cost two extra warden rounds on the tool cache fix.
+
 - **Speak the ontology** (ratified 2026-12-01): `wiki/Architecture/Design-Specs/2026-12-01-reactive-agents-ontology.md` defines harness, kernel, kernel step/capability (never "phase"), lifecycle phase, strategy, run > pass > iteration, chat turn, guard vs gate (exit gate) vs guardrails. Use those words in replies, briefs, reports, commits, comments and docs; add new concepts there first.
 
 - No Co-Authored-By trailers in commits (shows publicly on GitHub contributors page). **Enforced mechanically since 2026-09-22** via `.githooks/commit-msg` (hard-rejects any Claude/Anthropic co-author trailer), wired through `core.hooksPath` and auto-installed by root `postinstall` (`scripts/setup-git-hooks.sh`). `.githooks/pre-commit` also blocks staging real `.env` and greps staged additions for common API-key prefixes.
