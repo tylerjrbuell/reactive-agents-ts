@@ -101,7 +101,7 @@ MIT. See [LICENSE](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/
 
 ## Contributing
 
-From a source checkout (`bun install` at the repo root), run `bun start` in `apps/cortex`. It starts the server on `:4321` and the hot-reloading SvelteKit UI on `http://localhost:5173` (Vite proxies `/api` and `/ws`; open the UI on 5173). Separately: `bun run dev:server` and `bun run dev:ui`. For a throwaway second instance use `bun run dev-stack start --port 4399 --ui-port 4398 --cwd <tmp-dir>`, then `bun run dev-stack stop --port 4399` (it stops only the processes it started).
+From a source checkout (`bun install` at the repo root), run `bun start` in `apps/cortex`. It starts the server on `:4321` and the hot-reloading SvelteKit UI on `http://localhost:5173` (Vite proxies `/api` and `/ws`; open the UI on 5173). Separately: `bun run dev:server` and `bun run dev:ui`. For a throwaway second instance (tests, QA, screenshots) use `bun run dev-stack start --port 4399 --ui-port 4398 --isolated`, then `bun run dev-stack stop --port 4399` (it stops only the processes it started). `--isolated` gives the instance its own data and trace directories. `dev-stack` needs a subcommand, and a start on port 4321 or against the live data directory needs `--live`; `bun start` already passes it (`dev-stack run --live`).
 
 Single-port, production-style: `bun run build:ui && bun run dev:server`, then open `http://localhost:4321`.
 
