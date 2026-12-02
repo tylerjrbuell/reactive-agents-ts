@@ -52,7 +52,7 @@ The builder reference is split by concern. Pick the family you are configuring; 
 | Sub-agents, A2A, MCP, gateway | [Multi-agent, MCP and gateway](/reference/builder-api/integrations/) | `withA2A`, `withAgentTool`, `withDynamicSubAgents`, `withRemoteAgent`, `withMCP`, `withGateway`, `withChannels`, `withLayers` |
 | The built agent | [Running and streaming](/reference/builder-api/agent-runtime/), [Chat, sessions and run control](/reference/builder-api/agent-sessions-and-control/) | `run`, `runStream`, `chat`, `session`, `resumeRun`, `approveRun`, `health`, `cancel` |
 | What a run returns | [AgentResult and debrief](/reference/builder-api/agent-result/) | `AgentResult`, `AgentDebrief`, `terminatedBy` |
-| Building and the factory | this page: [factory](#reactiveagents-factory), [build methods](#build-methods), [full example](#full-example) | `create`, `quick`, `fromConfig`, `fromJSON`, `build`, `buildEffect`, `runOnce` |
+| Building and the factory | this page: [factory](#reactiveagents-factory), [build methods](#build-methods), [full example](#full-example) | factory: `ReactiveAgents.create`, `quick`, `fromConfig`, `fromJSON`; builder instance methods: `build`, `buildEffect`, `runOnce` |
 
 ## Method ↔ config correspondence
 
@@ -275,6 +275,8 @@ All chain methods return `this` unless noted. Each method family is documented o
 The optional `.withX()` methods used to be one table on this page. They now live with their concern: [reasoning and tools](/reference/builder-api/reasoning-and-tools/), [memory and context](/reference/builder-api/memory-and-context/), [safety, quality and approval](/reference/builder-api/safety-and-quality/), [limits, cost and resilience](/reference/builder-api/limits-cost-resilience/), [observability and lifecycle](/reference/builder-api/observability-and-lifecycle/) and [multi-agent, MCP and gateway](/reference/builder-api/integrations/). The generated [method and config table](#method--config-correspondence) lists every method in one place.
 
 ## Build Methods
+
+`build()`, `buildEffect()` and `runOnce()` are instance methods on the builder returned by `ReactiveAgents.create()`. They are not static methods on `ReactiveAgents`.
 
 ### `build()`
 
