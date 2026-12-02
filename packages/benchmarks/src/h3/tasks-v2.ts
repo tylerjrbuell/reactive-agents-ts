@@ -14,7 +14,8 @@
 // existing required entries for h3-plan-only. `available` code-execute is exposed but
 // never gates the terminal.
 import type { BenchmarkTask } from "../types.js"
-import { H3_TASKS } from "./tasks.js"
+import { H3_LEGACY_TASKS, H3_TASKS } from "./tasks.js"
+import { H3_PILOT_TASKS } from "./pilot-tasks.js"
 
 const CALC = { kind: "available", name: "code-execute" } as const
 
@@ -40,5 +41,8 @@ export const H3_V2_TASKS: readonly BenchmarkTask[] = H3_V2_DERIVATIONS.flatMap((
 /** Ids of the v2 tasks. */
 export const H3_V2_IDS: readonly string[] = H3_V2_TASKS.map((t) => t.id)
 
-/** Frozen tasks plus v2 tasks: the pool a `--task` filter resolves against. */
-export const H3_SELECTABLE_TASKS: readonly BenchmarkTask[] = [...H3_TASKS, ...H3_V2_TASKS]
+/**
+ * Frozen tasks plus v2, pilot and legacy tasks: the pool a `--task` filter
+ * resolves against. Pilot and legacy cells stay out of the lift math (`task-sets.ts`).
+ */
+export const H3_SELECTABLE_TASKS: readonly BenchmarkTask[] = [...H3_TASKS, ...H3_V2_TASKS, ...H3_PILOT_TASKS, ...H3_LEGACY_TASKS]

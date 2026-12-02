@@ -12,7 +12,7 @@ describe("H3_TIERS gemini-2.5-flash", () => {
   })
 
   it("keeps the local tiers unchanged", () => {
-    for (const t of ["qwen3:4b", "cogito:8b", "bonsai-2:27b"]) expect(H3_TIERS[t]?.provider).toBe("ollama")
+    for (const t of ["qwen3:4b", "cogito:8b", "bonsai-2:27b", "gemma4:e4b", "qwen3:14b"]) expect(H3_TIERS[t]?.provider).toBe("ollama")
   })
 })
 

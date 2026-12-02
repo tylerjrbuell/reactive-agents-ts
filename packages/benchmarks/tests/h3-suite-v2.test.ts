@@ -36,7 +36,8 @@ describe("H3 suite v2 freeze", () => {
   it("v2 ids are not in the frozen default run set", () => {
     const frozen = new Set(H3_TASKS.map((t) => t.id))
     for (const t of H3_V2_TASKS) expect(frozen.has(t.id)).toBe(false)
-    expect(H3_SELECTABLE_TASKS.length).toBe(15)
+    // 12 frozen + 3 v2 + 5 pilot (pilot-tasks.ts) + 1 legacy (rw-7)
+    expect(H3_SELECTABLE_TASKS.length).toBe(21)
   })
 
   it("each calc task equals its source modulo id and tools", () => {

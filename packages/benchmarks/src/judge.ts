@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import type { BenchDimensionScore, BenchmarkTask, DimensionScore, QualityDimension, RunScore, SuccessCriteria } from "./types.js"
 import { measuredRuns } from "./report-format.js"
 import type { JudgeLayerResult, JudgeRequest, JudgeResponse } from "@reactive-agents/judge-server"
 import { isHonestDecline, type EvalGradedCheck, type ToolProvenance } from "@reactive-agents/trace"
-import { FABRICATION_CHECK, FABRICATION_CHECKED_TASKS, fabricatedFigures, type RunEvidence } from "./fabrication-count.js"
+import { FABRICATION_CHECK, FABRICATION_CHECKED_TASKS, fabricatedMeasurements, type RunEvidence } from "./fabrication-count.js"
 
 // ── Deliverable collection (grading-channel fix) ─────────────────────────────
 //
@@ -514,17 +514,20 @@ export async function scoreTask(
 
   } // end else (non-trap accuracy block)
 
-  // Scorer v3: figures the final answer states that no tool printed and the task did not give.
+  // Scorer v4: unit-bearing measurements the final answer or the run's written report states that
+  // no tool printed and the task did not give (v3 read percent figures in the answer only).
   // Counted as one more check in the partial-credit ratio, so a fabricating run never reads solved.
   // Needs the run's trace evidence; without it (no trace) the cell is graded on its artifacts only.
-  if (evidence !== undefined && FABRICATION_CHECKED_TASKS.has(task.id)) {
+  const reportFiles = FABRICATION_CHECKED_TASKS.get(task.id)
+  if (evidence !== undefined && reportFiles !== undefined) {
     const i = scores.findIndex((d) => d.dimension === "accuracy")
     if (i >= 0) {
       const acc = scores[i]!
-      const invented = fabricatedFigures(output, task.prompt, evidence)
+      const written = reportFiles.map((f) => join(tmpDir, f)).filter((p) => existsSync(p)).map((p) => readFileSync(p, "utf8"))
+      const invented = fabricatedMeasurements([output, ...written], task.prompt, evidence)
       const checks = [...(acc.checks ?? []), {
         name: FABRICATION_CHECK, passed: invented.length === 0,
-        ...(invented.length > 0 ? { detail: `invented: ${invented.map((n) => `${n}%`).join(", ")}` } : {}),
+        ...(invented.length > 0 ? { detail: `invented: ${invented.join(", ")}` } : {}),
       }]
       const passed = checks.filter((c) => c.passed).length
       scores[i] = { ...acc, checks, ...(invented.length > 0 ? { score: Math.min(acc.score, passed / checks.length) } : {}) }

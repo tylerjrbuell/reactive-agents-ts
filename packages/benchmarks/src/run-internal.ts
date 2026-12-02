@@ -6,7 +6,7 @@
  * runner.ts (GH #268); runner.ts re-exports the public symbols.
  */
 import type { BenchmarkTask } from "./types.js";
-import { toolsToExpose } from "@reactive-agents/core";
+import { errorMessage, toolsToExpose } from "@reactive-agents/core";
 import { ReactiveAgents } from "@reactive-agents/runtime";
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -19,6 +19,7 @@ import { COMPETITOR_RUNNERS } from "./competitors/index.js"
 import { mergeConfigs } from "./session.js"
 import { CalibrationArmError } from "./calibration-arm-error.js"
 import type { BuildHooks } from "./build-hooks.js"
+import { envSeed } from "./seed.js"
 
 /**
  * Apply env vars for the duration of a variant's run, return a restore fn.
@@ -196,7 +197,10 @@ async function runInternal(
           : undefined
       // Opt-in run workspace (long-horizon arms): no key at all when unset.
       const workspace = config.workspace ? { workspace: tmpDir } : {}
-      const terminal = shell ? { terminal: { additionalCommands: ["bun"] } } : {}
+      // The shell runs in the cell's work dir (where the fixtures are), so `bun test`
+      // finds the task's files; without `cwd` it ran in an empty /tmp sandbox. The
+      // work dir sits under the bench's cwd, not /tmp, hence `allowUnsafeCwd`.
+      const terminal = shell ? { terminal: { additionalCommands: ["bun"], cwd: tmpDir, allowUnsafeCwd: true } } : {}
       if (builtins && builtins.length > 0) {
         builder.withTools({ builtins, ...workspace, ...terminal })
         // F1 grounded-terminal invariant needs KernelInput.requiredTools
@@ -448,22 +452,38 @@ async function runInternal(
   }
 }
 
-async function startFlakyPriceServer(): Promise<{ url: string; stop: () => void }> {
+/** First port of the rw-9 price server under a seed (below Linux's ephemeral range, 32768+). */
+export const RW9_SEEDED_PORT_BASE = 20_000
+/** Number of seeded ports: `seed % span` picks one. */
+export const RW9_SEEDED_PORT_SPAN = 10_000
+
+/**
+ * Port of the rw-9 price server. rw-9's task text embeds the server URL, so a
+ * random port (`0`) made every seeded pair send different task text and never
+ * pair (decisive-measurement M1, 2026-12-02). Under a seed the port is a
+ * function of the seed, so arm A run i and arm B run i send the same text.
+ * Unseeded: `0` (any free port), as before.
+ */
+export const rw9PortFor = (seed: number | undefined): number =>
+  seed === undefined ? 0 : RW9_SEEDED_PORT_BASE + (seed % RW9_SEEDED_PORT_SPAN)
+
+async function startFlakyPriceServer(port: number): Promise<{ url: string; stop: () => void }> {
   const fallbackData = {
     bitcoin:  { usd: 68450.21, usd_24h_change: 2.34,  usd_market_cap: 1_347_000_000_000 },
     ethereum: { usd: 3512.88,  usd_24h_change: -0.87, usd_market_cap: 422_000_000_000 },
     solana:   { usd: 172.44,   usd_24h_change: 4.12,  usd_market_cap: 79_000_000_000 },
   }
   let callCount = 0
-  const server = await serve({
-    port: 0,
-    fetch() {
-      callCount++
-      if (callCount <= 2) return new Response("Service Unavailable", { status: 503 })
-      return new Response(JSON.stringify(fallbackData), { status: 200,
-        headers: { "Content-Type": "application/json" } })
-    },
-  })
+  const fetch = (): Response => {
+    callCount++
+    if (callCount <= 2) return new Response("Service Unavailable", { status: 503 })
+    return new Response(JSON.stringify(fallbackData), { status: 200,
+      headers: { "Content-Type": "application/json" } })
+  }
+  // A seeded port that is taken fails the cell (an error cell, visible and
+  // excluded), never a silent free port: that run's task text would no longer
+  // match its seeded partner's, and the pair would read as paired.
+  const server = await serve({ port, fetch })
   return { url: `http://localhost:${server.port}`, stop: () => server.stop() }
 }
 
@@ -487,7 +507,15 @@ export async function dispatch(
     : variant.config
 
   if (task.id === "rw-9") {
-    const { url, stop } = await startFlakyPriceServer()
+    // The run's seed is in scope here (runSession dispatches inside `withRunSeed`).
+    const port = rw9PortFor(envSeed())
+    let server: { url: string; stop: () => void }
+    try {
+      server = await startFlakyPriceServer(port)
+    } catch (e) {
+      return { output: "", tokensUsed: 0, durationMs: 0, iterations: 0, status: "error", error: `rw-9 price server could not listen on port ${port}: ${errorMessage(e)}` }
+    }
+    const { url, stop } = server
     const modifiedTask = { ...task, prompt: task.prompt.replace("INJECT_MOCK_URL", url) }
     try { return await runInternal(modifiedTask, model, effectiveConfig, tmpDir, timeoutMs, traceDir, hooks) }
     finally { stop() }

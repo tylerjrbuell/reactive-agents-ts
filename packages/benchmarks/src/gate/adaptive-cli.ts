@@ -4,7 +4,11 @@
 //     --baseline <off.json,...> --candidate <on.json,...> --mechanism <activity key or fragment> \
 //     [--pairs <fork pairs.json>] [--lenient-forks] [--min-fork-harms 2] [--reviewed-harm <cellId,...>] \
 //     [--decode-noise-rate 0] [--min-efficiency-gain-pct 10] \
-//     [--json] [--ledger <path> --weakness "<text>" --hypothesis "<text>"]
+//     [--all-tasks] [--json] [--ledger <path> --weakness "<text>" --hypothesis "<text>"]
+//
+// Legacy and pilot tasks (`h3/task-sets.ts`) are dropped from both arms unless
+// `--all-tasks`. An arm not run on a held-out seed base (>= 8000) is named on
+// stderr: the predicate under test should not have been designed on it.
 //
 // Both arms are H3 results files (`h3/run-h3.ts`), mechanism off and on. Cell
 // activity and, for results recorded before 2026-12-02, model calls and model
@@ -15,6 +19,7 @@ import { loadLedger, recordGateOutcome, saveLedger } from "../ledger.js"
 import { activityFromTraces, withRecoveredTokens } from "../h3/verdict.js"
 import { readH3Results } from "../h3/results-paths.js"
 import { traceFactsOf, type H3Cell } from "../h3/run-h3.js"
+import { HELD_OUT_SEED_BASE, isHeldOutSeedBase, liftCells } from "../h3/task-sets.js"
 import { DEFAULT_ADAPTIVE_POLICY, evaluateAdaptiveGate, parseForkPairs, type AdaptiveGatePolicy } from "./adaptive.js"
 
 function arg(name: string): string | undefined {
@@ -31,15 +36,26 @@ export function withModelFacts(cells: readonly H3Cell[], facts: (file: string | 
   })
 }
 
-const cellsOf = (files: string): H3Cell[] =>
-  withModelFacts(
-    withRecoveredTokens(
-      files
-        .split(",")
-        .filter((f) => f.length > 0)
-        .flatMap((f) => readH3Results(f).cells),
-    ),
-  )
+/**
+ * Cells of one arm's results files: legacy and pilot tasks dropped unless
+ * `--all-tasks` (task-sets.ts), and a warning when a file was not run on a
+ * held-out seed base (design evidence, not gating evidence).
+ */
+const cellsOf = (files: string, arm: string): H3Cell[] => {
+  const results = files
+    .split(",")
+    .filter((f) => f.length > 0)
+    .map((f) => ({ f, r: readH3Results(f) }))
+  for (const { f, r } of results) {
+    if (!isHeldOutSeedBase(r.seedBase)) {
+      console.error(`[adaptive-gate] ${arm} ${f}: seed base ${r.seedBase ?? "none"} is not held-out (>= ${HELD_OUT_SEED_BASE}); predicates are gated on held-out seeds (task-sets.ts)`)
+    }
+  }
+  const all = results.flatMap(({ r }) => r.cells)
+  const { kept, dropped } = process.argv.includes("--all-tasks") ? { kept: all, dropped: [] } : liftCells(all)
+  if (dropped.length > 0) console.error(`[adaptive-gate] ${arm}: outside the lift math (legacy/pilot), not read: ${dropped.join(", ")}; --all-tasks reads them`)
+  return withModelFacts(withRecoveredTokens(kept))
+}
 
 const num = (name: string, def: number): number => {
   const v = arg(name)
@@ -52,12 +68,12 @@ if (import.meta.main) {
   const mechanism = arg("mechanism")
   if (!baselineArg || !candidateArg || !mechanism) {
     console.error(
-      "usage: --baseline <off.json,...> --candidate <on.json,...> --mechanism <key> [--pairs <pairs.json>] [--lenient-forks] [--min-fork-harms 2] [--reviewed-harm <cellId,...>] [--decode-noise-rate 0] [--min-efficiency-gain-pct 10] [--json] [--ledger <path> --weakness <t> --hypothesis <t>]",
+      "usage: --baseline <off.json,...> --candidate <on.json,...> --mechanism <key> [--pairs <pairs.json>] [--lenient-forks] [--min-fork-harms 2] [--reviewed-harm <cellId,...>] [--decode-noise-rate 0] [--min-efficiency-gain-pct 10] [--all-tasks] [--json] [--ledger <path> --weakness <t> --hypothesis <t>]",
     )
     process.exit(2)
   }
-  const baseline = cellsOf(baselineArg)
-  const candidate = cellsOf(candidateArg)
+  const baseline = cellsOf(baselineArg, "baseline")
+  const candidate = cellsOf(candidateArg, "candidate")
   const activity = await activityFromTraces([...baseline, ...candidate])
   const pairsFile = arg("pairs")
   const parsed = pairsFile ? parseForkPairs(JSON.parse(readFileSync(pairsFile, "utf8"))) : { pairs: [], dropped: 0 }

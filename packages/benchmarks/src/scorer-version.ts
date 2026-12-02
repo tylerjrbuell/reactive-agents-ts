@@ -23,15 +23,25 @@
 //      recorded v2 accuracy is refused by design (it reports `mismatch`), so v2 rw-6
 //      cells are re-read with `fabricatedFigures` over `runEvidenceOf(trace)`, not
 //      appended. Task definitions are untouched, so the frozen H3 suite hash holds.
+//   4  (2026-12-02, H3 instrument mission): the rw-6 fabrication check reads every
+//      unit-bearing measurement (time, size, percent, throughput, speedup factor) in
+//      the final answer AND in the report the task asks for (optimization-report.md),
+//      grounded against the task text and the run's real tool results, with unit
+//      conversion and the claim's own rounding (`fabricatedMeasurements`). v3 read
+//      percent figures in the answer only, so a report inventing "123ms, 256MB"
+//      passed (release-head cogito:8b rw-6 run 4). COMPARABILITY BREAK for rw-6 only:
+//      a v3 rw-6 solve can be a v4 fail. Other tasks grade identically at v3 and v4.
+//      Rescore and deltas on the reference corpora:
+//      wiki/Research/Harness-Reports/2026-12-02-h3-instrument/README.md.
 
 /** Version of the scorers a result was graded with. */
-export const SCORER_VERSION = 3 as const
+export const SCORER_VERSION = 4 as const
 
 /** The scorer version of every results file written before this constant existed. */
 export const LEGACY_SCORER_VERSION = 1 as const
 
 /** A scorer version a results file can carry. */
-export type ScorerVersion = typeof SCORER_VERSION | 2 | typeof LEGACY_SCORER_VERSION
+export type ScorerVersion = typeof SCORER_VERSION | 3 | 2 | typeof LEGACY_SCORER_VERSION
 
 /**
  * The scorer version a results file was graded with.
@@ -40,6 +50,6 @@ export type ScorerVersion = typeof SCORER_VERSION | 2 | typeof LEGACY_SCORER_VER
  * @returns The recorded version, or {@link LEGACY_SCORER_VERSION} when absent.
  */
 export function scorerVersionOf(file: { readonly scorerVersion?: unknown }): ScorerVersion {
-  if (file.scorerVersion === SCORER_VERSION) return SCORER_VERSION
-  return file.scorerVersion === 2 ? 2 : LEGACY_SCORER_VERSION
+  const v = file.scorerVersion
+  return v === SCORER_VERSION || v === 3 || v === 2 ? v : LEGACY_SCORER_VERSION
 }

@@ -1,11 +1,14 @@
 // File: src/h3/verdict.ts — one decisive verdict for a targeted H3 rerun.
 //
 //   bun run src/h3/verdict.ts --before <a.json,...> --after <b.json,...> --reason harness:<r> \
-//     [--mechanism <activity key or fragment>] [--json] [--baseline] [--removal [--loc-delta -N]] \
+//     [--mechanism <activity key or fragment>] [--json] [--baseline] [--removal [--loc-delta -N]] [--all-tasks] \
 //     [--ledger <path> --weakness "<text>" --hypothesis "<text>"]
 //
 // `--baseline` records a baseline refresh: the after-arm becomes the new
 // before-point, decision `baseline` (exit 0), never `rejected`.
+//
+// Legacy and pilot tasks (`task-sets.ts`: rw-7, h3p-*) are dropped from both
+// arms and named on stderr; `--all-tasks` reads them (the pre-2026-12-02 read).
 //
 // `--removal` declares the fix a REMOVAL (a mechanism or code path deleted).
 // The expected outcome is "same or better with less", not "the reason drops",
@@ -68,6 +71,7 @@ import { describePaired, pairedRead, taskKeyOf, type PairedRead } from "./paired
 import type { H3Cell } from "./run-h3.js"
 import { readH3Results } from "./results-paths.js"
 import { wilson } from "./stats.js"
+import { liftCells } from "./task-sets.js"
 
 /** Label used for a measured cell with no trace on disk (timeout, pruned trace). */
 export const NO_TRACE = "no-trace"
@@ -438,13 +442,17 @@ export function withRecoveredTokens(cells: readonly H3Cell[], traced: (file: str
   })
 }
 
-const cellsOf = (files: string): H3Cell[] =>
-  withRecoveredTokens(
-    files
-      .split(",")
-      .filter((f) => f.length > 0)
-      .flatMap((f) => readH3Results(f).cells),
-  )
+/** Cells of the results files; legacy and pilot tasks dropped unless `--all-tasks` (task-sets.ts). */
+const cellsOf = (files: string): H3Cell[] => {
+  const all = files
+    .split(",")
+    .filter((f) => f.length > 0)
+    .flatMap((f) => readH3Results(f).cells)
+  if (process.argv.includes("--all-tasks")) return withRecoveredTokens(all)
+  const { kept, dropped } = liftCells(all)
+  if (dropped.length > 0) console.error(`[verdict] outside the lift math (legacy/pilot, task-sets.ts), not read: ${dropped.join(", ")}; --all-tasks reads them`)
+  return withRecoveredTokens(kept)
+}
 
 if (import.meta.main) {
   const beforeArg = arg("before")
@@ -452,7 +460,7 @@ if (import.meta.main) {
   const reason = arg("reason")
   if (!beforeArg || !afterArg || !reason) {
     console.error(
-      "usage: --before <results.json,...> --after <results.json,...> --reason harness:<r> [--mechanism <key>] [--json] [--baseline] [--removal [--loc-delta -N]] [--ledger <path> --weakness <t> --hypothesis <t>]",
+      "usage: --before <results.json,...> --after <results.json,...> --reason harness:<r> [--mechanism <key>] [--json] [--baseline] [--removal [--loc-delta -N]] [--all-tasks] [--ledger <path> --weakness <t> --hypothesis <t>]",
     )
     process.exit(2)
   }

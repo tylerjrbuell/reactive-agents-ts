@@ -131,6 +131,11 @@ export const H3_TIERS: Record<string, ModelVariant> = {
   "qwen3:4b": { id: "qwen3:4b", provider: "ollama", model: "qwen3:4b", contextTier: "local" },
   "cogito:8b": { id: "cogito:8b", provider: "ollama", model: "cogito:8b", contextTier: "local" },
   "bonsai-2:27b": { id: "bonsai-2:27b", provider: "ollama", model: "bonsai-2:27b", contextTier: "local" },
+  // v0.20 release tiers (goal doc, Performance): both are static-capability entries now
+  // (llm-provider capability.ts / capability-ollama-local.ts). Registered here so release
+  // and pilot runs use run-h3.ts itself, not a scratch wrapper that patches this record.
+  "gemma4:e4b": { id: "gemma4:e4b", provider: "ollama", model: "gemma4:e4b", contextTier: "local" },
+  "qwen3:14b": { id: "qwen3:14b", provider: "ollama", model: "qwen3:14b", contextTier: "local" },
   // Frontier tier (owner-approved 2026-11-19, was only in scratch wrappers like
   // spikes/h3-extra-tiers.ts). Spends API money only when a run names this tier;
   // needs GOOGLE_API_KEY (checked up front by `tierKeyError`).

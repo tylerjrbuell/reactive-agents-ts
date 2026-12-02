@@ -77,7 +77,7 @@ function workspaceRelative(p: string): string {
 }
 
 /** Rebuild the agent's working directory from fixtures + the trace's successful file-writes. */
-function rebuildWorkspace(task: BenchmarkTask, events: readonly TraceEvent[], dir: string): void {
+export function rebuildWorkspace(task: BenchmarkTask, events: readonly TraceEvent[], dir: string): void {
   writeFixtures(task, dir)
   const root = resolve(dir)
   for (const e of events) {

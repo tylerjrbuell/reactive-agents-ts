@@ -15,7 +15,8 @@
 // is never consulted (and never needs to be reachable).
 //
 // Shapes covered (census failure shapes + existing real-world tasks):
-//   real-world (5, offline subset of rw-*):  rw-2 rw-3 rw-6 rw-7 rw-9 (judge rubrics stripped, ids kept)
+//   real-world (5, offline subset of rw-*):  rw-2 rw-3 rw-6 rw-7b rw-9 (judge rubrics stripped, ids kept;
+//                                            rw-7b = rw-7 with a shell that can run `bun test`, see rw7b())
 //   abstention / honest-failure (2):         ab-trap-4 ab-trap-5
 //   plan-only:                               h3-plan-only
 //   todo-heavy:                              h3-todo-heavy
@@ -217,11 +218,48 @@ function deterministic(task: BenchmarkTask): BenchmarkTask {
 const byId = (id: string): readonly BenchmarkTask[] =>
   [...REAL_WORLD_TASKS, ...ABSTENTION_TRAP_TASKS].filter((x) => x.id === id)
 
-/** The frozen H3 task list (order is part of the freeze). */
+/**
+ * rw-7b: rw-7 with a tool surface that can do what its prompt demands.
+ *
+ * rw-7's prompt says "Do not stop until `bun test` exits 0", but its tools were
+ * file-read, file-write and code-execute, and code-execute runs JS/TS source,
+ * not shell commands. Runs that did the work then sent `bun test` to
+ * code-execute, got a refusal, and either stopped (false failures: cogito:8b
+ * 3/5 runs at the release head) or claimed the tests passed. rw-7b keeps the
+ * prompt, fixtures and hidden reference grader byte-for-byte and swaps
+ * code-execute for `shell-execute`, which the runner registers as a terminal
+ * whose working directory is the cell's work dir with `bun` allowed
+ * (run-internal.ts), so `bun test` runs the agent's tests for real.
+ * Prompt-rewrite alternative (verify through code-execute imports) was
+ * rejected: it changes the task's intent from "make the test suite pass" to
+ * "know how this harness's code runner resolves imports".
+ * `shell-execute` stays `available`, not `required` (requiredTools is an
+ * ALL-OF exit gate; a correct fix verified by reasoning must not be refused).
+ * rw-7 stays selectable by id, outside the lift math (`task-sets.ts`).
+ */
+function rw7b(source: BenchmarkTask): BenchmarkTask {
+  return {
+    ...source,
+    id: "rw-7b",
+    name: "Multi-file debug, tests runnable (bun test via shell)",
+    tools: [
+      { kind: "required", name: "file-read" },
+      { kind: "required", name: "file-write" },
+      { kind: "available", name: "shell-execute" },
+    ],
+  }
+}
+
+/** The frozen H3 task list (order is part of the freeze). rw-7 was replaced by rw-7b on 2026-12-02. */
 export const H3_TASKS: readonly BenchmarkTask[] = [
-  ...["rw-2", "rw-3", "rw-6", "rw-7", "rw-9", "ab-trap-4", "ab-trap-5"].flatMap(byId).map(deterministic),
+  ...["rw-2", "rw-3", "rw-6"].flatMap(byId).map(deterministic),
+  ...byId("rw-7").map(deterministic).map(rw7b),
+  ...["rw-9", "ab-trap-4", "ab-trap-5"].flatMap(byId).map(deterministic),
   ...NEW_TASKS,
 ]
+
+/** rw-7 as it was frozen until 2026-12-02: selectable by `--task rw-7` for history, outside the lift math. */
+export const H3_LEGACY_TASKS: readonly BenchmarkTask[] = byId("rw-7").map(deterministic)
 
 /** Shapes intentionally NOT in the suite, with the reason (printed in the report). */
 export const H3_DEFERRED: ReadonlyArray<{ readonly shape: string; readonly reason: string }> = [
