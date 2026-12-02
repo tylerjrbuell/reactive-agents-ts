@@ -67,7 +67,7 @@
 </div>
 
 <style>
-  .cd { display: grid; gap: 16px; }
+  .cd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .sample, .partial { margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
   .partial { color: var(--cortex-warn); }
   .stats { padding: 0; }

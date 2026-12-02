@@ -96,8 +96,6 @@
 </script>
 
 <div class="composer-slot">
-<!-- Composer feedback (Draft replaced, Prompt saved, config applied): a strip on the composer's top edge, never a toast over Send. -->
-<div class="composer-notice"><ComposerNotice notice={composerNotice} icons={ICON_PATHS} /></div>
 <Composer
   bind:value={message}
   bind:caret
@@ -129,7 +127,7 @@
   data-mode={mode}
   data-slash-menu-keep
   describedBy={usedSkills.length > 0 ? "composer-skills-note" : undefined}
-  leading={quickBar}
+  leading={leadingRow}
   attachments={attachBar}
   {banner}
   {belowField}
@@ -137,6 +135,12 @@
   {actions}
 />
 </div>
+
+{#snippet leadingRow()}
+  <!-- Composer feedback (Draft replaced, Prompt saved, config applied): the card's first row, in flow, so it is exactly the card's width and can never cover the To-do dock, the chips or Send. -->
+  <div class="composer-notice"><ComposerNotice notice={composerNotice} icons={ICON_PATHS} /></div>
+  {#if quickBar}{@render quickBar()}{/if}
+{/snippet}
 
 {#snippet banner()}
   {#if mode === "plan"}
@@ -172,9 +176,9 @@
 
 <style>
   .composer-slot { position: relative; flex-shrink: 0; width: 100%; }
-  /* The notice sits on the composer's top edge, over the transcript, so nothing shifts and Send stays clear. */
-  .composer-notice { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 2; pointer-events: none; }
-  .composer-notice :global([data-ra-composer-notice]) { pointer-events: auto; }
+  /* The notice is the card's first row (empty while there is no notice, so it takes no space). */
+  .composer-notice:not(:empty) { padding: 8px 8px 0; }
+  .composer-notice :global([data-ra-composer-notice]) { box-shadow: none; }
   /* Plan mode: a calm accent edge and wash, no motion (the live glow is reserved for running). */
   :global(.ra-composer-wrap .cx-composer.plan) { border-color: var(--cortex-accent); background: color-mix(in srgb, var(--cortex-accent-tint) 40%, var(--cortex-surface-1)); }
   .planning { display: flex; align-items: center; gap: 6px; margin: 8px 14px 0; font-size: var(--cortex-t-xs); color: var(--cortex-accent); }

@@ -28,11 +28,28 @@ export interface ToastPlacement {
   readonly bottom: number;
 }
 
+/** Gap between the chat header's bottom edge and the top toast, in px. */
+export const CHAT_HEADER_TOAST_GAP_PX = 10;
+
+/** Top offset on chat before the header is measured: clears the app nav plus a one-row chat header (bottom ~105px). */
+export const CHAT_HEADER_FALLBACK_TOP_PX = 116;
+
 /**
- * Chat is bottom-heavy (composer, Send, quick bar), so its toasts go top-right under the header;
- * every other route keeps the bottom-right corner (Beacon lifted over its prompt bar).
+ * The top toast's offset on chat: a gap under the chat header's measured bottom edge (the usage meter,
+ * Export and Trace live in it, and it grows taller when it wraps on a narrow screen). `null` or a
+ * non-positive value (not measured yet) uses the fixed fallback.
  */
-export function toastPlacementFor(pathname: string): ToastPlacement {
+export function toastTopBelowHeader(headerBottom: number | null): number {
+  if (headerBottom === null || !(headerBottom > 0)) return CHAT_HEADER_FALLBACK_TOP_PX;
+  return Math.ceil(headerBottom) + CHAT_HEADER_TOAST_GAP_PX;
+}
+
+/**
+ * Chat is bottom-heavy (composer, Send, quick bar), so its toasts go top-right just under the chat
+ * header (`headerBottom`, measured by the container); every other route keeps the bottom-right
+ * corner (Beacon lifted over its prompt bar).
+ */
+export function toastPlacementFor(pathname: string, headerBottom: number | null = null): ToastPlacement {
   const onChat = pathname === "/chat" || pathname.startsWith("/chat/") || pathname.startsWith("/chat?");
-  return { vertical: onChat ? "top" : "bottom", top: HEADER_TOAST_TOP_PX, bottom: toastBottomFor(pathname) };
+  return { vertical: onChat ? "top" : "bottom", top: onChat ? toastTopBelowHeader(headerBottom) : HEADER_TOAST_TOP_PX, bottom: toastBottomFor(pathname) };
 }

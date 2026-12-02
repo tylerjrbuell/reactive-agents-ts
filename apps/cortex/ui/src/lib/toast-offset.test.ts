@@ -1,6 +1,6 @@
 /** Toast placement by route: top-right under the header on chat, lifted on Beacon, the bottom-right corner elsewhere. */
 import { describe, expect, test } from "bun:test";
-import { BEACON_TOAST_BOTTOM_PX, HEADER_TOAST_TOP_PX, TOAST_BOTTOM_PX, toastBottomFor, toastPlacementFor } from "./toast-offset.js";
+import { BEACON_TOAST_BOTTOM_PX, CHAT_HEADER_FALLBACK_TOP_PX, CHAT_HEADER_TOAST_GAP_PX, HEADER_TOAST_TOP_PX, TOAST_BOTTOM_PX, toastBottomFor, toastPlacementFor, toastTopBelowHeader } from "./toast-offset.js";
 
 describe("toastBottomFor", () => {
   test("Beacon clears its prompt bar", () => {
@@ -12,9 +12,29 @@ describe("toastBottomFor", () => {
   });
 });
 
+describe("toastTopBelowHeader", () => {
+  test("sits a gap under the measured chat header, so no header control is covered", () => {
+    expect(toastTopBelowHeader(105)).toBe(105 + CHAT_HEADER_TOAST_GAP_PX);
+    expect(toastTopBelowHeader(160.4)).toBe(161 + CHAT_HEADER_TOAST_GAP_PX);
+  });
+  test("falls back to a fixed offset clear of a one-row header until measured", () => {
+    expect(toastTopBelowHeader(null)).toBe(CHAT_HEADER_FALLBACK_TOP_PX);
+    expect(CHAT_HEADER_FALLBACK_TOP_PX).toBeGreaterThanOrEqual(105 + CHAT_HEADER_TOAST_GAP_PX);
+    expect(toastTopBelowHeader(0)).toBe(CHAT_HEADER_FALLBACK_TOP_PX);
+  });
+  test("the gap is 8 to 12 px", () => {
+    expect(CHAT_HEADER_TOAST_GAP_PX).toBeGreaterThanOrEqual(8);
+    expect(CHAT_HEADER_TOAST_GAP_PX).toBeLessThanOrEqual(12);
+  });
+});
+
 describe("toastPlacementFor", () => {
-  test.each(["/chat", "/chat/abc", "/chat?x=1"])("%s: top-right, below the app header", (path) => {
-    expect(toastPlacementFor(path)).toEqual({ vertical: "top", top: HEADER_TOAST_TOP_PX, bottom: TOAST_BOTTOM_PX });
+  test.each(["/chat", "/chat/abc", "/chat?x=1"])("%s: top-right, below the chat header", (path) => {
+    expect(toastPlacementFor(path)).toEqual({ vertical: "top", top: CHAT_HEADER_FALLBACK_TOP_PX, bottom: TOAST_BOTTOM_PX });
+    expect(toastPlacementFor(path, 150).top).toBe(150 + CHAT_HEADER_TOAST_GAP_PX);
+  });
+  test("other routes ignore the header measurement", () => {
+    expect(toastPlacementFor("/runs", 150).top).toBe(HEADER_TOAST_TOP_PX);
   });
   test("Beacon: bottom-right, lifted over the prompt bar", () => {
     expect(toastPlacementFor("/")).toEqual({ vertical: "bottom", top: HEADER_TOAST_TOP_PX, bottom: BEACON_TOAST_BOTTOM_PX });

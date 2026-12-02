@@ -68,3 +68,14 @@ describe("Cortex holds no copy of the generic composer logic", () => {
     expect(panel).not.toContain("keyCode === 229");
   });
 });
+
+describe("the composer notice sits inside the composer card", () => {
+  const src = read("components/chat/ChatComposer.svelte");
+  test("it renders in the card's leading slot, in flow, never absolutely over the page", () => {
+    expect(src).toContain("leading={leadingRow}");
+    expect(src).toMatch(/snippet leadingRow\(\)[\s\S]*<ComposerNotice[\s\S]*quickBar/);
+    expect(src).not.toMatch(/position:\s*absolute;[^}]*bottom:\s*calc\(100%/);
+    expect(src).not.toMatch(/\.composer-notice\s*\{[^}]*position:\s*absolute/);
+    expect(src).not.toMatch(/<div class="composer-slot">\s*(<!--[\s\S]*?-->\s*)?<div class="composer-notice"/);
+  });
+});

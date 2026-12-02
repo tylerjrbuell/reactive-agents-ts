@@ -219,7 +219,7 @@
   .wrap { max-width: 1280px; margin: 0 auto; }
   .body { padding: 0 32px 48px; }
   .cols { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: start; }
-  .sets { display: grid; gap: 6px; }
+  .sets { display: grid; gap: 6px; min-width: 0; }
   .set { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--cortex-r-ctl); border: 1px solid var(--cortex-line); background: var(--cortex-surface-1); text-decoration: none; color: var(--cortex-text); }
   .set:hover { border-color: var(--cortex-line-strong); }
   .set.on { background: var(--cortex-surface-2); border-color: var(--cortex-line-strong); }
@@ -227,9 +227,10 @@
   .nm { font-size: var(--cortex-t-sm); font-weight: 600; overflow-wrap: anywhere; }
   .sub { display: flex; align-items: center; gap: 6px; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
   .new { display: flex; gap: 6px; margin-top: 6px; }
+  .new > :global(:first-child) { flex: 1; min-width: 0; }
   .main { min-width: 0; display: grid; gap: 12px; }
   h2 { margin: 0; font-size: var(--cortex-t-lg); font-weight: 600; color: var(--cortex-text); overflow-wrap: anywhere; }
   .muted { margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
   .err { margin: 12px 0; font-size: var(--cortex-t-sm); color: var(--cortex-bad); }
-  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } .body { padding: 0 16px 32px; } }
+  @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } .body { padding: 0 16px 32px; } }
 </style>
