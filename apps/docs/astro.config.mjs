@@ -498,6 +498,14 @@ export default defineConfig({
                             label: 'Context Window Views and Markdown',
                             link: 'features/agentic-ui-context-and-markdown/',
                         },
+                        {
+                            label: 'React Drop-in Blocks',
+                            link: 'features/agentic-ui-react-blocks/',
+                        },
+                        {
+                            label: 'Vue Drop-in Blocks',
+                            link: 'features/agentic-ui-vue-blocks/',
+                        },
                     ],
                 },
                 {

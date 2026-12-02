@@ -13,7 +13,7 @@ related:
   - features/agentic-ui-blocks
 ---
 
-Two more families of blocks follow the same split as [Agentic UI Core](/features/agentic-ui-core/) and [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/): headless rules in `@reactive-agents/ui-core`, thin Svelte 5 components on top. The first answers "where did the context window go?". The second renders untrusted markdown safely. Both use the `--ra-*` tokens from `@reactive-agents/svelte/styles.css`.
+Two more families of blocks follow the same split as [Agentic UI Core](/features/agentic-ui-core/) and [Composer, Lists, Cards and Toasts](/features/agentic-ui-blocks/): headless rules in `@reactive-agents/ui-core`, thin Svelte 5 components on top. The first answers "where did the context window go?". The second renders untrusted markdown safely. Both use the `--ra-*` tokens from `@reactive-agents/svelte/styles.css`. React and Vue have the same blocks: see [React](/features/agentic-ui-react-blocks/) and [Vue](/features/agentic-ui-vue-blocks/).
 
 The examples below are not type-checked by the docs build. They are written against the real exports; if one drifts, the exports win.
 

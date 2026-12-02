@@ -112,8 +112,9 @@ describe("docs vs code drift", () => {
   });
 
   it("flags 'All exports unstable' in code beside a stable tier in the table", () => {
-    const f = withFacts({ packages: facts.packages.map((p) => (p.dir === "react" ? { ...p, allUnstable: true } : p)) });
-    expect(findDrift(f, withCorpus({ stability: { ...corpus.stability, react: "stable" } }))).toEqual([expect.stringContaining("All exports unstable")]);
+    // A package no docs page maps to, so the flip does not also trip the page-tier check.
+    const f = withFacts({ packages: facts.packages.map((p) => (p.dir === "health" ? { ...p, allUnstable: true } : p)) });
+    expect(findDrift(f, withCorpus({ stability: { ...corpus.stability, health: "stable" } }))).toEqual([expect.stringContaining("All exports unstable")]);
     expect(findDrift(f, corpus)).toEqual([]);
   });
 });

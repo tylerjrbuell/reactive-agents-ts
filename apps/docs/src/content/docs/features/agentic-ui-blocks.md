@@ -14,7 +14,7 @@ related:
   - guides/web-integration
 ---
 
-These UI blocks follow the same split as the rest of [Agentic UI Core](/features/agentic-ui-core/): headless rules in `@reactive-agents/ui-core`, thin Svelte 5 components in `@reactive-agents/svelte/components`. They share `@reactive-agents/svelte/styles.css`, the `--ra-*` variables, string icon ids and the `icons` registry with `ContinueStopped` and `ControlButton`. The chat composer and slash menu come first, then windowed lists, tooltips and toasts, then approval and question cards and the config form shell.
+These UI blocks follow the same split as the rest of [Agentic UI Core](/features/agentic-ui-core/): headless rules in `@reactive-agents/ui-core`, thin Svelte 5 components in `@reactive-agents/svelte/components`. They share `@reactive-agents/svelte/styles.css`, the `--ra-*` variables, string icon ids and the `icons` registry with `ContinueStopped` and `ControlButton`. The same blocks ship for [React](/features/agentic-ui-react-blocks/) and [Vue](/features/agentic-ui-vue-blocks/). The chat composer and slash menu come first, then windowed lists, tooltips and toasts, then approval and question cards and the config form shell.
 
 ## Composer and slash menu
 

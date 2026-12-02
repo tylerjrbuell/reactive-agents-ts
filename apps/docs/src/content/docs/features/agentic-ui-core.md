@@ -17,6 +17,8 @@ related:
 
 `@reactive-agents/ui-core` is the **headless core** every Reactive Agents web binding shares. It is Effect-free, dependency-free, and browser-safe: it holds *all* the protocol parsing, stream reconnection, state transitions, and durable-rail request logic, so `@reactive-agents/react`, `/vue`, and `/svelte` are thin reactivity glue and a protocol fix lands in **one** place instead of three.
 
+The drop-in UI blocks (composer, approval and question cards, run control, toasts, context views) built on it ship for [Svelte](/features/agentic-ui-blocks/), [React](/features/agentic-ui-react-blocks/) and [Vue](/features/agentic-ui-vue-blocks/), sharing one `--ra-*` token sheet and these view models.
+
 You normally consume it **through** a framework binding. Use it directly when building a new binding, a non-React/Vue/Svelte integration, a server-side consumer, or tests.
 
 > **Positioning.** Everyone else ships "add AI chat" — a synchronous stream that dies with the page. `ui-core` exposes the layers underneath that decide whether an agent feature ships to production: **resumable** streams, **durable** human-in-the-loop, **safe** generative UI, and **zero-token** testing.

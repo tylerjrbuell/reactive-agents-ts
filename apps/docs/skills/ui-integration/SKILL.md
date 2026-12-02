@@ -212,6 +212,20 @@ Rules live in `@reactive-agents/ui-core`; you map your own record to a plain `Co
 
 Markdown is a separate optional subpath: `import { Markdown } from "@reactive-agents/svelte/markdown"`, and install `marked` and `dompurify` (optional peers). Props `markdown`, `showCopy`, `codeCopy`, `headingIds`, `math` (a `(tex) => html` function you trust; its output is not re-sanitised), `render` (replaces the pipeline and must sanitise), `onrendered`, `onCopy`, `icons`, `labels`. Policy: images off; `class`, `style` and `on*` dropped; links keep `href` only for http(s), mailto and `#anchors`; external links get `rel="noopener noreferrer nofollow"`. The server render shows escaped raw text; sanitising runs only in the browser. Never pipe untrusted markdown through `{@html}` yourself.
 
+### Drop-in blocks (React and Vue)
+
+`@reactive-agents/react/components` and `@reactive-agents/vue/components` ship the same blocks as `@reactive-agents/svelte/components` (`ControlButton`, `ContinueStopped`, `Composer`, `SlashMenu`, `ApprovalCard`, `QuestionCard`, `ConfigSection`, `FieldRow`, `ListField`, `VirtualList`, `Tooltip`, `Toaster`, the four context blocks), built on the same `@reactive-agents/ui-core` view models. Import `@reactive-agents/react/styles.css` or `@reactive-agents/vue/styles.css` once: it is the shared `--ra-*` token sheet (dark under `[data-ra-theme="dark"]` or a `.dark` ancestor) plus the block rules. Props, `labels`, `data-ra-*` hooks and aria match Svelte. The examples in the docs are not type-checked; the exports win.
+
+React: `className` for `class`, camelCase callbacks (`onClick`, `onApprove`, `onSelect`), snippets are render props (`header`, `actions`, `icon`, `item`, `parameters`, and `iconSnippet` on `ControlButton`) and simple slots are `ReactNode` props. `Composer` is drop-in (`composer` from `createComposer`; read its state with `useComposerState`) or controlled (`value` + `onValueChange`, `onCaretChange`, `inputRef`, `onFiles`, `onShortcut`). `useTooltip(text)` is a ref callback and `Tooltip` a wrapper. The toaster is `createToaster()` with `ToasterProvider`, `useToaster` and `useToasts`; `VirtualList` takes `listRef` for `scrollToIndex`. Icons: the `icons` prop or `IconRegistryProvider`.
+
+Vue: plain `defineComponent` render functions (no SFC loader). Props down, emits up: `@continue`, `@retry`, `@approve`, `@deny`, `@reply`, `@toggle`, `@select`, `@inspect`, `@hide`, `@dismiss`; Svelte snippets are slots. `Composer` takes `v-model` and `v-model:caret` (controlled) or `:composer` (drop-in), emits `files`, and takes a `shortcut` function prop. `ListField` keeps `onAdd` as a callback prop (an event cannot return `false` to reject). The tooltip is the `v-tooltip` directive (`vTooltip`), `withTooltip`, or `Tooltip`. Toaster and icons: `provideToaster` / `useToaster` and `provideIconRegistry` / `useIconRegistry`, called from `setup`. `VirtualList` exposes `scrollToIndex` on a template ref.
+
+`onHide` versus `onDismiss` (React props, Vue `@hide` and `@dismiss`): hide only takes the card off the screen and the approval stays pending; dismiss is a decision the host sends (the card shows `busy="dismiss"`). With both, dismiss wins; with neither, the card shows no Dismiss button (`cardDismissKind`).
+
+Markdown is the optional subpath `@reactive-agents/react/markdown` or `@reactive-agents/vue/markdown` (`Markdown`, `renderMarkdown`, `sanitizeMarkdownHtml`, `decorateRendered`); install `marked` and `dompurify` (optional peers). Sanitising is always on. React reports through `onRendered` and `onCopy`, Vue through the `rendered` and `copy` events.
+
+Full pages: `/features/agentic-ui-react-blocks/` and `/features/agentic-ui-vue-blocks/`.
+
 ### Streaming density
 
 ```ts
@@ -287,8 +301,8 @@ The server route can pass content parts to `agent.runStream()` or `session.chat(
 
 | Package | Exports |
 |---------|---------|
-| `@reactive-agents/react` | `useAgent`, `useAgentStream` |
-| `@reactive-agents/vue` | `useAgent`, `useAgentStream` |
+| `@reactive-agents/react` | `useAgent`, `useAgentStream`; drop-in blocks at `/components`, Markdown at `/markdown`, `styles.css` |
+| `@reactive-agents/vue` | `useAgent`, `useAgentStream`; drop-in blocks at `/components`, Markdown at `/markdown`, `styles.css` |
 | `@reactive-agents/svelte` | `createAgent`, `createAgentStream` |
 | `@reactive-agents/runtime` | `AgentStream` (server-side SSE adapter) |
 
