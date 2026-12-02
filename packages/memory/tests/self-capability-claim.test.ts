@@ -330,6 +330,28 @@ describe("named agent through createMemoryLayer (config.selfNames)", () => {
     });
   });
 
+  it("vector search (Tier 2 KNN) drops first-person and named claims before taking the top N", async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "mem-capclaim-vec-"));
+    const layer = createMemoryLayer("1", {
+      agentId: "a1",
+      dbPath: path.join(dir, "m.db"),
+      selfNames: ["Jarvis"],
+    });
+    const ids = await Effect.runPromise(
+      Effect.gen(function* () {
+        const semantic = yield* SemanticMemoryService;
+        // The claims are the nearest neighbours of the query vector.
+        yield* semantic.store({ ...entry("jarvis-claim", JARVIS_NO_FS, 1), embedding: [1, 0, 0] });
+        yield* semantic.store({ ...entry("claim-1", NO_TOOLS, 1), embedding: [0.95, 0.05, 0] });
+        yield* semantic.store({ ...entry("fact-near", USER_FACT, 0.5), embedding: [0.9, 0.1, 0] });
+        yield* semantic.store({ ...entry("fact-far", ALICE_NO_FS, 0.5), embedding: [0, 0.1, 0.9] });
+        const found = yield* (yield* MemorySearchService).searchVector([1, 0, 0], "a1", 2);
+        return found.map((e) => String(e.id));
+      }).pipe(Effect.provide(layer)),
+    );
+    expect(ids).toEqual(["fact-near", "fact-far"]);
+  });
+
   it("without selfNames the layer behaves as before: third-person claims pass", async () => {
     const out = await run(undefined);
     expect(out.extracted).toEqual([JARVIS_NO_FS, ALICE_NO_FS]);

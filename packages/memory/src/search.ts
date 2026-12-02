@@ -7,6 +7,7 @@ import { safeJsonParse } from "./json-utils.js";
 import { toFts5Query } from "./fts5-query.js";
 import { rowToSemanticEntry, searchSemanticRows } from "./services/semantic-rows.js";
 import { escapeLike } from "./path-safety.js";
+import { filterSemanticForRecall } from "./self-capability-claim.js";
 
 // ─── Service Tag ───
 
@@ -141,11 +142,13 @@ export const makeMemorySearchServiceLive = (selfNames?: readonly string[]) => La
                 x !== null,
             );
 
-          // Sort by similarity descending, take top N
+          // Sort by similarity descending. Recall boundary: drop claims about
+          // the agent's own tools/access (the same filter as searchSemantic,
+          // see self-capability-claim.ts) before taking the top N, so a
+          // dropped claim does not cost a result slot.
           scored.sort((a, b) => b.similarity - a.similarity);
-          const topN = scored.slice(0, limit);
-
-          return topN.map(({ row }) => rowToSemanticEntry(row));
+          const ranked = scored.map(({ row }) => rowToSemanticEntry(row));
+          return filterSemanticForRecall(ranked, selfNames).kept.slice(0, limit);
         }),
     };
   }),

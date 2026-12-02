@@ -84,44 +84,7 @@ const nextId = (): MemoryId =>
  */
 export const makeMemoryExtractorLive = (selfNames?: readonly string[]) => Layer.succeed(MemoryExtractor, {
   extractFromConversation: (agentId, messages) =>
-    Effect.try({
-      try: () => {
-        const entries: SemanticEntry[] = [];
-        const now = new Date();
-
-        for (const msg of messages) {
-          if (msg.role !== "assistant") continue;
-          // Heuristic: extract sentences that look like facts/knowledge
-          const sentences = msg.content
-            .split(/[.!?]\s+/)
-            .filter((s) => s.length > 30);
-
-          for (const sentence of sentences.slice(0, 3)) {
-            const normalized = normalizeRelativeDates(sentence.trim(), now);
-            entries.push({
-              id: nextId(),
-              agentId,
-              content: normalized,
-              summary: normalized.slice(0, 100),
-              importance: 0.5,
-              verified: false,
-              tags: [],
-              createdAt: now,
-              updatedAt: now,
-              accessCount: 0,
-              lastAccessedAt: now,
-            });
-          }
-        }
-
-        return withoutSelfCapabilityClaims(entries, selfNames);
-      },
-      catch: (e) =>
-        new ExtractionError({
-          message: `Extraction failed: ${e}`,
-          cause: e,
-        }),
-    }),
+    heuristicExtract(agentId, messages, selfNames, "Extraction failed"),
 
   extractEpisodic: (agentId, messages) =>
     Effect.try({
@@ -307,11 +270,16 @@ export const MemoryExtractorTier2Live = (llm: MemoryLLM, selfNames?: readonly st
       }),
   });
 
-/** Tier 1 heuristic fallback used by Tier 2 when LLM parsing fails. */
+/**
+ * Tier 1 heuristic extraction: the Tier 1 extractor, and the Tier 2 fallback
+ * when the LLM call or its parsing fails. `failureLabel` prefixes the error
+ * message so each caller keeps its own.
+ */
 const heuristicExtract = (
   agentId: string,
   messages: readonly { role: string; content: string }[],
   selfNames: readonly string[] | undefined,
+  failureLabel = "Heuristic extraction fallback failed",
 ): Effect.Effect<SemanticEntry[], ExtractionError> =>
   Effect.try({
     try: () => {
@@ -346,7 +314,7 @@ const heuristicExtract = (
     },
     catch: (e) =>
       new ExtractionError({
-        message: `Heuristic extraction fallback failed: ${e}`,
+        message: `${failureLabel}: ${e}`,
         cause: e,
       }),
   });
