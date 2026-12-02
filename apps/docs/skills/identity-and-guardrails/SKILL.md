@@ -92,24 +92,24 @@ Contract violations are enforced at runtime — violations halt the current turn
 
 ```ts
 .withKillSwitch()
-// Enables runtime controls on the built agent handle:
+// Enables runtime controls on the built agent (call them from another task while a run is in flight):
 
-const handle = agent.run("Do a long task...");
+const running = agent.run("Do a long task...");   // a Promise<AgentResult>, not a control handle
 
 // Graceful pause (waits for current phase to finish)
-await handle.pause();
+await agent.pause();
 
 // Resume from paused state
-await handle.resume();
+await agent.resume();
 
 // Graceful stop (finishes current phase, then stops)
-await handle.stop("User requested cancellation");
+await agent.stop("User requested cancellation");
 
 // Immediate termination
-await handle.terminate("Emergency shutdown");
+await agent.terminate("Emergency shutdown");
 ```
 
-Kill switch controls are no-ops if `.withKillSwitch()` was not called during build.
+Kill switch controls live on the agent. `agent.run()` returns a plain `Promise<AgentResult>`; for a control handle on one run use `agent.runStream()` (its `RunHandle` has `pause()`, `resume()`, `stop()`, `terminate()`, `inspect()`). Calling `agent.pause()` etc. without `.withKillSwitch()` rejects with an error that says to enable it.
 
 ### Audit
 

@@ -57,16 +57,23 @@ const myTool = tool("my-tool", "Description of what the tool does", async (args)
   return { result: await doSomething(param) };
 });
 
-// Factory 2: defineTool() — Effect-native, Schema-inferred typed args
+// Factory 2: defineTool() — Schema-inferred typed args under `input` (not `parameters`: that throws)
 import { defineTool } from "@reactive-agents/tools";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 const myTool = defineTool({
   name: "my-tool",
   description: "Description of what the tool does",
-  parameters: Schema.Struct({ param: Schema.String }),
-  handler: ({ param }) =>
-    Effect.tryPromise(() => doSomething(param)),
+  input: Schema.Struct({ param: Schema.String }),
+  handler: async ({ param }) => ({ result: await doSomething(param) }),   // plain async is fine
+});
+
+// Same tool with an Effect handler (advanced)
+const myEffectTool = defineTool({
+  name: "my-effect-tool",
+  description: "Description of what the tool does",
+  input: Schema.Struct({ param: Schema.String }),
+  handler: ({ param }) => Effect.tryPromise(() => doSomething(param)),
 });
 ```
 
@@ -143,5 +150,5 @@ Enable selectively with `allowedTools`:
 - `timeoutMs` default is often too short for network/API tools — always set it explicitly
 - `withRequiredTools` without `withTools` does nothing — tools must be enabled first
 - `source: "builtin"` is reserved for internal tools; use `"function"` for all custom tools
-- `defineTool()` handlers must return `Effect<unknown, ToolExecutionError>` — wrap non-Effect async code with `Effect.tryPromise()`
+- `defineTool()` takes its schema under `input` (an Effect `Schema.Struct` or a Standard Schema such as Zod); passing `parameters` throws `ToolDefinitionError`. The `handler` may be a plain `async` function or return an `Effect`
 - `requiresApproval: true` on a tool pauses execution until a human responds — requires an approval callback configured elsewhere

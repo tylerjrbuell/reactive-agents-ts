@@ -41,7 +41,6 @@ const agent = await ReactiveAgents.create()
     name: "Code Agent",
     description: "Writes, tests, and refactors TypeScript code",
     maxIterations: 15,
-    strategy: "plan-execute-reflect",
     tools: ["file-read", "file-write", "code-execute"],
   })
   .withAgentTool("reviewer", {
@@ -69,7 +68,6 @@ const agent = await ReactiveAgents.create()
   provider: "anthropic",                       // defaults to parent's provider
   model: "claude-haiku-4-5-20251001",          // use a cheaper model for sub-tasks
   maxIterations: 10,                           // sub-agent iteration limit
-  strategy: "adaptive",                        // sub-agent reasoning strategy
   tools: ["file-read", "code-execute"],        // tools available to sub-agent
 })
 ```
@@ -137,8 +135,8 @@ const agent = await ReactiveAgents.create()
 | `provider` | `ProviderName` | Defaults to parent's provider |
 | `model` | `string` | Defaults to parent's model — use cheaper models for sub-agents |
 | `maxIterations` | `number` | Sub-agent iteration cap |
-| `strategy` | `string` | Sub-agent reasoning strategy |
 | `tools` | `string[]` | Tools available to the sub-agent |
+| `systemPrompt`, `persona`, `parameters`, `requiresApproval`, `timeoutMs`, `maxCallsPerTool` | various | Optional; the sub-agent has no per-agent `strategy` option |
 
 ## Builder API reference
 

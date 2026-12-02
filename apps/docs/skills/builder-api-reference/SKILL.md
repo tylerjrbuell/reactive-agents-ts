@@ -55,7 +55,8 @@ import { createAgent } from "@reactive-agents/runtime";
 const agent = await createAgent({
   name: "assistant",
   provider: "anthropic",
-  reasoning: { defaultStrategy: "adaptive", maxIterations: 10 },
+  reasoning: { defaultStrategy: "adaptive" },
+  execution: { maxIterations: 10 },   // the iteration cap is `execution.maxIterations` here, not under `reasoning`
 });
 ```
 
@@ -182,7 +183,7 @@ const agent = await ReactiveAgents.create()
 | `.buildEffect()` | `Effect<ReactiveAgent>` | For Effect runtime callers |
 | `ReactiveAgents.fromConfig(cfg)` | `Promise<ReactiveAgentBuilder>` | From `AgentConfig` object |
 | `ReactiveAgents.fromJSON(json)` | `Promise<ReactiveAgentBuilder>` | From JSON string |
-| `ReactiveAgents.runOnce(task, builder)` | `Promise<AgentResult>` | Build + run + dispose |
+| `builder.runOnce(task)` | `Promise<AgentResult>` | Build + run + dispose (a builder method, not on `ReactiveAgents`) |
 
 ## Run input
 
@@ -198,6 +199,6 @@ const agent = await ReactiveAgents.create()
 - `.withPersona()` and `.withSystemPrompt()` both set the system prompt — the **last** call wins
 - `.withTools()` no-args does NOT put built-ins in front of the model: they are registered but hidden from its tool list unless you opt in with `builtins: true`, `builtins: ["web-search", "file-read"]` or a toolset alias (`"research"`, `"file"`, `"code"`, `"git"`, `"web"`), or name them in `allowedTools` / required tools. The tool classifier can still surface a built-in it finds relevant to the task. `shell-execute` is opt-in only via `.withTools({ terminal: true })` (see `shell-execution-sandbox` skill)
 - `.withTools({ terminal: true })` enables shell execution sandboxed via Docker or local allowlist — use with caution in production
-- `.withMemory("enhanced")` without `dbPath` uses a default path — set it explicitly in multi-agent environments to avoid collisions
+- `.withMemory({ tier: "enhanced" })` without `dbPath` uses a default path — set it explicitly in multi-agent environments to avoid collisions
 - `.withGateway()` requires calling `.start()` on the built agent; `.build()` alone does not start the loop
 - `enableStrategySwitching: true` without `maxStrategySwitches` defaults to 1 switch max

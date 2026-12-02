@@ -24,15 +24,17 @@ Produce a builder with the right memory tier, database path, and tool configurat
 ## Implementation baseline
 
 ```ts
-// Standard (in-memory only — lost on restart)
+// Standard (default tier: FTS5 keyword search, no embedding provider needed)
+// A bare .withMemory() persists to ~/.reactive-agents/memory/<agentId>/memory.db
+// (SQLite ":memory:" only under the test provider / NODE_ENV=test)
 const agent = await ReactiveAgents.create()
   .withProvider("anthropic")
   .withReasoning({ defaultStrategy: "adaptive" })
   .withTools({ allowedTools: ["checkpoint", "recall"] })
-  .withMemory()   // "standard" tier — working + semantic, in-memory
+  .withMemory()
   .build();
 
-// Enhanced (SQLite persistence — survives restarts)
+// Enhanced (FTS5 + vector search; needs an embedding provider and sqlite-vec), custom path
 const agent = await ReactiveAgents.create()
   .withProvider("anthropic")
   .withReasoning({ defaultStrategy: "adaptive" })
@@ -43,27 +45,29 @@ const agent = await ReactiveAgents.create()
 
 ## 4-layer memory architecture
 
-| Layer | Purpose | Storage | Tier required |
-|-------|---------|---------|---------------|
-| **Working** | Current task context, active reasoning | In-memory | `"standard"` |
-| **Semantic** | Factual knowledge, SQLite + FTS5 full-text | SQLite | `"standard"` |
-| **Episodic** | Past interactions, timestamped experience log | SQLite | `"enhanced"` |
-| **Procedural** | Learned behaviors, skill patterns | SQLite | `"enhanced"` |
+All four layers exist in both tiers; the tier only picks the retrieval method (`"standard"` = FTS5 keyword search, `"enhanced"` = FTS5 + vector similarity). Full guide: https://docs.reactiveagents.dev/guides/memory/.
+
+| Layer | Purpose | Storage |
+|-------|---------|---------|
+| **Working** | Current task context, active reasoning | In-memory |
+| **Semantic** | Factual knowledge, SQLite + FTS5 full-text | SQLite |
+| **Episodic** | Past interactions, timestamped experience log | SQLite |
+| **Procedural** | Learned behaviors, skill patterns | SQLite |
 
 ## Key patterns
 
 ### Memory tiers
 
 ```ts
-// Standard — working + semantic, in-memory (fast, no persistence)
+// Standard (default) — FTS5 keyword search, SQLite persistence
 .withMemory()
-.withMemory("standard")
+.withMemory({ tier: "standard" })
 
-// Enhanced — all 4 layers, SQLite persistence
-.withMemory("enhanced")
+// Enhanced — FTS5 + vector search, custom database path
+.withMemory({ tier: "enhanced" })
 .withMemory({ tier: "enhanced", dbPath: "./data/agent.db" })
 .withMemory({ tier: "enhanced", dbPath: "./data/agent.db", capacity: 24 })
-// capacity: max working memory entries (default varies)
+// capacity: working memory slots (default 7)
 ```
 
 ### Memory tools
@@ -83,8 +87,8 @@ const agent = await ReactiveAgents.create()
 
 ```ts
 .withDocuments([
-  { id: "docs-1", content: "Product documentation...", metadata: { source: "docs" } },
-  { id: "policy-1", content: "Company policy...", metadata: { source: "policy" } },
+  { source: "docs-1", content: "Product documentation..." },   // DocumentSpec: { source, content?, format?, chunkStrategy?, maxChunkSize? }
+  { source: "policy-1", content: "Company policy..." },        // omit `content` to read `source` as a file path
 ])
 .withMemory({ tier: "enhanced", dbPath: "./agent.db" })
 .withTools({ allowedTools: ["find", "recall", "checkpoint"] })
@@ -110,6 +114,7 @@ const writerAgent = await ReactiveAgents.create()
 
 ```ts
 // Each semantic/procedural entry carries the taskId/runId of the run that wrote it.
+const result = await agent.run("Summarize the deploy runbook");
 const hits = await agent.memory().search("deploy", { taskId: String(result.taskId) });
 await agent.memory().semantic.update(hits[0]!.id, { content: "corrected fact" });
 await agent.memory().semantic.delete(hits[0]!.id);
@@ -121,17 +126,17 @@ const log = await agent.memory().episodic.list({ limit: 20 });
 
 | Method | Key params | Notes |
 |--------|-----------|-------|
-| `.withMemory(opts?)` | `"standard"\|"enhanced"\|{ tier, dbPath?, capacity? }` | No args = `"standard"` |
+| `.withMemory(opts?)` | `{ tier?: "standard"\|"enhanced", dbPath?, capacity?, maxEntries?, evictionPolicy?, retainDays?, importanceThreshold? }` | No args = `"standard"`; bare `"1"`/`"2"` strings are deprecated, the `"standard"`/`"enhanced"` strings are not accepted as positional args |
 | `.withDocuments(docs)` | `DocumentSpec[]` | RAG context — pairs with `find` tool |
 | `.withExperienceLearning()` | — | Injects prior-run experience tips from episodic memory |
 | `agent.memory()` | — | `search`, `semantic.*`, `procedural.*`, `episodic.list`; rejects `MemoryNotEnabledError` without `.withMemory()` |
 
 ## Pitfalls
 
-- `"1"` and `"2"` are **deprecated** tier names — use `"standard"` and `"enhanced"`
+- `.withMemory("1")` and `.withMemory("2")` are **deprecated** (they log a warning) — pass `{ tier: "standard" }` or `{ tier: "enhanced" }`
 - `"enhanced"` without `dbPath` uses a default path — always set `dbPath` explicitly in multi-agent environments to prevent collisions
 - `recall` requires `.withMemory()` — silently returns empty results without it
 - `find` routes across multiple sources: `scope: "documents"` needs `.withDocuments()`, `scope: "memory"` needs `.withMemory()`, `scope: "web"` needs web-search enabled, `scope: "auto"` (default) tries documents first, falls back to web
 - SQLite requires a writable filesystem path — check permissions before deployment
 - `capacity` too low causes premature eviction of working memory; keep at 12–24 for long tasks
-- `.withExperienceLearning()` requires `.withMemory({ tier: "enhanced" })` — without it, no experience is persisted to inject
+- `.withExperienceLearning()` requires `.withMemory()` (either tier) — without a memory layer, no experience is persisted to inject

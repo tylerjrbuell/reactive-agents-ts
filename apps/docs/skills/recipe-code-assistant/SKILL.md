@@ -125,8 +125,8 @@ const auditedTool = {
     onAudit: (entry: ShellAuditEntry) => {
       logger.info("shell-execute", {
         command: entry.command,
+        allowed: entry.allowed,       // entry: { command, allowed, reason?, exitCode?, timestamp }
         exitCode: entry.exitCode,
-        durationMs: entry.durationMs,
       });
     },
   }),
@@ -138,8 +138,8 @@ const auditedTool = {
 ```ts
 const result = await agent.run("Fix the failing test...");
 // result.output   — description of changes made and test results
-// result.steps    — full trace of file reads, writes, and shell commands
-// result.cost     — USD cost for the session
+// result.metadata.stepsCount — kernel steps taken (file reads, writes, shell commands)
+// result.metadata.cost       — USD cost for the run
 ```
 
 ## Pitfalls

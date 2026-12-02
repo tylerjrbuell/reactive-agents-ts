@@ -84,16 +84,16 @@ Requests that exceed limits are queued (not dropped) — the agent waits for cap
 
 ```ts
 .withCircuitBreaker()
-// Default thresholds (open after 5 failures in 60s window, retry after 30s)
+// Default thresholds (open after 5 consecutive failures, cool down 30s, probe with 1 request)
 
 .withCircuitBreaker({
   failureThreshold: 5,       // open circuit after N consecutive failures
-  windowMs: 60_000,          // failure counting window
-  retryAfterMs: 30_000,      // wait before trying half-open probe
+  cooldownMs: 30_000,        // wait before trying a half-open probe
+  halfOpenRequests: 1,       // probe requests allowed while half-open
 })
 ```
 
-Circuit breaker states: `closed` (normal) → `open` (failing fast) → `half-open` (probing recovery).
+Circuit breaker states: `closed` (normal) → `open` (failing fast) → `half_open` (probing recovery). The config has exactly these three fields (`failureThreshold`, `cooldownMs`, `halfOpenRequests`); there is no failure-counting window.
 
 ### Per-user cost isolation (multi-tenant)
 
@@ -106,10 +106,12 @@ const userAgent = await ReactiveAgents.create()
   .withSystemPrompt(`You are assisting user ${userId}.`)
   .build();
 
-// Or use per-request context injection:
+// Tag a single run with your own id (run options: taskId, history, maxIterations, onApproval, ...).
+// There is no per-run `context` option: tenant identity belongs in the agent name or taskId.
 const result = await agent.run(task, {
-  context: { userId, tenantId },   // included in cost tracking metadata
+  taskId: `${tenantId}:${userId}:${crypto.randomUUID()}`,
 });
+console.log(result.metadata.cost);   // USD for this run
 ```
 
 ### How calls are priced

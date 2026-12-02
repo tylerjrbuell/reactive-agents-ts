@@ -72,14 +72,12 @@ const agent = await ReactiveAgents.create()
 // Agent reflects on its own output for accuracy and completeness.
 // Uses the same provider/model as the main agent.
 
-.withVerificationStep({ mode: "loop" })
-// Runs multiple verification passes until the output passes or max retries reached.
-
 .withVerificationStep({
   mode: "reflect",
   prompt: "Check your answer for factual accuracy. Cite sources where possible.",
 })
 // Custom verification prompt.
+// "reflect" is the only mode; the old "loop" mode was removed.
 ```
 
 ### Eval scoring with @reactive-agents/eval
@@ -87,34 +85,47 @@ const agent = await ReactiveAgents.create()
 Run LLM-scored evaluations against a dataset of test cases:
 
 ```ts
-import { EvalService, EvalServiceLive, makeEvalServiceLive } from "@reactive-agents/eval";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
+import { EvalService, EvalServiceLive, JudgeFromLLMServiceLive } from "@reactive-agents/eval";
+import type { EvalSuite } from "@reactive-agents/eval";
+import { createLLMProviderLayer } from "@reactive-agents/llm-provider";
+import type { ReactiveAgent } from "@reactive-agents/runtime";
+declare const agent: ReactiveAgent;   // the agent under test, built earlier
 
-const evalSuite = {
+const evalSuite: EvalSuite = {
+  id: "agent-quality",
   name: "agent-quality",
+  description: "Basic factual checks",
+  dimensions: ["accuracy", "relevance"],
   cases: [
     {
       id: "test-1",
+      name: "Capital of France",
       input: "What is the capital of France?",
       expectedOutput: "Paris",
-      context: "Geography question",
     },
   ],
 };
 
+// The runner executes the agent under test for each case input.
+const runner = (input: string) =>
+  Effect.promise(() => agent.run(input)).pipe(
+    Effect.map((result) => ({ actualOutput: result.output })),
+  );
+
 const program = Effect.gen(function* () {
   const evalSvc = yield* EvalService;
-  const run = yield* evalSvc.runSuite(
-    evalSuite,
-    "my-agent-config",
-    makeAgentRunner(anthropicLLM)
-  );
-  console.log(`Pass rate: ${run.summary.passRate * 100}%`);
-  console.log(`Avg score: ${run.summary.averageScore}`);
+  const run = yield* evalSvc.runSuite(evalSuite, "my-agent-config", runner);
+  console.log(`Passed: ${run.summary.passed}/${run.summary.totalCases}`);
+  console.log(`Avg score: ${run.summary.avgScore}`);
 });
 
+// EvalService needs a JudgeLLMService. This reuses the agent's provider (fine for demos);
+// for real evals provide a JudgeLLMService backed by a different model than the agent under test.
+const judge = JudgeFromLLMServiceLive.pipe(Layer.provide(createLLMProviderLayer("anthropic")));
+
 await Effect.runPromise(
-  Effect.provide(program, makeEvalServiceLive(anthropicLLM))
+  program.pipe(Effect.provide(EvalServiceLive), Effect.provide(judge)),
 );
 ```
 

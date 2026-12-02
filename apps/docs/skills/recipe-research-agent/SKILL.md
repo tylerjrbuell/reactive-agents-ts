@@ -63,7 +63,7 @@ const result = await agent.run(
   "What are the latest developments in quantum error correction?"
 );
 console.log(result.output);
-console.log(`Cost: $${result.cost?.total.toFixed(4)}`);
+console.log(`Cost: $${result.metadata.cost.toFixed(4)}`);
 
 // Run multiple research tasks in sequence (memory persists between runs)
 const topics = [
@@ -87,8 +87,8 @@ await agent.dispose();
 
 ```ts
 .withDocuments([
-  { id: "internal-wiki", content: wikiContent, metadata: { source: "wiki" } },
-  { id: "product-docs", content: docsContent, metadata: { source: "docs" } },
+  { source: "internal-wiki", content: wikiContent },
+  { source: "product-docs", content: docsContent },
 ])
 .withTools({
   allowedTools: ["find", "web-search", "http-get", "recall", "checkpoint"],
@@ -118,9 +118,10 @@ await agent.dispose();
 ```ts
 const result = await agent.run("Research topic...");
 // result.output   — markdown string with synthesis and citations
-// result.cost     — { input: number, output: number, total: number } (USD)
-// result.steps    — KernelStep[] with tool call details
-// result.metadata — { iterations: number, strategy: string }
+// result.metadata.cost          — number (USD); await result.totalCost() for the billed total incl. background calls
+// result.metadata.tokensUsed    — total tokens
+// result.metadata.stepsCount    — kernel steps taken
+// result.metadata.strategyUsed  — the strategy that ran
 ```
 
 ## Pitfalls

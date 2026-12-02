@@ -58,7 +58,8 @@ const agent = await createAgent({
   name: "my-agent",
   provider: "anthropic",              // required
   model: "claude-sonnet-4-6",         // optional — provider default if omitted
-  reasoning: { defaultStrategy: "adaptive", maxIterations: 10 },
+  reasoning: { defaultStrategy: "adaptive" },
+  execution: { maxIterations: 10 },   // `execution.maxIterations` in a config object
   tools: {},                          // enables built-in tools
   memory: { tier: "enhanced", dbPath: "./agent.db" },
   observability: { verbosity: "normal", live: true },
@@ -123,7 +124,7 @@ createAgent(config)                          // declarative front door — valid
 ReactiveAgents.create()                      // blank builder
 ReactiveAgents.fromConfig(config)            // from AgentConfig object → builder
 ReactiveAgents.fromJSON(json)                // from JSON string
-ReactiveAgents.runOnce("task", builder)      // build + run + dispose in one call
+builder.runOnce("task")                      // build + run + dispose in one call (builder method)
 builder.buildEffect()                        // returns Effect<ReactiveAgent> for Effect runtimes
 ```
 

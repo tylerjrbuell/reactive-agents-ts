@@ -102,7 +102,7 @@ Subscribe to EventBus events to track strategy decisions:
 
 ```ts
 agent.on("StrategySwitchEvaluated", (e) => console.log("Evaluating switch:", e));
-agent.on("StrategySwitched", (e) => console.log("Switched to:", e.newStrategy));
+agent.on("StrategySwitched", (e) => console.log(`Switched ${e.from} -> ${e.to}: ${e.reason}`));
 ```
 
 ## Builder API reference

@@ -154,8 +154,8 @@ shellExecuteHandler({
   onAudit: (entry: ShellAuditEntry) => {
     logger.info("shell-execute", {
       command: entry.command,
+      allowed: entry.allowed,       // entry: { command, allowed, reason?, exitCode?, timestamp }
       exitCode: entry.exitCode,
-      durationMs: entry.durationMs,
     });
   },
 })

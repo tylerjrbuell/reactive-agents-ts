@@ -29,7 +29,7 @@ There is no single "mode" switch. Autonomy is shaped by three independent, opt-i
 |-----------|----------------|--------------|
 | Approval gates | `.withApprovalPolicy({ mode: "detach" })` (+ `.withDurableRuns()` optional) | Named tool calls wait for human approve/deny |
 | Agent-initiated input | `.withUserInteraction()` (+ `.withDurableRuns()` optional) | The agent can call `request_user_input` to ask the human |
-| Runtime control | `.withKillSwitch()` | In-process `pause()` / `resume()` / `stop()` / `terminate()` on the run handle |
+| Runtime control | `.withKillSwitch()` | In-process `agent.pause()` / `resume()` / `stop()` / `terminate()` |
 
 Approval gates and agent questions both wait **live** by default: the run blocks in process until `approveRun`/`denyRun`/`respondToInteraction` answers, then the same run continues. Add `.withDurableRuns()` when the answer may come from another process or must survive a crash: the run then pauses and the pause persists to a run store.
 
@@ -181,18 +181,18 @@ For in-process control over an in-flight run — independent of the durable rail
 ```ts
 const agent = await ReactiveAgents.create()
   .withProvider("anthropic")
-  .withKillSwitch()  // enables pause/resume/stop/terminate on the run handle
+  .withKillSwitch()  // enables pause/resume/stop/terminate on the agent
   .build();
 
-const handle = agent.run("Do a long task...");
+const running = agent.run("Do a long task...");   // Promise<AgentResult>; control it through `agent`
 
-await handle.pause();     // graceful pause (waits for current phase)
-await handle.resume();    // resume from paused state
-await handle.stop("cancelled by user");   // graceful stop
-await handle.terminate("emergency shutdown"); // immediate termination
+await agent.pause();     // graceful pause (waits for current phase)
+await agent.resume();    // resume from paused state
+await agent.stop("cancelled by user");   // graceful stop
+await agent.terminate("emergency shutdown"); // immediate termination
 ```
 
-Kill switch controls are no-ops if `.withKillSwitch()` was not called during build.
+These methods live on the agent, not on the `run()` result. `agent.runStream()` returns a `RunHandle` with its own `pause()`, `resume()`, `stop()`, `terminate()`. Without `.withKillSwitch()` the agent methods reject with an error saying to enable it.
 
 ## Builder API reference
 
@@ -201,7 +201,7 @@ Kill switch controls are no-ops if `.withKillSwitch()` was not called during bui
 | `.withDurableRuns(opts?)` | Required for durable approval/interaction pauses; persists run state to a store |
 | `.withApprovalPolicy(cfg)` | Gate named tool calls, shell commands (`commands`), or a predicate behind human approval; `timeoutMs` denies an unanswered wait |
 | `.withUserInteraction(opts?)` | Enable agent-initiated `request_user_input` (live wait, or a durable pause with `.withDurableRuns()`); `timeoutMs` bounds a live wait |
-| `.withKillSwitch()` | In-process pause/resume/stop/terminate on the run handle |
+| `.withKillSwitch()` | In-process `agent.pause()` / `resume()` / `stop()` / `terminate()` |
 
 ### Runtime methods (durable HITL)
 

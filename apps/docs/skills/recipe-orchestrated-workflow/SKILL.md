@@ -75,7 +75,7 @@ const result = await orchestrator.run(
 );
 
 console.log(result.output);
-console.log(`Total pipeline cost: $${result.cost?.total.toFixed(4)}`);
+console.log(`Total pipeline cost: $${result.metadata.cost.toFixed(4)}`);
 
 await orchestrator.dispose();
 ```
@@ -138,8 +138,8 @@ await orchestrator.dispose();
 ```ts
 const result = await orchestrator.run("Create an article about...");
 // result.output   — path to the written document, or summary of pipeline execution
-// result.cost     — combined cost of orchestrator + all sub-agents
-// result.steps    — full trace including sub-agent invocations and results
+// result.metadata.cost       — USD for the orchestrator's own calls; `result.metadata.runBudgetSpend` (when .withBudget() is armed) folds in delegated sub-agent spend
+// result.metadata.stepsCount — kernel steps the orchestrator took (sub-agent calls appear as tool calls)
 ```
 
 ## Pitfalls

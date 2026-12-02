@@ -188,7 +188,7 @@ export async function POST(req: Request) {
     .withTools({ builtins: true })
     .build();
   const result = await agent.run(prompt);
-  return Response.json({ output: result.output, cost: result.cost });
+  return Response.json({ output: result.output, cost: result.metadata.cost });
 }
 
 // Client

@@ -64,8 +64,7 @@ export async function createSaaSAgent(userId: string, plan: "free" | "pro" | "en
     })
     .withCircuitBreaker({
       failureThreshold: 5,
-      windowMs: 60_000,
-      retryAfterMs: 30_000,
+      cooldownMs: 30_000,
     })
     .withAudit()
     .withObservability({
@@ -82,11 +81,12 @@ app.post("/api/chat", async (req, res) => {
   const agent = await createSaaSAgent(userId, plan);
   try {
     const result = await agent.run(prompt);
-    res.json({ output: result.output, cost: result.cost });
+    res.json({ output: result.output, cost: result.metadata.cost });
   } catch (error) {
-    if (error.name === "BudgetExceededError") {
+    const name = error instanceof Error ? error.name : "";   // the error's name is its tag
+    if (name === "BudgetExceededError") {
       res.status(429).json({ error: "Usage limit reached. Upgrade your plan." });
-    } else if (error.name === "GuardrailViolation") {
+    } else if (name === "GuardrailViolationError") {
       res.status(400).json({ error: "Request blocked by safety filter." });
     } else {
       res.status(500).json({ error: "Agent error." });
@@ -149,7 +149,7 @@ app.post("/api/stream", async (req, res) => {
 | Error | Cause | Response |
 |-------|-------|----------|
 | `BudgetExceededError` | Cost or token limit hit | 429 — prompt to upgrade |
-| `GuardrailViolation` | Injection / PII / toxicity detected | 400 — blocked by safety |
+| `GuardrailViolationError` | Injection / PII / toxicity detected | 400 — blocked by safety |
 | `ContractViolation` | Behavioral contract exceeded | 400 — usage policy exceeded |
 | `CircuitBreakerOpenError` | Provider failures | 503 — retry after delay |
 | `RateLimitError` | Requests/tokens per minute exceeded | 429 — retry after delay |
