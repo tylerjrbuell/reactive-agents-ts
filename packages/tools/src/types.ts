@@ -299,12 +299,19 @@ export const ToolDefinitionSchema = Schema.Struct({
    */
   produces: Schema.optional(Schema.Literal("file", "data", "none")),
   /**
-   * Whether results from this tool can be cached for identical inputs.
+   * Opt in to result caching: an identical call (same tool, same arguments,
+   * same run file root) reuses the earlier result instead of running again.
    *
-   * Side-effecting tools (file-write, code-execute, send-email) should set this to `false`.
-   * Read-only or deterministic tools (web-search, file-read, http-get) benefit from caching.
+   * Set `true` only for slow or costly calls whose result does not change
+   * between identical calls (a web search). Any call of a tool that does not
+   * declare `mutatesExternalState: false` clears the whole cache when it ends,
+   * success or failure, but a change made outside tool calls (an editor, a
+   * child process, a git checkout, a remote server) is not seen until the TTL
+   * expires. So do not set it on local file reads (they are cheap), on tools
+   * that read run state (memory, todo, scratchpad), or on remote state that
+   * changes on its own (a polled URL).
    *
-   * @default undefined (cache service decides based on tool name)
+   * @default undefined (not cached)
    */
   isCacheable: Schema.optional(Schema.Boolean),
   /**

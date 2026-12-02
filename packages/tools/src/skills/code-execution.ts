@@ -1,4 +1,4 @@
-import { accessSync, constants as fsConstants, writeFileSync, unlinkSync } from "node:fs";
+import { accessSync, constants as fsConstants, existsSync, writeFileSync, unlinkSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -136,6 +136,22 @@ const enoentHint = (workdir: Workdir): string =>
         "do not resolve to workspace files. Use an absolute path, or inline the data in the code."
       : " Hint: the Docker sandbox has no access to host files. Inline the data in the code.";
 
+/** Bun: a relative specifier (`./m.mjs`, `../lib/x`) that did not resolve. */
+const RELATIVE_MODULE_RE = /Cannot find (?:package|module) ['"](\.{1,2}\/[^'"]*)['"]/;
+
+/**
+ * Hint for a relative import that did not resolve. The code runs from a temp
+ * file, and Bun resolves relative imports against the importing file, not the
+ * working directory, so `./m.mjs` never finds a workspace file.
+ */
+const relativeImportHint = (specifier: string, workdir: Workdir): string =>
+  workdir.kind === "docker"
+    ? ` Hint: the Docker sandbox has no access to host files, so '${specifier}' cannot be imported. Inline the code instead.`
+    : ` Hint: code-execute runs your code from a temporary file, so a relative import such as '${specifier}' ` +
+      "resolves against the temp directory, not the working directory. Import the module by absolute path " +
+      `(for example '${join(workdir.kind === "workspace" ? workdir.path : "/tmp", specifier)}'), ` +
+      "or read the file with file-read and inline the code.";
+
 /** Bun parse failures (`error: Expected ";" but found ":"`) and thrown SyntaxError text. */
 const SYNTAX_ERROR_RE =
   /SyntaxError|^\s*error: (?:Expected|Unexpected|Unterminated|Invalid|Missing|Unclosed)\b/m;
@@ -172,14 +188,35 @@ const withSyntaxGuide = (message: string): string =>
       `For Python code set language to "python".${CODE_RETRY_GUIDE}`
     : message;
 
+/** Python: `No module named 'm'` (top-level name captured). */
+const PY_MODULE_NOT_FOUND_RE = /ModuleNotFoundError: No module named '([^'.]+)/;
+
+/**
+ * Hint for `import m` where `m.py` (or package `m/`) is in the workspace. The
+ * code runs from a temp file in isolated mode (`-I`), so neither the temp
+ * directory nor the working directory is on `sys.path`. Empty when the module
+ * is not a workspace file (then it is a missing package).
+ */
+function localPythonModuleHint(message: string, workdir: Workdir): string {
+  const name = PY_MODULE_NOT_FOUND_RE.exec(message)?.[1];
+  if (name === undefined || workdir.kind !== "workspace") return "";
+  if (!existsSync(join(workdir.path, `${name}.py`)) && !existsSync(join(workdir.path, name))) return "";
+  return (
+    ` Hint: '${name}' is a workspace file, but code-execute runs your code from a temporary file in isolated mode, ` +
+    `so the workspace is not on the import path. Add it first: \`import sys; sys.path.insert(0, ${JSON.stringify(workdir.path)})\`, ` +
+    `then \`import ${name}\`; or read the file with file-read and inline the code.`
+  );
+}
+
 /** Keep the last lines of a Python traceback, scrub the temp-file path, and add the matching hint. */
 function explainPythonError(raw: string, fallback: string, workdir: Workdir): string {
   const cleaned = raw.replace(/\S*code-exec-[^\s]*/g, "<code>").trim();
   const tail = cleaned.split("\n").slice(-PYTHON_ERROR_TAIL_LINES).join("\n");
   const message = tail.length > 0 ? tail : fallback;
+  const localHint = localPythonModuleHint(message, workdir);
   const withHint =
     (/FileNotFoundError|No such file or directory/i.test(message) ? message + enoentHint(workdir) : message) +
-    missingModuleHint("python", message);
+    (localHint !== "" ? localHint : missingModuleHint("python", message));
   return PYTHON_SYNTAX_ERROR_RE.test(withHint)
     ? `${withHint}\nThe code is not valid Python 3.${PYTHON_RETRY_GUIDE}`
     : withHint;
@@ -208,6 +245,8 @@ export function explainCodeError(raw: string, fallback: string, workdir: Workdir
   const message = cleaned.length > 0 ? cleaned : fallback;
   const packageHint = missingModuleHint("js", message);
   if (packageHint !== "") return message + packageHint;
+  const relativeSpecifier = RELATIVE_MODULE_RE.exec(message)?.[1];
+  if (relativeSpecifier !== undefined) return message + relativeImportHint(relativeSpecifier, workdir);
   return withSyntaxGuide(/ENOENT|no such file or directory/i.test(message) ? message + enoentHint(workdir) : message);
 }
 

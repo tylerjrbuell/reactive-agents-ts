@@ -105,7 +105,8 @@ describe("ToolService.execute — missing arguments mean {}", () => {
     let calls = 0;
     const out = await Effect.gen(function* () {
       const svc = yield* ToolService;
-      yield* svc.register(zeroArg, () => Effect.sync(() => ++calls));
+      // Caching is opt-in (isCacheable: true); this pins the {} key, not eligibility.
+      yield* svc.register({ ...zeroArg, isCacheable: true }, () => Effect.sync(() => ++calls));
       const input = { toolName: zeroArg.name, arguments: missing, agentId: "a", sessionId: "s" } as ToolInput;
       yield* svc.execute(input);
       return yield* svc.execute(input);

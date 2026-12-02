@@ -21,10 +21,11 @@ import { makeSandbox } from "./execution/sandbox.js";
 import { normalizeToolArguments, validateToolInput } from "./validation/input-validator.js";
 import { EventBus, errorMessage } from "@reactive-agents/core";
 import { builtinTools } from "./skills/builtin.js";
-import { ToolResultCache } from "./caching/tool-result-cache.js";
+import { ToolResultCache, invalidatesCachedResults, isResultCacheable } from "./caching/tool-result-cache.js";
 import { ToolApprovalGate, definitionRequiresApproval } from "./governance/tool-approval-gate.js";
 import { annotateToolNameCorrection } from "./registry/resolve-tool-name.js";
 import { failureKindOf } from "./tool-failure.js";
+import { currentFileRoot } from "./skills/file-root.js";
 import { classifyMCPToolMutation } from "./mcp/read-only-classification.js";
 import { jsonSchemaToTypeString } from "./mcp/output-schema-type.js";
 import { mcpInputSchemaToParameters } from "./mcp/input-schema-parameters.js";
@@ -427,12 +428,19 @@ export const ToolServiceLive = Layer.effect(
           }
         }
 
-        // Step 2.5: Check cache (opt-in — ToolResultCache may not be provided)
+        // Step 2.5: Check cache (opt-in — ToolResultCache may not be provided).
+        // Only tools declaring `isCacheable: true` are cached; see
+        // caching/tool-result-cache.ts for the metadata rules.
         const cacheOpt = yield* Effect.serviceOption(ToolResultCache);
-        if (Option.isSome(cacheOpt) && tool.definition.isCacheable !== false) {
+        const cacheable = isResultCacheable(tool.definition);
+        // Entries are scoped by the run's file root: the same relative path in
+        // another workspace is another file.
+        const cacheScope = cacheable ? yield* currentFileRoot : undefined;
+        if (Option.isSome(cacheOpt) && cacheable) {
           const cached = yield* cacheOpt.value.check(
             toolName,
             validatedArgs,
+            cacheScope,
           );
           if (cached) {
             const executionTimeMs = Date.now() - startTime;
@@ -457,8 +465,10 @@ export const ToolServiceLive = Layer.effect(
           }
         }
 
-        // Step 3: Execute in sandbox with timeout
-        const result = yield* sandbox.execute(
+        // Step 3: Execute in sandbox with timeout. A tool that can change state
+        // clears cached results when it ends, whatever the outcome: a failed or
+        // timed-out write may still have written.
+        const run = sandbox.execute(
           () => tool.handler(validatedArgs),
           {
             // Raw-object tool registrations (`.withTools({ tools: [...] })`)
@@ -469,6 +479,9 @@ export const ToolServiceLive = Layer.effect(
             toolName,
           },
         );
+        const result = yield* Option.isSome(cacheOpt) && invalidatesCachedResults(tool.definition)
+          ? Effect.ensuring(run, cacheOpt.value.clear())
+          : run;
 
         const executionTimeMs = Date.now() - startTime;
 
@@ -477,13 +490,14 @@ export const ToolServiceLive = Layer.effect(
         const success = !handlerReportsFailure(result);
 
         // Step 3.5: Store in cache if available
-        if (Option.isSome(cacheOpt) && tool.definition.isCacheable !== false) {
+        if (Option.isSome(cacheOpt) && cacheable) {
           yield* cacheOpt.value.store(
             toolName,
             validatedArgs,
             result,
             success,
             tool.definition.cacheTtlMs,
+            cacheScope,
           );
         }
 

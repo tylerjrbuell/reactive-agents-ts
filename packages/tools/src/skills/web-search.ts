@@ -551,6 +551,10 @@ export const webSearchTool: ToolDefinition = {
   timeoutMs: 30_000,
   requiresApproval: false,
   mutatesExternalState: false,
+  // A repeated identical search reuses the result: search results do not
+  // change within the cache TTL in any way a run depends on, and each call
+  // costs a provider request.
+  isCacheable: true,
   source: "builtin",
   produces: "data",
   // Sprint 3.4 Scaffold 1 — web-search returns N results in one call.

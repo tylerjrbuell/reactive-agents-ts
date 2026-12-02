@@ -1,11 +1,38 @@
 /**
  * Tool result cache — in-memory LRU-like cache for deterministic tool outputs.
  *
- * Caches results keyed by `toolName + args hash`. Side-effecting tools
- * (file-write, code-execute, recall, etc.) are excluded by default.
+ * Caches results keyed by `toolName + args hash`. Which tools are cached, and
+ * which calls clear the cache, is decided from tool definition metadata at the
+ * `ToolService.execute` boundary ({@link isResultCacheable},
+ * {@link invalidatesCachedResults}), never from the tool's name. The name list
+ * below is only a backstop for direct callers of `check`/`store`.
  * TTL-based expiration with configurable defaults.
  */
 import { Effect, Ref, Context, Layer } from "effect";
+import type { ToolDefinition } from "../types.js";
+
+// ── Eligibility (decided from metadata) ──────────────────────────────────────
+
+/**
+ * True only when a tool opted in with `isCacheable: true`. Omitted metadata
+ * means NOT cached: a cached run of a tool whose output depends on state
+ * (files, processes, run-internal stores) is a stale result the model reads
+ * as truth, e.g. a test re-run returning the old failing output.
+ */
+export const isResultCacheable = (def: Pick<ToolDefinition, "isCacheable">): boolean =>
+  def.isCacheable === true;
+
+/**
+ * True when a call of this tool can change state that cached results read
+ * (files, processes, remote state), so every cached result must be dropped
+ * after it runs. Fails closed: only a tool that declares
+ * `mutatesExternalState: false` leaves the cache alone. The whole cache is
+ * cleared, not per-path entries: which cached read a write affects (a file
+ * read, a directory listing, a grep over that file) is not knowable from the
+ * arguments in general.
+ */
+export const invalidatesCachedResults = (def: Pick<ToolDefinition, "mutatesExternalState">): boolean =>
+  def.mutatesExternalState !== false;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -52,13 +79,30 @@ const DEFAULT_UNCACHEABLE = new Set([
 
 // ── Cache key generation ─────────────────────────────────────────────────────
 
-function makeCacheKey(toolName: string, rawArgs: Record<string, unknown>): string {
+/**
+ * Copy of `value` with object keys sorted at every depth, so serialization is
+ * deterministic and keeps nested fields. (An array of top-level key names as
+ * the `JSON.stringify` replacer drops every nested key not in that list, so
+ * calls differing only in a nested field shared one key.)
+ */
+function sortKeysDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeysDeep);
+  if (value === null || typeof value !== "object") return value;
+  // Non-plain objects (Date, class instances) keep their own JSON form.
+  const proto: unknown = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return value;
+  const record = value as Record<string, unknown>;
+  const sorted: Record<string, unknown> = {};
+  for (const key of Object.keys(record).sort()) sorted[key] = sortKeysDeep(record[key]);
+  return sorted;
+}
+
+function makeCacheKey(toolName: string, rawArgs: Record<string, unknown>, scope?: string): string {
   // The cache is a public service: a direct caller may pass undefined args
   // for a zero-argument call. Key it the same as `{}`.
   const args = rawArgs ?? {};
-  // Deterministic serialization: sort keys for consistency
-  const sortedArgs = JSON.stringify(args, Object.keys(args).sort());
-  return `${toolName}::${sortedArgs}`;
+  const base = `${toolName}::${JSON.stringify(sortKeysDeep(args))}`;
+  return scope === undefined ? base : `${base}::${scope}`;
 }
 
 // ── Service Tag ──────────────────────────────────────────────────────────────
@@ -69,24 +113,34 @@ function makeCacheKey(toolName: string, rawArgs: Record<string, unknown>): strin
 export class ToolResultCache extends Context.Tag("ToolResultCache")<
   ToolResultCache,
   {
-    /** Check cache for a tool result. Returns the cached result or null. */
+    /**
+     * Check cache for a tool result. Returns the cached result or null.
+     * `scope` separates entries that share tool and arguments but not
+     * context; `ToolService` passes the run's file root, so a relative path
+     * never returns another workspace's file.
+     */
     readonly check: (
       toolName: string,
       args: Record<string, unknown>,
+      scope?: string,
     ) => Effect.Effect<{ result: unknown; success: boolean } | null>;
-    /** Store a tool result in the cache. */
+    /** Store a tool result in the cache (same `scope` as {@link check}). */
     readonly store: (
       toolName: string,
       args: Record<string, unknown>,
       result: unknown,
       success: boolean,
       ttlMs?: number,
+      scope?: string,
     ) => Effect.Effect<void>;
-    /** Invalidate a specific tool/args combo, or all entries for a tool. */
+    /** Invalidate a specific tool/args(/scope) combo, or all entries for a tool. */
     readonly invalidate: (
       toolName: string,
       args?: Record<string, unknown>,
+      scope?: string,
     ) => Effect.Effect<void>;
+    /** Drop every cached entry (after a call that can change what reads see). */
+    readonly clear: () => Effect.Effect<void>;
     /** Get cache statistics. */
     readonly getStats: () => Effect.Effect<ToolCacheStats>;
   }
@@ -121,11 +175,11 @@ export const ToolResultCacheLive = (config?: ToolResultCacheConfig) =>
       };
 
       return ToolResultCache.of({
-        check: (toolName, args) =>
+        check: (toolName, args, scope) =>
           Effect.gen(function* () {
             if (uncacheable.has(toolName)) return null;
 
-            const key = makeCacheKey(toolName, args);
+            const key = makeCacheKey(toolName, args, scope);
             const cache = yield* Ref.get(cacheRef);
             const entry = cache.get(key);
 
@@ -155,11 +209,11 @@ export const ToolResultCacheLive = (config?: ToolResultCacheConfig) =>
             return { result: entry.result, success: entry.success };
           }),
 
-        store: (toolName, args, result, success, ttlMs) =>
+        store: (toolName, args, result, success, ttlMs, scope) =>
           Effect.gen(function* () {
             if (uncacheable.has(toolName)) return;
 
-            const key = makeCacheKey(toolName, args);
+            const key = makeCacheKey(toolName, args, scope);
             yield* Ref.update(cacheRef, (cache) => {
               evictExpired(cache);
 
@@ -189,16 +243,22 @@ export const ToolResultCacheLive = (config?: ToolResultCacheConfig) =>
             });
           }),
 
-        invalidate: (toolName, args) =>
+        invalidate: (toolName, args, scope) =>
           Ref.update(cacheRef, (cache) => {
             if (args) {
-              cache.delete(makeCacheKey(toolName, args));
+              cache.delete(makeCacheKey(toolName, args, scope));
             } else {
               // Invalidate all entries for this tool
               for (const [key, entry] of cache) {
                 if (entry.toolName === toolName) cache.delete(key);
               }
             }
+            return cache;
+          }),
+
+        clear: () =>
+          Ref.update(cacheRef, (cache) => {
+            cache.clear();
             return cache;
           }),
 

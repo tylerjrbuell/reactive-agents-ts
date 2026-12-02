@@ -75,23 +75,33 @@ When the agent starts, the budget enforcer loads the most recent spend from the 
 
 ## Tool Result Cache
 
-Tool execution results are cached to avoid redundant calls for identical inputs within a session:
+A tool can opt in to result caching, so an identical call (same tool, same arguments) returns the earlier result instead of running again. The cache is wired whenever tools are on; only tools that declare `isCacheable: true` use it:
 
 ```typescript
-const agent = await ReactiveAgents.create()
-  .withProvider("anthropic")
-  .withReasoning()
-  .withTools({ builtins: true }) // Tool result caching is built-in
-  .build();
+import { Schema } from "effect";
+import { defineTool } from "@reactive-agents/tools";
+
+const lookupRate = defineTool({
+  name: "lookup-rate",
+  description: "Look up a fixed exchange rate",
+  input: Schema.Struct({ pair: Schema.String }),
+  mutatesExternalState: false,
+  isCacheable: true, // identical calls reuse the result
+  cacheTtlMs: 60_000,
+  handler: async ({ pair }) => (pair === "EUR/USD" ? 1.08 : null),
+});
 ```
 
-When the same tool is called with the same arguments, the cached result is returned immediately. This is especially valuable in reasoning loops where the agent may re-invoke a tool with identical parameters across iterations.
+Set it only for slow or costly calls whose result does not change between identical calls. A tool that omits `isCacheable` is never cached. A change made outside tool calls (the user's editor, a child process, a git checkout, a remote server) is not seen until the entry expires. So do not set it on local file reads (they are cheap), on tools that read run state (memory, todo, scratchpad), or on remote state that changes on its own, such as a status URL the agent polls.
+
+`web-search` is the only built-in tool that opts in. `file-read`, `list-directory`, `grep`, `find`, `http-get`, `shell-execute` and `code-execute` always run. A re-read after any write, by a tool or from outside, returns the new content, and a test command re-run after a fix runs again.
 
 ### Cache Behavior
 
-- **Keyed by** tool name + JSON-serialized arguments
-- **Scope** is per-session (not persisted across `agent.run()` calls)
-- **TTL** configurable via `ToolResultCacheConfig`
+- **Opt-in** per tool with `isCacheable: true`; omitted means not cached
+- **Cleared** after every call of a tool that can change state (any tool that does not declare `mutatesExternalState: false`), whether the call succeeded or failed
+- **Keyed by** tool name, the arguments (serialized with sorted keys at every depth, so nested fields count) and the run's file root (the same relative path in another workspace is another file)
+- **TTL** configurable via `ToolResultCacheConfig` (default 5 minutes) or per tool with `cacheTtlMs`
 
 ## Docker Sandbox
 
