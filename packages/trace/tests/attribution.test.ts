@@ -276,6 +276,23 @@ describe("attributeFailure — harness reasons", () => {
     expect(runsWithMechanism([act], "tool_call_extracted:recovered")).toBe(1);
   });
 
+  it("mechanismActivity: a pass with a recorded cause or non-model deliverable is a key; controller interventions are keys", () => {
+    const act = mechanismActivity(trace([
+      guard(1, "pending_batch", "pass", "drained", { calls: ["notion-create-pages"], cause: "owed-call" }),
+      guard(2, "deliverable_decision", "pass", "verified", { chosen: "tool-artifact", accepted: true }),
+      guard(2, "deliverable_decision", "pass", "verified", { chosen: "model-final", accepted: true }),
+      mk({ ...at(3), kind: "decision-evaluated", decisionType: "tool-failure-redirect", confidence: 0, reason: "\"file-read\" has failed 2 consecutive times — try the untried route the model named: fallback-prices.json" }),
+      mk({ ...at(3), kind: "decision-evaluated", decisionType: "tool-failure-redirect", confidence: 0, reason: "\"file-read\" has failed 2 consecutive times — try a different approach or tool" }),
+      mk({ ...at(3), kind: "intervention-dispatched", decisionType: "tool-failure-redirect", patchKind: "append-system-nudge", cost: { tokensEstimated: 60, latencyMsEstimated: 0 }, telemetry: {} }),
+    ]));
+    expect([...act].sort()).toEqual([
+      "decision:tool-failure-redirect:append-system-nudge",
+      "decision:tool-failure-redirect@untried-route",
+      "guard:deliverable_decision:pass@tool-artifact",
+      "guard:pending_batch:pass@owed-call",
+    ]);
+  });
+
   it("compareActivity lists changed keys, largest change first; runsWithMechanism counts runs", () => {
     const b = [new Set(["a"]), new Set(["a"])];
     const a = [new Set(["a", "b"]), new Set(["b", "c"])];

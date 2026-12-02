@@ -19,6 +19,13 @@
 //                                    tool call parsed from text). Routine passes
 //                                    (native calls, calibration, wire facts) stay
 //                                    out: they fire every run and mean nothing.
+//   guard:<guard>:pass@<why>         a guard-fired event that PASSED for a recorded,
+//                                    non-routine reason: `metadata.cause`, or a
+//                                    `metadata.chosen` deliverable other than
+//                                    `model-final` (see passQualifier)
+//   decision:<type>:<patchKind>      a reactive-controller intervention dispatched
+//   decision:<type>@untried-route    a controller decision that named a route the
+//                                    model proposed and has not tried
 //   signal:<signalKind>@<origin>     a harness signal injected into the run
 //                                    (origin with any `:<line>` suffix removed)
 //   strategy-switch:<from>-><to>     a strategy switch
@@ -68,6 +75,26 @@ function recoveredSource(metadata: Readonly<Record<string, unknown>> | undefined
   return source === "native" ? null : source;
 }
 
+/**
+ * Why a passed guard event passed, when it records a non-routine reason: a
+ * `cause` (e.g. `pending_batch` drained an owed call at the iteration cap,
+ * `cause: owed-call`), or a `chosen` deliverable other than the model's own
+ * final answer (e.g. `tool-artifact`: finished files answered for a run whose
+ * text was refused). Null for a routine pass. Before this key both fixes left
+ * no activity, so `--mechanism` read them as inert (2026-12-02 merged-fixes
+ * verify).
+ */
+function passQualifier(metadata: Readonly<Record<string, unknown>> | undefined): string | null {
+  const cause = metadata?.["cause"];
+  if (typeof cause === "string" && cause.length > 0) return cause;
+  const chosen = metadata?.["chosen"];
+  if (typeof chosen === "string" && chosen !== "model-final" && chosen !== "none") return chosen;
+  return null;
+}
+
+/** The reactive controller named a route the model proposed and never tried (`tool-failure-streak.ts` reason text). */
+const UNTRIED_ROUTE_REASON = /untried route/i;
+
 function collect(e: TraceEvent, keys: Set<string>, compiled: Set<string>): void {
   switch (e.kind) {
     case "guard-fired":
@@ -75,7 +102,15 @@ function collect(e: TraceEvent, keys: Set<string>, compiled: Set<string>): void 
       else {
         const recovered = recoveredSource(e.metadata);
         if (recovered !== null) keys.add(`guard:${e.guard}:recovered@${recovered}`);
+        const why = passQualifier(e.metadata);
+        if (why !== null) keys.add(`guard:${e.guard}:pass@${why}`);
       }
+      return;
+    case "intervention-dispatched":
+      keys.add(`decision:${e.decisionType}:${e.patchKind}`);
+      return;
+    case "decision-evaluated":
+      if (UNTRIED_ROUTE_REASON.test(e.reason)) keys.add(`decision:${e.decisionType}@untried-route`);
       return;
     case "harness-signal-injected":
       keys.add(`signal:${e.signalKind}@${e.origin.replace(/:\d+(?::\d+)?$/, "")}`);
