@@ -1,0 +1,2 @@
+INERT · harness:false-veto 0→0 · pass 8/12 → 12/20 (pooled -7pp; accuracy lift +5.8pp, within noise (qwen3:14b +5.8pp ±15.7 McNemar +1/-2 p=1.000)) · mechanism exit_gate_model_bound fired 0/12 → 0/20 (never ran: no delta is creditable to it); harness:false-veto absent from the baseline cells (wrong target?)
+  activity changed: guard:exit_gate:block 1/12→0/20; guard:exit_gate:terminate 1/12→0/20; guard:stall_deliverable:block 1/12→0/20; guard:stall_deliverable:terminate 1/12→0/20; guard:terminal_status_override:warn 1/12→0/20; signal:redirect@runner.ts 1/12→0/20

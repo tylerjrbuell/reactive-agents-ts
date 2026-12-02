@@ -1,0 +1,118 @@
+{
+  "forks": [
+    {
+      "cellId": "gemma4:e4b|rw-7|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run0/01M8TVDV95XZ11ZTV408VZZTTP.jsonl",
+      "activation": "guard:exit_gate:block",
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 3000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 8,
+        "billedTokens": 27871
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 5,
+        "replayed": 4,
+        "live": 1,
+        "billedTokens": 15792,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/h3-finished-work-forks/gemma4_e4b/rw-7/run0/on-at5/01M8VMJ4QCCZAS9G190R5WMQW1.jsonl",
+        "wallSec": 13
+      },
+      "prefixDivergedAt": 4,
+      "firstDivergence": 4,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:04:33.670Z"
+    },
+    {
+      "cellId": "gemma4:e4b|rw-7|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run1/01M8TVKTJBV913FF9ZGRFRX76T.jsonl",
+      "activation": "guard:exit_gate:block",
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 3001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 11,
+        "billedTokens": 53361
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 16024,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/h3-finished-work-forks/gemma4_e4b/rw-7/run1/on-at4/01M8VMJWZZC265H88YTXR09ARQ.jsonl",
+        "wallSec": 11
+      },
+      "prefixDivergedAt": 3,
+      "firstDivergence": 3,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:04:58.126Z"
+    },
+    {
+      "cellId": "gemma4:e4b|rw-7|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run2/01M8TVTXPTFS98EAX30FEHMCE6.jsonl",
+      "activation": "guard:exit_gate:block",
+      "forkAt": 9,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 3002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 12,
+        "billedTokens": 35349
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 9,
+        "replayed": 8,
+        "live": 1,
+        "billedTokens": 22532,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/h3-finished-work-forks/gemma4_e4b/rw-7/run2/on-at9/01M8VMK8TWCVJMWF486TA70V2Z.jsonl",
+        "wallSec": 12
+      },
+      "prefixDivergedAt": 8,
+      "firstDivergence": 8,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 8,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:05:10.110Z"
+    }
+  ]
+}

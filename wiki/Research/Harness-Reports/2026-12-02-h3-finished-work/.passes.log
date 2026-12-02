@@ -1,0 +1,135 @@
+pass at db0148a3e 13:47:43
+[h3] gemma4:e4b|rw-3|0 solved=false acc=0.83 pass cause=wrong-answer it=0 10905tok 20s elapsed=25s
+[h3] gemma4:e4b|rw-7|0 solved=true acc=1.00 pass cause=none it=5 18138tok 25s elapsed=54s
+[h3] gemma4:e4b|h3-plan-only|0 solved=false acc=0.83 pass cause=wrong-answer it=0 12665tok 26s elapsed=85s
+[h3] gemma4:e4b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=3 3916tok 9s elapsed=97s
+[h3] cogito:8b|rw-3|0 solved=false acc=0.83 pass cause=wrong-answer it=0 6769tok 16s elapsed=115s
+✗ [error] Required tool quota not met after 2 consecutive ignored nudges (no progress on file-write): file-write
+Outstanding: call the `file-write` tool; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|0 solved=false acc=0.00 pass cause=unexplained it=8 9651tok 21s elapsed=138s
+[h3] cogito:8b|h3-plan-only|0 solved=false acc=0.67 pass cause=wrong-answer it=0 5693tok 13s elapsed=154s
+[h3] cogito:8b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=4 3125tok 7s elapsed=163s
+[h3] qwen3:14b|rw-3|0 solved=false acc=0.83 pass cause=wrong-answer it=0 8370tok 44s elapsed=212s
+[h3] qwen3:14b|rw-7|0 solved=true acc=1.00 pass cause=none it=3 10212tok 81s elapsed=296s
+[h3] qwen3:14b|h3-plan-only|0 solved=true acc=1.00 pass cause=none it=0 9044tok 73s elapsed=372s
+[h3] ran=11 remaining=49
+exit=0
+pass at db0148a3e 13:54:01
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass at db0148a3e 13:59:47
+[h3] qwen3:14b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=2 6079tok 77s elapsed=80s
+[h3] gemma4:e4b|rw-3|1 solved=false acc=0.67 pass cause=wrong-answer it=0 9754tok 18s elapsed=104s
+[h3] gemma4:e4b|rw-7|1 solved=true acc=1.00 pass cause=none it=7 29232tok 33s elapsed=142s
+[h3] gemma4:e4b|h3-plan-only|1 solved=true acc=1.00 pass cause=none it=0 13008tok 29s elapsed=175s
+[h3] gemma4:e4b|h3-required-tools|1 solved=true acc=1.00 pass cause=none it=4 5773tok 11s elapsed=190s
+[h3] cogito:8b|rw-3|1 solved=false acc=0.83 pass cause=wrong-answer it=0 6698tok 22s elapsed=214s
+[h3] cogito:8b|rw-7|1 solved=false acc=0.00 pass cause=wrong-answer it=4 10913tok 30s elapsed=246s
+[h3] cogito:8b|h3-plan-only|1 solved=false acc=0.67 pass cause=wrong-answer it=0 5523tok 13s elapsed=262s
+[h3] cogito:8b|h3-required-tools|1 solved=false acc=0.67 pass cause=wrong-answer it=4 3983tok 7s elapsed=272s
+[h3] qwen3:14b|rw-3|1 solved=false acc=0.83 pass cause=wrong-answer it=0 8167tok 44s elapsed=321s
+[h3] qwen3:14b|rw-7|1 solved=true acc=1.00 pass cause=none it=3 9426tok 77s elapsed=402s
+[h3] ran=11 remaining=38
+exit=0
+pass at db0148a3e 14:06:34
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass at db0148a3e 14:07:30
+[h3] qwen3:14b|h3-plan-only|1 solved=true acc=1.00 pass cause=none it=0 10555tok 99s elapsed=104s
+[h3] qwen3:14b|h3-required-tools|1 solved=false acc=0.67 pass cause=wrong-answer it=2 6072tok 75s elapsed=182s
+[h3] gemma4:e4b|rw-3|2 solved=false acc=0.83 pass cause=wrong-answer it=0 9872tok 19s elapsed=208s
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25365)
+[h3] gemma4:e4b|rw-7|2 solved=true acc=1.00 pass cause=none it=6 25365tok 34s elapsed=246s
+[h3] gemma4:e4b|h3-plan-only|2 solved=true acc=1.00 pass cause=none it=0 12600tok 27s elapsed=278s
+[h3] gemma4:e4b|h3-required-tools|2 solved=true acc=1.00 pass cause=none it=3 3771tok 10s elapsed=292s
+[h3] cogito:8b|rw-3|2 solved=false acc=0.50 pass cause=wrong-answer it=0 6442tok 21s elapsed=315s
+⚠️ [warning] [harness-deliverable] Assembling output from 2 tool artifacts after 6 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 2 tool artifacts after 7 stalled iterations (source=model_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: the `file-write` call failed and no later `file-write` call succeeded, so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|2 solved=false acc=0.00 pass cause=stall-after-work it=12 19893tok 33s elapsed=350s
+[h3] cogito:8b|h3-plan-only|2 solved=false acc=0.67 pass cause=wrong-answer it=0 5800tok 14s elapsed=366s
+[h3] cogito:8b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=4 3070tok 7s elapsed=375s
+[h3] ran=10 remaining=28
+exit=0
+pass at 82e001d61 14:13:50
+H3: results file was started at db0148a3ec318cba4814c55c9c59716ff46f5d8d, HEAD is 82e001d614448f18132b7e2bf20c9f6b0ad710a9 (baseline must stay on one SHA)
+[h3] qwen3:14b|rw-3|2 solved=true acc=1.00 pass cause=none it=0 8816tok 49s elapsed=56s
+[h3] qwen3:14b|rw-7|2 solved=true acc=1.00 pass cause=none it=3 9246tok 62s elapsed=121s
+[h3] qwen3:14b|h3-plan-only|2 solved=true acc=1.00 pass cause=none it=0 10294tok 90s elapsed=213s
+[h3] qwen3:14b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=2 3218tok 31s elapsed=248s
+[h3] gemma4:e4b|rw-3|3 solved=false acc=0.83 pass cause=wrong-answer it=0 9552tok 18s elapsed=273s
+[h3] gemma4:e4b|rw-7|3 solved=true acc=1.00 pass cause=none it=4 13984tok 23s elapsed=302s
+[h3] gemma4:e4b|h3-plan-only|3 solved=false acc=0.83 pass cause=wrong-answer it=0 9146tok 20s elapsed=326s
+[h3] gemma4:e4b|h3-required-tools|3 solved=true acc=1.00 pass cause=none it=5 9313tok 14s elapsed=344s
+[h3] cogito:8b|rw-3|3 solved=false acc=0.67 pass cause=wrong-answer it=0 6602tok 17s elapsed=364s
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: the `(unnamed)` call made on the answer turn did not run (tools were withheld), so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|3 solved=false acc=0.67 pass cause=unexplained it=11 24152tok 20s elapsed=389s
+[h3] ran=10 remaining=18
+exit=0
+pass at d345d9af9 14:23:45
+H3: results file was started at db0148a3ec318cba4814c55c9c59716ff46f5d8d, HEAD is d345d9af9ae753c1c8d3423946bc1b4cf40b1b52 (baseline must stay on one SHA)
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - foreign model(s) loaded in Ollama: qwen3:4b (contend for GPU/VRAM)
+  - host load 4.53 on 6 CPUs (0.76/CPU > 0.75)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass at cc4a3ac89 14:45:03
+H3: results file was started at db0148a3ec318cba4814c55c9c59716ff46f5d8d, HEAD is cc4a3ac8995a31110b189b1737612db1bbfa434c (baseline must stay on one SHA)
+[h3] cogito:8b|h3-plan-only|3 solved=false acc=0.83 pass cause=wrong-answer it=0 4704tok 11s elapsed=15s
+[h3] cogito:8b|h3-required-tools|3 solved=false acc=0.67 pass cause=wrong-answer it=7 6125tok 13s elapsed=30s
+[h3] qwen3:14b|rw-3|3 solved=true acc=1.00 pass cause=none it=0 8225tok 52s elapsed=88s
+[h3] qwen3:14b|rw-7|3 solved=true acc=1.00 pass cause=none it=3 8172tok 50s elapsed=141s
+[h3] qwen3:14b|h3-plan-only|3 solved=true acc=1.00 pass cause=none it=0 10035tok 84s elapsed=228s
+[h3] qwen3:14b|h3-required-tools|3 solved=false acc=0.67 pass cause=wrong-answer it=2 3650tok 37s elapsed=268s
+[h3] gemma4:e4b|rw-3|4 solved=true acc=1.00 pass cause=none it=0 9454tok 17s elapsed=290s
+⚠️ [warning] [harness-deliverable] Assembling output from 7 tool artifacts after 7 stalled iterations (source=model_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: the `code-execute` call failed and no later `code-execute` call succeeded, so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] gemma4:e4b|rw-7|4 solved=true acc=1.00 pass cause=stall-after-work it=13 49261tok 43s elapsed=336s
+[h3] gemma4:e4b|h3-plan-only|4 solved=true acc=1.00 pass cause=none it=0 12637tok 26s elapsed=366s
+[h3] gemma4:e4b|h3-required-tools|4 solved=true acc=1.00 pass cause=none it=5 9807tok 15s elapsed=385s
+[h3] ran=10 remaining=8
+exit=0
+pass at 4740f6f77 14:54:01
+H3: results file was started at db0148a3ec318cba4814c55c9c59716ff46f5d8d, HEAD is 4740f6f773f5cfd548967a3de1a025d2b844e586 (baseline must stay on one SHA)
+[h3] cogito:8b|rw-3|4 solved=true acc=1.00 pass cause=none it=0 6996tok 22s elapsed=25s
+⚠️ [warning] [harness-deliverable] Assembling output from 1 tool artifacts after 8 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 1 tool artifacts after 9 stalled iterations (source=model_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: call the `file-write` tool; the `file-write` call failed and no later `file-write` call succeeded, so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|4 solved=false acc=0.00 pass cause=stall-after-work it=10 13660tok 27s elapsed=54s
+[h3] cogito:8b|h3-plan-only|4 solved=false acc=0.83 pass cause=wrong-answer it=0 5508tok 12s elapsed=68s
+[h3] cogito:8b|h3-required-tools|4 solved=false acc=0.67 pass cause=wrong-answer it=6 4495tok 10s elapsed=81s
+[h3] qwen3:14b|rw-3|4 solved=false acc=0.83 pass cause=wrong-answer it=0 8522tok 45s elapsed=131s
+[h3] qwen3:14b|rw-7|4 solved=true acc=1.00 pass cause=none it=3 7753tok 47s elapsed=181s
+[h3] qwen3:14b|h3-plan-only|4 solved=true acc=1.00 pass cause=none it=0 10447tok 91s elapsed=276s
+[h3] qwen3:14b|h3-required-tools|4 solved=false acc=0.67 pass cause=wrong-answer it=2 4902tok 52s elapsed=330s
+[h3] ran=8 remaining=0
+exit=0
+pass cogito-s5000 15:00:46
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - foreign model(s) loaded in Ollama: qwen3:14b (contend for GPU/VRAM)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+pass cogito-s5000 15:01:02
+⚠️ [warning] [harness-deliverable] Assembling output from 7 tool artifacts after 8 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 7 tool artifacts after 9 stalled iterations (source=model_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: the `(unnamed)` call made on the answer turn did not run (tools were withheld), so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|0 solved=false acc=0.67 pass cause=stall-after-work it=14 31858tok 19s elapsed=23s
+[h3] cogito:8b|rw-7|1 solved=false acc=0.67 pass cause=wrong-answer it=15 26613tok 29s elapsed=55s
+[h3] cogito:8b|rw-7|2 solved=false acc=0.67 pass cause=wrong-answer it=4 9269tok 28s elapsed=86s
+[h3] cogito:8b|rw-7|3 solved=false acc=0.67 pass cause=wrong-answer it=13 24368tok 27s elapsed=115s
+[h3] cogito:8b|rw-7|4 solved=false acc=0.67 pass cause=wrong-answer it=10 20002tok 17s elapsed=135s
+[h3] ran=5 remaining=0
