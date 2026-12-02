@@ -44,6 +44,8 @@ const out = opt("out");
 // Default: mock-notion-mcp.ts copied next to this script (pass --mock <path> otherwise).
 const mockServer = opt("mock", join(import.meta.dir, "mock-notion-mcp.ts"));
 const label = opt("label", "head");
+// Provider for the frontier check (2026-12-02 round 2): "gemini" or "openai" read their key from .env.
+const provider = opt("provider", "ollama");
 mkdirSync(join(out, "traces"), { recursive: true });
 mkdirSync(join(out, "mock-logs"), { recursive: true });
 
@@ -166,7 +168,7 @@ async function one(rep: number): Promise<void> {
           : undefined;
   const config: AgentConfig = {
     name: `probe-${arm}`,
-    provider: "ollama",
+    provider,
     model,
     temperature: 0.7,
     persona: PERSONA,

@@ -454,6 +454,66 @@ HEAD probe corpus to 0. qwen3.5 had no failure in `mcp-discover`, `mcp-auto`, `p
 8 plan runs, refusals in 3 of 5 gemma4:e4b runs), C3/C3b (schema fill, about 1 run in 3 on the titled-page
 task for both models), and the C10 watch item. C1, C9 and C4 are closed.
 
+## After fixes, round 2
+
+**Measured on:** `1b256024c` (dev HEAD, clean worktree `~/.cache/ra-small-model/fix2`), which adds `1b256024c`
+(C11 plan-posture completion gap; D3 placement plus example value), `15ad344da` (C3b malformed JSON array:
+typed parse error or safe repair) and `cedb9af27` (G7) to `1177aa510`. Same probe, wording, mock Notion server
+and timeouts. `ollama ps` was empty before the local cells. Results: `results-fix2/` (`summary.txt`,
+`activity.txt`, `attribute-all.txt`, `results.jsonl`, `mock-logs/`; traces local).
+
+**Zero-token pins:** R1, R2, R3, R4 GREEN (`zero-token-repros.ts`, `zero-token-r3-system-pseudo-tool.ts`);
+R5 GREEN (`packages/reasoning/tests/kernel/seam-completion-gap-posture.test.ts`, 145 pass with the healing and
+hint pins).
+
+| Arm | Model | `1177aa510` → `1b256024c` | Tokens/run | Notes |
+|---|---|---|---|---|
+| `plan-mcp-auto` | gemma4:e4b (n=5) | 3/5 → **4/5** | 35k | No completion-gap refusal booked in any run (`guard:completion-gap:warn` fired once: the refusal was skipped). The one failure: the model re-sent the same one-item `todo add` for 15 iterations and never presented the plan; every add answered "Nothing new added"; dispatcher early stop (C12, below) |
+| `plan-mcp-auto` | qwen3.5 (n=3) | 3/3 → 3/3 | 23k | |
+| `mcp-title-auto` | gemma4:e4b (n=5) | 3/5 → 3/5 | 17k | Hints render with the example value (`Example: "properties": {"Name": "<string>"}`); the failures were `title` on the page object (a key no level declares, so no placement line applies) and `properties.Name` as an object, then early stop. Model capability on this tier |
+| `mcp-title-auto` | qwen3.5 (n=5) | 2/3 → **5/5** | 31k | All three new texts rendered live: "your JSON array does not parse (at char 3971: ...)" (C3b), "parent belongs at the top level (not at pages.0)" (D3 placement), and `Example:` values |
+| `mcp-discover` | gemma4:e4b (n=5) | 4/5 → 4/5 | 14k | Regression guard holds; `owed-tool-pinned` in 5/5. The failure is C3 (`title` on the page, `properties.Name`) |
+
+**Frontier check (gemini-3.5-flash, n=3, mock Notion only, keys from `.env`):**
+
+| Arm | Disclosure | Pass | Tokens/run | Notes |
+|---|---|---|---|---|
+| `mcp-discover` | `discover` (explicit) | 1/3 | 59k | `owed-tool-pinned` fired every iteration in 3/3 runs; Notion on the wire from iteration 0 |
+| `mcp-auto` | tier default = `discover` (large) | 2/3 | 48k | Notion on the wire from iteration 0 |
+| `plan-mcp-auto` | default | **3/3** | 4k | `open-work-advisory` 3/3; plan accepted in 3 calls |
+
+C1 and C2 are fixed on the frontier tier too: the write is shipped and the plan is accepted. The three frontier
+failures are a different class (C13, below), not the gate.
+
+**New or remaining classes:**
+- **C12 duplicate-only plan turns never end (gemma4:e4b, 1/5).** In plan posture the model re-sends a `todo add`
+  of a row already recorded; the churn guard answers "Nothing new added" and the loop repeats until the
+  dispatcher stop (15 iterations, 35k tokens). After two duplicate-only rounds the harness could treat the
+  recorded plan as the deliverable and end the turn (the plan-posture rule D2 already states). Attribution
+  reads `environment:budget-cap` (gap G5).
+- **C13 frontier pacing: the iteration budget runs out on one-call turns.** gemini-3.5-flash made 0 multi-call
+  turns in its failing runs: 6 serial `web-search` calls, up to 9 `todo` calls, then `max_iterations` (16)
+  or `stall_deliverable` before the write. The small models issue the four searches in one turn. The
+  `parallel-tool-hint` signal was not injected in the gemini runs (mechanism on, but no signal event);
+  hypothesis: it is gated on a calibrated `parallelCallCapability`, which gemini lacks. Not verified; spike:
+  count `harness-signal-injected` with origin `parallel-tool-hint` per provider in the corpus.
+- **C3 on the smallest tier.** gemma4:e4b still fails the titled-page task 2/5 with correct hints. The hint is
+  doing its job; the remaining gap is model capability (or a learned per-tool lesson, the learning audit's
+  option B).
+
+**Verdict per class (round 2):**
+
+| Class | Verdict |
+|---|---|
+| C1 | **fixed**, now on both tiers (local and frontier): owed tool shipped in every `discover` run |
+| C2 | **fixed** (frontier 3/3, qwen3.5 3/3, gemma4:e4b refusals gone) |
+| C11 | **fixed** (0 booked completion-gap refusals in 8 local plan runs; R5 GREEN) |
+| C9 | fixed (unchanged since round 1) |
+| C3 | **improved** (qwen3.5 2/3 → 5/5; gemma4:e4b 3/5 flat: model-capability residual) |
+| C3b | **fixed** (parse error renders; qwen3.5 0 mangled calls) |
+| D3 placement | **fixed** (renders live when a level declares the key) |
+| New | C12 (gemma4:e4b plan, 1/5), C13 (frontier pacing, 3/9 gemini runs) |
+
 ## Instrument gaps found (harness-warden's own tools)
 
 - **G1** The trace and the Cortex event store do not record the framework build (git sha or dist build time)
