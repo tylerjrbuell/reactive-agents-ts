@@ -95,38 +95,44 @@ function passQualifier(metadata: Readonly<Record<string, unknown>> | undefined):
 /** The reactive controller named a route the model proposed and never tried (`tool-failure-streak.ts` reason text). */
 const UNTRIED_ROUTE_REASON = /untried route/i;
 
-function collect(e: TraceEvent, keys: Set<string>, compiled: Set<string>): void {
+/**
+ * The activity keys one event produces (the per-event half of
+ * {@link mechanismActivity}; `requirement:*@declared-mid-run` needs the whole
+ * run and is not produced here). Locates the event where a mechanism first
+ * acted, e.g. the fork point of a fork-replay counterfactual.
+ *
+ * @param e One trace event.
+ * @returns Its activity keys; empty for an event that records no mechanism.
+ */
+export function eventActivityKeys(e: TraceEvent): readonly string[] {
   switch (e.kind) {
-    case "guard-fired":
-      if (e.outcome !== "pass") keys.add(`guard:${e.guard}:${e.outcome}`);
-      else {
-        const recovered = recoveredSource(e.metadata);
-        if (recovered !== null) keys.add(`guard:${e.guard}:recovered@${recovered}`);
-        const why = passQualifier(e.metadata);
-        if (why !== null) keys.add(`guard:${e.guard}:pass@${why}`);
-      }
-      return;
+    case "guard-fired": {
+      if (e.outcome !== "pass") return [`guard:${e.guard}:${e.outcome}`];
+      const out: string[] = [];
+      const recovered = recoveredSource(e.metadata);
+      if (recovered !== null) out.push(`guard:${e.guard}:recovered@${recovered}`);
+      const why = passQualifier(e.metadata);
+      if (why !== null) out.push(`guard:${e.guard}:pass@${why}`);
+      return out;
+    }
     case "intervention-dispatched":
-      keys.add(`decision:${e.decisionType}:${e.patchKind}`);
-      return;
+      return [`decision:${e.decisionType}:${e.patchKind}`];
     case "decision-evaluated":
-      if (UNTRIED_ROUTE_REASON.test(e.reason)) keys.add(`decision:${e.decisionType}@untried-route`);
-      return;
+      return UNTRIED_ROUTE_REASON.test(e.reason) ? [`decision:${e.decisionType}@untried-route`] : [];
     case "harness-signal-injected":
-      keys.add(`signal:${e.signalKind}@${e.origin.replace(/:\d+(?::\d+)?$/, "")}`);
-      return;
+      return [`signal:${e.signalKind}@${e.origin.replace(/:\d+(?::\d+)?$/, "")}`];
     case "strategy-switched":
-      keys.add(`strategy-switch:${e.from}->${e.to}`);
-      return;
+      return [`strategy-switch:${e.from}->${e.to}`];
     case "contract-compiled":
-      for (const r of e.requirements) {
-        compiled.add(r.id);
-        keys.add(`requirement:${r.kind}@${r.provenance?.source ?? "unknown"}`);
-      }
-      return;
+      return e.requirements.map((r) => `requirement:${r.kind}@${r.provenance?.source ?? "unknown"}`);
     default:
-      return;
+      return [];
   }
+}
+
+function collect(e: TraceEvent, keys: Set<string>, compiled: Set<string>): void {
+  if (e.kind === "contract-compiled") for (const r of e.requirements) compiled.add(r.id);
+  for (const k of eventActivityKeys(e)) keys.add(k);
 }
 
 /** How often one activity key occurred in each cohort. */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { attributeFailure, renderAttribution, tallyAttributions, mechanismActivity, compareActivity, runsWithMechanism, CAUSE_ATTRIBUTION, verdictOf } from "../src/index.js";
+import { attributeFailure, renderAttribution, tallyAttributions, mechanismActivity, compareActivity, runsWithMechanism, eventActivityKeys, CAUSE_ATTRIBUTION, verdictOf } from "../src/index.js";
 import type { Trace, TraceEvent } from "../src/index.js";
 import { mk } from "./fixtures/mk-event.js";
 
@@ -290,6 +290,18 @@ describe("attributeFailure — harness reasons", () => {
       "decision:tool-failure-redirect@untried-route",
       "guard:deliverable_decision:pass@tool-artifact",
       "guard:pending_batch:pass@owed-call",
+    ]);
+  });
+
+  // The per-event half locates WHERE a mechanism first acted (fork-replay fork point).
+  it("eventActivityKeys: one event's keys, the same rules as mechanismActivity", () => {
+    expect(eventActivityKeys(guard(2, "duplicate_guard", "redirect", "already done"))).toEqual(["guard:duplicate_guard:redirect"]);
+    expect(eventActivityKeys(guard(2, "deliverable_decision", "pass", "verified", { chosen: "tool-artifact", accepted: true }))).toEqual([
+      "guard:deliverable_decision:pass@tool-artifact",
+    ]);
+    expect(eventActivityKeys(guard(2, "required_tools", "pass", "ok"))).toEqual([]);
+    expect(eventActivityKeys(mk({ ...at(2), kind: "strategy-switched", from: "reactive", to: "plan-execute-reflect", reason: "x" }))).toEqual([
+      "strategy-switch:reactive->plan-execute-reflect",
     ]);
   });
 

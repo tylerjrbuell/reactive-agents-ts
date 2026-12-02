@@ -49,7 +49,7 @@ export type { ToolProvenance } from "./attribution-decline.js"
 /** The one failure taxonomy: every attribution reason, and the owner of each failure cause. */
 export { CAUSE_ATTRIBUTION, verdictOf } from "./taxonomy.js"
 /** Which harness mechanisms acted in a run, and how that changed between two cohorts. */
-export { mechanismActivity, compareActivity, runsWithMechanism } from "./activity.js"
+export { mechanismActivity, compareActivity, runsWithMechanism, eventActivityKeys } from "./activity.js"
 export type { MechanismActivity, ActivityDelta, ActivityComparison } from "./activity.js"
 export type {
   Attribution,
