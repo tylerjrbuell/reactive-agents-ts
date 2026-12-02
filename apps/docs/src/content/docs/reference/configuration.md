@@ -212,7 +212,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.enableStrategySwitching` | `boolean` | no |  |
 | `reasoning.fallbackStrategy` | `string` | no |  |
 | `reasoning.harness.actionGrounding` | `boolean` | no |  |
-| `reasoning.harness.actOrAnswer` | `boolean` \| `"proactive"` \| `"auto"` | no |  |
+| `reasoning.harness.actOrAnswer` | `boolean` \| `"proactive"` \| `"auto"` \| `"adaptive"` | no |  |
 | `reasoning.harness.assemblyDebug` | `boolean` | no |  |
 | `reasoning.harness.auditRationale` | `boolean` | no |  |
 | `reasoning.harness.autoTick` | `boolean` | no |  |
@@ -221,7 +221,9 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.harness.compactCallConstraints` | `boolean` | no |  |
 | `reasoning.harness.computeOffload` | `boolean` | no |  |
 | `reasoning.harness.disabledGuards` | `array` | no |  |
+| `reasoning.harness.finalTurnThinking` | `adaptive` \| `off` | no |  |
 | `reasoning.harness.inputCoverage` | `boolean` | no |  |
+| `reasoning.harness.inputPrefetch` | `boolean` | no |  |
 | `reasoning.harness.lazyDisclosure` | `boolean` | no |  |
 | `reasoning.harness.leanFinalTurn` | `boolean` | no |  |
 | `reasoning.harness.leanThinking` | `boolean` | no |  |
@@ -232,6 +234,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.harness.planRecon` | `boolean` | no |  |
 | `reasoning.harness.planToolCatalog` | `boolean` | no |  |
 | `reasoning.harness.promptDumpPathPrefix` | `string` | no |  |
+| `reasoning.harness.recallFromStart` | `boolean` | no |  |
 | `reasoning.harness.recencyBudgetChars` | `number` | no |  |
 | `reasoning.harness.repetitionBackstop.iterationFraction` | `number` | no |  |
 | `reasoning.harness.repetitionBackstop.maxCalls` | `number` | no |  |
