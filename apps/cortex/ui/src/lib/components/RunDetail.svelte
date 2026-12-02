@@ -21,6 +21,8 @@
   import RunCauseCard from "$lib/components/run/RunCauseCard.svelte";
   import RunLiveToolCalls from "$lib/components/run/RunLiveToolCalls.svelte";
   import CompareWithPicker from "$lib/components/run/CompareWithPicker.svelte";
+  import RerunDrawer from "$lib/components/run/RerunDrawer.svelte";
+  import { fetchRunLineage, type RunLineageInfo } from "$lib/rerun-lineage.js";
   import { causeOpenByDefault } from "$lib/run-cause.js";
   import { loopCallIds } from "$lib/llm-call-inspection.js";
   import { contextWindowOf } from "$lib/context-attribution.js";
@@ -394,6 +396,20 @@
     }
   }
 
+  // ── Rerun / Fork with changes, and lineage (`lib/rerun-lineage.ts`) ──
+  let rerunDrawer = $state<{ readonly fork?: number } | null>(null);
+  let lineageInfo = $state<RunLineageInfo | null>(null);
+  $effect(() => {
+    // Again whenever the run changes state: a finished run gains fork points, a rerun adds a child.
+    void $runStore.status;
+    void fetchRunLineage(runId).then((i) => (lineageInfo = i));
+  });
+  async function onRerunStarted(newRunId: string, what: "rerun" | "fork") {
+    rerunDrawer = null;
+    toast.success(what === "fork" ? "Fork started" : "Rerun started", "Opening the new run.");
+    await goto(`/run/${newRunId}`);
+  }
+
   let renaming = $state(false);
   async function rename(label: string) {
     renaming = false;
@@ -428,7 +444,6 @@
 
   const moreItems = $derived<readonly RunMenuItem[]>([
     ...(isRunSettled($runStore.status) && replayMax > 0 ? [{ label: `Replay (${loopsLabel(replayMax)})`, icon: "replay" as const, onSelect: enterReplay }] : []),
-    ...($runStore.launchParams ? [{ label: rerunning ? "Rerunning…" : "Rerun as is", icon: "retry" as const, disabled: rerunning, onSelect: doRerun }] : []),
     { label: "Compare with…", icon: "steps", onSelect: () => (comparing = true) },
     { label: "Rename", icon: "edit", onSelect: () => (renaming = true) },
     { label: "Copy run id", icon: "copy", onSelect: async () => { await navigator.clipboard.writeText(runId); toast.success("Run id copied", runId); } },
@@ -458,6 +473,10 @@
     chatSessionName={$runStore.chatSessionName}
     continuedFrom={$runStore.continuedFrom}
     canRerun={$runStore.launchParams !== null}
+    onRerunAsIs={() => void doRerun()}
+    onRerunWithChanges={() => (rerunDrawer = {})}
+    lineage={lineageInfo?.lineage}
+    lineageKids={lineageInfo?.children ?? []}
     busy={{ chat: openingChat, rerun: rerunning, delete: deletingRun }}
     {exportItems}
     {moreItems}
@@ -537,7 +556,7 @@
       />
       <RunLiveToolCalls events={$runStore.events} live={!isRunSettled($runStore.status)} />
       <!-- The Answer panel above shows the final answer, so the trace does not open it again. -->
-      <TracePanel autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} {contextWindow} />
+      <TracePanel forkPoints={isRunSettled($runStore.status) ? lineageInfo?.fork : undefined} onFork={(n) => (rerunDrawer = { fork: n })} autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} {contextWindow} />
     </div>
     <RunInspector
       bind:tab
@@ -580,6 +599,7 @@
 {/if}
 
 <CompareWithPicker open={comparing} {runId} onclose={() => (comparing = false)} />
+<RerunDrawer open={rerunDrawer !== null} {runId} launch={$runStore.launchParams} forkIteration={rerunDrawer?.fork} onclose={() => (rerunDrawer = null)} onStarted={(id, what) => void onRerunStarted(id, what)} />
 
 <style>
   .run { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; background: var(--cortex-canvas); }

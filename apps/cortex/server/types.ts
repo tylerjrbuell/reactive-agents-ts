@@ -1,4 +1,5 @@
 import type { AgentEvent } from "@reactive-agents/core";
+import type { RunLineage } from "./services/run-lineage.js";
 
 // ─── Branded IDs ────────────────────────────────────────────────────────────
 
@@ -132,6 +133,8 @@ export interface RunSummary {
   readonly contextRunId?: string;
   /** The run this one continues (Continue = `resumeRun({ newRun: true })`, stamped on AgentStarted.config); absent on ordinary and older runs. */
   readonly continuedFrom?: string;
+  /** Set when this run was started as a Rerun or Fork of another run (`services/run-lineage.ts`); absent otherwise. */
+  readonly lineage?: RunLineage;
   readonly depth?: number;
   /** The chat session that started this run (its own events, or its root run's, carry it); unset once the session is deleted. */
   readonly chatSessionId?: string;

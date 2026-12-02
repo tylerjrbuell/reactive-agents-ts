@@ -31,8 +31,10 @@
     onToggle: () => void;
     /** Open the LLM call inspector on this loop's call; absent when the loop recorded none. */
     onInspect?: () => void;
+    /** Start a new run from the saved state after this iteration (the Fork drawer); absent when the run cannot be forked here. */
+    onFork?: (() => void) | undefined;
   }
-  let { frame: f, expanded, selected = false, safety, onToggle, onInspect }: Props = $props();
+  let { frame: f, expanded, selected = false, safety, onToggle, onInspect, onFork }: Props = $props();
 
   const isFinal = $derived(f.kind === "final");
   const toolGroups = $derived(groupToolNames(f.toolsThisStep ?? []));
@@ -111,8 +113,11 @@
 
       {#if f.rawResponse}{@render section("Raw model response", f.rawResponse, "Raw response copied")}{/if}
 
-      {#if onInspect && !isFinal}
-        <div><Button size="sm" icon="eye" onclick={onInspect}>Inspect LLM call</Button></div>
+      {#if (onInspect || onFork) && !isFinal}
+        <div class="acts">
+          {#if onInspect}<Button size="sm" icon="eye" onclick={onInspect}>Inspect LLM call</Button>{/if}
+          {#if onFork}<Button size="sm" icon="steps" onclick={onFork} title="Start a new run from this run's saved state after this iteration">Fork from here</Button>{/if}
+        </div>
       {/if}
 
       {#if f.messages?.length}
@@ -146,6 +151,7 @@
 </article>
 
 <style>
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; }
   .frame { border-bottom: 1px solid var(--cortex-line); }
   .frame:last-child { border-bottom: 0; }
   /* Off-screen loops skip layout and paint; auto keeps the last measured height so the scrollbar does not jump. */

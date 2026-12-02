@@ -22,6 +22,7 @@
   import { tabId, tabPanelId } from "$lib/tablist.js";
   import { untrack } from "svelte";
   import type { SafetyLoopMark } from "@reactive-agents/ui-core";
+  import { canForkFrom, type ForkPoints } from "$lib/rerun-lineage.js";
 
   interface Props {
     frame: CortexTraceFrame | null;
@@ -45,6 +46,9 @@
     inspect?: { readonly loop: number; /** Open this exact call instead of the loop's first. */ readonly callId?: number } | null;
     /** The model's context window in tokens, when known: the inspector's Context window section divides by it. */
     contextWindow?: number | undefined;
+    /** Fork points of a finished run (`GET /api/runs/:id/lineage`) and what "Fork from here" does; absent where a fork is not offered. */
+    forkPoints?: ForkPoints | undefined;
+    onFork?: ((iteration: number) => void) | undefined;
   }
 
   // Default `[]` alone is inferred as `never[]` and breaks element typing in `{#each}`.
@@ -62,6 +66,8 @@
     safetyMarks,
     inspect = null,
     contextWindow,
+    forkPoints,
+    onFork,
   }: Props = $props();
 
   // ── LLM call inspector (one drawer for the run view and the chat trace) ──
@@ -197,6 +203,7 @@
           safety={f.kind === "final" ? undefined : safetyMarks?.get(f.iteration)}
           onToggle={() => toggleRow(idx)}
           onInspect={loopCalls.has(f.iteration) ? () => (inspecting = loopCalls.get(f.iteration) ?? null) : undefined}
+          onFork={onFork && f.kind !== "final" && canForkFrom(forkPoints, f.iteration) ? () => onFork(f.iteration) : undefined}
         />
       {/each}
     {/if}

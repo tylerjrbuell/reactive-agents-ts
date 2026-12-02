@@ -5,6 +5,7 @@ import { completedStatusOf, runEndingOf } from "../services/run-ending.js";
 import { EMPTY_COST_TOTAL, foldRunCost } from "@reactive-agents/ui-core";
 import { foldLegacyRunCost } from "../services/run-cost.js";
 import { OPEN_RUN_STATUSES_SQL } from "./run-status.js";
+import { parseLineage, type RunLineage } from "../services/run-lineage.js";
 
 export function insertEvent(
   db: Database,
@@ -241,6 +242,8 @@ type RunRow = {
   root_run_id: string | null;
   context_run_id: string | null;
   continued_from: string | null;
+  lineage_of?: string | null;
+  lineage_json?: string | null;
   depth: number | null;
   /** From LEFT JOIN cortex_agents — only present on joined selects */
   agent_table_name?: string | null;
@@ -306,6 +309,10 @@ function rowToRunSummary(row: RunRow): RunSummary {
     ...(row.root_run_id ? { rootRunId: row.root_run_id } : {}),
     ...(row.context_run_id ? { contextRunId: row.context_run_id } : {}),
     ...(row.continued_from ? { continuedFrom: row.continued_from } : {}),
+    ...((): { lineage?: RunLineage } => {
+      const lineage = parseLineage(row.lineage_of ?? null, row.lineage_json ?? null);
+      return lineage ? { lineage } : {};
+    })(),
     ...(row.depth != null ? { depth: row.depth } : {}),
     ...(row.chat_session_id ? { chatSessionId: row.chat_session_id } : {}),
     ...(row.chat_session_id && row.chat_session_name ? { chatSessionName: row.chat_session_name } : {}),
@@ -323,7 +330,7 @@ const runSelectBase = `
     (r.debrief IS NOT NULL) AS has_debrief,
     r.provider, r.model, r.strategy, r.error_message, r.ending,
     r.display_name, r.launch_params_json,
-    r.parent_run_id, r.root_run_id, r.context_run_id, r.continued_from, r.depth,
+    r.parent_run_id, r.root_run_id, r.context_run_id, r.continued_from, r.lineage_of, r.lineage_json, r.depth,
     a.name AS agent_table_name, a.config AS agent_table_config,
     cs.session_id AS chat_session_id, cs.name AS chat_session_name`;
 

@@ -68,13 +68,41 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 /**
  * The continuation id an event belongs to: its `taskId` when it is exactly
- * `<parentId>-cont-<8hex>` (what the framework mints); anything else (sub-agent
- * tasks, other runs) is `undefined`. Pure.
+ * `<parentId>-cont-<8hex>` (what the framework mints for `resumeRun({ newRun: true })`),
+ * or `<parentId>-fork-<8hex>` when `suffix` is `"fork"` (what `agent.fork` mints); anything
+ * else (sub-agent tasks, other runs) is `undefined`. Pure.
  */
-export const continuationIdOf = (parentId: string, event: unknown): string | undefined => {
+export const continuationIdOf = (parentId: string, event: unknown, suffix: "cont" | "fork" = "cont"): string | undefined => {
   const taskId: unknown = typeof event === "object" && event !== null ? Reflect.get(event, "taskId") : undefined;
-  return typeof taskId === "string" && new RegExp(`^${escapeRe(parentId)}-cont-[0-9a-f]{8}$`).test(taskId) ? taskId : undefined;
+  return typeof taskId === "string" && new RegExp(`^${escapeRe(parentId)}-${suffix}-[0-9a-f]{8}$`).test(taskId) ? taskId : undefined;
 };
+
+/**
+ * What differs between the two ways a desk run is derived from a durable record: Continue
+ * (`resumeRun({ newRun: true })`, same logical run) and Fork (`agent.fork`, a counterfactual
+ * restart from a chosen checkpoint). Everything else (build, subscribe, key by taskId, file the
+ * row, register as active, finalize) is shared.
+ */
+export interface DerivedRunKind {
+  /** The id infix the framework mints for this kind. */
+  readonly suffix: "cont" | "fork";
+  /** Start the derived run on the rebuilt agent. */
+  readonly invoke: (agent: ReactiveAgent, durableRunId: string) => Promise<{ readonly runId?: unknown }>;
+  /** Extra fields for the new run's row. */
+  readonly rowOpts: (parentRunId: string) => { readonly continuedFrom?: string };
+  /** Runs once the new run's row exists (a Fork files its lineage here). */
+  readonly onAttach?: (childRunId: string) => Effect.Effect<void>;
+  /** For the log line. */
+  readonly label: string;
+}
+
+/** Continue: `resumeRun(durableRunId, { ...opts, newRun: true })`; the row's `continued_from` is the parent. */
+export const continueKind = (resumeOpts?: ResumeRunOptions): DerivedRunKind => ({
+  suffix: "cont",
+  invoke: (agent, durableRunId) => agent.resumeRun(durableRunId, continueOptions(resumeOpts ?? {})),
+  rowOpts: (parentRunId) => ({ continuedFrom: parentRunId }),
+  label: "continuing interrupted run as a new linked run",
+});
 
 /** What {@link makeDeskContinue} needs from the runner (captured at layer build, never read from context later). */
 export interface DeskContinueDeps {
@@ -92,6 +120,12 @@ type Ready = { readonly ok: true; readonly runId: string } | { readonly ok: fals
 export const makeDeskContinue =
   (deps: DeskContinueDeps) =>
   (crashed: CrashedRun, resumeOpts?: ResumeRunOptions): Effect.Effect<{ agentId: string; runId: string }, CortexError> =>
+    makeDeskDerived(deps)(crashed, continueKind(resumeOpts));
+
+/** The runner's `forkRun`: Continue and Fork share this one rail, differing by their {@link DerivedRunKind}. */
+export const makeDeskDerived =
+  (deps: DeskContinueDeps) =>
+  (crashed: CrashedRun, kind: DerivedRunKind): Effect.Effect<{ agentId: string; runId: string }, CortexError> =>
     Effect.gen(function* () {
       const { runId: parentRunId, agentId, durableRunId, launch } = crashed;
       if ((yield* Ref.get(deps.activeRef)).has(parentRunId)) {
@@ -129,12 +163,13 @@ export const makeDeskContinue =
             .ensureRunRow(agentId, id, {
               ...(crashed.name ? { displayName: crashed.name } : {}),
               launchParamsJson: JSON.stringify(launch),
-              // The PARENT'S CORTEX run id: the framework's own `continuedFrom` is its durable id, which differs
-              // from the Cortex id of a desk run. Set before any event, so ingest's first-seen value never wins.
-              continuedFrom: parentRunId,
+              // Continue: the PARENT'S CORTEX run id (the framework's own `continuedFrom` is its durable id, which
+              // differs from the Cortex id of a desk run). Set before any event, so ingest's first-seen value never wins.
+              ...kind.rowOpts(parentRunId),
             })
             .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/desk-continue.ts:row", tag: errorTag(err) }))),
         );
+        if (kind.onAttach) Effect.runSync(kind.onAttach(id));
         Effect.runSync(Ref.update(deps.activeRef, (m) => new Map(m).set(id, { agentId, runId: id, agent, startedAt, unsubscribe, settled, control })));
         for (const e of held.splice(0)) forward(id, e);
         markReady({ ok: true, runId: id });
@@ -145,7 +180,7 @@ export const makeDeskContinue =
           agent.subscribe((event) => {
             if (STOP_EVENT_TAGS.has(event._tag)) control.sawStopEvent = true;
             if (childId !== undefined) return forward(childId, event);
-            const id = continuationIdOf(durableRunId, event);
+            const id = continuationIdOf(durableRunId, event, kind.suffix);
             if (id === undefined) {
               held.push(event);
               return;
@@ -156,16 +191,16 @@ export const makeDeskContinue =
         catch: (e) => new CortexError({ message: `Failed to subscribe runner to agent events: ${String(e)}`, cause: e }),
       }).pipe(Effect.tapError(() => Effect.promise(() => agent.dispose()).pipe(Effect.ignore)));
 
-      cortexLog("info", "runner", "continuing interrupted run as a new linked run", { agentId, runId: parentRunId, durableRunId });
-      void agent
-        .resumeRun(durableRunId, continueOptions(resumeOpts ?? {}))
+      cortexLog("info", "runner", kind.label, { agentId, runId: parentRunId, durableRunId });
+      void kind
+        .invoke(agent, durableRunId)
         .then((result) => {
           // A run that ended without any event we could key: the result still names it.
           if (childId === undefined && typeof result.runId === "string") attach(result.runId);
           if (childId === undefined) markReady({ ok: false, error: new CortexError({ message: "The continued run reported no run id" }) });
         })
         .catch((err) => {
-          cortexLogRunnerExecution("agent.resumeRun rejected", { agentId, runId: parentRunId, durableRunId, ...formatErrorDetails(err) });
+          cortexLogRunnerExecution(kind.suffix === "fork" ? "agent.fork rejected" : "agent.resumeRun rejected", { agentId, runId: parentRunId, durableRunId, ...formatErrorDetails(err) });
           if (childId === undefined) markReady({ ok: false, error: err });
           else Effect.runFork(ingestRunFailure(deps.ingest, agentId, childId, startedAt, err));
         })

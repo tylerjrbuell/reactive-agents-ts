@@ -30,7 +30,8 @@ import type { CrashedRun } from "./crashed-runs.js";
 import { decideApproval, settledWithin, type InterruptOutcome } from "./run-interrupt.js";
 import { deskRunControl } from "./desk-run-control.js";
 import { structuredOutputExtractedEvent } from "./structured-output-event.js";
-import { ingestRunFailure, makeDeskContinue, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
+import { ingestRunFailure, makeDeskContinue, makeDeskDerived, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
+import type { RunLineage } from "./run-lineage.js";
 
 export interface LaunchParams {
   readonly prompt: string;
@@ -260,6 +261,17 @@ export class CortexRunnerService extends Context.Tag("CortexRunnerService")<
      */
     readonly resumeCrashed: (crashed: CrashedRun, opts?: ResumeRunOptions) => Effect.Effect<{ agentId: string; runId: string }, CortexError>;
     /**
+     * Fork a finished or stopped desk run from its durable checkpoint at iteration `at`
+     * (`agent.fork(durableRunId, { at, task? })`, `desk-continue.ts` `makeDeskDerived`). `source.launch` is the
+     * origin's config with the fork's changes laid over it; `lineage` is filed on the new run. The new run is a
+     * NEW Cortex run (`<durableRunId>-fork-<8hex>`); the origin is untouched. Optional so a test double need
+     * not implement it; the route answers 501 without it.
+     */
+    readonly forkRun?: (
+      source: CrashedRun,
+      fork: { readonly at: number; readonly task?: string; readonly lineage: RunLineage },
+    ) => Effect.Effect<{ agentId: string; runId: string }, CortexError>;
+    /**
      * Pause a run. Answers at once, never after waiting on the run: `pending` = a live durable run was
      * asked to end at its next step with a saved place to continue from (its own events report the end);
      * `not-live` = not a live durable run (paused in process, or not running).
@@ -438,14 +450,15 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
       ingestRunFailure(ingest, agentId, runId, startedAt, err);
 
     // Continue of an interrupted desk run (loop stop, user stop, crash): a new linked run, `desk-continue.ts`.
-    const resumeCrashed = makeDeskContinue({
+    const derivedDeps = {
       store,
       ingest,
       activeRef,
       finalizeRun,
-      // Same launch config and the same agent id: the framework then opens the
-      // same durable store and the config hash matches the checkpoint's.
-      buildAgent: ({ agentId, launch }) =>
+      // Same agent id: the framework opens the same durable store. Continue passes the stored launch config
+      // (the config hash then matches the checkpoint's); a Fork passes the origin's config with its changes
+      // laid over it (a fork has no hash guard: a different config is the point).
+      buildAgent: ({ agentId, launch }: CrashedRun) =>
         Effect.gen(function* () {
           const providerRaw = launch.provider ?? process.env.CORTEX_RUNNER_PROVIDER ?? "test";
           const mcpConfigs =
@@ -457,10 +470,23 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
             catch: (e) => new CortexError({ message: `Failed to build agent: ${String(e)}`, cause: e }),
           });
         }),
-    });
+    };
+    const resumeCrashed = makeDeskContinue(derivedDeps);
+    const forkRun = (source: CrashedRun, fork: { readonly at: number; readonly task?: string; readonly lineage: RunLineage }) =>
+      makeDeskDerived(derivedDeps)(source, {
+        suffix: "fork",
+        invoke: (agent, durableRunId) => agent.fork(durableRunId, { at: fork.at, ...(fork.task !== undefined ? { task: fork.task } : {}) }),
+        rowOpts: () => ({}),
+        onAttach: (childRunId) =>
+          store.setRunLineage(childRunId, fork.lineage).pipe(
+            Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/runner-service.ts:forkLineage", tag: errorTag(err) })),
+          ),
+        label: "forking a run from its checkpoint",
+      });
 
     return {
       resumeCrashed,
+      forkRun,
 
       start: (rawParams) =>
         Effect.gen(function* () {

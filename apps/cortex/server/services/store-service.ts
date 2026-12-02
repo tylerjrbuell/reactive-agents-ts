@@ -13,6 +13,8 @@ import {
   getLaunchParams,
 } from "../db/queries.js";
 import { getEnabledMcpConfigsByIds } from "../db/mcp-queries.js";
+import { getRunChildren, setRunLineage } from "../db/lineage-queries.js";
+import type { RunChild, RunLineage } from "./run-lineage.js";
 import { CortexError } from "../errors.js";
 import type { RunSummary } from "../types.js";
 import type { MCPServerConfig } from "@reactive-agents/runtime";
@@ -36,6 +38,10 @@ export class CortexStoreService extends Context.Tag("CortexStoreService")<
     readonly getLaunchParams: (
       runId: string,
     ) => Effect.Effect<Record<string, unknown> | null, CortexError>;
+    /** Record that a run was started as a Rerun or Fork of another (`run-lineage.ts`). */
+    readonly setRunLineage: (runId: string, lineage: RunLineage) => Effect.Effect<void, CortexError>;
+    /** Runs started from this run (reruns and forks), newest first. */
+    readonly getRunChildren: (originId: string) => Effect.Effect<RunChild[], CortexError>;
     readonly deleteRun: (runId: string) => Effect.Effect<boolean, CortexError>;
     readonly pruneRuns: (
       olderThanMs: number,
@@ -89,6 +95,16 @@ export const CortexStoreServiceLive = (db: Database) =>
 
     getLaunchParams: (runId) =>
       Effect.sync(() => getLaunchParams(db, runId)).pipe(
+        Effect.catchAll((e) => Effect.fail(new CortexError({ message: String(e), cause: e }))),
+      ),
+
+    setRunLineage: (runId, lineage) =>
+      Effect.sync(() => setRunLineage(db, runId, lineage)).pipe(
+        Effect.catchAll((e) => Effect.fail(new CortexError({ message: String(e), cause: e }))),
+      ),
+
+    getRunChildren: (originId) =>
+      Effect.sync(() => getRunChildren(db, originId)).pipe(
         Effect.catchAll((e) => Effect.fail(new CortexError({ message: String(e), cause: e }))),
       ),
 

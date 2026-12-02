@@ -24,6 +24,7 @@ import { strategyConflictBodyOf } from "../services/strategy-conflict-guard.js";
 import { effectiveApprovalPolicy } from "../services/approval-policy.js";
 import { effectiveDurableRuns } from "../services/durable-default.js";
 import { runControlAck } from "../services/run-control-ack.js";
+import { runLineageRouter } from "./run-lineage-routes.js";
 
 /**
  * Body schema for `POST /api/runs`: the run-launch inputs plus the shared
@@ -157,6 +158,8 @@ export const runsRouter = (
   compareReader: RunCompareReader = makeRunCompareReader(),
 ) =>
   new Elysia({ prefix: "/api/runs" })
+    // Rerun, Fork and lineage (`run-lineage-routes.ts`).
+    .use(runLineageRouter(storeLayer, runnerLayer))
     .post(
       "/",
       async ({ body, set }) => {
@@ -247,26 +250,6 @@ export const runsRouter = (
       } catch (e) {
         set.status = 500;
         return { error: String(e) };
-      }
-    })
-    // Repeat a finished/failed run with its exact stored config (D1 snapshot).
-    .post("/:runId/rerun", async ({ params, set }) => {
-      const program = Effect.gen(function* () {
-        const store = yield* CortexStoreService;
-        const runner = yield* CortexRunnerService;
-        const snapshot = yield* store.getLaunchParams(params.runId);
-        if (!snapshot || typeof snapshot.prompt !== "string") {
-          return yield* Effect.fail(new CortexError({ message: "No stored config to rerun" }));
-        }
-        return yield* runner.start(snapshot as unknown as LaunchParams);
-      });
-      try {
-        return await Effect.runPromise(
-          program.pipe(Effect.provide(Layer.merge(storeLayer, runnerLayer))),
-        );
-      } catch (e) {
-        set.status = 400;
-        return { ok: false, error: String(e) };
       }
     })
     // ── Durable HITL (Phase E) ──

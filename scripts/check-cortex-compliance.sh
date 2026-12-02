@@ -60,13 +60,14 @@ GIANT_BAR=800
 #   2026-11-30 instanceof *Error 38->37: cortex per-user state work (audit S7 follow-up).
 #   2026-12-01 chat-session-service.ts 1441->1414: persona mapping moved to cortex-persona.ts.
 #   2026-12-01 chat-session-service.ts 1414->1410: chat tool layer moved to chat-tool-layer.ts.
+#   2026-12-02 server 'as unknown as' 6->5: the launch-snapshot cast in runs.ts went away with the rerun and fork routes (typed LaunchParams).
 #   2026-12-02 ChatPanel.svelte 886->865: generic composer and slash-menu logic moved to ui-core and @reactive-agents/svelte (agentic UI P3).
 #   2026-12-02 ChatPanel.svelte 898->886: the config dialogs (workspace, extra directories) moved to ChatConfigDialogs.svelte.
 #   2026-12-01 api/chat.ts 834->764 (under 800, ledger entry removed): session create moved to chat-session-config.ts.
 #   2026-12-01 runner-service.ts 835->765 (under 800, ledger entry removed): run controls moved to desk-run-control.ts.
 SERVER_ANY_BASELINE=0
 UI_ANY_BASELINE=0
-SERVER_AS_UNKNOWN_AS_BASELINE=6
+SERVER_AS_UNKNOWN_AS_BASELINE=5
 UI_AS_UNKNOWN_AS_BASELINE=4
 NEW_ERROR_BASELINE=20
 INSTANCEOF_BASELINE=37

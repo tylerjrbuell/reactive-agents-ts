@@ -13,6 +13,9 @@
   import Status from "$lib/components/kit/Status.svelte";
   import RunMenu, { type RunMenuItem } from "./RunMenu.svelte";
   import RunContinuation from "./RunContinuation.svelte";
+  import RunLineageChips from "./RunLineage.svelte";
+  import IconButton from "$lib/components/kit/IconButton.svelte";
+  import type { RunChild, RunLineage } from "$lib/rerun-lineage.js";
   import { continuedFromLink } from "$lib/run-continuation.js";
   import type { RunStatus } from "$lib/stores/run-store.js";
   import { safetyCountLabel, type SafetyBadgeTone } from "$lib/run-safety.js";
@@ -41,6 +44,13 @@
     onCancelRename: () => void;
     onContinueInChat: () => void;
     onEditAndRerun: () => void;
+    /** Rerun with the saved config as is (one click). */
+    onRerunAsIs: () => void;
+    /** Open the Rerun drawer: change the model, provider, strategy or iteration cap first. */
+    onRerunWithChanges: () => void;
+    /** What this run was started from (`lib/rerun-lineage.ts`), and the runs started from it. */
+    lineage?: RunLineage | undefined;
+    lineageKids?: readonly RunChild[];
     onPause: () => void;
     onResume: () => void;
     onStop: () => void;
@@ -113,6 +123,7 @@
         <span>from chat <a href="/chat?session={encodeURIComponent(p.chatSessionId)}">{p.chatSessionName ?? "a chat"}</a></span>
       {/if}
       <RunContinuation from={continuedFromLink(p)} />
+      <RunLineageChips runId={p.runId} lineage={p.lineage} kids={p.lineageKids ?? []} />
     </nav>
     <div class="title">
       {#if p.renaming}
@@ -160,6 +171,13 @@
     {#if p.status !== "live" && p.status !== "loading"}
       <Button icon="chat" disabled={p.busy.chat} onclick={p.onContinueInChat}>{p.busy.chat ? "Opening…" : "Continue in chat"}</Button>
     {/if}
+    {#if p.canRerun && p.status !== "live" && p.status !== "loading"}
+      <!-- Split button: Rerun repeats the saved config as is; the chevron opens the drawer to change one thing first. -->
+      <span class="split" role="group" aria-label="Rerun">
+        <Button icon="retry" disabled={p.busy.rerun} onclick={p.onRerunAsIs}>{p.busy.rerun ? "Rerunning…" : "Rerun"}</Button>
+        <IconButton icon="chevron" label="Rerun with changes" onclick={p.onRerunWithChanges} />
+      </span>
+    {/if}
     {#if p.canRerun}
       <Button icon="edit" onclick={p.onEditAndRerun}>Edit and rerun</Button>
     {/if}
@@ -203,5 +221,6 @@
   .ask .data { overflow: hidden; text-overflow: ellipsis; color: var(--cortex-text); }
   .ctl-note { flex-basis: 100%; text-align: right; font-size: var(--cortex-t-sm); color: var(--cortex-text-2); }
   .ctl-note:empty { display: none; }
+  .split { display: inline-flex; align-items: center; gap: 2px; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 </style>
