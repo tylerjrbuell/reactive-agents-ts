@@ -70,6 +70,7 @@ import {
     carryToolEffects,
     loadResumePayload,
     loadForkPayload,
+    forkStart,
     listDurableRuns,
     markRunStatus,
     decideApprovalRecord,
@@ -545,6 +546,8 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                 //    under the reused runId — a stale-state rehydration hazard).
                 const forkedRunId = `${runId}-fork-${crypto.randomUUID().slice(0, 8)}`
                 const task = opts?.task ?? payload.run.task
+                // A fork is a new run: zero spend, this agent's cap past the fork point (forkStart).
+                const start = forkStart(payload.stateJson, deps.durableResume.maxIterations)
 
                 // 3. Create the new row (this agent's CURRENT configHash) + seed the
                 //    restored state + run to completion, same rail as run()/approveRun.
@@ -560,7 +563,8 @@ export const makeDurableFacade = (deps: DurableFacadeDeps) => {
                         taskId: forkedRunId,
                         runId: forkedRunId,
                         task,
-                        resume: { stateJson: payload.stateJson },
+                        resume: { stateJson: start.stateJson },
+                        ...maxIterationsCarry(start),
                         ...(opts?.model !== undefined ? { modelOverride: opts.model } : {}),
                         forkedFrom: runId,
                         forkedAtIteration: payload.iteration,

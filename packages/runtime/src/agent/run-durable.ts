@@ -37,6 +37,12 @@ export interface DurableResumeConfig {
     readonly retention?: DurableRetention
     /** The agent's live-run registry (absent on a config built without one: its runs cannot be paused by id). */
     readonly activeRuns?: ActiveRuns
+    /**
+     * The agent's per-run iteration cap (`.withMaxIterations()`, else the engine
+     * default). A fork child gets this many iterations past its fork point.
+     * Absent on a config built without it: a fork keeps the origin's cap.
+     */
+    readonly maxIterations?: number
 }
 
 /** What {@link runDurableRun} needs from the agent. */

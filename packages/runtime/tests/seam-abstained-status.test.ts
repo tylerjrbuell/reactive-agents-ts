@@ -164,6 +164,19 @@ describe("A3 — the cause of an abstention names the abstention", () => {
     expect(cause).toBe(`The agent abstained: ${ABSTENTION.reason}.`);
   });
 
+  it("a reason that already ends a sentence gets no second period (Cortex audit: 'All done..')", () => {
+    const causeOf = (reason: string) =>
+      deriveFailureCause({
+        reasoning: { status: "abstained", metadata: { abstention: { reason } } },
+        markers: {},
+        terminatedBy: "abstained",
+      });
+    expect(causeOf("All done.")).toBe("The agent abstained: All done.");
+    expect(causeOf("Nothing to do!  ")).toBe("The agent abstained: Nothing to do!");
+    expect(causeOf("Is that all?")).toBe("The agent abstained: Is that all?");
+    for (const r of ["All done.", "x.", "y"]) expect(causeOf(r).endsWith("..")).toBe(false);
+  });
+
   it("abstained with a kernel error: the kernel's cause wins (it carries What was attempted)", () => {
     const kernelError = "Could not complete the task. Cause: no grounded answer.\nWhat was attempted: 0 tool call(s).";
     const cause = deriveFailureCause({

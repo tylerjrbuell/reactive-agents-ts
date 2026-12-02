@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { RunStoreLive, RunStoreService, defaultDurableRunsDir, type RunStatus } from "../src/services/run-store.js";
-import { DEFAULT_DURABLE_RETENTION, resolveRetention } from "../src/services/run-store-retention.js";
+import { DEFAULT_DURABLE_RETENTION, resolveRetention, type DurableRetention } from "../src/services/run-store-retention.js";
 
 let dir: string;
 let dbPath: string;
@@ -63,12 +63,12 @@ describe("durable retention", () => {
     expect(out.effects.length).toBe(1);
   });
 
-  it("compacts a completed run to its final checkpoint and drops its effects", async () => {
+  it("compactCheckpoints:true compacts a completed run to its final checkpoint and drops its effects", async () => {
     const out = await run(
       Effect.gen(function* () {
         const store = yield* RunStoreService;
         yield* seed("done", "completed", 4);
-        const res = yield* store.prune();
+        const res = yield* store.prune({ compactCheckpoints: true });
         return {
           res,
           first: yield* store.checkpointAt("done", 3),
@@ -83,6 +83,20 @@ describe("durable retention", () => {
     expect(out.last?.iteration).toBe(4);
     expect(out.effects).toEqual([]);
     expect(out.run?.status).toBe("completed");
+  });
+
+  it("default policy keeps every checkpoint of a completed run (forkable at any iteration)", async () => {
+    const out = await run(
+      Effect.gen(function* () {
+        const store = yield* RunStoreService;
+        yield* seed("done", "completed", 3);
+        const res = yield* store.prune();
+        return { res, cp: yield* store.checkpointAt("done", 1) };
+      }),
+    );
+    expect(DEFAULT_DURABLE_RETENTION.compactCheckpoints).toBe(false);
+    expect(out.res?.runsCompacted).toBe(0);
+    expect(out.cp?.iteration).toBe(1);
   });
 
   it("compactCheckpoints:false keeps every checkpoint", async () => {
@@ -191,7 +205,7 @@ describe("size measurement: 10-turn tool session", () => {
         for (let it = 1; it <= 3; it++) yield* store.putCheckpoint(id, it, "s".repeat(100_000));
         yield* store.setStatus(id, "completed");
       });
-    const sizeAfter = async (retention: { keepCompleted?: number } | undefined, prune: boolean) => {
+    const sizeAfter = async (retention: DurableRetention | undefined, prune: boolean) => {
       const p = join(dir, `size-${prune}.db`);
       for (let i = 0; i < 10; i++) {
         await Effect.runPromise(
@@ -206,8 +220,9 @@ describe("size measurement: 10-turn tool session", () => {
       return statSync(p).size;
     };
     const before = await sizeAfter(undefined, false);
-    const after = await sizeAfter(undefined, true);
-    console.log(`runs.db 10 turns: before=${before} bytes, after(default retention)=${after} bytes`);
+    // Compaction is opt-in since 2026-12-02 (it broke repeat forks of a finished run).
+    const after = await sizeAfter({ compactCheckpoints: true }, true);
+    console.log(`runs.db 10 turns: before=${before} bytes, after(compactCheckpoints)=${after} bytes`);
     expect(after).toBeLessThan(before);
     // 20 store opens + 60 x 100 KB checkpoints: ~0.1 s alone, but it hit the
     // 5 s default under CI-mirror load (2026-12-01). Explicit, like the e2e file.

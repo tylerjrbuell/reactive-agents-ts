@@ -15,6 +15,8 @@
  */
 import { Effect } from "effect";
 import { resolve as resolvePath } from "node:path";
+import { deserializeKernelState, resumeMaxIterations, serializeKernelState } from "@reactive-agents/reasoning";
+import { withResumedCap } from "./loop-stop-resume.js";
 import {
   RunStoreLive,
   RunStoreService,
@@ -176,6 +178,51 @@ export const loadForkPayload = (params: {
     }
     return { run, stateJson: checkpoint.stateJson, iteration: checkpoint.iteration };
   }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
+
+/**
+ * The kernel state a fork child starts from: the checkpoint's state with its
+ * spend counters (`tokens`, `inputTokens`, `outputTokens`, `cost`) at zero and
+ * without the origin's persisted run meter and budget limits.
+ *
+ * A fork is a NEW run under the forking agent's config. Its token and cost
+ * budgets, its `AgentResult` spend and its cost reporting count only the model
+ * calls the child makes after the fork point; the origin's iterations were
+ * already paid for and reported by the origin run (2026-12-02 Cortex fork
+ * audit: a fork child reported the origin's full spend after a few calls).
+ * The persisted `meta.runBudgetMeter` matters most: the kernel runner raises
+ * the run's fresh meter up to it on a restored state (crash-resume law), which
+ * is what carried the origin's spend into the child. `meta.budgetLimits` and
+ * `meta.runBudgetLimits` are the origin's limits; the child seeds its own.
+ *
+ * The iteration cap follows the same rule: the child gets `agentMaxIterations`
+ * iterations PAST the fork point (a fresh allowance), never the origin's cap
+ * and never an immediate stop. The restored iteration and LLM-call counters
+ * carry over and gate the loop, so the cap is raised by them
+ * (`resumeMaxIterations`), written to `meta.maxIterations` and returned for the
+ * run's own cap. Without `agentMaxIterations` the restored cap stays.
+ *
+ * Crash-resume and `resumeRun` of the SAME run do not use this: their spend and
+ * cap continue (`run-resume.ts` `resumeCap`).
+ *
+ * Unreadable input passes through unchanged; the run entry's resume decode
+ * reports it as a load-bearing failure and starts fresh, as before.
+ */
+export const forkStart = (
+  stateJson: string,
+  agentMaxIterations: number | undefined,
+): { readonly stateJson: string; readonly maxIterations?: number } => {
+  let state: ReturnType<typeof deserializeKernelState>;
+  try {
+    state = deserializeKernelState(stateJson);
+  } catch {
+    return { stateJson };
+  }
+  const { runBudgetMeter: _meter, runBudgetLimits: _runLimits, budgetLimits: _limits, ...meta } = state.meta;
+  const zeroed = { ...state, meta, tokens: 0, inputTokens: 0, outputTokens: 0, cost: 0 };
+  if (agentMaxIterations === undefined) return { stateJson: serializeKernelState(zeroed) };
+  const maxIterations = resumeMaxIterations(state, agentMaxIterations);
+  return { stateJson: serializeKernelState(withResumedCap(zeroed, maxIterations)), maxIterations };
+};
 
 /** Enumerate persisted runs (newest-updated first), optionally filtered by status/userId. */
 export const listDurableRuns = (params: {

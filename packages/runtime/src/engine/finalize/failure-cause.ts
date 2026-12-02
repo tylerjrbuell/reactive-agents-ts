@@ -43,7 +43,10 @@ const suffix = (terminatedBy: string | undefined): string =>
 /** The cause sentence of an abstention, with the kernel's recorded reason when present. */
 function abstentionCause(meta: Readonly<Record<string, unknown>> | undefined): string {
   const abstention = meta?.["abstention"] as { readonly reason?: unknown } | undefined;
-  return `The agent abstained${nonEmpty(abstention?.reason) ? `: ${abstention.reason}` : ""}.`;
+  if (!nonEmpty(abstention?.reason)) return "The agent abstained.";
+  // The reason is model or kernel text and may already end a sentence ("All done.").
+  const reason = abstention.reason.trim();
+  return `The agent abstained: ${reason}${/[.!?]$/.test(reason) ? "" : "."}`;
 }
 
 /** One sentence per runtime veto, naming what the veto found. */

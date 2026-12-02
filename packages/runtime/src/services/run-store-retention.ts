@@ -25,8 +25,11 @@ export interface DurableRetention {
   readonly maxAgeDays?: number;
   /**
    * Keep only the final checkpoint (and drop tool-effect rows) of completed
-   * runs. Default true. Set false to keep every iteration's checkpoint, which
-   * `agent.fork()` can restart from.
+   * runs. Default false: every iteration's checkpoint is kept, so
+   * `agent.fork()` can restart a finished run from any iteration. Set true to
+   * trade forkability for a smaller store; a compacted run forks only from its
+   * last checkpoint. Store size stays bounded by `keepCompleted` and
+   * `maxAgeDays` either way.
    */
   readonly compactCheckpoints?: boolean;
 }
@@ -38,11 +41,16 @@ export const DurableRetentionSchema = Schema.Struct({
   compactCheckpoints: Schema.optional(Schema.Boolean),
 });
 
-/** Bounded default: a long chat stays within ~50 finished runs / 30 days. */
+/**
+ * Bounded default: a long chat stays within ~50 finished runs / 30 days.
+ * Checkpoints are NOT compacted by default (2026-12-02): compaction ran at the
+ * start of every run of the store, fork children included, so a finished run
+ * lost every checkpoint but its last right after its first fork.
+ */
 export const DEFAULT_DURABLE_RETENTION: Required<DurableRetention> = {
   keepCompleted: 50,
   maxAgeDays: 30,
-  compactCheckpoints: true,
+  compactCheckpoints: false,
 };
 
 const DAY_MS = 86_400_000;

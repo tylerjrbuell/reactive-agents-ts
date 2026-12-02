@@ -528,7 +528,7 @@ export interface DurableRunsOptions {
     readonly dir?: string;
     /** Persist a checkpoint every N iterations. Default 1. */
     readonly checkpointEvery?: number;
-    /** Bound store growth: prune/compact finished runs (default 50 runs / 30 days; resumable runs never pruned). */
+    /** Bound store growth: prune finished runs (default 50 runs / 30 days; resumable runs never pruned; checkpoint compaction opt-in). */
     readonly retention?: import('../services/run-store-retention.js').DurableRetention;
 }
 

@@ -57,7 +57,7 @@ describe("durable retention e2e (10-turn tool session)", () => {
       const on = await session(onDir, { keepCompleted: 3 });
       console.log(
         `runs.db 10-turn tool session: retention-off=${off.size} bytes (${off.runs.length} runs), ` +
-          `keepCompleted=3 (compacted)=${on.size} bytes (${on.runs.length} runs)`,
+          `keepCompleted=3=${on.size} bytes (${on.runs.length} runs)`,
       );
       expect(off.runs.length).toBe(TURNS);
       // Pruning runs at the start of each run, so the last run's own row is
