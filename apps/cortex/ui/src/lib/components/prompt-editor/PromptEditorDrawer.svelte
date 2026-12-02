@@ -147,9 +147,11 @@
 </Overlay>
 
 <style>
-  .ped { display: grid; gap: 16px; }
+  /* minmax(0, 1fr): a bare grid track is `auto`, so a long nowrap summary (the Tools "Brings: ..."
+     line) would widen the track past the drawer instead of ellipsizing. */
+  .ped { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   :global(.ped-body) { min-height: 14rem; resize: vertical; }
-  .sections { display: grid; gap: 8px; }
+  .sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .fail { margin: 0 auto 0 0; align-self: center; font-size: var(--cortex-t-xs); color: var(--cortex-bad); }
   /* A narrow window turns the drawer into a full-width sheet. */
   :global(.ped-panel) { max-width: 100vw; }

@@ -43,7 +43,7 @@
 </section>
 
 <style>
-  .sec { border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-panel); background: var(--cortex-surface-1); }
+  .sec { min-width: 0; border: 1px solid var(--cortex-line); border-radius: var(--cortex-r-panel); background: var(--cortex-surface-1); }
   .h { margin: 0; font-size: inherit; }
   .toggle {
     all: unset;

@@ -79,10 +79,10 @@
 </div>
 
 <style>
-  .ptf { display: grid; gap: 16px; }
+  .ptf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 11rem; gap: 12px 16px; }
   .grid.solo { grid-template-columns: minmax(0, 1fr); }
-  .body-block { display: grid; gap: 6px; }
+  .body-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .stats { margin: 0; font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
   .vars { display: flex; flex-wrap: wrap; gap: 6px; }
   @media (max-width: 560px) { .grid { grid-template-columns: minmax(0, 1fr); } }
