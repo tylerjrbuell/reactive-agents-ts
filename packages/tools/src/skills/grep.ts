@@ -5,9 +5,8 @@ import * as path from "node:path";
 
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError, toToolError } from "../errors.js";
-import { getFileRoot } from "./file-operations.js";
 import { isRealpathWithinRoot, isSecretPathReal, isWithinRoot } from "./file-root.js";
-import { allowedRoots, checkPathAccess, rootsAdvice } from "./path-policy.js";
+import { checkPathAccess, currentPathScope, rootsAdvice } from "./path-policy.js";
 
 // Directories no grep should ever descend into by default — build output,
 // dependency trees, and VCS internals are noise for a content search and can
@@ -93,7 +92,8 @@ export const grepTool: ToolDefinition = {
 export const grepHandler = (
   args: Record<string, unknown>,
 ): Effect.Effect<unknown, ToolExecutionError> =>
-  Effect.tryPromise({
+  // The run's roots, read on the fiber before any await (path-policy.ts PathScope).
+  Effect.flatMap(currentPathScope, (scope) => Effect.tryPromise({
     try: async () => {
       const patternStr = args.pattern as string;
       if (!patternStr || typeof patternStr !== "string") {
@@ -109,11 +109,11 @@ export const grepHandler = (
 
       // Security: same sandbox confinement as file-read/file-write — a relative
       // scope resolves against (and is confined to) the active file root.
-      const primary = getFileRoot();
+      const primary = scope.fileRoot;
       // Policy (./path-policy.ts): the root plus any additional roots; `~` = home.
       // Separator-aware (a sibling `/work-secret` is not inside `/work`) and
       // symlink-aware (a link leaving the roots is refused).
-      const roots = allowedRoots(primary);
+      const roots = scope.roots;
       const decision = await checkPathAccess(scopePath, "read", roots);
       const resolvedScope = decision.path;
       // The glob is matched under the scope; it must not climb out of it or name an absolute path.
@@ -162,7 +162,7 @@ export const grepHandler = (
       return first;
     },
     catch: toToolError("grep", "Grep search"),
-  });
+  }));
 
 /** Regex metacharacters: a pattern containing one may have been meant literally. */
 const REGEX_META = /[.*+?^${}()|[\]\\]/;

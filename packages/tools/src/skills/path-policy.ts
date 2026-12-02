@@ -23,13 +23,17 @@
  * Extra roots travel like the file root: a run slot ({@link additionalRootsSlot},
  * bound by the run entry) first, then an AsyncLocalStorage store
  * ({@link withAdditionalRoots}, for plain-JS callers), then none.
+ *
+ * Handlers read both through {@link currentPathScope}, once, before any await
+ * (see {@link PathScope} for why).
  */
+import { Effect } from "effect";
 import { getRunSlotSync, runSlot, type RunSlot } from "@reactive-agents/core/internal/run-scope";
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { isSecretPathReal, isWithinRoot, realpathOfNearestAncestor } from "./file-root.js";
+import { getFileRoot, isSecretPathReal, isWithinRoot, realpathOfNearestAncestor } from "./file-root.js";
 
 /** Access a root grants: `read` (read-only) or `read-write`. */
 export type RootAccess = "read" | "read-write";
@@ -94,6 +98,30 @@ export function normalizeRoots(roots: ReadonlyArray<AllowedRoot>): ReadonlyArray
 export function allowedRoots(primary: string, additional: ReadonlyArray<AllowedRoot> = getAdditionalRoots()): ReadonlyArray<AllowedRoot> {
   return normalizeRoots([{ path: primary, access: "read-write" }, ...additional]);
 }
+
+/**
+ * The run's paths for one tool call: the file root and every allowed root
+ * (the file root first, see {@link allowedRoots}).
+ *
+ * The run slots behind them are read with a synchronous fiber read, which is
+ * valid only while the fiber is running. After a handler's first await the
+ * read falls back to no additional roots and `process.cwd()`. So a handler
+ * resolves its scope once, on the fiber, and passes it down
+ * ({@link currentPathScope}); helpers never read the slots themselves.
+ */
+export interface PathScope {
+  readonly fileRoot: string;
+  readonly roots: ReadonlyArray<AllowedRoot>;
+}
+
+/** The active {@link PathScope}, read now. Call it on the running fiber (before any await). */
+export function capturePathScope(): PathScope {
+  const fileRoot = getFileRoot();
+  return { fileRoot, roots: allowedRoots(fileRoot) };
+}
+
+/** The active {@link PathScope} as an Effect: flatMap a handler's promise from it. */
+export const currentPathScope: Effect.Effect<PathScope> = Effect.sync(capturePathScope);
 
 /**
  * The user's home directory, read at call time: `$HOME` when set (as a POSIX

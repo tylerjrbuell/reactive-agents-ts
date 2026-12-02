@@ -21,6 +21,7 @@ import { fileRootSlot } from "../src/skills/file-root.js";
 import {
   confinePath,
   fileEditTool,
+  fileReadHandler,
   fileReadTool,
   fileWriteHandler,
   fileWriteTool,
@@ -109,6 +110,26 @@ describe("tool registry: descriptions follow the active run's roots", () => {
     expect(pathDoc(listedDefs[0]!)).toContain(`Additional roots (use an absolute path): ${listed()}.`);
     expect(pathDoc(got.definition)).toContain(`Additional roots (use an absolute path): ${listed()}.`);
     expect(JSON.stringify(fc)).toContain(`Additional roots (use an absolute path): ${listed()}.`);
+  });
+
+  // The run path binds the roots through run slots (bindRun), not the ALS helper.
+  // A synchronous slot read is only valid on a running fiber, and handlers cross
+  // into async code; reads after an await used to see no roots at all.
+  it("list-directory in a run returns the bound additionalRoots (read after the handler's awaits)", async () => {
+    const out = await Effect.runPromise(inRun(listDirectoryHandler({ path: "." }), extras()));
+    expect(out).toMatchObject({
+      root: ws,
+      additionalRoots: [
+        { path: ref, access: "read" },
+        { path: rw, access: "read-write" },
+      ],
+    });
+  });
+
+  it("file-read's repeated-root retry (confined after an await) resolves against the run's root", async () => {
+    await fs.writeFile(path.join(ws, "notes.txt"), "in the run root");
+    const out = await Effect.runPromise(inRun(fileReadHandler({ path: `${path.basename(ws)}/notes.txt` }), extras()));
+    expect(out).toMatchObject({ content: "in the run root", path: path.join(ws, "notes.txt") });
   });
 
   it("a run without additional roots (and calls outside any run) get the default description", async () => {

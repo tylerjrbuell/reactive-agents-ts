@@ -5,8 +5,15 @@ import * as path from "node:path";
 
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError, toToolError } from "../errors.js";
-import { getFileRoot } from "./file-root.js";
-import { allowedRoots, checkPathAccess, readOnlyRefusal, rootsAdvice, type PathIntent } from "./path-policy.js";
+import {
+  capturePathScope,
+  checkPathAccess,
+  currentPathScope,
+  readOnlyRefusal,
+  rootsAdvice,
+  type PathIntent,
+  type PathScope,
+} from "./path-policy.js";
 import { ROOT_ONLY_ABSOLUTE_RULE } from "./root-advertisement.js";
 import { JSON_FILE_EXTENSIONS } from "../healing/json-repair.js";
 import {
@@ -42,11 +49,17 @@ export { withFileRoot, getFileRoot } from "./file-root.js";
  * the rejection names the working root, restates the relative-path rule, and
  * points at the existing in-root path when one matches a suffix of the
  * rejected path. Exported for the corrective-guard tests.
+ *
+ * Handlers pass the `scope` they resolved on entry ({@link currentPathScope}):
+ * the default reads it here, which is only right before the caller's first await.
  */
-export async function confinePath(filePath: string, intent: PathIntent = "write"): Promise<string> {
-  const allowedBase = getFileRoot();
+export async function confinePath(
+  filePath: string,
+  intent: PathIntent = "write",
+  scope: PathScope = capturePathScope(),
+): Promise<string> {
   // Policy (./path-policy.ts): the root plus any additional roots; `~` = home.
-  const roots = allowedRoots(allowedBase);
+  const { fileRoot: allowedBase, roots } = scope;
   const decision = await checkPathAccess(filePath, intent, roots);
   if (decision.ok) return decision.path;
   const { reason, path: resolved, homeExpanded } = decision;
@@ -127,7 +140,8 @@ export const fileReadTool: ToolDefinition = {
 export const fileReadHandler = (
   args: Record<string, unknown>,
 ): Effect.Effect<unknown, ToolExecutionError> =>
-  Effect.tryPromise({
+  // The run's roots, read on the fiber before any await (see PathScope).
+  Effect.flatMap(currentPathScope, (scope) => Effect.tryPromise({
     try: async () => {
       const filePath = args.path as string;
 
@@ -138,11 +152,11 @@ export const fileReadHandler = (
       // Security: resolve RELATIVE paths against the active file root (default
       // process.cwd(); the bench/sandbox sets a temp dir via withFileRoot) and
       // confine the result to it. The rejection is corrective — see confinePath.
-      const root = getFileRoot();
+      const root = scope.fileRoot;
       const notes: string[] = [];
       let resolved: string;
       try {
-        resolved = await confinePath(filePath, "read");
+        resolved = await confinePath(filePath, "read", scope);
       } catch (refusal) {
         // Foreign root (./file-path-heal.ts): heal only a path that exists
         // nowhere itself but has a suffix under the root; else refuse as before.
@@ -166,7 +180,7 @@ export const fileReadHandler = (
       }
       const stripped = stat === undefined ? stripRepeatedRootPrefix(root, filePath) : undefined;
       if (stripped !== undefined) {
-        const retry = await confinePath(stripped, "read");
+        const retry = await confinePath(stripped, "read", scope);
         const retryStat = await fs.stat(retry).catch(() => undefined);
         if (retryStat !== undefined) {
           resolved = retry;
@@ -205,11 +219,11 @@ export const fileReadHandler = (
         // prefix once wrapped, and a bare errno with no way to act on it.
         // Name the root, because a relative path the model invented is
         // meaningless without knowing what it resolved against.
-        message: `File read failed: ${errorMessage(e)} (working root: ${getFileRoot()})`,
+        message: `File read failed: ${errorMessage(e)} (working root: ${scope.fileRoot})`,
         toolName: "file-read",
         cause: e,
       }),
-  });
+  }));
 
 const TRANSIENT_FS_CODES = new Set(["EBUSY", "EAGAIN", "EMFILE", "ENFILE"]);
 
@@ -250,16 +264,16 @@ export const listDirectoryTool: ToolDefinition = {
 export const listDirectoryHandler = (
   args: Record<string, unknown>,
 ): Effect.Effect<unknown, ToolExecutionError> =>
-  Effect.tryPromise({
+  Effect.flatMap(currentPathScope, (scope) => Effect.tryPromise({
     try: async () => {
       const requested = typeof args.path === "string" && args.path.length > 0 ? args.path : ".";
 
-      const allowedBase = getFileRoot();
+      const allowedBase = scope.fileRoot;
       // Corrective rejection — see confinePath.
       let resolved: string;
       let note: string | undefined;
       try {
-        resolved = await confinePath(requested, "read");
+        resolved = await confinePath(requested, "read", scope);
       } catch (refusal) {
         const healed = await healRootedPath(allowedBase, requested);
         if (healed === undefined) throw refusal;
@@ -277,7 +291,7 @@ export const listDirectoryHandler = (
       // Sorted by codepoint; shared with file-read's directory heal.
       const entries = await readDirectoryListing(resolved);
       // The other granted directories, so the model finds them without guessing a path.
-      const additionalRoots = allowedRoots(allowedBase).slice(1).map((r) => ({ path: r.path, access: r.access }));
+      const additionalRoots = scope.roots.slice(1).map((r) => ({ path: r.path, access: r.access }));
       return {
         root: allowedBase,
         ...(additionalRoots.length > 0 ? { additionalRoots } : {}),
@@ -292,13 +306,13 @@ export const listDirectoryHandler = (
         toolName: "list-directory",
         cause: e,
       }),
-  });
+  }));
 
 export const fileWriteTool: ToolDefinition = {
   name: "file-write",
   description:
     "Write text to a file, creating parent directories as needed (overwrites any existing content). " +
-    "Returns { written: true, path: '<RESOLVED ABSOLUTE path under the working root>' } on success — " +
+    "Returns { written: true, path: '<RESOLVED ABSOLUTE path under the working root or an additional root>' } on success — " +
     "once you see this, the file is saved; report that exact path. " +
     "IMPORTANT: the required parameters are 'path' and 'content' — do NOT use 'file', 'filename', or 'filepath'.",
   parameters: [
@@ -331,7 +345,7 @@ export const fileWriteTool: ToolDefinition = {
       default: "utf-8",
     },
   ],
-  returnType: "{ written: true, path: string } — confirms the file was saved successfully; `path` is the RESOLVED ABSOLUTE path under the working root (not the relative path you sent)",
+  returnType: "{ written: true, path: string } — confirms the file was saved successfully; `path` is the RESOLVED ABSOLUTE path under the working root or an additional root (not the relative path you sent)",
   category: "file",
   riskLevel: "high",
   timeoutMs: 5_000,
@@ -476,7 +490,7 @@ export function writeContentRejection(
 export const fileWriteHandler = (
   args: Record<string, unknown>,
 ): Effect.Effect<unknown, ToolExecutionError> =>
-  Effect.tryPromise({
+  Effect.flatMap(currentPathScope, (scope) => Effect.tryPromise({
     try: async () => {
       const filePath = args.path as string;
       const content = normalizeStructuredFileContent(filePath, args.content as string);
@@ -493,7 +507,7 @@ export const fileWriteHandler = (
       // bench/sandbox sets a temp dir via withFileRoot) and confine writes to
       // it — so a model-invented "report.md" lands in the sandbox, not the cwd.
       // The rejection is corrective — see confinePath.
-      const resolved = await confinePath(filePath, "write");
+      const resolved = await confinePath(filePath, "write", scope);
 
       const parent = path.dirname(resolved);
       await fs.mkdir(parent, { recursive: true });
@@ -502,7 +516,7 @@ export const fileWriteHandler = (
       return { written: true, path: resolved };
     },
     catch: toToolError("file-write", "File write"),
-  });
+  }));
 
 export const fileEditTool: ToolDefinition = {
   name: "file-edit",
@@ -548,7 +562,7 @@ export const fileEditTool: ToolDefinition = {
     },
   ],
   returnType:
-    "{ edited: true, path: string, replacements: number } — confirms the file was modified in place; `path` is the RESOLVED ABSOLUTE path under the working root",
+    "{ edited: true, path: string, replacements: number } — confirms the file was modified in place; `path` is the RESOLVED ABSOLUTE path under the working root or an additional root",
   category: "file",
   riskLevel: "high",
   timeoutMs: 5_000,
@@ -576,7 +590,7 @@ function countOccurrences(haystack: string, needle: string): number {
 export const fileEditHandler = (
   args: Record<string, unknown>,
 ): Effect.Effect<unknown, ToolExecutionError> =>
-  Effect.tryPromise({
+  Effect.flatMap(currentPathScope, (scope) => Effect.tryPromise({
     try: async () => {
       const filePath = args.path as string;
       const oldText = args.oldText as string;
@@ -600,7 +614,7 @@ export const fileEditHandler = (
       const rejection = harnessEchoRejection(newText);
       if (rejection !== undefined) throw new Error(rejection);
 
-      const resolved = await confinePath(filePath, "write");
+      const resolved = await confinePath(filePath, "write", scope);
       const original = await fs.readFile(resolved, "utf-8");
 
       const count = countOccurrences(original, oldText);
@@ -633,4 +647,4 @@ export const fileEditHandler = (
       return { edited: true, path: resolved, replacements: replaceAll ? count : 1 };
     },
     catch: toToolError("file-edit", "File edit"),
-  });
+  }));
