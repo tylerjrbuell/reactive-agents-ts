@@ -264,10 +264,10 @@ export function runReactiveObserver(
           maxIterations: currentOptions.maxIterations,
           strategy: s.strategy,
           calibration,
-          config: s.meta.entropy?.controllerConfig ?? {
-            earlyStop: true,
-            strategySwitch: true,
-          },
+          // No per-call narrowing: the controller layer holds the agent's
+          // per-decision flags (`.withReactiveIntelligence({ controller })`)
+          // and fires a decision only when both allow it.
+          config: { earlyStop: true, strategySwitch: true },
           behavioralLoopScore: latestScore?.sources?.behavioral ?? 0,
           priorDecisionsThisRun: priorDecisionsThisRun.length > 0 ? priorDecisionsThisRun : undefined,
           consecutiveToolFailures: consecutiveToolFailures > 0 ? consecutiveToolFailures : undefined,

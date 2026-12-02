@@ -128,7 +128,8 @@ export {
 export type { InstalledSkill, SkillDiscoveryResult, DiscoverSkillsOptions } from "./skills/skill-registry.js";
 
 // ── Runtime ──
-export { createReactiveIntelligenceLayer } from "./runtime.js";
+export { createReactiveIntelligenceLayer, resolveControllerConfig } from "./runtime.js";
+export type { ResolvedControllerConfig } from "./runtime.js";
 export type { SkillLayerConfig } from "./runtime.js";
 
 // ── Calibration: Observations ──

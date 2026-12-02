@@ -25,23 +25,31 @@ export class ReactiveControllerService extends Context.Tag("ReactiveControllerSe
   }
 >() {}
 
+/**
+ * The controller service for an agent's controller config. A decision fires
+ * only when both `config` (the agent's choice) and the call's
+ * `params.config` (a per-call narrowing, e.g. a strategy that never switches)
+ * allow it; an absent `toolFailureRedirect` is on.
+ */
 export const ReactiveControllerServiceLive = (
-  _config: ReactiveControllerConfig,
+  config: ReactiveControllerConfig,
 ): Layer.Layer<ReactiveControllerService> =>
   Layer.succeed(ReactiveControllerService, {
     evaluate: (params) =>
       Effect.sync(() => {
         const decisions: ControllerOutput[] = [];
-        if (params.config.earlyStop) {
+        if (config.earlyStop && params.config.earlyStop) {
           const earlyStop = evaluateEarlyStop(params);
           if (earlyStop) decisions.push(earlyStop);
         }
-        if (params.config.strategySwitch) {
+        if (config.strategySwitch && params.config.strategySwitch) {
           const strategySwitch = evaluateStrategySwitch(params);
           if (strategySwitch) decisions.push(strategySwitch);
         }
-        const toolFailure = evaluateToolFailureStreak(params);
-        if (toolFailure) decisions.push(toolFailure);
+        if (config.toolFailureRedirect !== false && params.config.toolFailureRedirect !== false) {
+          const toolFailure = evaluateToolFailureStreak(params);
+          if (toolFailure) decisions.push(toolFailure);
+        }
 
         return decisions;
       }),

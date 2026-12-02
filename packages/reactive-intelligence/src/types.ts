@@ -143,7 +143,15 @@ export type ReactiveIntelligenceConfig = {
     readonly semanticEntropy?: boolean;
     readonly trajectoryTracking?: boolean;
   };
+  /**
+   * Controller decisions. Each key merges over its default on its own, so
+   * `{ earlyStop: false }` turns only early stop off and the other decisions
+   * keep their defaults. The controller layer is composed while any of
+   * `earlyStop`, `contextCompression`, `strategySwitch` is on, or when
+   * `toolFailureRedirect` is set to `true`.
+   */
   readonly controller: {
+    /** Early stop on converged entropy. Default `true`. */
     readonly earlyStop?: boolean;
     readonly branching?: boolean;
     /**
@@ -152,7 +160,18 @@ export type ReactiveIntelligenceConfig = {
      * controller keys it still enables the controller layer when `true`.
      */
     readonly contextCompression?: boolean;
+    /**
+     * Strategy switch on a stuck run. Default `true`; it takes effect only
+     * where the runtime allows strategy switching (opt-in there).
+     */
     readonly strategySwitch?: boolean;
+    /**
+     * Tool-failure redirect: after the same tool fails in 2+ consecutive
+     * batches, the controller nudges the model to change approach, and early
+     * stops if it repeats the identical failing call. Default `true` (absent
+     * = on). `false` turns it off.
+     */
+    readonly toolFailureRedirect?: boolean;
     readonly causalAttribution?: boolean;
   };
   readonly learning: {
@@ -250,9 +269,16 @@ export type ControllerOutput = ControllerDecision | ControllerNotice;
 export const isControllerNotice = (output: ControllerOutput): output is ControllerNotice =>
   output.decision === "early-stop-withheld";
 
+/**
+ * Which controller decisions may fire. The controller layer's config is the
+ * agent's choice; `ControllerEvalParams.config` can only narrow it per call (a
+ * decision fires when both allow it).
+ */
 export type ReactiveControllerConfig = {
   readonly earlyStop: boolean;
   readonly strategySwitch: boolean;
+  /** Tool-failure redirect (nudge, then early stop). Absent = on. */
+  readonly toolFailureRedirect?: boolean;
   readonly earlyStopConvergenceCount?: number;
   readonly earlyStopIterationsBeforeMax?: number;
   readonly flatIterationsBeforeSwitch?: number;

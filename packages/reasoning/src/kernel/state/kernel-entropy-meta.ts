@@ -14,10 +14,6 @@ export interface KernelEntropyMeta {
   readonly taskCategory?: string;
   readonly lastLogprobs?: readonly { token: string; logprob: number; topLogprobs?: readonly { token: string; logprob: number }[] }[];
   readonly entropyHistory?: readonly EntropyScoreLike[];
-  readonly controllerConfig?: {
-    readonly earlyStop: boolean;
-    readonly strategySwitch: boolean;
-  };
   /** Latest entropy snapshot for brief/pulse meta-tools. */
   readonly latest?: { readonly composite: number; readonly shape: string; readonly momentum: number; readonly history?: readonly number[] };
   /** Latest composite score for termination oracle. */

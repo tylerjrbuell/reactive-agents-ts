@@ -34,6 +34,33 @@ type ComposableLayer = Layer.Layer<unknown, unknown, never>;
 const widen = <A, E, R>(merged: Layer.Layer<A, E, R>): ComposableLayer =>
   merged as ComposableLayer;
 
+/** The controller an RI config composes: whether it is composed, and the decisions it may fire. */
+export type ResolvedControllerConfig = {
+  /** A controller layer is composed (any of earlyStop / contextCompression / strategySwitch on, or toolFailureRedirect set to `true`). */
+  readonly composed: boolean;
+  readonly earlyStop: boolean;
+  readonly strategySwitch: boolean;
+  readonly toolFailureRedirect: boolean;
+};
+
+/**
+ * Resolve `.withReactiveIntelligence()`'s `controller` object over the
+ * defaults, key by key: `{ earlyStop: false }` turns only early stop off. The
+ * one rule `createReactiveIntelligenceLayer` composes the controller by, so a
+ * run-started record can name the decisions in force. Pure.
+ */
+export const resolveControllerConfig = (
+  controller?: Partial<ReactiveIntelligenceConfig["controller"]>,
+): ResolvedControllerConfig => {
+  const ctrl = { ...defaultReactiveIntelligenceConfig.controller, ...controller };
+  return {
+    composed: Boolean(ctrl.earlyStop || ctrl.contextCompression || ctrl.strategySwitch || ctrl.toolFailureRedirect === true),
+    earlyStop: ctrl.earlyStop ?? false,
+    strategySwitch: ctrl.strategySwitch ?? false,
+    toolFailureRedirect: ctrl.toolFailureRedirect !== false,
+  };
+};
+
 export const createReactiveIntelligenceLayer = (
   config?: Partial<ReactiveIntelligenceConfig>,
   skillStore?: SkillStore,
@@ -87,13 +114,16 @@ export const createReactiveIntelligenceLayer = (
   );
   combined = widen(Layer.merge(combined, calibrationSubscriberLayer));
 
-  // Compose controller layer when any controller feature is enabled
-  const ctrl = merged.controller;
-  const controllerEnabled = ctrl?.earlyStop || ctrl?.contextCompression || ctrl?.strategySwitch;
-  if (controllerEnabled) {
+  // Compose controller layer when any controller feature is enabled. The
+  // `controller` object merges over its defaults per key (resolveControllerConfig):
+  // a whole-object replace made `{ earlyStop: false }` drop strategySwitch and
+  // contextCompression too, which removed the controller layer altogether.
+  const ctrl = resolveControllerConfig(config?.controller);
+  if (ctrl.composed) {
     const controllerLayer = ReactiveControllerServiceLive({
-      earlyStop: ctrl?.earlyStop ?? false,
-      strategySwitch: ctrl?.strategySwitch ?? false,
+      earlyStop: ctrl.earlyStop,
+      strategySwitch: ctrl.strategySwitch,
+      ...(ctrl.toolFailureRedirect ? {} : { toolFailureRedirect: false }),
     });
     const dispatcherLayer = InterventionDispatcherServiceLive();
     combined = widen(Layer.merge(combined, controllerLayer));
