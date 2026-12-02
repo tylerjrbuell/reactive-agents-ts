@@ -68,6 +68,7 @@ const GUARD_KINDS: Readonly<Record<string, HarnessRowKind>> = {
   duplicate_guard: "loop",
   action_grounding: "grounding",
   zero_evidence_stand_down: "grounding",
+  // The framework removed this guard (it could never fire); the id stays mapped so traces recorded before that still read as grounding.
   unconsumed_evidence_guard: "grounding",
   exit_gate: "redirect",
 };
