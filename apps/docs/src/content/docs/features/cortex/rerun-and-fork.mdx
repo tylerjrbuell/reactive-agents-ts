@@ -32,14 +32,16 @@ Each iteration row of a finished run has **Fork from here**. It opens the same d
 
 Every model call after the fork point is made again, live. Nothing after that point is replayed from the original run. The drawer adds an **Instruction** field, filled with the original task; edit it to send the model a different instruction from that point on.
 
-A fork restarts from the run's durable checkpoints, written by the harness at every iteration when durable runs are on (the Cortex default). When the button is missing, the run cannot be forked. The reason is in plain words, for example that the run did not checkpoint (durable runs were off), that its checkpoint store is gone, or that no checkpoint exists that early. A run that is still running cannot be forked: stop it or wait for it to end.
+In a fork the cap is **Iterations after the fork point**, not the cap from the start: the fork may run that many more iterations past the fork point (blank keeps the original run's cap, now counted from the fork point). In the lineage header it reads "(2 iterations after the fork point)".
+
+A fork restarts from the run's durable checkpoints, written by the harness at every iteration when durable runs are on (the Cortex default). Finished runs stay forkable at every iteration: the framework keeps every checkpoint by default (`retention.compactCheckpoints` is `false`). When the button is missing, the run cannot be forked. The reason is in plain words, for example that the run did not checkpoint (durable runs were off), that its checkpoint store is gone, or that no checkpoint exists that early. Runs made by an older version keep only their last iteration, so fork a newer run. A run that is still running cannot be forked: stop it or wait for it to end.
 
 ## Lineage
 
 A run started this way names its origin in the header:
 
 - **Rerun of** `<run id>`, or **Forked from** `<run id> at iteration N`
-- What changed, for example "(model qwen3, iteration cap 4)", or "instruction edited" for a fork
+- What changed, for example "(model qwen3, iteration cap 4)" for a rerun, or "instruction edited" and "(2 iterations after the fork point)" for a fork
 - A **Compare** link that opens the origin and the new run side by side
 
 The origin lists what came from it under **Reruns (n)**, **Forks (n)** or **Reruns and forks (n)**: each entry shows the new run, its kind, status, model, changes and a Compare link.
@@ -55,7 +57,7 @@ The origin lists what came from it under **Reruns (n)**, **Forks (n)** or **Reru
 | Route | Does |
 |---|---|
 | `POST /api/runs/:id/rerun` | Starts a rerun. Optional body: `{ provider?, model?, strategy?, maxIterations? }` |
-| `POST /api/runs/:id/fork` | Starts a fork. Body: `{ at, task?, provider?, model?, strategy?, maxIterations? }`. `at` is a whole number, 0 or more, counted from the framework's 0-based checkpoint numbering (the UI's iteration N is `at: N - 1`) |
+| `POST /api/runs/:id/fork` | Starts a fork. Body: `{ at, task?, provider?, model?, strategy?, maxIterations? }` (`maxIterations` counts iterations after the fork point). `at` is a whole number, 0 or more, counted from the framework's 0-based checkpoint numbering (the UI's iteration N is `at: N - 1`) |
 | `GET /api/runs/:id/lineage` | What this run came from, the runs started from it, and whether it can be forked (and the reason when not) |
 
 Both start routes answer with the new run's id and its lineage. They refuse with a plain-words error when the run is not found, has no saved config, the workspace is gone, the provider or strategy is unknown, or (fork) the run is still running or has no checkpoint at or before `at`.
