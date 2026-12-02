@@ -10,6 +10,7 @@
 import { reportedStopReason } from '../params/stop-reason.js'
 import type { StructuredAttemptResult } from '../structured-parse-retry.js'
 import { ollamaUsage } from './ollama-call-facts.js'
+import { splitLeadingReasoning } from '../thinking/leaked-reasoning.js'
 
 /** The fields of an Ollama chat response a structured attempt reads. */
 export type OllamaStructuredResponse = {
@@ -23,15 +24,24 @@ export type OllamaStructuredResponse = {
  * Shape an Ollama chat response into a structured attempt result.
  * `stopReason` comes from `done_reason` (`stop` -> `end_turn`, `length` ->
  * `max_tokens`, anything else passed through raw). `thinkingChars` is the
- * length of `message.thinking`, present only when the model thought.
+ * length of the reasoning the model produced, present only when it thought.
+ *
+ * `think` is the switch the request sent. When it was `false` and the model
+ * reasoned anyway, a leading reasoning block (closed by `</think>`, often with
+ * no opening tag) prefixes the JSON; it is moved out of `content` with the
+ * same detector complete() and stream() use (../thinking/leaked-reasoning.ts),
+ * so the parse sees only the JSON and the block counts as `thinkingChars`.
  */
 export function ollamaStructuredAttempt(
-    response: OllamaStructuredResponse
+    response: OllamaStructuredResponse,
+    think?: boolean
 ): StructuredAttemptResult {
     const stopReason = reportedStopReason(response.done_reason, 'ollama')
-    const thinking = response.message?.thinking
+    const raw = response.message?.content ?? ''
+    const leaked = think === false ? splitLeadingReasoning(raw) : undefined
+    const thinking = response.message?.thinking || leaked?.thinking
     return {
-        content: response.message?.content ?? '',
+        content: leaked?.answer ?? raw,
         // Same usage shaping as complete() and stream() (./ollama-call-facts.ts).
         usage: ollamaUsage(response),
         ...(stopReason !== undefined ? { stopReason } : {}),

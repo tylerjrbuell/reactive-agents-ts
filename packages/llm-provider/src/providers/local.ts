@@ -984,7 +984,7 @@ export const LocalProviderLive = Layer.effect(
                             catch: (error) => ollamaError(error, model),
                         })
                         yield* logStructuredThinkingSuppressed(model, want, think, numPredict)
-                        return ollamaStructuredAttempt(response)
+                        return ollamaStructuredAttempt(response, think)
                             }),
                     })
                 }),

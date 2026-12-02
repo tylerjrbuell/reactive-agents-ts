@@ -6,12 +6,13 @@
 // thinking-on arm, and the reasoning at the START of `message.content`, closed
 // by a bare `</think>` line with no opening tag. These pins hold that:
 //   - the leading block leaves the answer and lands in `thinking`, for
-//     complete() and stream() (chunk splits included);
+//     complete() and stream() (chunk splits included), and completeStructured()
+//     (the JSON after the block parses);
 //   - a normal answer that mentions `</think>` mid-sentence is untouched;
 //   - `resolvedParams.thinkingSuppressed` reports what was observed.
 
 import { describe, it, expect, mock, afterAll } from "bun:test";
-import { Effect, Layer, Stream } from "effect";
+import { Effect, FiberRef, Layer, Schema, Stream } from "effect";
 import {
   makeLeadingReasoningSplitter,
   splitLeadingReasoning,
@@ -136,6 +137,8 @@ const { LocalProviderLive } = await import("../src/providers/local.js");
 import { LLMService } from "../src/llm-service.js";
 import { LLMConfig } from "../src/llm-config.js";
 import type { StreamEvent } from "../src/types.js";
+import { StructuredUsageRef } from "../src/structured-parse-retry.js";
+import { ollamaStructuredAttempt } from "../src/providers/ollama-structured-attempt.js";
 import { makeLLMConfig } from "./helpers/llm-config.js";
 
 const configLayer = Layer.succeed(
@@ -266,5 +269,53 @@ describe("local stream() — thinking off, model still reasons", () => {
     expect(completeOf(events).thinking).toBe("still thinking");
     expect(completeOf(events).content).toBe("4");
     expect(usageOf(events).resolvedParams?.thinkingSuppressed).toBe(false);
+  }, 15000);
+});
+
+// completeStructured() defaults thinking off too (H3 2026-11-06), so the same
+// leading block would prefix the JSON and fail the parse on every attempt.
+describe("local completeStructured() — thinking off, model still reasons", () => {
+  const Out = Schema.Struct({ a: Schema.Number });
+  const Note = Schema.Struct({ note: Schema.String });
+  const runStructured = <A, I>(schema: Schema.Schema<A, I>) =>
+    provide(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const value = yield* llm.completeStructured({
+          messages: [{ role: "user", content: "hi" }],
+          model: "qwen3:4b",
+          outputSchema: schema as Schema.Schema<A>,
+          maxParseRetries: 0,
+        });
+        return { value, usage: yield* FiberRef.get(StructuredUsageRef) };
+      }),
+    );
+
+  it("bare </think> before the JSON: parses; reasoning counted as thinkingChars", async () => {
+    completeContent = "Okay, let's see. The user wants a.\n</think>\n\n{\"a\":1}";
+    const r = await runStructured(Out);
+    expect(chatCalls.at(-1)?.think).toBe(false);
+    expect(r.value).toEqual({ a: 1 });
+    expect(r.usage?.attempts?.[0]?.thinkingChars).toBe("Okay, let's see. The user wants a.".length);
+  }, 15000);
+
+  it("<think>...</think> before the JSON: parses", async () => {
+    completeContent = "<think>\nweighing a\n</think>\n{\"a\":2}";
+    const r = await runStructured(Out);
+    expect(r.value).toEqual({ a: 2 });
+  }, 15000);
+
+  it("seam: ollamaStructuredAttempt splits only when think was sent false", () => {
+    const response = { done_reason: "stop", message: { content: "weighing\n</think>\n{\"a\":1}" } };
+    expect(ollamaStructuredAttempt(response, false)).toMatchObject({ content: "{\"a\":1}", thinkingChars: "weighing".length });
+    expect(ollamaStructuredAttempt(response, undefined).content).toBe(response.message.content);
+    expect(ollamaStructuredAttempt(response, true).content).toBe(response.message.content);
+  });
+
+  it("a </think> inside a JSON string value is left alone", async () => {
+    completeContent = "{\n  \"note\": \"</think>\"\n}";
+    const r = await runStructured(Note);
+    expect(r.value).toEqual({ note: "</think>" });
+    expect(r.usage?.attempts?.[0]?.thinkingChars).toBeUndefined();
   }, 15000);
 });
