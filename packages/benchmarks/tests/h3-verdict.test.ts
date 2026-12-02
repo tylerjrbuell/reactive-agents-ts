@@ -1,6 +1,6 @@
 // Targeted H3 verdict (src/h3/verdict.ts) + the attribution ledger entry it writes.
 import { describe, expect, it } from "bun:test"
-import { asBaseline, compareTargeted } from "../src/h3/verdict.js"
+import { asBaseline, compareTargeted, type ActivityInput } from "../src/h3/verdict.js"
 import { emptyLedger, recordAttributionOutcome } from "../src/ledger.js"
 import type { H3Cell } from "../src/h3/run-h3.js"
 
@@ -64,12 +64,16 @@ describe("compareTargeted — mechanism activity", () => {
   })
 })
 
+// The fix's activity key fires in every after-run (a fix that acts where the reason was).
+const firedEverywhere: ActivityInput = { of: () => new Set(["guard:fix_under_test:pass"]), mechanism: "fix_under_test" }
+
 describe("compareTargeted", () => {
   it("fixed: target goes to 0, no other harness reason rises", () => {
     const before = [...five("q", "rw-2", 0, "harness:tool-call-dropped"), ...five("q", "rw-3", 0, "model:ignored-guidance")]
     const after = five("q", "rw-2", 2, "not-failed", "model:had-evidence-wrong-output")
-    const v = compareTargeted(before, after, "harness:tool-call-dropped", reasonOf)
+    const v = compareTargeted(before, after, "harness:tool-call-dropped", reasonOf, firedEverywhere)
     expect(v.decision).toBe("fixed")
+    expect(v.overlap.shared).toEqual(["q|rw-2"])
     expect(v.targetBefore).toBe(5) // rw-3 baseline cells are NOT in the targeted set
     expect(v.targetAfter).toBe(0)
     expect(v.cells).toEqual(["q|rw-2"])
@@ -87,7 +91,7 @@ describe("compareTargeted", () => {
   it("improved: target drops but not to 0", () => {
     const before = five("q", "rw-2", 0, "harness:false-veto")
     const after = [...five("q", "rw-2", 3, "not-failed", "model:ignored-guidance").slice(0, 4), cell("q", "rw-2", 4, false, "harness:false-veto")]
-    expect(compareTargeted(before, after, "harness:false-veto", reasonOf).decision).toBe("improved")
+    expect(compareTargeted(before, after, "harness:false-veto", reasonOf, firedEverywhere).decision).toBe("improved")
   })
 
   it("no-change when the target count is flat; flags a target absent from the baseline", () => {
@@ -104,6 +108,50 @@ describe("compareTargeted", () => {
     const v = compareTargeted(before, after, "harness:tool-call-dropped", reasonOf)
     expect(v.passRateResolvable).toBe(true)
     expect(v.decision).toBe("regressed")
+  })
+})
+
+// Release HEAD 2026-12-02 (ledger entries 88-89): cogito:8b false-veto 1→0 was credited
+// FIXED to the finished-artifacts terminal, but the v0.19 false-veto run was rw-6 and the
+// mechanism fired only on h3-todo-heavy. A drop is credited only where the fix acted.
+describe("compareTargeted — attribution overlap", () => {
+  const before = [
+    ...five("c", "rw-6", 0, "model:ignored-guidance").map((c, i) => (i === 4 ? { ...c, reason: "harness:false-veto" } : c)),
+    ...five("c", "h3-todo-heavy", 1, "model:had-evidence-wrong-output"),
+  ]
+  const after = [...five("c", "rw-6", 0, "model:ignored-guidance"), ...five("c", "h3-todo-heavy", 3, "model:had-evidence-wrong-output")]
+  const todoFired: ActivityInput = {
+    of: (c) => new Set(c.taskId === "h3-todo-heavy" && c.run < 2 ? ["guard:deliverable_decision:pass@tool-artifact"] : []),
+    mechanism: "@tool-artifact",
+  }
+
+  it("unattributed-change: the reason dropped on a task where the mechanism never fired", () => {
+    const v = compareTargeted(before, after, "harness:false-veto", reasonOf, todoFired)
+    expect(v.decision).toBe("unattributed-change")
+    expect(v.overlap).toEqual({ reasonDropped: ["c|rw-6"], mechanismFired: ["c|h3-todo-heavy"], shared: [] })
+    expect(v.rationale).toContain("overlap: reason dropped on [c|rw-6]; mechanism fired on [c|h3-todo-heavy]; shared [none]")
+  })
+
+  it("fixed when the mechanism fired on the cell whose reason dropped", () => {
+    const rw6Fired: ActivityInput = { of: (c) => new Set(c.taskId === "rw-6" && c.run === 4 ? ["guard:deliverable_decision:pass@tool-artifact"] : []), mechanism: "@tool-artifact" }
+    const v = compareTargeted(before, after, "harness:false-veto", reasonOf, rw6Fired)
+    expect(v.decision).toBe("fixed")
+    expect(v.overlap.shared).toEqual(["c|rw-6"])
+  })
+
+  it("unattributed-change without --mechanism: no fix to credit", () => {
+    const v = compareTargeted(before, after, "harness:false-veto", reasonOf)
+    expect(v.decision).toBe("unattributed-change")
+    expect(v.rationale).toContain("no --mechanism named")
+  })
+
+  it("the ledger records unattributed-change as inert, not adopted", () => {
+    const l = recordAttributionOutcome(emptyLedger(), {
+      id: "u", createdAt: "2026-12-02T00:00:00.000Z", weakness: "w", hypothesis: "h", variantId: "ra-default",
+      decision: "unattributed-change", passRateDeltaPp: 0, tokenDeltaPct: null, rationale: "r",
+      attribution: { reason: "harness:false-veto", before: 1, after: 0, newHarnessReasons: [], passRateResolvable: false, cells: ["c|rw-6"] },
+    })
+    expect(l.entries[0]!.status).toBe("inert")
   })
 })
 

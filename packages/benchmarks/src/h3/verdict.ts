@@ -40,6 +40,14 @@
 // run at all?". The verdict always lists the activity keys whose run count
 // changed. With `--mechanism`, it counts the after-runs in which that mechanism
 // fired; zero is `inert`: nothing that changed can be credited to it.
+//
+// Overlap (2026-12-02, release-head ledger entries 88-89): a drop is credited
+// to the fix only where the fix acted. `fixed` / `improved` need at least one
+// (tier, task) cell where the target reason dropped AND the mechanism fired in
+// one of that cell's after-runs. Otherwise the decision is `unattributed-change`
+// (the drop happened on tasks the mechanism never touched, or no `--mechanism`
+// was named). The rationale prints the drop cells, the fired cells and their
+// overlap.
 import {
   attributeFailure,
   compareActivity,
@@ -115,8 +123,24 @@ export interface TargetedVerdict {
   readonly activityChanged: readonly ActivityDelta[]
   /** Present with `--mechanism`: after-runs in which it fired, of `after.n`. */
   readonly mechanism?: { readonly key: string; readonly firedAfter: number; readonly firedBefore: number }
+  /** Where the target reason dropped vs where the mechanism acted; see {@link AttributionOverlap}. */
+  readonly overlap: AttributionOverlap
   readonly decision: AttributionDecision
   readonly rationale: string
+}
+
+/**
+ * Per-cell attribution overlap, keys `tier|taskId`. A reason drop is credited
+ * to the fix only on {@link shared} cells: the reason dropped there and the
+ * mechanism fired in at least one of that cell's after-runs.
+ */
+export interface AttributionOverlap {
+  /** Cells whose target-reason run count fell (before > after). */
+  readonly reasonDropped: readonly string[]
+  /** Cells with an after-run in which the mechanism fired (empty without `--mechanism`). */
+  readonly mechanismFired: readonly string[]
+  /** Intersection of the two. */
+  readonly shared: readonly string[]
 }
 
 /** Activity inputs for {@link compareTargeted}. */
@@ -172,6 +196,36 @@ function summarize(cells: readonly H3Cell[], reasonOf: (c: H3Cell) => string): A
     reasons,
     statusContradictsGrade,
   }
+}
+
+/** Runs per cell key that carry `reason` (graded-pass cells excluded, as in {@link summarize}). */
+function reasonRunsByCell(cells: readonly H3Cell[], reason: string, reasonOf: (c: H3Cell) => string): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const c of cells.filter(isMeasured)) {
+    if (c.solved || reasonOf(c) !== reason) continue
+    out.set(cellKey(c), (out.get(cellKey(c)) ?? 0) + 1)
+  }
+  return out
+}
+
+/** Where the target reason dropped, where the mechanism fired (after-runs), and the overlap. */
+export function attributionOverlap(
+  before: readonly H3Cell[],
+  after: readonly H3Cell[],
+  reason: string,
+  reasonOf: (c: H3Cell) => string,
+  activity: ActivityInput,
+): AttributionOverlap {
+  const b = reasonRunsByCell(before, reason, reasonOf)
+  const a = reasonRunsByCell(after, reason, reasonOf)
+  const reasonDropped = [...b.keys()].filter((k) => (a.get(k) ?? 0) < (b.get(k) ?? 0)).sort()
+  const mech = activity.mechanism
+  const mechanismFired =
+    mech === undefined
+      ? []
+      : [...new Set(after.filter(isMeasured).filter((c) => runsWithMechanism([activity.of(c)], mech) > 0).map(cellKey))].sort()
+  const fired = new Set(mechanismFired)
+  return { reasonDropped, mechanismFired, shared: reasonDropped.filter((k) => fired.has(k)) }
 }
 
 const sumOf = (r: Readonly<Record<string, number>>): number => Object.values(r).reduce((x, y) => x + y, 0)
@@ -243,7 +297,8 @@ export function compareTargeted(
   const stillFires = removal !== undefined && mechanism !== undefined && mechanism.firedAfter > 0
   const less =
     (tokenDeltaPct !== null && tokenDeltaPct < 0) || (removal?.locDelta !== undefined && removal.locDelta < 0)
-  const decision: AttributionDecision =
+  const overlap = attributionOverlap(before, after, reason, reasonOf, activity)
+  const reasonDecision: AttributionDecision =
     removal !== undefined
       ? regressedRate || regressedNew || targetAfter > targetBefore
         ? "regressed"
@@ -261,6 +316,10 @@ export function compareTargeted(
               : dropped
                 ? "improved"
                 : "no-change"
+  // Credit a drop only where the fix acted (release-head ledger entries 88-89 credited
+  // drops on tasks the mechanism never touched).
+  const unattributed = (reasonDecision === "fixed" || reasonDecision === "improved") && overlap.shared.length === 0
+  const decision: AttributionDecision = unattributed ? "unattributed-change" : reasonDecision
 
   const timeoutNote = a.timeouts + b.timeouts > 0 ? `; timeouts ${b.timeouts}→${a.timeouts}` : ""
   const unknownNote = a.tokenUnknown + b.tokenUnknown > 0 ? `; tokens unknown for ${b.tokenUnknown}+${a.tokenUnknown} cells (mean not cost-complete)` : ""
@@ -294,7 +353,14 @@ export function compareTargeted(
   const act = changedKeys.length > 0 ? `\n  activity changed: ${changedKeys.join("; ")}` : "\n  activity changed: none"
   // A removal does not need its reason in the baseline: the claim is "same or better with less".
   const missingNote = removal === undefined ? missing : ""
-  const rationale = `${decision.toUpperCase()} · ${reason} ${targetBefore}→${targetAfter} · ${rate}${fired}${removalNote}${extra}${missingNote}${contradiction}${act}`
+  const list = (ks: readonly string[]): string => (ks.length === 0 ? "none" : ks.join(", "))
+  const overlapNote =
+    removal !== undefined || !dropped
+      ? ""
+      : mechanism === undefined
+        ? `\n  overlap: reason dropped on [${list(overlap.reasonDropped)}]; no --mechanism named, so the drop is not credited to a fix`
+        : `\n  overlap: reason dropped on [${list(overlap.reasonDropped)}]; mechanism fired on [${list(overlap.mechanismFired)}]; shared [${list(overlap.shared)}]${unattributed ? " (no shared cell: the drop is not credited to the fix)" : ""}`
+  const rationale = `${decision.toUpperCase()} · ${reason} ${targetBefore}→${targetAfter} · ${rate}${fired}${removalNote}${extra}${missingNote}${contradiction}${overlapNote}${act}`
 
   return {
     reason,
@@ -310,6 +376,7 @@ export function compareTargeted(
     tokenDeltaPct,
     activityChanged,
     ...(mechanism ? { mechanism } : {}),
+    overlap,
     decision,
     rationale,
   }

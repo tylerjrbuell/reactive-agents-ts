@@ -57,8 +57,21 @@ export interface RegressionBaseline {
  * `removed`: a fix declared as a removal (`verdict.ts --removal`) held the pass
  * rate within noise, raised no harness reason, and got smaller (billed tokens
  * or lines down). Recorded `adopted`: same or better with less.
+ * `unattributed-change`: the target reason dropped (it would read fixed or
+ * improved), but no (tier, task) cell where it dropped had an after-run in
+ * which the mechanism under test fired, or no mechanism was named. The drop
+ * happened elsewhere, so it is not credited to the fix. Recorded `inert`.
  */
-export type AttributionDecision = "fixed" | "improved" | "shifted" | "no-change" | "regressed" | "inert" | "baseline" | "removed";
+export type AttributionDecision =
+  | "fixed"
+  | "improved"
+  | "shifted"
+  | "no-change"
+  | "regressed"
+  | "inert"
+  | "baseline"
+  | "removed"
+  | "unattributed-change";
 
 /** Evidence behind an {@link AttributionDecision} entry. */
 export interface AttributionEvidence {
@@ -196,7 +209,8 @@ export interface RecordAttributionParams {
 /**
  * Append a targeted attribution verdict. `fixed` / `improved` / `removed` record as
  * `adopted` (the fix stays on the path it targeted); `shifted` / `no-change` /
- * `regressed` as `rejected`; `inert` (never fired) as `inert`, not as harm.
+ * `regressed` as `rejected`; `inert` (never fired) and `unattributed-change`
+ * (fired, but not where the reason dropped) as `inert`, not as harm.
  * Promotion to default-on still needs the full H3 + lift gate.
  */
 export function recordAttributionOutcome(
@@ -221,7 +235,7 @@ export function recordAttributionOutcome(
         ? "baseline"
         : p.decision === "fixed" || p.decision === "improved" || p.decision === "removed"
           ? "adopted"
-          : p.decision === "inert"
+          : p.decision === "inert" || p.decision === "unattributed-change"
             ? "inert"
             : "rejected",
   };
