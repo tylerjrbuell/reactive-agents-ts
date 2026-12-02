@@ -96,7 +96,7 @@
 </script>
 
 <!-- The wrapper registers the composer's reach so toasts sit above it, never over Send. -->
-<div class="clear-wrap" use:toastKeepClear>
+<div class="clear-wrap" use:toastKeepClear={".cx-composer"}>
 <Composer
   bind:value={message}
   bind:caret

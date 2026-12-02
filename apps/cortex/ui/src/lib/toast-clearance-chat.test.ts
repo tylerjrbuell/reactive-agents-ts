@@ -16,13 +16,13 @@ describe("toast clearance: chat composer and to-do dock", () => {
   test("the action tracks a growing bar and releases on destroy", () => {
     let top = 700;
     let fire: () => void = () => {};
-    g.window = { innerHeight: 800, addEventListener: () => {}, removeEventListener: () => {} };
+    g.window = { innerWidth: 1000, innerHeight: 800, addEventListener: () => {}, removeEventListener: () => {} };
     g.ResizeObserver = class {
       constructor(cb: () => void) { fire = cb; }
       observe() {}
       disconnect() {}
     };
-    const node = { getBoundingClientRect: () => ({ top }) } as unknown as HTMLElement;
+    const node = { getBoundingClientRect: () => ({ top, left: 200, right: 900 }) } as unknown as HTMLElement;
     const a = toastKeepClear(node);
     expect(get(toastBottom)).toBe(100 + TOAST_BAR_GAP_PX);
     top = 600; // multi-line input or open To-do grows the bar
