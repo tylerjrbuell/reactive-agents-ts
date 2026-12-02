@@ -10,7 +10,8 @@
  *   2. dialect markers Gemma `<|tool_call>call:NAME{…}`, `<function=NAME>` XML
  *   3. JSON            objects / arrays / wrappers, lenient; nameless shape match
  *   4. call form       `name(args)` in a fence, or as the whole reply;
- *                      then `name {json}` as a whole line (the refusal hint's form)
+ *                      then `name {json}` closing its line, the object possibly
+ *                      multi-line (the refusal hint's form)
  *   5. CLI form        `name key=v` / `--key v` / one positional, in shell fences
  *
  * Argument values go through ONE grammar (`parseCallArgs`). A candidate that
@@ -22,8 +23,10 @@
  * SECURITY (D7): feed ONLY the assistant's own reply. Never tool results,
  * retrieved documents or other third-party text — executing calls found there
  * is a prompt-injection vector. Names resolve only against `surface`; a call
- * embedded in an expression executes only for `riskLevel: "low"` tools;
- * policy / approval gates still run downstream on every executed call.
+ * embedded in an expression executes only for a declared read-only tool, or
+ * an undeclared one with `riskLevel: "low"` (never a declared writer);
+ * policy / approval gates still run downstream on every executed call. A
+ * block that offers alternative calls (`A`, `# or`, `B`) runs none of them.
  */
 import type { CallExtraction, ResolverToolHint, TextCallTier, ToolCallSpec } from "./types.js"
 import { normalizeArgumentsForResolvedTool, resolveExplicitToolName, resolveToolNameStrict } from "./name-resolution.js"
@@ -75,12 +78,21 @@ interface Located {
 
 const fail = (name: string, reason: string): Candidate => ({ _tag: "fail", name, reason })
 
+/**
+ * The embedded-call rule (D7c): a declared read-only tool runs; a declared
+ * writer never does; an undeclared effect falls back to `riskLevel: "low"`.
+ */
+function embeddedMayRun(hint: ResolverToolHint | undefined): boolean {
+  if (hint?.effect === "read") return true
+  if (hint?.effect === "write") return false
+  return hint?.riskLevel === "low"
+}
+
 /** Turn a located call into a candidate, applying the embedded-form risk gate (D7c). */
 function candidate(ctx: Ctx, loc: Located): Candidate {
   if (loc.parsed._tag === "unparseable") return fail(loc.name, loc.parsed.reason)
   const args = normalizeArgumentsForResolvedTool(loc.name, loc.parsed.args)
-  const hint = ctx.byName.get(loc.name)
-  if (loc.form === "embedded" && hint?.riskLevel !== "low") {
+  if (loc.form === "embedded" && !embeddedMayRun(ctx.byName.get(loc.name))) {
     // Still refused (D7c), but the args parsed: name the exact standalone call
     // so the reprompt is a one-step repair. `loc.name` is the canonical name.
     return fail(loc.name, `the call is embedded in an expression; call it on its own: ${loc.name} ${JSON.stringify(args)}`)
@@ -298,23 +310,43 @@ function callFormTier(ctx: Ctx): Candidate[] {
 
 // ── Tier 4b: `name {json}` lines ─────────────────────────────────────────────
 
-const NAME_JSON_LINE_RE = /^[ \t]*([A-Za-z_$][\w$.-]*)[ \t]+(\{.*\})[ \t]*;?[ \t]*$/gm
+/** A line holding `name {`: group 1 is what precedes the name on that line. */
+const NAME_OBJECT_START_RE = /^([^\n]*?)([A-Za-z_$][\w$.-]*)[ \t]+\{/gm
+/** A prefix that makes the call part of an assignment: `const x =`, `x = await`. */
+const ASSIGNMENT_PREFIX_RE = /=[ \t]*(?:await[ \t]+)?$/
 
 /**
- * A whole line that is a surface tool name followed by one JSON object — the
- * form the embedded-call refusal hint names (`file-read {"path":…}`), so the
- * hint round-trips. Only whole lines; the object goes through `parseCallArgs`.
+ * A surface tool name followed by one object that closes its line — the form
+ * the embedded-call refusal hint names (`file-read {"path":…}`), so the hint
+ * round-trips. The object may span lines (`file-read {\n  path: "…"\n}`).
+ * Nothing but `;` may follow the object. Before the name: nothing (or
+ * `await`) is a standalone call; an assignment is an embedded one (D7c);
+ * anything else is prose and is skipped. The object goes through
+ * `parseCallArgs`.
  */
 function nameJsonTier(ctx: Ctx): Candidate[] {
+  const { content } = ctx
   const out: Candidate[] = []
-  for (const m of ctx.content.matchAll(NAME_JSON_LINE_RE)) {
-    const name = resolveToolNameStrict(m[1]!, ctx.names)
+  NAME_OBJECT_START_RE.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = NAME_OBJECT_START_RE.exec(content)) !== null) {
+    const name = resolveToolNameStrict(m[2]!, ctx.names)
     if (!name) continue
-    const at = m.index ?? 0
+    const prefix = m[1]!.trim()
+    const embedded = ASSIGNMENT_PREFIX_RE.test(prefix)
+    if (!embedded && prefix !== "" && prefix !== "await") continue
+    const start = m.index + m[1]!.length
+    const open = NAME_OBJECT_START_RE.lastIndex - 1
+    const { end, truncated } = scanRegion(content, open)
+    if (truncated) { out.push(fail(name, "unbalanced braces")); break }
+    const nl = content.indexOf("\n", end)
+    const suffix = content.slice(end, nl === -1 ? content.length : nl).trim()
+    if (suffix !== "" && suffix !== ";") continue
     out.push(candidate(ctx, {
-      name, parsed: parseCallArgs(m[2]!, ctx.byName.get(name)!), tier: "call-form", dialect: "name-json",
-      idPrefix: "pseudo", start: at + m[0].indexOf(m[1]!), end: at + m[0].trimEnd().length, form: "standalone",
+      name, parsed: parseCallArgs(content.slice(open, end), ctx.byName.get(name)!), tier: "call-form",
+      dialect: "name-json", idPrefix: "pseudo", start, end, form: embedded ? "embedded" : "standalone",
     }))
+    NAME_OBJECT_START_RE.lastIndex = end
   }
   return out
 }
@@ -409,6 +441,22 @@ function cliTier(ctx: Ctx): Candidate[] {
 
 const TIERS: readonly ((ctx: Ctx) => Candidate[])[] = [taughtTier, markerTier, jsonTier, callFormTier, nameJsonTier, cliTier]
 
+/** A line offering an alternative: `or`, `# or`, `// Alternatively, …`. */
+const ALTERNATIVE_LINE_RE = /^[ \t]*(?:#|\/\/|--|\/\*)?[ \t]*(?:or|alternatively)\b/im
+
+/**
+ * Two calls separated by an alternative line (`A`, `# or`, `B`), in one fence
+ * or across fences, are options, not a plan: running both would run the one
+ * the model did not pick.
+ */
+function offersAlternatives(content: string, calls: readonly ExtractedToolCall[]): boolean {
+  const spans = calls.map((c) => c.extraction.span).sort((a, b) => a.start - b.start)
+  for (let i = 1; i < spans.length; i++) {
+    if (ALTERNATIVE_LINE_RE.test(content.slice(spans[i - 1]!.end, spans[i]!.start))) return true
+  }
+  return false
+}
+
 /**
  * Parse tool calls printed in the assistant's OWN reply against this turn's
  * callable surface.
@@ -439,10 +487,15 @@ export function parseAssistantToolCalls(
     if (fails.length > 0) {
       return { _tag: "unparseable", names: [...new Set(fails.map((f) => f.name))], reason: fails[0]!.reason }
     }
-    return {
-      _tag: "parsed",
-      calls: found.flatMap((c) => (c._tag === "call" ? [c.call] : [])),
+    const calls = found.flatMap((c) => (c._tag === "call" ? [c.call] : []))
+    if (offersAlternatives(content, calls)) {
+      return {
+        _tag: "unparseable",
+        names: [...new Set(calls.map((c) => c.name))],
+        reason: "the reply offers alternative calls; pick one and call it on its own",
+      }
     }
+    return { _tag: "parsed", calls }
   }
   const shape = detectToolCallShape(content, ctx.names)
   return shape.shaped

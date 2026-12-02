@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { Rationale } from "@reactive-agents/core";
+import type { ToolEffect } from "../read-only.js";
 
 /** A structured tool call extracted from an LLM response */
 export interface ToolCallSpec {
@@ -93,11 +94,21 @@ export interface ResolverToolHint {
    */
   readonly requiredParams?: readonly string[];
   /**
-   * Optional risk level (see `ToolDefinition.riskLevel`). A call EMBEDDED in
-   * an expression or assignment executes only for `"low"`; absent counts as
+   * Optional risk level (see `ToolDefinition.riskLevel`). For a tool whose
+   * {@link ResolverToolHint.effect} is not declared, a call EMBEDDED in an
+   * expression or assignment executes only for `"low"`; absent counts as
    * not-low, so embedded calls reprompt instead of executing (D7c).
    */
   readonly riskLevel?: "low" | "medium" | "high" | "critical";
+  /**
+   * Optional declared effect (`toolEffect(def)`: from
+   * `ToolDefinition.mutatesExternalState` and `requiresApproval`). It decides
+   * the embedded-call rule before `riskLevel`: `"read"` (no side effects)
+   * executes an embedded call whatever its risk level; `"write"` always
+   * reprompts. `"unknown"` or absent falls back to the `riskLevel` rule. Never
+   * derived from the tool name.
+   */
+  readonly effect?: ToolEffect;
 }
 
 /** Interface for resolving LLM responses into tool calls */

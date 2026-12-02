@@ -144,6 +144,125 @@ describe("parseAssistantToolCalls — embedded form risk gate (D7c)", () => {
   });
 });
 
+// The embedded-call rule reads the DECLARED effect first (`toolEffect(def)`):
+// read-only runs whatever the risk level, a declared writer never runs, and
+// only an undeclared effect falls back to `riskLevel: "low"`. MCP tools carry
+// `read` only when classifyMCPToolMutation trusted a readOnlyHint (fail closed).
+describe("parseAssistantToolCalls — embedded calls by declared effect", () => {
+  const effects: readonly ResolverToolHint[] = [
+    { name: "file-read", paramNames: ["path"], requiredParams: ["path"], riskLevel: "medium", effect: "read" },
+    { name: "file-write", paramNames: ["path", "content"], requiredParams: ["path", "content"], riskLevel: "low", effect: "write" },
+    // An MCP tool whose server sent no trusted readOnlyHint: effect "unknown", no riskLevel.
+    { name: "search-notes", paramNames: ["query"], requiredParams: ["query"], effect: "unknown" },
+  ];
+
+  it("a read-only tool's embedded call runs, whatever its risk level", () => {
+    const r = parseAssistantToolCalls(fence("ts", 'const c = await fileRead({ path: "/abs/a.ts" });'), effects);
+    expect(r._tag).toBe("parsed");
+    if (r._tag === "parsed") {
+      expect(r.calls[0]!.arguments).toEqual({ path: "/abs/a.ts" });
+      expect(r.calls[0]!.extraction.form).toBe("embedded");
+    }
+  });
+
+  it("a declared writer's embedded call is refused, even at riskLevel low", () => {
+    const r = parseAssistantToolCalls(fence("ts", 'const w = fileWrite({ path: "/abs/o.txt", content: "x" });'), effects);
+    expect(r._tag).toBe("unparseable");
+    if (r._tag === "unparseable") expect(r.reason).toContain("embedded in an expression");
+  });
+
+  it("an MCP tool with no trusted read-only hint (effect unknown) is refused", () => {
+    const r = parseAssistantToolCalls(fence("ts", 'const n = search-notes {\n  query: "x"\n}'), effects);
+    expect(r._tag).toBe("unparseable");
+  });
+});
+
+// cogito:8b (v0.19 idle turns) prints a multi-line object after the name, in
+// any fence language; HEAD read it as prose, so it could pass as an answer.
+describe("parseAssistantToolCalls — multi-line `name {object}`", () => {
+  it("(a) a fenced standalone multi-line object is one call, tagged name-json", () => {
+    for (const body of [
+      'file-read {\n  path: "/abs/a.ts"\n}',
+      '// Reading the file\nfile-read {\n  "path": "/abs/a.ts",\n  "encoding": "utf-8"\n}',
+    ]) {
+      for (const lang of ["typescript", "javascript", "bash"]) {
+        const content = "I'll read it:\n\n" + fence(lang, body) + "\n\nThen I'll analyze it.";
+        const r = parseAssistantToolCalls(content, surface);
+        expect(r._tag).toBe("parsed");
+        if (r._tag !== "parsed") continue;
+        expect(r.calls).toHaveLength(1);
+        expect(r.calls[0]!.name).toBe("file-read");
+        expect(r.calls[0]!.arguments.path).toBe("/abs/a.ts");
+        expect(r.calls[0]!.extraction).toMatchObject({ dialect: "name-json", tier: "call-form", form: "standalone" });
+        const span = r.calls[0]!.extraction.span;
+        expect(content.slice(span.start, span.end).startsWith("file-read {")).toBe(true);
+        expect(content.slice(span.start, span.end).endsWith("}")).toBe(true);
+      }
+    }
+  });
+
+  it("(b) the same shape with a name not offered is no call", () => {
+    expect(parseAssistantToolCalls(fence("typescript", 'shell-exec {\n  cmd: "ls"\n}'), surface)._tag).toBe("none");
+  });
+
+  it("(c) a multi-line object in an assignment is embedded (refusal policy unchanged)", () => {
+    const r = parseAssistantToolCalls(fence("typescript", 'const x = file-read {\n  path: "/abs/a.ts"\n};'), surface);
+    expect(r).toEqual({
+      _tag: "unparseable",
+      names: ["file-read"],
+      reason: 'the call is embedded in an expression; call it on its own: file-read {"path":"/abs/a.ts"}',
+    });
+  });
+
+  it("prose before the name is not a call", () => {
+    expect(parseAssistantToolCalls('I would call file-read {\n  path: "/abs/a.ts"\n}', surface)._tag).toBe("none");
+  });
+
+  it("an object followed by more code on its closing line is not a call", () => {
+    expect(parseAssistantToolCalls(fence("ts", 'file-read {\n  path: "/abs/a.ts"\n}.then(done)'), surface)._tag).toBe("none");
+  });
+});
+
+describe("parseAssistantToolCalls — alternative calls run none", () => {
+  it("(d) `A`, `# or`, `B` in one fence recovers no call and is unparseable", () => {
+    for (const sep of ["# or", "or", "// Alternatively:", "Or, to read the other one:"]) {
+      const r = parseAssistantToolCalls(fence("bash", `file-read ./a.txt\n${sep}\nfile-read ./b.txt`), surface);
+      expect(r).toEqual({ _tag: "unparseable", names: ["file-read"], reason: expect.stringContaining("alternative") });
+    }
+  });
+
+  it("alternatives across call forms and tools are refused too", () => {
+    const r = parseAssistantToolCalls(fence("ts", 'fileRead("/a")\n// or\nwebSearch("a")'), surface);
+    expect(r._tag).toBe("unparseable");
+    if (r._tag === "unparseable") expect(r.names).toEqual(["file-read", "web-search"]);
+  });
+
+  it("(e) two calls without an alternative line still both run", () => {
+    const r = parseAssistantToolCalls(fence("bash", "file-read ./a.txt\nfile-read ./b.txt"), surface);
+    expect(r._tag).toBe("parsed");
+    if (r._tag === "parsed") expect(r.calls.map((c) => c.arguments.path)).toEqual(["./a.txt", "./b.txt"]);
+  });
+
+  it("an `or` line between two fenced calls offers alternatives too", () => {
+    const r = parseAssistantToolCalls(fence("bash", "file-read ./a.txt") + "\nor\n" + fence("bash", "file-read ./b.txt"), surface);
+    expect(r._tag).toBe("unparseable");
+  });
+
+  it("two fenced calls with ordinary prose between both run", () => {
+    const r = parseAssistantToolCalls(fence("bash", "file-read ./a.txt") + "\nThen the second file:\n" + fence("bash", "file-read ./b.txt"), surface);
+    expect(r._tag).toBe("parsed");
+  });
+
+  it("(e) single-line name-json and positional forms are unchanged", () => {
+    const one = parseAssistantToolCalls(fence("", 'file-read {"path":"/abs/a.ts"}'), surface);
+    expect(one._tag).toBe("parsed");
+    if (one._tag === "parsed") expect(one.calls[0]!.extraction.dialect).toBe("name-json");
+    const pos = parseAssistantToolCalls(fence("bash", "file-read ./notes.txt"), surface);
+    expect(pos._tag).toBe("parsed");
+    if (pos._tag === "parsed") expect(pos.calls[0]!.extraction.tier).toBe("cli-form");
+  });
+});
+
 describe("parseCallArgs — the one argument grammar", () => {
   const cases: [string, string, Record<string, unknown>, string][] = [
     ["empty", "", {}, "empty"],
