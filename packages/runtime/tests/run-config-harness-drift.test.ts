@@ -53,6 +53,7 @@ const EVERY_FIELD: Required<HarnessConfig> = {
   leanFinalTurn: true,
   llmRecoveryBudget: 3,
   repetitionBackstop: { maxCalls: 12 },
+  disabledGuards: ["repetition_guard", "not_a_guard"],
 };
 
 const prior: Record<string, string | undefined> = {};
@@ -80,6 +81,15 @@ describe("run-started.config harness drift", () => {
     const recorded = new Set(Object.keys(snap.mechanisms));
     const missing = resolvedKeys.filter((k) => !recorded.has(k));
     expect(missing).toEqual([]);
+    // Known ids are switched off; an id that names no guard is recorded as ignored.
+    expect(snap.mechanisms.disabledGuards).toEqual(["repetition_guard"]);
+    expect(snap.mechanisms.ignoredGuardIds).toEqual(["not_a_guard"]);
+  });
+
+  test("disabledGuards and ignoredGuardIds record [] by default", () => {
+    const snap = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
+    expect(snap.mechanisms.disabledGuards).toEqual([]);
+    expect(snap.mechanisms.ignoredGuardIds).toEqual([]);
   });
 
   test("todoWrapUp and writeCoverage record their resolved on-state", () => {
@@ -123,5 +133,55 @@ describe("run-started.config harness drift", () => {
     expect(snap()).toBe("always");
     // Explicit config beats the env.
     expect(snap({ parallelToolHint: false })).toBe(false);
+  });
+});
+
+// The stall threshold and reactive-controller flags the run uses, so a trace
+// reader does not have to re-derive them from builder fields.
+describe("run-started.config stall threshold and reactive controller", () => {
+  const snapOf = (over: Partial<ReactiveAgentsConfig>) =>
+    buildRunConfigSnapshot({ config: makeRuntimeConfig(over), provider: "test", model: "m", lean: false, env: {} })
+      .mechanisms;
+
+  test("RI off: threshold 2, no controller record", () => {
+    const m = snapOf({ enableReactiveIntelligence: false });
+    expect(m.stallThreshold).toBe(2);
+    expect(m.reactiveController).toBeUndefined();
+  });
+
+  test("RI on with default controller: threshold 4 and the resolved flags", () => {
+    const m = snapOf({ enableReactiveIntelligence: true });
+    expect(m.stallThreshold).toBe(4);
+    expect(m.reactiveController).toEqual({ composed: true, earlyStop: true, strategySwitch: true, toolFailureRedirect: true });
+  });
+
+  test("controller flags merge per key over the defaults", () => {
+    const m = snapOf({
+      enableReactiveIntelligence: true,
+      reactiveIntelligenceOptions: { controller: { earlyStop: false, toolFailureRedirect: false } },
+    });
+    expect(m.reactiveController).toEqual({ composed: true, earlyStop: false, strategySwitch: true, toolFailureRedirect: false });
+    expect(m.stallThreshold).toBe(4);
+  });
+
+  test("every controller decision off: no controller composed, threshold 2", () => {
+    const m = snapOf({
+      enableReactiveIntelligence: true,
+      reactiveIntelligenceOptions: {
+        controller: { earlyStop: false, contextCompression: false, strategySwitch: false, toolFailureRedirect: false },
+      },
+    });
+    expect(m.reactiveController).toEqual({ composed: false, earlyStop: false, strategySwitch: false, toolFailureRedirect: false });
+    expect(m.stallThreshold).toBe(2);
+  });
+
+  test("an explicit stallThreshold wins with or without a controller", () => {
+    expect(snapOf({ enableReactiveIntelligence: true, stallPolicy: { stallThreshold: 3 } }).stallThreshold).toBe(3);
+    expect(snapOf({ enableReactiveIntelligence: false, stallPolicy: { stallThreshold: 3 } }).stallThreshold).toBe(3);
+  });
+
+  test("long horizon scales the unset threshold to maxIterations", () => {
+    expect(snapOf({ horizonProfile: "long", maxIterations: 50, enableReactiveIntelligence: false }).stallThreshold).toBe(5);
+    expect(snapOf({ horizonProfile: "long", maxIterations: 20, enableReactiveIntelligence: true }).stallThreshold).toBe(4);
   });
 });

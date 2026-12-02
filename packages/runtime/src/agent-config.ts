@@ -13,7 +13,7 @@ import { LLMProviderType, ModelPricingSchema } from "@reactive-agents/llm-provid
 import { RouteSpec } from "@reactive-agents/channels";
 import type { ReactiveAgentBuilder } from "./builder.js";
 import type { AuthoredApprovalPolicy } from "@reactive-agents/reasoning";
-import { HarnessConfigSchema } from "./harness-schema.js";
+import { HarnessConfigSchema, StallPolicySchema } from "./harness-schema.js";
 import { PersonaConfigSchema } from "./builder/persona.js";
 import { AdditionalRootSchema } from "./builder/withers/additional-roots.js";
 import { ReasoningOptionsJsonSchema } from "./reasoning-options-schema.js";
@@ -815,12 +815,7 @@ export const AgentConfigSchema = Schema.Struct({
   /** Fabrication-guard mode. Absent = "block" (always-on). */
   fabricationGuard: Schema.optional(Schema.Literal("off", "warn", "block")),
   /** Stall/no-progress policy. Absent = defaults (tolerate 2 ignored nudges, escalate wording). */
-  stallPolicy: Schema.optional(
-    Schema.Struct({
-      ignoredNudgeTolerance: Schema.optional(Schema.Number),
-      escalateNudgeContent: Schema.optional(Schema.Boolean),
-    })
-  ),
+  stallPolicy: Schema.optional(StallPolicySchema),
   /** Opt-in long-horizon guard profile. Absent = absolute-count guards (default). */
   horizonProfile: Schema.optional(Schema.Literal("long")),
   /** Opt-in adaptive harness / policy compiler (G1). Absent = off (byte-identical). */

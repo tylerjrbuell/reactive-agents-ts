@@ -678,7 +678,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
      * Precedence: this config wins over the matching `RA_`-prefixed
      * environment variable, which wins over the built-in default. Calls
      * merge, so `.withHarness({a}).withHarness({b})` keeps both.
-     *
+     * `disabledGuards` switches named act-time guards off (measurement only).
      * @example
      * // Small-model profile: show everything, no discovery round trips:
      * .withHarness({ lazyDisclosure: false, toolDiscovery: false, verboseRules: true })

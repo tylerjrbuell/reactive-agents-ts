@@ -83,7 +83,7 @@ export interface BuilderStateForSerialization {
   _pricingRegistry?: Record<string, import("@reactive-agents/llm-provider").ModelPricing>;
   _groundingConfig?: { mode: "block" | "warn"; tolerance?: number; maxRetries?: number };
   _fabricationGuard?: "off" | "warn" | "block";
-  _stallPolicy?: { ignoredNudgeTolerance?: number; escalateNudgeContent?: boolean };
+  _stallPolicy?: { ignoredNudgeTolerance?: number; escalateNudgeContent?: boolean; stallThreshold?: number };
   _longHorizon?: boolean;
   _adaptiveHarness?: boolean;
   _taskContext?: Record<string, string>;
@@ -394,6 +394,7 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
     const sp: Record<string, unknown> = {};
     if (state._stallPolicy.ignoredNudgeTolerance !== undefined) sp["ignoredNudgeTolerance"] = state._stallPolicy.ignoredNudgeTolerance;
     if (state._stallPolicy.escalateNudgeContent !== undefined) sp["escalateNudgeContent"] = state._stallPolicy.escalateNudgeContent;
+    if (state._stallPolicy.stallThreshold !== undefined) sp["stallThreshold"] = state._stallPolicy.stallThreshold;
     config["stallPolicy"] = sp;
   }
 

@@ -114,6 +114,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
       leanFinalTurn: true,
       llmRecoveryBudget: 3,
       repetitionBackstop: { iterationFraction: 0.5, maxCalls: 12 },
+      disabledGuards: ["repetition_guard"],
     },
   },
   tools: {
@@ -294,7 +295,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
   },
   grounding: { mode: "warn", tolerance: 0.05, maxRetries: 2 },
   fabricationGuard: "warn",
-  stallPolicy: { ignoredNudgeTolerance: 1, escalateNudgeContent: true },
+  stallPolicy: { ignoredNudgeTolerance: 1, escalateNudgeContent: true, stallThreshold: 3 },
   horizonProfile: "long",
   adaptiveHarness: true,
   outputSchema: {

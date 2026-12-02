@@ -184,6 +184,24 @@ export const HarnessConfigSchema = Schema.Struct({
       maxCalls: Schema.optional(Schema.Number),
     }),
   ),
+  /**
+   * Act-time tool-call guards to switch off, by the id each reports in its
+   * `guard-fired` event (`GUARD_IDS` in `@reactive-agents/reasoning`). Unknown
+   * ids are ignored and recorded as `ignoredGuardIds`. For measurement, not
+   * production. Config only (no env var).
+   */
+  disabledGuards: Schema.optional(Schema.Array(Schema.String)),
+});
+
+/**
+ * `.withStallPolicy()` shape, shared by the runtime config and the JSON agent
+ * config so the two cannot drift. Fields mirror reasoning's `StallPolicy`.
+ */
+export const StallPolicySchema = Schema.Struct({
+  ignoredNudgeTolerance: Schema.optional(Schema.Number),
+  escalateNudgeContent: Schema.optional(Schema.Boolean),
+  /** Consecutive iterations without new output before stall handling acts. Unset: 4 with a reactive controller, 2 without. */
+  stallThreshold: Schema.optional(Schema.Number),
 });
 
 export type HarnessConfigEncoded = typeof HarnessConfigSchema.Type;

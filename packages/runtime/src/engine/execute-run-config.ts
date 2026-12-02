@@ -27,9 +27,12 @@ import {
   llmRecoveryBudgetOf,
   resolveActOrAnswer,
   resolveHarnessConfig,
+  resolveHorizonProfile,
+  stallThresholdInForce,
   type ActOrAnswerCalibration,
   type ResolvedHarness,
 } from "@reactive-agents/reasoning";
+import { resolveControllerConfig } from "@reactive-agents/reactive-intelligence";
 import type { ReactiveAgentsConfig } from "../types.js";
 import { disclosureFloor } from "./run-envelope-config.js";
 import { disclosureHarness, resolveDisclosure, type ResolvedDisclosure } from "./tool-disclosure.js";
@@ -96,6 +99,17 @@ const capSkills = (s: RunSkillsRecord): NonNullable<RunConfigSnapshot["skills"]>
 /** Drop `undefined` values so absent == not-set and key order stays stable. */
 const defined = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+/**
+ * The `controller` object of `.withReactiveIntelligence()` options. The runtime
+ * config types those options as `unknown`; anything that is not an object reads
+ * as unset, which resolves to the controller defaults.
+ */
+function riControllerOption(options: unknown): Parameters<typeof resolveControllerConfig>[0] {
+  if (typeof options !== "object" || options === null || !("controller" in options)) return undefined;
+  const controller = options.controller;
+  return typeof controller === "object" && controller !== null ? controller : undefined;
+}
 
 /**
  * Detect the lean harness. The flag is not carried on `ReactiveAgentsConfig`;
@@ -193,13 +207,24 @@ export function buildRunConfigSnapshot(args: {
     llmRecoveryBudget: llmRecoveryBudgetOf(harness),
     // The backstop the guard uses: the configured (clamped) one, else the default fraction.
     repetitionBackstop: harness.repetitionBackstop ?? { iterationFraction: DEFAULT_REPETITION_BACKSTOP_FRACTION },
+    // The act-time guards switched off, and configured ids that name no guard.
+    disabledGuards: harness.disabledGuards ?? [],
+    ignoredGuardIds: harness.ignoredGuardIds ?? [],
   } satisfies { readonly [K in keyof ResolvedHarness]-?: unknown } & { readonly actOrAnswerSource: unknown };
+  // The reactive controller's decisions, resolved by the same rule the RI layer
+  // composes the controller with. Off when reactive intelligence is off.
+  const controller = config.enableReactiveIntelligence === true
+    ? resolveControllerConfig(riControllerOption(config.reactiveIntelligenceOptions))
+    : undefined;
   const mechanisms = defined({
     leanHarness: lean,
     longHorizon: config.horizonProfile === "long",
     adaptiveHarness: config.adaptiveHarness === true,
     strategySwitching: config.strategySwitching?.enabled === true,
     reactiveIntelligence: config.enableReactiveIntelligence === true,
+    // Present only with reactive intelligence on: `composed` says whether a
+    // controller layer runs; the flags name the decisions it may fire.
+    reactiveController: controller,
     memory: config.enableMemory === true,
     experienceLearning: config.enableExperienceLearning === true,
     memoryConsolidation: config.enableMemoryConsolidation === true,
@@ -215,6 +240,14 @@ export function buildRunConfigSnapshot(args: {
     grounding: config.grounding?.mode ?? false,
     fabricationGuard: config.fabricationGuard ?? "off",
     stallPolicy: config.stallPolicy !== undefined,
+    // The stall threshold the kernel uses (same rule as turn-guard-operations.ts):
+    // a configured `stallThreshold`, else the long-horizon scaled value, else 4
+    // with a composed controller and 2 without.
+    stallThreshold: stallThresholdInForce(
+      config.stallPolicy,
+      controller?.composed === true,
+      resolveHorizonProfile({ horizonProfile: config.horizonProfile, maxIterations: config.maxIterations }),
+    ),
     customVerifier: config.verifier !== undefined && !lean,
     modelRouting: config.modelRouting !== undefined,
     contract: config.taskContract !== undefined,

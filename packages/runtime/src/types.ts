@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { DurableRetentionSchema } from "./services/run-store-retention.js";
+import { StallPolicySchema } from "./harness-schema.js";
 import {
   ContextProfileSchema,
   SynthesisConfigJsonSchema,
@@ -674,13 +675,12 @@ export const ReactiveAgentsConfigSchema = Schema.Struct({
   /**
    * Stall/no-progress policy. Absent ⇒ defaults. Populated by
    * `.withStallPolicy()`; threaded into `KernelInput.stallPolicy`.
+   * Fields: `ignoredNudgeTolerance`, `escalateNudgeContent` and `stallThreshold`
+   * (an explicit stall threshold; unset, the kernel picks 4 with a reactive
+   * controller and 2 without). Shape: `StallPolicySchema` in harness-schema.ts,
+   * shared with the JSON agent config.
    */
-  stallPolicy: Schema.optional(
-    Schema.Struct({
-      ignoredNudgeTolerance: Schema.optional(Schema.Number),
-      escalateNudgeContent: Schema.optional(Schema.Boolean),
-    })
-  ),
+  stallPolicy: Schema.optional(StallPolicySchema),
   /**
    * Opt-in long-horizon guard profile. Absent ⇒ absolute-count guards (default).
    * Populated by `.withLongHorizon()`; threaded into

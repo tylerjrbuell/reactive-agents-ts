@@ -233,10 +233,18 @@ export const applyWithFabricationGuard = (state: BuilderState, mode: import('@re
  * iterations/tokens on stuck runs while keeping legitimately-progressing
  * runs untouched (progress resets the ignored streak).
  *
+ * `stallThreshold` sets how many consecutive iterations without new output
+ * the kernel tolerates before its stall handling acts (a required-tool nudge,
+ * or delivering the artifacts gathered so far). A whole number >= 1, used as
+ * is whether or not a reactive controller runs. Unset: 4 with a reactive
+ * controller, 2 without, scaled to `maxIterations` under `.withLongHorizon()`.
+ * `run-started.config.mechanisms.stallThreshold` records the value in force.
+ *
  * @example
  * ```typescript
  * agent.withStallPolicy({ ignoredNudgeTolerance: 1 })   // escalate fast
  * agent.withStallPolicy({ escalateNudgeContent: false }) // stable wording
+ * agent.withStallPolicy({ stallThreshold: 4 })           // same threshold with or without RI
  * ```
  * @returns `this` for chaining
  */

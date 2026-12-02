@@ -76,6 +76,13 @@ export const applyWithPersona = (state: BuilderState, persona: AgentPersona) => 
  * The framework always injects date, time, timezone, and platform automatically.
  * Use this to add custom context the agent should know without tool calls.
  *
+ * Four labels name built-in lines: `Date`, `Time`, `Timezone` and `Platform`
+ * (exact, case-sensitive). A field under one of them replaces that built-in
+ * line's value in place instead of adding a second line, so
+ * `{ Date: "Monday, December 1, 2026" }` lets a replayed or forked run show the
+ * recorded date. A `Time` field lists at the end when the time line is off
+ * (the default date precision).
+ *
  * @param context - Key-value pairs (e.g., `{ "User Location": "San Francisco, CA" }`)
  * @returns `this` for chaining
  * No composable equivalent yet: the `Environment:` block (auto date/time/

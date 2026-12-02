@@ -455,6 +455,7 @@ describe("HarnessConfigSchema <-> HarnessConfig bidirectional drift guard", () =
       leanFinalTurn: true,
       llmRecoveryBudget: true,
       repetitionBackstop: true,
+      disabledGuards: true,
       // disclosureMode is set only by `.withTools({ disclosure })`, never by
       // `.withHarness`, so it has no HarnessConfigSchema leaf.
     } satisfies Record<Exclude<keyof HarnessConfig, "disclosureMode">, true>;
