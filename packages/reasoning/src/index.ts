@@ -409,11 +409,12 @@ export type {
   ToolAllocationEntry,
   ToolSchemaAllocation,
 } from "./kernel/capabilities/reason/tool-schema-allocator.js";
-export { resolveHarnessConfig, defaultResolvedHarness, fromDisclosureMode, resolveActOrAnswer, actOrAnswerIsDefault, resolveRunStartHarness, llmRecoveryBudgetOf, DEFAULT_LLM_RECOVERY_BUDGET, repetitionBackstopCalls, DEFAULT_REPETITION_BACKSTOP_FRACTION, GUARD_IDS, isGuardId } from "./harness-config.js";
+export { resolveHarnessConfig, defaultResolvedHarness, fromDisclosureMode, resolveActOrAnswer, actOrAnswerIsDefault, resolveRunStartHarness, llmRecoveryBudgetOf, DEFAULT_LLM_RECOVERY_BUDGET, repetitionBackstopCalls, DEFAULT_REPETITION_BACKSTOP_FRACTION, GUARD_IDS, isGuardId, THINK_GUARD_IDS, isThinkGuardId } from "./harness-config.js";
 export type {
   HarnessConfig,
   ResolvedHarness,
   GuardId,
+  ThinkGuardId,
   ToolDisclosureMode,
   ActOrAnswerMode,
   ActOrAnswerSetting,

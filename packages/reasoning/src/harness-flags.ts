@@ -204,12 +204,13 @@ export function assemblyDebugEnabled(): boolean {
  * Default OFF pending an ablation-warden measurement. `RA_ACT_OR_ANSWER=1`
  * enables the retry mode; `RA_ACT_OR_ANSWER=proactive` forces the first request
  * of such a turn (retry kept as the fallback); `RA_ACT_OR_ANSWER=auto` picks
- * the mode per model at run start (harness-config.ts `resolveActOrAnswer`).
- * Any other value is off.
+ * the mode per model at run start (harness-config.ts `resolveActOrAnswer`);
+ * `RA_ACT_OR_ANSWER=adaptive` is the retry with its two harm exclusions
+ * (`kernel/capabilities/reason/act-or-answer-adaptive.ts`). Any other value is off.
  */
-export function actOrAnswerMode(): boolean | "proactive" | "auto" {
+export function actOrAnswerMode(): boolean | "proactive" | "auto" | "adaptive" {
   const v = readFlag("RA_ACT_OR_ANSWER");
-  return v === "proactive" || v === "auto" ? v : v === "1";
+  return v === "proactive" || v === "auto" || v === "adaptive" ? v : v === "1";
 }
 
 /** `true` when `RA_ACT_OR_ANSWER` is unset or blank (the OFF-by-default state). */
@@ -366,6 +367,39 @@ export function parallelToolHintMode(): true | "always" | undefined {
  */
 export function leanFinalTurnEnabled(): boolean {
   return readFlag("RA_LEAN_FINAL_TURN") === "1";
+}
+
+/**
+ * Final-turn thinking: on a thinking-capable model, the answer-only final
+ * iteration is requested with thinking off and its tools kept
+ * (`kernel/capabilities/reason/final-turn-thinking.ts`). Default OFF pending
+ * the adaptive gate. `RA_FINAL_TURN_THINKING=adaptive` enables it; any other
+ * value is off.
+ */
+export function finalTurnThinkingMode(): "adaptive" | "off" {
+  return readFlag("RA_FINAL_TURN_THINKING") === "adaptive" ? "adaptive" : "off";
+}
+
+/**
+ * Input prefetch: before the first model call, the harness reads the input
+ * files the task names (existing, inside the run's file roots, readable by the
+ * run's own `file-read` without approval, under a size budget) through the
+ * one tool execution boundary (`kernel/capabilities/act/input-prefetch.ts`).
+ * Default OFF pending the adaptive gate. `RA_INPUT_PREFETCH=1` enables it.
+ */
+export function inputPrefetchEnabled(): boolean {
+  return readFlag("RA_INPUT_PREFETCH") === "1";
+}
+
+/**
+ * Recall from start: when calibration keeps `recall` on the wire once a tool
+ * has run (`observationHandling: "uses-recall"`), list it from the first think
+ * call instead, and refuse a call made before anything is stored
+ * (`kernel/capabilities/reason/tool-surface.ts`). Keeps the tool list prefix
+ * stable. Default OFF pending the adaptive gate. `RA_RECALL_FROM_START=1`.
+ */
+export function recallFromStartEnabled(): boolean {
+  return readFlag("RA_RECALL_FROM_START") === "1";
 }
 
 /**

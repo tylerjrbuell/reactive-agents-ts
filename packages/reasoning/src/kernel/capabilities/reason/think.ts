@@ -78,6 +78,7 @@ import { toWireTool as toWireToolFor, wireProfileFor } from "./wire-parameter-sc
 import { callThinkActOrAnswer, planProactiveActOrAnswer, settleActOrAnswer } from "./act-or-answer.js";
 import { decideLeanThinking } from "./lean-thinking.js";
 import { decideLeanFinalTurn, guidanceForLeanFinalTurn } from "./lean-final-turn.js";
+import { decideFinalTurnThinking } from "./final-turn-thinking.js";
 import { parallelToolHintLine } from "./parallel-tool-hint.js";
 import { compactToolDescription, type ToolSchema } from "../attend/tool-formatting.js";
 import { normalizeThinkResponse } from "./normalize-think-response.js";
@@ -695,10 +696,13 @@ export function handleThinking(
     const projectedState = state;
     // Lean thinking (harness switch, default OFF): a tool-selection turn on a thinking model asks for thinking off.
     const leanThinking = yield* decideLeanThinking({ state, context, enabled: h.leanThinking === true, toolsWithheld: withholdTools, domainToolsOnWire: llmTools.length });
+    // Final-turn thinking (harness switch, default off): the answer-only final iteration asks for thinking off, tools kept.
+    const finalThinking = yield* decideFinalTurnThinking({ state, context, h, toolsWithheld: withholdTools, toolsOnWire: llmTools.length });
+    state = finalThinking.state;
     const taken = takeContextChanges(state, trace);
     state = taken.state;
     const attribution = { systemParts: thinkSystemParts(trace, { driver: driverInstructions, rationale: rationaleInstructions, toolIndex: toolIndexText, checklist: checklistLine, parallelHint }), standingFrame: standingFrameText(trace), guidanceText, changes: taken.changes };
-    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking || lean.taken ? { thinking: false as const } : {}), ...(lean.taken ? { answerOnlyBudget: true as const } : {}) };
+    const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking || lean.taken || finalThinking.off ? { thinking: false as const } : {}), ...(lean.taken ? { answerOnlyBudget: true as const } : {}) };
     // Act-or-answer (harness switch, default OFF → both calls below are no-ops
     // around callThinkWithRecovery): "proactive" forces the first request
     // of a turn that must act; a prose turn while tool work is outstanding is

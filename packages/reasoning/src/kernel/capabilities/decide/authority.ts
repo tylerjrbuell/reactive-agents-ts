@@ -73,6 +73,7 @@ const AUTHORITY_BY_ACTOR: Readonly<Record<string, AuthorityClass>> = {
   "plan-budget": "deterministic", // the iteration budget was sized from the seeded plan at run start (plan-budget.ts)
   "bookkeeping-refund": "deterministic", // a todo-only round on a seeded plan run did not count against maxIterations (iterate-bookkeeping-refund-seam.ts)
   "act-or-answer": "deterministic", // no-call turn while required tools / tool conditions are outstanding
+  "input-prefetch": "deterministic", // the harness read a task-named existing input before the first model call (act/input-prefetch.ts)
 };
 
 /** Resolve an actor's authority class (default `model-grade` — see above). */

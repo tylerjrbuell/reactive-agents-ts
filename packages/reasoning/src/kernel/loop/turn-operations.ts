@@ -38,7 +38,7 @@
  * TURN ORDER (current, behavior-identical to the pre-list body)
  * --------------------------------------------------------------
  *   run-control-checkpoint → iteration-start → assess-pass-start → recall →
- *   think → grounding-redirect-trace → low-delta-guard → auto-checkpoint →
+ *   input-prefetch → think →grounding-redirect-trace → low-delta-guard → auto-checkpoint →
  *   scratchpad-sync → reactive-observer → dispatcher-early-stop →
  *   dispatcher-strategy-switch → iteration-progress →
  *   repeated-failure-redirect → execution-lane → broken-tool-exit → stall → ics-nudge →
@@ -62,6 +62,7 @@ import { raceRunControl } from "../utils/run-control-race.js";
 import { runPassBoundaryCheckpoint, runPostPhaseCheckpointSeams } from "./iterate-run-ctl-checkpoint.js";
 import { assessAfterAct } from "./iterate-assessment-seam.js";
 import { runPerIterRecall } from "./iterate-recall-seam.js";
+import { prefetchNamedInputs } from "../capabilities/act/input-prefetch.js";
 import { runBeforeThinkHooks } from "./iterate-before-think-seam.js";
 import { handleDispatcherEarlyStop } from "./iterate-early-stop-seam.js";
 import { runAutoCheckpointStep, applyExecutionLane, runIcsNudgeStep } from "./iterate-guard-seams.js";
@@ -150,6 +151,7 @@ export const KERNEL_TURN_OPERATIONS = [
     proposesExit: true,
   },
   { name: "recall", reads: ["state"], writes: [], proposesExit: false },
+  { name: "input-prefetch", reads: ["state", "carry.currentContext"], writes: ["state"], proposesExit: false },
   {
     name: "think",
     reads: ["state", "carry.currentContext", "pass.runCtl"],
@@ -271,7 +273,7 @@ const NEXT = "next" as const;
 
 /** The operations implemented in this module (the rest: `turn-guard-operations.ts`). */
 export type SeamOperationName =
-  | "run-control-checkpoint" | "iteration-start" | "recall" | "think" | "auto-checkpoint"
+  | "run-control-checkpoint" | "iteration-start" | "recall" | "input-prefetch" | "think" | "auto-checkpoint"
   | "scratchpad-sync" | "reactive-observer" | "dispatcher-early-stop"
   | "iteration-progress" | "execution-lane" | "broken-tool-exit" | "ics-nudge"
   | "post-iteration-snapshot" | "learn-write";
@@ -342,6 +344,16 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       // migrated through this seam.
       void iterRecallContext;
       void iterRecallSkills;
+      return NEXT;
+    }),
+
+  // Input prefetch (harness switch `inputPrefetch`, default off): before the
+  // pass's first think call, the harness reads the existing input files the
+  // task names through the one tool execution boundary
+  // (act/input-prefetch.ts). Off, or nothing qualifies: state unchanged.
+  "input-prefetch": (t) =>
+    Effect.gen(function* () {
+      t.state = yield* prefetchNamedInputs(t.state, t.currentContext);
       return NEXT;
     }),
 

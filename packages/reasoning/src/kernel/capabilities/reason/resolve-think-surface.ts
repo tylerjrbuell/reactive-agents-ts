@@ -13,7 +13,7 @@
  */
 import { Effect, Option, Ref } from "effect";
 import { currentDiscoveredToolsStore } from "@reactive-agents/tools";
-import { resolveToolSurface } from "./tool-surface.js";
+import { resolveToolSurface, recallFromStartActive, RECALL_FROM_START_GUARD, RECALL_FROM_START_REASON } from "./tool-surface.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
 import { isPlanPosture } from "../../policy/run-posture.js";
 import { planPostureSurface } from "../../policy/plan-recon.js";
@@ -87,6 +87,10 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       hasNonMetaToolCalled: hasAnyToolWork,
     });
     const finalAnswerVisible = stableList || finalAnswerReady;
+    // Recall from start: active only where `recall` would join the wire list
+    // after the first tool anyway (calibration forces the recall overflow gate
+    // on, think.ts), so listing it from the first turn changes no later turn.
+    const recallFromStart = recallFromStartActive(h, input.calibration?.observationHandling);
     const abstainEnabled = input.metaTools?.abstain === true;
     const abstainOffered = shouldOfferAbstain({
       enabled: abstainEnabled,
@@ -231,6 +235,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
       // The tools the exit gate's open work owes (comprehend/owed-tools.ts): one
       // set read by the gate and the surface, so the gate never demands a hidden tool.
       owedTools: owedToolNames(owedTools(input)),
+      ...(recallFromStart ? { recallFromStart: true } : {}),
       ...(stableList && state.meta.stableToolList !== undefined ? { pin: state.meta.stableToolList } : {}),
       // Tool schema allocator (tool-schema-allocator.ts): an absolute budget
       // for the tools array (`withTools({ schemaBudget })` via the harness,
@@ -269,6 +274,18 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
         outcome: "redirect",
         reason: "owed tools shipped past the disclosure rule (the exit gate demands them)",
         metadata: { tools: resolvedSurface.owedPinned, disclosure: h.disclosureMode ?? null },
+      });
+    }
+    // Activity key `guard:recall-from-start:redirect`: recall listed before it is ready.
+    const recallReason = toolSurface.reasons.get("recall");
+    if (recallFromStart && recallReason?.startsWith(RECALL_FROM_START_REASON) === true) {
+      yield* emitGuardFired({
+        taskId: state.taskId,
+        iteration: state.iteration,
+        guard: RECALL_FROM_START_GUARD,
+        outcome: "redirect",
+        reason: "recall listed before anything is stored, so the tool list prefix stays stable",
+        metadata: { tool: "recall" },
       });
     }
     const promptSchemas = toolSurface.visible;

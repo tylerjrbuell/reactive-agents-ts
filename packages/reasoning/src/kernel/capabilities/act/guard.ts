@@ -20,7 +20,7 @@ import { contractOutstanding } from "../../loop/exit-gate.js";
 import { deriveListedInputs, pairedOutputForInput } from "../verify/derive-inputs.js";
 import { isInputRead, isTargetWritten } from "../verify/post-conditions.js";
 import type { ReasoningStep } from "../../../types/index.js";
-import { repetitionBackstopCalls, type GuardId, type IterationGuardId, type ResolvedHarness } from "../../../harness-config.js";
+import { isThinkGuardId, repetitionBackstopCalls, type GuardId, type IterationGuardId, type ResolvedHarness, type ThinkGuardId } from "../../../harness-config.js";
 import { toolResultBudget } from "../attend/tool-formatting.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -815,7 +815,7 @@ export const defaultGuards: Guard[] = [
  * `write_before_read_guard` is round-level, not in this chain: it reads its own
  * switch (act/batch-read-first.ts `withRoundReadFirst`).
  */
-const GUARD_BY_ID: Readonly<Record<Exclude<GuardId, "write_before_read_guard" | IterationGuardId>, Guard>> = {
+const GUARD_BY_ID: Readonly<Record<Exclude<GuardId, "write_before_read_guard" | IterationGuardId | ThinkGuardId>, Guard>> = {
   blocked_guard: blockedGuard,
   available_tool_guard: availableToolGuard,
   duplicate_guard: duplicateGuard,
@@ -833,11 +833,14 @@ const GUARD_BY_ID: Readonly<Record<Exclude<GuardId, "write_before_read_guard" | 
 export function activeGuards(harness: Pick<ResolvedHarness, "disabledGuards"> | undefined): Guard[] {
   const disabled = harness?.disabledGuards;
   if (disabled === undefined || disabled.length === 0) return defaultGuards;
-  // The write-before-read guard (batch-read-first.ts) and the per-iteration
-  // guards (loop guidance, grounding redirect) read their own switch.
+  // The write-before-read guard (batch-read-first.ts), the per-iteration
+  // guards (loop guidance, grounding redirect) and the think-time mechanisms
+  // read their own switch; they are not in this chain.
   const off = new Set(
     disabled.flatMap((id) =>
-      id === "write_before_read_guard" || id === "loop_guidance" || id === "grounding_redirect" ? [] : [GUARD_BY_ID[id]],
+      id === "write_before_read_guard" || id === "loop_guidance" || id === "grounding_redirect" || isThinkGuardId(id)
+        ? []
+        : [GUARD_BY_ID[id]],
     ),
   );
   return off.size === 0 ? defaultGuards : defaultGuards.filter((guard) => !off.has(guard));

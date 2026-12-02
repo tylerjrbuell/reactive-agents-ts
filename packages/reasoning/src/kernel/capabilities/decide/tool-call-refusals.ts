@@ -29,7 +29,7 @@ import { blockedCallSteps } from "../../utils/observation-helpers.js";
 import { emitGuardFired } from "../../utils/diagnostics.js";
 import { META_TOOLS, TOOL_GATE_ACTOR } from "../../state/kernel-constants.js";
 import { forbiddenTools } from "../../contract/run-contract.js";
-import { callNotReadyReason, type OfferState } from "../reason/tool-surface.js";
+import { callNotReadyReason, recallFromStartActive, type OfferState } from "../reason/tool-surface.js";
 import { recallKeyVisibleInWindow } from "../reason/think-guards.js";
 import { gateNativeToolCallsForRequiredTools, type GateRefusal, type QuotaBudgetConflict } from "./tool-gating.js";
 import { chargeToolCall, runToolCallCounts, type ToolCallCounts } from "./run-tool-call-counts.js";
@@ -156,13 +156,23 @@ export function gateTurnToolCalls(
  * Stable tool list (`harness.stableToolList`): calls to a listed tool whose
  * readiness rule (tool-surface.ts `callNotReadyReason`, the one table) does
  * not hold yet. Empty when the mode is off, so the default gate is unchanged.
+ *
+ * Recall from start (`harness.recallFromStart`, `recallFromStartActive`)
+ * applies the same table to `recall` calls only, with the default surface's
+ * own rule ("a non-silent tool has run, or a note was saved"): the call the
+ * default surface prevents by hiding `recall` is refused here instead.
  */
 export function notReadyRefusals(
   state: KernelState,
   input: KernelInput,
   calls: readonly ToolCallSpec[],
 ): readonly GateRefusal<ToolCallSpec>[] {
-  if (input.harness?.stableToolList !== true || calls.length === 0) return [];
+  const stable = input.harness?.stableToolList === true;
+  const recallEarly = !stable && input.harness !== undefined &&
+    recallFromStartActive(input.harness, input.calibration?.observationHandling);
+  if ((!stable && !recallEarly) || calls.length === 0) return [];
+  const checked = stable ? calls : calls.filter((call) => call.name === "recall");
+  if (checked.length === 0) return [];
   const denied = new Set(forbiddenTools(state.meta.runContract));
   // Run catalog ∪ offered set, minus deny-list and META (the resolver's permitted domain).
   const permittedDomain = new Map(
@@ -178,10 +188,13 @@ export function notReadyRefusals(
     notesSaved: state.steps.some(
       (s) => s.type === "action" && s.metadata?.toolCall?.name === "recall" && typeof s.metadata.toolCall.arguments?.content === "string",
     ),
-    recallKeySurfaced:
-      input.calibration?.observationHandling === "uses-recall" || recallKeyVisibleInWindow(state.messages),
+    // Recall from start reads the resolver's fallback rule (no key test), the
+    // one that hid `recall` on the default surface.
+    ...(stable
+      ? { recallKeySurfaced: input.calibration?.observationHandling === "uses-recall" || recallKeyVisibleInWindow(state.messages) }
+      : {}),
   };
-  return calls.flatMap((call): GateRefusal<ToolCallSpec>[] => {
+  return checked.flatMap((call): GateRefusal<ToolCallSpec>[] => {
     const reason = callNotReadyReason(call.name, call.arguments, offer, input.requiredTools ?? []);
     return reason === undefined ? [] : [{ call, kind: "not-ready", reason }];
   });

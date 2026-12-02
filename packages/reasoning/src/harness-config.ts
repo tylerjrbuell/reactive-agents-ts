@@ -47,6 +47,9 @@ import {
   leanThinkingEnabled,
   parallelToolHintMode,
   leanFinalTurnEnabled,
+  finalTurnThinkingMode,
+  inputPrefetchEnabled,
+  recallFromStartEnabled,
   computeOffloadEnabled,
   planToolCatalogEnabled,
   planBudgetEnabled,
@@ -152,6 +155,14 @@ export interface HarnessConfig {
    * {@link resolveActOrAnswer}: the model's learned `calibration.actOrAnswer`
    * when present, else retry on Ollama (local tokens are free and it only fires
    * on a stall) and off on every other provider. (`RA_ACT_OR_ANSWER=auto`)
+   *
+   * `"adaptive"`: the retry, only on an observed stall, standing down in two
+   * cases where forcing a call measured harm (seeded A/B 2026-12-02): the
+   * stalled reply already is the content of a write the run owes (a forced
+   * write would commit the draft before the write steer improves it), and the
+   * stalled reply declines after a tool result said the input is not found.
+   * Never forces a first request and never reads the per-model calibration.
+   * (`RA_ACT_OR_ANSWER=adaptive`)
    */
   readonly actOrAnswer?: ActOrAnswerSetting;
   /**
@@ -270,6 +281,41 @@ export interface HarnessConfig {
    */
   readonly leanFinalTurn?: boolean;
   /**
+   * Final-turn thinking. `"adaptive"`: on a thinking-capable Ollama model
+   * (`profile.thinkingModel`, a capability signal, never a model id), the
+   * answer-only final iteration (the lean final turn's rule: declared tool
+   * work all settled, every named input read) is requested with thinking OFF.
+   * Unlike `leanFinalTurn` it KEEPS the tool surface and the output budget:
+   * only that one call's thinking changes. Once per tool call, like the lean
+   * final turn. Where the rule does not hold, the run is untouched.
+   * `"off"` (the default, pending the adaptive gate) never changes a request.
+   * (`RA_FINAL_TURN_THINKING=adaptive`)
+   */
+  readonly finalTurnThinking?: "adaptive" | "off";
+  /**
+   * Input prefetch. Before the first model call of a run, the harness reads
+   * the input files the task names, as if the model had called `file-read`
+   * for each: the calls run through the one tool execution boundary (tool
+   * policy, approval preflight, traces), and the model sees ordinary tool
+   * results. A file qualifies only when it exists inside the run's file roots
+   * (additional roots included), the run's own `file-read` may read it (on the
+   * tool list, allowed by policy, not approval-gated), it is not a file the
+   * task writes, and it fits a size budget scaled to the context window. A
+   * task that names no such file is untouched.
+   * Default OFF pending the adaptive gate. (`RA_INPUT_PREFETCH=1`)
+   */
+  readonly inputPrefetch?: boolean;
+  /**
+   * Recall from start. When calibration keeps `recall` on the tool list once a
+   * tool has run (`observationHandling: "uses-recall"`), `recall` is listed
+   * from the first think call instead of joining after the first tool, so the
+   * tool list (the head of every request) stays byte-stable for prompt and KV
+   * caching. A `recall` call made before anything is stored is refused with
+   * what to do first, the rule that hid it before. Other models are untouched.
+   * Default OFF pending the adaptive gate. (`RA_RECALL_FROM_START=1`)
+   */
+  readonly recallFromStart?: boolean;
+  /**
    * Compute offload. When the task text asks for a numeric aggregate over data
    * the run reads (an aggregate verb AND a data-source reference), `code-execute`
    * stays on the visible tool surface even if the task did not declare it (it
@@ -364,8 +410,10 @@ export interface HarnessConfig {
    * Disabled guards: guards to switch off for this agent, by id
    * ({@link GUARD_IDS}): the act-time tool-call guards (a disabled one never
    * refuses a call; the others run in their usual order), the loop warning
-   * (`loop_guidance`) and the exit gate's grounding redirect
-   * (`grounding_redirect`); each id switches off only its own mechanism. Meant for
+   * (`loop_guidance`), the exit gate's grounding redirect
+   * (`grounding_redirect`) and the think-time mechanisms
+   * ({@link THINK_GUARD_IDS}; a disabled one acts as off whatever its mode);
+   * each id switches off only its own mechanism. Meant for
    * measurement (switching one mechanism off in an A/B or a forked run), not
    * for production. The tool policy gate (allowed / forbidden tools) is not a
    * guard and stays on. An id that names no guard is ignored and recorded as
@@ -374,6 +422,15 @@ export interface HarnessConfig {
    */
   readonly disabledGuards?: readonly string[];
 }
+
+/**
+ * Think-time mechanisms a run can switch off by `disabledGuards` id, so a
+ * forked run (fork-replay `guard:<id>`) can measure each one alone. Each is the
+ * `guard` name of the mechanism's `guard-fired` activation event:
+ * act-or-answer's forced retry (reason/act-or-answer.ts; any mode then acts as
+ * off) and final-turn thinking (reason/final-turn-thinking.ts).
+ */
+export const THINK_GUARD_IDS = ["act-or-answer", "final_turn_thinking"] as const;
 
 /**
  * The guard ids `disabledGuards` can switch off. First the act-time tool-call
@@ -389,6 +446,7 @@ export interface HarnessConfig {
  *  - `grounding_redirect`: the exit gate's one-shot redirect of an answer no
  *    successful tool call grounds (decide/grounded-terminal-gate.ts). Off: that
  *    gate has no opinion and the rest of the exit decision runs unchanged.
+ * Then the think-time mechanisms ({@link THINK_GUARD_IDS}).
  */
 export const GUARD_IDS = [
   "write_before_read_guard",
@@ -401,6 +459,7 @@ export const GUARD_IDS = [
   "unconsumed_evidence_guard",
   "loop_guidance",
   "grounding_redirect",
+  ...THINK_GUARD_IDS,
 ] as const;
 
 /** The guard ids that are not act-time tool-call guards (see {@link GUARD_IDS}). */
@@ -413,6 +472,16 @@ export function guardDisabled(harness: Pick<ResolvedHarness, "disabledGuards"> |
 
 /** One act-time tool-call guard id (see {@link GUARD_IDS}). */
 export type GuardId = (typeof GUARD_IDS)[number];
+
+/** One think-time mechanism id (see {@link THINK_GUARD_IDS}). */
+export type ThinkGuardId = (typeof THINK_GUARD_IDS)[number];
+
+const THINK_GUARD_ID_SET: ReadonlySet<string> = new Set(THINK_GUARD_IDS);
+
+/** True when `id` names a think-time mechanism, not an act-time tool-call guard. */
+export function isThinkGuardId(id: string): id is ThinkGuardId {
+  return THINK_GUARD_ID_SET.has(id);
+}
 
 const GUARD_ID_SET: ReadonlySet<string> = new Set(GUARD_IDS);
 
@@ -491,8 +560,12 @@ export const DEFAULT_LLM_RECOVERY_BUDGET = 2;
 /** Upper bound on a configured recovery budget. */
 const MAX_LLM_RECOVERY_BUDGET = 10;
 
-/** `true` = forced retry after a no-call turn; `"proactive"` = force the first request, retry as fallback. */
-export type ActOrAnswerMode = boolean | "proactive";
+/**
+ * `true` = forced retry after a no-call turn; `"proactive"` = force the first
+ * request, retry as fallback; `"adaptive"` = the retry with its harm
+ * exclusions (act-or-answer-adaptive.ts).
+ */
+export type ActOrAnswerMode = boolean | "proactive" | "adaptive";
 
 /** What a caller may configure: a concrete mode, or `"auto"` (resolved per model at run start). */
 export type ActOrAnswerSetting = ActOrAnswerMode | "auto";
@@ -621,6 +694,12 @@ export interface ResolvedHarness {
   readonly parallelToolHint?: true | "always";
   /** Lean final turn (see `HarnessConfig.leanFinalTurn`). Present only when on. */
   readonly leanFinalTurn?: true;
+  /** Final-turn thinking (see `HarnessConfig.finalTurnThinking`). Present only when `"adaptive"`. */
+  readonly finalTurnThinking?: "adaptive";
+  /** Input prefetch (see `HarnessConfig.inputPrefetch`). Present only when on. */
+  readonly inputPrefetch?: true;
+  /** Recall from start (see `HarnessConfig.recallFromStart`). Present only when on. */
+  readonly recallFromStart?: true;
   /** Compute offload (see `HarnessConfig.computeOffload`). Present only when on. */
   readonly computeOffload?: true;
   /** Plan tool catalog (see `HarnessConfig.planToolCatalog`). Present when on (the default). */
@@ -773,6 +852,9 @@ export function resolveHarnessConfig(
     ...(pick(config.leanThinking, leanThinkingEnabled()) ? { leanThinking: true as const } : {}),
     ...(parallelHint !== undefined ? { parallelToolHint: parallelHint } : {}),
     ...(pick(config.leanFinalTurn, leanFinalTurnEnabled()) ? { leanFinalTurn: true as const } : {}),
+    ...((config.finalTurnThinking ?? finalTurnThinkingMode()) === "adaptive" ? { finalTurnThinking: "adaptive" as const } : {}),
+    ...(pick(config.inputPrefetch, inputPrefetchEnabled()) ? { inputPrefetch: true as const } : {}),
+    ...(pick(config.recallFromStart, recallFromStartEnabled()) ? { recallFromStart: true as const } : {}),
     ...(pick(config.computeOffload, computeOffloadEnabled()) ? { computeOffload: true as const } : {}),
     ...(pick(config.planToolCatalog, planToolCatalogEnabled()) ? { planToolCatalog: true as const } : {}),
     ...(pick(config.planBudget, planBudgetEnabled()) ? { planBudget: true as const } : {}),

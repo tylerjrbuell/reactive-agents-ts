@@ -141,8 +141,8 @@ function neverSucceededAmong(state: KernelState, missing: readonly string[]): re
   return missing;
 }
 
-/** Error text that no retry can change: the input is not there. */
-const PERMANENT_ERROR = /\bENOENT\b|no such file|not found|does not exist|\b404\b/i;
+/** Error text that no retry can change: the input is not there. Also read by act-or-answer-adaptive.ts. */
+export const PERMANENT_ERROR = /\bENOENT\b|no such file|not found|does not exist|\b404\b/i;
 
 /** True when EVERY failed executed result of `tool` carries a permanent error. */
 function failedWithPermanentError(state: KernelState, tool: string): boolean {

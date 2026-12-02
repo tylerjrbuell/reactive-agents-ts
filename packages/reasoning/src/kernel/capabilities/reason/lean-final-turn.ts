@@ -149,15 +149,36 @@ export interface LeanFinalTurnFacts {
   readonly takenAtActions: number | undefined;
 }
 
+/** The answer-only part of {@link LeanFinalTurnFacts}: what the run has done, not the switch. */
+export type AnswerOnlyFacts = Pick<LeanFinalTurnFacts, "declaresToolWork" | "toolWorkSettled" | "inputsRead" | "actions">;
+
+/**
+ * Read the answer-only facts from state: the contract declared tool work, it
+ * is settled, every named input was read, and the action-step count (the
+ * once-per-tool-call latch key). The one definition of an answer-only
+ * iteration, shared with final-turn-thinking.ts. Pure.
+ */
+export function answerOnlyFacts(state: KernelState, input: KernelContext["input"]): AnswerOnlyFacts {
+  return {
+    declaresToolWork: (state.meta.runContract?.requirements ?? []).some((r) => TOOL_WORK_KINDS.has(r.kind)),
+    toolWorkSettled: toolWorkSettled(state, input) !== undefined,
+    inputsRead: namedInputsExtractable(input.task) && unreadNamedInputs(input.task, state.steps).length === 0 && unreadProseInputs(input.task, state.steps) === 0,
+    actions: state.steps.filter((s) => s.type === "action").length,
+  };
+}
+
+/** True when the facts make this iteration answer-only. Pure. */
+export function isAnswerOnly(f: AnswerOnlyFacts): boolean {
+  return f.declaresToolWork && f.toolWorkSettled && f.inputsRead;
+}
+
 /** True when this think call is a lean final turn. Pure. */
 export function shouldTakeLeanFinalTurn(t: LeanFinalTurnFacts): boolean {
   return (
     t.enabled &&
     t.nativeFC &&
     !t.planPosture &&
-    t.declaresToolWork &&
-    t.toolWorkSettled &&
-    t.inputsRead &&
+    isAnswerOnly(t) &&
     t.takenAtActions !== t.actions
   );
 }
@@ -193,15 +214,13 @@ export function decideLeanFinalTurn(args: {
     if (!args.enabled || context.toolCallingDriver.mode !== "native-fc" || isPlanPosture(input)) {
       return { state, taken: false };
     }
-    const actions = state.steps.filter((s) => s.type === "action").length;
+    const facts = answerOnlyFacts(state, input);
+    const { actions } = facts;
     const taken = shouldTakeLeanFinalTurn({
       enabled: true,
       nativeFC: true,
       planPosture: false,
-      declaresToolWork: (state.meta.runContract?.requirements ?? []).some((r) => TOOL_WORK_KINDS.has(r.kind)),
-      toolWorkSettled: toolWorkSettled(state, input) !== undefined,
-      inputsRead: namedInputsExtractable(input.task) && unreadNamedInputs(input.task, state.steps).length === 0 && unreadProseInputs(input.task, state.steps) === 0,
-      actions,
+      ...facts,
       takenAtActions: state.meta.leanFinalTurnAtActions,
     });
     if (!taken) return { state, taken: false };

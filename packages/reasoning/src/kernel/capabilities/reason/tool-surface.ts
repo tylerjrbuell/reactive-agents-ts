@@ -277,6 +277,26 @@ export function callNotReadyReason(
   return rule.notReady;
 }
 
+/** Trace `guard` name of the event recording `recall` listed before it is ready (recall from start). */
+export const RECALL_FROM_START_GUARD = "recall-from-start";
+
+/** Reason-map prefix for `recall` listed early by recall from start. */
+export const RECALL_FROM_START_REASON = "visible: listed from the first turn (recall from start)";
+
+/**
+ * Recall from start is active when the harness switch is on and calibration
+ * keeps `recall` on the wire once a tool has run (`uses-recall` forces the
+ * recall overflow gate on, think.ts). Elsewhere `recall` joins only when a
+ * stored result names a key, so listing it early would bring back the blind
+ * recall the overflow gate removed: the switch does nothing there.
+ */
+export function recallFromStartActive(
+  harness: Pick<ResolvedHarness, "recallFromStart">,
+  observationHandling: string | undefined,
+): boolean {
+  return harness.recallFromStart === true && observationHandling === "uses-recall";
+}
+
 /** The pass's pinned tool list (stable tool list mode), carried on `state.meta`. */
 export interface StableToolListPin {
   /** Visible tool names, in order. Only ever grows within a pass. */
@@ -409,6 +429,14 @@ export interface ToolSurfaceInputs {
    * allowlist) and dropped by the pressure arm. Absent: none.
    */
   readonly owedTools?: readonly string[];
+  /**
+   * Recall from start (`harness.recallFromStart`, active only when
+   * calibration keeps `recall` on the wire once a tool has run): `recall` is
+   * read the stable-list way, listed from the first turn and refused at call
+   * time until ready ({@link callNotReadyReason}), instead of joining the
+   * list after the first tool. Absent: the default hide.
+   */
+  readonly recallFromStart?: boolean;
 }
 
 /** See {@link ToolSurfaceInputs.allocator}. */
@@ -670,7 +698,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const floored = [...budgeted, ...floor];
   // Offer gating (META_OFFER_PRECONDITIONS): a meta-tool whose precondition
   // fails over run state is withheld; required tools are exempt. Stable mode
-  // keeps it listed (`notReady`) and refuses the call instead.
+  // keeps it listed (`notReady`) and refuses the call instead; recall from
+  // start does the same for `recall` alone.
   const flooredNames = new Set(floored.map((ts) => ts.name));
   const offerState: OfferState = {
     permittedDomain,
@@ -682,7 +711,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const notReady = new Map<string, string>();
   for (const [name, rule] of Object.entries(META_OFFER_PRECONDITIONS)) {
     if (flooredNames.has(name) && !inputs.requiredTools.includes(name) && !rule.offered(offerState)) {
-      (stable ? notReady : offerHidden).set(name, rule.hiddenReason);
+      const listed = stable || (name === "recall" && inputs.recallFromStart === true);
+      (listed ? notReady : offerHidden).set(name, rule.hiddenReason);
     }
   }
   const fresh = agentToolsFirst(offerHidden.size > 0 ? floored.filter((ts) => !offerHidden.has(ts.name)) : floored);
@@ -763,7 +793,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       reasons.set(name, "hidden: shed on the pinning turn by the head-truncation guard (window too small)");
     } else if (notReady.has(name) && visibleNames.has(name)) {
       const why = (notReady.get(name) ?? "").replace(/^hidden: /, "");
-      reasons.set(name, `visible: stable list, not ready (${why}); a call is refused until ready`);
+      const mode = stable ? "visible: stable list" : RECALL_FROM_START_REASON;
+      reasons.set(name, `${mode}, not ready (${why}); a call is refused until ready`);
     } else if (pinnedSet.has(name) && !freshNames.has(name)) {
       reasons.set(name, "visible: pinned at run start (stable tool list)");
     } else if (floorNames.has(name) && callableNames.has(name)) {

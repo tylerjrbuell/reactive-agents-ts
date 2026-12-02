@@ -69,6 +69,10 @@
  * domain call on `state.meta.actOrAnswerTally`; calibration learns
  * `actOrAnswer` from the run summary. `"auto"` resolves at run start; one that
  * reaches this module unresolved acts as off ({@link effectiveActOrAnswerMode}).
+ *
+ * Adaptive mode (`actOrAnswer: "adaptive"`): the retry, never proactive, with
+ * two stand-downs where forcing measured harm (act-or-answer-adaptive.ts). Its
+ * forced-retry event carries `mode: "adaptive"`.
  */
 import { Effect } from "effect";
 import type { LLMMessage } from "@reactive-agents/llm-provider";
@@ -83,7 +87,8 @@ import { authorityOf } from "../decide/authority.js";
 import { transitionState, type KernelContext, type KernelState } from "../../state/kernel-state.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import type { ToolSchema } from "../attend/tool-formatting.js";
-import type { ActOrAnswerMode, ResolvedHarness } from "../../../harness-config.js";
+import { guardDisabled, type ActOrAnswerMode, type ResolvedHarness } from "../../../harness-config.js";
+import { ACT_OR_ANSWER_STAND_DOWN, adaptiveStandDown } from "./act-or-answer-adaptive.js";
 import type { ContextProfile } from "../../../context/context-profile.js";
 import { declineSettlesOutstanding } from "../../loop/honest-decline-exit.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
@@ -116,9 +121,12 @@ export type WireTool = PrepareThinkGatewayCallParams["llmTools"][number];
 
 /**
  * The mode the kernel acts on. An unresolved `"auto"` (it resolves at run
- * start, harness-config.ts `resolveRunStartHarness`) never forces anything.
+ * start, harness-config.ts `resolveRunStartHarness`) never forces anything,
+ * nor does any mode with `"act-or-answer"` in `disabledGuards` (a forked
+ * run's off arm).
  */
-export function effectiveActOrAnswerMode(h: Pick<ResolvedHarness, "actOrAnswer">): ActOrAnswerMode {
+export function effectiveActOrAnswerMode(h: Pick<ResolvedHarness, "actOrAnswer" | "disabledGuards">): ActOrAnswerMode {
+  if (guardDisabled(h, ACT_OR_ANSWER_ACTOR)) return false;
   return h.actOrAnswer === "auto" ? false : h.actOrAnswer;
 }
 
@@ -558,6 +566,19 @@ function retryActOrAnswer(params: ActOrAnswerParams, first: ConsumedThinkStream,
       planPosture: isPlanPosture(input),
     });
     if (!fire) return tallied(first, { stall, unforcedToolWork: opportunity });
+    // Adaptive: stand down where forcing measured harm (act-or-answer-adaptive.ts).
+    const standDown = mode === "adaptive" ? adaptiveStandDown(first.accumulatedContent, outstanding, state.steps) : undefined;
+    if (standDown !== undefined) {
+      yield* emitGuardFired({
+        taskId: state.taskId,
+        iteration: state.iteration,
+        guard: ACT_OR_ANSWER_STAND_DOWN,
+        outcome: "pass",
+        reason: standDown,
+        metadata: { mode: "adaptive", standDown, outstanding },
+      });
+      return tallied(first, { stall, unforcedToolWork: opportunity });
+    }
 
     const { schemas: forcedSchemas, prepare: forcedPrepare } = forcedRequest(prepare, params, outstanding, state);
     const prepared = yield* prepareThinkGatewayCall(forcedPrepare);
@@ -573,7 +594,7 @@ function retryActOrAnswer(params: ActOrAnswerParams, first: ConsumedThinkStream,
       outcome: result === "no-call" ? "pass" : "redirect",
       reason: result,
       metadata: {
-        ...(mode === "proactive" ? { mode: "retry" } : {}),
+        ...(mode === "proactive" ? { mode: "retry" } : mode === "adaptive" ? { mode: "adaptive" } : {}),
         result,
         tools: toolNames,
         offered: forcedSchemas.map((s) => s.name),

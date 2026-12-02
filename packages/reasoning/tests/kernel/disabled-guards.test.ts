@@ -12,7 +12,7 @@ import { describe, it, expect } from "bun:test";
 import { Effect } from "effect";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import type { ToolCallSpec } from "@reactive-agents/tools";
-import { GUARD_IDS, resolveHarnessConfig } from "../../src/harness-config.js";
+import { GUARD_IDS, THINK_GUARD_IDS, resolveHarnessConfig } from "../../src/harness-config.js";
 import { activeGuards, blockedGuard, checkToolCall, defaultGuards } from "../../src/kernel/capabilities/act/guard.js";
 import { withRoundReadFirst } from "../../src/kernel/capabilities/act/batch-read-first.js";
 import { initialKernelState, type KernelInput } from "../../src/kernel/state/kernel-state.js";
@@ -47,8 +47,10 @@ describe("disabled guards: resolution", () => {
   });
 
   it("every guard id is switchable", () => {
-    // The act chain + write-before-read + the two per-iteration guards (loop_guidance, grounding_redirect).
-    expect(GUARD_IDS).toHaveLength(defaultGuards.length + 3);
+    // The act chain + write-before-read + the two per-iteration guards
+    // (loop_guidance, grounding_redirect) + the think-time mechanisms.
+    expect(GUARD_IDS).toHaveLength(defaultGuards.length + 3 + THINK_GUARD_IDS.length);
+    expect(GUARD_IDS.slice(-THINK_GUARD_IDS.length)).toEqual([...THINK_GUARD_IDS]);
     const h = resolveHarnessConfig({ disabledGuards: [...GUARD_IDS] });
     expect(activeGuards(h)).toEqual([]);
   });
@@ -57,6 +59,13 @@ describe("disabled guards: resolution", () => {
     const h = resolveHarnessConfig({ disabledGuards: ["loop_guidance", "grounding_redirect"] });
     expect(h.disabledGuards).toEqual(["loop_guidance", "grounding_redirect"]);
     expect(activeGuards(h)).toBe(defaultGuards);
+  });
+
+  it("a think-time mechanism id is kept by the resolver and leaves the act chain whole", () => {
+    const h = resolveHarnessConfig({ disabledGuards: ["act-or-answer", "final_turn_thinking"] });
+    expect(h.disabledGuards).toEqual(["act-or-answer", "final_turn_thinking"]);
+    expect("ignoredGuardIds" in h).toBe(false);
+    expect(activeGuards(h)).toEqual(defaultGuards);
   });
 });
 
