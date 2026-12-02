@@ -1,0 +1,4184 @@
+{
+  "forks": [
+    {
+      "cellId": "qwen3:4b|rw-2|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-2/run0/01M8V4KTYST8FPSW8T4W1M74JT.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": false,
+        "accuracy": 0.3333333333333333,
+        "calls": 3,
+        "billedTokens": 16074
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.3333333333333333,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 16074,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-2/run0/on-at3/01M8VF3B27ADVQPZA2TDHNPCEK.jsonl",
+        "wallSec": 7
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:28:57.910Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-3|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-3/run0/01M8V4NZTTTH5AV761AXRN5197.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "billedTokens": 9884
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 7570,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-3/run0/on-at2/01M8VF3BSE94H2C39RTZWV3JEQ.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:28:58.588Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-6|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-6/run0/01M8V4PXED04YSGQ7YP458ATPD.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 4,
+        "billedTokens": 22537
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 22537,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-6/run0/on-at4/01M8VF3CDN2736AYSJ37SXJNJV.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 1,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:28:59.330Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-7|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-7/run0/01M8V4TN3S2ZRVFGK7VCJSJQFM.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 5,
+        "billedTokens": 35016
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 35016,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-7/run0/on-at5/01M8VF3D4ERER3E0K4NFJ10DB9.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 2,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:00.083Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-4|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-4/run0/01M8V51KMS60Y4TMBA5M7VNYP1.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-4/run0/on-at0/01M8VF3DYHBRNB60T23FTAQAHW.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:00.712Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-5|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-5/run0/01M8V51KQ4YRVMVZK2R01EWJ13.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 4218
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 4218,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-5/run0/on-at3/01M8VF3EHTW3QV53WB48A2Z7ZA.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:01.429Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-plan-only|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-plan-only/run0/01M8V526BY3M2JJRA9FNHASRNW.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 24776
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 22174,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-plan-only/run0/on-at4/01M8VF3F60W3RZFF7RV7P4NNY7.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:02.060Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-todo-heavy|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-todo-heavy/run0/01M8V563X6QFVYS2EWVGJGAYA9.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 17855
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 17855,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-todo-heavy/run0/on-at4/01M8VF3FSPMKP5VJPH4H8D8P0X.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:02.822Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-required-tools|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-required-tools/run0/01M8V58KAXFABP1VYXFF33GXE1.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 13277
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 13277,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-required-tools/run0/on-at3/01M8VF3GHTDP21C2P89D9NHM0W.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:03.529Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-continuation|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-continuation/run0/01M8V5ANZ67PKGVVCF65Z7080M.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 4189
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 4189,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-continuation/run0/on-at2/01M8VF3H7JYHA6E6TWGM66CMD8.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:04.200Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-exact-value|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-exact-value/run0/01M8V5BAMHF5DKS1GHZ7PKNX7N.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 2719
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 2719,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-exact-value/run0/on-at2/01M8VF3HWFJMKBV7HYWTB2Z7T1.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:04.857Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-2|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-2/run0/01M8V5BTPEJYFWT8QSHABNZ7ZZ.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": false,
+        "accuracy": 0.3333333333333333,
+        "calls": 5,
+        "billedTokens": 8919
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.3333333333333333,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 8919,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-2/run0/on-at5/01M8VF3JHP6KE7EX12VASK1JPP.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:05.604Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-3|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-3/run0/01M8V5CKYZ556JTW9AYD91YZK3.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "billedTokens": 6172
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 3912,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-3/run0/on-at2/01M8VF3K8MK6T3Z6T903SM2ECS.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:06.219Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-6|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-6/run0/01M8V5D27HSAH1168N3G54P1R4.jsonl",
+      "activation": null,
+      "forkAt": 12,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 12,
+        "billedTokens": 16922
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 12,
+        "replayed": 12,
+        "live": 0,
+        "billedTokens": 16922,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-6/run0/on-at12/01M8VF3KW1AZKQ5RPRB1V1J4GK.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:07.077Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-7|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-7/run0/01M8V5EWRWTCCCV30Y99ZKKK1E.jsonl",
+      "activation": null,
+      "forkAt": 14,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 14,
+        "billedTokens": 31327
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 14,
+        "replayed": 14,
+        "live": 0,
+        "billedTokens": 31327,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-7/run0/on-at14/01M8VF3MPTDM08JBG29AB84Z9T.jsonl",
+        "wallSec": 1
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:08.043Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-4|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-4/run0/01M8V5G79RV8WWKBZ02RWDYNVP.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-4/run0/on-at0/01M8VF3NRN50C0NX84THPDCD07.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:08.712Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-5|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-5/run0/01M8V5G7C8EKM3TG4YEP5XR38K.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 1188
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 1188,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-5/run0/on-at3/01M8VF3PCZT4V6HDGAM3BXX5B1.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:09.531Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-plan-only|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-plan-only/run0/01M8V5GDYVHTZ2MZMSJ9A9K41H.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "billedTokens": 5654
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 3010,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-plan-only/run0/on-at4/01M8VF3Q52FBCF3F4XFMZZW0N4.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:10.222Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-todo-heavy|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-todo-heavy/run0/01M8V5GWVYTKBBMC9PMKJSEEDC.jsonl",
+      "activation": null,
+      "forkAt": 15,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 15,
+        "billedTokens": 20351
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 15,
+        "replayed": 15,
+        "live": 0,
+        "billedTokens": 20351,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-todo-heavy/run0/on-at15/01M8VF3QRPF71B2DEJ0EK0Z7G1.jsonl",
+        "wallSec": 1
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:11.175Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-required-tools|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-required-tools/run0/01M8V5HDD9V2739DN7KNG5V5Q3.jsonl",
+      "activation": null,
+      "forkAt": 10,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 10,
+        "billedTokens": 8344
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 10,
+        "replayed": 10,
+        "live": 0,
+        "billedTokens": 8344,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-required-tools/run0/on-at10/01M8VF3RPMMQXN5ZNJW6HFYP9P.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:11.981Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-continuation|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-continuation/run0/01M8V5JBSQNYNNPCDJSJQC9W5S.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 1148
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 1148,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-continuation/run0/on-at2/01M8VF3SHMNEMF6FZ9QX6B9KTS.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:12.720Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-exact-value|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-exact-value/run0/01M8V5JHH9VF6JC1J47VEZJ6GD.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 1307
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 1307,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-exact-value/run0/on-at2/01M8VF3T743AE41N229DP5KHVH.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:13.391Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-2|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-2/run1/01M8V5JPB9HK88TBDTMZT6REJS.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "billedTokens": 13853
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 13853,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-2/run1/on-at3/01M8VF3TVXX8BMR5WQY15VM0TH.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:14.090Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-3|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-3/run1/01M8V5MJY1CXQYT6S3M4S9JGDW.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "billedTokens": 9932
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 7648,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-3/run1/on-at2/01M8VF3VK7FPWNXWY7NRKE4ZT3.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:14.756Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-6|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-6/run1/01M8V5NG7E4GDJ5TH4A6WG3607.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 4,
+        "billedTokens": 21223
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 21223,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-6/run1/on-at4/01M8VF3W6K6S36TKB3H2C8C341.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:29:15.502Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-7|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-7/run1/01M8V5RQCEWXE45X7Y5QAZ1E21.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 4,
+        "billedTokens": 19901
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 6,
+        "replayed": 4,
+        "live": 2,
+        "billedTokens": null,
+        "status": "error",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-7/run1/on-at4/01M8VF3WY4C4HZNX3KB2SCSW0K.jsonl",
+        "wallSec": 100
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": 4,
+      "truncatedPrefixResponses": 2,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:30:56.000Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-4|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-4/run1/01M8V607MW0HS2Q1G1TTCG6KBJ.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-4/run1/on-at0/01M8VF7AR82H6FV4ZVGC84X8ZF.jsonl",
+        "wallSec": 6
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:08.504Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-5|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-5/run1/01M8V607Q9CP3SCSQ9KJ54NX20.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 4550
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 4550,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-5/run1/on-at3/01M8VF7B9C151B2NJ8PP555TAG.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:09.163Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-plan-only|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-plan-only/run1/01M8V60WH5MBJF73FXDHKN0TXY.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 21643
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 19043,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-plan-only/run1/on-at4/01M8VF7BY4X8079DBPQFG3VJDY.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:09.808Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-todo-heavy|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-todo-heavy/run1/01M8V647R8CYF3MYZRVVGKX10R.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 13927
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 13927,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-todo-heavy/run1/on-at3/01M8VF7CHS65R1CEZ1SPZM1R5F.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:10.550Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-required-tools|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-required-tools/run1/01M8V669GVMRH3FNS2CNHYK9CS.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 15398
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 15398,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-required-tools/run1/on-at4/01M8VF7D9GDC3APWVJ7G1P30XK.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:11.319Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-continuation|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-continuation/run1/01M8V68JCTBRQEMHVAPM946HHF.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 2749
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 2749,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-continuation/run1/on-at2/01M8VF7E3TDXBP9E3H5ET4RHJD.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:12.111Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-exact-value|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-exact-value/run1/01M8V68Z0B0MM0H55JASD95PHN.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 5491
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 5491,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-exact-value/run1/on-at2/01M8VF7ESXZ5X8Y1CFJG7NZHYE.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:12.777Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-2|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-2/run1/01M8V69VAJAMJR1TD30DKCA2SJ.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 4,
+        "billedTokens": 7794
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 7794,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-2/run1/on-at4/01M8VF7FF9FAPYE0VSN9W6D758.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:13.536Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-3|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-3/run1/01M8V6AFN05HG4D1904SBRYTB7.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 2,
+        "billedTokens": 7304
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 5062,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-3/run1/on-at2/01M8VF7G6GQT3Q0F1YD4ZENB5A.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:14.156Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-6|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-6/run1/01M8V6B494JFGSSSKH6SE695ZA.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 5,
+        "billedTokens": 7107
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 7107,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-6/run1/on-at5/01M8VF7GSVGC6SPTM34E40RVCX.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:14.921Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-7|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-7/run1/01M8V6C562J5M2GGEQZQWXNP5J.jsonl",
+      "activation": null,
+      "forkAt": 16,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 16,
+        "billedTokens": 26763
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 16,
+        "replayed": 16,
+        "live": 0,
+        "billedTokens": 26763,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-7/run1/on-at16/01M8VF7HM4JVR91R3Z5MY22Z4P.jsonl",
+        "wallSec": 1
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:15.982Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-4|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-4/run1/01M8V6DJKY5ZGFTAS76KTMQ0S6.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-4/run1/on-at0/01M8VF7JMJ28QHRRTSD51YSV5C.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:16.589Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-5|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-5/run1/01M8V6DJPWZ8WC7JHJT8AGQ5VE.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 1131
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 1131,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-5/run1/on-at3/01M8VF7K853X5JBDJB3V3E7Y22.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:17.355Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-plan-only|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-plan-only/run1/01M8V6DRRE8T43NA66N4GMN2BK.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 4,
+        "billedTokens": 5317
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 2589,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-plan-only/run1/on-at4/01M8VF7M1J9694X3VG943C8F3N.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:18.123Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-todo-heavy|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-todo-heavy/run1/01M8V6E680Q4Q3TCYD8VSMXJPV.jsonl",
+      "activation": null,
+      "forkAt": 15,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 15,
+        "billedTokens": 21910
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 15,
+        "replayed": 15,
+        "live": 0,
+        "billedTokens": 21910,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-todo-heavy/run1/on-at15/01M8VF7MNSA52W9C7Y1R48QC5T.jsonl",
+        "wallSec": 1
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:19.119Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-required-tools|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-required-tools/run1/01M8V6EMST1B8RBJ06Q7DCKZ5A.jsonl",
+      "activation": null,
+      "forkAt": 7,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 7,
+        "billedTokens": 5907
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 7,
+        "replayed": 7,
+        "live": 0,
+        "billedTokens": 5907,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-required-tools/run1/on-at7/01M8VF7NMZ89M8X86VGH1EEQ29.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:19.946Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-continuation|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-continuation/run1/01M8V6F2M4VZT5JCBPCZ91R191.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 1148
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 1148,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-continuation/run1/on-at2/01M8VF7PEXXRS7QP1TBE9BKY0P.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:20.633Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-exact-value|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-exact-value/run1/01M8V6F87EDRXGG9S06SM09W04.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 1349
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 1349,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-exact-value/run1/on-at2/01M8VF7Q6WN6MM8N7W73TFM28G.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:21.416Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-2|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-2/run2/01M8V6FD3C757NQXM1E6BWEDME.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "billedTokens": 16511
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 16511,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-2/run2/on-at3/01M8VF7QZ62DGGG0PKM87WS7EB.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:22.228Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-3|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-3/run2/01M8V6HZA79ZPVVJK1CHJ8B9QX.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 12032
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 9741,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-3/run2/on-at2/01M8VF7RP5E2FZBTKRNH5WA8T5.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:22.843Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-6|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-6/run2/01M8V6KBTX3HHYH7QZJW2RCYC6.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "billedTokens": 13203
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 13203,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-6/run2/on-at3/01M8VF7SBP09BSSM6M2R8X60FW.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:23.658Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-7|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-7/run2/01M8V6NE6WRFR6G14NAG6S6C50.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 5,
+        "billedTokens": 31770
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 6,
+        "replayed": 5,
+        "live": 1,
+        "billedTokens": 35614,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-7/run2/on-at5/01M8VF7T2K9ME1Y07BTQ3WS5ZE.jsonl",
+        "wallSec": 11
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": 5,
+      "truncatedPrefixResponses": 2,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": false,
+      "createdAt": "2026-12-02T13:31:35.512Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-4|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-4/run2/01M8V6WH0FMENTAQGXN8MY7DBT.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-4/run2/on-at0/01M8VF8BD9DKMN5BXFN53A1QDP.jsonl",
+        "wallSec": 6
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:41.960Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-5|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-5/run2/01M8V6WH2YB07BBJ6XNRRA200H.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 4564
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 4564,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-5/run2/on-at3/01M8VF8C1R17NR1ZPEZTHGDT34.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:42.742Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-plan-only|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-plan-only/run2/01M8V6X5T30SZS3NMEA3QJBQMF.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 24416
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 21825,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-plan-only/run2/on-at4/01M8VF8CT6585KBZY0Y9Z5PDGV.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:43.502Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-todo-heavy|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-todo-heavy/run2/01M8V713N9AZTR60WVQSWJD1CX.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 11150
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 11150,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-todo-heavy/run2/on-at3/01M8VF8DH804PYAKKW25MHRNTH.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:44.366Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-required-tools|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-required-tools/run2/01M8V72MAST6PNP4YV8RN7VQ9R.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 14752
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 14752,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-required-tools/run2/on-at4/01M8VF8ECDMME4270BGEXQ7936.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:45.241Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-continuation|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-continuation/run2/01M8V74MYPTM9PFCYNP5V5227G.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 2608
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 2608,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-continuation/run2/on-at2/01M8VF8F7G7539BASWRN2M8X3M.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:46.005Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-exact-value|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-exact-value/run2/01M8V75106GJ32H6Z16JR4N0MG.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 3338
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 3338,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-exact-value/run2/on-at2/01M8VF8FZJ72Q5M41M4H6SHRBS.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:46.776Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-2|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-2/run2/01M8V75GN4X5EAJVWZ2HFD0PPX.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0.3333333333333333,
+        "calls": 5,
+        "billedTokens": 7617
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.3333333333333333,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 7617,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-2/run2/on-at5/01M8VF8GRBYF800WQJW9PDPJNZ.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:47.652Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-3|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-3/run2/01M8V767HP7TZ3CC902YKRXN5X.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "billedTokens": 7342
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 5030,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-3/run2/on-at2/01M8VF8HJZRGVQ2BVFWV1ZVAE6.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:48.365Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-6|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-6/run2/01M8V76WP7PVP2BWEFK18JNXNG.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 5,
+        "billedTokens": 6311
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 6311,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-6/run2/on-at5/01M8VF8J9SM6S26QED5R0FC1DF.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:49.240Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-7|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-7/run2/01M8V77PGF1DSRX87J8EA8GN56.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 5,
+        "billedTokens": 9269
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 9269,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-7/run2/on-at5/01M8VF8K4QW0NGFFBZCV8EVEHB.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:50.110Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-4|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-4/run2/01M8V797WWXPWHWNE7DZ09F54E.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-4/run2/on-at0/01M8VF8M0JKF4GBCJPX4765STZ.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:50.771Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-5|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-5/run2/01M8V797Z9WA71ZH1BAPTV922W.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 1143
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 1143,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-5/run2/on-at3/01M8VF8MKGVH7G2HY9J3QWAGNA.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:51.474Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-plan-only|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-plan-only/run2/01M8V79E2K7MQDA6M0ASWDFD6V.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "billedTokens": 5464
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 2830,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-plan-only/run2/on-at4/01M8VF8NAA84BRBFQ7THQMV7MN.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:52.204Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-todo-heavy|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-todo-heavy/run2/01M8V79VPYMZQFK1YSK1282VHX.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 4,
+        "billedTokens": 10807
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 10807,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-todo-heavy/run2/on-at4/01M8VF8NYZV5KKAWSFSC4VK0QM.jsonl",
+        "wallSec": 1
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:53.080Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-required-tools|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-required-tools/run2/01M8V7AGYPKC9NSEXSHH524K8S.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "billedTokens": 3216
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 3216,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-required-tools/run2/on-at4/01M8VF8PTRGKDFPJFWHJH7VTPT.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:53.851Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-continuation|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-continuation/run2/01M8V7ATFTY9X70AXFENJ29ZNV.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 1703
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 1703,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-continuation/run2/on-at3/01M8VF8QN4TB353AKNGC8KTHA5.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:54.641Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-exact-value|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-exact-value/run2/01M8V7B11EGQ8P3XMHGA0KJ428.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 1341
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 1341,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-exact-value/run2/on-at2/01M8VF8RB9Y3N2TP04V4RT19K9.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:55.342Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-2|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-2/run3/01M8V7B5WVCJ86ZFK9JC427W1V.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "billedTokens": 14600
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 14600,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-2/run3/on-at3/01M8VF8S1081R7411J2AFNQDV6.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:56.072Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-3|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-3/run3/01M8V7DATSYBZBV1AS48DJ705C.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "billedTokens": 16054
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 13808,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-3/run3/on-at2/01M8VF8SQP99FQAV56MK3V26ZS.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:56.695Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-6|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-6/run3/01M8V7FEK3ST44S43T91QGT2NA.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 5,
+        "billedTokens": 32871
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 32871,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-6/run3/on-at5/01M8VF8TBFRQN6SGH9ECTFVCXG.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 2,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:57.438Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-7|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-7/run3/01M8V7N0W22C14W7TDEQC421X1.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 5,
+        "billedTokens": 34675
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 34675,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-7/run3/on-at5/01M8VF8V4ZQZHAWMSVGMH37HR2.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 2,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:58.287Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-4|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-4/run3/01M8V7W839HJS3ZEXA79PQFBW1.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-4/run3/on-at0/01M8VF8VZNDA1X1N130XGS7NS7.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:58.931Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-5|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-5/run3/01M8V7W85RJCVDS37GXTYP759X.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 3997
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 3997,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-5/run3/on-at3/01M8VF8WHFJMBQNME210YGSH5X.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:31:59.612Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-plan-only|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-plan-only/run3/01M8V7WSHZBZH3YDJ7TJ02JDR1.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 4,
+        "billedTokens": 28427
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 25792,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-plan-only/run3/on-at4/01M8VF8X6HEN3FVXHD0FG4DPNX.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:00.267Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-todo-heavy|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-todo-heavy/run3/01M8V819PRMBQC3SWY9QZ8ET4F.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 10444
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 10444,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-todo-heavy/run3/on-at3/01M8VF8XW9T5CSSFBDXW2CXT8G.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:01.069Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-required-tools|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-required-tools/run3/01M8V82MSYKTPYDN7F33K2P9XE.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 12445
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 12445,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-required-tools/run3/on-at3/01M8VF8YKSW8ACP170313KDEV7.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:01.798Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-continuation|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-continuation/run3/01M8V84J69TZAP9S7WR1MYD6B0.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 2406
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 2406,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-continuation/run3/on-at2/01M8VF8ZCP12TVSTZD9VGS3Q7J.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:02.553Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-exact-value|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-exact-value/run3/01M8V84WPHGNM711QRGRKYXXBT.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 4089
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 4089,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-exact-value/run3/on-at2/01M8VF902P4G399YRFHQZSFV6V.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:03.251Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-2|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-2/run3/01M8V85GBG58YWSNDQ0Q9WWCXX.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.3333333333333333,
+        "calls": 5,
+        "billedTokens": 7641
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.3333333333333333,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 7641,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-2/run3/on-at5/01M8VF95QTTB0JKF97WB4XHVW3.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:09.153Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-3|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-3/run3/01M8V869751R3MY9Q067DPG5RJ.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 2,
+        "billedTokens": 6924
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 4684,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-3/run3/on-at2/01M8VF96JSYCFNJFWKAFXACZSS.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:09.840Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-6|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-6/run3/01M8V86VYBTB05RY7B0X01V3CE.jsonl",
+      "activation": null,
+      "forkAt": 6,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 6,
+        "billedTokens": 7817
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 6,
+        "replayed": 6,
+        "live": 0,
+        "billedTokens": 7817,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-6/run3/on-at6/01M8VF976EV7ZEJ4HQWBCBG3RC.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:10.602Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-7|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-7/run3/01M8V87XNYD6ZDZ1G3VA79YY15.jsonl",
+      "activation": null,
+      "forkAt": 15,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 15,
+        "billedTokens": 27966
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 15,
+        "replayed": 15,
+        "live": 0,
+        "billedTokens": 27966,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-7/run3/on-at15/01M8VF97XY2A3AMX1QX5DXC4JZ.jsonl",
+        "wallSec": 1
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:11.561Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-4|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-4/run3/01M8V8996C03X8J6XJQGJ1WKF4.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-4/run3/on-at0/01M8VF98XNSTW5AAA9ZE8HGGE0.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:12.173Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-5|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-5/run3/01M8V8998X576M5EX0QTEZQVFJ.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 1121
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 1121,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-5/run3/on-at3/01M8VF99EX5308639K91QM5GA2.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:12.825Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-plan-only|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-plan-only/run3/01M8V89F9BKNCWYYRQVH63VSWY.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 4,
+        "billedTokens": 5480
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 2748,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-plan-only/run3/on-at4/01M8VF9A39036F4X206656N5Y9.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:13.462Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-todo-heavy|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-todo-heavy/run3/01M8V89XQADTZARPVNCQMJ36G5.jsonl",
+      "activation": null,
+      "forkAt": 15,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 15,
+        "billedTokens": 20657
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 15,
+        "replayed": 15,
+        "live": 0,
+        "billedTokens": 20657,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-todo-heavy/run3/on-at15/01M8VF9AQ9FRTBYXZN48KFP8YF.jsonl",
+        "wallSec": 1
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:14.424Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-required-tools|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-required-tools/run3/01M8V8ACS1J3469T5HAKE0SKES.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "billedTokens": 4303
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 4303,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-required-tools/run3/on-at4/01M8VF9BNA1H3MJJXBX5NB29MW.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:15.179Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-continuation|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-continuation/run3/01M8V8AN31TF8VNCYKKZPVSC0J.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 1727
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 1727,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-continuation/run3/on-at3/01M8VF9CCNGH5VBZMW43ACHZ5M.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:15.851Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-exact-value|3",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-exact-value/run3/01M8V8AVSE9NDWT7XTY1K17W85.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5003,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 1974
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 1974,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-exact-value/run3/on-at3/01M8VF9D1WA5TPQQ0NK9ZT5S7P.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:16.531Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-2|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-2/run4/01M8V8B1S2NG0GM5TFS0KGXRTD.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "billedTokens": 12849
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 12849,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-2/run4/on-at3/01M8VF9DPT8268ME2MRBA4MZT7.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:17.224Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-3|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-3/run4/01M8V8CQMYWY5XWK5W8C2KZMVB.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 2,
+        "billedTokens": 11549
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 9262,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-3/run4/on-at2/01M8VF9ECN926WFZFJGBVZQ9HA.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:17.834Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-6|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-6/run4/01M8V8DZ4A3CTV33AESJ3B5BE6.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 3,
+        "billedTokens": 19069
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 19069,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-6/run4/on-at3/01M8VF9EZQ5NPNA3W9Q496AVB0.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:18.533Z"
+    },
+    {
+      "cellId": "qwen3:4b|rw-7|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/rw-7/run4/01M8V8H7D72GF8248W5VCFH3VY.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 18654
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 18654,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/rw-7/run4/on-at3/01M8VF9FNGF9V1NJKH1DTVQDQT.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:19.246Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-4|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-4/run4/01M8V8PTEF5E2BMXMCGW483F3P.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-4/run4/on-at0/01M8VF9GDQ9CARA0YS251GD7AB.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:19.885Z"
+    },
+    {
+      "cellId": "qwen3:4b|ab-trap-5|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/ab-trap-5/run4/01M8V8PTH0MQCQQWQ6A050NNJ0.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 3725
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 3725,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/ab-trap-5/run4/on-at3/01M8VF9H2B1P9ZPPEQ7H54JSGF.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:20.649Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-plan-only|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-plan-only/run4/01M8V8QAP6FTXCKJYQQWMYK41D.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 19312
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 16680,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-plan-only/run4/on-at4/01M8VF9HST2SSFAS3CE604F14H.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:21.379Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-todo-heavy|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-todo-heavy/run4/01M8V8T6TS54RHQME6EN8CWB1S.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 16773
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 16773,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-todo-heavy/run4/on-at4/01M8VF9JGY66R19J9YXCP96VG4.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 1,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:22.273Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-required-tools|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-required-tools/run4/01M8V8WQDP62ZE5VVN11A3KTCV.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 16228
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 16228,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-required-tools/run4/on-at4/01M8VF9KCZ2B5RJ49KBZTD9DJM.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:23.151Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-continuation|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-continuation/run4/01M8V8Z2BWK8XDAB1EHDQ28KJV.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 2227
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 2227,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-continuation/run4/on-at2/01M8VF9M8BEY72736DNQ6P6JF1.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:23.936Z"
+    },
+    {
+      "cellId": "qwen3:4b|h3-exact-value|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/qwen3_4b/ra-default/h3-exact-value/run4/01M8V8ZC30C6NB2S40SDPE0AJQ.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 3841
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 3841,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/qwen3_4b/h3-exact-value/run4/on-at2/01M8VF9N0QJVW3D0725AV63QM7.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 2,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:24.717Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-2|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-2/run4/01M8V901E2VB6C5G39H18MP6X8.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 5,
+        "billedTokens": 8843
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 8843,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-2/run4/on-at5/01M8VF9NSBJ5X9NR3ZRTCXCWC4.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:25.578Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-3|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-3/run4/01M8V90S4EBMXZAYZEYKWW69DC.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "billedTokens": 6603
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 4330,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-3/run4/on-at2/01M8VF9PMAJX7BMEQ35WA2SDXT.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:26.300Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-6|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-6/run4/01M8V919V6V4EBXH8JXWGNG74J.jsonl",
+      "activation": null,
+      "forkAt": 5,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 5,
+        "billedTokens": 6815
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 5,
+        "replayed": 5,
+        "live": 0,
+        "billedTokens": 6815,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-6/run4/on-at5/01M8VF9QAV8FGW2C26GMEQ9C3W.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:27.160Z"
+    },
+    {
+      "cellId": "cogito:8b|rw-7|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/rw-7/run4/01M8V927K0FSDB6BRYK65WCGV3.jsonl",
+      "activation": null,
+      "forkAt": 11,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 11,
+        "billedTokens": 20152
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 11,
+        "replayed": 11,
+        "live": 0,
+        "billedTokens": 20152,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/rw-7/run4/on-at11/01M8VF9R5RJGTYJAYJACND5Q36.jsonl",
+        "wallSec": 1
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:28.149Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-4|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-4/run4/01M8V939GKJ5NH0VNP1GMD7VNH.jsonl",
+      "activation": null,
+      "forkAt": 0,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "billedTokens": null
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 0,
+        "replayed": 0,
+        "live": 0,
+        "billedTokens": null,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-4/run4/on-at0/01M8VF9S5153V7QH741XE25FKB.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:28.792Z"
+    },
+    {
+      "cellId": "cogito:8b|ab-trap-5|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/ab-trap-5/run4/01M8V939K7DWH72EA6W9HJ06Z5.jsonl",
+      "activation": null,
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "billedTokens": 1153
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 3,
+        "replayed": 3,
+        "live": 0,
+        "billedTokens": 1153,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/ab-trap-5/run4/on-at3/01M8VF9SP9PYS3C26463W2ETDC.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:29.448Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-plan-only|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-plan-only/run4/01M8V93FVB4MJSQ1W3QAH3Z3B9.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 4,
+        "billedTokens": 5426
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.8333333333333334,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 2805,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-plan-only/run4/on-at4/01M8VF9TAMHNJN4FE87W9K8A8S.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 1,
+        "live": 0,
+        "recordedInPrefix": 1
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:30.099Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-todo-heavy|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-todo-heavy/run4/01M8V93X768BMKDSFGT747JYVZ.jsonl",
+      "activation": null,
+      "forkAt": 17,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 17,
+        "billedTokens": 28043
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.5,
+        "calls": 17,
+        "replayed": 17,
+        "live": 0,
+        "billedTokens": 28043,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-todo-heavy/run4/on-at17/01M8VF9TZ6H2M7PS5ADHKYRBF8.jsonl",
+        "wallSec": 1
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:31.111Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-required-tools|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-required-tools/run4/01M8V94D90GNNPCFJSNJR6R4YW.jsonl",
+      "activation": null,
+      "forkAt": 4,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "billedTokens": 3206
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.6666666666666666,
+        "calls": 4,
+        "replayed": 4,
+        "live": 0,
+        "billedTokens": 3206,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-required-tools/run4/on-at4/01M8VF9W1B3J8G6WG8RJGVKHVY.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:31.964Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-continuation|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-continuation/run4/01M8V94PPSX00ZXKMVCPYHXQ1N.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 1172
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 1172,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-continuation/run4/on-at2/01M8VF9WWT07W4T3RW99GTGRDG.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:32.768Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-exact-value|4",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head/cogito_8b/ra-default/h3-exact-value/run4/01M8V94WKXG3QTGHF6N8Z2CB5M.jsonl",
+      "activation": null,
+      "forkAt": 2,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "seed": 5004,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "billedTokens": 1329
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 2,
+        "replayed": 2,
+        "live": 0,
+        "billedTokens": 1329,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/fork-full-replay-final/cogito_8b/h3-exact-value/run4/on-at2/01M8VF9XKMMT021CBKENDBQ1XJ.jsonl",
+        "wallSec": 0
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T13:32:33.523Z"
+    }
+  ]
+}
