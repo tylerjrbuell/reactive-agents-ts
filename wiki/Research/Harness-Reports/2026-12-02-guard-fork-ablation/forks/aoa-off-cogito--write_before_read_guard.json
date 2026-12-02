@@ -1,0 +1,88 @@
+{
+  "forks": [
+    {
+      "cellId": "cogito:8b|h3-todo-heavy|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/cogito_8b/ra-default/h3-todo-heavy/run0/01M8TT0C2D88T9GX3TT3BFG1RF.jsonl",
+      "activation": "guard:write_before_read_guard:block",
+      "forkAt": 1,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3000,
+      "original": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 5,
+        "billedTokens": 6190
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0.16666666666666666,
+        "calls": 5,
+        "replayed": 1,
+        "live": 4,
+        "billedTokens": 6103,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-cogito/write_before_read_guard/cogito_8b/h3-todo-heavy/run0/on-at1/01M8VP7YEG1W8AJPANHNCR2CMA.jsonl",
+        "wallSec": 8
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": 1,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": false,
+      "createdAt": "2026-12-02T15:33:54.147Z"
+    },
+    {
+      "cellId": "cogito:8b|h3-todo-heavy|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/cogito_8b/ra-default/h3-todo-heavy/run0/01M8TT0C2D88T9GX3TT3BFG1RF.jsonl",
+      "activation": "guard:write_before_read_guard:block",
+      "forkAt": 1,
+      "arm": "off",
+      "toggle": "guard:write_before_read_guard",
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3000,
+      "original": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 5,
+        "billedTokens": 6190
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 5,
+        "replayed": 1,
+        "live": 4,
+        "billedTokens": 9315,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-cogito/write_before_read_guard/cogito_8b/h3-todo-heavy/run0/off-at1/01M8VP86TPS88KRC80ADN2E33N.jsonl",
+        "wallSec": 24
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": 1,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 0,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:34:19.034Z"
+    }
+  ]
+}

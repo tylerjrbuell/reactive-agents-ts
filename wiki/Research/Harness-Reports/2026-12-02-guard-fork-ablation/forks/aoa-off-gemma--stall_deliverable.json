@@ -1,0 +1,88 @@
+{
+  "forks": [
+    {
+      "cellId": "gemma4:e4b|rw-7|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run1/01M8TVKTJBV913FF9ZGRFRX76T.jsonl",
+      "activation": "guard:stall_deliverable:block",
+      "forkAt": 10,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 11,
+        "billedTokens": 53361
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 16024,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/stall_deliverable/gemma4_e4b/rw-7/run1/on-at10/01M8VPNZFFKFC4VAM0XD8E7K45.jsonl",
+        "wallSec": 12
+      },
+      "prefixDivergedAt": 3,
+      "firstDivergence": 3,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:41:36.424Z"
+    },
+    {
+      "cellId": "gemma4:e4b|rw-7|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run1/01M8TVKTJBV913FF9ZGRFRX76T.jsonl",
+      "activation": "guard:stall_deliverable:block",
+      "forkAt": 10,
+      "arm": "off",
+      "toggle": "stall-off",
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 11,
+        "billedTokens": 53361
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 16024,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/stall_deliverable/gemma4_e4b/rw-7/run1/off-at10/01M8VPPBW9JHE4923G07DSF6P0.jsonl",
+        "wallSec": 12
+      },
+      "prefixDivergedAt": 3,
+      "firstDivergence": 3,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:41:48.829Z"
+    }
+  ]
+}

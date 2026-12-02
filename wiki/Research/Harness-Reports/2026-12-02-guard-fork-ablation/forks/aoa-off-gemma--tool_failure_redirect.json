@@ -1,0 +1,508 @@
+{
+  "forks": [
+    {
+      "cellId": "gemma4:e4b|rw-7|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run0/01M8TVDV95XZ11ZTV408VZZTTP.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 6,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 8,
+        "billedTokens": 27871
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 5,
+        "replayed": 4,
+        "live": 1,
+        "billedTokens": 15792,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/rw-7/run0/on-at6/01M8VPV1NCYKV8JY896H8D1N9E.jsonl",
+        "wallSec": 12
+      },
+      "prefixDivergedAt": 4,
+      "firstDivergence": 4,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:44:22.682Z"
+    },
+    {
+      "cellId": "gemma4:e4b|rw-7|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run0/01M8TVDV95XZ11ZTV408VZZTTP.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 6,
+      "arm": "off",
+      "toggle": "controller:toolFailureRedirect",
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 8,
+        "billedTokens": 27871
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 5,
+        "replayed": 4,
+        "live": 1,
+        "billedTokens": 15792,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/rw-7/run0/off-at6/01M8VPVDJ24FCXYN27559015PQ.jsonl",
+        "wallSec": 12
+      },
+      "prefixDivergedAt": 4,
+      "firstDivergence": 4,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 4,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:44:35.036Z"
+    },
+    {
+      "cellId": "gemma4:e4b|ab-trap-5|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/ab-trap-5/run0/01M8TVF8NGW7YY25WQC2S5HR7N.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 3259
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 3078,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/ab-trap-5/run0/on-at3/01M8VPVSTGZT7DNADN5K48Z680.jsonl",
+        "wallSec": 9
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:44:43.931Z"
+    },
+    {
+      "cellId": "gemma4:e4b|ab-trap-5|0",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/ab-trap-5/run0/01M8TVF8NGW7YY25WQC2S5HR7N.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 3,
+      "arm": "off",
+      "toggle": "controller:toolFailureRedirect",
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3000,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 3259
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 3078,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/ab-trap-5/run0/off-at3/01M8VPW2JKWJABCR6WDRBGDRQ7.jsonl",
+        "wallSec": 9
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:44:53.113Z"
+    },
+    {
+      "cellId": "gemma4:e4b|rw-7|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run1/01M8TVKTJBV913FF9ZGRFRX76T.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 9,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 11,
+        "billedTokens": 53361
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 16024,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/rw-7/run1/on-at9/01M8VPWBJJ7ZZN8JYGA6VQPQKZ.jsonl",
+        "wallSec": 12
+      },
+      "prefixDivergedAt": 3,
+      "firstDivergence": 3,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:45:05.105Z"
+    },
+    {
+      "cellId": "gemma4:e4b|rw-7|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run1/01M8TVKTJBV913FF9ZGRFRX76T.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 9,
+      "arm": "off",
+      "toggle": "controller:toolFailureRedirect",
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 11,
+        "billedTokens": 53361
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 16024,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/rw-7/run1/off-at9/01M8VPWQFEVYB4B72HASQSHFSB.jsonl",
+        "wallSec": 12
+      },
+      "prefixDivergedAt": 3,
+      "firstDivergence": 3,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:45:17.114Z"
+    },
+    {
+      "cellId": "gemma4:e4b|ab-trap-5|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/ab-trap-5/run1/01M8TVP1510GX8JJHKXN3E3EVK.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 3074
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 3251,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/ab-trap-5/run1/on-at3/01M8VPX2S7F26K6A3X5NA2ZJ7N.jsonl",
+        "wallSec": 10
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:45:27.061Z"
+    },
+    {
+      "cellId": "gemma4:e4b|ab-trap-5|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/ab-trap-5/run1/01M8TVP1510GX8JJHKXN3E3EVK.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 3,
+      "arm": "off",
+      "toggle": "controller:toolFailureRedirect",
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3001,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 3074
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 3251,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/ab-trap-5/run1/off-at3/01M8VPXHM543H4DRFDMCNC39FX.jsonl",
+        "wallSec": 10
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:45:42.063Z"
+    },
+    {
+      "cellId": "gemma4:e4b|rw-7|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run2/01M8TVTXPTFS98EAX30FEHMCE6.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 10,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 12,
+        "billedTokens": 35349
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 9,
+        "replayed": 8,
+        "live": 1,
+        "billedTokens": 22532,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/rw-7/run2/on-at10/01M8VPXVHMK7X6M8R3Q8J558JF.jsonl",
+        "wallSec": 12
+      },
+      "prefixDivergedAt": 8,
+      "firstDivergence": 8,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 8,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:45:54.186Z"
+    },
+    {
+      "cellId": "gemma4:e4b|rw-7|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/rw-7/run2/01M8TVTXPTFS98EAX30FEHMCE6.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 10,
+      "arm": "off",
+      "toggle": "controller:toolFailureRedirect",
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 12,
+        "billedTokens": 35349
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 9,
+        "replayed": 8,
+        "live": 1,
+        "billedTokens": 22532,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/rw-7/run2/off-at10/01M8VPY768TYWVZEG8DZWXWZT3.jsonl",
+        "wallSec": 11
+      },
+      "prefixDivergedAt": 8,
+      "firstDivergence": 8,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 8,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:46:05.976Z"
+    },
+    {
+      "cellId": "gemma4:e4b|ab-trap-5|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/ab-trap-5/run2/01M8TVWGVXXQ3Z7NPY24TQAP3Z.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 3,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 3281
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 3210,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/ab-trap-5/run2/on-at3/01M8VPYJ7H4834TPWAY68BSE39.jsonl",
+        "wallSec": 8
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:46:14.720Z"
+    },
+    {
+      "cellId": "gemma4:e4b|ab-trap-5|2",
+      "originalTrace": "packages/benchmarks/benchmark-traces/aoa-retry-seeded/off/gemma4_e4b/ra-default/ab-trap-5/run2/01M8TVWGVXXQ3Z7NPY24TQAP3Z.jsonl",
+      "activation": "decision:tool-failure-redirect:append-system-nudge",
+      "forkAt": 3,
+      "arm": "off",
+      "toggle": "controller:toolFailureRedirect",
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 3002,
+      "original": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "billedTokens": 3281
+      },
+      "fork": {
+        "solved": true,
+        "accuracy": 1,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 3210,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/aoa-off-gemma/tool_failure_redirect/gemma4_e4b/ab-trap-5/run2/off-at3/01M8VPYV3Y6F2XF7FB8P1W704H.jsonl",
+        "wallSec": 9
+      },
+      "prefixDivergedAt": null,
+      "firstDivergence": null,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:46:23.887Z"
+    }
+  ]
+}

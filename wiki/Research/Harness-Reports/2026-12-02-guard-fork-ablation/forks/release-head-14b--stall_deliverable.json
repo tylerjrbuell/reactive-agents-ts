@@ -1,0 +1,88 @@
+{
+  "forks": [
+    {
+      "cellId": "qwen3:14b|rw-7|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head-14b/qwen3_14b/ra-default/rw-7/run1/01M8VA9SAMTJH55460EXZ4C65F.jsonl",
+      "activation": "guard:stall_deliverable:block",
+      "forkAt": 7,
+      "arm": "on",
+      "toggle": null,
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 8,
+        "billedTokens": 27354
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 12124,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/release-head-14b/stall_deliverable/qwen3_14b/rw-7/run1/on-at7/01M8VPZ58TT9HRRX5FRYP9HSQF.jsonl",
+        "wallSec": 32
+      },
+      "prefixDivergedAt": 3,
+      "firstDivergence": 3,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:46:56.242Z"
+    },
+    {
+      "cellId": "qwen3:14b|rw-7|1",
+      "originalTrace": "packages/benchmarks/benchmark-traces/h3-release-head-14b/qwen3_14b/ra-default/rw-7/run1/01M8VA9SAMTJH55460EXZ4C65F.jsonl",
+      "activation": "guard:stall_deliverable:block",
+      "forkAt": 7,
+      "arm": "off",
+      "toggle": "stall-off",
+      "env": {},
+      "pinned": {
+        "date": "Wednesday, December 2, 2026",
+        "stallThreshold": 4
+      },
+      "seed": 5001,
+      "original": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 8,
+        "billedTokens": 27354
+      },
+      "fork": {
+        "solved": false,
+        "accuracy": 0,
+        "calls": 4,
+        "replayed": 3,
+        "live": 1,
+        "billedTokens": 12124,
+        "status": "pass",
+        "traceFile": "packages/benchmarks/benchmark-traces/guard-fork-ablation/release-head-14b/stall_deliverable/qwen3_14b/rw-7/run1/off-at7/01M8VQ0370C8PQZS59CNMRKM5N.jsonl",
+        "wallSec": 30
+      },
+      "prefixDivergedAt": 3,
+      "firstDivergence": 3,
+      "truncatedPrefixResponses": 0,
+      "thinkingNotReplayed": 3,
+      "structured": {
+        "replayed": 0,
+        "live": 0,
+        "recordedInPrefix": 0
+      },
+      "sameOutcome": true,
+      "createdAt": "2026-12-02T15:47:26.502Z"
+    }
+  ]
+}
