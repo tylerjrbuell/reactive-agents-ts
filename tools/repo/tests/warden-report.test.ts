@@ -1,10 +1,11 @@
 import { afterAll, describe, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { main, type Streams } from "../src/cli.ts"
-import { checkUpwardReport, guidance } from "../src/commands/warden-report.ts"
+import { checkBrief, checkUpwardReport, guidance } from "../src/commands/warden-report.ts"
+import { STANDING_CONSTRAINTS } from "../src/lib/brief-constraints.ts"
 import { splitArgs } from "../src/lib/args.ts"
 
 const dirs: string[] = []
@@ -183,6 +184,34 @@ describe("repo warden-report", () => {
     expect(r.err).toContain("valid: false")
     expect(r.err).toContain("error: no `upward-report:` block")
     expect(r.err.trimEnd().split("\n").pop()).toStartWith("next: escalate")
+  })
+  test("--brief: a brief carrying every standing constraint passes clean", async () => {
+    const lines = STANDING_CONSTRAINTS.map((c) => `    - ${JSON.stringify(c.text)}`).join("\n")
+    const r = await run(["warden-report", "--brief", file(`mission-brief:\n  task: t\n  constraints:\n${lines}\n`)])
+    expect(r.code).toBe(0)
+    expect(r.out.trimEnd()).toBe(`brief carries all ${STANDING_CONSTRAINTS.length} standing constraints`)
+  })
+  test("--brief: warns (exit 0) per missing constraint; the 2026-12-02 brief that omitted the metrics sync", async () => {
+    const brief = 'mission-brief:\n  task: t\n  constraints:\n    - "Do not commit. Edit tool only. Never git stash."\n'
+    const r = await run(["warden-report", "--brief", file(brief)])
+    expect(r.code).toBe(0)
+    expect(r.out).toContain("warn: brief lacks standing constraint no-docs-metrics:")
+    expect(r.out).toContain("warn: brief lacks standing constraint decision-rule:")
+    expect(r.out).not.toContain("no-stash")
+    expect(r.out.trimEnd().split("\n").pop()).toStartWith("next: add the 4 missing line(s)")
+    expect(checkBrief(brief).missing.map((c) => c.id)).toEqual(["no-docs-metrics", "no-main-dist", "no-live-models", "decision-rule"])
+  })
+  test("--brief: no brief block fails", async () => {
+    expect((await run(["warden-report", "--brief", file("upward-report:\n  status: completed\n")])).code).toBe(1)
+  })
+  test("the mission-brief skill lists every standing constraint verbatim (one source, no drift)", () => {
+    const skill = readFileSync(join(import.meta.dir, "..", "..", "..", ".agents", "skills", "mission-brief", "SKILL.md"), "utf8")
+    expect(skill).toContain("## Standing constraints")
+    for (const c of STANDING_CONSTRAINTS) {
+      expect(skill).toContain(JSON.stringify(c.text))
+      expect(c.mentions.test(c.text)).toBe(true)
+    }
+    expect(skill).not.toContain("docs metrics sync (`README.md`), a")
   })
   test("missing file and bad args exit 2", async () => {
     expect((await run(["warden-report", "/nonexistent/x.md"])).code).toBe(2)

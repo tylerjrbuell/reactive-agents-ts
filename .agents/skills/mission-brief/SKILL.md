@@ -15,8 +15,24 @@ Commander's intent for one bounded mission: what done looks like, why it matters
 - List `bun run repo test <paths>` / `bun run repo verify <pkg-dir>` as the verification commands.
 - Name code by symbol and file, not line number. Lines move within hours on an active branch.
 - Word the brief in the terms of `wiki/Architecture/Design-Specs/2026-12-01-reactive-agents-ontology.md` (harness, kernel, kernel capability, lifecycle phase, run > pass > iteration, exit gate); gloss any internal label the first time.
-- Domain wardens finish their own chores; don't list them as parent follow-ups: docs metrics sync (`README.md`), a `.changeset/<slug>.md` for user-visible behavior, and lowering their own file's ceiling in `scripts/check-file-size.sh` after a shrink.
+- Domain wardens finish their own chores; don't list them as parent follow-ups: a `.changeset/<slug>.md` for user-visible behavior, and lowering their own file's ceiling in `scripts/check-file-size.sh` after a shrink. The docs metrics sync is not a warden chore (see Standing constraints).
+- Paste the standing constraints below into every brief. Check a brief with `bun run repo warden-report --brief <file|->`; it warns for each one missing.
 - **Parallel missions.** Wardens share one working tree. Two wardens in the same package at once see each other's half-done edits in their suite runs. Default: run same-package missions one after another. To run them in parallel, dispatch each with `isolation: "worktree"`, keep every brief path repo-relative (an absolute main-checkout path edits the main tree from inside a worktree), and apply each worktree's diff yourself. Different packages can share the tree; tell each warden the other is running.
+
+## Standing constraints
+
+Every brief in this repo carries these under `constraints:`. Drop a line only when the brief says why (e.g. a mission that is allowed live model calls).
+
+```yaml
+  constraints:
+    - "No commits, pushes or tags; the parent integrates."
+    - "Edit files with the Edit tool (Write for new files); no sed -i or scripted edits."
+    - "Never git stash."
+    - "Do not run `bun run --cwd apps/docs metrics` or `metrics:sync-readme` (owner approval pending)."
+    - "From a worktree, never rebuild or touch the main checkout's dist or node_modules."
+    - "No live model calls unless this brief allows them."
+    - "State the decision rule before measuring."
+```
 
 ## Format
 
@@ -36,6 +52,8 @@ mission-brief:
       - <command>
     out-of-scope:                          # explicit refusals: say what NOT to touch
       - <thing>
+  constraints:                             # this repo: the Standing constraints block above, verbatim
+    - <constraint>
   success-criteria:                        # deterministic gates you will re-run yourself
     - <command → expected result | file:line landmark | LOC ceiling>
   attempt: 1                               # increment on every re-dispatch of the same mission

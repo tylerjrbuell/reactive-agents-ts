@@ -6,7 +6,7 @@ import { matchesGlob } from "../lib/glob.ts"
 import { loadChecks, type CheckEntry } from "../lib/manifest.ts"
 import { resolveRoot } from "../lib/root.ts"
 import { preflightHeavy } from "./janitor.ts"
-import { DEFAULT_MAX_SECONDS, DEFAULT_TEST_TIMEOUT, describeRun, execTests, newLogPath, spawnLogged } from "./test.ts"
+import { DEFAULT_MAX_SECONDS, DEFAULT_TEST_TIMEOUT, describeRun, execTests, newLogPath, prepForRun, spawnLogged } from "./test.ts"
 
 /**
  * Ordered verify plan for a package dir: its tests, its typecheck, then every shell gate
@@ -72,6 +72,8 @@ export const verifyCommand: Command = {
     if (!typecheck) io.out("skip: typecheck (no script)")
     const refused = preflightHeavy(io, "repo verify")
     if (refused !== undefined) return refused
+    const prepFailed = await prepForRun(root, io, maxSeconds)
+    if (prepFailed !== undefined) return prepFailed
     for (const step of plan) {
       let code: number
       let log: string

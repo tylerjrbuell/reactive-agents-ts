@@ -9,6 +9,7 @@ import { resolveRoot } from "../lib/root.ts"
 import { acquireSlot, SLOT_HELD_ENV, slotCount } from "../lib/test-slots.ts"
 import { testHomeEnv } from "../lib/test-home.ts"
 import { makeTestRoot, TEST_ROOT_ENV } from "../lib/tmp-janitor.ts"
+import { prepWorktree, type PrepRunner } from "../lib/worktree.ts"
 import { preflightHeavy, PRESSURE_HINT, pressureStop } from "./janitor.ts"
 
 /** Failure names printed before `... N more`. */
@@ -85,6 +86,26 @@ export function spawnLogged(
     child.on("close", (code) => finish(code ?? 1))
     child.on("error", () => finish(1))
   })
+}
+
+/** A `PrepRunner` that logs each step to `.repo-logs/verify-<prefix>-*.log` (rotated with the run logs). */
+export function logRunner(root: string, maxSeconds: number = DEFAULT_MAX_SECONDS): PrepRunner {
+  return async (cmd, args, prefix) => {
+    const p = newLogPath(root, `verify-${prefix}`)
+    const r = await spawnLogged(cmd, args, root, p, maxSeconds)
+    return { ...r, log: relative(root, p) }
+  }
+}
+
+/**
+ * In a linked worktree, install from the lockfile and build every package's dist before a run
+ * (see `lib/worktree.ts`). Returns an exit code on failure, undefined to continue. No-op elsewhere.
+ */
+export async function prepForRun(root: string, io: Io, maxSeconds: number = DEFAULT_MAX_SECONDS): Promise<number | undefined> {
+  const r = await prepWorktree(root, true, logRunner(root, maxSeconds))
+  for (const l of r.lines) io.out(l)
+  if (r.failed !== undefined) return io.fail(`✗ worktree-prep: ${r.failed.step}\nlog: ${r.failed.log}`, `open ${r.failed.log}`)
+  return undefined
 }
 
 /** Temp roots of in-flight runs, removed on process exit (one `exit` hook for any number of chunks). */
@@ -355,6 +376,7 @@ export const testCommand: Command = {
     "`N error` = unhandled errors outside any test (file load, between tests): the run fails and each is named `unhandled error in <file>: <message>`",
     "never pipe this or `bun test`: the log file holds the full output (Read it with offset/limit)",
     "concurrency: runs share max(2, cores/3) machine-wide slots (REPO_TEST_SLOTS overrides); extra runs print a waiting line and queue",
+    "in a linked worktree: first runs `repo worktree-prep` (own lockfile install, packages/* dist; 0.35 s once cached)",
   ],
   async run(args, io) {
     const valueFlags = ["--timeout", "--root", "--max-seconds", "-t"]
@@ -371,6 +393,8 @@ export const testCommand: Command = {
     const root = resolveRoot(flagValue(args, "--root"))
     const refused = preflightHeavy(io, "repo test")
     if (refused !== undefined) return refused
+    const prepFailed = await prepForRun(root, io, Number(maxRaw))
+    if (prepFailed !== undefined) return prepFailed
     if (all) return runAllTests(root, timeout, io, Number(maxRaw), flagValue(args, "-t"))
     return runScopedTests(root, paths, timeout, io, Number(maxRaw), flagValue(args, "-t"))
   },

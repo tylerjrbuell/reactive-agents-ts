@@ -14,6 +14,7 @@ import { sessionStatsCommand } from "./commands/session-stats.ts"
 import { placeCommand } from "./commands/place.ts"
 import { ciCommand } from "./commands/ci.ts"
 import { guardCommand, janitorCommand } from "./commands/janitor.ts"
+import { worktreePrepCommand } from "./commands/worktree-prep.ts"
 
 export type { Io, Streams } from "./lib/output.ts"
 
@@ -46,6 +47,7 @@ export const commands: readonly Command[] = [
   ciCommand,
   janitorCommand,
   guardCommand,
+  worktreePrepCommand,
 ]
 
 /**

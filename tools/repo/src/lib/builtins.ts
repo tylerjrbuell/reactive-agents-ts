@@ -3,6 +3,7 @@ import { loadCatalog, staleEntries, uncatalogued } from "./catalog.ts"
 import { loadChecks } from "./manifest.ts"
 import { distTagDeps, workspaceManifests, type DistTagDep } from "./dist-tag-deps.ts"
 import { docCommandDrift } from "./doc-drift.ts"
+import { scanMainLinks } from "./docs-main-links.ts"
 import { loadRules, ruleProblems } from "./hook-rules.ts"
 import { manifestHealth } from "./manifest-expiry.ts"
 import { loadOwnership, nameAll, ownershipProblems } from "./ownership.ts"
@@ -268,6 +269,27 @@ export const builtins: Readonly<Record<string, Builtin>> = {
       }
     } catch (e) {
       return { ok: false, output: e instanceof Error ? e.message : String(e), next: "fix tools/repo/domain-neutral.json as the message says" }
+    }
+  },
+
+  /**
+   * Fails when a docs link `github.com/<this repo>/(blob|tree)/main/<path>` names a path absent on `origin/main`
+   * (offline: reads the local `origin/main` ref; skips when it is absent). See `lib/docs-main-links.ts`.
+   */
+  "docs-main-links": (root) => {
+    try {
+      const r = scanMainLinks(root)
+      if ("skipped" in r) return { ok: true, output: `skip: ${r.skipped}` }
+      if (r.dead.length === 0) return { ok: true, output: `${r.links} blob/main links in ${r.files} docs files all exist on origin/main` }
+      return {
+        ok: false,
+        output: r.dead
+          .map((d) => `${d.file}:${d.line}: ${d.path} is not on origin/main (${d.onDev ? "exists on origin/dev: use blob/dev" : "not on origin/dev either: fix the path or remove the link"})`)
+          .join("\n"),
+        next: "point the link at blob/dev until the next release lands it on main, or remove it; git fetch origin main if origin/main is stale",
+      }
+    } catch (e) {
+      return { ok: false, output: e instanceof Error ? e.message : String(e), next: "bun run repo check --only docs-main-links" }
     }
   },
 

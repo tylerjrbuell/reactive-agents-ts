@@ -688,6 +688,22 @@
       "reviewBy": "2027-02-20"
     },
     {
+      "id": "docs-main-links",
+      "script": "builtin:docs-main-links",
+      "scope": [
+        "apps/docs/src/content/**",
+        "apps/docs/skills/**",
+        "README.md",
+        "tools/repo/src/lib/docs-main-links.ts"
+      ],
+      "stages": [
+        "pre-commit",
+        "ci"
+      ],
+      "owner": "tooling-warden",
+      "reviewBy": "2027-03-02"
+    },
+    {
       "id": "manifest-expiry",
       "script": "builtin:manifest-expiry",
       "scope": [

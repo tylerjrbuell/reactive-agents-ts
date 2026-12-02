@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs"
 import { parse } from "yaml"
 import type { Command } from "../cli.ts"
 import { flagValue, rejectUnknown, splitArgs } from "../lib/args.ts"
+import { missingConstraints, STANDING_CONSTRAINTS, yamlBlock, type StandingConstraint } from "../lib/brief-constraints.ts"
+
+const STANDING_CONSTRAINT_COUNT = STANDING_CONSTRAINTS.length
 
 /** What the parent thread does with a warden's UpwardReport (AGENTS.md Dispatcher FSM). There is no `accept`: acceptance follows a passing verifier. */
 export type NextAction = "verify" | "verify-with-ablation" | "redispatch" | "escalate" | "surface-blocker" | "reroute" | "gate"
@@ -39,24 +42,22 @@ export const NEXT_GUIDANCE: Readonly<Record<NextAction, string>> = {
 
 /** The last `upward-report:` block (fenced or bare) as a YAML document, or null. */
 function lastBlock(text: string): string | null {
-  const lines = text.split(/\r?\n/)
-  let start = -1
-  lines.forEach((l, i) => {
-    if (/^\s*upward-report:\s*(?:#.*)?$/.test(l)) start = i
-  })
-  if (start < 0) return null
-  const indent = (lines[start] as string).search(/\S/)
-  const body: string[] = [(lines[start] as string).slice(indent)]
-  for (const l of lines.slice(start + 1)) {
-    if (l.trim().length === 0) {
-      body.push("")
-      continue
-    }
-    if (l.search(/\S/) <= indent) break
-    body.push(l.slice(indent))
-  }
-  return body.join("\n")
+  return yamlBlock(text, "upward-report")
 }
+
+/** Result of checking a MissionBrief for the standing constraints. Warnings only: a brief is never rejected here. */
+export interface BriefCheck {
+  found: boolean
+  missing: readonly StandingConstraint[]
+}
+
+/** Find the last `mission-brief:` block in `text` and list the standing constraints it does not mention. */
+export function checkBrief(text: string): BriefCheck {
+  const block = yamlBlock(text, "mission-brief")
+  return block === null ? { found: false, missing: [] } : { found: true, missing: missingConstraints(block) }
+}
+
+const BRIEF_SKILL = ".agents/skills/mission-brief/SKILL.md#standing-constraints"
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v)
@@ -156,11 +157,15 @@ function readInput(source: string): string {
 /** `repo warden-report <file|->`: validate a warden's UpwardReport and name the dispatcher's next move. */
 export const wardenReportCommand: Command = {
   name: "warden-report",
-  summary: "Validate an UpwardReport (file or -) and name the next dispatcher action",
+  summary: "Validate an UpwardReport (or --brief a MissionBrief); name the next action",
   example: "bun run repo warden-report report.md --retries 1",
+  detail: [
+    "--brief: read a MissionBrief instead; warn (exit 0) for each standing constraint it does not mention",
+    `standing constraints: ${BRIEF_SKILL}`,
+  ],
   async run(args, io) {
     const { positionals, flagTokens } = splitArgs(args, ["--retries"])
-    const bad = rejectUnknown(io, "warden-report", flagTokens, { values: ["--retries"] })
+    const bad = rejectUnknown(io, "warden-report", flagTokens, { values: ["--retries"], flags: ["--brief"] })
     if (bad !== undefined) return bad
     if (positionals.length !== 1) return io.usage("expected exactly one file (or - for stdin)", "bun run repo warden-report --help")
     const retriesRaw = flagValue(flagTokens, "--retries") ?? "0"
@@ -171,6 +176,18 @@ export const wardenReportCommand: Command = {
       text = readInput(positionals[0] as string)
     } catch (e) {
       return io.usage(`cannot read ${positionals[0]}: ${e instanceof Error ? e.message : String(e)}`, "bun run repo warden-report --help")
+    }
+    if (flagTokens.includes("--brief")) {
+      const b = checkBrief(text)
+      io.data({ found: b.found, missing: b.missing.map((c) => c.id) })
+      if (!b.found) return io.fail("no `mission-brief:` block found", "bun run repo warden-report --help")
+      if (b.missing.length === 0) {
+        io.result(`brief carries all ${STANDING_CONSTRAINT_COUNT} standing constraints`)
+        return 0
+      }
+      for (const c of b.missing) io.out(`warn: brief lacks standing constraint ${c.id}: ${c.text}`)
+      io.result(`next: add the ${b.missing.length} missing line(s) under constraints (copy from ${BRIEF_SKILL})`)
+      return 0
     }
     const r = checkUpwardReport(text, retries)
     io.data({ ...r, retriesRemaining: retries })

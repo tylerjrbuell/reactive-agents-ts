@@ -8,6 +8,7 @@ import { allowedReason } from "../lib/allow-paths.ts"
 import { isHookExempt, loadPlacement, placeFile, renderPlacementText } from "../lib/placement.ts"
 import { resolveRoot } from "../lib/root.ts"
 import { bashTimeoutFor, rewritePipedTest, type TestRewrite } from "../lib/test-rewrite.ts"
+import { prepPrefixFor } from "../lib/worktree.ts"
 
 export { classifyBash } from "../lib/hook-rules.ts"
 export type { HookDecision, HookRule } from "../lib/hook-rules.ts"
@@ -84,6 +85,40 @@ function rewriteJson(root: string, stdin: string, command: string, fixed: TestRe
   })
 }
 
+function cwdOf(stdin: string): string | undefined {
+  const doc: unknown = JSON.parse(stdin)
+  const cwd = typeof doc === "object" && doc !== null ? (doc as Record<string, unknown>).cwd : undefined
+  return typeof cwd === "string" && cwd.startsWith("/") ? cwd : undefined
+}
+
+/** Ruleless rewrite id logged when a raw build/test call in an uninstalled worktree gets `worktree-prep` first. */
+const WORKTREE_PREP_ID = "worktree-prep"
+/** Bash timeout added for the prep: install (~8 s) plus a cold packages/* build (~44 s), with headroom. */
+const PREP_SLACK_MS = 120_000
+
+/**
+ * Allow a raw build/typecheck/test call in a linked worktree with no own install, prefixed with
+ * `worktree-prep` (see `lib/worktree.ts`): otherwise it resolves modules from the main checkout and
+ * fails on wrong hoisted versions. Fires once per worktree (the prep writes its stamp). Logged as a rewrite.
+ */
+function prepRewriteJson(root: string, stdin: string, command: string, fixed: string): string {
+  log(root, "denies.jsonl", { hook: "pre-bash", ruleId: WORKTREE_PREP_ID, mode: "rewrite", target: command.slice(0, TARGET_LOG_CAP) })
+  const doc = JSON.parse(stdin) as { tool_input?: Record<string, unknown> }
+  const input = doc.tool_input ?? {}
+  const prior = typeof input.timeout === "number" ? input.timeout : 120_000
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "allow",
+      permissionDecisionReason: "linked worktree has no own install: worktree-prep runs first",
+      updatedInput: { ...input, command: fixed, timeout: Math.min(600_000, prior + PREP_SLACK_MS) },
+      additionalContext:
+        "[repo hook] This worktree had no node_modules of its own, so modules would resolve from the main checkout. " +
+        "Prefixed `repo worktree-prep` (lockfile install and packages/* build, ~1 min once per worktree).",
+    },
+  })
+}
+
 /**
  * Handle one PreToolUse payload. Returns the JSON to print (a deny, or a warn's advice), or undefined to allow silently.
  * `REPO_HOOKS=off` allows everything. Fails open: any internal error allows the call and is appended to `.repo-logs/hook-errors.jsonl`.
@@ -102,6 +137,8 @@ export function preBash(root: string, stdin: string, env: Readonly<Record<string
     if (verdict.decision === "allow") {
       for (const o of verdict.overrides ?? [])
         log(root, "overrides.jsonl", { ruleId: o.ruleId, reason: o.reason, command: command.slice(0, COMMAND_LOG_CAP) })
+      const prepped = prepPrefixFor(command, cwdOf(stdin))
+      if (prepped !== undefined) return prepRewriteJson(root, stdin, command, prepped)
       return undefined
     }
     if (verdict.decision === "deny" && verdict.ruleId === PIPED_TEST_RULE) {
