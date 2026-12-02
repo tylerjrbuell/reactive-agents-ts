@@ -219,14 +219,15 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/cookbook/testing-agents/` | keep | self | Cookbook |  |
 | `/cookbook/workspace-and-skills/` | keep | self | Cookbook |  |
 | `/features/a2a-protocol/` | keep | self | Build > Connect |  |
-| `/features/agentic-ui-blocks/` | keep | self | Build > Connect | hub "Drop-in UI Blocks": links the composer, lists-toasts and cards-config pages (split 2026-12-02 to stay under the length limit) |
-| `/features/agentic-ui-cards-config/` | keep | self | Build > Connect | new page: approval and question cards, config form shell |
-| `/features/agentic-ui-composer/` | keep | self | Build > Connect | new page: composer and slash menu |
-| `/features/agentic-ui-lists-toasts/` | keep | self | Build > Connect | new page: virtual list, tooltip, toaster |
-| `/features/agentic-ui-context-and-markdown/` | keep | self | Build > Connect | new page: context window views and sanitised Markdown (Svelte) |
-| `/features/agentic-ui-react-blocks/` | keep | self | Build > Connect | new page: the drop-in blocks for React |
-| `/features/agentic-ui-vue-blocks/` | keep | self | Build > Connect | new page: the drop-in blocks for Vue |
-| `/features/agentic-ui-core/` | keep | self | Build > Connect | sits beside guides/web-integration |
+| `/features/agentic-ui-blocks/` | keep | self | Frontend & UI > Components | hub "Drop-in UI Blocks": links the composer, lists-toasts and cards-config pages (split 2026-12-02 to stay under the length limit) |
+| `/features/agentic-ui-cards-config/` | keep | self | Frontend & UI > Components | new page: approval and question cards, config form shell |
+| `/features/agentic-ui-composer/` | keep | self | Frontend & UI > Components | new page: composer and slash menu |
+| `/features/agentic-ui-lists-toasts/` | keep | self | Frontend & UI > Components | new page: virtual list, tooltip, toaster |
+| `/features/agentic-ui-context-and-markdown/` | keep | self | Frontend & UI > Components | new page: context window views and sanitised Markdown (Svelte) |
+| `/features/agentic-ui-react-blocks/` | keep | self | Frontend & UI > Components | new page: the drop-in blocks for React |
+| `/features/agentic-ui-vue-blocks/` | keep | self | Frontend & UI > Components | new page: the drop-in blocks for Vue |
+| `/features/agentic-ui-core/` | keep | self | Frontend & UI > Core | headless view-models; sits beside guides/web-integration |
+| `/features/frontend-and-ui/` | keep | self | Frontend & UI | new page: intent router, per-framework quickstart, package map, shipped vs planned status for the frontend packages |
 | `/features/benchmarks/` | keep | self | Compare and migrate | add dated corrections-welcome footer |
 | `/features/code-action/` | keep | self | Build > Capabilities |  |
 | `/features/cortex/` | keep | self | Cortex | top-level group instead of nested under How It Works |
@@ -323,7 +324,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/guides/tools/mcp-oauth/` | new | self | Build > Foundations > Tools | OAuth 2.1 grants, token store, rax mcp login/logout/status, mcpLogin, stored-login reuse, issuer binding (split from mcp-tools 2026-11-30, over 3,500 words) |
 | `/guides/tools/scoping-and-policy/` | new | self | Build > Foundations > Tools | disclosure, allowedTools, risk overrides, call caps, workspace |
 | `/guides/troubleshooting/` | keep | self | Help and releases | also linked from Run in production |
-| `/guides/web-integration/` | keep | self | Build > Connect |  |
+| `/guides/web-integration/` | keep | self | Frontend & UI > Bindings |  |
 | `/guides/whats-new/` | split (DONE 2026-11-17) | self (hub) | Help and releases > What's New | unreleased + current minor + index, 3112 words |
 | `/guides/whats-new/v0-11-to-v0-12/` | new | self | Help and releases > What's New | archive: v0.12.x, v0.11.x |
 | `/guides/whats-new/v0-13-to-v0-14/` | new | self | Help and releases > What's New | archive: v0.14.0, v0.13.5, v0.13.0 |

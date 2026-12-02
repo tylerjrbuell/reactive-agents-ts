@@ -311,6 +311,80 @@ export default defineConfig({
                     ],
                 },
                 {
+                    // Everything for building a frontend on an agent. Placed right after Build so
+                    // a developer who just built an agent finds the UI path next. Cortex Studio
+                    // (the reference app) stays under Observe & Verify; the landing page links it.
+                    label: 'Frontend & UI',
+                    collapsed: true,
+                    items: [
+                        { label: 'Overview', link: 'features/frontend-and-ui/' },
+                        {
+                            label: 'Bindings',
+                            collapsed: true,
+                            items: [
+                                {
+                                    label: 'Web Integration (React, Vue, Svelte)',
+                                    link: 'guides/web-integration/',
+                                },
+                            ],
+                        },
+                        {
+                            label: 'Components',
+                            collapsed: true,
+                            items: [
+                                {
+                                    label: 'Drop-in UI Blocks',
+                                    link: 'features/agentic-ui-blocks/',
+                                },
+                                {
+                                    label: 'Composer and Slash Menu',
+                                    link: 'features/agentic-ui-composer/',
+                                },
+                                {
+                                    label: 'Cards and Config Shell',
+                                    link: 'features/agentic-ui-cards-config/',
+                                },
+                                {
+                                    label: 'Lists, Tooltips and Toasts',
+                                    link: 'features/agentic-ui-lists-toasts/',
+                                },
+                                {
+                                    label: 'Context Window Views and Markdown',
+                                    link: 'features/agentic-ui-context-and-markdown/',
+                                },
+                                {
+                                    label: 'React Drop-in Blocks',
+                                    link: 'features/agentic-ui-react-blocks/',
+                                },
+                                {
+                                    label: 'Vue Drop-in Blocks',
+                                    link: 'features/agentic-ui-vue-blocks/',
+                                },
+                            ],
+                        },
+                        {
+                            label: 'Core',
+                            collapsed: true,
+                            items: [
+                                {
+                                    label: 'Agentic UI Core',
+                                    link: 'features/agentic-ui-core/',
+                                },
+                            ],
+                        },
+                        {
+                            label: 'Recipes',
+                            collapsed: true,
+                            items: [
+                                {
+                                    label: 'Next.js Agent',
+                                    link: 'cookbook/nextjs-ai-agent/',
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
                     // How the agent thinks, and the typed knobs on the harness around it.
                     label: 'Reasoning & Harness',
                     collapsed: true,
@@ -485,42 +559,6 @@ export default defineConfig({
                         {
                             label: 'Channel Adapters',
                             link: 'guides/channel-adapters/',
-                        },
-                        {
-                            label: 'Web Integration',
-                            link: 'guides/web-integration/',
-                        },
-                        {
-                            label: 'Agentic UI Core',
-                            link: 'features/agentic-ui-core/',
-                        },
-                        {
-                            label: 'Drop-in UI Blocks',
-                            link: 'features/agentic-ui-blocks/',
-                        },
-                        {
-                            label: 'Composer and Slash Menu',
-                            link: 'features/agentic-ui-composer/',
-                        },
-                        {
-                            label: 'Lists, Tooltips and Toasts',
-                            link: 'features/agentic-ui-lists-toasts/',
-                        },
-                        {
-                            label: 'Cards and Config Shell',
-                            link: 'features/agentic-ui-cards-config/',
-                        },
-                        {
-                            label: 'Context Window Views and Markdown',
-                            link: 'features/agentic-ui-context-and-markdown/',
-                        },
-                        {
-                            label: 'React Drop-in Blocks',
-                            link: 'features/agentic-ui-react-blocks/',
-                        },
-                        {
-                            label: 'Vue Drop-in Blocks',
-                            link: 'features/agentic-ui-vue-blocks/',
                         },
                     ],
                 },

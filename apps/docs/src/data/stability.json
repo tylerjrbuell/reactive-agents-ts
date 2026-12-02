@@ -47,6 +47,7 @@
     "features/agentic-ui-core": "ui-core",
     "features/agentic-ui-react-blocks": "react",
     "features/agentic-ui-vue-blocks": "vue",
+    "features/frontend-and-ui": "ui-core",
     "features/cost-tracking": "cost",
     "features/create-reactive-agent": "create-reactive-agent",
     "features/eval": "eval",

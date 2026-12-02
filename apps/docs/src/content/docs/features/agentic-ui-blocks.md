@@ -18,6 +18,8 @@ related:
 
 The UI blocks follow one split across the framework: headless rules in `@reactive-agents/ui-core`, thin components on top. The Svelte 5 components live in `@reactive-agents/svelte/components`. They share `@reactive-agents/svelte/styles.css`, the `--ra-*` variables, string icon ids and the `icons` registry with `ContinueStopped` and `ControlButton`. The same blocks ship for [React](/features/agentic-ui-react-blocks/) and [Vue](/features/agentic-ui-vue-blocks/), with the same props, labels, `data-ra-*` hooks and aria attributes.
 
+Looking for the whole frontend picture (bindings, components, core, status)? Start at [Frontend & UI](/features/frontend-and-ui/).
+
 ## Pick a block
 
 | You want | Page |
