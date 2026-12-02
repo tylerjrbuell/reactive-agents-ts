@@ -11,10 +11,17 @@
  * compaction and the per-call schema manifest bill the same unit.
  *
  * Fill order ("auto"), highest first:
- *   1. pinned, full: required, focused, called successfully, discovered, the
- *      agent's own tools (and harness tools). Never hidden by the budget; an
- *      overrun is recorded instead. On the `local` tier a pinned tool ships
- *      compact (the needed tools are most of a small model's cost).
+ *   1. pinned, full: required, focused, discovered, the agent's own tools
+ *      (and harness tools). Never hidden by the budget; an overrun is
+ *      recorded instead. On the `local` tier a pinned tool ships compact (the
+ *      needed tools are most of a small model's cost).
+ *   1c. succeeded, compact: a tool pinned only by a successful call stays at
+ *      the form it succeeded in (`succeeded`). In "auto" an unpinned tool
+ *      ships compact or as an index stub, so that form is compact, unless the
+ *      tool needed promotion to full first (the caller leaves those out of
+ *      `succeeded`, and they stay pinned full). Never hidden by the budget.
+ *      (A/B 2026-12-01 G2: `notion-update-page` re-pinned at full cost 3,278
+ *      tokens per call and overran the budget on 29-30 of 30 csf runs.)
  *   2. promoted, full: the tool's last call failed argument validation.
  *   3a. essential, compact past the budget: the write tool a change request
  *      names and its server's lookup tools (`essential`; A/B 2026-12-01 F1:
@@ -24,12 +31,17 @@
  *      that does not fit, so a large relevant tool is never passed over for a
  *      smaller less relevant one.
  *   4. everything else: one index line (name and purpose). On native FC it
- *      ships as a callable stub (name, purpose, no parameters; outside the
- *      budget, its tokens on the entry), elsewhere as a line of the index
- *      text. A call resolves; a success pins the tool and an argument error
+ *      ships as a callable stub (name, purpose, no parameters), billed in
+ *      `spent` against the budget in the same relevance order as rule 3; the
+ *      first stub that does not fit and every stub after it are dropped (no
+ *      entry: not on the wire, still callable by name). Elsewhere it is a line
+ *      of the index text, which costs no wire tokens. A call resolves; a
+ *      success pins the tool at compact (rule 1c) and an argument error
  *      promotes it to full from the next turn on. If no
  *      domain tool would carry a schema, the first candidate ships compact
  *      anyway (`floor`), so the model is never left with harness tools only.
+ *      (A/B 2026-12-01 G1: 30-32 uncounted stubs cost 1.8-2.2K tokens per
+ *      call, outside a 4,000 budget, and none was called in 300 runs.)
  *
  * "all" ships every tool full and ignores the budget. "disclosed" (strict
  * `discover`, and lazy disclosure without the index) only presents a set that
@@ -64,7 +76,7 @@ export interface ToolSchemaAllocation {
   readonly mode: ToolAllocatorMode;
   /** One entry per candidate tool, keyed by name. */
   readonly entries: ReadonlyMap<string, ToolAllocationEntry>;
-  /** Wire tokens of every `full`/`compact` tool (index stubs are outside the budget; their tokens are on their entries). */
+  /** Wire tokens of every `full`/`compact` tool plus every native-FC index stub (rule 4 bills stubs against the budget). */
   readonly spent: number;
   /** The budget the fill ran against. Absent in "all" mode (no budget). */
   readonly budget?: number;
@@ -78,8 +90,8 @@ export interface SchemaCost {
   readonly compact: (ts: ToolSchema) => number;
   /**
    * An `index` tool's wire stub (native FC only; wire-parameter-schema.ts
-   * `INDEX_STUB_WIRE_PROFILE`). Recorded on the entry; stubs ride outside the
-   * budget and outside `spent`. Absent: index lines cost no wire tokens.
+   * `INDEX_STUB_WIRE_PROFILE`). Recorded on the entry and billed in `spent`
+   * against the budget (rule 4). Absent: index lines cost no wire tokens.
    */
   readonly index?: (ts: ToolSchema) => number;
 }
@@ -93,6 +105,12 @@ export interface AllocatorInput {
   readonly pinned: ReadonlySet<string>;
   /** Tools whose last call failed argument validation (see {@link argumentErrorTools}). */
   readonly promoted: ReadonlySet<string>;
+  /**
+   * Tools pinned only by a successful call that ran at compact or as an index
+   * stub (rule 1c, see {@link compactSuccessTools}): they ship compact. A name
+   * also in `pinned` or `promoted` ships by that rule. Absent: none.
+   */
+  readonly succeeded?: ReadonlySet<string>;
   /** Relevance order, most relevant first. Names outside `tools` are ignored. */
   readonly ranked: readonly string[];
   /**
@@ -170,6 +188,24 @@ export function argumentErrorTools(steps: readonly ReasoningStep[]): ReadonlySet
   return new Set([...last].filter(([, err]) => err).map(([name]) => name));
 }
 
+/**
+ * Rule 1c's input: tools with a successful call this run and no
+ * argument-validation failure anywhere in it. Under "auto" such a tool
+ * succeeded at compact or as an index stub, so it stays compact. A tool with
+ * an argument error earlier in the run was promoted to full (rule 2) before it
+ * succeeded, so it is left out and its success pins it full.
+ */
+export function compactSuccessTools(steps: readonly ReasoningStep[]): ReadonlySet<string> {
+  const argumentError = new Set<string>();
+  for (const s of steps) {
+    const r = s.metadata?.observationResult;
+    if (s.type === "observation" && r?.success === false && !isToolGateRefusal(s) && ARGUMENT_ERROR.test(s.content)) {
+      argumentError.add(r.toolName);
+    }
+  }
+  return new Set([...calledOkTools(steps)].filter((name) => !argumentError.has(name)));
+}
+
 /** True for a harness affordance (always pinned, never budgeted). */
 const isHarness = (ts: ToolSchema): boolean => ts.scope === "harness" || (ts.scope !== "domain" && META_TOOL_SET.has(ts.name));
 
@@ -183,7 +219,7 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
   const set = (ts: ToolSchema, presentation: ToolPresentation, reason: ToolAllocationReason): number => {
     const tokens = presentation === "full" ? cost.full(ts) : presentation === "compact" ? cost.compact(ts) : (cost.index?.(ts) ?? 0);
     entries.set(ts.name, { presentation, reason, tokens });
-    return presentation === "index" ? 0 : tokens;
+    return tokens;
   };
 
   if (input.mode === "all") {
@@ -199,6 +235,7 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
     if (isHarness(ts)) spent += set(ts, "full", "pinned");
     else if (input.promoted.has(ts.name)) spent += set(ts, "full", "promoted");
     else if (input.pinned.has(ts.name)) spent += set(ts, local ? "compact" : "full", "pinned");
+    else if (input.succeeded?.has(ts.name) === true) spent += set(ts, "compact", "pinned");
     else if (input.mode === "disclosed") spent += set(ts, local ? "compact" : "full", "disclosed");
     else rest.push(ts);
   }
@@ -228,10 +265,19 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
   const shipsDomain = tools.some((ts) => !isHarness(ts) && entries.has(ts.name));
   const leftover = rest.filter((ts) => !entries.has(ts.name));
   const floorPick = !shipsDomain ? (ranked.find((ts) => !entries.has(ts.name)) ?? leftover[0]) : undefined;
-  for (const ts of rest) {
+  if (floorPick !== undefined) spent += set(floorPick, "compact", "floor");
+  // Index lines in relevance order. A native-FC stub costs wire tokens and is
+  // billed against the budget; the first that does not fit and every one after
+  // it are dropped (no entry), so stubs never push `spent` past the budget.
+  let stubsFit = true;
+  for (const ts of [...ranked, ...rest.filter((t) => !rankedNames.has(t.name))]) {
     if (entries.has(ts.name)) continue;
-    if (ts === floorPick) spent += set(ts, "compact", "floor");
-    else set(ts, "index", rankedNames.has(ts.name) ? "budget" : "index");
+    const stub = cost.index?.(ts) ?? 0;
+    if (stub > 0 && (!stubsFit || spent + stub > input.budget)) {
+      stubsFit = false;
+      continue;
+    }
+    spent += set(ts, "index", rankedNames.has(ts.name) ? "budget" : "index");
   }
   // Keep `entries` in `tools` order for a stable trace.
   const ordered = new Map(tools.flatMap((ts) => {

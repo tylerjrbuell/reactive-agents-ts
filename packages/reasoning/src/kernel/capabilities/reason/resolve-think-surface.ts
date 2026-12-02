@@ -29,7 +29,7 @@ import type { ToolSchema } from "../attend/tool-formatting.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { resolveCapability as resolveModelCapability } from "@reactive-agents/llm-provider";
 import { schemaCostFor } from "./wire-parameter-schema.js";
-import { argumentErrorTools, calledOkTools } from "./tool-schema-allocator.js";
+import { argumentErrorTools, calledOkTools, compactSuccessTools } from "./tool-schema-allocator.js";
 import { RunEnvelope } from "../../envelope/run-envelope.js";
 
 /** Explicit param surface for {@link resolveThinkToolSurface}. */
@@ -239,6 +239,7 @@ export function resolveThinkToolSurface(params: ResolveThinkSurfaceParams) {
         focused: Option.getOrUndefined(yield* Effect.serviceOption(RunEnvelope))?.rails.focusedTools ?? [],
         calledOk: calledOkTools(state.steps),
         argumentErrors: argumentErrorTools(state.steps),
+        compactSuccess: compactSuccessTools(state.steps),
       },
     });
     // Run posture (plan): the model is OFFERED only the posture-allowed surface.

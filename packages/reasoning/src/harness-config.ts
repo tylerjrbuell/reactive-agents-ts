@@ -79,11 +79,12 @@ export function resolveToolSchemaBudget(
 export interface HarnessConfig {
   /** Per-iteration lazy tool disclosure. Default ON. (`RA_LAZY_TOOLS=0`) */
   readonly lazyDisclosure?: boolean;
-  /** Register the `discover-tools` meta-tool. Default OFF (on only in `"discover"`). (`RA_TOOL_DISCOVERY`) */
+  /** Register the `discover-tools` meta-tool. Default: the tier's disclosure mode (off under `"auto"` and `"full"`), else ON. (`RA_TOOL_DISCOVERY`) */
   readonly toolDiscovery?: boolean;
   /**
    * The tool schema allocator with its index of tools that ship no schema
-   * (disclosure `"auto"`). Default ON. (`RA_TOOL_INDEX=0` turns it off.)
+   * (disclosure `"auto"`). Default: the tier's disclosure mode (on for local
+   * and mid, off for large and frontier), else OFF. (`RA_TOOL_INDEX`)
    */
   readonly toolIndex?: boolean;
   /** Cap on entries in that index. Unset ⇒ the tier profile decides. (`RA_TOOL_INDEX_MAX_ENTRIES`) */
@@ -645,7 +646,8 @@ export function resolveHarnessConfig(
     config.lazyDisclosure,
     lazyDisclosureEnabled(profileDefault.lazyDisclosure),
   );
-  // Discovery is off by default ("auto" lists hidden tools in the index); with
+  // Discovery follows the tier's disclosure mode (`profileDefault`), else on
+  // ("auto" turns it off and lists hidden tools in the index instead); with
   // pruning explicitly off there is nothing to discover either way.
   const toolDiscoveryFallback =
     config.lazyDisclosure === false ? false : toolDiscoveryEnabled(profileDefault.toolDiscovery);
@@ -702,12 +704,19 @@ export const defaultResolvedHarness = (): ResolvedHarness => resolveHarnessConfi
 /**
  * The disclosure postures a `ContextProfile` or `.withTools({ disclosure })`
  * can name (spec 2026-12-01-tool-schema-allocator):
- *   - `"auto"` (the default on every tier): the tool schema allocator sizes
- *     the tools array within `toolSchemaBudget` (tool-schema-allocator.ts).
+ *   - `"auto"`: the tool schema allocator sizes the tools array within
+ *     `toolSchemaBudget` (tool-schema-allocator.ts). The default on the local
+ *     and mid tiers; opt-in on large and frontier (ablation gate OPT-IN,
+ *     2026-12-01, ledger entry 04f171eb).
  *   - `"full"` (public `"all"`): every permitted tool at full schema, no budget.
  *   - `"discover"`: no domain schemas until the model calls `discover-tools`;
- *     discovered tools then ship by the allocator's pinned rule.
+ *     discovered tools then ship by the allocator's pinned rule. The default on
+ *     large and frontier, as a tier default in its non-strict form (lazy
+ *     disclosure with `discover-tools`).
  *   - `"index"`: deprecated alias of `"auto"`.
+ *
+ * The per-tier default is `CONTEXT_PROFILES[tier].toolDisclosureMode`, read
+ * through `defaultToolDisclosureMode` (context-profile.ts).
  */
 export type ToolDisclosureMode = "full" | "discover" | "auto" | "index";
 

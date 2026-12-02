@@ -9,7 +9,7 @@
  *
  * The public values map onto the internal modes (spec
  * 2026-12-01-tool-schema-allocator, "Public API (DX)"): `auto` → `auto` (the
- * tool schema allocator, the default on every tier), `all` → `full`,
+ * tool schema allocator), `all` → `full`,
  * `discover` → `discover`, and the deprecated `index` → `auto`.
  * `schemaBudget` is the allocator's tools-array budget (harness
  * `toolSchemaBudget`); `all` ignores it.
@@ -20,11 +20,14 @@
  *      switches, then the `RA_LAZY_TOOLS` / `RA_TOOL_DISCOVERY` / `RA_TOOL_INDEX`
  *      env flags
  *   3. `contextProfile.toolDisclosureMode`
- *   4. the default, `auto`
+ *   4. the tier default, `CONTEXT_PROFILES[tier].toolDisclosureMode` (reasoning's
+ *      `defaultToolDisclosureMode`): `auto` on local and mid, `discover` on
+ *      large and frontier, where `auto` is opt-in (ablation gate OPT-IN,
+ *      2026-12-01, ledger entry 04f171eb)
  * The winner, its source and the budget are recorded on
  * `run-started.config.disclosure`.
  */
-import { DEFAULT_TOOL_SCHEMA_BUDGET, fromDisclosureMode } from "@reactive-agents/reasoning";
+import { DEFAULT_TOOL_SCHEMA_BUDGET, defaultToolDisclosureMode, fromDisclosureMode } from "@reactive-agents/reasoning";
 import type { HarnessConfig, ResolvedHarness, ToolDisclosureMode } from "@reactive-agents/reasoning";
 import type { ReactiveAgentsConfig } from "../types.js";
 
@@ -54,8 +57,8 @@ const INTERNAL_MODE: Readonly<Record<ToolDisclosure, ToolDisclosureMode>> = {
 
 /** The one-line notice for the deprecated `"index"` value. */
 export const INDEX_ALIAS_NOTICE =
-  `withTools({ disclosure: "index" }) is deprecated: it is an alias of "auto" (the default). ` +
-  `Use "auto", or leave disclosure unset.`;
+  `withTools({ disclosure: "index" }) is deprecated: it is an alias of "auto". ` +
+  `Use "auto" (the default on local and mid tiers).`;
 
 /**
  * A notice that prints at most once for the life of its noticer. `fired`
@@ -156,6 +159,10 @@ export function resolveDisclosure(
   const harness = config.reasoningOptions?.harness;
   if (DISCLOSURE_SWITCHES.some((k) => harness?.[k] !== undefined)) return at(mode, "harness");
   if (DISCLOSURE_ENV_FLAGS.some((k) => (env[k] ?? "") !== "")) return at(mode, "env");
-  if (config.contextProfile?.toolDisclosureMode !== undefined) return at(mode, "profile");
+  // A profile naming its own tier's default reports "default": the builder's
+  // auto-resolved profile carries the tier table's value (resolveProfileWithWindow).
+  const named = config.contextProfile?.toolDisclosureMode;
+  const tierDefault = defaultToolDisclosureMode({ tier: config.contextProfile?.tier }, config.provider);
+  if (named !== undefined && (named === "index" ? "auto" : named) !== tierDefault) return at(mode, "profile");
   return at(mode, "default");
 }

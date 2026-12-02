@@ -119,6 +119,7 @@ export {
   ContextProfileSchema,
   CONTEXT_PROFILES,
   mergeProfile,
+  defaultToolDisclosureMode,
   resolveProfile,
   resolveProfileWithWindow,
   buildEnvironmentContext,

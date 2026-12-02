@@ -1,5 +1,6 @@
 import { describe, expect, it, afterEach } from "bun:test";
 import { resolveHarnessConfig, fromDisclosureMode } from "./harness-config.js";
+import { CONTEXT_PROFILES, defaultToolDisclosureMode } from "./context/context-profile.js";
 
 const ENV_KEYS = [
   "RA_LAZY_TOOLS", "RA_TOOL_DISCOVERY", "RA_TOOL_INDEX", "RA_VERBOSE_RULES",
@@ -15,10 +16,65 @@ describe("resolveHarnessConfig — precedence", () => {
     const r = resolveHarnessConfig();
     expect(r.lazyDisclosure).toBe(true);
     expect(r.verboseRules).toBe(false);
-    // Disclosure "auto" by default (2026-12-01): the allocator's index on, discovery off.
-    expect(r.toolIndex).toBe(true);
-    expect(r.toolDiscovery).toBe(false);
+    // With no tier default filling the hole, the built-in fallback is
+    // discover: the allocator's index off, discovery on.
+    expect(r.toolIndex).toBe(false);
+    expect(r.toolDiscovery).toBe(true);
   });
+});
+
+// Owner decision 2026-12-01 (after the allocator's ablation gate returned
+// OPT-IN, ledger 04f171eb): local and mid default to "auto", the measured
+// replacement for their deleted index/hybrid defaults; large and frontier
+// keep "discover", where "auto" stays opt-in. The tier table
+// (CONTEXT_PROFILES[tier].toolDisclosureMode, read via
+// defaultToolDisclosureMode) is the one owner.
+// RED-ON-CUT (run 2026-12-01, restored after): set any tier's
+// `toolDisclosureMode` to the other mode -> "each tier" and "resolves" fail;
+// drop the explicit-mode short-circuit in defaultToolDisclosureMode ->
+// "explicit auto on large" fails.
+describe("per-tier disclosure default", () => {
+  const AUTO = { lazy: true, index: true, discovery: false };
+  const DISCOVER = { lazy: true, index: false, discovery: true };
+  const EXPECTED = { local: "auto", mid: "auto", large: "discover", frontier: "discover" } as const;
+  const switches = (r: ReturnType<typeof resolveHarnessConfig>) => ({ lazy: r.lazyDisclosure, index: r.toolIndex, discovery: r.toolDiscovery });
+
+  it("each tier: local and mid auto, large and frontier discover", () => {
+    for (const tier of Object.keys(EXPECTED) as (keyof typeof EXPECTED)[]) {
+      expect({ tier, mode: defaultToolDisclosureMode({ tier }) }).toEqual({ tier, mode: EXPECTED[tier] });
+      expect(CONTEXT_PROFILES[tier].toolDisclosureMode).toBe(EXPECTED[tier]);
+    }
+  });
+
+  it("each tier's default resolves to its switches (the runtime passes it as the profile default)", () => {
+    for (const tier of Object.keys(EXPECTED) as (keyof typeof EXPECTED)[]) {
+      const r = resolveHarnessConfig({}, fromDisclosureMode(defaultToolDisclosureMode({ tier })));
+      expect({ tier, ...switches(r) }).toEqual({ tier, ...(EXPECTED[tier] === "auto" ? AUTO : DISCOVER) });
+      // A tier default never makes discover strict.
+      expect(r.disclosureMode).toBeUndefined();
+    }
+  });
+
+  it("no tier: the runner's fallback tier (local on Ollama, else mid)", () => {
+    expect(defaultToolDisclosureMode(undefined, "ollama")).toBe("auto");
+    expect(defaultToolDisclosureMode(undefined, "anthropic")).toBe("auto");
+    expect(defaultToolDisclosureMode({ tier: "frontier" }, "ollama")).toBe("discover");
+  });
+
+  it("explicit auto on large wins over the tier default", () => {
+    expect(defaultToolDisclosureMode({ tier: "large", toolDisclosureMode: "auto" })).toBe("auto");
+    const r = resolveHarnessConfig(fromDisclosureMode("auto"), fromDisclosureMode(defaultToolDisclosureMode({ tier: "large" })));
+    expect(switches(r)).toEqual(AUTO);
+    expect(r.disclosureMode).toBe("auto");
+  });
+
+  it("explicit discover on local wins over the tier default", () => {
+    const r = resolveHarnessConfig(fromDisclosureMode("discover"), fromDisclosureMode(defaultToolDisclosureMode({ tier: "local" })));
+    expect(switches(r)).toEqual(DISCOVER);
+  });
+});
+
+describe("resolveHarnessConfig — precedence (budgets, env, config)", () => {
 
   it("carries toolSchemaBudget only when set, clamped to a whole number >= 500", () => {
     expect("toolSchemaBudget" in resolveHarnessConfig()).toBe(false);
@@ -108,10 +164,10 @@ describe("resolveHarnessConfig — lazyDisclosure cross-field coupling (Finding 
     expect(r.verboseRules).toBe(true);
   });
 
-  it("config-only lazyDisclosure:true keeps the default (discovery off) and verboseRules off", () => {
+  it("config-only lazyDisclosure:true keeps the default (discovery on) and verboseRules off", () => {
     const r = resolveHarnessConfig({ lazyDisclosure: true });
     expect(r.lazyDisclosure).toBe(true);
-    expect(r.toolDiscovery).toBe(false);
+    expect(r.toolDiscovery).toBe(true);
     expect(r.verboseRules).toBe(false);
   });
 

@@ -3,8 +3,9 @@
 // must reach `resolveHarnessConfig` and change the resolved harness. Before
 // this fix, `fromDisclosureMode()` was exported and unit-tested in isolation
 // but had zero production callers — every tier's disclosure preset was inert.
-// Since 2026-12-01 there are no per-tier presets: unset resolves to "auto"
-// (the tool schema allocator) on every tier.
+// Since 2026-12-01 the per-tier default is CONTEXT_PROFILES[tier].toolDisclosureMode
+// (owner decision after the allocator's OPT-IN gate): "auto" on local and mid,
+// "discover" on large and frontier.
 //
 // Cutting the `disclosureFloor(config)` call from `buildRunEnvelopeFromConfig`
 // turns the explicit-profile cases below red.
@@ -17,12 +18,20 @@ const withProfile = (patch: Partial<ReactiveAgentsConfig>): ReactiveAgentsConfig
   defaultReactiveAgentsConfig("test-agent", patch);
 
 describe("buildRunEnvelopeFromConfig — disclosure-mode floor (F-4)", () => {
-  it("no explicit profile ⇒ auto (lazy + index, no discover-tools) on any provider or tier", () => {
-    for (const patch of [{}, { provider: "ollama" as const }, { contextProfile: { tier: "frontier" as const } }]) {
-      const envelope = buildRunEnvelopeFromConfig(withProfile(patch));
-      expect(envelope.harness.lazyDisclosure).toBe(true);
-      expect(envelope.harness.toolDiscovery).toBe(false);
-      expect(envelope.harness.toolIndex).toBe(true);
+  it("no explicit mode ⇒ the tier default: auto on local and mid (and no tier), discover on large and frontier", () => {
+    const AUTO = { lazy: true, discovery: false, index: true };
+    const DISCOVER = { lazy: true, discovery: true, index: false };
+    const cases = [
+      [{}, AUTO], // no tier, not Ollama ⇒ mid
+      [{ provider: "ollama" as const }, AUTO], // no tier, Ollama ⇒ local
+      [{ contextProfile: { tier: "local" as const } }, AUTO],
+      [{ contextProfile: { tier: "mid" as const } }, AUTO],
+      [{ contextProfile: { tier: "large" as const } }, DISCOVER],
+      [{ contextProfile: { tier: "frontier" as const } }, DISCOVER],
+    ] as const;
+    for (const [patch, expected] of cases) {
+      const h = buildRunEnvelopeFromConfig(withProfile(patch)).harness;
+      expect({ patch, lazy: h.lazyDisclosure, discovery: h.toolDiscovery, index: h.toolIndex }).toEqual({ patch, ...expected });
     }
   });
 

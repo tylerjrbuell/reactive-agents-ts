@@ -5,7 +5,7 @@
 // real Notion `inputSchema`s) plus the bench's two `defineTool` data tools,
 // built the way the runtime builds them (`mcpInputSchemaToParameters` + the
 // tool service's MCP registration; `defineTool(...).definition`), under the
-// tool schema allocator (default disclosure "auto", budget 4,000 tokens; spec
+// tool schema allocator (disclosure "auto", opt-in, budget 4,000 tokens; spec
 // wiki/Architecture/Design-Specs/2026-12-01-tool-schema-allocator.md).
 //
 // Defects found zero-token before the allocator, still pinned through it
@@ -21,8 +21,9 @@
 //   5. a harness tool (`recall`) rode the index onto the native-FC wire.
 // And the allocator's own contract end to end: every wire entry is the tool at
 // its allocated presentation, the per-call schema manifest (llm-exchange
-// `toolSchemas`, 2e572fd30) bills exactly the allocator's spend plus the index
-// stubs, and on native FC every `index` tool is a callable stub (no index text).
+// `toolSchemas`, 2e572fd30) bills exactly the allocator's spend (index stubs
+// included since G1, 2026-12-01), and on native FC every `index` tool is a
+// callable stub (no index text).
 // A/B 2026-12-01 (F1): `notion-search` and `notion-fetch` ship at least compact
 // on turn 1 for every csf task (the requested-write rule).
 //
@@ -141,7 +142,7 @@ const base: ToolSurfaceInputs = {
   pruneMinTools: 15,
   augmented: AUGMENTED,
   allowedTools: ALLOWED,
-  harness: resolveHarnessConfig(),
+  harness: resolveHarnessConfig(fromDisclosureMode("auto")),
 };
 const names = (xs: readonly ToolSchema[]) => xs.map((t) => t.name);
 
@@ -174,9 +175,13 @@ describe("defect 1 (unit): the allocator bills the wire that ships", () => {
     for (const task of TASKS) {
       for (const tier of ["local", "mid"] as const) {
         const { surface, wireTokens, budget } = turnOne(task.prompt, tier);
-        expect(wireTokens).toBeLessThanOrEqual(budget);
+        // Native-FC index stubs are billed in `spent` too (A/B 2026-12-01 G1).
+        const stubTokens = [...(surface.allocation?.entries.values() ?? [])]
+          .filter((e) => e.presentation === "index")
+          .reduce((n, e) => n + e.tokens, 0);
+        expect(wireTokens + stubTokens).toBeLessThanOrEqual(budget);
         expect(wireTokens).toBeGreaterThan(budget / 2);
-        expect(surface.allocation?.spent).toBe(wireTokens);
+        expect(surface.allocation?.spent).toBe(wireTokens + stubTokens);
         expect(surface.allocation?.overrun).toBe(0);
       }
     }
@@ -233,10 +238,12 @@ describe("defect 2 (fill): relevance order ships the needed write tool", () => {
     expect(rankToolsByRelevance(TASKS[0].prompt, NOTION)[0]?.name).toBe("notion/notion-create-pages");
   });
 
-  it("a tight budget ships the top-ranked write tool and indexes the rest, never the reverse", () => {
+  it("a tight budget ships the top-ranked write tool and leaves the rest off the schema list, never the reverse", () => {
     const { surface } = turnOne(TASKS[1].prompt, "local", 1200);
     expect(names(surface.visible)).toContain("notion/notion-update-page");
-    expect(surface.allocation?.entries.get("notion/notion-create-pages")?.presentation).toBe("index");
+    // No schema: an index stub, or dropped when no stub fits the budget (G1).
+    expect(names(surface.visible)).not.toContain("notion/notion-create-pages");
+    expect(surface.allocation?.entries.get("notion/notion-create-pages")?.presentation ?? "index").toBe("index");
   });
 });
 
@@ -304,7 +311,7 @@ const CANNED: readonly StreamEvent[] = [
   { type: "usage", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, estimatedCost: 0 } },
 ];
 
-/** Turn 1 of the bench's agent (ollama qwen3:4b at 32K, default disclosure "auto"). */
+/** Turn 1 of the bench's agent (ollama qwen3:4b at 32K, disclosure "auto"). */
 async function captureTurnOne(
   task: string,
   profile: ContextProfile,
@@ -336,7 +343,7 @@ async function captureTurnOne(
       task,
       availableToolSchemas: AUGMENTED,
       allowedTools: ALLOWED,
-      harness: resolveHarnessConfig(),
+      harness: resolveHarnessConfig(fromDisclosureMode("auto")),
       providerName: "ollama",
       modelId: "qwen3:4b",
     },
@@ -383,12 +390,19 @@ describe("end to end: the bench agent's turn-1 wire request under the allocator"
           expect(JSON.stringify(entry)).toBe(JSON.stringify(toWireTool(kernel, wireProfileFor(p ?? "full"))));
         }
         // The llm-exchange schema manifest (2e572fd30) agrees with the allocator's
-        // record: the budgeted spend plus the index stubs' tokens (outside the budget).
+        // record: the spend, index stubs included (A/B 2026-12-01 G1), within the budget.
         const manifest = request.traceContext?.toolSchemas;
         expect(manifest?.tools.map((t) => t.name)).toEqual(shipped);
-        const stubTokens = [...allocation.entries.values()].filter((e) => e.presentation === "index").reduce((n, e) => n + e.tokens, 0);
-        expect(stubTokens).toBeGreaterThan(0);
-        expect(manifest?.tools.reduce((n, t) => n + t.tokens, 0)).toBe(allocation.spent + stubTokens);
+        expect(manifest?.tools.reduce((n, t) => n + t.tokens, 0)).toBe(allocation.spent);
+        expect(allocation.spent).toBeLessThanOrEqual(allocation.budget ?? 0);
+        // A Notion tool with no entry was dropped only because its stub did not fit;
+        // it is on neither the wire nor the prompt.
+        const dropped = NOTION.filter((t) => !allocation.entries.has(t.name));
+        for (const t of dropped) {
+          expect(allocation.spent + (COST.index?.(t) ?? 0)).toBeGreaterThan(allocation.budget ?? 0);
+          expect(shipped).not.toContain(t.name.replace(/\//g, "_"));
+          expect(request.systemPrompt).not.toContain(`- ${t.name}:`);
+        }
         // tool-surface-resolved publishes the allocation as core's structured
         // record (entries an array, in allocation order), its spent is the
         // manifest's total, and no reason string re-encodes it.
@@ -402,13 +416,14 @@ describe("end to end: the bench agent's turn-1 wire request under the allocator"
           budget: allocation.budget,
           overrun: allocation.overrun,
         });
-        expect(published?.spent).toBe((manifest?.tools.reduce((n, t) => n + t.tokens, 0) ?? 0) - stubTokens);
+        expect(published?.spent).toBe(manifest?.tools.reduce((n, t) => n + t.tokens, 0) ?? 0);
         for (const r of resolved[0]!.reasons) expect(r.reason).not.toContain("[schema=");
         // Native FC: every index tool is a callable stub on the wire (name, purpose, no
         // parameters), and the prompt carries no index text (A/B 2026-12-01: an index
         // line was uncallable, 0 promotions in 75 runs).
         const indexed = NOTION.filter((t) => allocation.entries.get(t.name)?.presentation === "index");
-        expect(indexed.length).toBeGreaterThan(0);
+        // Every Notion tool ships a schema, ships a stub, or was dropped by the budget.
+        expect(indexed.length + dropped.length).toBeGreaterThan(0);
         for (const t of indexed) {
           expect(request.systemPrompt).not.toContain(`- ${t.name}:`);
           const stub = wire.find((w) => w.name === t.name.replace(/\//g, "_"));

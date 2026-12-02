@@ -189,11 +189,11 @@ export interface ToolsOptions extends Pick<ToolsConfig, 'riskLevels' | 'maxCalls
      */
     readonly builtins?: boolean | string | readonly string[]
     /**
-     * How the permitted tools are shown: `"auto"` (default; the tool schema
-     * allocator fits them within `schemaBudget`), `"all"` (every tool at full
-     * schema, no budget), `"discover"` (no domain schemas until the model calls
-     * `discover-tools`); `"index"` is a deprecated alias of `"auto"`. Never
-     * changes which tools are permitted; recorded on `run-started.config.disclosure`.
+     * How the permitted tools are shown: `"auto"` (the tool schema allocator fits them
+     * within `schemaBudget`), `"all"` (every tool at full schema, no budget), `"discover"`
+     * (no domain schemas until the model calls `discover-tools`); `"index"` is a deprecated
+     * alias of `"auto"`. Unset: the tier default, `"auto"` on local and mid, `"discover"`
+     * on large and frontier. Never changes which tools are permitted; recorded on `run-started.config.disclosure`.
      */
     readonly disclosure?: ToolDisclosure
     /** Tools-array tokens per turn for `"auto"`: an integer >= 500. Default 4,000; `"all"` ignores it. */

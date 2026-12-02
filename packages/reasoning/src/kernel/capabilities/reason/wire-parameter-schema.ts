@@ -33,8 +33,9 @@ export interface WireToolProfile {
  * one-line purpose, an empty parameter object). An index line in the prompt is
  * not callable there: the model calls only listed functions (A/B 2026-12-01:
  * 0 index promotions in 75 runs). A stub call runs; an argument error promotes
- * the tool to its full schema next turn, a success pins it
- * (tool-schema-allocator.ts rules 1-2). Costs about what its index line did.
+ * the tool to its full schema next turn, a success pins it at compact
+ * (tool-schema-allocator.ts rules 1c and 2). Billed against the tools-array
+ * budget (rule 4).
  */
 export const INDEX_STUB_WIRE_PROFILE: WireToolProfile = { compactProfile: true, compactMode: "summary", stub: true };
 

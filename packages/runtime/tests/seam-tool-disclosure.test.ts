@@ -6,7 +6,7 @@
  *
  * Precedence, highest first: `.withTools({ disclosure })` > deprecated
  * `.withHarness` switches > `RA_*` env flags > `contextProfile.toolDisclosureMode`
- * > the default, `"auto"`, on every tier. Mapping: auto→auto, all→full,
+ * > the tier default (`"auto"` on local and mid, `"discover"` on large and frontier). Mapping: auto→auto, all→full,
  * discover→discover, index→auto (deprecated alias, one notice per process).
  * Unset ⇒ the envelope's harness input is the caller's object unchanged.
  */
@@ -130,15 +130,33 @@ describe("precedence: withTools > harness > env > profile > default", () => {
     expect(disclosureOf(c)).toEqual({ mode: "discover", source: "profile", schemaBudget: 4000 });
   });
 
-  it("the default is auto on every tier (no per-tier mode)", () => {
-    const expected = { mode: "auto", source: "default", schemaBudget: 4000 } as const;
-    expect(disclosureOf(cfg({}))).toEqual(expected);
-    expect(disclosureOf(cfg({ provider: "ollama" }))).toEqual(expected);
-    for (const tier of ["local", "mid", "large", "frontier"] as const) {
+  it("the default is per tier: auto on local and mid, discover on large and frontier", () => {
+    const auto = { mode: "auto", source: "default", schemaBudget: 4000 } as const;
+    const discover = { mode: "discover", source: "default", schemaBudget: 4000 } as const;
+    expect(disclosureOf(cfg({}))).toEqual(auto);
+    expect(disclosureOf(cfg({ provider: "ollama" }))).toEqual(auto);
+    for (const [tier, expected, sw] of [
+      ["local", auto, AUTO],
+      ["mid", auto, AUTO],
+      ["large", discover, { lazy: true, discovery: true, index: false }],
+      ["frontier", discover, { lazy: true, discovery: true, index: false }],
+    ] as const) {
       const c = cfg({ contextProfile: { tier } });
-      expect(disclosureOf(c)).toEqual(expected);
-      expect(switches(c)).toEqual(AUTO);
+      expect({ tier, d: disclosureOf(c) }).toEqual({ tier, d: expected });
+      expect({ tier, s: switches(c) }).toEqual({ tier, s: sw });
+      // A profile naming its own tier's default (the builder's auto-resolved
+      // profile) still reports source "default".
+      expect(disclosureOf(cfg({ contextProfile: { tier, toolDisclosureMode: expected.mode } }))).toEqual(expected);
     }
+  });
+
+  it("explicit auto on a large tier wins over its discover default", () => {
+    const c = cfg({ toolDisclosure: "auto", contextProfile: { tier: "large" } });
+    expect(disclosureOf(c)).toEqual({ mode: "auto", source: "withTools", schemaBudget: 4000 });
+    expect(switches(c)).toEqual(AUTO);
+    const viaProfile = cfg({ contextProfile: { tier: "large", toolDisclosureMode: "auto" } });
+    expect(disclosureOf(viaProfile)).toEqual({ mode: "auto", source: "profile", schemaBudget: 4000 });
+    expect(switches(viaProfile)).toEqual(AUTO);
   });
 
   it("schemaBudget: withTools beats .withHarness and the profile; the profile beats the default", () => {

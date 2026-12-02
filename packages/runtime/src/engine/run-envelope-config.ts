@@ -19,6 +19,7 @@
 import {
   buildRunEnvelope,
   wrapApprovalDecider,
+  defaultToolDisclosureMode,
   fromDisclosureMode,
 } from "@reactive-agents/reasoning";
 import type { BuildRunEnvelopeOptions, RunEnvelopeData } from "@reactive-agents/reasoning";
@@ -29,10 +30,11 @@ import { liveApprovalDecider, liveAskUser, withDecisionTimeout } from "./human-g
 
 /**
  * Resolve the disclosure-mode floor for the harness config: the profile's
- * explicit `toolDisclosureMode`, expanded to the real mechanism switches.
- * Unset ⇒ undefined, and the harness defaults resolve to `"auto"` (the tool
- * schema allocator) on every tier — the per-tier defaults were removed
- * 2026-12-01 (spec 2026-12-01-tool-schema-allocator).
+ * explicit `toolDisclosureMode`, else its tier's default
+ * (`CONTEXT_PROFILES[tier].toolDisclosureMode` via reasoning's
+ * `defaultToolDisclosureMode`: `auto` on local and mid, `discover` on large
+ * and frontier; no tier ⇒ `local` on Ollama, else `mid`, the runner's own
+ * fallback), expanded to the real mechanism switches.
  *
  * Closes F-4 (2026-08-24 external-research-convergence amendment): a profile's
  * `toolDisclosureMode` is read, not just declared. This is the floor, not the
@@ -41,8 +43,7 @@ import { liveApprovalDecider, liveAskUser, withDecisionTimeout } from "./human-g
  * disclosure })` wins over all of them (tool-disclosure.ts).
  */
 export function disclosureFloor(config: ReactiveAgentsConfig): BuildRunEnvelopeOptions["harness"] {
-  const mode = config.contextProfile?.toolDisclosureMode;
-  return mode ? fromDisclosureMode(mode) : undefined;
+  return fromDisclosureMode(defaultToolDisclosureMode(config.contextProfile, config.provider));
 }
 
 /**

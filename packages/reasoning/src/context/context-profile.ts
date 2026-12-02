@@ -84,8 +84,10 @@ export const ContextProfileSchema = Schema.Struct({
    *                discovered tools then ship by the allocator's pinned rule.
    *   "index"    — deprecated alias of "auto".
    *
-   * Unset ⇒ "auto" on every tier (the per-tier defaults were removed
-   * 2026-12-01). Explicit `.withReasoning({ contextProfile: { toolDisclosureMode } })`
+   * Each tier in `CONTEXT_PROFILES` sets one (`defaultToolDisclosureMode`):
+   * "auto" on local and mid, "discover" on large and frontier, where "auto"
+   * is opt-in (ablation gate OPT-IN, 2026-12-01, ledger entry 04f171eb).
+   * Explicit `.withReasoning({ contextProfile: { toolDisclosureMode } })`
    * or a `profileOverrides` entry sets it for the run.
    */
   toolDisclosureMode: Schema.optional(Schema.Literal("full", "discover", "auto", "index")),
@@ -155,6 +157,8 @@ export const CONTEXT_PROFILES: Record<ModelTier, ContextProfile> = {
     // the conservative probe ceiling so the pressure gate doesn't trip
     // prematurely even before that wiring lands.
     maxTokens: 32_768,
+    // Disclosure default per tier: see `defaultToolDisclosureMode`.
+    toolDisclosureMode: "auto",
   },
   mid: {
     tier: "mid",
@@ -164,6 +168,7 @@ export const CONTEXT_PROFILES: Record<ModelTier, ContextProfile> = {
     maxIterations: 10,
     temperature: 0.5,
     maxTokens: 32_768,
+    toolDisclosureMode: "auto",
   },
   large: {
     tier: "large",
@@ -173,6 +178,7 @@ export const CONTEXT_PROFILES: Record<ModelTier, ContextProfile> = {
     maxIterations: 10,
     temperature: 0.5,
     maxTokens: 32768,
+    toolDisclosureMode: "discover",
   },
   frontier: {
     tier: "frontier",
@@ -182,8 +188,35 @@ export const CONTEXT_PROFILES: Record<ModelTier, ContextProfile> = {
     maxIterations: 12,
     temperature: 0.6,
     maxTokens: 128000,
+    toolDisclosureMode: "discover",
   },
 };
+
+/**
+ * The tool disclosure mode a run gets when nothing names one: its tier's
+ * `CONTEXT_PROFILES[tier].toolDisclosureMode`. The tier table is the one owner
+ * of this default; the runtime reads it through this function
+ * (run-envelope-config.ts `disclosureFloor`).
+ *
+ * Owner decision 2026-12-01: `local` and `mid` default to `"auto"` (the tool
+ * schema allocator, the measured replacement for their deleted `index` and
+ * `hybrid` defaults: no regression and fewer tokens in the A/B,
+ * wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md).
+ * `large` and `frontier` keep `"discover"`: the ablation gate returned OPT-IN,
+ * so `"auto"` stays an explicit choice there.
+ *
+ * `profile.toolDisclosureMode` wins when set. With no `profile.tier`, the tier
+ * is the runner's own fallback (kernel/loop/runner.ts): `local` on Ollama,
+ * else `mid`.
+ */
+export function defaultToolDisclosureMode(
+  profile: Partial<Pick<ContextProfile, "tier" | "toolDisclosureMode">> | undefined,
+  providerName?: string,
+): NonNullable<ContextProfile["toolDisclosureMode"]> {
+  if (profile?.toolDisclosureMode !== undefined) return profile.toolDisclosureMode;
+  const tier: ModelTier = profile?.tier ?? (providerName === "ollama" ? "local" : "mid");
+  return CONTEXT_PROFILES[tier].toolDisclosureMode ?? "discover";
+}
 
 /**
  * Merge partial overrides into a base profile.

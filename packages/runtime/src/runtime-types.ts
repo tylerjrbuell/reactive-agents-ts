@@ -749,7 +749,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    * How permitted tools are shown to the model (`.withTools({ disclosure })`;
    * see `ToolsOptions.disclosure`). Wins over the deprecated harness switches,
    * the `RA_*` env flags and `contextProfile.toolDisclosureMode`. Never changes
-   * which tools are permitted. Default: undefined ("auto")
+   * which tools are permitted. Default: undefined (the tier default: "auto" on local and mid, "discover" on large and frontier)
    */
   toolDisclosure?: import("./engine/tool-disclosure.js").ToolDisclosure;
   /** Tools-array budget in tokens per turn (`ToolsOptions.schemaBudget`). Default: undefined (4,000) */

@@ -17,7 +17,7 @@
  *      moved here verbatim from think.ts, its unit pins unchanged)
  *   3. required-tools gate narrowing  (previously buildToolSchemas in
  *      context-utils.ts)
- * Under disclosure "auto" (the default since 2026-12-01) stage 2 is the tool
+ * Under disclosure "auto" (the local and mid tier default) stage 2 is the tool
  * schema allocator (tool-schema-allocator.ts): each permitted tool ships
  * full, compact or as an index line within the tools-array budget, and the
  * result's `allocation` carries that presentation for the wire and the trace.
@@ -413,6 +413,12 @@ export interface AllocatorSettings {
   readonly calledOk?: Iterable<string>;
   /** Tools whose last call failed argument validation (promoted to full). */
   readonly argumentErrors?: ReadonlySet<string>;
+  /**
+   * Under "auto": the successfully called tools that stay compact (rule 1c,
+   * `compactSuccessTools`). A called tool outside it is pinned full. Absent:
+   * every successfully called tool is pinned full.
+   */
+  readonly compactSuccess?: ReadonlySet<string>;
 }
 
 export interface ResolvedToolSurface {
@@ -568,18 +574,23 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       ? filterToolsByRelevance(inputs.taskText, effectiveSchemas).primary.map((ts) => ts.name)
       : [];
   const heuristicSet = new Set(heuristicRelevant);
-  const need = (tools: readonly ToolSchema[]): ReadonlySet<string> => toolNeedSignals(tools, {
+  const calledOk = [...(settings.calledOk ?? usedSet)];
+  const need = (tools: readonly ToolSchema[], called: readonly string[] = calledOk): ReadonlySet<string> => toolNeedSignals(tools, {
     required: inputs.requiredTools,
     focused: settings.focused ?? [],
-    calledOk: settings.calledOk ?? usedSet,
+    calledOk: called,
     discovered: discoveredSet,
     floor: [...(strictDiscover ? [] : (inputs.floorTools ?? [])), ...(stable ? (inputs.pin?.pinned ?? []) : [])],
   });
   const change = autoMode ? changeRanking(inputs, effectiveSchemas) : undefined;
+  // Rule 1c: a successful call pins the tool at the form it succeeded in
+  // (compact), unless it needed promotion to full first.
+  const compactSuccess = settings.compactSuccess ?? new Set<string>();
   const autoAllocation = autoMode ? allocateToolSchemas({
     mode: "auto",
     tools: effectiveSchemas,
-    pinned: need(effectiveSchemas),
+    pinned: need(effectiveSchemas, calledOk.filter((n) => !compactSuccess.has(n))),
+    succeeded: compactSuccess,
     promoted: settings.argumentErrors ?? new Set(),
     ranked: change?.ranked ?? [],
     ...(change !== undefined ? { essential: change.essential } : {}),
@@ -591,8 +602,12 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // Stage 2 — lazy disclosure / classification pruning (+ floors + guard).
   // Skipped when the domain set is within budget (see above) and under the
   // allocator, which decides the same thing by need, rank and budget.
+  // A tool ships when it carries a schema; an index line or a dropped stub (no entry) does not.
   const pruned = autoAllocation !== undefined
-    ? effectiveSchemas.filter((ts) => autoAllocation.entries.get(ts.name)?.presentation !== "index")
+    ? effectiveSchemas.filter((ts) => {
+        const p = autoAllocation.entries.get(ts.name)?.presentation;
+        return p === "full" || p === "compact";
+      })
     : withinBudget ? effectiveSchemas : computePromptSchemas({
     effectiveSchemas,
     lazyMode: inputs.lazyMode,
@@ -728,6 +743,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       if (entry?.presentation === "index") {
         const why = entry.reason === "budget" ? "relevant, but past the tool-schema budget" : "not ranked relevant to the task";
         reasons.set(name, `hidden: listed in the tool index (${why}; a call by name ships its full schema next turn)`);
+      } else if (autoAllocation !== undefined && entry === undefined && effectiveSchemas.some((ts) => ts.name === name)) {
+        reasons.set(name, "hidden: past the tool-schema budget (no room for its index stub; a call by name still resolves)");
       } else if (pressureCritical && !inputs.lazyMode) {
         reasons.set(name, "hidden: pressure-critical (final-answer only)");
       } else if (inputs.lazyMode) {
@@ -818,7 +835,10 @@ function shippedAllocation(allocation: ToolSchemaAllocation, visible: readonly T
     // A visible tool always carries a schema (defensive: the allocator never indexes a visible tool).
     else if (entry.presentation === "index") entries.set(ts.name, { presentation: "compact", reason: "pinned", tokens: cost.compact(ts) });
   }
-  const spent = visible.reduce((n, ts) => n + (entries.get(ts.name)?.tokens ?? 0), 0);
+  // `spent` = the visible tools' schemas plus the index stubs (rule 4 bills
+  // native-FC stubs against the budget; an index text line costs 0).
+  const stubs = [...entries.values()].reduce((n, e) => n + (e.presentation === "index" ? e.tokens : 0), 0);
+  const spent = visible.reduce((n, ts) => n + (entries.get(ts.name)?.tokens ?? 0), stubs);
   return {
     ...allocation,
     entries,

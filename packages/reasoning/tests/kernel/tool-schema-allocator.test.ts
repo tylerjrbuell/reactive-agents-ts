@@ -24,6 +24,8 @@ import { describe, it, expect } from "bun:test";
 import {
   allocateToolSchemas,
   argumentErrorTools,
+  calledOkTools,
+  compactSuccessTools,
   type AllocatorInput,
   type SchemaCost,
 } from "../../src/kernel/capabilities/reason/tool-schema-allocator.js";
@@ -171,14 +173,14 @@ const base = (over: Partial<ToolSurfaceInputs> = {}): ToolSurfaceInputs => ({
   missingRequiredTools: [],
   pruneMinTools: 15,
   taskText: "Read notion tool-3 and report the price",
-  harness: resolveHarnessConfig(),
+  harness: resolveHarnessConfig(fromDisclosureMode("auto")),
   allocator: { budget: 500, tier: "mid", cost: costOf() },
   ...over,
 });
 const visible = (s: ReturnType<typeof resolveToolSurface>) => s.visible.map((t) => t.name);
 
-describe("resolveToolSurface under the allocator (default disclosure: auto)", () => {
-  it("the default harness is auto: own tool pinned full, ranked tool compact, the rest indexed with a reason", () => {
+describe("resolveToolSurface under the allocator (disclosure: auto, opt-in)", () => {
+  it("auto: own tool pinned full, ranked tool compact, the rest indexed with a reason", () => {
     const s = resolveToolSurface(base());
     expect(s.allocation?.mode).toBe("auto");
     expect(s.allocation?.entries.get("coin-price")?.presentation).toBe("full");
@@ -250,5 +252,93 @@ describe("resolveToolSurface under the allocator (default disclosure: auto)", ()
     const after = resolveToolSurface(base({ harness: strict, augmented: [...MCP, META], discovered: ["notion/tool-2"], allocator: { budget: 500, tier: "local", cost: costOf() } }));
     expect(visible(after)).toContain("notion/tool-2");
     expect(after.allocation?.entries.get("notion/tool-2")).toMatchObject({ presentation: "compact", reason: "pinned" });
+  });
+});
+
+// ── G1: native-FC index stubs are billed against the budget ──────────────────
+// A/B 2026-12-01 (wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md):
+// 30-32 stubs at 61-68 tokens rode outside a 4,000 budget on every call.
+// RED-ON-CUT (run 2026-12-01, restored after): bill stubs as 0 again and never
+// drop them (rule 4's old `set(ts, "index", ...)` with no budget check) -> all
+// three G1 cells fail.
+describe("G1: index stubs count toward spent and never exceed the budget", () => {
+  const stubCost = (index = 15): SchemaCost => ({ ...costOf(), index: () => index });
+
+  it("stubs are billed in spent; the first that does not fit and the rest are dropped", () => {
+    const a = alloc({ tools: [tool("m/a"), tool("m/b"), tool("m/c"), tool("m/d")], budget: 100, cost: stubCost() });
+    expect([presentation(a, "m/a"), presentation(a, "m/b")]).toEqual(["compact", "compact"]);
+    expect(a.entries.get("m/c")).toEqual({ presentation: "index", reason: "index", tokens: 15 });
+    expect(a.entries.has("m/d")).toBe(false);
+    expect(a.spent).toBe(95);
+    expect(a.overrun).toBe(0);
+  });
+
+  it("drops stubs by rank: a ranked stub keeps its place, an unranked one goes first", () => {
+    const a = alloc({ tools: [tool("m/a"), tool("m/b"), tool("m/c")], ranked: ["m/c", "m/b"], budget: 60, cost: stubCost() });
+    expect(presentation(a, "m/c")).toBe("compact");
+    expect(a.entries.get("m/b")).toEqual({ presentation: "index", reason: "budget", tokens: 15 });
+    expect(a.entries.has("m/a")).toBe(false);
+    expect(a.spent).toBeLessThanOrEqual(60);
+  });
+
+  it("at the surface: spent includes the stubs and stays within the budget; a dropped tool says why and still resolves", () => {
+    // final-answer and the own tool full (200) + 6 compact MCP tools (240) = 440;
+    // one 20-token stub fits the 460 budget, the other 5 do not.
+    const s = resolveToolSurface(base({ allocator: { budget: 460, tier: "mid", cost: stubCost(20) } }));
+    const entries = [...(s.allocation?.entries ?? [])];
+    const stubs = entries.filter(([, e]) => e.presentation === "index");
+    const dropped = MCP.filter((t) => !s.allocation?.entries.has(t.name));
+    expect(stubs.length).toBeGreaterThan(0);
+    expect(dropped.length).toBeGreaterThan(0);
+    const shipped = s.visible.reduce((n, t) => n + (s.allocation?.entries.get(t.name)?.tokens ?? 0), 0);
+    expect(s.allocation?.spent).toBe(shipped + stubs.reduce((n, [, e]) => n + e.tokens, 0));
+    expect(s.allocation?.spent).toBe(460);
+    expect([stubs.length, dropped.length]).toEqual([1, 5]);
+    for (const t of dropped) {
+      expect(visible(s)).not.toContain(t.name);
+      expect(s.reasons.get(t.name)).toBe("hidden: past the tool-schema budget (no room for its index stub; a call by name still resolves)");
+      expect(s.universe.map((u) => u.name)).toContain(t.name);
+    }
+  });
+});
+
+// ── G2: a tool that succeeded stays at the form it succeeded in ──────────────
+// A/B 2026-12-01: `notion-update-page` re-pinned at full (3,278 tokens) after it
+// succeeded at compact; the budget overran on 29-30 of 30 csf runs.
+// RED-ON-CUT (run 2026-12-01, restored after): drop the `succeeded` branch in
+// allocateToolSchemas -> the "rule 1c" and "next iteration" cells fail; pass
+// every called tool as pinned in resolveToolSurface -> "next iteration" fails.
+describe("G2: a successful compact call stays compact", () => {
+  const obs = (name: string, ok: boolean, content: string) =>
+    makeStep("observation", content, { observationResult: makeObservationResult(name, ok, content) });
+  const steps = [
+    obs("notion/tool-3", true, "page updated"),
+    obs("notion/tool-4", false, '[Tool error: Missing required parameter "page_id". Valid call: ...]'),
+    obs("notion/tool-4", true, "page updated"),
+  ];
+
+  it("rule 1c: a succeeded tool ships compact; another pin signal still ships full", () => {
+    const a = alloc({ tools: [tool("m/a"), tool("m/b")], pinned: new Set(["m/b"]), succeeded: new Set(["m/a", "m/b"]), budget: 10 });
+    expect(a.entries.get("m/a")).toEqual({ presentation: "compact", reason: "pinned", tokens: 40 });
+    expect(presentation(a, "m/b")).toBe("full");
+  });
+
+  it("compactSuccessTools: a success with no argument error counts; a success after one does not", () => {
+    expect([...compactSuccessTools(steps)]).toEqual(["notion/tool-3"]);
+  });
+
+  it("next iteration: the compact tool that succeeded is still compact; one that needed promotion stays full", () => {
+    const turn1 = resolveToolSurface(base());
+    expect(turn1.allocation?.entries.get("notion/tool-3")?.presentation).toBe("compact");
+    const turn2 = resolveToolSurface(base({
+      toolsUsed: ["notion/tool-3", "notion/tool-4"],
+      allocator: {
+        budget: 500, tier: "mid", cost: costOf(),
+        calledOk: calledOkTools(steps), argumentErrors: argumentErrorTools(steps), compactSuccess: compactSuccessTools(steps),
+      },
+    }));
+    expect(turn2.allocation?.entries.get("notion/tool-3")).toMatchObject({ presentation: "compact", reason: "pinned" });
+    expect(turn2.allocation?.entries.get("notion/tool-4")).toMatchObject({ presentation: "full", reason: "pinned" });
+    expect(visible(turn2)).toEqual(expect.arrayContaining(["notion/tool-3", "notion/tool-4"]));
   });
 });

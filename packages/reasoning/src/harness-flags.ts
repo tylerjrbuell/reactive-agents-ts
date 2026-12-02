@@ -53,14 +53,17 @@ export function lazyDisclosureEnabled(defaultValue = true): boolean {
  * Registration of the `discover-tools` meta-tool — the escape hatch that lets
  * the model surface a permitted tool that lazy disclosure pruned from view.
  *
- * Default OFF since 2026-12-01 (the tool schema allocator's index lists hidden
- * tools by name; `disclosure: "discover"` turns it on). `RA_TOOL_DISCOVERY=1`
- * turns it on, `=0` off. `RA_LAZY_TOOLS=0` still turns it off with pruning.
+ * Built-in default ON (disclosure `"discover"`). That is the fallback when no
+ * tier default fills the hole: a run the runtime builds gets its tier's mode
+ * from the context profile (`defaultToolDisclosureMode`: `"auto"` on local and
+ * mid, `"discover"` on large and frontier), and `"auto"` turns discovery off.
+ * `RA_TOOL_DISCOVERY=1` turns it on, `=0` off. `RA_LAZY_TOOLS=0` still turns it
+ * off with pruning.
  *
  * Note the dependency, which is real rather than incidental: with pruning off
  * every permitted tool is already visible, so discovery has nothing to add.
  */
-export function toolDiscoveryEnabled(defaultValue = false): boolean {
+export function toolDiscoveryEnabled(defaultValue = true): boolean {
   const explicit = readFlag("RA_TOOL_DISCOVERY");
   if (explicit !== undefined) return !isOff(explicit);
   return isOff(readFlag("RA_LAZY_TOOLS")) ? false : defaultValue;
@@ -77,13 +80,16 @@ export function toolDiscoveryEnabled(defaultValue = false): boolean {
  * hidden tools directly in the dynamic tail instead — no FC schema tax, just
  * plain text, only present when something is actually hidden.
  *
- * Default ON since 2026-12-01: with lazy disclosure it selects the tool schema
- * allocator (disclosure `"auto"`, kernel/capabilities/reason/tool-schema-allocator.ts),
- * whose rule 4 is this index. Spec:
- * wiki/Architecture/Design-Specs/2026-12-01-tool-schema-allocator.md (the
- * default change is ablation-gated there). `RA_TOOL_INDEX=0` turns it off.
+ * With lazy disclosure it selects the tool schema allocator (disclosure
+ * `"auto"`, kernel/capabilities/reason/tool-schema-allocator.ts), whose rule 4
+ * is this index. Built-in default OFF; the tier default fills the hole first:
+ * local and mid tiers default to `"auto"` (index on), large and frontier to
+ * `"discover"` (context-profile.ts `defaultToolDisclosureMode`). Its ablation
+ * gate returned OPT-IN (wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md,
+ * ledger entry 04f171eb), so on large and frontier it stays an explicit choice.
+ * `RA_TOOL_INDEX=1` or `.withTools({ disclosure: "auto" })` turns it on.
  */
-export function toolIndexEnabled(defaultValue = true): boolean {
+export function toolIndexEnabled(defaultValue = false): boolean {
   const v = readFlag("RA_TOOL_INDEX");
   return v === undefined ? defaultValue : v === "1";
 }

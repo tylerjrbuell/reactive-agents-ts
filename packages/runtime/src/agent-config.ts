@@ -254,7 +254,7 @@ export const ToolsConfigSchema = Schema.Struct({
   terminal: Schema.optional(Schema.Union(Schema.Boolean, ShellConfigSchema)),
   /** Built-in opt-in: `true`, one name (sugar for `[name]`), or names/toolsets. See `ToolsOptions.builtins`. */
   builtins: Schema.optional(Schema.Union(Schema.Boolean, Schema.String, Schema.Array(Schema.String))),
-  /** How permitted tools are shown to the model. See `ToolsOptions.disclosure`. Default: undefined ("auto"; "index" is a deprecated alias). */
+  /** How permitted tools are shown to the model. See `ToolsOptions.disclosure`. Default: undefined (the tier default: "auto" on local and mid, "discover" on large and frontier; "index" is a deprecated alias of "auto"). */
   disclosure: Schema.optional(Schema.Literal("auto", "all", "discover", "index")),
   /** Tools-array tokens per turn for disclosure "auto". See `ToolsOptions.schemaBudget`. Default: undefined (4,000). */
   schemaBudget: Schema.optional(Schema.Number),

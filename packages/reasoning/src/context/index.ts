@@ -5,6 +5,7 @@ export {
   CONTEXT_PROFILES,
   mergeProfile,
   resolveEffectiveNumCtx,
+  defaultToolDisclosureMode,
 } from "./context-profile.js";
 export type { ContextProfile } from "./context-profile.js";
 
