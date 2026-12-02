@@ -5,6 +5,15 @@ import { ToolDefinitionSchema } from "../types.js";
 import { ToolNotFoundError, ToolExecutionError, ToolDefinitionError } from "../errors.js";
 import { healToolName } from "../healing/tool-name-healer.js";
 import { toFunctionCallingTool } from "../function-calling/function-adapter.js";
+import { activeAdditionalRoots, advertiseAdditionalRoots } from "../skills/root-advertisement.js";
+
+/**
+ * Definitions leave the registry with the active run's additional roots named
+ * in the workspace file tools' path text (../skills/root-advertisement.ts).
+ * Read per call on the calling fiber, never stored: the registry keeps the
+ * default definition, so one agent's roots cannot leak into another's.
+ */
+const currentAdditionalRoots = Effect.sync(activeAdditionalRoots);
 
 export interface RegisteredTool {
   readonly definition: ToolDefinition;
@@ -64,6 +73,14 @@ export const makeToolRegistry = Effect.gen(function* () {
   const get = (
     name: string,
   ): Effect.Effect<RegisteredTool, ToolNotFoundError> =>
+    Effect.zipWith(lookup(name), currentAdditionalRoots, (tool, roots) => {
+      const definition = advertiseAdditionalRoots(tool.definition, roots);
+      return definition === tool.definition ? tool : { ...tool, definition };
+    });
+
+  const lookup = (
+    name: string,
+  ): Effect.Effect<RegisteredTool, ToolNotFoundError> =>
     Effect.gen(function* () {
       const tools = yield* Ref.get(toolsRef);
       const tool = tools.get(name);
@@ -101,7 +118,8 @@ export const makeToolRegistry = Effect.gen(function* () {
   }): Effect.Effect<readonly ToolDefinition[], never> =>
     Effect.gen(function* () {
       const tools = yield* Ref.get(toolsRef);
-      let definitions = [...tools.values()].map((t) => t.definition);
+      const roots = yield* currentAdditionalRoots;
+      let definitions = [...tools.values()].map((t) => advertiseAdditionalRoots(t.definition, roots));
 
       if (filter?.category)
         definitions = definitions.filter((d) => d.category === filter.category);
@@ -121,7 +139,8 @@ export const makeToolRegistry = Effect.gen(function* () {
   > =>
     Effect.gen(function* () {
       const tools = yield* Ref.get(toolsRef);
-      return [...tools.values()].map((t) => toFunctionCallingTool(t.definition));
+      const roots = yield* currentAdditionalRoots;
+      return [...tools.values()].map((t) => toFunctionCallingTool(advertiseAdditionalRoots(t.definition, roots)));
     });
 
   const unregister = (name: string): Effect.Effect<void, never> =>

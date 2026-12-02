@@ -7,6 +7,7 @@ import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError, toToolError } from "../errors.js";
 import { getFileRoot } from "./file-root.js";
 import { allowedRoots, checkPathAccess, readOnlyRefusal, rootsAdvice, type PathIntent } from "./path-policy.js";
+import { ROOT_ONLY_ABSOLUTE_RULE } from "./root-advertisement.js";
 import { JSON_FILE_EXTENSIONS } from "../healing/json-repair.js";
 import {
   DIRECTORY_READ_NOTE,
@@ -79,7 +80,8 @@ export async function confinePath(filePath: string, intent: PathIntent = "write"
  */
 const PATH_RULE =
   "Relative paths resolve against the working root. " +
-  "An absolute path is accepted only if it is inside the working root; absolute paths outside it are refused. " +
+  // With additional roots, ./root-advertisement.ts rewrites this sentence to name them.
+  ROOT_ONLY_ABSOLUTE_RULE +
   "Do not strip the leading '/' from an absolute path: that turns it into a path relative to the root. ";
 
 export const fileReadTool: ToolDefinition = {
@@ -274,9 +276,15 @@ export const listDirectoryHandler = (
 
       // Sorted by codepoint; shared with file-read's directory heal.
       const entries = await readDirectoryListing(resolved);
-      return note === undefined
-        ? { root: allowedBase, path: resolved, entries }
-        : { root: allowedBase, path: resolved, entries, note };
+      // The other granted directories, so the model finds them without guessing a path.
+      const additionalRoots = allowedRoots(allowedBase).slice(1).map((r) => ({ path: r.path, access: r.access }));
+      return {
+        root: allowedBase,
+        ...(additionalRoots.length > 0 ? { additionalRoots } : {}),
+        path: resolved,
+        entries,
+        ...(note !== undefined ? { note } : {}),
+      };
     },
     catch: (e) =>
       new ToolExecutionError({
