@@ -53,19 +53,27 @@ function resolveModelLabel(req: CompletionRequest): string {
     return "replay"
 }
 
-function toToolCalls(resp: RecordedExchangeResponse): readonly ToolCall[] | undefined {
+// Tool-call ids are unique per run, as a live provider's are: the kernel pairs an
+// observation to its action BY CALL ID, and `replay_0` on every model call paired
+// observations to the wrong actions (fork-replay sweep 2026-12-02).
+const toolCallId = (callIndex: number, i: number): string => `replay_${callIndex}_${i}`
+
+function toToolCalls(resp: RecordedExchangeResponse, callIndex: number): readonly ToolCall[] | undefined {
     if (!resp.toolCalls || resp.toolCalls.length === 0) return undefined
-    return resp.toolCalls.map((tc, i) => ({ id: `replay_${i}`, name: tc.name, input: tc.arguments }))
+    return resp.toolCalls.map((tc, i) => ({ id: toolCallId(callIndex, i), name: tc.name, input: tc.arguments }))
 }
 
-function toStreamEvents(rec: RecordedExchange): readonly StreamEvent[] {
+function toStreamEvents(rec: RecordedExchange, callIndex: number): readonly StreamEvent[] {
     const out: StreamEvent[] = []
     if (rec.response.content) out.push({ type: "text_delta", text: rec.response.content })
     for (const [i, tc] of (rec.response.toolCalls ?? []).entries()) {
-        out.push({ type: "tool_use_start", id: `replay_${i}`, name: tc.name })
+        out.push({ type: "tool_use_start", id: toolCallId(callIndex, i), name: tc.name })
         if (tc.arguments !== undefined) out.push({ type: "tool_use_delta", input: JSON.stringify(tc.arguments) })
     }
-    out.push({ type: "content_complete", content: rec.response.content })
+    // The recorded stop reason rides on content_complete, as a live provider sends it:
+    // a dropped `max_tokens` turns a truncated turn into a natural end_turn and the
+    // kernel takes another path (fork-replay sweep 2026-12-02).
+    out.push({ type: "content_complete", content: rec.response.content, stopReason: toStopReason(rec.response.stopReason) })
     out.push({
         type: "usage",
         usage: {
@@ -89,6 +97,8 @@ function missError(key: string): Error {
 }
 
 export function makeReplayLLMLayer(table: LLMTable): Layer.Layer<LLMService> {
+    // Dispensed model calls so far: the per-run part of each tool-call id.
+    let calls = 0
     return Layer.succeed(LLMService, {
         complete: (req: CompletionRequest) =>
             Effect.gen(function* () {
@@ -107,7 +117,7 @@ export function makeReplayLLMLayer(table: LLMTable): Layer.Layer<LLMService> {
                         priceSource: "price-book",
                     },
                     model: resolveModelLabel(req),
-                    toolCalls: toToolCalls(rec.response),
+                    toolCalls: toToolCalls(rec.response, calls++),
                 }
                 return response
             }),
@@ -116,7 +126,7 @@ export function makeReplayLLMLayer(table: LLMTable): Layer.Layer<LLMService> {
                 const key = requestKey(req)
                 const rec = table.next(key)
                 if (!rec) return yield* Effect.die(missError(key))
-                return Stream.fromIterable(toStreamEvents(rec))
+                return Stream.fromIterable(toStreamEvents(rec, calls++))
             }),
         completeStructured: () =>
             Effect.die(
