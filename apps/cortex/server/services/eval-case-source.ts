@@ -100,7 +100,7 @@ export function factsOfRun(run: Pick<RunSummary, "iterationCount" | "cost" | "co
     }
   }
   const output = withheld ? "" : (completedOutput !== undefined && completedOutput !== "" ? completedOutput : (answer ?? ""));
-  return { output, toolsCalled: tools, iterations: run.iterationCount, costUsd: run.cost, costComplete: run.costComplete !== false };
+  return { output, toolsCalled: tools, iterations: run.iterationCount, costUsd: run.cost, costComplete: run.costComplete !== false, askedUser: false };
 }
 
 /**

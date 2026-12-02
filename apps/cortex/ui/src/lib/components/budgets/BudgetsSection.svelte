@@ -2,7 +2,7 @@
   /**
    * The Costs page's budgets: each budget with its spend against the limit, its state, when it resets
    * and the pace; add, change, turn off or remove. Day and month budgets measure recorded run spend;
-   * a per-run cap shows only its limit (the framework enforces it while the run executes). Reads the
+   * a per-run cap shows only its limit (the framework checks it before each model call; a run can end up to one call over). Reads the
    * app-wide `budgetState` (`lib/stores/budget-watcher.ts`); every change refreshes it.
    */
   import { onMount } from "svelte";
@@ -81,7 +81,7 @@
             {:else if !b.enabled}
               <Badge>Off</Badge>
             {:else}
-              <Badge tone="io">Checked when the agent finishes</Badge>
+              <Badge tone="io">Checked before each model call</Badge>
             {/if}
             <span class="spacer"></span>
             <Switch id={`bud-on-${b.id}`} label="On" checked={b.enabled} onchange={(v) => void toggle(b, v)} />

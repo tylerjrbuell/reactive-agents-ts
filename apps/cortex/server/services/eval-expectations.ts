@@ -6,14 +6,15 @@
  * the framework's `EvalCase` (`@reactive-agents/eval`): `output-equals` is `expectedOutput`,
  * `tool-called` is `expectedBehavior.shouldUseTool`, `max-iterations` is `expectedBehavior.maxSteps`,
  * `max-cost-usd` is `expectedBehavior.maxCost` and `rubric` is `rubric`. {@link evalSuiteOf} exports a
- * case set in that shape. The framework declares `expectedBehavior` but its runner never grades it, and
- * its structured grader reads JSON, not free text, so these checks run here (reported as a framework gap).
+ * case set in that shape. Text and behavior checks are graded by the framework's own graders
+ * (`gradeText`, `gradeBehavior`), so Cortex and `EvalService` agree on every verdict.
  *
  * Verdicts follow the framework's honest-claims rule: a check that cannot be decided is `inconclusive`,
  * never a pass. Across checks, a failed check outranks an undecided one (the case cannot pass either way,
  * and "failed" is the more useful thing to read). A rubric costs a model call, so it is asked only when
  * every deterministic check passed (`skipped` otherwise).
  */
+import { gradeBehavior, gradeText, type CheckBreakdown } from "@reactive-agents/eval";
 
 /** One expectation a case holds. `value` text compares after trimming the output. */
 export type Expectation =
@@ -51,6 +52,11 @@ export interface RunFacts {
   readonly costUsd: number;
   /** False when a model call had no known price, so `costUsd` is a lower bound. */
   readonly costComplete: boolean;
+  /**
+   * Whether the run asked the user something. A case run that asks is held at the question and recorded
+   * as an error, never graded, so a graded run's value is `false`. Optional so older callers still type.
+   */
+  readonly askedUser?: boolean;
 }
 
 export type CheckVerdict = "pass" | "fail" | "inconclusive" | "skipped";
@@ -149,49 +155,44 @@ export function parseExpectations(raw: unknown): ExpectationsCheck {
 const clip = (s: string, n = 80): string => (s.length > n ? `${s.slice(0, n)}…` : s);
 const fold = (s: string, ci: boolean | undefined): string => (ci ? s.toLowerCase() : s);
 
-/** Grade one deterministic expectation. A rubric is not decided here (see {@link gradeCase}). Pure. */
+/**
+ * Grade one deterministic expectation. A rubric is not decided here (see {@link gradeCase}). Pure.
+ *
+ * Text and behavior checks are graded by the framework (`gradeText`, `gradeBehavior` from
+ * `@reactive-agents/eval`), the one canonical grader; this function only maps a Cortex expectation
+ * onto the framework's check and its breakdown line back onto a {@link CheckResult}. Two kinds have no
+ * framework check and stay here: `output-equals` and `tool-not-called`.
+ */
 export function checkExpectation(e: Expectation, facts: RunFacts): CheckResult {
   const result = (verdict: CheckVerdict, detail: string): CheckResult => ({ expectation: e, verdict, detail });
+  const fromFramework = (lines: readonly CheckBreakdown[]): CheckResult => {
+    const line = lines[0];
+    return line ? result(line.verdict, line.detail ?? "") : result("inconclusive", "The framework grader returned no check");
+  };
   switch (e.kind) {
     case "output-equals": {
       const same = fold(facts.output.trim(), e.caseInsensitive) === fold(e.value.trim(), e.caseInsensitive);
       return result(same ? "pass" : "fail", same ? "Output equals the expected text" : `Output was "${clip(facts.output.trim())}"`);
     }
-    case "includes": {
-      const has = fold(facts.output, e.caseInsensitive).includes(fold(e.value, e.caseInsensitive));
-      return result(has ? "pass" : "fail", has ? `Output includes "${clip(e.value)}"` : `Output does not include "${clip(e.value)}"`);
-    }
-    case "excludes": {
-      const has = fold(facts.output, e.caseInsensitive).includes(fold(e.value, e.caseInsensitive));
-      return result(has ? "fail" : "pass", has ? `Output includes "${clip(e.value)}", which it must not` : `Output does not include "${clip(e.value)}"`);
-    }
-    case "regex": {
-      let re: RegExp;
-      try {
-        re = new RegExp(e.pattern, e.flags ?? "");
-      } catch {
-        return result("inconclusive", `The pattern /${clip(e.pattern)}/ does not compile`);
-      }
-      const hit = re.test(facts.output);
-      return result(hit ? "pass" : "fail", hit ? `Output matches /${clip(e.pattern)}/` : `Output does not match /${clip(e.pattern)}/`);
-    }
-    case "tool-called": {
-      const n = facts.toolsCalled.filter((t) => t === e.tool).length;
-      return result(n > 0 ? "pass" : "fail", n > 0 ? `${e.tool} was called ${n} time${n === 1 ? "" : "s"}` : `${e.tool} was never called`);
-    }
+    case "includes":
+      return fromFramework(gradeText([{ kind: "contains", value: e.value, ...(e.caseInsensitive ? { caseInsensitive: true } : {}) }], facts.output));
+    case "excludes":
+      return fromFramework(gradeText([{ kind: "not-contains", value: e.value, ...(e.caseInsensitive ? { caseInsensitive: true } : {}) }], facts.output));
+    case "regex":
+      return fromFramework(gradeText([{ kind: "matches", pattern: e.pattern, ...(e.flags ? { flags: e.flags } : {}) }], facts.output));
+    case "tool-called":
+      return fromFramework(gradeBehavior({ shouldUseTool: e.tool }, { toolsCalled: facts.toolsCalled }));
     case "tool-not-called": {
       const n = facts.toolsCalled.filter((t) => t === e.tool).length;
       return result(n === 0 ? "pass" : "fail", n === 0 ? `${e.tool} was not called` : `${e.tool} was called ${n} time${n === 1 ? "" : "s"}, which it must not be`);
     }
-    case "max-iterations": {
-      const ok = facts.iterations <= e.value;
-      return result(ok ? "pass" : "fail", `${facts.iterations} iteration${facts.iterations === 1 ? "" : "s"} (limit ${e.value})`);
-    }
+    case "max-iterations":
+      return fromFramework(gradeBehavior({ maxSteps: e.value }, { steps: facts.iterations }));
     case "max-cost-usd": {
       const over = facts.costUsd > e.value;
       // An understated cost that is already over the limit is a certain fail; one under it cannot be trusted.
       if (!facts.costComplete && !over) return result("inconclusive", `Cost is at least $${facts.costUsd.toFixed(4)}: a model call had no known price (limit $${e.value})`);
-      return result(over ? "fail" : "pass", `$${facts.costUsd.toFixed(4)} spent (limit $${e.value})`);
+      return fromFramework(gradeBehavior({ maxCost: e.value }, { costUsd: facts.costUsd }));
     }
     case "rubric":
       return result("inconclusive", "A rubric needs a judge");

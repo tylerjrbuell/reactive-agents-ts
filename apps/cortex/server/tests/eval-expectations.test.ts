@@ -85,6 +85,15 @@ describe("checkExpectation", () => {
     expect(verdict({ kind: "max-cost-usd", value: 0.01 })).toBe("fail");
   });
 
+  it("grades through the framework graders: their wording and their inconclusive rules reach the chip", () => {
+    // `gradeBehavior` names what was called when the wanted tool was not.
+    expect(checkExpectation({ kind: "tool-called", tool: "shell-execute" }, FACTS).detail).toContain("(called: web-search, web-search, file-write)");
+    // `gradeText` quotes the checked value with JSON.stringify.
+    expect(checkExpectation({ kind: "includes", value: "42" }, FACTS).detail).toBe('output contains "42"');
+    // `gradeText` reports a bad pattern as inconclusive with the engine's reason.
+    expect(checkExpectation({ kind: "regex", pattern: "(" }, FACTS).detail).not.toContain("does not compile");
+  });
+
   it("does not trust a cost that is only a lower bound unless it is already over the limit", () => {
     const partial: RunFacts = { ...FACTS, costComplete: false };
     expect(verdict({ kind: "max-cost-usd", value: 1 }, partial)).toBe("inconclusive");

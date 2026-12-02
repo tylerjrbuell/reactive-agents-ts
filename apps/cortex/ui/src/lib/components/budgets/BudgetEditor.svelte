@@ -2,7 +2,7 @@
   /**
    * Add or change one spend budget in a modal. Scope (all runs, one agent, one model), period (per run,
    * per day, per month), the limit in USD and the warning percent. A per-run budget is enforced by the
-   * framework while the run executes; day and month budgets block new starts once used up (overridable
+   * framework before each model call (a run can end up to one call over the cap); day and month budgets block new starts once used up (overridable
    * once, never silently). The server checks the body again and its message is shown as is.
    * Rules and words: `lib/budgets.ts`.
    */
@@ -80,7 +80,7 @@
       </Field>
     {/if}
 
-    <Field id="bud-period" label="Period" hint={draft.period === "run" ? "The framework checks the cap when the agent proposes to finish, not before every model call, so a run that keeps calling tools can overshoot it before it ends. Use a day or month budget for a firm limit on new runs." : "UTC calendar window. When it is used up, new runs and chat turns that spend money are blocked until it resets; you can override once."}>
+    <Field id="bud-period" label="Period" hint={draft.period === "run" ? "Checked before each model call; a run can end up to one call over the cap. Use a day or month budget to block new runs once the limit is used up." : "UTC calendar window. When it is used up, new runs and chat turns that spend money are blocked until it resets; you can override once."}>
       <Select id="bud-period" bind:value={draft.period} options={PERIOD_OPTIONS} onchange={(v) => (draft.period = v as BudgetPeriod)} />
     </Field>
 

@@ -87,7 +87,7 @@ describe("factsOfRun", () => {
   const run = { iterationCount: 2, cost: 0.5 };
   it("reads the answer, tools, iterations and cost", () => {
     const f = factsOfRun(run, [ev("ToolCallCompleted", { toolName: "web-search" }), ev("FinalAnswerProduced", { answer: "draft" }), ev("AgentCompleted", { output: "final" })]);
-    expect(f).toEqual({ output: "final", toolsCalled: ["web-search"], iterations: 2, costUsd: 0.5, costComplete: true });
+    expect(f).toEqual({ output: "final", toolsCalled: ["web-search"], iterations: 2, costUsd: 0.5, costComplete: true, askedUser: false });
   });
   it("falls back to the final answer, and withholds an answer a guardrail then blocked", () => {
     expect(factsOfRun(run, [ev("FinalAnswerProduced", { answer: "a" })]).output).toBe("a");

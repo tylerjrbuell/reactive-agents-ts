@@ -11,6 +11,7 @@ import {
   freshEvents,
   overrideRequest,
   paceText,
+  PERIOD_OPTIONS,
   removeBudget,
   resetText,
   saveBudget,
@@ -164,5 +165,13 @@ describe("wire", () => {
     expect(calls[1]?.url).toContain("/api/budgets/b1");
     expect(await saveBudget(emptyDraft(), undefined, reply(409, { error: "A budget with this scope and period already exists." }))).toEqual({ ok: false, error: "A budget with this scope and period already exists." });
     expect(await removeBudget("b1", reply(404, { error: "Budget not found" }))).toEqual({ ok: false, error: "Budget not found" });
+  });
+});
+
+describe("per-run cap wording", () => {
+  test("says it is checked before each model call, never when the agent finishes", () => {
+    const label = PERIOD_OPTIONS.find((o) => o.value === "run")?.label ?? "";
+    expect(label).toContain("before each model call");
+    expect(label).not.toContain("finishes");
   });
 });

@@ -24,7 +24,7 @@ export interface BudgetStatusView {
   readonly projectedToExceed: boolean;
 }
 
-/** One budget as the API returns it. `status` is absent for a per-run cap (the framework enforces it). */
+/** One budget as the API returns it. `status` is absent for a per-run cap (the framework checks it before each model call; a run can end up to one call over the cap). */
 export interface BudgetView {
   readonly id: string;
   readonly scope: BudgetScope;
@@ -180,7 +180,7 @@ export const SCOPE_OPTIONS: readonly { readonly value: BudgetScope; readonly lab
 ];
 
 export const PERIOD_OPTIONS: readonly { readonly value: BudgetPeriod; readonly label: string }[] = [
-  { value: "run", label: "Per run (checked when the agent finishes)" },
+  { value: "run", label: "Per run (checked before each model call)" },
   { value: "day", label: "Per day (UTC)" },
   { value: "month", label: "Per month (UTC)" },
 ];

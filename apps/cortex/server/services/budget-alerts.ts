@@ -2,7 +2,8 @@
  * Budget status and alerts: measure the `day` and `month` budgets against recorded run spend, write
  * the first `warn` and `exceeded` crossing of each window to the alert history (once per budget,
  * window and kind: `db/budget-queries.ts` dedupes), and record a run the framework stopped on its
- * per-run cap. Rules live in `budget-evaluator.ts`; this module only reads, measures and records.
+ * per-run cap (the framework checks it before each model call, so a run can end up to one call over the
+ * cap). Rules live in `budget-evaluator.ts`; this module only reads, measures and records.
  *
  * Alerts reach the UI two ways: a live message on the desk channel (`ingest-service` broadcasts what
  * {@link evaluateAlerts} returns) and `GET /api/budgets` (each budget carries its status), which the UI reads on load.
