@@ -82,7 +82,7 @@ describe("dual-API correspondence drift-gate", () => {
 describe("union config fields render their members (not `unknown`)", () => {
   it("a boolean-or-literal union lists each member", () => {
     const f = deriveConfigFields().find((x) => x.path === "reasoning.harness.actOrAnswer");
-    expect(f?.unionOf).toEqual(["boolean", '"proactive"', '"auto"']);
+    expect(f?.unionOf).toEqual(["boolean", '"proactive"', '"auto"', '"adaptive"']);
   });
 
   it("the config reference renders the union members", () => {

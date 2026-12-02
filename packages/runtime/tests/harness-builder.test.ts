@@ -77,6 +77,25 @@ describe(".withHarness()", () => {
     }
   });
 
+  it("carries actOrAnswer adaptive, finalTurnThinking, inputPrefetch and recallFromStart through toConfig, JSON and fromConfig", async () => {
+    const settings = {
+      actOrAnswer: "adaptive",
+      finalTurnThinking: "adaptive",
+      inputPrefetch: true,
+      recallFromStart: true,
+    } as const;
+    const cfg = ReactiveAgents.create()
+      .withName("h")
+      .withProvider("anthropic")
+      .withModel("claude-haiku-4-5-20251001")
+      .withHarness(settings)
+      .toConfig();
+    expect(cfg.reasoning?.harness).toMatchObject(settings);
+    const json = JSON.parse(JSON.stringify(cfg)) as typeof cfg;
+    const rebuilt = (await ReactiveAgents.fromConfig(json)).toConfig();
+    expect(rebuilt.reasoning?.harness).toMatchObject(settings);
+  });
+
   it("carries the nested repetitionBackstop through toConfig, JSON and fromConfig", async () => {
     for (const backstop of [{ maxCalls: 3 }, { iterationFraction: 0.5 }]) {
       const cfg = ReactiveAgents.create()

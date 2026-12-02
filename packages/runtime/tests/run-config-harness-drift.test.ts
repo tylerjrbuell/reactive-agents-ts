@@ -51,6 +51,9 @@ const EVERY_FIELD: Required<HarnessConfig> = {
   planRecon: true,
   parallelToolHint: "always",
   leanFinalTurn: true,
+  finalTurnThinking: "adaptive",
+  inputPrefetch: true,
+  recallFromStart: true,
   llmRecoveryBudget: 3,
   repetitionBackstop: { maxCalls: 12 },
   disabledGuards: ["repetition_guard", "not_a_guard"],
@@ -90,6 +93,27 @@ describe("run-started.config harness drift", () => {
     const snap = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
     expect(snap.mechanisms.disabledGuards).toEqual([]);
     expect(snap.mechanisms.ignoredGuardIds).toEqual([]);
+  });
+
+  test("finalTurnThinking, inputPrefetch, recallFromStart and adaptive actOrAnswer record their resolved state", () => {
+    for (const k of ["RA_FINAL_TURN_THINKING", "RA_INPUT_PREFETCH", "RA_RECALL_FROM_START", "RA_ACT_OR_ANSWER"]) {
+      prior[k] = process.env[k];
+      delete process.env[k];
+    }
+    const off = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
+    expect(off.mechanisms.finalTurnThinking).toBe("off");
+    expect(off.mechanisms.inputPrefetch).toBe(false);
+    expect(off.mechanisms.recallFromStart).toBe(false);
+    const config: ReactiveAgentsConfig = makeRuntimeConfig({
+      reasoningOptions: {
+        harness: { actOrAnswer: "adaptive", finalTurnThinking: "adaptive", inputPrefetch: true, recallFromStart: true },
+      },
+    } as Partial<ReactiveAgentsConfig>);
+    const on = buildRunConfigSnapshot({ config, provider: "test", model: "m", lean: false, env: {} });
+    expect(on.mechanisms.actOrAnswer).toBe("adaptive");
+    expect(on.mechanisms.finalTurnThinking).toBe("adaptive");
+    expect(on.mechanisms.inputPrefetch).toBe(true);
+    expect(on.mechanisms.recallFromStart).toBe(true);
   });
 
   test("todoWrapUp and writeCoverage record their resolved on-state", () => {

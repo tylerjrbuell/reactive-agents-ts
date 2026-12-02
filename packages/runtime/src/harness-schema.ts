@@ -28,8 +28,9 @@ export const HarnessConfigSchema = Schema.Struct({
   /**
    * Act-or-answer forced retry. Off by default; experimental — default changes go through ablation.
    * `"auto"` = per-model choice from calibration (see reasoning `resolveActOrAnswer`).
+   * `"adaptive"` = reasoning's adaptive act-or-answer mode (see `HarnessConfig.actOrAnswer`).
    */
-  actOrAnswer: Schema.optional(Schema.Union(Schema.Boolean, Schema.Literal("proactive", "auto"))),
+  actOrAnswer: Schema.optional(Schema.Union(Schema.Boolean, Schema.Literal("proactive", "auto", "adaptive"))),
   /**
    * Input coverage. Opt-in: each input the task lists must be read before the
    * run may finish. Off by default pending ablation. (`RA_INPUT_COVERAGE=1`)
@@ -157,6 +158,27 @@ export const HarnessConfigSchema = Schema.Struct({
    */
   leanFinalTurn: Schema.optional(Schema.Boolean),
   /**
+   * Final-turn thinking. `"adaptive"`: on a thinking-capable Ollama model, the
+   * answer-only final iteration is requested with thinking off; tools and the
+   * output budget stay. `"off"` (the default, pending the adaptive gate) never
+   * changes a request. Env: `RA_FINAL_TURN_THINKING=adaptive`.
+   */
+  finalTurnThinking: Schema.optional(Schema.Literal("adaptive", "off")),
+  /**
+   * Input prefetch. Before the run's first model call, the harness reads the
+   * input files the task names through the one tool execution boundary, as if
+   * the model had called `file-read`. Opt-in, default OFF pending the adaptive
+   * gate. Env: `RA_INPUT_PREFETCH=1`.
+   */
+  inputPrefetch: Schema.optional(Schema.Boolean),
+  /**
+   * Recall from start. For models whose calibration keeps `recall` listed once
+   * a tool has run, `recall` is listed from the first think call so the tool
+   * list stays byte-stable for prompt caching. Opt-in, default OFF pending the
+   * adaptive gate. Env: `RA_RECALL_FROM_START=1`.
+   */
+  recallFromStart: Schema.optional(Schema.Boolean),
+  /**
    * LLM recovery budget: how many recoverable provider failures on think
    * turns one run may retry instead of ending with `llm_error`. Malformed
    * model output is resampled; a request over the context window or the
@@ -185,10 +207,12 @@ export const HarnessConfigSchema = Schema.Struct({
     }),
   ),
   /**
-   * Act-time tool-call guards to switch off, by the id each reports in its
-   * `guard-fired` event (`GUARD_IDS` in `@reactive-agents/reasoning`). Unknown
-   * ids are ignored and recorded as `ignoredGuardIds`. For measurement, not
-   * production. Config only (no env var).
+   * Harness mechanisms to switch off, by the id each reports in its
+   * `guard-fired` event (`GUARD_IDS` in `@reactive-agents/reasoning`): the
+   * act-time tool-call guards, the think-time mechanisms `act-or-answer` and
+   * `final_turn_thinking`, and the iteration-level `loop_guidance` and
+   * `grounding_redirect`. Unknown ids are ignored and recorded as
+   * `ignoredGuardIds`. For measurement, not production. Config only (no env var).
    */
   disabledGuards: Schema.optional(Schema.Array(Schema.String)),
 });

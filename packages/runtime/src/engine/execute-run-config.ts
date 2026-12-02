@@ -204,6 +204,9 @@ export function buildRunConfigSnapshot(args: {
     todoWrapUp: harness.todoWrapUp === true,
     parallelToolHint: harness.parallelToolHint ?? false,
     leanFinalTurn: harness.leanFinalTurn === true,
+    finalTurnThinking: harness.finalTurnThinking ?? "off",
+    inputPrefetch: harness.inputPrefetch === true,
+    recallFromStart: harness.recallFromStart === true,
     llmRecoveryBudget: llmRecoveryBudgetOf(harness),
     // The backstop the guard uses: the configured (clamped) one, else the default fraction.
     repetitionBackstop: harness.repetitionBackstop ?? { iterationFraction: DEFAULT_REPETITION_BACKSTOP_FRACTION },
