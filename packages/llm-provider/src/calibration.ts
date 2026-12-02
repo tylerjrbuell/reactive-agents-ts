@@ -2,24 +2,54 @@
  * ModelCalibration — per-model behavior measurements that drive harness adaptation.
  *
  * Calibration data answers questions that cannot be derived from model card, tier,
- * or general LLM knowledge. Live downstream consumers (verified 2026-07-19):
+ * or general LLM knowledge.
  *
- * - parallelCallCapability → blueprint strategy batch cap (blueprint.ts)
- * - observationHandling → recall force-on (think.ts)
- * - systemPromptAttention (weak) and observationHandling (hallucinate-risk)
- *   raise `guard.scaffoldingLevel` (harness-plan.ts, reasoning-owned). That is
- *   a harness-plan field, NOT a calibration field: this schema never carried
- *   it. It has no reader (census 2026-11-13): no behavior changes from it today
- * - digest (optional) → staleness gate in {@link loadCalibration}: a record
- *   whose digest differs from the live Ollama digest is dropped (tier
- *   defaults) and a recalibrate signal is published (model-digest.ts)
+ * Lookup ({@link loadCalibration}): the model id is normalized
+ * ({@link normalizeModelId}: lowercase, ":" and whitespace become "-") and
+ * matched by EXACT file name, first readable file wins:
+ *   1. in-memory cache (per process)
+ *   2. shipped record: `calibrations/<id>.json` next to this module (src or
+ *      dist), then `../src/calibrations/<id>.json`
+ *   3. user cache: `~/.reactive-agents/calibrations/<id>.json`
+ * A record carrying a `digest` is then checked against the live Ollama digest;
+ * on mismatch it is dropped (undefined) and a recalibrate signal is published
+ * (model-digest.ts). No live digest known means the record is kept.
+ *
+ * An unprobed model gets NO record: there is no family, prefix or tier
+ * fallback here (`qwen3:8b` does not borrow `qwen3:4b`). The runtime resolver
+ * (`calibration-resolver.ts`) then returns undefined unless the user opted in
+ * to community or learned tiers, and every consumer takes its "absent" branch
+ * (tier defaults). Why no family layer: traits differ inside a name family and
+ * an architecture family, see
+ * wiki/Research/Harness-Reports/2026-12-02-calibration-by-class-spike.md.
+ *
+ * Fields that change a run (census 2026-12-02, same report):
+ * - parallelCallCapability → parallel-call system-prompt hint ("reliable"
+ *   only) and blueprint strategy worker cap (blueprint.ts)
+ * - observationHandling → recall force-on (think.ts) and recall readiness
+ *   (tool-call-refusals.ts)
  * - optimalToolResultChars → ProfileOverrides.toolResultMaxChars, applied to
  *   the runtime ContextProfile (kernel loop runner)
- * - classifierReliability → classifier bypass (runtime classifier-bypass.ts)
- * - actOrAnswer → act-or-answer `auto` resolver (reasoning harness-config.ts)
+ * - toolCallDialect → a confident "none" prior selects the text-parse driver
+ *   (providers/local.ts); blueprint cap
+ * - systemPromptAttention → final-answer tool description pruning
+ *   (weak/moderate); every shipped record says "strong", so a no-op today
+ * - classifierReliability → classifier bypass (opt-in learned/community only)
+ * - actOrAnswer → act-or-answer `auto` resolver (switch is off by default)
+ * - digest (optional) → staleness gate above
  *
- * (An earlier ContextManager.build() consumer for steeringCompliance was
- * deleted in `279b61fb`; the field remains measured for future spine work.)
+ * Fields with NO effect (deprecated, removal in the next minor):
+ * `steeringCompliance` (no reader since `279b61fb`), `knownToolAliases` and
+ * `knownParamAliases` (every healing call site passes empty maps). The
+ * reasoning harness plan also raises `guard.scaffoldingLevel` from
+ * systemPromptAttention "weak" / observationHandling "hallucinate-risk", but
+ * nothing reads `scaffoldingLevel`: that bump changes nothing either.
+ *
+ * Scorer artifact: `steeringCompliance`, `systemPromptAttention` and
+ * `optimalToolResultChars` are identical in all 9 shipped records (hybrid /
+ * strong / 2000). The old v2 scorers produced that, not the models (see
+ * calibration-scoring.ts); no record was re-probed after the v3 fix. The 2000
+ * is still live: probed local models get 2000 chars, unprobed ones 1200.
  */
 import { Schema } from "effect";
 import * as fs from "node:fs";
@@ -56,7 +86,13 @@ export const ModelCalibrationSchema = Schema.Struct({
   /** Number of probe runs averaged for stability */
   runsAveraged: Schema.Number,
 
-  /** Does this model follow steering better in system prompt, user message, or both? */
+  /**
+   * Does this model follow steering better in system prompt, user message, or both?
+   *
+   * @deprecated No effect: nothing reads this field (its only consumer was
+   * deleted in `279b61fb`). All 9 shipped records say "hybrid", an artifact of
+   * the old v2 scorer, not a model trait. Removal in the next minor release.
+   */
   steeringCompliance: Schema.Literal("system-prompt", "user-message", "hybrid"),
 
   /** Can this model reliably batch independent tool calls in one turn? */
@@ -65,10 +101,22 @@ export const ModelCalibrationSchema = Schema.Struct({
   /** Given compressed preview + recall hint, does it call recall or hallucinate? */
   observationHandling: Schema.Literal("uses-recall", "needs-inline-facts", "hallucinate-risk"),
 
-  /** After 4+ turns, does the model still follow system prompt rules? */
+  /**
+   * After 4+ turns, does the model still follow system prompt rules?
+   *
+   * Read by final-answer description pruning (weak/moderate). All 9 shipped
+   * records say "strong" (old v2 scorer artifact), so it is a no-op today.
+   * The harness-plan `scaffoldingLevel` bump from "weak" has no reader.
+   */
   systemPromptAttention: Schema.Literal("strong", "moderate", "weak"),
 
-  /** Optimal chars per tool result before hallucination starts */
+  /**
+   * Optimal chars per tool result before hallucination starts.
+   *
+   * Live (sets `toolResultMaxChars`). All 9 shipped records say 2000 because
+   * the old v2 probe stopped at 2000, so the value is a probe ceiling, not a
+   * measured optimum.
+   */
   optimalToolResultChars: Schema.Number,
 
   /**
@@ -106,10 +154,20 @@ export const ModelCalibrationSchema = Schema.Struct({
   ),
 
   // ── Learned alias maps (populated after N≥3 observations) ──
+  /**
+   * @deprecated No effect: no producer writes it and every tool-healing call
+   * site passes an empty map, so a value here never reaches healing. Removal
+   * in the next minor release.
+   */
   knownToolAliases: Schema.optionalWith(
     Schema.Record({ key: Schema.String, value: Schema.String }),
     { exact: true },
   ),
+  /**
+   * @deprecated No effect: no producer writes it and every tool-healing call
+   * site passes an empty map, so a value here never reaches healing. Removal
+   * in the next minor release.
+   */
   knownParamAliases: Schema.optionalWith(
     Schema.Record({
       key: Schema.String,
