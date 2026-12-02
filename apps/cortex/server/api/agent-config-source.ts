@@ -3,7 +3,7 @@ import { Effect, type Layer } from "effect";
 import { CortexStoreService } from "../services/store-service.js";
 import { launchParamsToBuildParams } from "../services/runner-service.js";
 import { cortexAgentSource, type CortexOnlySetting } from "../services/cortex-agent-source.js";
-import { redactExportParams } from "../services/url-secrets.js";
+import { redactExportParams } from "../services/export-url-redaction.js";
 import { cortexAgentFile, importCortexAgentFile } from "../services/cortex-agent-file.js";
 import type { SavedMcpServerRef } from "../services/agent-config-to-cortex.js";
 import type { BuildCortexAgentParams } from "../services/build-cortex-agent.js";
@@ -80,7 +80,7 @@ export const agentConfigSourceRouter = (
     });
   };
 
-  /** Runs `f` over the export's params with URL secrets replaced (`url-secrets.ts`); `notes` list where. */
+  /** Runs `f` over the export's params with URL secrets replaced (`export-url-redaction.ts`); `notes` list where. */
   const exportWith = async <A>(b: Static<typeof AgentSourceBody>, f: (params: BuildCortexAgentParams, notes: readonly CortexOnlySetting[]) => A) => {
     const program = paramsOf(b).pipe(
       Effect.flatMap((raw) => {

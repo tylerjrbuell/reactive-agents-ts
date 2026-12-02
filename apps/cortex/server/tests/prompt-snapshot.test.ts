@@ -37,7 +37,7 @@ describe("prompt snapshot: secrets never persist", () => {
     expect(config.maxTokens).toBe(2048);
     expect(config.budget).toEqual({ tokenLimit: 5000 });
     expect(config.additionalRoots).toEqual(["/tmp/extra"]);
-    expect((config.rawConfig as { llm: { baseUrl: string } }).llm.baseUrl).toBe("https://host.example/v1?x=1");
+    expect((config.rawConfig as { llm: { baseUrl: string } }).llm.baseUrl).toBe("https://host.example/v1?api_key={{secret.URL_SECRET}}&x=1");
     expect(config.okPlaceholder).toEqual({ apiKey: "{{secret.OPENAI}}" });
     expect(dropped.length).toBeGreaterThanOrEqual(5);
   });

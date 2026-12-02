@@ -39,7 +39,7 @@ export const chatConfigReplaceRoute = (svc: ChatSessionService) =>
         set.status = 409;
         return { error: `This chat is bound to the agent "${bound.name}". Detach it before applying a prompt's configuration.` };
       }
-      const checked = withCheckedWorkspace(body.config as { workspace?: string });
+      const checked = withCheckedWorkspace(body.config as { workspace?: string; additionalRoots?: unknown });
       if (!checked.ok) {
         set.status = 400;
         return { error: checked.error };

@@ -9,6 +9,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { Database } from "bun:sqlite";
+import { validateAdditionalRoots } from "@reactive-agents/runtime";
 import { listChatSessions } from "../db/chat-queries.js";
 import { getGatewayAgents } from "../db/queries.js";
 
@@ -38,7 +39,13 @@ export function checkWorkspaceDir(raw: string): WorkspaceCheck {
  * path, an error string, or the patch unchanged when it carries no workspace.
  * An empty string clears the workspace (stored as absent by normalisation).
  */
-export function withCheckedWorkspace<T extends { workspace?: string }>(patch: T): { ok: true; patch: T } | { ok: false; error: string } {
+export function withCheckedWorkspace<T extends { workspace?: string; additionalRoots?: unknown }>(patch: T): { ok: true; patch: T } | { ok: false; error: string } {
+  // Extra directories: the framework's own rules (`validateAdditionalRoots`), checked at request time so a bad
+  // entry fails the request that set it, with the framework's message, not the next chat turn's build.
+  if (patch.additionalRoots !== undefined) {
+    const [issue] = validateAdditionalRoots(patch.additionalRoots);
+    if (issue) return { ok: false, error: `Extra directories: ${issue.message}` };
+  }
   if (patch.workspace === undefined || patch.workspace.trim() === "") return { ok: true, patch };
   const r = checkWorkspaceDir(patch.workspace);
   return r.ok ? { ok: true, patch: { ...patch, workspace: r.path } } : { ok: false, error: r.error };

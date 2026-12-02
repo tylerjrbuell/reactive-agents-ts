@@ -7,7 +7,7 @@ import type { ChatGoalService, GoalFailure } from "../services/chat-goal-service
 import type { ChatBtwService } from "../services/chat-btw.js";
 import type { ChatProposalService, ProposalResult } from "../services/chat-proposal-service.js";
 import { renderChatMarkdown, slugifyFilename } from "../services/chat-export.js";
-import { redactUrlSecretsDeep } from "../services/url-secrets.js";
+import { redactUrlSecretsDeep } from "../services/export-url-redaction.js";
 import { withCheckedWorkspace } from "../services/workspace-dir.js";
 import { buildTurnInput, inputCapabilitiesOf } from "../services/chat-attachments.js";
 import { attachmentsSchema } from "./chat-attachments-schema.js";
