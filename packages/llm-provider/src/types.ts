@@ -523,7 +523,7 @@ export type { LLMTraceContext };
  * };
  * ```
  */
-export type CompletionRequest = {
+export type CompletionRequest = import("./request-seed.js").CompletionSeed & {
   /** Conversation history (at least 1 message required) */
   readonly messages: readonly LLMMessage[];
   /**

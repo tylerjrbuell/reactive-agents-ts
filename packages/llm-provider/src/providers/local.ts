@@ -427,9 +427,9 @@ export const LocalProviderLive = Layer.effect(
                                     stop: request.stopSequences
                                         ? [...request.stopSequences]
                                         : undefined,
-                                    ...(numCtx !== undefined
-                                        ? { num_ctx: numCtx }
-                                        : {}),
+                                    ...(numCtx !== undefined ? { num_ctx: numCtx } : {}),
+                                    // Best-effort reproducible decoding (request-seed.ts); omitted = no key.
+                                    ...(request.seed !== undefined ? { seed: request.seed } : {}),
                                     ...(request.logprobs
                                         ? { logprobs: true }
                                         : {}),
@@ -692,9 +692,9 @@ export const LocalProviderLive = Layer.effect(
                                             request.maxTokens ??
                                             config.defaultMaxTokens,
                                         // done_reason "length" at the cap maps to stopReason max_tokens.
-                                        ...(numCtx !== undefined
-                                            ? { num_ctx: numCtx }
-                                            : {}),
+                                        ...(numCtx !== undefined ? { num_ctx: numCtx } : {}),
+                                        // Best-effort reproducible decoding (request-seed.ts); omitted = no key.
+                                        ...(request.seed !== undefined ? { seed: request.seed } : {}),
                                         ...(wantLogprobs
                                             ? { logprobs: true }
                                             : {}),
@@ -1035,9 +1035,9 @@ export const LocalProviderLive = Layer.effect(
                                             request.temperature ??
                                             config.defaultTemperature,
                                         num_predict: numPredict,
-                                        ...(numCtx !== undefined
-                                            ? { num_ctx: numCtx }
-                                            : {}),
+                                        ...(numCtx !== undefined ? { num_ctx: numCtx } : {}),
+                                        // Best-effort reproducible decoding (request-seed.ts); omitted = no key.
+                                        ...(request.seed !== undefined ? { seed: request.seed } : {}),
                                     },
                                 })
                                 return { response, think, numPredict }
