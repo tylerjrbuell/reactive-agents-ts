@@ -222,11 +222,19 @@ describe("pre-commit budget", () => {
   test("`check --changed --stage pre-commit` < 1 s", () => {
     expect(run(["check", "--changed", "--stage", "pre-commit"])).toBeLessThan(1000 * factor)
   })
-  test("every check marked pre-commit runs in <= 1 s", () => {
-    const marked = loadChecks(REPO).filter((e) => e.stages.includes("pre-commit"))
+  // One test per check: the 1 s budget (x factor) applies to each check on its own, a slow
+  // check fails under its own name, and the bun test timeout no longer caps the SUM of all
+  // checks (24 checks x ~0.2 s on CI at factor 3 crossed the default 5 s, run 46934769330).
+  // The timeout sits above the budget so the assertion, not the timeout, reports a slow check.
+  const marked = loadChecks(REPO).filter((e) => e.stages.includes("pre-commit"))
+  test("at least one check is marked pre-commit", () => {
     expect(marked.length).toBeGreaterThanOrEqual(1)
-    for (const c of marked) expect(run(["check", "--only", c.id, "--stage", "pre-commit"])).toBeLessThanOrEqual(1000 * factor)
   })
+  for (const c of marked) {
+    test(`every check marked pre-commit runs in <= 1 s: ${c.id}`, () => {
+      expect(run(["check", "--only", c.id, "--stage", "pre-commit"])).toBeLessThanOrEqual(1000 * factor)
+    }, 1000 * factor + 10_000)
+  }
 })
 
 describe("friction metrics", () => {
