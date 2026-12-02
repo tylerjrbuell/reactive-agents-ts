@@ -205,7 +205,8 @@ describe("each former overlay maps onto its AgentConfig path", () => {
   });
 
   it("durable runs: opted in only (a detach approval policy waits live without them)", () => {
-    expect(cfg().durableRuns).toEqual({ checkpointEvery: 3 });
+    // `retention` is Cortex's default (every iteration keeps its checkpoint so Fork from here keeps working).
+    expect(cfg().durableRuns).toEqual({ checkpointEvery: 3, retention: { compactCheckpoints: false } });
     expect(cortexParamsToAgentConfig({ provider: "test", approvalPolicy: { mode: "detach", tools: ["file-write"] } }).durableRuns).toBeUndefined();
     expect(cortexParamsToAgentConfig({ provider: "test" }).durableRuns).toBeUndefined();
   });

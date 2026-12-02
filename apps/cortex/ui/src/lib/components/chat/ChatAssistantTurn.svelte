@@ -138,7 +138,8 @@
 </article>
 
 <style>
-  .turn { display: grid; gap: 12px; padding-left: 20px; min-width: 0; }
+  /* One track capped at the turn's width: the nowrap usage line must not widen it past the thread at 390px. */
+  .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-left: 20px; min-width: 0; }
   .turn-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--cortex-t-xs); color: var(--cortex-text-2); }
   .who { font-size: var(--cortex-t-sm); font-weight: 600; color: var(--cortex-text); }
   .chip {
@@ -152,5 +153,5 @@
     white-space: nowrap;
   }
   .chip.data { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); }
-  .usage { margin-left: auto; display: inline-flex; align-items: center; }
+  .usage { margin-left: auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: 100%; }
 </style>
