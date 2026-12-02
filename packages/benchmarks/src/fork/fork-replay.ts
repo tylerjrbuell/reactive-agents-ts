@@ -13,13 +13,14 @@
  * causal effect on that run.
  *
  *   bun run src/fork/fork-replay.ts --results <h3 results.json> --cell '<tier>|<task>|<run>' \
- *     (--activation <activity-key fragment> | --fork-at <n>) --arm on|off [--toggle ri-controller-off] \
+ *     (--activation <activity-key fragment> | --fork-at <n>) --arm on|off [--toggle <FORK_TOGGLES key>] \
  *     --out <abs forks.json> --trace-root <abs dir> [--cell-timeout-sec 180] [--allow-date-mismatch]
  *
  * One arm per process: several harness flags are read at module load. An env
  * flag toggle (e.g. `RA_BUDGET_ANSWER_TURN=0`) goes on the command line of the
- * `off` arm; `--toggle` names a builder-level toggle. Each fork appends one
- * record to `--out`.
+ * `off` arm; `--toggle` names a builder-level toggle (`guard:duplicate_guard`,
+ * `controller:earlyStop`, `stall-off`, ...). Both arms pin the recording's
+ * Date line and stall threshold. Each fork appends one record to `--out`.
  *
  * Fidelity is reported per fork, never assumed (see prefix-replay-llm.ts):
  * `prefixDivergedAt` (the rebuilt prefix's request differed from the recording),
@@ -31,6 +32,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, isAbsolute, join } from "node:path"
 import { eventActivityKeys, loadTrace, type TraceEvent } from "@reactive-agents/trace"
 import type { ReactiveAgentBuilder } from "@reactive-agents/runtime"
+import { GUARD_IDS } from "@reactive-agents/reasoning"
+import type { ModelVariant } from "../types.js"
 import { runSession } from "../runner.js"
 import { isSolved } from "../report-format.js"
 import { localDateOf } from "../seed.js"
@@ -49,16 +52,65 @@ import {
   type RecordedCall,
 } from "./prefix-replay-llm.js"
 
-/** Builder-level mechanism toggles a fork's `off` arm can apply. */
+/** Stall threshold the `stall-off` toggle sets: no run reaches it, so stall handling never acts. */
+export const STALL_OFF_THRESHOLD = 1_000_000
+
+/**
+ * Builder-level mechanism toggles a fork's `off` arm can apply. Each switches
+ * off ONE mechanism and nothing else (2026-12-02 hooks):
+ *
+ * - `guard:<id>`: one act-time guard, by its `guard-fired` id
+ *   (`withHarness({ disabledGuards: [id] })`, ids from `GUARD_IDS`);
+ * - `controller:<decision>`: one reactive-controller decision
+ *   (`withReactiveIntelligence({ controller: { <decision>: false } })`; the
+ *   controller config merges per key, so the other decisions stay on and the
+ *   controller stays present);
+ * - `stall-off`: the kernel's stall handling (stall deliverable and the
+ *   required-tool nudges it gates), by a stall threshold no run reaches.
+ *
+ * Both arms pin the recorded stall threshold and date first (see
+ * {@link recordedPins}); a toggle applied after them wins.
+ */
 export const FORK_TOGGLES: Readonly<Record<string, (b: ReactiveAgentBuilder) => void>> = {
-  // Removes the reactive controller layer: RI early-stop, tool-failure redirect
-  // (nudge and early stop) and the controller's strategy switch. The kernel
-  // ignores the per-decision `controller.earlyStop` flag (no writer for
-  // `meta.entropy.controllerConfig`), so the whole controller is the finest
-  // builder-level toggle there is. Entropy scoring stays on.
-  "ri-controller-off": (b) => {
-    b.withReactiveIntelligence({ controller: { earlyStop: false, contextCompression: false, strategySwitch: false } })
-  },
+  ...Object.fromEntries(
+    GUARD_IDS.map((id): [string, (b: ReactiveAgentBuilder) => void] => [`guard:${id}`, (b) => void b.withHarness({ disabledGuards: [id] })]),
+  ),
+  "controller:earlyStop": (b) => void b.withReactiveIntelligence({ controller: { earlyStop: false } }),
+  "controller:strategySwitch": (b) => void b.withReactiveIntelligence({ controller: { strategySwitch: false } }),
+  "controller:toolFailureRedirect": (b) => void b.withReactiveIntelligence({ controller: { toolFailureRedirect: false } }),
+  "stall-off": (b) => void b.withStallPolicy({ stallThreshold: STALL_OFF_THRESHOLD }),
+}
+
+/** What both arms pin to the recording: the prompt's Date line and the stall threshold in force. */
+export interface RecordedPins {
+  /** Value of the recorded system prompt's `Date:` line; null when no prompt has one. */
+  readonly date: string | null
+  /** Stall threshold the recorded run used; null when it cannot be derived (long-horizon run without a recorded value). */
+  readonly stallThreshold: number | null
+}
+
+/**
+ * The recording's date and stall threshold. The threshold is the recorded
+ * `run-started.config.mechanisms.stallThreshold` when present (code from
+ * 2026-12-02 on), else the default the run had: 4 with reactive intelligence,
+ * 2 without (no long-horizon profile). Pure.
+ */
+export function recordedPins(events: readonly TraceEvent[]): RecordedPins {
+  let date: string | null = null
+  for (const e of events) {
+    if (e.kind !== "llm-exchange" || !e.systemPrompt) continue
+    const m = /^Date: (.+)$/m.exec(e.systemPrompt)
+    if (m) {
+      date = m[1]!.trim()
+      break
+    }
+  }
+  const started = events.find((e) => e.kind === "run-started")
+  const mech = (started?.kind === "run-started" ? (started.config as { mechanisms?: Record<string, unknown> } | undefined)?.mechanisms : undefined) ?? {}
+  const explicit = mech["stallThreshold"]
+  const stallThreshold =
+    typeof explicit === "number" ? explicit : mech["longHorizon"] === true ? null : mech["reactiveIntelligence"] === true ? 4 : 2
+  return { date, stallThreshold }
 }
 
 /** One fork's record. */
@@ -70,6 +122,8 @@ export interface ForkRecord {
   readonly arm: "on" | "off"
   readonly toggle: string | null
   readonly env: Readonly<Record<string, string>>
+  /** Date and stall threshold pinned in both arms (null: not pinned). */
+  readonly pinned: RecordedPins
   readonly seed: number | null
   readonly original: { readonly solved: boolean; readonly accuracy: number | null; readonly calls: number; readonly billedTokens: number | null }
   readonly fork: {
@@ -157,18 +211,20 @@ async function main(): Promise<number> {
     console.error(`fork: unknown --toggle ${toggle}; known: ${Object.keys(FORK_TOGGLES).join(", ")}`)
     return 2
   }
-  const cell: H3Cell | undefined = readH3Results(resultsFile).cells.find((c) => c.cellId === cellId)
+  const results = readH3Results(resultsFile)
+  const cell: H3Cell | undefined = results.cells.find((c) => c.cellId === cellId)
   if (!cell?.traceFile) {
     console.error(`fork: no cell ${cellId} with a trace in ${resultsFile}`)
     return 2
   }
-  // The system prompt renders the local date: a fork on another day sends a different
-  // prompt from call 0, so the prefix cannot replay. Refuse unless told to measure that.
-  if (cell.promptDate && cell.promptDate !== localDateOf() && !process.argv.includes("--allow-date-mismatch")) {
-    console.error(`fork: cell ${cellId} was recorded on ${cell.promptDate}, today is ${localDateOf()}: the prompt's Date line differs, so the prefix cannot replay`)
+  const original = await loadTrace(cell.traceFile)
+  const pins = recordedPins(original.events)
+  // The system prompt renders the local date. Both arms pin the recorded Date line
+  // (`withEnvironment({ Date })`); a recording without one on another day cannot replay.
+  if (pins.date === null && cell.promptDate && cell.promptDate !== localDateOf() && !process.argv.includes("--allow-date-mismatch")) {
+    console.error(`fork: cell ${cellId} was recorded on ${cell.promptDate}, today is ${localDateOf()}, and its prompt has no Date line to pin`)
     return 2
   }
-  const original = await loadTrace(cell.traceFile)
   const recorded = recordedCalls(original.events)
   const activation = arg("activation") ?? null
   const forkAtArg = arg("fork-at")
@@ -178,7 +234,13 @@ async function main(): Promise<number> {
     return 2
   }
   const structuredPrefix = recordedStructuredBefore(original.events, prefixEndIndex(original.events, forkAt, activation))
-  const model = H3_TIERS[cell.tier]
+  // Tiers a scratch wrapper registered for the recording (gemma4:e4b, qwen3:14b) are
+  // local Ollama models named in the results' model digests.
+  const model: ModelVariant | undefined =
+    H3_TIERS[cell.tier] ??
+    (results.provenance?.modelDigests?.[cell.tier] !== undefined
+      ? { id: cell.tier, provider: "ollama", model: cell.tier, contextTier: "local" }
+      : undefined)
   if (!model || (model.provider !== "ollama" && model.provider !== "gemini")) {
     console.error(`fork: tier ${cell.tier} is not a supported live tier`)
     return 2
@@ -224,6 +286,8 @@ async function main(): Promise<number> {
               ...(thinking !== undefined ? { thinking } : {}),
             }),
           )
+          if (pins.date !== null) b.withEnvironment({ Date: pins.date })
+          if (pins.stallThreshold !== null) b.withStallPolicy({ stallThreshold: pins.stallThreshold })
           toggleFn?.(b)
         },
       },
@@ -246,6 +310,7 @@ async function main(): Promise<number> {
     arm: armArg,
     toggle: armArg === "off" ? toggle : null,
     env: RA_ENV(),
+    pinned: pins,
     seed: cell.seed ?? null,
     original: { solved: cell.solved, accuracy: cell.accuracy, calls: recorded.length, billedTokens: cell.billedTokens },
     fork: {

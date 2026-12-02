@@ -14,7 +14,8 @@ import {
   recordedCalls,
   type RecordedCall,
 } from "../src/fork/prefix-replay-llm.js"
-import { activationForkPoint, firstDivergence } from "../src/fork/fork-replay.js"
+import { activationForkPoint, firstDivergence, FORK_TOGGLES, recordedPins } from "../src/fork/fork-replay.js"
+import { GUARD_IDS } from "@reactive-agents/reasoning"
 
 const req = (text: string): CompletionRequest => ({ messages: [{ role: "user", content: text }], systemPrompt: "sys" })
 const rec = (text: string, answer: string): RecordedCall => ({ key: liveRequestKey(req(text)), response: { content: answer } })
@@ -130,5 +131,20 @@ describe("fork point and divergence on recorded H3 traces", () => {
     expect(firstDivergence(calls, calls.slice(0, 5))).toBe(5)
     expect(firstDivergence(calls, [calls[0]!, rec("other", "x"), ...calls.slice(2)])).toBe(1)
     expect(firstDivergence(calls, [calls[1]!, calls[0]!, ...calls.slice(2)])).toBeNull()
+  })
+
+  it("recordedPins: the prompt's Date line and the stall threshold the run used", async () => {
+    const t = await loadTrace(join(FIXTURES, "h3-cogito-todo-heavy-unread-input.jsonl"))
+    // Recorded before run-started carried stallThreshold: RI on, no long-horizon profile = 4.
+    expect(recordedPins(t.events)).toEqual({ date: "Thursday, November 5, 2026", stallThreshold: 4 })
+  })
+})
+
+describe("FORK_TOGGLES", () => {
+  it("one toggle per guard id, per controller decision, and stall-off", () => {
+    for (const id of GUARD_IDS) expect(FORK_TOGGLES[`guard:${id}`]).toBeDefined()
+    for (const d of ["earlyStop", "strategySwitch", "toolFailureRedirect"]) expect(FORK_TOGGLES[`controller:${d}`]).toBeDefined()
+    expect(FORK_TOGGLES["stall-off"]).toBeDefined()
+    expect(FORK_TOGGLES["ri-controller-off"]).toBeUndefined()
   })
 })
