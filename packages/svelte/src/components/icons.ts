@@ -24,6 +24,11 @@ export const RA_DEFAULT_ICONS: IconRegistry = {
   bolt: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
   "check-circle": '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   "alert-circle": '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v5M12 16v.5"/>',
+  send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
+  steps: '<path d="M4 7h10l-3-3M20 17H10l3 3"/>',
+  back: '<path d="m15 6-6 6 6 6"/>',
+  square: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  "check-square": '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
 };
 

@@ -13,7 +13,6 @@ const read = (p: string) => readFileSync(join(SRC, p), "utf8");
 
 const COLUMN_FILES = [
   "lib/components/chat/ChatThread.svelte",
-  "lib/components/chat/ChatComposer.svelte",
   "lib/components/chat/ChatErrorBanner.svelte",
   "lib/components/ChatPanel.svelte",
   "routes/chat/+page.svelte",
@@ -34,6 +33,12 @@ describe("chat reading column", () => {
       expect({ f, uses: src.includes("--cortex-chat-col") }).toEqual({ f, uses: true });
       expect({ f, fixed: /max-w(idth)?[-:[\s]*\[?\s*(808|760)px/.test(src) }).toEqual({ f, fixed: false });
     }
+  });
+
+  test("the composer and its slash menu (framework blocks) take the column through --ra-composer-width", () => {
+    expect(read("app.css")).toMatch(/--ra-composer-width:\s*var\(--cortex-chat-col\)/);
+    const adapter = read("lib/components/chat/ChatComposer.svelte");
+    expect(adapter).not.toMatch(/max-w(idth)?[-:[\s]*\[?\s*(808|760)px/);
   });
 
   test("transcript prose caps text lines only, so code blocks and tables use the column", () => {

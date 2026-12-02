@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { replaceDraft, restoreDraft } from "./chat-draft.js";
+import { replaceDraft, restoreDraft } from "../src/composer/draft.js";
 
 describe("replaceDraft", () => {
   it("sets the text with nothing stashed when the composer is empty", () => {

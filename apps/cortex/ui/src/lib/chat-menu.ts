@@ -1,27 +1,11 @@
+import type { SlashMenuItem } from "@reactive-agents/ui-core";
 import type { IconName } from "./icons.js";
 
-/** One row in the chat slash menu: a command, or a second-level choice for /model, /skills, … */
-export type MenuItem = {
-  key: string;
-  icon: IconName;
-  label: string;
-  hint?: string;
-  detail?: string;
-  active?: boolean;
-  /** Small icon after the label, e.g. the brain on thinking models (survives the "current" check mark). */
-  badge?: IconName;
-  /**
-   * Part of a multi-value picker (tools, skills, docs): clicking toggles it in place
-   * and the menu stays open so several can be changed in one visit.
-   */
-  multi?: boolean;
-  /** Section title shown above the first row of a run of rows with this group (the provider · model picker). */
-  group?: string;
-  /** Why the row cannot be chosen; the row shows it and its `run` does nothing. */
-  disabled?: string;
-  run: () => void | Promise<void>;
-  complete?: () => void;
-};
+/** One row in the chat slash menu: a command, or a second-level choice for /model, /skills, … (the framework's row type, icons from the Cortex set). */
+export type MenuItem = SlashMenuItem<IconName>;
+
+/** DOM id of the chat slash menu; the composer's `aria-activedescendant` points at its rows. */
+export const CHAT_MENU_ID = "chat-slash-menu";
 
 /**
  * What the composer held before a quick-bar chip replaced it with a picker command.
@@ -96,9 +80,4 @@ export function createToggleQueue(
     );
     return chain;
   };
-}
-
-/** Whether running this row keeps the menu open: multi rows clicked or Tabbed; Enter always closes. */
-export function keepsMenuOpen(item: Pick<MenuItem, "multi">, via: "click" | "tab" | "enter"): boolean {
-  return item.multi === true && via !== "enter";
 }

@@ -2,15 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { matchCommands, parseExportFormat, parseKeepLast, parseSlash, resolveCommand } from "./chat-commands.js";
 
 describe("chat slash commands", () => {
-  test("only a single-line leading slash is a command", () => {
-    expect(parseSlash("hello")).toBeNull();
-    expect(parseSlash("/clear\nmore")).toBeNull();
-    expect(parseSlash("/")).toEqual({ query: "", arg: "", hasArg: false });
-    expect(parseSlash("/usr/bin/env")).toBeNull();
-    expect(parseSlash("/ 5 apples")).toBeNull();
-    expect(parseSlash("/Compact 3")).toEqual({ query: "compact", arg: "3", hasArg: true });
-  });
-
   test("matching ranks prefix before substring", () => {
     expect(matchCommands("").length).toBeGreaterThan(5);
     expect(matchCommands("re").map((c) => c.name)).toEqual(["rerun", "rewind", "rename", "directories"]);

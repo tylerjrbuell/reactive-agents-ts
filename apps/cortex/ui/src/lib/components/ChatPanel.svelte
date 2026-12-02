@@ -23,11 +23,13 @@
   import type { ChatTotals } from "$lib/stores/chat-cost.js";
   import { contextMeterOf } from "$lib/chat-token-usage.js";
   import { compactionRows } from "$lib/chat-compaction.js";
-  import { composerAction, lastRunFailed, queueMessage, queuedAfterRun, type QueuedMessage } from "$lib/chat-queue.js";
+  import {
+    commandInsertText, commandWantsArg, composerAction, keepsMenuOpen, lastRunFailed, mentionTrigger, moveMenuIndex, queueMessage, queuedAfterRun,
+    removeMention, replaceDraft, restoreDraft, type QueuedMessage,
+  } from "@reactive-agents/ui-core";
   import { configAppliedNote, isLiveConfigCommand, slashMenuAllowed, submitRoute } from "$lib/chat-live-config.js";
   import ChatJumpToLatest from "$lib/components/ChatJumpToLatest.svelte";
   import { showJumpToLatest } from "$lib/chat-scroll.js";
-  import { replaceDraft, restoreDraft } from "$lib/chat-draft.js";
   import { loadProviders, PROVIDER_FALLBACK, type ProviderOption } from "$lib/providers.js";
   import { loadProviderBlocks, providerSwitch, type ProviderBlocks } from "$lib/chat-provider-pick.js";
   import { fetchModelsForProvider, type UiModelOption } from "$lib/framework-models.js";
@@ -49,7 +51,7 @@
   import ChatQuickBar from "$lib/components/ChatQuickBar.svelte";
   import ChatSlashMenu from "$lib/components/ChatSlashMenu.svelte";
   import { panelTitle, settingEntries, surfaceBack, surfaceView } from "$lib/config-menu-nav.js";
-  import { closeMenu as closedMenu, createToggleQueue, keepsMenuOpen, NO_CHIP_MENU, pickChip as chipPicked, syncChipMenu, type ChipMenu, type MenuUi } from "$lib/chat-menu.js";
+  import { closeMenu as closedMenu, createToggleQueue, NO_CHIP_MENU, pickChip as chipPicked, syncChipMenu, type ChipMenu, type MenuUi } from "$lib/chat-menu.js";
   import { commandMenuItems, inlineMenuItems, pickerItems } from "$lib/chat-menu-items.js";
   import ChatConfigDialogs from "$lib/components/ChatConfigDialogs.svelte";
   import ChatAttachmentBar from "$lib/components/chat/ChatAttachmentBar.svelte";
@@ -59,7 +61,6 @@
   import ChatMentionMenu from "$lib/components/chat/ChatMentionMenu.svelte";
   import { createAttachController } from "$lib/stores/composer-attachments.js";
   import { restoreEdit } from "$lib/chat-edit-restore.js";
-  import { mentionTrigger, removeMention } from "$lib/mention-trigger.js";
   import { fetchInputCapabilities, type WorkspaceFileHit } from "$lib/chat-files.js";
   import type { InputCapabilitiesLike } from "@reactive-agents/ui-core";
   let providerList = $state<readonly ProviderOption[]>(PROVIDER_FALLBACK);
@@ -234,14 +235,10 @@
     inputEl?.focus();
   }
 
-  /** The composer's send button: stop while a run goes with an empty input, otherwise queue or send. */
-  function onSendButton() {
-    if (sendAction === "stop") {
-      stopRequested = true;
-      void chatStore.stop();
-      return;
-    }
-    void submit();
+  /** The composer's stop button (an empty input while a run goes). */
+  function stopRun() {
+    stopRequested = true;
+    void chatStore.stop();
   }
 
   /**
@@ -551,7 +548,7 @@
 
   /** Put the command in the input; commands that take an argument keep the caret waiting for it. */
   function completeCommand(cmd: ChatCommand) {
-    swapDraft(cmd.name === "rename" || cmd.picker || cmd.arg?.startsWith("<") || cmd.arg?.startsWith('"') ? `/${cmd.name} ` : `/${cmd.name}`);
+    swapDraft(commandInsertText(cmd));
     inputEl?.focus();
   }
 
@@ -560,7 +557,7 @@
       toast.error(`Nothing to ${cmd.name} yet`);
       return;
     }
-    if ((cmd.name === "rename" || cmd.picker || cmd.name === "goal" || cmd.name === "loop" || cmd.name === "schedule" || cmd.name === "btw") && arg === "") {
+    if (commandWantsArg(cmd) && arg === "") {
       completeCommand(cmd);
       return;
     }
@@ -640,46 +637,23 @@
     }
   }
 
-  function onKeydown(e: KeyboardEvent) {
-    // Enter/Tab while an IME is composing (accents, CJK, dead keys) confirms the composition; it must not send or complete.
-    if (e.isComposing || e.keyCode === 229) return;
-    if (menuOpen) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        const n = menuItems.length;
-        menuRaw = (menuIndex + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
-        return;
-      }
-      // A mid-message `/name` already typed in full: Enter sends rather than completing it again.
-      const sendsNow = e.key === "Enter" && !e.shiftKey && triggerIsComplete(inline, skillNames);
-      if (!sendsNow && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
-        e.preventDefault();
-        const item = menuItems[menuIndex];
-        if (!item) return;
-        const via = e.key === "Tab" ? "tab" : "enter";
-        // Multi rows: Tab toggles in place (keyboard multi-select), Enter toggles and closes.
-        if (via === "tab" && !item.multi) item.complete?.();
-        else void item.run();
-        if (item.multi && !keepsMenuOpen(item, via)) closeMenu();
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        // One level up first (a panel returns to the command list), then close.
-        if (surfaceBack(surface) !== null) goBack();
-        else closeMenu();
-        return;
-      }
-    }
-    if (e.key === "Escape" && queued !== null) {
-      e.preventDefault();
-      clearQueued();
-      return;
-    }
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void submit();
-    }
+  // Key rules (IME, Arrow, Tab, Enter, Escape) are the framework's `composerKeyAction`, run inside the
+  // Composer; these are what it asks of this panel.
+  /** A mid-message `/name` already typed in full: Enter sends rather than completing it again. */
+  const enterSends = $derived(triggerIsComplete(inline, skillNames));
+  const menuMove = (delta: 1 | -1) => (menuRaw = moveMenuIndex(menuIndex, menuItems.length, delta));
+  /** Tab completes; Enter runs. Multi rows: Tab toggles in place (keyboard multi-select), Enter toggles and closes. */
+  function menuPick(via: "tab" | "enter") {
+    const item = menuItems[menuIndex];
+    if (!item) return;
+    if (via === "tab" && !item.multi) item.complete?.();
+    else void item.run();
+    if (item.multi && !keepsMenuOpen(item, via)) closeMenu();
+  }
+  /** Escape: one level up first (a panel returns to the command list), then close. */
+  function menuEscape() {
+    if (surfaceBack(surface) !== null) goBack();
+    else closeMenu();
   }
 
   // ── History utilities (rewind / rerun / fork / clear / compact) ───────────
@@ -827,9 +801,14 @@
     onModeChange={(m) => void setChatMode(m)}
     {queued}
     {sendAction}
-    {hasText}
-    {onKeydown}
-    {onSendButton}
+    {menuOpen}
+    {menuIndex}
+    {enterSends}
+    onSubmit={() => void submit()}
+    onStop={stopRun}
+    onMenuMove={menuMove}
+    onMenuPick={menuPick}
+    onMenuClose={menuEscape}
     onSendQueuedNow={sendQueuedNow}
     onClearQueued={clearQueued}
     onFiles={(files) => attach.addFiles(files)}

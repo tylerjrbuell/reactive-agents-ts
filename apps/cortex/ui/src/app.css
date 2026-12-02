@@ -288,6 +288,13 @@ textarea::placeholder {
   --ra-shadow-pop:     var(--cortex-shadow-pop);
   --ra-z-toast:        var(--cortex-z-toast);
   --ra-z-tooltip:      var(--cortex-z-tooltip);
+  /* The chat composer and its slash menu keep Cortex's column, corner, type and layer. */
+  --ra-z-menu:         var(--cortex-z-drawer);
+  --ra-composer-width: var(--cortex-chat-col);
+  --ra-radius-panel:   var(--cortex-r-panel);
+  --ra-text-md:        var(--cortex-t-md);
+  --ra-text-2xs:       var(--cortex-t-2xs);
+  --ra-lh-read:        var(--cortex-lh-read);
 }
 /* The running dot holds still under Cortex's own reduced-motion setting too. */
 html[data-motion="reduce"] [data-ra-status][data-tone="running"] .dot { animation: none; }

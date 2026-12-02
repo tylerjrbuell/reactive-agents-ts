@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { composerAction, lastRunFailed, queueMessage, queuePreview, queuedAfterRun } from "./chat-queue.js";
+import { composerAction, lastRunFailed, queueMessage, queuePreview, queuedAfterRun } from "../src/composer/queue.js";
 
 describe("queueMessage (single pending draft slot)", () => {
   it("holds the first queued message", () => {

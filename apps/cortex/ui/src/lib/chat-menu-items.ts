@@ -46,7 +46,7 @@ import { parseMcpQuickAdd } from "./mcp-quick-add.js";
 import { shellOffDetail, shellOffLabel } from "./shell-from-picks.js";
 import { workspaceLabel, workspaceSourceLabel, workspaceSuggestions } from "./workspace-api.js";
 import { UNCONFIRMED_MODELS_GROUP, type UiModelOption } from "./framework-models.js";
-import { formatModelPrice } from "@reactive-agents/ui-core";
+import { choiceMatches, formatModelPrice } from "@reactive-agents/ui-core";
 
 /** A model row's detail: its id (when the label differs) and its $/1M price, `price unknown` when there is none. */
 export const modelRowDetail = (m: UiModelOption): string =>
@@ -126,7 +126,7 @@ export function pickerItems(ctx: PickerContext): MenuItem[] {
   const { slash, command: slashCmd } = ctx;
   if (!slash?.hasArg || !slashCmd?.picker) return [];
   const q = slash.arg.toLowerCase();
-  const has = (...parts: string[]) => q === "" || parts.some((p) => p.toLowerCase().includes(q));
+  const has = (...parts: string[]) => choiceMatches(q, ...parts);
   const multiRow = (key: string, icon: IconName, label: string, what: string, patch: () => Patch, extra: Partial<MenuItem> = {}): MenuItem =>
     configRow(key, icon, label, () => ctx.toggle(what, patch), { multi: true, ...extra });
   const { provider, model, models, catalog, strategy, workspace, shell, toolNames, pinned, docs } = ctx;

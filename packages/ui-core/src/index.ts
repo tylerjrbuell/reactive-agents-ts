@@ -420,5 +420,14 @@ export * from "./state/virtual-window.js";
 export * from "./state/tooltip-placement.js";
 export * from "./state/toast-queue.js";
 
+// Composer: slash command registry and parser, key rules, menu rows, mention trigger, queue and draft rules, `createComposer`.
+export * from "./composer/slash-commands.js";
+export * from "./composer/composer-keys.js";
+export * from "./composer/slash-menu.js";
+export * from "./composer/mention-trigger.js";
+export * from "./composer/queue.js";
+export * from "./composer/draft.js";
+export * from "./composer/create-composer.js";
+
 // Voice: speech engines, dictation / read-aloud controllers, voice-mode reducer.
 export * from "./voice/index.js";

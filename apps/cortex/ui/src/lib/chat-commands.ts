@@ -1,8 +1,12 @@
 /**
- * Slash commands for the chat input. Pure data + parsing so the menu and the
- * executor share one source of truth and the rules are unit-testable.
+ * Cortex's slash commands for the chat input: the command list as data. Parsing, ranking and
+ * resolving are the framework's (`@reactive-agents/ui-core` slash-commands); this file binds them
+ * to the list so the menu and the executor share one source of truth.
  */
+import { createSlashRegistry, parseSlash, type ParsedSlash, type SlashCommand } from "@reactive-agents/ui-core";
 import type { IconName } from "./icons.js";
+
+export { parseSlash, type ParsedSlash };
 
 export type ChatCommandName =
   | "clear" | "compact" | "fork" | "rerun" | "rewind" | "copy" | "export" | "rename" | "help"
@@ -13,17 +17,11 @@ export type ChatCommandName =
 /** What `/cmd <partial>` offers as second-level choices. */
 export type ChatPicker = "model" | "thinking" | "skill" | "skill-once" | "prompt" | "doc" | "strategy" | "tools" | "terminal" | "workspace" | "directories" | "iterations" | "approvals" | "durable" | "mcp" | "agent";
 
-export interface ChatCommand {
-  readonly name: ChatCommandName;
+export interface ChatCommand extends SlashCommand<ChatCommandName, ChatPicker, IconName> {
   /** Kit icon (`lib/icons.ts`); a name outside the set is a type error. */
   readonly icon: IconName;
-  readonly summary: string;
-  /** Argument hint shown in the menu, e.g. `<name>`. Absent = takes none. */
-  readonly arg?: string;
   /** Needs at least one message in the chat. */
   readonly needsTurns: boolean;
-  /** Second-level choices shown after the command and a space. */
-  readonly picker?: ChatPicker;
 }
 
 export const CHAT_COMMANDS: readonly ChatCommand[] = [
@@ -63,44 +61,14 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
   { name: "help", icon: "info", summary: "List slash commands", needsTurns: false },
 ];
 
-export interface ParsedSlash {
-  /** Text after the `/` up to the first space. */
-  readonly query: string;
-  /** Everything after the first space, trimmed. */
-  readonly arg: string;
-  /** True once the user typed a space: they are past picking a command. */
-  readonly hasArg: boolean;
-}
-
-/**
- * A slash input is a single line that starts with `/` followed by a command-shaped word
- * (letters and dashes). Anything else, such as `/usr/bin/env` or `/ 5 apples`, is an
- * ordinary message and must be sent as typed.
- */
-export function parseSlash(input: string): ParsedSlash | null {
-  if (!input.startsWith("/") || input.includes("\n")) return null;
-  const body = input.slice(1);
-  const space = body.search(/\s/);
-  const word = (space === -1 ? body : body.slice(0, space)).toLowerCase();
-  if (!/^[a-z-]*$/.test(word)) return null;
-  if (space === -1) return { query: word, arg: "", hasArg: false };
-  if (word === "") return null;
-  return { query: word, arg: body.slice(space + 1).trim(), hasArg: true };
-}
+/** The list bound to the framework's parse, rank and resolve rules. */
+export const CHAT_REGISTRY = createSlashRegistry(CHAT_COMMANDS);
 
 /** Commands matching the typed text: exact name first, then prefix matches, then substring, each in registry order. */
-export function matchCommands(query: string): readonly ChatCommand[] {
-  if (query === "") return CHAT_COMMANDS;
-  const exact = CHAT_COMMANDS.filter((c) => c.name === query);
-  const prefix = CHAT_COMMANDS.filter((c) => c.name !== query && c.name.startsWith(query));
-  const rest = CHAT_COMMANDS.filter((c) => !c.name.startsWith(query) && c.name.includes(query));
-  return [...exact, ...prefix, ...rest];
-}
+export const matchCommands = (query: string): readonly ChatCommand[] => CHAT_REGISTRY.match(query);
 
 /** The exact command named by the input, if any (what Enter executes). */
-export function resolveCommand(parsed: ParsedSlash): ChatCommand | undefined {
-  return CHAT_COMMANDS.find((c) => c.name === parsed.query);
-}
+export const resolveCommand = (parsed: ParsedSlash): ChatCommand | undefined => CHAT_REGISTRY.resolve(parsed);
 
 /** `/compact 3` → 3; missing or invalid → undefined (server default). */
 export function parseKeepLast(arg: string): number | undefined {

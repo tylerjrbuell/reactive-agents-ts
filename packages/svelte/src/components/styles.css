@@ -27,6 +27,17 @@
  *   --ra-surface-pop     tooltip bubble and toast card background
  *   --ra-shadow-pop      their shadow
  *   --ra-z-toast / --ra-z-tooltip   stacking layers (toast 50, tooltip 60; the tooltip stays on top)
+ * Composer and its slash menu (Composer, SlashMenu)
+ *   --ra-composer-width  widest the input box and its menu grow (default 48rem)
+ *   --ra-radius-panel    corner radius of the box and the menu (default 10px)
+ *   --ra-z-menu          stacking layer of the slash menu (default 30)
+ *   --ra-text-md         input text size (default 15px)
+ *   --ra-lh-read         input line height (default 1.6)
+ *   --ra-text-2xs        key hints under the menu, kbd labels (default 11px, the minimum)
+ *   These six are theme independent (one value, no dark set). The box, menu and send button take
+ *   their colours from --ra-surface, --ra-surface-raised, --ra-border-strong, --ra-shadow-pop,
+ *   --ra-accent, --ra-accent-fill, --ra-accent-fg, --ra-accent-tint and --ra-focus, which have
+ *   light and dark values below.
  * Shape and type
  *   --ra-radius          control corner radius
  *   --ra-font            interface font
@@ -48,6 +59,12 @@
   --ra-shadow-pop: 0 6px 20px rgb(20 22 27 / 0.14), 0 0 0 1px var(--ra-border-strong);
   --ra-z-toast: 50;
   --ra-z-tooltip: 60;
+  --ra-z-menu: 30;
+  --ra-composer-width: 48rem;
+  --ra-radius-panel: 10px;
+  --ra-text-md: 15px;
+  --ra-text-2xs: 11px;
+  --ra-lh-read: 1.6;
   --ra-accent: #6d28d9;
   --ra-accent-fill: #6d28d9;
   --ra-accent-fg: #ffffff;

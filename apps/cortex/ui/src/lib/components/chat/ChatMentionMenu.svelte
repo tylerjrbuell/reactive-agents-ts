@@ -5,10 +5,9 @@
    * file, Escape closes. While open it takes those keys before the composer sees them, so
    * Enter never sends the message. The server lists only inside the workspace root.
    */
-  import { formatBytes } from "@reactive-agents/ui-core";
+  import { formatBytes, type MentionTrigger } from "@reactive-agents/ui-core";
   import { searchSessionFiles, type WorkspaceFileHit, type WorkspaceFileSearch } from "$lib/chat-files.js";
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
-  import type { MentionTrigger } from "$lib/mention-trigger.js";
   import Icon from "$lib/components/kit/Icon.svelte";
 
   interface Props {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chipClicked, closeMenu, createToggleQueue, keepsMenuOpen, menuClosed, NO_CHIP_MENU, pickChip, syncChipMenu } from "./chat-menu.js";
+import { chipClicked, closeMenu, createToggleQueue, menuClosed, NO_CHIP_MENU, pickChip, syncChipMenu } from "./chat-menu.js";
 
 describe("chipClicked", () => {
   test("opens the chip's picker and stashes the user's draft", () => {
@@ -57,19 +57,6 @@ describe("syncChipMenu", () => {
     expect(syncChipMenu(s, "/tools")).toBe(s);
     expect(syncChipMenu(s, "hello")).toEqual(NO_CHIP_MENU);
     expect(syncChipMenu(s, "")).toEqual(NO_CHIP_MENU);
-  });
-});
-
-describe("keepsMenuOpen", () => {
-  test("multi rows stay open on click and Tab; Enter closes", () => {
-    expect(keepsMenuOpen({ multi: true }, "click")).toBe(true);
-    expect(keepsMenuOpen({ multi: true }, "tab")).toBe(true);
-    expect(keepsMenuOpen({ multi: true }, "enter")).toBe(false);
-  });
-
-  test("single-select rows close on any pick", () => {
-    expect(keepsMenuOpen({}, "click")).toBe(false);
-    expect(keepsMenuOpen({ multi: false }, "tab")).toBe(false);
   });
 });
 

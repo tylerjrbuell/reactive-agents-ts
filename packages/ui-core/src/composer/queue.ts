@@ -25,8 +25,8 @@ export function queuePreview(queued: string, max = 80): string {
 
 /**
  * What the composer's send button does. While a run is going an empty input shows
- * stop; typed text is queued instead of sent, except a config command
- * (`chat-live-config.ts`), which applies now (to the next turn).
+ * stop; typed text is queued instead of sent, except a command the host says runs
+ * now (`configCommand`; a command that only changes settings for the next turn).
  */
 export function composerAction(input: { sending: boolean; hasText: boolean; configCommand?: boolean }): "send" | "stop" | "queue" {
   if (!input.sending) return "send";
