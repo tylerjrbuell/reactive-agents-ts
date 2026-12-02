@@ -882,7 +882,7 @@ let tokensUsed = 0;
           // Failed / abstained turns (empty output) and file-only answers are kept too.
           const trace = withTurnRecall(
             withTurnSkills(withTurnOutcome(recorder.finish(), outcome), entry.skillActivity?.skillsOf(streamRunId)),
-            entry.recallActivity?.recalledOf(streamRunId),
+            entry.recallActivity?.recalledOf(streamRunId), entry.recallActivity?.claimsFilteredOf(streamRunId),
           );
           this.persistTurn(sessionId, message, replyText, tokensUsed, toolsUsed, trace, producedBy(cfg), completedTurnCostOf(done?.metadata, trace), streamRunId, context, {
             inputTokens: streamInputTokens,

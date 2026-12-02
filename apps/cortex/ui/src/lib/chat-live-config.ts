@@ -15,6 +15,7 @@ export const LIVE_CONFIG_COMMANDS: ReadonlySet<string> = new Set([
   "tools",
   "terminal",
   "workspace",
+  "directories",
   "iterations",
   "approvals",
   "durable",

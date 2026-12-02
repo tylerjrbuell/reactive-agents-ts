@@ -68,6 +68,30 @@ describe("/approvals rows", () => {
   });
 });
 
+describe("/directories picker", () => {
+  test("lists the granted roots with their access and opens the dialog from every row", () => {
+    const calls: string[] = [];
+    const cfg = { additionalRoots: [{ path: "~/docs" }, { path: "/data", access: "read-write" }] };
+    const { ctx } = picker("/directories ", { cfg, browseDirectories: () => void calls.push("dialog") });
+    const rows = pickerItems(ctx);
+    expect(rows.map((r) => r.label)).toEqual(["~/docs", "/data", "Add or change extra directories…"]);
+    expect(rows.map((r) => r.hint)).toEqual(["Read only", "Read and write", undefined]);
+    void rows[0]!.run();
+    void rows[2]!.run();
+    expect(calls).toEqual(["dialog", "dialog"]);
+  });
+
+  test("a chat bound to a saved agent says whose list it is and only offers to view it", () => {
+    const { ctx } = picker("/directories ", { cfg: { additionalRoots: [{ path: "/data" }], boundAgent: { agentId: "a1", name: "Telegram" } } });
+    const rows = pickerItems(ctx);
+    expect(rows.at(-1)).toMatchObject({ label: "View extra directories…", detail: "1 extra directory, set by Telegram" });
+  });
+
+  test("with none granted there is one row to add", () => {
+    expect(pickerItems(picker("/directories ").ctx).map((r) => r.label)).toEqual(["Add or change extra directories…"]);
+  });
+});
+
 describe("/durable panel", () => {
   test("On and Off rows PATCH the same durableRuns shape the Builder writes; the current state is marked", () => {
     const patches: Patch[] = [];

@@ -1,4 +1,5 @@
 import type { AttachmentMeta, ChecklistSnapshotWire, PersistedReasoningStep, PersistedSubAgent, RecalledMemoryView, RunNotes, RunSkillsView, StrategyRunState, TurnDeliverable, TurnStructured, TurnUsage } from "@reactive-agents/ui-core";
+import type { ClaimsFilteredCounts } from "../memory-claims-filtered.js";
 import { restoreSubAgents } from "../sub-agent-view.js";
 import { storedRunEnding, type TurnRunEnding } from "../turn-ending.js";
 import type { ChatToolCall, ChatTurn } from "./chat-store.js";
@@ -23,6 +24,8 @@ type PersistedTrace = {
   skills?: RunSkillsView;
   /** Memories the run recalled (`MemoryRecalled`); [] = it looked and recalled nothing. */
   recalled?: readonly RecalledMemoryView[];
+  /** Memories recall ignored for claiming tool access. */
+  claimsFiltered?: ClaimsFilteredCounts;
   /** The typed object and how it was obtained, for a turn run with an output schema. */
   structured?: TurnStructured;
   /** Attachments of a user message (names and sizes). */
@@ -65,6 +68,7 @@ export function hydrateTurn(row: ChatTurn & { trace?: PersistedTrace }): ChatTur
     ...(trace.strategy ? { strategy: trace.strategy } : {}),
     ...(trace.skills && trace.skills.activations.length > 0 ? { skills: trace.skills } : {}),
     ...(trace.recalled ? { recalled: trace.recalled } : {}),
+    ...(trace.claimsFiltered ? { claimsFiltered: trace.claimsFiltered } : {}),
     ...(trace.structured ? { structured: trace.structured } : {}),
     ...(trace.attachments && trace.attachments.length > 0 ? { attachments: trace.attachments } : {}),
     ...(trace.strategyRun ? { strategyRun: trace.strategyRun } : {}),

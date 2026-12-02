@@ -138,7 +138,7 @@ export function configGroups(chips: readonly QuickBarChip[], cfg: Cfg, ctx: Pick
     },
     {
       title: "Workspace",
-      rows: [row("Directory", "/workspace ", "folder", "No workspace"), row("Documents", "/docs ", "book", "None")],
+      rows: [row("Directory", "/workspace ", "folder", "No workspace"), row("Extra directories", "/directories ", "folder", "None"), row("Documents", "/docs ", "book", "None")],
     },
     {
       title: "Limits",

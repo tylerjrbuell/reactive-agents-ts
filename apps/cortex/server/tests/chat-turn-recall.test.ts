@@ -33,6 +33,32 @@ describe("recordRecallActivity", () => {
   });
 });
 
+describe("claims filtered", () => {
+  const claims = (taskId: string, semanticIds: string[], episodeIds: string[]): AgentEvent =>
+    ({ _tag: "Custom", type: "MemoryCapabilityClaimsFiltered", payload: { taskId, agentId: "a", semanticIds, episodeIds } }) as AgentEvent;
+
+  it("counts the distinct memories recall ignored per run, none for a run without the event", async () => {
+    let emit: (e: AgentEvent) => void = () => {};
+    const { log } = await recordRecallActivity({ subscribe: async (h) => { emit = h; return () => {}; } });
+    emit(claims("t1", ["s1", "s2"], ["e1"]));
+    emit(claims("t1", ["s2", "s3"], []));
+    expect(log.claimsFilteredOf("t1")).toEqual({ semantic: 3, episodic: 1 });
+    expect(log.claimsFilteredOf("t2")).toBeUndefined();
+    expect(log.claimsFilteredOf(undefined)).toBeUndefined();
+  });
+
+  it("is stored on the turn trace without recalled memories and survives a reload", () => {
+    expect(withTurnRecall(undefined, undefined, undefined)).toBeUndefined();
+    const db = openDatabase(":memory:");
+    const sessionId = createChatSession(db, { agentConfig: {} });
+    const trace = withTurnRecall(undefined, undefined, { semantic: 2, episodic: 0 })!;
+    expect(trace.recalled).toBeUndefined();
+    appendChatTurn(db, { sessionId, role: "assistant", content: "hi", tokensUsed: 0, trace });
+    expect(getChatTurns(db, sessionId)[0]?.trace?.claimsFiltered).toEqual({ semantic: 2, episodic: 0 });
+    db.close();
+  });
+});
+
 describe("withTurnRecall", () => {
   it("leaves a trace without recall unchanged and adds recalled to one with it", () => {
     expect(withTurnRecall(undefined, undefined)).toBeUndefined();

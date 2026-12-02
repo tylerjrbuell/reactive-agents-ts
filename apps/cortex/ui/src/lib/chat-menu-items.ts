@@ -38,6 +38,8 @@ import { customToolsetNames } from "./custom-toolsets.js";
 import { addDocumentPatch, removeDocumentPatch, toggleSkillPatch, type DiscoveredSkill } from "./chat-config-patch.js";
 import { skillDetail } from "./chat-skills.js";
 import { promptRows } from "./chat-prompt-rows.js";
+import { accessLabel, accessOf } from "./additional-roots.js";
+import { chatDirectories } from "./chat-directories.js";
 import { flagPromptEdit } from "./stores/prompt-pick-request.js";
 import type { StoredPrompt } from "./stores/prompt-store.js";
 import { parseMcpQuickAdd } from "./mcp-quick-add.js";
@@ -109,6 +111,8 @@ export interface PickerContext {
   readonly swapDraft: (next: string) => void;
   /** Close the menu and open the workspace folder browser. */
   readonly browseWorkspace: () => void;
+  /** Close the menu and open the extra-directories dialog (`/directories`). */
+  readonly browseDirectories?: () => void;
   /** `/mcp add <line>`: save the server, discover its tools and turn it on for this chat. */
   readonly addMcp?: (line: string) => void | Promise<void>;
   readonly info: (title: string, detail?: string) => void;
@@ -203,6 +207,15 @@ export function pickerItems(ctx: PickerContext): MenuItem[] {
       }
       if (workspace !== "" && (q === "" || "none".startsWith(q) || "clear".startsWith(q))) {
         rows.push(configRow("clear", "x", "No workspace", () => ctx.apply("Workspace cleared", { workspace: "" }), { detail: "file tools use the server directory; the shell gets a /tmp sandbox" }));
+      }
+      return rows;
+    }
+    case "directories": {
+      const { roots, boundTo, summary } = chatDirectories(cfg);
+      const open = () => ctx.browseDirectories?.();
+      const rows = roots.filter((r) => has(r.path)).map((r) => configRow(`root:${r.path}`, "folder", r.path, open, { hint: accessLabel(accessOf(r)), active: true }));
+      if (q === "" || "edit".startsWith(q) || "add".startsWith(q) || "view".startsWith(q)) {
+        rows.push(configRow("edit", "edit", boundTo ? "View extra directories…" : "Add or change extra directories…", open, { detail: boundTo ? `${summary}, set by ${boundTo}` : summary }));
       }
       return rows;
     }

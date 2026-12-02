@@ -11,6 +11,8 @@
  * (model, tools, workspace paths, additional roots...) is the user's own config and is kept.
  */
 
+import { redactUrlSecrets, SECRET_PARAM } from "./url-secrets.js";
+
 /** Largest stored snapshot (serialized). Chat config is small; a bigger body is a mistake or abuse. */
 export const MAX_SNAPSHOT_BYTES = 128 * 1024;
 const MAX_DEPTH = 12;
@@ -67,9 +69,6 @@ const SECRET_KEY = /(apikey|secret|password|passwd|authorization|credential|bear
 const SECRET_VALUE =
   /(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
 
-/** URL query parameters that carry credentials. */
-const SECRET_PARAM = /^(key|api[-_]?key|apikey|token|access[-_]?token|auth|authorization|secret|password|pwd|sig|signature|x-amz-signature)$/i;
-
 const normKey = (k: string): string => k.toLowerCase().replace(/[-_\s]/g, "");
 
 function isSecretKey(k: string): boolean {
@@ -99,7 +98,10 @@ function cleanUrl(s: string): { value: string; changed: boolean } {
       changed = true;
     }
   }
-  return { value: changed ? u.toString() : s, changed };
+  const cleaned = changed ? u.toString() : s;
+  // A key in the path (`/v1/sk-abc123/mcp`, a webhook's last segment) becomes a placeholder (`url-secrets.ts`).
+  const pathed = redactUrlSecrets(cleaned);
+  return { value: pathed.value, changed: changed || pathed.redacted };
 }
 
 /** Splits a dropped path (`rawConfig.llm.authToken`, `documents[0]`) at its first segment. */

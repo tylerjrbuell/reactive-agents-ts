@@ -3,6 +3,7 @@
 import { describe, expect, it } from "bun:test";
 import { foldStrategyRun, initialStrategyRun, strategyRunForStorage, strategyStatusOf, strategyStepOf, type StrategyStepDetail } from "@reactive-agents/ui-core";
 import { strategyCardModel } from "../strategy-visuals/registry.js";
+import { claimsFilteredNote } from "../memory-claims-filtered.js";
 import { hydrateTurn } from "./chat-hydrate.js";
 import type { ChatTurn } from "./chat-store.js";
 
@@ -15,6 +16,23 @@ const stored = strategyRunForStorage(
     initialStrategyRun,
   ),
 )!;
+
+describe("hydrateTurn claims filtered", () => {
+  it("restores the ignored-memories count, and words it with the run view's note", () => {
+    const turn = hydrateTurn(row({ trace: { reasoningSteps: [], toolCalls: [], claimsFiltered: { semantic: 1, episodic: 1 } } }));
+    expect(turn.claimsFiltered).toEqual({ semantic: 1, episodic: 1 });
+    expect(claimsFilteredNote(turn.claimsFiltered)).toBe("2 memories claiming tool access were ignored for this run.");
+  });
+
+  it("a turn without the count has none", () => {
+    expect(hydrateTurn(row({ trace: { reasoningSteps: [], toolCalls: [] } })).claimsFiltered).toBeUndefined();
+  });
+
+  it("the chat inspector passes the turn's count to the same Context sources component", async () => {
+    const src = await Bun.file(new URL("../components/ChatTraceDrawer.svelte", import.meta.url)).text();
+    expect(src).toContain("claimsFiltered={turn?.claimsFiltered}");
+  });
+});
 
 describe("hydrateTurn strategy run", () => {
   it("restores the stored run onto the turn", () => {

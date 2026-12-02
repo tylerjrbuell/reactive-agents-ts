@@ -300,6 +300,10 @@ export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
             ...(parsed.skills && Array.isArray(parsed.skills.activations) ? { skills: parsed.skills } : {}),
             // Memories the run recalled (chat-turn-recall.ts); [] = reported, recalled nothing.
             ...(Array.isArray(parsed.recalled) ? { recalled: parsed.recalled } : {}),
+            // Memories recall ignored for claiming tool access (chat-turn-recall.ts).
+            ...(parsed.claimsFiltered && typeof parsed.claimsFiltered.semantic === "number" && typeof parsed.claimsFiltered.episodic === "number"
+              ? { claimsFiltered: { semantic: parsed.claimsFiltered.semantic, episodic: parsed.claimsFiltered.episodic } }
+              : {}),
             // What the user attached to this (user) message: names and sizes only (chat-attachments.ts).
             ...(attachments ? { attachments } : {}),
             ...(typeof parsed.continuedFrom === "string" && parsed.continuedFrom !== "" ? { continuedFrom: parsed.continuedFrom } : {}),

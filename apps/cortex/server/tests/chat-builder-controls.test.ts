@@ -108,6 +108,19 @@ describe("chat session → agent params", () => {
     expect(paramsOf(sessionId).approvalPolicy).toEqual({ mode: "detach" });
   });
 
+  it("a plain chat's extra directories (the quick-bar dialog's PATCH) reach the agent params as typed, and [] clears them", async () => {
+    const app = new Elysia().use(chatRouter(svc));
+    const id = await svc.createSession({ agentConfig: { provider: "test", tools: ["file-read"], workspace: dir } });
+    const patch = (body: Record<string, unknown>) =>
+      app.handle(new Request(`http://localhost/api/chat/sessions/${id}/config`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+    expect(paramsOf(id).additionalRoots).toBeUndefined();
+    expect((await patch({ additionalRoots: [{ path: "~/docs" }, { path: "/data", access: "read-write" }] })).status).toBe(200);
+    expect(paramsOf(id).additionalRoots).toEqual([{ path: "~/docs" }, { path: "/data", access: "read-write" }]);
+    expect(paramsOf(id).workspace).toBe(dir);
+    expect((await patch({ additionalRoots: [] })).status).toBe(200);
+    expect(paramsOf(id).additionalRoots).toBeUndefined();
+  });
+
   it("forwards workspace + shell options when tools are on", async () => {
     const id = await svc.createSession({
       agentConfig: {

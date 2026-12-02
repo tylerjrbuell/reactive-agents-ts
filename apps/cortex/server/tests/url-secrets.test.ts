@@ -1,0 +1,64 @@
+// Run: bun run repo test apps/cortex/server/tests/url-secrets.test.ts
+import { describe, expect, it } from "bun:test";
+import { redactExportParams, redactUrlSecrets, redactUrlSecretsDeep, URL_SECRET_PLACEHOLDER as P } from "../services/url-secrets.js";
+
+describe("redactUrlSecrets", () => {
+  it("replaces a key-shaped path segment, a webhook's tail, and keeps the rest of the URL", () => {
+    expect(redactUrlSecrets("https://host/v1/sk-abc123/mcp")).toEqual({ value: `https://host/v1/${P}/mcp`, redacted: true });
+    expect(redactUrlSecrets("https://hooks.example.com/services/T000/B000/XXXXwebhooksecretYYYY").value).toBe(`https://hooks.example.com/services/T000/B000/${P}`);
+    expect(redactUrlSecrets("https://discord.com/api/webhooks/123/abcDEF").value).toBe(`https://discord.com/api/webhooks/${P}/${P}`);
+    expect(redactUrlSecrets("https://host/api/token/abc/sse").value).toBe(`https://host/api/token/${P}/${P}`);
+  });
+
+  it("removes userinfo and credential query values, keeping other parameters", () => {
+    expect(redactUrlSecrets("https://user:pw@host/mcp?api_key=zzz&x=1#f").value).toBe(`https://host/mcp?api_key=${P}&x=1#f`);
+  });
+
+  it("leaves ordinary URLs, git commit URLs and non-URLs alone", () => {
+    for (const s of [
+      "https://mcp.example.com/mcp",
+      "https://host/v1/mcp?stream=1",
+      "https://docs.example.com/guides/api-reference-for-the-whole-platform-here",
+      `https://github.com/o/r/blob/${"a1b2c3d4".repeat(5)}/README.md`,
+      "/home/me/workspace",
+      "~/Downloads",
+      "plain text with sk-abc123 inside",
+    ]) {
+      expect(redactUrlSecrets(s)).toEqual({ value: s, redacted: false });
+    }
+  });
+
+  it("a percent-encoded key segment is still caught", () => {
+    expect(redactUrlSecrets("https://host/%73k-abc123/mcp").redacted).toBe(true);
+  });
+});
+
+describe("redactUrlSecretsDeep", () => {
+  it("rebuilds nested config without mutating the input and counts changes", () => {
+    const input = { a: [{ remoteUrl: "https://h/sk-abc123" }], b: "https://h/ok", n: 1 };
+    const out = redactUrlSecretsDeep(input);
+    expect(out).toEqual({ value: { a: [{ remoteUrl: `https://h/${P}` }], b: "https://h/ok", n: 1 }, count: 1 });
+    expect(input.a[0]!.remoteUrl).toBe("https://h/sk-abc123");
+  });
+});
+
+describe("redactExportParams", () => {
+  it("replaces the MCP endpoint, remote agent URL and document source, and names each place without the secret", () => {
+    const { params, notes } = redactExportParams({
+      provider: "test",
+      mcpConfigs: [{ name: "remote", transport: "streamable-http", endpoint: "https://m/v1/sk-abc123/mcp" }],
+      agentTools: [{ kind: "remote", toolName: "notify", remoteUrl: "https://h/hook/ghp_abcdef123456" }],
+      documents: [{ source: "https://d/x/token/abcdef" }],
+    });
+    expect(JSON.stringify(params)).not.toMatch(/sk-abc123|ghp_abcdef123456|abcdef"/);
+    expect(notes.map((n) => n.call)).toEqual(["withMCP", "withRemoteAgent", "withDocuments"]);
+    expect(JSON.stringify(notes)).not.toContain("sk-abc123");
+  });
+
+  it("params with no URL secret come back unchanged, with no notes", () => {
+    const p = { provider: "test", mcpConfigs: [{ name: "r", transport: "streamable-http" as const, endpoint: "https://m/mcp" }] };
+    const r = redactExportParams(p);
+    expect(r.params).toEqual(p);
+    expect(r.notes).toEqual([]);
+  });
+});

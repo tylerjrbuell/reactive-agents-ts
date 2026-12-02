@@ -55,6 +55,24 @@ describe("GET /api/runs/:runId", () => {
     expect(typeof r.errorMessage).toBe("string");
   });
 
+  test("the envelope carries iterationCount and tokensUsed derived from the trace", async () => {
+    const db = new Database(":memory:");
+    applySchema(db);
+    const e = at("TOTALS");
+    writeFileSync(
+      join(dir, "TOTALS.jsonl"),
+      jsonl([
+        e(-1, { kind: "run-started", task: "t", model: "m", provider: "test", config: {} }),
+        e(1, { kind: "iteration-exit" }),
+        e(2, { kind: "iteration-exit" }),
+        e(3, { kind: "iteration-exit" }),
+        e(-1, { kind: "run-completed", status: "success", totalTokens: 1234, totalCostUsd: 0, durationMs: 5 }),
+      ]),
+    );
+    const res = await appOf(db).handle(new Request("http://localhost/api/runs/TOTALS"));
+    expect(await res.json()).toMatchObject({ source: "trace", iterationCount: 3, tokensUsed: 1234 });
+  });
+
   test("an unknown id (no row, no trace) is still 404", async () => {
     const db = new Database(":memory:");
     applySchema(db);

@@ -64,7 +64,7 @@ describe("configGroups", () => {
     const groups = configGroups(quickBarChips({}, ctx()), {}, ctx());
     expect(groups.map((g) => g.title)).toEqual(["Model", "Reasoning", "Tools", "Workspace", "Limits"]);
     expect(groups.flatMap((g) => g.rows.map((r) => r.cmd))).toEqual([
-      "/provider ", "/model ", "/thinking ", "/strategy ", "/skills ", "/agent ", "/tools ", "/terminal ", "/mcp ", "/tools disclosure", "/approvals ", "/workspace ", "/docs ", "/iterations ", "/durable ",
+      "/provider ", "/model ", "/thinking ", "/strategy ", "/skills ", "/agent ", "/tools ", "/terminal ", "/mcp ", "/tools disclosure", "/approvals ", "/workspace ", "/directories ", "/docs ", "/iterations ", "/durable ",
     ]);
   });
 

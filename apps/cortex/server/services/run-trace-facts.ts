@@ -5,7 +5,7 @@
  * (`run-started`, `tool-call-end`); nothing here re-derives a cause (that is
  * `run-cause.ts`, the framework's own analyzer).
  */
-import type { Trace } from "@reactive-agents/trace";
+import { traceStats, type Trace } from "@reactive-agents/trace";
 
 /** One tool's calls and failures inside one run. */
 export interface RunToolStat {
@@ -30,6 +30,10 @@ export interface RunTraceFacts {
   readonly origin?: string;
   /** Delegation depth: 0 for a top-level run. */
   readonly depth: number;
+  /** Reasoning iterations, from the framework's own trace count (`traceStats.iterations`). */
+  readonly iterations: number;
+  /** Total tokens the run reported (`traceStats.totalTokens`: the run's `run-completed` total). */
+  readonly totalTokens: number;
   readonly tools: readonly RunToolStat[];
 }
 
@@ -71,6 +75,7 @@ export function traceFacts(trace: Trace): RunTraceFacts {
     }
     calls.set(tool, stat);
   }
+  const stats = traceStats(trace);
   const builder = rec(rec(started?.["config"])?.["builder"]);
   const tools: RunToolStat[] = [...calls.entries()]
     .map(([tool, s]) => {
@@ -88,6 +93,8 @@ export function traceFacts(trace: Trace): RunTraceFacts {
     startedAt: num(started?.["timestamp"]) ?? 0,
     ...(origin !== undefined ? { origin } : {}),
     depth: num(started?.["depth"]) ?? 0,
+    iterations: stats.iterations,
+    totalTokens: stats.totalTokens,
     tools,
   };
 }

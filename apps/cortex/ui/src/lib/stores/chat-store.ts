@@ -15,6 +15,7 @@ import { keepThumbs } from "./composer-attachments.js";
 import { storedRunEnding, type TurnRunEnding } from "../turn-ending.js";
 import { todoFromChecklist, type TodoItem } from "../todo-dock.js";
 import type { ChatPendingApprovalWire } from "../chat-approvals.js";
+import type { ClaimsFilteredCounts } from "../memory-claims-filtered.js";
 import type { LiveApproval } from "../chat-live-approval.js";
 import type { LiveInteraction } from "../chat-live-interaction.js";
 import type { ChatPendingInteractionWire } from "../chat-interactions.js";
@@ -183,6 +184,8 @@ export type ChatTurn = StrategyRunHolder & {
   skills?: RunSkillsView;
   /** Memories the turn's run recalled into its context (stored by the server); absent when it reported none. */
   recalled?: readonly RecalledMemoryView[];
+  /** Memories recall ignored for claiming tool access (stored by the server); absent when none. */
+  claimsFiltered?: ClaimsFilteredCounts;
   /** What the user attached to this (user) message: names and sizes, never bytes. */
   attachments?: readonly AttachmentMeta[];
 };

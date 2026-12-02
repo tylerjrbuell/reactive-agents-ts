@@ -21,6 +21,16 @@ describe("run view for a trace-only run", () => {
     expect(urls[0]).toEndWith("/api/runs/T1");
   });
 
+  it("shows the iteration and token totals the trace carries", async () => {
+    const fetchImpl = (async () => new Response(JSON.stringify({ ...traceBody, iterationCount: 4, tokensUsed: 900 }), { status: 200 })) as unknown as typeof fetch;
+    const store = createRunStore("T1", { fetchImpl });
+    await new Promise((r) => setTimeout(r, 20));
+    const v = get(store).vitals;
+    expect(v.loopIteration).toBe(4);
+    expect(v.reasoningSteps).toBe(4);
+    expect(v.tokensUsed).toBe(900);
+  });
+
   it("a completed trace reads completed with no error", async () => {
     const fetchImpl = (async () => new Response(JSON.stringify({ ...traceBody, status: "completed", errorMessage: undefined }), { status: 200 })) as unknown as typeof fetch;
     const store = createRunStore("T1", { fetchImpl });

@@ -2,7 +2,8 @@ import { Elysia, t, type Static } from "elysia";
 import { Effect, type Layer } from "effect";
 import { CortexStoreService } from "../services/store-service.js";
 import { launchParamsToBuildParams } from "../services/runner-service.js";
-import { cortexAgentSource } from "../services/cortex-agent-source.js";
+import { cortexAgentSource, type CortexOnlySetting } from "../services/cortex-agent-source.js";
+import { redactExportParams } from "../services/url-secrets.js";
 import { cortexAgentFile, importCortexAgentFile } from "../services/cortex-agent-file.js";
 import type { SavedMcpServerRef } from "../services/agent-config-to-cortex.js";
 import type { BuildCortexAgentParams } from "../services/build-cortex-agent.js";
@@ -79,11 +80,13 @@ export const agentConfigSourceRouter = (
     });
   };
 
-  const exportWith = async <A>(b: Static<typeof AgentSourceBody>, f: (params: BuildCortexAgentParams) => A) => {
+  /** Runs `f` over the export's params with URL secrets replaced (`url-secrets.ts`); `notes` list where. */
+  const exportWith = async <A>(b: Static<typeof AgentSourceBody>, f: (params: BuildCortexAgentParams, notes: readonly CortexOnlySetting[]) => A) => {
     const program = paramsOf(b).pipe(
-      Effect.flatMap((params) =>
-        Effect.try({ try: () => f(params), catch: (e) => (e instanceof Error ? e.message : String(e)) }),
-      ),
+      Effect.flatMap((raw) => {
+        const { params, notes } = redactExportParams(raw);
+        return Effect.try({ try: () => f(params, notes), catch: (e) => (e instanceof Error ? e.message : String(e)) });
+      }),
     );
     return Effect.runPromise(Effect.either(program.pipe(Effect.provide(storeLayer))));
   };
@@ -101,7 +104,10 @@ export const agentConfigSourceRouter = (
     .post(
       "/source",
       async ({ body, set }) => {
-        const result = await exportWith(body, (params) => cortexAgentSource(params, "agent", bundleRows(body)));
+        const result = await exportWith(body, (params, notes) => {
+          const out = cortexAgentSource(params, "agent", bundleRows(body));
+          return { ...out, notInCode: [...out.notInCode, ...notes] };
+        });
         if (result._tag === "Left") {
           set.status = 400;
           return { error: result.left };
@@ -113,13 +119,14 @@ export const agentConfigSourceRouter = (
     .post(
       "/file",
       async ({ body, set }) => {
-        const result = await exportWith(body, (params) =>
-          cortexAgentFile(params, {
+        const result = await exportWith(body, (params, notes) => {
+          const out = cortexAgentFile(params, {
             nameFallback: "agent",
             ...(params.provider === "ollama" ? { llmUrl: effectiveOllamaEndpoint() } : {}),
             ...rowsOption(body),
-          }),
-        );
+          });
+          return { ...out, notInFile: [...out.notInFile, ...notes] };
+        });
         if (result._tag === "Left") {
           set.status = 400;
           return { error: result.left };

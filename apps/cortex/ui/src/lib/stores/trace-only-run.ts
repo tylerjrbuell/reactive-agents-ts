@@ -3,7 +3,7 @@
  * trace file (no Cortex run row, so no stored events and nothing live). The run view reads
  * what the trace summary carries and stops there: no event replay, no live socket.
  */
-import type { RunState } from "./run-store.js";
+import type { RunState, RunVitals } from "./run-store.js";
 
 /** The trace-only envelope (server `TraceOnlyRun`). */
 export interface TraceOnlyRunWire {
@@ -13,6 +13,10 @@ export interface TraceOnlyRunWire {
   readonly provider?: string;
   readonly model?: string;
   readonly strategy?: string;
+  /** Reasoning iterations counted from the trace. */
+  readonly iterationCount?: number;
+  /** Total tokens read from the trace. */
+  readonly tokensUsed?: number;
   readonly headline?: string;
   readonly errorMessage?: string;
 }
@@ -22,7 +26,18 @@ export function isTraceOnlyRun(run: { readonly source?: unknown }): run is Trace
   return run.source === "trace";
 }
 
-/** The run state a trace-only envelope sets: its settled status and, for a failure, the reason. */
-export function traceOnlyPatch(run: TraceOnlyRunWire): Pick<RunState, "status" | "errorMessage"> {
-  return { status: run.status, errorMessage: run.errorMessage ?? null };
+/**
+ * The run state a trace-only envelope sets: its settled status, for a failure the reason, and
+ * the iteration and token totals the trace carries (laid over the current vitals).
+ */
+export function traceOnlyPatch(run: TraceOnlyRunWire, vitals: RunVitals): Pick<RunState, "status" | "errorMessage" | "vitals"> {
+  return {
+    status: run.status,
+    errorMessage: run.errorMessage ?? null,
+    vitals: {
+      ...vitals,
+      ...(run.iterationCount !== undefined ? { loopIteration: run.iterationCount, reasoningSteps: run.iterationCount } : {}),
+      ...(run.tokensUsed !== undefined ? { tokensUsed: run.tokensUsed } : {}),
+    },
+  };
 }

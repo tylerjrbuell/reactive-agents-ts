@@ -20,6 +20,10 @@ export interface TraceOnlyRun {
   readonly provider: string;
   readonly model: string;
   readonly strategy?: string;
+  /** Reasoning iterations, counted from the trace (the stored run's `iterationCount`). */
+  readonly iterationCount: number;
+  /** Total tokens, read from the trace (the stored run's `tokensUsed`). */
+  readonly tokensUsed: number;
   /** The framework's one-line cause (`causeDescription`); absent when the trace cannot be diagnosed. */
   readonly headline?: string;
   /** Set when the run failed: the headline, so the run view shows why. */
@@ -50,6 +54,8 @@ export function readTraceOnlyRun(
         provider: facts.provider,
         model: facts.model,
         ...(facts.strategy !== undefined ? { strategy: facts.strategy } : {}),
+        iterationCount: facts.iterations,
+        tokensUsed: facts.totalTokens,
         ...(report.available ? { headline: report.headline } : {}),
         ...(status === "failed" && report.available ? { errorMessage: report.headline } : {}),
       };

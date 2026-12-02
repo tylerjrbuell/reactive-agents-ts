@@ -13,8 +13,8 @@ describe("chat slash commands", () => {
 
   test("matching ranks prefix before substring", () => {
     expect(matchCommands("").length).toBeGreaterThan(5);
-    expect(matchCommands("re").map((c) => c.name)).toEqual(["rerun", "rewind", "rename"]);
-    expect(matchCommands("o").map((c) => c.name)).toEqual(["compact", "fork", "copy", "export", "model", "provider", "prompt", "docs", "tools", "workspace", "iterations", "approvals", "goal", "go", "loop"]);
+    expect(matchCommands("re").map((c) => c.name)).toEqual(["rerun", "rewind", "rename", "directories"]);
+    expect(matchCommands("o").map((c) => c.name)).toEqual(["compact", "fork", "copy", "export", "model", "provider", "prompt", "docs", "tools", "workspace", "directories", "iterations", "approvals", "goal", "go", "loop"]);
     expect(matchCommands("zzz")).toEqual([]);
   });
 

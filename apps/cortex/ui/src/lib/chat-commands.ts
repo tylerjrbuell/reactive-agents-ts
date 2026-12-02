@@ -7,11 +7,11 @@ import type { IconName } from "./icons.js";
 export type ChatCommandName =
   | "clear" | "compact" | "fork" | "rerun" | "rewind" | "copy" | "export" | "rename" | "help"
   | "model" | "provider" | "thinking" | "skill" | "skills" | "prompt" | "p" | "docs"
-  | "strategy" | "tools" | "terminal" | "workspace" | "iterations" | "approvals"
+  | "strategy" | "tools" | "terminal" | "workspace" | "directories" | "iterations" | "approvals"
   | "durable" | "goal" | "plan" | "execute" | "go" | "loop" | "schedule" | "agent" | "mcp" | "btw";
 
 /** What `/cmd <partial>` offers as second-level choices. */
-export type ChatPicker = "model" | "thinking" | "skill" | "skill-once" | "prompt" | "doc" | "strategy" | "tools" | "terminal" | "workspace" | "iterations" | "approvals" | "durable" | "mcp" | "agent";
+export type ChatPicker = "model" | "thinking" | "skill" | "skill-once" | "prompt" | "doc" | "strategy" | "tools" | "terminal" | "workspace" | "directories" | "iterations" | "approvals" | "durable" | "mcp" | "agent";
 
 export interface ChatCommand {
   readonly name: ChatCommandName;
@@ -48,6 +48,7 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
   { name: "mcp", icon: "server", summary: "Turn an MCP server on for this chat, or add one from a command or URL", arg: "[server | add <command|URL>]", needsTurns: false, picker: "mcp" },
   { name: "btw", icon: "info", summary: "Ask a side question about this run; it never changes the run", arg: "<question>", needsTurns: false },
   { name: "workspace", icon: "folder", summary: "Set the directory file tools and the shell work in", arg: "[/absolute/path]", needsTurns: false, picker: "workspace" },
+  { name: "directories", icon: "folder", summary: "Extra directories the agent may use besides its workspace (read only unless you allow writes)", needsTurns: false, picker: "directories" },
   { name: "iterations", icon: "steps", summary: "Cap the steps one turn may take", arg: "[number]", needsTurns: false, picker: "iterations" },
   { name: "approvals", icon: "pause", summary: "Choose which tools and shell commands wait for your approval", arg: "[add <command>]", needsTurns: false, picker: "approvals" },
   { name: "durable", icon: "retry", summary: "Make this chat resumable: Stop and Pause can be continued; approvals and questions pause durably", arg: "[on|off]", needsTurns: false, picker: "durable" },

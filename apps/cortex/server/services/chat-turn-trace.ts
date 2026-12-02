@@ -107,6 +107,8 @@ export type StoredTurnTrace = Omit<TurnTrace, "outcome"> & {
   readonly skills?: RunSkillsView;
   /** Memories the run recalled into its context (ui-core `foldRecalledMemories`, `chat-turn-recall.ts`); absent when it reported none. */
   readonly recalled?: readonly RecalledMemoryView[];
+  /** Memories recall ignored because they claimed what the agent can do with tools (`chat-turn-recall.ts`); absent when none. */
+  readonly claimsFiltered?: { readonly semantic: number; readonly episodic: number };
   /** What the user attached to the message (a user row only): names and sizes, never bytes. */
   readonly attachments?: readonly AttachmentMeta[];
   /** The run this turn's run continues (`resumeRun({ newRun: true })`, Continue); absent for an ordinary turn. */

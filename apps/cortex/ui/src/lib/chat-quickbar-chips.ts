@@ -8,6 +8,7 @@ import { effectiveIterations, selectedTools, terminalChoice, terminalLabel, tool
 import { mcpToolAvailable } from "./tool-selection.js";
 import { disabledInUseText } from "./mcp-servers-view.js";
 import type { McpDiscoveryState } from "./mcp-tool-discovery.js";
+import { directoriesChip } from "./chat-directories.js";
 import { workspaceLabel } from "./workspace-api.js";
 import { shellOffLabel, shellPickReason, shellState, type ShellPresets } from "./shell-from-picks.js";
 import type { IconName } from "./icons.js";
@@ -144,6 +145,7 @@ export function quickBarChips(cfg: Record<string, unknown>, ctx: QuickBarChipCon
             title: workspace || "Set the directory file tools and the shell work in",
             on: workspace !== "",
           },
+          ...(directoriesChip(cfg) ? [directoriesChip(cfg) as QuickBarChip] : []),
           { text: `${effectiveIterations(cfg)} steps`, icon: "steps", cmd: "/iterations ", title: "Most steps one turn may take" },
         ] satisfies QuickBarChip[]
       : []),

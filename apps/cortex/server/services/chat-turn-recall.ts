@@ -19,14 +19,39 @@ const MAX_RUNS = 32;
 export interface RecallActivityLog {
   /** The run's recalled memories, or `undefined` when it reported no `MemoryRecalled`. */
   readonly recalledOf: (runId: string | undefined) => RecalledMemoryView[] | undefined;
+  /** How many distinct memories recall ignored for the run (claims about tool access), or `undefined` when none. */
+  readonly claimsFilteredOf: (runId: string | undefined) => ClaimsFilteredCounts | undefined;
 }
+
+/** Event type of the memory layer's claim filter (`MemoryCapabilityClaimsFiltered`, a `Custom` AgentEvent). */
+const CLAIMS_FILTERED_TYPE = "MemoryCapabilityClaimsFiltered";
+
+/** Distinct memories ignored in a run, split by kind (the UI's `ClaimsFilteredCounts`). */
+export interface ClaimsFilteredCounts {
+  readonly semantic: number;
+  readonly episodic: number;
+}
+
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 /** Subscribe `agent`; returns the log and its unsubscribe. */
 export async function recordRecallActivity(
   agent: SubscribableAgent,
 ): Promise<{ readonly log: RecallActivityLog; readonly unsubscribe: () => void }> {
   const runs = new Map<string, MemoryRecalledLike[]>();
+  const filtered = new Map<string, { semantic: Set<string>; episodic: Set<string> }>();
   const unsubscribe = await agent.subscribe((event: AgentEvent) => {
+    if (event._tag === "Custom" && event.type === CLAIMS_FILTERED_TYPE) {
+      const p = typeof event.payload === "object" && event.payload !== null ? (event.payload as Record<string, unknown>) : {};
+      const taskId = typeof p["taskId"] === "string" ? p["taskId"] : undefined;
+      if (taskId === undefined) return;
+      const sets = filtered.get(taskId) ?? { semantic: new Set<string>(), episodic: new Set<string>() };
+      for (const id of ids(p["semanticIds"])) sets.semantic.add(id);
+      for (const id of ids(p["episodeIds"])) sets.episodic.add(id);
+      filtered.set(taskId, sets);
+      if (filtered.size > MAX_RUNS) filtered.delete(filtered.keys().next().value!);
+      return;
+    }
     if (event._tag !== "MemoryRecalled") return;
     const recalled = memoryRecalledOf(event);
     if (!recalled) return;
@@ -41,16 +66,28 @@ export async function recordRecallActivity(
         const events = runId === undefined ? undefined : runs.get(runId);
         return events ? foldRecalledMemories(events) : undefined;
       },
+      claimsFilteredOf: (runId) => {
+        const sets = runId === undefined ? undefined : filtered.get(runId);
+        return sets && sets.semantic.size + sets.episodic.size > 0 ? { semantic: sets.semantic.size, episodic: sets.episodic.size } : undefined;
+      },
     },
     unsubscribe,
   };
 }
 
-/** Attach the run's recalled memories to a turn trace; the trace unchanged when the run reported none. */
+/**
+ * Attach the run's recalled memories, and the count of memories recall ignored, to a turn trace;
+ * the trace unchanged when the run reported neither.
+ */
 export function withTurnRecall(
   trace: StoredTurnTrace | undefined,
   recalled: readonly RecalledMemoryView[] | undefined,
+  claimsFiltered?: ClaimsFilteredCounts,
 ): StoredTurnTrace | undefined {
-  if (!recalled) return trace;
-  return { ...(trace ?? { reasoningSteps: [], toolCalls: [] }), recalled: [...recalled] };
+  if (!recalled && !claimsFiltered) return trace;
+  return {
+    ...(trace ?? { reasoningSteps: [], toolCalls: [] }),
+    ...(recalled ? { recalled: [...recalled] } : {}),
+    ...(claimsFiltered ? { claimsFiltered } : {}),
+  };
 }

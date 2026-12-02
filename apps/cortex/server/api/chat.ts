@@ -7,6 +7,7 @@ import type { ChatGoalService, GoalFailure } from "../services/chat-goal-service
 import type { ChatBtwService } from "../services/chat-btw.js";
 import type { ChatProposalService, ProposalResult } from "../services/chat-proposal-service.js";
 import { renderChatMarkdown, slugifyFilename } from "../services/chat-export.js";
+import { redactUrlSecretsDeep } from "../services/url-secrets.js";
 import { withCheckedWorkspace } from "../services/workspace-dir.js";
 import { buildTurnInput, inputCapabilitiesOf } from "../services/chat-attachments.js";
 import { attachmentsSchema } from "./chat-attachments-schema.js";
@@ -466,7 +467,9 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
       if (format === "json") {
         const traces: Record<string, string> = {};
         for (const [id, runs] of tracesByTurn) traces[String(id)] = runs.map((r) => r.raw).join("");
-        return new Response(JSON.stringify({ session: { ...session, turns: undefined }, turns: session.turns, traces }, null, 2), {
+        // A credential in a URL of the config (an MCP or remote-agent address) is replaced, as in the agent exports.
+        const agentConfig = redactUrlSecretsDeep(session.agentConfig).value;
+        return new Response(JSON.stringify({ session: { ...session, agentConfig, turns: undefined }, turns: session.turns, traces }, null, 2), {
           headers: { "content-type": "application/json; charset=utf-8", "content-disposition": disposition },
         });
       }

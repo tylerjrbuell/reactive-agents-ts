@@ -51,7 +51,7 @@
   import { panelTitle, settingEntries, surfaceBack, surfaceView } from "$lib/config-menu-nav.js";
   import { closeMenu as closedMenu, createToggleQueue, keepsMenuOpen, NO_CHIP_MENU, pickChip as chipPicked, syncChipMenu, type ChipMenu, type MenuUi } from "$lib/chat-menu.js";
   import { commandMenuItems, inlineMenuItems, pickerItems } from "$lib/chat-menu-items.js";
-  import WorkspacePickerDialog from "$lib/components/WorkspacePickerDialog.svelte";
+  import ChatConfigDialogs from "$lib/components/ChatConfigDialogs.svelte";
   import ChatAttachmentBar from "$lib/components/chat/ChatAttachmentBar.svelte";
   import ChatAttachMenu from "$lib/components/chat/ChatAttachMenu.svelte";
   import ChatVoiceControls from "$lib/components/chat/ChatVoiceControls.svelte";
@@ -411,7 +411,7 @@
 
   // Quick-bar chips open their picker; the draft they replace comes back when the picker closes.
   let chipMenu = $state<ChipMenu>(NO_CHIP_MENU);
-  let workspaceDialog = $state(false);
+  let configDialog = $state<"workspace" | "directories" | null>(null);
   const menuUi = (): MenuUi => ({ chip: chipMenu, message, dismissed: menuDismissed });
   const setMenu = (u: MenuUi) => { chipMenu = u.chip; message = u.message; menuDismissed = u.dismissed; };
 
@@ -506,10 +506,8 @@
       setProvider,
       toggle: toggleInPlace,
       swapDraft,
-      browseWorkspace: () => {
-        setMenu(closedMenu(menuUi(), "picked"));
-        workspaceDialog = true;
-      },
+      browseWorkspace: () => { setMenu(closedMenu(menuUi(), "picked")); configDialog = "workspace"; },
+      browseDirectories: () => { setMenu(closedMenu(menuUi(), "picked")); configDialog = "directories"; },
       addMcp,
       info: (title, detail) => void toast.info(title, detail),
     }),
@@ -589,6 +587,7 @@
       case "tools":
       case "terminal":
       case "workspace":
+      case "directories":
       case "iterations":
       case "approvals": case "durable": case "prompt": case "p":
       case "mcp":
@@ -811,18 +810,7 @@
   {#if menuOpen}
     <ChatSlashMenu items={menuItems} selected={menuIndex} onHover={(i) => (menuRaw = i)} onDismiss={closeMenu} header={surface.kind === "panel" ? { title: panelTitle(surface.command, settings), alias: `/${surface.command.name}`, onBack: goBack } : undefined} />
   {/if}
-  {#if workspaceDialog}
-    <WorkspacePickerDialog
-      current={workspace}
-      onClose={() => { workspaceDialog = false; inputEl?.focus(); }}
-      onPick={(p) => {
-        workspaceDialog = false;
-        // Not applyConfig: the composer already holds the restored draft, which must survive the pick.
-        void patchConfig(p ? `Workspace ${p}` : "Workspace cleared", { workspace: p });
-        inputEl?.focus();
-      }}
-    />
-  {/if}
+  <ChatConfigDialogs open={configDialog} {cfg} patch={patchConfig} onClose={() => { configDialog = null; inputEl?.focus(); }} />
   <div class="mx-auto w-full max-w-[var(--cortex-chat-col)]">
     <ChatDocumentFailures failures={documentFailures} />
     <ChatGoalBar {sessionId} turnCount={turns.length} />

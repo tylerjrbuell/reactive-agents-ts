@@ -495,7 +495,7 @@ export function createRunStore(runId: string, options?: CreateRunStoreOptions) {
       const body = (await res.json()) as { source?: unknown };
       if (isTraceOnlyRun(body)) {
         // Trace file only: nothing stored to replay and nothing live to follow.
-        state.update((s) => ({ ...s, ...traceOnlyPatch(body) }));
+        state.update((s) => ({ ...s, ...traceOnlyPatch(body, s.vitals) }));
         return;
       }
       const run = body as {
