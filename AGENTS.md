@@ -98,13 +98,13 @@ Strategies and stability labels: `apps/docs/src/content/docs/reference/stability
 
 ## Canonical Documents & Authority
 
-Terms (harness, kernel, run/pass/iteration, gates): `wiki/Architecture/Design-Specs/2026-12-01-reactive-agents-ontology.md`. Live state: `bun run repo status`, `wiki/Hot.md`. Which doc answers what: the Canonical Wiki Index in `wiki/Development/Repo-Navigation.md`.
+Terms: `wiki/Architecture/Design-Specs/2026-12-01-reactive-agents-ontology.md`. Live state: `bun run repo status`, `wiki/Hot.md`. Doc map: Canonical Wiki Index in `wiki/Development/Repo-Navigation.md`.
 
 On conflict: `wiki/Architecture/Specs/09-UNIFIED-PROGRAM.md` (sequencing) > `wiki/Architecture/Specs/08-AGENTIC-OS-NORTH-STAR.md` (product arc, honest-claims law) > `wiki/Architecture/Design-Specs/2026-07-11-harness-north-star-architecture.md` (kernel) > active plans > evidence. Amend the lower doc, never drift silently; changing a higher doc is a ratification event; amend 09, never write another north star. Method: `wiki/Architecture/Specs/01-RESEARCH-DISCIPLINE.md`. Failure modes: `wiki/Architecture/Specs/02-FAILURE-MODES.md`. Specs 04, 06, 07 are historical.
 
 ## Coding Standards
 
-Read `CODING_STANDARDS.md` before writing code. Skills: `effect-ts-patterns` (Schema.Struct, Context.Tag, Layer, Ref), `review-patterns` (9-category checklist).
+Read `CODING_STANDARDS.md` before writing code. Skills: `effect-ts-patterns`, `review-patterns`.
 
 ## Runtime Policy
 
@@ -114,7 +114,7 @@ Bun ≥1.1.0 recommended; Node.js 22.5+ supported via `@reactive-agents/runtime-
 
 1. **Read before writing.** Learn the pattern before adding code.
 2. **Effect-TS patterns** (`effect-ts-patterns`): no `throw`, no raw `await`, no plain interfaces.
-3. **No `any`** (incl. `as any`), no untyped args/returns; precise types, generics, tagged unions.
+3. **No `any`** (incl. `as any`) or untyped args/returns; use precise types.
 4. **Control and observability over magic.** No hidden globals; explicit config; structured events/traces so decisions replay.
 5. **Deterministic over LLM-driven.** If a field can be computed from data, compute it.
 6. **Keep docs truthful.** API/capability changes update docs (`bun run repo scope` lists them).
