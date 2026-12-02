@@ -177,6 +177,17 @@ export interface H3Cell {
   readonly terminatedBy: string | null
   /** `run-completed.status` from the trace (absent in results recorded before 2026-11-13). */
   readonly endStatus?: string | null
+  /**
+   * Model calls in the run (`llm-exchange` events). Absent in results recorded
+   * before 2026-12-02; null without a trace. Efficiency leg of the adaptive gate.
+   */
+  readonly modelCalls?: number | null
+  /**
+   * Model wall time: sum of `llm-exchange` `response.durationMs`, in ms. Absent
+   * before 2026-12-02; null when no exchange carried a duration (the adaptive
+   * gate then falls back to the cell's `durationMs`).
+   */
+  readonly modelWallMs?: number | null
   /** `analyzeCause` label (`none` = clean end), or `no-trace` / `cause-error:<why>`. */
   readonly causeLabel: string
   readonly causeAuthority: string | null
@@ -245,6 +256,10 @@ interface TraceFacts {
   readonly toolSurface: ReadonlyArray<string>
   readonly causeLabel: string
   readonly causeAuthority: string | null
+  /** `llm-exchange` events; null without a trace. */
+  readonly modelCalls: number | null
+  /** Sum of `llm-exchange` `response.durationMs`; null when none carried one. */
+  readonly modelWallMs: number | null
 }
 
 /**
@@ -259,7 +274,7 @@ interface TraceFacts {
  */
 export function traceFactsOf(traceFile: string | null): TraceFacts {
   if (!traceFile || !existsSync(traceFile)) {
-    return { iterations: null, terminatedBy: null, endStatus: null, toolSurface: [], causeLabel: "no-trace", causeAuthority: null }
+    return { iterations: null, terminatedBy: null, endStatus: null, toolSurface: [], causeLabel: "no-trace", causeAuthority: null, modelCalls: null, modelWallMs: null }
   }
   // parseTrace skips torn lines (a cell cut by its timeout flushes a partial one); JSON.parse per line threw.
   const trace = parseTrace(readFileSync(traceFile, "utf8"))
@@ -276,7 +291,17 @@ export function traceFactsOf(traceFile: string | null): TraceFacts {
   } catch (e) {
     causeLabel = `cause-error:${errorMessage(e)}`.slice(0, 120)
   }
+  let modelCalls = 0
+  let modelWallMs: number | null = null
+  for (const e of trace.events) {
+    if (e.kind !== "llm-exchange") continue
+    modelCalls++
+    const d = e.response.durationMs
+    if (typeof d === "number") modelWallMs = (modelWallMs ?? 0) + d
+  }
   return {
+    modelCalls,
+    modelWallMs: modelWallMs === null ? null : Math.round(modelWallMs),
     iterations: iters.size,
     terminatedBy: typeof done?.terminatedBy === "string" ? done.terminatedBy : null,
     endStatus: typeof done?.status === "string" ? done.status : null,
@@ -445,6 +470,7 @@ export async function runH3(opts: RunH3Opts, deps: RunH3Deps = { runSession }): 
         tokens: traced?.tokens ?? run0?.tokensUsed ?? 0, billedTokens: run0?.billedTokens ?? traced?.billed ?? null,
         durationMs: Math.round(run0?.durationMs ?? 0),
         iterations: facts.iterations, terminatedBy: facts.terminatedBy, endStatus: facts.endStatus,
+        modelCalls: facts.modelCalls, modelWallMs: facts.modelWallMs,
         causeLabel: facts.causeLabel, causeAuthority: facts.causeAuthority, toolSurface: facts.toolSurface,
         traceFile, traceDir,
         failureModes: run0?.diagnosis?.failureModes.map((f) => f.mode) ?? [],

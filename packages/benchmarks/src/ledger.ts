@@ -5,6 +5,8 @@
 // The single committed record of the harness-improvement loop
 // (`wiki/Research/Harness-Reports/improvement-ledger.json`). Two writers:
 //   - `rax eval gate --ledger` → a lift-gate verdict (recordGateOutcome);
+//   - `src/gate/adaptive-cli.ts --ledger` → an adaptive lift-gate verdict
+//     (recordGateOutcome, `mode: "adaptive"`);
 //   - `src/h3/verdict.ts --ledger` → a targeted attribution verdict
 //     (recordAttributionOutcome): did the targeted harness reason drop?
 // Pure core (record* / formatLedger) takes `id` + `createdAt` as inputs so it
@@ -18,6 +20,7 @@ import {
   type GateVerdict,
   type LiftPolicy,
 } from "./gate/types.js";
+import type { AdaptiveGateDecision, AdaptiveGateVerdict } from "./gate/adaptive.js";
 
 export const LEDGER_VERSION = 1;
 
@@ -25,9 +28,20 @@ export const LEDGER_VERSION = 1;
 /**
  * `void`: the mechanism never ran in the candidate arm, so the comparison was
  * A/A and its decision is not evidence either way. `inert`: a targeted fix
- * that changed nothing creditable (never fired). Neither reads as harm.
+ * that changed nothing creditable (never fired), or an adaptive mechanism that
+ * activated on no tier. Neither reads as harm.
+ * `narrow-predicate`: an adaptive mechanism harmed on some tier where it
+ * activated; its activation predicate must exclude those cells before it can
+ * ship default-on (decision 2026-12-02, rule 4). Not a rejection of the mechanism.
  */
-export type ImprovementStatus = "adopted" | "opt-in" | "rejected" | "baseline" | "void" | "inert";
+export type ImprovementStatus =
+  | "adopted"
+  | "opt-in"
+  | "rejected"
+  | "baseline"
+  | "void"
+  | "inert"
+  | "narrow-predicate";
 
 export interface RegressionBaseline {
   readonly metric: string;
@@ -97,7 +111,7 @@ export interface ImprovementEntry {
   readonly hypothesis: string;
   readonly baselineVariantId: string;
   readonly candidateVariantId: string;
-  readonly decision: GateDecision | AttributionDecision;
+  readonly decision: GateDecision | AttributionDecision | AdaptiveGateDecision;
   /** Gate entries: lift on the gate metric. Attribution entries: pooled pass-rate delta. */
   readonly liftPp: number;
   /** Gate entries: scored token overhead. Attribution entries: mean billed-token delta (0 when unbilled). */
@@ -121,7 +135,8 @@ export interface RecordGateParams {
   readonly weaknessRef?: string;
   readonly hypothesis: string;
   readonly metric: string;
-  readonly verdict: GateVerdict;
+  /** A whole-run gate verdict, or an adaptive one (`gate/adaptive.ts`, `mode: "adaptive"`). */
+  readonly verdict: GateVerdict | AdaptiveGateVerdict;
   /**
    * How many candidate runs the mechanism under test actually acted in (e.g.
    * its guard events in traces). `0` books the entry `void` whatever the gate
@@ -142,8 +157,25 @@ export function emptyLedger(): ImprovementLedger {
   return { version: LEDGER_VERSION, entries: [] };
 }
 
-function statusFor(decision: GateDecision): ImprovementStatus {
-  return decision === "default-on" ? "adopted" : decision === "opt-in" ? "opt-in" : "rejected";
+/**
+ * Ledger status of a gate decision. Adaptive: `default-on-adaptive` is adopted,
+ * `narrow-predicate` keeps its own status, `inert` (no tier activated) is inert.
+ */
+function statusFor(decision: GateDecision | AdaptiveGateDecision): ImprovementStatus {
+  switch (decision) {
+    case "default-on":
+    case "default-on-adaptive":
+      return "adopted";
+    case "opt-in":
+      return "opt-in";
+    case "narrow-predicate":
+      return "narrow-predicate";
+    case "inert":
+      return "inert";
+    case "reject":
+    case "underpowered":
+      return "rejected";
+  }
 }
 
 export function recordGateOutcome(
@@ -154,7 +186,8 @@ export function recordGateOutcome(
   const agg = p.verdict.aggregate;
   const isVoid = p.activations === 0;
   // Pin a regression-baseline only for a real positive lift worth protecting.
-  const pin = !isVoid && decision !== "reject" && agg.liftPp > 0;
+  const pin =
+    !isVoid && decision !== "reject" && decision !== "narrow-predicate" && decision !== "inert" && agg.liftPp > 0;
   const tokenOverheadPct = scoredTokenOverheadPct(agg, {
     ...DEFAULT_LIFT_POLICY,
     tokenLeg: p.tokenLeg ?? DEFAULT_LIFT_POLICY.tokenLeg,

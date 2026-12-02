@@ -10,16 +10,13 @@ import {
 } from "../report-format.js";
 import type { SessionReport, TaskVariantReport } from "../types.js";
 import { fisherExactP, holmAdjust, mcnemarOf, pairByRun, pairedLift, runsNeededFor } from "./exact.js";
+import { pooledStatusRegression, taskStatusRegresses } from "./status.js";
 import {
   DEFAULT_LIFT_POLICY,
   DEFAULT_PROMOTION_SIGNIFICANCE_K,
-  DEFAULT_STATUS_REGRESSION_PP,
-  DEFAULT_STATUS_REGRESSION_RUNS,
   DEFAULT_TASK_REGRESSION_ALPHA,
   DEFAULT_TASK_REGRESSION_MIN_DROP_PP,
   DEFAULT_TASK_REGRESSION_MIN_RUNS,
-  DEFAULT_TASK_STATUS_MIN_RUNS,
-  DEFAULT_TASK_STATUS_REGRESSION_RATE,
   type ClassVerdict,
   type GateDecision,
   type GateVerdict,
@@ -169,15 +166,11 @@ function taskStatusRegressions(
   pairs: readonly { id: string; b: TaskVariantReport; c: TaskVariantReport }[],
   policy: LiftPolicy,
 ): NonNullable<TierEvidence["taskStatusRegressions"]> {
-  const rate = policy.taskStatusRegressionRate ?? DEFAULT_TASK_STATUS_REGRESSION_RATE;
-  const minRuns = policy.minTaskStatusRuns ?? DEFAULT_TASK_STATUS_MIN_RUNS;
   const out: Array<NonNullable<TierEvidence["taskStatusRegressions"]>[number]> = [];
   for (const { id, b, c } of pairs) {
     const bs = endStatusCounts([b]);
     const cs = endStatusCounts([c]);
-    if (bs.observed < minRuns || cs.observed < minRuns) continue;
-    const delta = cs.nonSuccess / cs.observed - bs.nonSuccess / bs.observed;
-    if (cs.nonSuccess >= Math.ceil(rate * cs.observed) && delta >= rate) {
+    if (taskStatusRegresses({ observed: bs.observed, hits: bs.nonSuccess }, { observed: cs.observed, hits: cs.nonSuccess }, policy)) {
       out.push({
         taskId: id,
         baselineNonSuccess: bs.nonSuccess,
@@ -320,23 +313,21 @@ function computeEvidence(
   const cStat = endStatusCounts(pairedCand);
   let runStatus: TierEvidence["runStatus"];
   let statusRegresses = false;
-  if (bStat.observed > 0 && cStat.observed > 0) {
-    const baseRate = bStat.nonSuccess / bStat.observed;
-    const candRate = cStat.nonSuccess / cStat.observed;
-    const deltaPp = (candRate - baseRate) * 100;
-    const excessRuns = cStat.nonSuccess - baseRate * cStat.observed;
+  const pooled = pooledStatusRegression(
+    { observed: bStat.observed, hits: bStat.nonSuccess },
+    { observed: cStat.observed, hits: cStat.nonSuccess },
+    policy,
+  );
+  if (pooled !== undefined) {
     runStatus = {
       baselineRuns: bStat.observed,
       candidateRuns: cStat.observed,
       baselineNonSuccess: bStat.nonSuccess,
       candidateNonSuccess: cStat.nonSuccess,
-      deltaPp,
-      excessRuns,
+      deltaPp: pooled.deltaPp,
+      excessRuns: pooled.excessRuns,
     };
-    statusRegresses =
-      !inconclusive &&
-      deltaPp >= (policy.maxStatusRegressionPp ?? DEFAULT_STATUS_REGRESSION_PP) &&
-      excessRuns >= (policy.minStatusRegressionRuns ?? DEFAULT_STATUS_REGRESSION_RUNS);
+    statusRegresses = !inconclusive && pooled.regresses;
   }
   // Per-task read: the pooled rate dilutes a task that flipped wholesale. Like
   // the pooled read it needs no accuracy power; unlike it, it also speaks on an

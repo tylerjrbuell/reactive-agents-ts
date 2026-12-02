@@ -17,6 +17,32 @@ export {
 } from "./types.js";
 export { evaluateLiftGate, LONG_HORIZON_TAG, projectTierEvidence } from "./gate.js";
 export { formatGateReceipt } from "./receipt.js";
+export {
+  DEFAULT_ADAPTIVE_POLICY,
+  evaluateAdaptiveGate,
+  parseForkPairs,
+  type AdaptiveGateDecision,
+  type AdaptiveGateInput,
+  type AdaptiveGatePolicy,
+  type AdaptiveGateVerdict,
+  type AdaptiveTierVerdict,
+  type EfficiencyMetric,
+  type EfficiencyRead,
+  type EquivalenceRead,
+  type ForkPair,
+  type ForkOutcome,
+  type ForkRead,
+  type ReviewFlag,
+  type StatusMismatch,
+  type StatusMismatchRead,
+} from "./adaptive.js";
+export {
+  pooledStatusRegression,
+  taskStatusRegresses,
+  type PooledStatusRead,
+  type StatusCounts,
+  type StatusPolicy,
+} from "./status.js";
 export { gateOptionsFor, modelsOfReport, type GateModel, type ReportModels } from "./options.js";
 export {
   fisherExactP,

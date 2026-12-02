@@ -47,6 +47,20 @@ describe("traceFactsOf", () => {
     expect(facts.causeLabel).not.toBe("parse-failed");
   });
 
+  it("counts model calls and sums model wall time from llm-exchange events", () => {
+    const f = join(dir, "calls.jsonl");
+    const exchange = (seq: number, durationMs?: number) => ({
+      ...base, kind: "llm-exchange", seq, iter: seq, provider: "p", model: "m", requestKind: "complete",
+      systemPrompt: undefined, messages: [], toolSchemaNames: [],
+      response: { content: "x", ...(durationMs !== undefined ? { durationMs } : {}) },
+    });
+    writeFileSync(f, jsonl(started, exchange(1, 1200), exchange(2, 800.4), exchange(3), { ...completed("success"), seq: 4 }));
+    const facts = traceFactsOf(f);
+    expect(facts.modelCalls).toBe(3);
+    expect(facts.modelWallMs).toBe(2000);
+    expect(traceFactsOf(null).modelCalls).toBeNull();
+  });
+
   it("no trace -> no-trace", () => {
     expect(traceFactsOf(null).causeLabel).toBe("no-trace");
     expect(traceFactsOf(join(dir, "missing.jsonl")).endStatus).toBeNull();
