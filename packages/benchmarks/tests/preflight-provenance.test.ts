@@ -100,6 +100,25 @@ describe("provenance (0.2)", () => {
       RA_LEAN_FINAL_TURN: "1",
     })
   })
+  it("path-valued and free-text RA_* values are not recorded (results are committed); booleans and numbers are", () => {
+    const flags = raEnvFlags({
+      RA_TEST_REAL_HOME: "/home/someone",
+      RA_ABL_CAL_DIR: "C:\\Users\\someone\\cal",
+      RA_ABL_ARM: "ra-default",
+      RA_ACT_OR_ANSWER: "true",
+      RA_WRAPUP_RESERVE: "0.25",
+      RA_PLAN_BUDGET: "-3",
+    })
+    expect(flags).toEqual({
+      RA_ABL_ARM: "<set>",
+      RA_ABL_CAL_DIR: "<set>",
+      RA_ACT_OR_ANSWER: "true",
+      RA_PLAN_BUDGET: "-3",
+      RA_TEST_REAL_HOME: "<set>",
+      RA_WRAPUP_RESERVE: "0.25",
+    })
+    expect(JSON.stringify(flags)).not.toContain("someone")
+  })
   it("a directory hash is stable and changes with content or a new file; missing dir is null", () => {
     const dir = mkdtempSync(join(tmpdir(), "prov-"))
     try {

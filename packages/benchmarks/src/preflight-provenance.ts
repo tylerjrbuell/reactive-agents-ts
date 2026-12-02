@@ -263,7 +263,7 @@ export interface RunProvenance {
   readonly scorerVersion: number;
   /** sha256 over packages/reasoning/dist (it exports dist, so a SHA does not identify what ran); null when absent. */
   readonly reasoningDistHash: string | null;
-  /** `RA_*` env flags in force (values of secret-looking names redacted). */
+  /** `RA_*` env flags in force; see {@link raEnvFlags} (only boolean/number values are recorded). */
   readonly raEnv: Readonly<Record<string, string>>;
   /** Per-cell wall timeout; null when the session did not set one (runner default applies). */
   readonly cellTimeoutSec: number | null;
@@ -304,12 +304,21 @@ export function reasoningDistHash(): string | null {
   return hashDirectory(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "reasoning", "dist"));
 }
 
-/** `RA_*` flags; a name containing KEY/TOKEN/SECRET/PASSWORD has its value redacted. */
+/** A flag value safe to commit: a boolean word or a number (never a path, never free text). */
+const FLAG_VALUE = /^(?:true|false|on|off|yes|no|-?\d+(?:\.\d+)?)$/i;
+
+/**
+ * `RA_*` flags in force. Results files are committed, so only boolean and
+ * numeric values are recorded verbatim. A secret-looking name records
+ * `<redacted>`; any other value (paths, ids, free text) records `<set>`, so
+ * the name still shows the flag was on without leaking a home path.
+ */
 export function raEnvFlags(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const out: Record<string, string> = {};
   for (const k of Object.keys(env).sort()) {
     if (!k.startsWith("RA_")) continue;
-    out[k] = /KEY|TOKEN|SECRET|PASSWORD/i.test(k) ? "<redacted>" : (env[k] ?? "");
+    const v = env[k] ?? "";
+    out[k] = /KEY|TOKEN|SECRET|PASSWORD/i.test(k) ? "<redacted>" : FLAG_VALUE.test(v.trim()) ? v.trim() : "<set>";
   }
   return out;
 }
