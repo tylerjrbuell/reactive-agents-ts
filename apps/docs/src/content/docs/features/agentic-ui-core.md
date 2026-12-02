@@ -44,7 +44,7 @@ bun add @reactive-agents/ui-core
 
 ## Wire protocol
 
-A versioned, additive-only SSE event contract. Every event has a `_tag`; base tags mirror the server's `AgentStreamEvent`, and this kit adds durable/observability tags (`RunAttached`, `InteractionRequested`, `ApprovalRequested`, `RunPaused`, `CostDelta`, `Abstained`, `LimitExceeded`, plus reserved-for-v2 `UiTreeDelta`/`TrustEvent`/`StepEvent`).
+A versioned, additive-only SSE event contract. Every event has a `_tag`; base tags mirror the server's `AgentStreamEvent`, and this kit adds durable/observability tags (`RunAttached`, `InteractionRequested`, `ApprovalRequested`, `RunPaused`, `RunControlRequested`, `RunControlApplied` (see [Pause, stop and terminate](/features/streaming/#pause-stop-and-terminate)), `CostDelta`, `Abstained`, `LimitExceeded`, plus reserved-for-v2 `UiTreeDelta`/`TrustEvent`/`StepEvent`).
 
 ```ts
 import { parseUiStreamEvent, isTerminalEvent } from "@reactive-agents/ui-core";

@@ -176,6 +176,10 @@ const { events } = useAgentStream("/api/agent");
 // StreamCancelled — { type: "StreamCancelled" }
 ```
 
+### Pause, stop and terminate events
+
+`pause()`, `stop()` and `terminate()` on a `runStream()` handle emit `RunControlRequested` (`{ kind, requestedAt }`) and later `RunControlApplied` (`{ kind, requestedAt, appliedAt, latencyMs }`), where `kind` is `"pause" | "stop" | "terminate"`. `pause` and `stop` cut an in-flight model call at once but wait for a running tool to finish; only `terminate` cuts a tool. In a UI, use the headless helpers from `@reactive-agents/ui-core`: `controlFactsOf(type, payload)` reads either event, `applyControlEvent`/`beginControl`/`settleControl` hold the pending-button state, and `resumeOfferOf` says which Resume, Continue or Retry buttons a stopped run offers.
+
 ### Multimodal input (server route)
 
 The server route can pass content parts to `agent.runStream()` or `session.chat()` instead of a string: `[{ type: "text", text }, { type: "image", source: { type: "base64", media_type, data } }]`. Check `modelInputCapabilities(provider, model)` first to enable or disable an attach control; an image or audio part for a model that cannot take it fails with `UnsupportedModalityError` before any model call.

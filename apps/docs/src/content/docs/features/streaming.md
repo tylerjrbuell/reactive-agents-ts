@@ -110,6 +110,23 @@ Advisory rows may carry `source: "inferred"` and an `evidence` ref (`{ seq, kind
 
 Delegated and parallel work appears as nested groups under the sub-agent's name; a child's requirements never change the root's done-ness. The checklist is display-only: turning it off (`.withObservability({ checklist: false })`) changes no LLM request. `todo` stays opt-in; enable it with `.withMetaTools({ todo: true, recall: true })` (the exact-set form drops `recall` unless you name it).
 
+## Pause, stop and terminate
+
+`pause()`, `stop()` and `terminate()` on a `runStream()` handle (and `agent.pauseRun()` / `agent.stopRun()`) each fire a `RunControlRequested` event, and later one `RunControlApplied` event of the same `kind` and `requestedAt`. A repeated verb, or one that changes nothing, fires no event. `RunControlApplied` always arrives before the stream's terminal event.
+
+| Field | Event | Meaning |
+|-------|-------|---------|
+| `kind` | both | `"pause"`, `"stop"` or `"terminate"` |
+| `requestedAt` | both | Epoch ms when the verb was called |
+| `appliedAt` | `RunControlApplied` | Epoch ms when the run honored it |
+| `latencyMs` | `RunControlApplied` | `appliedAt - requestedAt` |
+
+What "applied" means: for `pause` the run froze and no next step starts; for `stop` the kernel took its stop exit; for `terminate` the run's in-flight work was interrupted.
+
+A control verb acts on work in flight, not at the next iteration. `pause` and `stop` cut an in-flight model call (the runtime's tests pin this under 500 ms) but wait for a running tool to return and keep its result. Only `terminate` cuts a running tool. Details and the reason are in [How fast control takes effect](/guides/durable-execution/#how-fast-control-takes-effect).
+
+On the client, `@reactive-agents/ui-core` turns these events into pending-button state: `controlFactsOf(type, payload)` reads either event into `{ type, kind, at?, latencyMs? }`, and `applyControlEvent` feeds it to the state helpers in [Agentic UI Core](/features/agentic-ui-core/#pause-stop-and-continue-a-run).
+
 ## Density Modes
 
 | Mode | Events Emitted | Use Case |
