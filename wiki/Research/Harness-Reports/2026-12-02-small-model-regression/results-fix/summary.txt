@@ -1,0 +1,11 @@
+label | arm | model | pass/n | failed | silent-non-write | write-landed-but-failed | write attempts | validation errors | mean tokens | endings
+fix | mcp-auto | gemma4:e4b | 4/5 | 1 | 0 | 0 | 4 | 0 | 14299 | ok,ok,ok,ok,failed
+fix | mcp-auto | qwen3.5:latest | 3/3 | 0 | 0 | 0 | 6 | 3 | 26498 | ok,ok,ok
+fix | mcp-discover | gemma4:e4b | 4/5 | 1 | 0 | 0 | 6 | 2 | 14119 | ok,ok,dispatcher-early-stop,ok,ok
+fix | mcp-discover | qwen3.5:latest | 3/3 | 0 | 0 | 0 | 6 | 3 | 22773 | ok,ok,ok
+fix | mcp-title-auto | gemma4:e4b | 3/5 | 2 | 0 | 0 | 8 | 5 | 22253 | failed,ok,ok,failed,ok
+fix | mcp-title-auto | qwen3.5:latest | 2/3 | 1 | 0 | 0 | 3 | 1 | 24543 | ok,ok,dispatcher-early-stop
+fix | plan-mcp-auto | gemma4:e4b | 3/5 | 2 | 0 | 0 | 0 | 0 | 19524 | ok,failed,ok,loop_graceful,ok
+fix | plan-mcp-auto | qwen3.5:latest | 3/3 | 0 | 0 | 0 | 0 | 0 | 17069 | ok,ok,ok
+fix | simple-auto | gemma4:e4b | 5/5 | 0 | 0 | 0 | 5 | 0 | 8065 | ok,ok,ok,ok,ok
+fix | simple-auto | qwen3.5:latest | 3/3 | 0 | 0 | 0 | 3 | 0 | 11467 | ok,ok,ok

@@ -1,0 +1,11 @@
+arm | model | runs | runs with owed-tool-pinned (events) | runs with open-work-advisory (events) | plan-todo-churn | exit-gate denials | max input tokens (median) | endings
+mcp-auto | gemma4_e4b | 5 | 0 (0) | 0 (0) | 0 | 15 | 2694 | {'success/end_turn': 4, 'failure/stall_deliverable': 1}
+mcp-auto | qwen3.5_latest | 3 | 0 (0) | 0 (0) | 0 | 0 | 6794 | {'success/end_turn': 3}
+mcp-discover | gemma4_e4b | 5 | 5 (20) | 0 (0) | 0 | 7 | 2968 | {'success/end_turn': 4, 'failure/abstained': 1}
+mcp-discover | qwen3.5_latest | 3 | 3 (10) | 0 (0) | 0 | 0 | 5926 | {'success/end_turn': 3}
+mcp-title-auto | gemma4_e4b | 5 | 0 (0) | 0 (0) | 0 | 12 | 4499 | {'failure/stall_deliverable': 2, 'success/end_turn': 3}
+mcp-title-auto | qwen3.5_latest | 3 | 0 (0) | 0 (0) | 0 | 2 | 6617 | {'success/end_turn': 2, 'failure/dispatcher-early-stop': 1}
+plan-mcp-auto | gemma4_e4b | 5 | 0 (0) | 5 (6) | 17 | 3 | 2854 | {'success/end_turn': 3, 'failure/max_iterations': 1, 'failure/loop_graceful': 1}
+plan-mcp-auto | qwen3.5_latest | 3 | 0 (0) | 3 (3) | 15 | 0 | 2174 | {'success/end_turn': 3}
+simple-auto | gemma4_e4b | 5 | 0 (0) | 0 (0) | 0 | 0 | 2506 | {'success/end_turn': 5}
+simple-auto | qwen3.5_latest | 3 | 0 (0) | 0 (0) | 0 | 0 | 3200 | {'success/end_turn': 3}

@@ -1,0 +1,33 @@
+Attribution across /tmp/claude-1000/-home-tylerbuell-Documents-AIProjects-reactive-agents-ts/8fcaeb92-8010-4d43-b317-9fd60f2491b5/scratchpad/cohort-fix: 40 run(s), 7 failed
+  failed runs by verdict: harness=4 (57%) model=1 (14%) environment=0 (0%) unattributed=2 (29%)
+  confidence: decisive=33 probable=7 insufficient-trace=0
+  by reason:
+       33  not-failed
+        3  harness:stall-after-work
+        2  unattributed
+        1  model:bookkeeping-loop
+        1  harness:plan-posture-veto
+  mechanisms that acted (runs):
+       40  guard:terminal_decision:terminate
+       40  requirement:question-answered@floor
+       20  signal:nudge@parallel-tool-hint
+       11  guard:exit_gate:block
+        8  guard:checklist-unresolved:warn
+        8  guard:open-work-advisory:warn
+        8  guard:owed-tool-pinned:redirect
+        8  signal:other@policy/run-posture:posture-applied
+        7  guard:exit_gate:terminate
+        6  guard:plan-todo-churn:block
+        5  guard:loop_guidance:redirect
+        5  guard:terminal_status_override:warn
+        5  signal:redirect@runner.ts
+        4  guard:stall_deliverable:block
+        4  signal:redirect@loop/iterate-pass.ts:710:repeated-identical-failure
+        3  guard:pending_batch:warn
+        3  guard:stall_deliverable:terminate
+        2  guard:dispatcher_early_stop:block
+        2  guard:dispatcher_early_stop:terminate
+        2  guard:duplicate_guard:redirect
+        1  guard:loop_resolution:block
+        1  guard:loop_resolution:terminate
+        1  guard:ri-early-stop:block

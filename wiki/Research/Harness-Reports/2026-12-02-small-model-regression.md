@@ -41,8 +41,9 @@ Two are pre-existing and present in v0.19.1:
 And one capability gap, not a regression: small models mis-fill the nested Notion schema (`title` on the page
 object, `properties.title` as rich text, `creation_mode` inside `pages[]`), and the recovery hint shows only
 the top-level shape, so they repeat the error until the early stop (C3, C6). Inside that gap sits one more
-harness bug: the input validator comma-splits a JSON-encoded array argument, so a correct `pages` sent as a
-JSON string is destroyed before the server sees it (C3b, pre-existing).
+harness bug: a malformed JSON-encoded array argument is wrapped as a one-item array by healing, so the model
+is told "item 0 is string" instead of "your JSON does not parse" (C3b, pre-existing; first misread as the
+validator's comma split, corrected in "After fixes").
 
 The owner's hypothesis holds in part. Every failure in the probe needs the complex MCP surface or plan
 posture: simple tools passed 9/9 on gemma4:e4b with the same task shape and the same disclosure modes, while
@@ -180,7 +181,7 @@ of the full ids in "The recorded Cortex runs" (BSGT = `01M8T6BSGT801Z6XRYF78BAXN
 | 2 | **C2** plan posture: exit gate refuses the plan for the withheld write | 2/2 plan-posture runs (gemma4:e4b, gemini-3.1-flash-lite) | GANA, 4QYY | `open-work.ts:124` (posture-blind) | regression: `2b0f90dc0`; R2 GREEN at `2b0f90dc0~1`, RED at `2b0f90dc0` | masked live by C9 (runs die in the todo loop first) | **yes** (Cortex Plan mode on every tier) | R2 |
 | 3 | **C9** plan-posture todo cap counts duplicate adds; plan never completes; thread grows ~1k tokens/iteration | live only in the probe (Cortex GANA churned on rephrased multi-item adds instead) | probe `plan-mcp-auto` x3 | `plan-todo-churn.ts:97-104,120` | pre-existing: `c6b6948df` (2026-11-17, in v0.19.1); R4 RED at v0.19.1 | gemma4:e4b `plan-mcp-auto` 3/3 fail (118k tokens/run), `2b0f90dc0~1` 3/3 fail; `plan-simple-auto` (flat `save-page`, no MCP) 3/3 fail, 129k tokens/run | **yes** for Plan mode on local models (0/3, 118k tokens a turn) | R4 |
 | 4 | **C3** schema too complex to fill (nesting, placement, `properties.title` type); hint shows only the top level | gemma4:e4b 5/8 Notion runs had validation errors (23 errors, 0 successful Notion writes in Cortex) | EEVK, 7ARZ, 7CT0, JQ53 | `recovery-hint.ts:125-126` (+ `tool-formatting.ts:220-270`) | not a regression: no earlier small-model Notion write exists; the hint is unchanged | gemma4:e4b `mcp-title-auto` 2/3 fail (`simple-title-auto` 0/3); validation errors in 12 of 19 HEAD Notion runs | **yes** for the owner's titled-page task in default `auto`; the path hint landed as `dc7cab369` after the measured sha (early read: gemma4:e4b 2/3 vs 1/3, hint exercised once and not obeyed) | live: `mcp-title-auto` with the mock server; unit: the spike's path-subschema tests |
-| 4b | **C3b** JSON-encoded array argument comma-split by the input validator | probe only (not seen in Cortex) | probe qwen3.5 `mcp-title-auto` rep 1 | `packages/tools/src/validation/input-validator.ts:178-181` | pre-existing (`14eba6fa0`, 2026-05-20) | qwen3.5 1/3 `mcp-title-auto` runs (5 mangled calls) | no, but a small deterministic fix (tools domain warden) | unit: validate `{pages: "[{\"content\":\"a, b\"}]"}` against an `array` of `object` parameter; expect one object, not split strings |
+| 4b | **C3b** malformed JSON-encoded array argument wrapped as `[string]` by healing; misleading "item 0 is string" | probe only (not seen in Cortex) | probe qwen3.5 `mcp-title-auto` (HEAD rep 1, fix rep 2) | `packages/tools/src/healing/path-resolver.ts:99-117` (latent second defect: `input-validator.ts:178-181` comma split, fixed by `ff31468d4`) | pre-existing | qwen3.5 1/3 `mcp-title-auto` runs at HEAD and again 1/3 at `1177aa510` | no, but a small deterministic fix (tools domain warden) | unit: heal `{pages: "[{\"content\": \"a\" \"b\"}]"}` (malformed) against an `array` of `object` parameter; expect no `[string]` wrap and an error that names the JSON parse failure and its position |
 | 5 | **C6** early stop 5 to 8 iterations into 16 while arguments still change | 4/4 gemma4:e4b early-terminated runs with ≥2 failed calls | EEVK, SN1F, 7ARZ, 7CT0 | `tool-failure-redirect.ts:25-30`; `emitters.ts:282` | pre-existing | follows C3 (same runs) | no (secondary; goes away with C3's fix) | `scripts/spike-early-stop-arg-change.py` |
 | 6 | **C4** harness rejection booked as failed tool `system`; "Retry system" guidance | gemma4:e4b 2 runs, gemini-3.1-flash-lite 1 | BSGT, 7CT0 | `think-guards.ts:259-260` → `requirement-state.ts:73,105-107` → `recovery-steering.ts:148,162` | pre-existing (R3 RED at v0.19.1) | yes (R3) | no, but a one-line fix; wrong guidance in every C1 run | R3 |
 | 7 | **C7** plan-execute tool steps fill args with no schema; identical failing call x12; success despite UNSATISFIED verify | 1 | JQ53 | `strategies/plan-execute/step-executor.ts:253-289` | not dated | not probed (not the chat default strategy) | no | none yet (scripted plan-execute scenario) |
@@ -245,13 +246,17 @@ kernel's descriptor form may be larger than the raw schema) was not isolated. Th
   API rich text. The recovery hint (`packages/reasoning/src/kernel/capabilities/act/recovery-hint.ts:125-126`)
   renders the top level only (`properties: object`, depth-2 cut and 600-char cap; learning audit
   2026-12-02 §4), and ignores the failing path the server names (`pages.0.properties.title`).
-- **C3b a JSON-encoded array argument is comma-split (a harness bug inside C3).** qwen3.5 sent `pages` as a
-  JSON string (`"[{\"content\": \"# Cryptocurrency Market Report ...\"}]"`) five times in one
-  `mcp-title-auto` run. The input validator coerces any string for an `array` parameter by splitting it on
-  commas (`packages/tools/src/validation/input-validator.ts:178-181`, since `14eba6fa0`, 2026-05-20), so the
-  report text is cut into string fragments and the call fails "item 0 is string" before it reaches the
-  server. The model reads that as a structure error and never recovers (run ended `stall_deliverable`). A
-  string that parses as a JSON array should be parsed, not split. Pre-existing, deterministic, any tier.
+- **C3b a JSON-encoded array argument is mangled before the server (a harness bug inside C3). Corrected
+  after the fix run; see "After fixes".** qwen3.5 sent `pages` as a JSON string
+  (`"[{\"content\": \"# Cryptocurrency Market Report ...\"}]"`) five times in one `mcp-title-auto` run, and
+  the call failed "item 0 is string" before it reached the server. My first reading blamed the validator's
+  comma split (`packages/tools/src/validation/input-validator.ts:178-181`). That split is a real latent defect
+  (fixed by `ff31468d4`), but it is not what this run hit: every one of these strings is **malformed** JSON
+  (strict parse fails, "Expecting ',' delimiter"), and the healing stage runs first. Its type coercion
+  (`packages/tools/src/healing/path-resolver.ts:99-117`) tries a strict `JSON.parse`, fails, and wraps the
+  whole string as a one-item array, so the validator only sees `[string]` and reports "item 0 is string". The
+  model reads that as a structure error and repeats the same malformed JSON (run ended `stall_deliverable`).
+  Pre-existing, deterministic, any tier.
 - **C4 "Retry system".** A completion-gap rejection is written as a failed tool result named `system`
   (`packages/reasoning/src/kernel/capabilities/reason/think-guards.ts:259-260`). `foldToolEvidence` counts it
   as an attempted tool (`packages/reasoning/src/kernel/capabilities/verify/requirement-state.ts:73,105-107`), so
@@ -347,10 +352,13 @@ completion-gap step stops booking itself as a tool result (`think-guards.ts:259-
 
 ### D4b (rank 4, tied): parse a JSON-encoded array before comma-splitting
 
-**Fixes:** C3b. **Change:** in `input-validator.ts:178-181`, when an `array` parameter receives a string that
-parses as a JSON array, use the parsed value; keep the comma split for plain lists (`"a,b"`). Reuse
-`healing/json-repair.ts` rather than a second parser. **Spike:** count string values for `array` parameters
-in the trace corpus that start with `[`; the unit pin in the table goes green. No ablation (correctness).
+**Fixes:** C3b. **Change (revised after the fix run):** `ff31468d4` fixed the validator's comma split for a
+well-formed JSON string, but the observed strings are malformed and the healer wraps them first. In
+`healing/path-resolver.ts:99-117`, use the same lenient repair (`healing/json-repair.ts`) instead of strict
+`JSON.parse`, and never wrap a string that starts with `[` as a one-item array: if it does not repair, fail
+with "`pages` is a JSON string that does not parse (at character N)" so the model fixes the JSON instead of
+the structure. **Spike:** count string values for `array` parameters in the trace corpus that start with `[`
+and how many strict-parse; the unit pin in the table goes green. No ablation (correctness).
 
 ### D5 (rank 5): early stop reads argument progress, not streak count
 
@@ -374,6 +382,78 @@ is 16 iterations).
   8.2k of 32k tokens in the failing Cortex runs. The one context-growth loop found is C9, and its growth comes
   from todo-list echoes, not tool results.
 
+## After fixes
+
+**Measured on:** `1177aa510` (dev HEAD, clean worktree `~/.cache/ra-small-model/fix`). It contains `592310aee`
+(D1 owed-tool set, D2 plan posture and todo cap, D4 system pseudo-tool), `89b79ff37` (core todo-title
+dedupe), `ff31468d4` (JSON array argument parsing) and `dc7cab369` (path-addressed hint). Same probe, task
+wording, mock Notion server, 400 s run timeout and ≤590 s cells as the HEAD baseline. `ollama ps` was empty
+before the cells: the GPU was not shared this time (the baseline's was), so the time per run is not
+comparable, but pass/fail is.
+
+**Zero-token pins at `1177aa510`:** R1 GREEN (gate demands the write and the write is on the wire), R2 GREEN
+(plan accepted, 0 gate blocks), R3 GREEN (`permanentlyFailed=[]`), R4 GREEN (plan 6/6 rows, 3 churn fires,
+run not failed). All four were RED at `d96300ac3`.
+
+Pass before (`d96300ac3`) → after (`1177aa510`), mean tokens per run after. Activity: runs where the new
+guard events fired (event count). Raw tallies: `results-fix/summary.txt`, `results-fix/activity.txt`.
+
+| Arm | Model | Pass before → after | Tokens/run after (before) | `owed-tool-pinned` | `open-work-advisory` | Remaining failures |
+|---|---|---|---|---|---|---|
+| `mcp-discover` | gemma4:e4b | 1/4 → **4/5** | 14k (29k) | 5/5 runs (20) | 0 | 1: two validation errors, early stop at iteration 4, abstained (C3/C6) |
+| `mcp-discover` | qwen3.5 | 2/3 → **3/3** | 23k (47k) | 3/3 runs (10) | 0 | none |
+| `mcp-auto` | gemma4:e4b | 3/3 → 4/5 | 14k (14k) | 0 (write already on the wire) | 0 | 1: never called the visible write; 4 empty replies after refusals; `stall_deliverable` (C5/C10) |
+| `mcp-auto` | qwen3.5 | 3/3 → 3/3 | 26k (23k) | 0 (write already on the wire) | 0 | none |
+| `plan-mcp-auto` | gemma4:e4b | 0/3 → **3/5** | 20k (118k) | 0 | 5/5 runs (6) | 2: plan text refused by the completion-gap guard (SHIFTED, see below); one rephrase-add loop to `max_iterations` |
+| `plan-mcp-auto` | qwen3.5 | not run → 3/3 | 17k | 0 | 3/3 runs (3) | none; no completion-gap refusal in these runs |
+| `simple-auto` (control) | gemma4:e4b | 3/3 → 5/5 | 8k (7k) | 0 | 0 | none |
+| `simple-auto` (control) | qwen3.5 | not run → 3/3 | 11k | 0 | 0 | none |
+| `mcp-title-auto` | gemma4:e4b | 1/3 → 3/5 | 26k (28k) | 0 | 0 | 2: validation errors (`title` on the page, `creation_mode` inside `pages[]`, `properties.title` as an object), then empty replies and `stall_deliverable` (C3) |
+| `mcp-title-auto` | qwen3.5 | 2/3 → 2/3 | 25k (36k) | 0 | 0 | 1: malformed JSON `pages` string wrapped as `[string]` by healing, "item 0 is string" x4, dispatcher early stop (C3b; `ff31468d4` does not reach this case) |
+
+**SHIFTED: plan text refused by the completion-gap guard (new failure class C11).** In plan posture,
+`592310aee` made the open-work requested write advisory, but a second, older rejection path still fires: the
+completion-gap guard in the final-answer guard chain
+(`packages/reasoning/src/kernel/capabilities/reason/dispatch-think-response.ts:344-348` →
+`think-guards.ts:228-266` → `packages/tools/src/skills/completion-gaps.ts:85`, "Task mentions \"notion\" but
+no notion/* tool was called"). It has no posture check and emits no guard event; it books its rejection as a
+`system` tool result (now non-counting, thanks to D4) and the plan answer is dropped. Seen in 3 of 5 gemma4:e4b
+`plan-mcp-auto` runs; one of them then failed (`fix__plan-mcp-auto__gemma4_e4b__3`: a complete six-step plan
+at iteration 2 was refused, the model went back to `todo` adds, `loop_graceful`). The Notion-free
+`plan-simple-auto` task cannot trigger it (no MCP namespace in the task). Pin to add (R5): plan posture, task
+naming an MCP server, scripted `todo add` then a text plan; assert no `Task mentions` tool-result and the run
+ends success. R2 stayed GREEN because its scripted path never reaches this guard. Owner: reasoning domain warden
+(think-guards) with tools (completion-gaps). The `592310aee` changeset's "Plan posture accepts the plan" is true for the
+exit gate, not yet for this guard.
+
+**Watch item: empty replies after a refusal (C10, pre-existing).** gemma4:e4b sometimes answers a refusal with
+an empty reply (`end_turn`, no text, no tool call; its thinking took the turn). Before: 7 of 191 gemma4:e4b
+think calls, mostly in `mcp-title-auto`. After: 20 of 131, now also in `mcp-auto` (9/25 calls, 3 runs). The
+sample is small and the pattern predates the fixes, so this is not attributed to them. It ends runs only by way
+of `stall_deliverable` and deserves its own spike (does the empty reply follow a specific guidance text?).
+
+**Verdict per class (fix sha `1177aa510`; gemma4:e4b n=5, qwen3.5 n=3; local tier only):**
+
+| Class | Verdict | Evidence |
+|---|---|---|
+| C1 write demanded but never shipped | **fixed** | R1 GREEN; `owed-tool-pinned` fired at iteration 0 in 8/8 `mcp-discover` runs; gemma4:e4b 1/4 → 4/5, qwen3.5 2/3 → 3/3; the one remaining failure had the write on the wire and failed on argument shape (C3) |
+| C2 plan refused for the withheld write | **improved, shifted** | R2 GREEN; `open-work-advisory` fired in 8/8 plan runs (both models) and no exit-gate denial named the write; gemma4:e4b 0/3 → 3/5, qwen3.5 3/3; the plan text is still refused by the completion-gap guard (C11) in 3/5 gemma4:e4b runs (0/3 qwen3.5) |
+| C9 plan todo-cap deadlock | **fixed** | R4 GREEN (6/6 rows); `plan-mcp-auto` tokens 118k → 20k (gemma4:e4b) and 17k (qwen3.5) per run, no dispatcher early stop in 8 plan runs; the 2 gemma4:e4b failures are C11 and one rephrase-add loop to the iteration cap, not the cap |
+| C3 schema fill | **improved, not fixed** | gemma4:e4b `mcp-title-auto` 1/3 → 3/5; validation errors per run 2.3 → 1.0; the path hint renders, the placement case ("`creation_mode` belongs at the top level") is still missing. qwen3.5 2/3 → 2/3, its failure is C3b in both runs: `ff31468d4` fixed the validator's split for well-formed JSON, but the strings are malformed and healing wraps them (`path-resolver.ts:99-117`), so C3b is **no-change** |
+| C4 "Retry system" | **fixed** | R3 GREEN; no "Retry system" text in any after trace |
+
+**Across both models (after):** Notion arms (`mcp-discover`, `mcp-auto`, `mcp-title-auto`) 19/24 pass (before 12/19 at HEAD on the same arms), simple
+control 8/8, plan 6/8. `rax-diagnose attribute --all` on the 40 after-runs (`results-fix/attribute-all.txt`):
+33 not-failed, 3 `harness:stall-after-work` (C3/C10), 2 unattributed, 1 `model:bookkeeping-loop`, 1
+`harness:plan-posture-veto` (the C11 run, mislabelled by G7). `harness:tool-not-offered` went from 2 in the
+HEAD probe corpus to 0. qwen3.5 had no failure in `mcp-discover`, `mcp-auto`, `plan-mcp-auto` or
+`simple-auto`. No regression: no arm that passed at HEAD got worse beyond one run of noise (gemma4:e4b
+`mcp-auto` 3/3 → 4/5, the failure is C10 with the write on the wire).
+
+**Still release-relevant after the fixes:** C11 (plan text refused by the completion-gap guard; 1 failure in
+8 plan runs, refusals in 3 of 5 gemma4:e4b runs), C3/C3b (schema fill, about 1 run in 3 on the titled-page
+task for both models), and the C10 watch item. C1, C9 and C4 are closed.
+
 ## Instrument gaps found (harness-warden's own tools)
 
 - **G1** The trace and the Cortex event store do not record the framework build (git sha or dist build time)
@@ -395,6 +475,10 @@ is 16 iterations).
   `dispatcher-early-stop`. Not changed here (one attribution change per cycle).
 - **G6** `attribute` cannot see fabrication: the catalog runs that wrote invented prices to the page read
   `not-failed`. Needs a grader or a lookup-evidence check; out of scope for the trace reader.
+- **G7 (found after fixes)** The G2 rule matches any exit-gate denial with outstanding items. At `1177aa510`
+  plan run `fix__plan-mcp-auto__gemma4_e4b__3` was denied only for "write the final answer (no answer has
+  been written yet)" and still read `plan-posture-veto/exit-gate`. The rule should require a
+  requested-action item (the withheld write), not any outstanding item. Not changed yet.
 - **G3** `attribute` evidence says "notion/notion-create-pages never ran" when it ran and failed validation.
   It should say "never succeeded".
 - **G4** Plan-execute run JQ5 is attributed `harness:evidence-truncated` (a web-search preview); the cause was

@@ -1,0 +1,2 @@
+# Raw probe traces stay local (multi-MB); results.jsonl, mock-logs and summaries are committed.
+results-*/traces/
