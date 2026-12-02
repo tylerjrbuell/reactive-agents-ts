@@ -1,0 +1,784 @@
+{
+ "generated": "2026-12-02",
+ "note": "Zero-token scan. Values never emitted; signatures = tool | error class | error path (array indices as *).",
+ "corpus": {
+  "runsSeen": 5648,
+  "runsWithToolCalls": 2138,
+  "runsWithAnyFailure": 633,
+  "toolCalls": 11113,
+  "failedCalls": 1614,
+  "failedCallClasses": {
+   "other": 469,
+   "argument-validation": 331,
+   "timeout": 29,
+   "not-found": 282,
+   "policy-denied": 121,
+   "harness-refusal": 382
+  }
+ },
+ "failThenSucceed": {
+  "pairs": 380,
+  "runsWithPair": 292,
+  "pctOfRunsWithToolCalls": 13.7,
+  "byErrorClass": {
+   "argument-validation": 131,
+   "other": 110,
+   "not-found": 38,
+   "policy-denied": 42,
+   "harness-refusal": 58,
+   "timeout": 1
+  },
+  "argumentValidationPairs": 131,
+  "shapeChangedPairs": 130,
+  "failedAttemptsTotal": 598,
+  "failedItersTotal": 495,
+  "tokensOnFailedItersTotal": 2007005,
+  "medianFailuresPerPair": 1,
+  "medianTokensPerPair": 2327,
+  "pairsWithErrorPath": 133
+ },
+ "argumentValidationTransforms": {
+  "value-change-only": 50,
+  "add-missing-field": 50,
+  "mixed": 23,
+  "retype": 1,
+  "collapse-nested-to-leaf": 6,
+  "drop-field": 1
+ },
+ "pairsByTier": {
+  "local": 344,
+  "frontier": 36
+ },
+ "signatures": [
+  {
+   "signature": "todo | other | (no path)",
+   "runs": 32,
+   "models": 9,
+   "pairs": 39,
+   "failures": 55,
+   "tokensOnFailedIters": 213959,
+   "transforms": {
+    "value-change-only": 14,
+    "mixed": 25
+   }
+  },
+  {
+   "signature": "file-read | not-found | (no path)",
+   "runs": 31,
+   "models": 3,
+   "pairs": 31,
+   "failures": 41,
+   "tokensOnFailedIters": 47980,
+   "transforms": {
+    "value-change-only": 24,
+    "mixed": 7
+   }
+  },
+  {
+   "signature": "shell-execute | policy-denied | (no path)",
+   "runs": 30,
+   "models": 7,
+   "pairs": 39,
+   "failures": 48,
+   "tokensOnFailedIters": 252377,
+   "transforms": {
+    "value-change-only": 37,
+    "mixed": 2
+   }
+  },
+  {
+   "signature": "file-read | harness-refusal | (no path)",
+   "runs": 29,
+   "models": 2,
+   "pairs": 43,
+   "failures": 60,
+   "tokensOnFailedIters": 78292,
+   "transforms": {
+    "value-change-only": 43
+   }
+  },
+  {
+   "signature": "umami/get_website_metrics | argument-validation | type",
+   "runs": 23,
+   "models": 3,
+   "pairs": 23,
+   "failures": 41,
+   "tokensOnFailedIters": 286127,
+   "transforms": {
+    "value-change-only": 20,
+    "mixed": 3
+   }
+  },
+  {
+   "signature": "web-search | argument-validation | query",
+   "runs": 23,
+   "models": 2,
+   "pairs": 23,
+   "failures": 37,
+   "tokensOnFailedIters": 51616,
+   "transforms": {
+    "add-missing-field": 22,
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "file-write | other | (no path)",
+   "runs": 17,
+   "models": 4,
+   "pairs": 23,
+   "failures": 36,
+   "tokensOnFailedIters": 3914,
+   "transforms": {
+    "value-change-only": 23
+   }
+  },
+  {
+   "signature": "code-execute | argument-validation | language",
+   "runs": 12,
+   "models": 4,
+   "pairs": 12,
+   "failures": 12,
+   "tokensOnFailedIters": 18684,
+   "transforms": {
+    "value-change-only": 12
+   }
+  },
+  {
+   "signature": "shell-execute | argument-validation | command",
+   "runs": 10,
+   "models": 1,
+   "pairs": 10,
+   "failures": 21,
+   "tokensOnFailedIters": 25234,
+   "transforms": {
+    "add-missing-field": 9,
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "shell-execute | other | (no path)",
+   "runs": 9,
+   "models": 3,
+   "pairs": 11,
+   "failures": 15,
+   "tokensOnFailedIters": 116446,
+   "transforms": {
+    "value-change-only": 11
+   }
+  },
+  {
+   "signature": "file-write | argument-validation | path",
+   "runs": 9,
+   "models": 3,
+   "pairs": 9,
+   "failures": 16,
+   "tokensOnFailedIters": 4348,
+   "transforms": {
+    "value-change-only": 1,
+    "mixed": 7,
+    "add-missing-field": 1
+   }
+  },
+  {
+   "signature": "code-execute | other | (no path)",
+   "runs": 8,
+   "models": 4,
+   "pairs": 9,
+   "failures": 51,
+   "tokensOnFailedIters": 21077,
+   "transforms": {
+    "value-change-only": 8,
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "crypto-price | argument-validation | coins",
+   "runs": 8,
+   "models": 1,
+   "pairs": 8,
+   "failures": 8,
+   "tokensOnFailedIters": 19546,
+   "transforms": {
+    "add-missing-field": 8
+   }
+  },
+  {
+   "signature": "umami/get_website_traffic | argument-validation | unit",
+   "runs": 7,
+   "models": 1,
+   "pairs": 7,
+   "failures": 8,
+   "tokensOnFailedIters": 57899,
+   "transforms": {
+    "value-change-only": 7
+   }
+  },
+  {
+   "signature": "recall | harness-refusal | (no path)",
+   "runs": 4,
+   "models": 2,
+   "pairs": 7,
+   "failures": 11,
+   "tokensOnFailedIters": 74689,
+   "transforms": {
+    "mixed": 1,
+    "value-change-only": 6
+   }
+  },
+  {
+   "signature": "list-directory | other | (no path)",
+   "runs": 4,
+   "models": 2,
+   "pairs": 4,
+   "failures": 4,
+   "tokensOnFailedIters": 27785,
+   "transforms": {
+    "value-change-only": 4
+   }
+  },
+  {
+   "signature": "file-read | other | (no path)",
+   "runs": 4,
+   "models": 3,
+   "pairs": 4,
+   "failures": 5,
+   "tokensOnFailedIters": 30101,
+   "transforms": {
+    "value-change-only": 4
+   }
+  },
+  {
+   "signature": "notion/notion-update-page | argument-validation | command",
+   "runs": 4,
+   "models": 1,
+   "pairs": 4,
+   "failures": 7,
+   "tokensOnFailedIters": 63877,
+   "transforms": {
+    "mixed": 3,
+    "collapse-nested-to-leaf": 1
+   }
+  },
+  {
+   "signature": "umami/get_website_stats | argument-validation | websiteId",
+   "runs": 3,
+   "models": 2,
+   "pairs": 3,
+   "failures": 5,
+   "tokensOnFailedIters": 34826,
+   "transforms": {
+    "value-change-only": 1,
+    "add-missing-field": 2
+   }
+  },
+  {
+   "signature": "list-directory | not-found | (no path)",
+   "runs": 3,
+   "models": 2,
+   "pairs": 3,
+   "failures": 3,
+   "tokensOnFailedIters": 2195,
+   "transforms": {
+    "value-change-only": 3
+   }
+  },
+  {
+   "signature": "spawn-agent | other | (no path)",
+   "runs": 3,
+   "models": 2,
+   "pairs": 3,
+   "failures": 4,
+   "tokensOnFailedIters": 19918,
+   "transforms": {
+    "value-change-only": 3
+   }
+  },
+  {
+   "signature": "file-read | argument-validation | path",
+   "runs": 3,
+   "models": 3,
+   "pairs": 3,
+   "failures": 3,
+   "tokensOnFailedIters": 17971,
+   "transforms": {
+    "add-missing-field": 2,
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "notion/notion-create-pages | argument-validation | pages.*",
+   "runs": 3,
+   "models": 2,
+   "pairs": 3,
+   "failures": 3,
+   "tokensOnFailedIters": 25106,
+   "transforms": {
+    "mixed": 3
+   }
+  },
+  {
+   "signature": "notion/notion-create-pages | argument-validation | pages.*.properties.title",
+   "runs": 3,
+   "models": 2,
+   "pairs": 3,
+   "failures": 3,
+   "tokensOnFailedIters": 27980,
+   "transforms": {
+    "collapse-nested-to-leaf": 2,
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "notion/notion-create-pages | argument-validation | pages.*.properties.Name",
+   "runs": 3,
+   "models": 1,
+   "pairs": 3,
+   "failures": 6,
+   "tokensOnFailedIters": 47457,
+   "transforms": {
+    "collapse-nested-to-leaf": 3
+   }
+  },
+  {
+   "signature": "gh-cli | other | (no path)",
+   "runs": 2,
+   "models": 2,
+   "pairs": 3,
+   "failures": 5,
+   "tokensOnFailedIters": 10157,
+   "transforms": {
+    "value-change-only": 3
+   }
+  },
+  {
+   "signature": "file-write | harness-refusal | (no path)",
+   "runs": 2,
+   "models": 1,
+   "pairs": 3,
+   "failures": 3,
+   "tokensOnFailedIters": 4708,
+   "transforms": {
+    "value-change-only": 3
+   }
+  },
+  {
+   "signature": "todo | not-found | (no path)",
+   "runs": 2,
+   "models": 1,
+   "pairs": 2,
+   "failures": 7,
+   "tokensOnFailedIters": 9479,
+   "transforms": {
+    "mixed": 2
+   }
+  },
+  {
+   "signature": "umami/get_website_stats | argument-validation | compare",
+   "runs": 2,
+   "models": 1,
+   "pairs": 2,
+   "failures": 2,
+   "tokensOnFailedIters": 5100,
+   "transforms": {
+    "value-change-only": 2
+   }
+  },
+  {
+   "signature": "grep | other | (no path)",
+   "runs": 2,
+   "models": 1,
+   "pairs": 2,
+   "failures": 2,
+   "tokensOnFailedIters": 26699,
+   "transforms": {
+    "mixed": 1,
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "umami/get_website_daterange | argument-validation | websiteId",
+   "runs": 2,
+   "models": 1,
+   "pairs": 2,
+   "failures": 2,
+   "tokensOnFailedIters": 25178,
+   "transforms": {
+    "add-missing-field": 2
+   }
+  },
+  {
+   "signature": "shell-execute | harness-refusal | (no path)",
+   "runs": 2,
+   "models": 1,
+   "pairs": 2,
+   "failures": 6,
+   "tokensOnFailedIters": 11614,
+   "transforms": {
+    "value-change-only": 2
+   }
+  },
+  {
+   "signature": "reactive-agents-docs/get_doc | other | (no path)",
+   "runs": 2,
+   "models": 1,
+   "pairs": 2,
+   "failures": 2,
+   "tokensOnFailedIters": 14816,
+   "transforms": {
+    "value-change-only": 2
+   }
+  },
+  {
+   "signature": "notion/notion-update-page | other | (no path)",
+   "runs": 2,
+   "models": 1,
+   "pairs": 2,
+   "failures": 4,
+   "tokensOnFailedIters": 59603,
+   "transforms": {
+    "mixed": 2
+   }
+  },
+  {
+   "signature": "notion/notion-create-pages | other | pages",
+   "runs": 2,
+   "models": 2,
+   "pairs": 2,
+   "failures": 2,
+   "tokensOnFailedIters": 33503,
+   "transforms": {
+    "mixed": 2
+   }
+  },
+  {
+   "signature": "umami/get_website_stats | argument-validation | startAt",
+   "runs": 2,
+   "models": 1,
+   "pairs": 2,
+   "failures": 2,
+   "tokensOnFailedIters": 6468,
+   "transforms": {
+    "add-missing-field": 2
+   }
+  },
+  {
+   "signature": "session-control | argument-validation | action",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 2,
+   "tokensOnFailedIters": 956,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "spawn-agent | argument-validation | task",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 4,
+   "tokensOnFailedIters": 1176,
+   "transforms": {
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "spawn-agent | harness-refusal | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 2896,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "umami/get_performance | argument-validation | metric",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 5509,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "crypto-price | policy-denied | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 2189,
+   "transforms": {
+    "add-missing-field": 1
+   }
+  },
+  {
+   "signature": "umami/get_sessions | argument-validation | filters.referrer",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 7015,
+   "transforms": {
+    "retype": 1
+   }
+  },
+  {
+   "signature": "spawn-agent | timeout | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 6,
+   "tokensOnFailedIters": 10612,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "umami/get_sessions | argument-validation | pageSize",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 14698,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "umami/get_event_stats | argument-validation | compare",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 2041,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "umami/run_journey | argument-validation | steps",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 2197,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "umami/run_funnel | argument-validation | steps",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 3,
+   "tokensOnFailedIters": 12799,
+   "transforms": {
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "umami/get_website_traffic | argument-validation | websiteId",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 1416,
+   "transforms": {
+    "add-missing-field": 1
+   }
+  },
+  {
+   "signature": "umami/get_website_metrics | argument-validation | websiteId",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 2,
+   "tokensOnFailedIters": 3251,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "minecraft-wiki/MinecraftWiki_getPageContent | other | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 13080,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "youtube_transcript/get_video_info | argument-validation | url",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 1333,
+   "transforms": {
+    "add-missing-field": 1
+   }
+  },
+  {
+   "signature": "umami/get_event_series | harness-refusal | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 16022,
+   "transforms": {
+    "add-missing-field": 1
+   }
+  },
+  {
+   "signature": "todo | policy-denied | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 1223,
+   "transforms": {
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "umami/get_website_metrics | other | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 9,
+   "tokensOnFailedIters": 12193,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "umami/get_website_metrics | harness-refusal | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 3,
+   "tokensOnFailedIters": 10420,
+   "transforms": {
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "umami/get_website_stats | argument-validation | filters",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 5,
+   "tokensOnFailedIters": 8667,
+   "transforms": {
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "grep | not-found | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 7758,
+   "transforms": {
+    "mixed": 1
+   }
+  },
+  {
+   "signature": "youtube_transcript/get_timed_transcript | other | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 2,
+   "tokensOnFailedIters": 6155,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "http-get | policy-denied | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 4858,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "http-get | other | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 2,
+   "tokensOnFailedIters": 24073,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "file-edit | not-found | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 7861,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "notion/notion-list-recent-pages | other | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 6640,
+   "transforms": {
+    "value-change-only": 1
+   }
+  },
+  {
+   "signature": "notion/notion-search | argument-validation | query_type",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 9527,
+   "transforms": {
+    "drop-field": 1
+   }
+  },
+  {
+   "signature": "recall | other | (no path)",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 1,
+   "tokensOnFailedIters": 2301,
+   "transforms": {
+    "key-rename": 1
+   }
+  },
+  {
+   "signature": "notion/notion-update-page | argument-validation | page_id",
+   "runs": 1,
+   "models": 1,
+   "pairs": 1,
+   "failures": 2,
+   "tokensOnFailedIters": 31410,
+   "transforms": {
+    "mixed": 1
+   }
+  }
+ ]
+}
