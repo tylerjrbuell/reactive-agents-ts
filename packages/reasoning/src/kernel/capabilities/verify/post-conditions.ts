@@ -433,8 +433,10 @@ function isArtifactProduced(
     const result = step.metadata?.observationResult as
       | ObservationResultLike
       | undefined;
-    // Must be a SUCCESSFUL observation from a WRITING tool.
+    // Must be a SUCCESSFUL observation from a WRITING tool, and not a guard
+    // answer: a refused write never ran (same rule as artifact-projection.ts).
     if (result?.success !== true) continue;
+    if (step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) continue;
     if (!isWritingTool(result.toolName)) continue;
 
     // Linked action via toolCallId — the ONLY way to tie a successful write to

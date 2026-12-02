@@ -17,6 +17,7 @@
 
 import type { ReasoningStep } from "../../types/index.js";
 import { extractArtifactFacts, type ProducesKind } from "@reactive-agents/tools";
+import { GUARD_OBSERVATION_TAG } from "../state/kernel-constants.js";
 import {
   entriesOfKind,
   type ArtifactEntry,
@@ -74,6 +75,13 @@ export function deriveArtifactEntries(
     // Only SUCCESSFUL writes mint artifacts (false-UNMET is the safe direction).
     const obs = step.metadata?.observationResult as ObservationResultMeta | undefined;
     if (obs?.success !== true) continue;
+    // A guard answer (refusal, or a cached replay) is not a write: the call
+    // never ran, so nothing landed. Refusals carry success:true so the model
+    // reads them as answered, not failed; that flag is no file evidence. A
+    // replayed earlier write already minted its artifact in its own iteration.
+    // Cut this and a refused file-write marks its deliverable satisfied
+    // (cogito:8b h3-todo-heavy seed 4001: success with 2 of 6 files written).
+    if (step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) continue;
     const linkId = step.metadata?.toolCallId;
     if (typeof linkId !== "string") continue;
     const action = fileActions.get(linkId);
