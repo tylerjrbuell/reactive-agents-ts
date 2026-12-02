@@ -14,7 +14,6 @@ import type { LogEvent } from "@reactive-agents/observability";
 import {
   makeFinalAnswerHandler,
   currentScratchpadStore,
-  detectCompletionGaps,
   type FinalAnswerCapture,
   type ToolCallSpec,
   runHealingPipeline,
@@ -63,6 +62,7 @@ import { planNextMoveBatches } from "../decide/tool-gating.js";
 import { firstDetachGatedCall } from "./approval-gate.js";
 import { terminate } from "../../../kernel/loop/terminate.js";
 import { effectiveMissingRequired } from "../verify/requirement-state.js";
+import { blockingCompletionGaps } from "../verify/completion-gap.js";
 // Required-tool answers read the run's evidence through this turn's steps, never a steps scan.
 import { evidenceOfSteps } from "../../ledger/step-projection.js";
 import { assembleConversation } from "./conversation-assembly.js";
@@ -441,12 +441,12 @@ export function handleActing(
             (s) => s.type === "observation" && s.content.startsWith("\u26A0\uFE0F") && s.content.includes("final-answer"),
           ).length;
           if (canComplete && priorFinalAnswerAttempts < 1) {
-            const gaps = detectCompletionGaps(
-              input.task,
-              newToolsUsed,
-              input.allToolSchemas ?? input.availableToolSchemas ?? [],
-              allSteps,
-            );
+            const gaps = yield* blockingCompletionGaps({ // plan posture: not a refusal (C11)
+              input,
+              toolsUsed: newToolsUsed,
+              steps: allSteps,
+              at: { taskId: state.taskId, iteration: state.iteration, site: "final-answer-tool" },
+            });
             if (gaps.length > 0) {
               canComplete = false;
               completionGapMessage = `Not done yet \u2014 missing steps:\n${gaps.map((g) => `  \u2022 ${g}`).join("\n")}\nComplete these actions before calling final-answer.`;

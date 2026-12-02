@@ -17,7 +17,7 @@
  */
 import { Effect } from "effect";
 import type { ProviderAdapter } from "@reactive-agents/llm-provider";
-import { detectCompletionGaps } from "@reactive-agents/tools";
+import { blockingCompletionGaps } from "../verify/completion-gap.js";
 import { computeNoveltyRatio } from "../attend/tool-formatting.js";
 import { COMPACTION_STUB_PREFIX, SURFACED_RECALL_REF } from "../../../assembly/ref-grammar.js";
 import {
@@ -223,7 +223,10 @@ export function guardPrematureFinalAnswer(
  * task description that were never invoked. Injects a USER message listing
  * the gaps and loops back.
  *
- * Returns `undefined` when no gaps detected or iteration budget is exhausted.
+ * Returns `undefined` when no gaps detected, the iteration budget is
+ * exhausted, or the run is in plan posture (the gap names a tool the posture
+ * withholds; `verify/completion-gap.ts` records the skip). Emits the
+ * `completion-gap` guard event whenever gaps were found.
  */
 export function guardCompletionGaps(
   input: KernelInput,
@@ -231,16 +234,9 @@ export function guardCompletionGaps(
   newSteps: readonly ReasoningStep[],
   newTokens: number,
   newCost: number,
-): KernelState | undefined {
-  const gaps = detectCompletionGaps(
-    input.task,
-    state.toolsUsed,
-    input.allToolSchemas ?? input.availableToolSchemas ?? [],
-    newSteps as ReasoningStep[],
-  );
-  if (gaps.length === 0) return undefined;
+): Effect.Effect<KernelState | undefined> {
   if (state.iteration >= ((state.meta.maxIterations as number) ?? 10) - 1) {
-    return undefined;
+    return Effect.succeed(undefined);
   }
   // F1 — grounded-terminal invariant (2026-07-02): same defer as
   // guardPrematureFinalAnswer/guardQualityCheck. RequiredTools declared + ZERO
@@ -252,20 +248,31 @@ export function guardCompletionGaps(
     (input.requiredTools ?? []).length > 0 &&
     !state.evidence.substantive
   ) {
-    return undefined;
+    return Effect.succeed(undefined);
   }
-
-  const gapMsg = `Not done yet — missing steps:\n${gaps.map((g) => `• ${g}`).join("\n")}`;
-  const gapStep = makeStep("observation", gapMsg, {
-    observationResult: makeObservationResult("system", false, gapMsg),
-  });
-  return transitionState(state, {
-    steps: [...newSteps, gapStep],
-    pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "oracleGuidance", text: gapMsg }]),
-    tokens: newTokens,
-    cost: newCost,
-    iteration: state.iteration + 1,
-  });
+  // The preconditions above run first so that a non-empty result here always
+  // means a refusal (the guard event says `redirect` only when one happens).
+  return blockingCompletionGaps({
+    input,
+    toolsUsed: state.toolsUsed,
+    steps: newSteps,
+    at: { taskId: state.taskId, iteration: state.iteration, site: "answer-turn" },
+  }).pipe(
+    Effect.map((gaps) => {
+      if (gaps.length === 0) return undefined;
+      const gapMsg = `Not done yet — missing steps:\n${gaps.map((g) => `• ${g}`).join("\n")}`;
+      const gapStep = makeStep("observation", gapMsg, {
+        observationResult: makeObservationResult("system", false, gapMsg),
+      });
+      return transitionState(state, {
+        steps: [...newSteps, gapStep],
+        pendingGuidance: contributeGuidance(state.pendingGuidance, [{ kind: "oracleGuidance", text: gapMsg }]),
+        tokens: newTokens,
+        cost: newCost,
+        iteration: state.iteration + 1,
+      });
+    }),
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

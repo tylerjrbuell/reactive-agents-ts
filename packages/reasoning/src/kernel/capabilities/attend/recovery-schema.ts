@@ -9,6 +9,9 @@
  *    `additionalProperties` and enum values, at any depth.
  * 2. The tool's parameter list, two levels deep, bounded. When it is too long,
  *    parameters the error does not name are dropped first, as whole entries.
+ * 3. For an `Unrecognized key: "k"` error at path P, the level(s) whose schema
+ *    declares `k` ("k belongs at the top level (not at P)."), and with each
+ *    nested path a schema-derived example value when one is simple.
  *
  * No render is cut mid-word: an over-long text is cut at a separator and ends
  * with "…".
@@ -184,6 +187,46 @@ export interface ResolvedErrorPath {
   readonly nested: boolean;
   /** The subschema rendered in full, bounded, never cut mid-word. */
   readonly rendered: string;
+  /**
+   * One valid value at the path, written as the JSON the call should carry
+   * (`"properties": {"title": "<string>"}`), when the subschema is a primitive
+   * or a union with a primitive branch and the path ends in a key name.
+   */
+  readonly example?: string;
+}
+
+/** Character cap on one example value. */
+const RECOVERY_EXAMPLE_MAX_CHARS = 120;
+
+/** A placeholder value for one primitive schema node, or undefined when the node is not a primitive. */
+function primitiveExample(node: SchemaNode): string | undefined {
+  const rawValues = Array.isArray(node.enum) ? node.enum : node.const !== undefined ? [node.const] : [];
+  const first = rawValues.find((v): v is string | number | boolean => ["string", "number", "boolean"].includes(typeof v));
+  if (first !== undefined) return JSON.stringify(first);
+  const types = typeof node.type === "string" ? [node.type] : Array.isArray(node.type) ? node.type : [];
+  if (types.includes("string")) return '"<string>"';
+  if (types.includes("number") || types.includes("integer")) return "0";
+  if (types.includes("boolean")) return "true";
+  return undefined;
+}
+
+/**
+ * The example for the subschema(s) at `segments`: the first primitive among
+ * the nodes and their union branches (a string branch first), wrapped in the
+ * last one or two key names of the path. Undefined when the path ends at an
+ * array index, or no node is a primitive or a union with a primitive branch.
+ */
+function exampleAt(segments: readonly string[], nodes: readonly SchemaNode[]): string | undefined {
+  const leaf = segments[segments.length - 1];
+  if (leaf === undefined || /^\d+$/.test(leaf)) return undefined;
+  const branches = nodes.flatMap((n) => (n.type === undefined && variantsOf(n).length > 0 ? variantsOf(n) : [n]));
+  const values = branches.map(primitiveExample).filter((v): v is string => v !== undefined);
+  const value = values.find((v) => v.startsWith('"')) ?? values[0];
+  if (value === undefined) return undefined;
+  const parent = segments.length > 1 ? segments[segments.length - 2] : undefined;
+  const pair = `${JSON.stringify(leaf)}: ${value}`;
+  const text = parent !== undefined && !/^\d+$/.test(parent) ? `${JSON.stringify(parent)}: {${pair}}` : pair;
+  return text.length <= RECOVERY_EXAMPLE_MAX_CHARS ? text : undefined;
 }
 
 /**
@@ -199,11 +242,13 @@ export function resolveErrorPaths(tool: ToolSchema, errorMsg: string): readonly 
     const nodes = resolveSegments(parameterSchema(param), segments.slice(1));
     if (nodes.length === 0) continue;
     const text = [...new Set(nodes.map((n) => renderSchemaNode(n, 0, RECOVERY_FULL_DEPTH)))].join(" | ");
+    const example = exampleAt(segments, nodes);
     resolved.push({
       path: segments.join("."),
       parameter: param.name,
       nested: segments.length > 1,
       rendered: boundText(text, RECOVERY_PATH_MAX_CHARS),
+      ...(example !== undefined ? { example } : {}),
     });
   }
   return resolved;
@@ -211,15 +256,98 @@ export function resolveErrorPaths(tool: ToolSchema, errorMsg: string): readonly 
 
 /**
  * The "At <path> the tool expects: <subschema>." lines for a hint: nested
- * paths only, at most two. A top-level path needs no line of its own: its
- * parameter is kept in the parameter list ({@link formatToolParametersForRecovery}).
+ * paths only, at most two, each followed by "Example: <value>." when the path
+ * has one. A top-level path needs no line of its own: its parameter is kept
+ * in the parameter list ({@link formatToolParametersForRecovery}).
  */
 export function formatErrorPathSchemas(paths: readonly ResolvedErrorPath[]): string {
   return paths
     .filter((p) => p.nested)
     .slice(0, RECOVERY_PATHS_MAX)
-    .map((p) => `At ${p.path} the tool expects: ${p.rendered}. `)
+    .map((p) => `At ${p.path} the tool expects: ${p.rendered}. ${p.example !== undefined ? `Example: ${p.example}. ` : ""}`)
     .join("");
+}
+
+// ── Key placement ────────────────────────────────────────────────────────────
+// Small-model regression report 2026-12-02 (C3 placement case): qwen3.5 sent
+// `creation_mode` inside `pages[]` three times in a row; the server said
+// `pages.0: Unrecognized key: "creation_mode"`, and the path render showed the
+// page shape, which does not say where the key does belong.
+
+/** Places rendered per unrecognized key. */
+const PLACEMENT_PLACES_MAX = 2;
+/** Unrecognized keys rendered per hint. */
+const PLACEMENT_KEYS_MAX = 2;
+
+/** One `Unrecognized key` clause: the path it was reported at (empty = top level) and the key. */
+export interface UnrecognizedKey {
+  readonly at: readonly string[];
+  readonly key: string;
+}
+
+/**
+ * The unrecognized keys an error names, with the path each was reported at.
+ * Reads zod's shapes generically: `pages.0: Unrecognized key: "k"`,
+ * `Unrecognized keys: "a", "b"` and `Unrecognized key(s) in object: 'k'`.
+ */
+export function parseUnrecognizedKeys(errorMsg: string): readonly UnrecognizedKey[] {
+  const out: UnrecognizedKey[] = [];
+  const clause = /(?:([A-Za-z_$][\w$-]*(?:\.[\w$-]+|\[\d+\])*):\s+)?unrecognized keys?(?:\(s\))?(?: in object)?:\s*((?:["'][^"']+["'](?:,\s*)?)+)/gi;
+  for (const m of errorMsg.matchAll(clause)) {
+    const at = (m[1] ?? "").replace(/\[(\d+)\]/g, ".$1").split(".").filter((s) => s.length > 0);
+    for (const k of m[2]!.matchAll(/["']([^"']+)["']/g)) {
+      if (!out.some((u) => u.key === k[1] && u.at.join(".") === at.join("."))) out.push({ at, key: k[1]! });
+    }
+  }
+  return out;
+}
+
+/** A schema path as the model would write it: array levels as `[]`, the root as "the top level". */
+function placeText(segments: readonly string[]): string {
+  if (segments.length === 0) return "the top level";
+  return segments.map((s, i) => (/^\d+$/.test(s) || s === "[]" ? "[]" : i === 0 ? s : `.${s}`)).join("");
+}
+
+/**
+ * Every object level in `node` (at `path`) whose `properties` declare `key`,
+ * through unions, array items and open-map values. Depth-bounded.
+ */
+function levelsDeclaring(node: SchemaNode, path: readonly string[], key: string, depth: number, out: string[][]): void {
+  if (depth > RECOVERY_FULL_DEPTH) return;
+  for (const v of variantsOf(node)) levelsDeclaring(v, path, key, depth + 1, out);
+  if (isRecord(node.items)) levelsDeclaring(node.items, [...path, "[]"], key, depth + 1, out);
+  if (isRecord(node.properties)) {
+    if (isRecord(node.properties[key])) out.push([...path]);
+    for (const [name, child] of Object.entries(node.properties)) {
+      if (isRecord(child)) levelsDeclaring(child, [...path, name], key, depth + 1, out);
+    }
+  }
+  if (isRecord(node.additionalProperties)) levelsDeclaring(node.additionalProperties, [...path, "<key>"], key, depth + 1, out);
+}
+
+/**
+ * "k belongs at <level> (not at P)." for each key an `Unrecognized key` error
+ * names, when the tool's schema declares that key at another level: the top
+ * level (a parameter named k) or any nested object level. Domain-neutral: read
+ * from the schema alone. Empty when the error names no unrecognized key, or
+ * the schema declares the key nowhere else (then the key is simply wrong and
+ * the parameter list says what is allowed).
+ */
+export function formatKeyPlacement(tool: ToolSchema, errorMsg: string): string {
+  const lines: string[] = [];
+  for (const u of parseUnrecognizedKeys(errorMsg).slice(0, PLACEMENT_KEYS_MAX)) {
+    // A "path" that is no parameter of the tool is the error's prefix (the
+    // tool name in "Invalid arguments for tool x: Unrecognized key"): the key
+    // was sent at the top level.
+    const at = tool.parameters.some((p) => p.name === u.at[0]) ? u.at : [];
+    const key = u.key;
+    const levels: string[][] = tool.parameters.some((p) => p.name === key) ? [[]] : [];
+    for (const p of tool.parameters) levelsDeclaring(parameterSchema(p), [p.name], key, 0, levels);
+    const here = placeText(at);
+    const places = [...new Set(levels.map(placeText))].filter((p) => p !== here).slice(0, PLACEMENT_PLACES_MAX);
+    if (places.length > 0) lines.push(`${key} belongs at ${places.join(" or ")} (not at ${at.length > 0 ? at.join(".") : "the top level"}). `);
+  }
+  return lines.join("");
 }
 
 /**

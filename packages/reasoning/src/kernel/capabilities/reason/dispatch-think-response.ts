@@ -343,7 +343,7 @@ export function dispatchThinkResponse(turn: ThinkTurnParams) {
         // guard fires, redirect the loop. Otherwise fall through to assembly.
         const redirect =
           guardPrematureFinalAnswer(input, state, profile, adapter, newSteps, newTokens, newCost) ??
-          guardCompletionGaps(input, state, newSteps, newTokens, newCost) ??
+          (yield* guardCompletionGaps(input, state, newSteps, newTokens, newCost)) ??
           guardQualityCheck(input, state, profile, adapter, newSteps, newTokens, newCost) ??
           guardEvidenceGrounding(state, resolverResult.content, newSteps, newTokens, newCost, input.grounding);
         if (redirect) return { state: redirect, handled: true };

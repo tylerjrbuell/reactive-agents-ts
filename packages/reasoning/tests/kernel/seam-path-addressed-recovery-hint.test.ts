@@ -21,8 +21,10 @@ import { getRecoveryHint } from "../../src/kernel/capabilities/act/recovery-hint
 import { executeToolCall } from "../../src/kernel/capabilities/act/tool-execution.js";
 import type { ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
 import {
+  formatKeyPlacement,
   formatToolParametersForRecovery,
   parseArgumentErrorPaths,
+  parseUnrecognizedKeys,
   resolveErrorPaths,
 } from "../../src/kernel/capabilities/attend/recovery-schema.js";
 import type { ToolServiceInstance } from "../../src/kernel/state/kernel-state.js";
@@ -187,5 +189,74 @@ describe("executeToolCall (text path) gives the hint the tool's schema", () => {
     });
     const result = await Effect.runPromise(executeToolCall(tools, { tool: CREATE, input: '{"pages":[]}' }, {}));
     expect(result.content).toContain("At pages.0.properties.Name the tool expects: string | number | array of any | null.");
+  });
+});
+
+// ── Key placement + example value (small-model regression report 2026-12-02, C3) ──
+// qwen3.5 sent `creation_mode` inside `pages[]` three times in a row; the
+// server answered `pages.0: Unrecognized key: "creation_mode"` each time.
+//
+// RED-ON-CUT (verified, then restored): make `formatKeyPlacement` return ""
+// and the three placement pins fail; drop the `isRecord(node.properties[key])`
+// push in `levelsDeclaring` and the nested-level pin fails; make `exampleAt`
+// return undefined and the two example pins fail.
+
+/** Notion-shaped with the top-level `creation_mode` the real tool declares. */
+const CREATE_WITH_MODE: ToolSchema = {
+  ...CREATE_SCHEMA,
+  parameters: [...CREATE_SCHEMA.parameters, { name: "creation_mode", type: "string", required: false }],
+};
+
+const MODE_ERROR =
+  "MCP error -32602: Input validation error: Invalid arguments for tool notion-create-pages: " +
+  'pages.0: Unrecognized key: "creation_mode"';
+
+describe("an unrecognized key names the level that declares it", () => {
+  it("Notion-shaped: creation_mode inside pages[] belongs at the top level", () => {
+    expect(formatKeyPlacement(CREATE_WITH_MODE, MODE_ERROR)).toBe("creation_mode belongs at the top level (not at pages.0). ");
+    const hint = getRecoveryHint(CREATE, MODE_ERROR, undefined, CREATE_WITH_MODE);
+    expect(hint.startsWith(" → creation_mode belongs at the top level (not at pages.0). ")).toBe(true);
+    // The parameter list still follows.
+    expect(hint).toContain(`${CREATE} parameters:`);
+  });
+
+  it("a key sent at the top level that a nested level declares names that level", () => {
+    const msg = 'Invalid arguments for tool notion-create-pages: Unrecognized key: "icon"';
+    expect(formatKeyPlacement(CREATE_SCHEMA, msg)).toBe("icon belongs at pages[] (not at the top level). ");
+  });
+
+  it("zod's plural and v3 shapes parse; a key declared nowhere gets no line", () => {
+    expect(parseUnrecognizedKeys('pages.0: Unrecognized keys: "creation_mode", "nope"')).toEqual([
+      { at: ["pages", "0"], key: "creation_mode" },
+      { at: ["pages", "0"], key: "nope" },
+    ]);
+    expect(parseUnrecognizedKeys("Unrecognized key(s) in object: 'creation_mode'")).toEqual([{ at: [], key: "creation_mode" }]);
+    expect(formatKeyPlacement(CREATE_WITH_MODE, 'pages.0: Unrecognized keys: "creation_mode", "nope"')).toBe(
+      "creation_mode belongs at the top level (not at pages.0). ",
+    );
+    expect(formatKeyPlacement(CREATE_WITH_MODE, "pages.0.properties.Name: Invalid input")).toBe("");
+  });
+});
+
+describe("a simple subschema at the failing path carries one example value", () => {
+  it("Notion-shaped: pages.0.properties.title shows a string value under properties", () => {
+    const msg = "Invalid arguments for tool notion-create-pages: pages.0.properties.title: Invalid input";
+    expect(resolveErrorPaths(CREATE_SCHEMA, msg).map((r) => r.example)).toEqual(['"properties": {"title": "<string>"}']);
+    expect(getRecoveryHint(CREATE, msg, undefined, CREATE_SCHEMA)).toContain(
+      'At pages.0.properties.title the tool expects: string | number | array of any | null. Example: "properties": {"title": "<string>"}. ',
+    );
+  });
+
+  it("an enum leaf uses its first value; an object or array-index path gets none", () => {
+    const target = {
+      name: "target",
+      type: "object",
+      required: true,
+      jsonSchema: { type: "object", properties: { kind: { type: "string", enum: ["database", "view"] } } },
+    };
+    const tool: ToolSchema = { name: "move", description: "", parameters: [target] };
+    expect(resolveErrorPaths(tool, "target.kind: Invalid option").map((r) => r.example)).toEqual(['"target": {"kind": "database"}']);
+    expect(resolveErrorPaths(CREATE_SCHEMA, "pages.0: Invalid input").map((r) => r.example)).toEqual([undefined]);
+    expect(resolveErrorPaths(CREATE_SCHEMA, "pages.0.properties: Invalid input").map((r) => r.example)).toEqual([undefined]);
   });
 });

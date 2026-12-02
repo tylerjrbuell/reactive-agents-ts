@@ -246,7 +246,7 @@ describe("guardCompletionGaps", () => {
     const state = makeState();
     const input = makeInput({ task: "simple task" });
 
-    const result = guardCompletionGaps(input, state, state.steps, 0, 0);
+    const result = Effect.runSync(guardCompletionGaps(input, state, state.steps, 0, 0));
     expect(result).toBeUndefined();
   });
 
@@ -264,7 +264,7 @@ describe("guardCompletionGaps", () => {
       ],
     });
 
-    const result = guardCompletionGaps(input, state, state.steps, 25, 0.0005);
+    const result = Effect.runSync(guardCompletionGaps(input, state, state.steps, 25, 0.0005));
 
     // detectCompletionGaps may or may not fire depending on its heuristics —
     // assert only that behavior is consistent: either undefined OR a redirect
@@ -288,7 +288,7 @@ describe("guardCompletionGaps", () => {
       ],
     });
 
-    const result = guardCompletionGaps(input, state, state.steps, 0, 0);
+    const result = Effect.runSync(guardCompletionGaps(input, state, state.steps, 0, 0));
     expect(result).toBeUndefined();
   });
 });
