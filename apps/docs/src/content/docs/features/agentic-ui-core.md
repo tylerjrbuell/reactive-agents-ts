@@ -40,6 +40,7 @@ bun add @reactive-agents/ui-core
 | Generative UI | `UiNode`, `isUiNode`, `uiTreeSchema`, `reconcileUiTree` |
 | Inbox | `InboxRun`, `fetchInbox` |
 | Durable rails | `InteractionResult`, `respondToInteraction`, `decideApproval` |
+| Lists, tooltips, toasts | `buildOffsets`, `computeWindow`, `shouldWindow`, `scrollDeltaForIndex`, `placeTooltip`, `resolveTip`, `tipOpenDelay`, `createToastQueue`, `addToast`, `removeToast`, `removeToastByKey`, `TOAST_DURATIONS_MS` (see [Lists, Tooltips and Toasts](/features/agentic-ui-blocks/)) |
 | Testing (`/testing`) | `RunFixture`, `recordRunFixture`, `fixtureToSSE`, `mockAgentEndpoint` |
 
 ## Wire protocol
@@ -255,6 +256,10 @@ Customization points:
 - **Hooks.** `data-ra-continue-stopped`, `data-ra-control`, `data-pending`, `data-action` and `data-testid="continue-stopped"`.
 
 The components ship as `.svelte` sources (built with `svelte-package`), so they need a Svelte 5 toolchain; the package root stays plain TypeScript.
+
+### Lists, tooltips and toasts
+
+Windowed lists, tooltips and toasts are headless rules in `ui-core` plus `VirtualList`, `Tooltip` / `use:tooltip` and `Toaster` components. They have their own page: [Lists, Tooltips and Toasts](/features/agentic-ui-blocks/).
 
 ## Safe generative UI
 

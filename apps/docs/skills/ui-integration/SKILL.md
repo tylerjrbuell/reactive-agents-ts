@@ -123,6 +123,29 @@ const { output, loading, error: err, run: fetch } = useAgent("/api/agent");
 {#if $agent.status === "streaming"}<span>●</span>{/if}
 ```
 
+### Lists, tooltips and toasts (Svelte 5)
+
+`@reactive-agents/svelte/components` (import `@reactive-agents/svelte/styles.css` once) ships `VirtualList`, `Tooltip` plus the `tooltip` action, and `Toaster`. The headless rules live in `@reactive-agents/ui-core` (`buildOffsets`, `computeWindow`, `shouldWindow`, `scrollDeltaForIndex`, `placeTooltip`, `resolveTip`, `tipOpenDelay`, `createToastQueue`, `addToast`, `removeToast`, `removeToastByKey`, `TOAST_DURATIONS_MS`), so React and Vue hosts can reuse them.
+
+```svelte
+<script lang="ts">
+  import { VirtualList, tooltip, Toaster, createToaster } from "@reactive-agents/svelte/components";
+  let list: VirtualList<Row>;
+  const toast = createToaster();
+</script>
+
+<VirtualList bind:this={list} items={rows} label="Run timeline" estimate={30} overscan={8} threshold={120}>
+  {#snippet item(row, index)}<RowView {row} {index} />{/snippet}
+</VirtualList>
+<button use:tooltip={"Delete run"} onclick={() => list.scrollToIndex(0, "start")}>Delete</button>
+<Toaster toaster={toast} bottom={24} side="right" />
+```
+
+- `VirtualList`: `items` need a stable `key`; `label` names the list; `item` snippet `(item, index)`; lists shorter than `threshold` (default 120) render whole; rows announce `aria-setsize` and `aria-posinset`; `scrollToIndex(i, "start" | "center" | "end" | "nearest")` on a bound instance. Hooks `data-ra-virtual-list`, `data-ra-virtual-item`.
+- `tooltip` action / `Tooltip` wrapper (`text`, `placement` `"top"` or `"bottom"`, `enabled`, `disabled`): opens on hover after a short delay and on keyboard focus, closes on Escape or scroll, sets `aria-describedby`. `enabled` is a boolean or a function read each time it would open. Hooks `data-ra-tooltip`, `data-side`.
+- `Toaster` draws a `createToaster()` store (`success`, `error`, `warning`, `info`, `connection`, `prompt`, `permanent`, `remove`, `removeByKey`). A later toast with the same `key` replaces the earlier one. Props `toaster` (or share with `setToaster` / `getToaster`), `bottom`, `side`, `dismissLabel`, `icons`, `class`; snippets `icon` and `item`. Errors and warnings are `role="alert"`, others `role="status"`. A dismissed or replaced toast cancels its timer. Hooks `data-ra-toaster`, `data-ra-toast`, `data-kind`.
+- Tokens: `--ra-surface-pop`, `--ra-shadow-pop`, `--ra-z-toast`, `--ra-z-tooltip`. Icons are string ids resolved through an `icons` registry.
+
 ### Streaming density
 
 ```ts

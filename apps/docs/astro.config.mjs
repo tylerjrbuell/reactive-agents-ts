@@ -490,6 +490,10 @@ export default defineConfig({
                             label: 'Agentic UI Core',
                             link: 'features/agentic-ui-core/',
                         },
+                        {
+                            label: 'Lists, Tooltips and Toasts',
+                            link: 'features/agentic-ui-blocks/',
+                        },
                     ],
                 },
                 {

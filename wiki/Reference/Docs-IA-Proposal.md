@@ -219,6 +219,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/cookbook/testing-agents/` | keep | self | Cookbook |  |
 | `/cookbook/workspace-and-skills/` | keep | self | Cookbook |  |
 | `/features/a2a-protocol/` | keep | self | Build > Connect |  |
+| `/features/agentic-ui-blocks/` | keep | self | Build > Connect | new page: ui-core list, tooltip and toast rules plus Svelte components |
 | `/features/agentic-ui-core/` | keep | self | Build > Connect | sits beside guides/web-integration |
 | `/features/benchmarks/` | keep | self | Compare and migrate | add dated corrections-welcome footer |
 | `/features/code-action/` | keep | self | Build > Capabilities |  |
