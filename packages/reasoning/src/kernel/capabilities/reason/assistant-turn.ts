@@ -210,7 +210,9 @@ export function describeResolution(
  * (`fileRead("/abs/a.txt", "utf-8")`, bash-fence `file-read /abs`) bind to the
  * single required param of a multi-param tool; it is omitted when the schema
  * marks nothing required, so the parser keeps its one-declared-param fallback.
- * `riskLevel` is forwarded only when the schema carries it.
+ * `riskLevel` and `effect` are forwarded only when the schema carries them;
+ * the parser's embedded-call rule reads `effect` first (read runs, write is
+ * refused) and falls back to `riskLevel` for an unknown or absent effect.
  */
 export function toolHintOf(ts: ToolSchema): ResolverToolHint {
   const params = ts.parameters ?? [];
@@ -220,6 +222,7 @@ export function toolHintOf(ts: ToolSchema): ResolverToolHint {
     paramNames: params.map((p) => p.name),
     ...(requiredParams.length > 0 ? { requiredParams } : {}),
     ...(ts.riskLevel !== undefined ? { riskLevel: ts.riskLevel } : {}),
+    ...(ts.effect !== undefined ? { effect: ts.effect } : {}),
   };
 }
 

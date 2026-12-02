@@ -253,6 +253,39 @@ describe("seam-assistant-turn: disposition decides the unresolved twin", () => {
   })
 })
 
+// The kernel forwards the schema's declared effect (`toKernelToolSchema` sets
+// `effect: toolEffect(def)`) into the parser hint, so the embedded-call rule
+// reads it: a read-only tool's embedded call runs whatever its riskLevel, a
+// writer's stays refused. 37 of 69 cogito:8b text-call misses at v0.19 were
+// embedded calls to file-read (medium risk, read-only).
+describe("seam-assistant-turn: embedded call follows the declared effect", () => {
+  const EMBEDDED = '```ts\nconst c = await fileRead({ path: "./a" })\n```'
+  const resolve = (effect: "read" | "write", riskLevel: "low" | "medium") =>
+    Effect.runPromise(
+      resolveAssistantTurn({
+        resolver: new NativeFCStrategy(),
+        nativeCalls: [],
+        content: EMBEDDED,
+        stopReason: "end_turn",
+        surface: [{ ...FILE_READ, riskLevel, effect }],
+        thought: EMBEDDED,
+      }),
+    )
+
+  test("a medium-risk read-only tool's embedded call resolves to a tool call", async () => {
+    const turn = await resolve("read", "medium")
+    expect(turn.meta.disposition).toBe("calls")
+    expect(turn.meta.source).toBe("text")
+    expect(turn.meta.consumedSpans.length).toBe(1)
+  })
+
+  test("a writer's embedded call stays unresolved, even at riskLevel low", async () => {
+    const turn = await resolve("write", "low")
+    expect(turn.meta.disposition).toBe("unresolved")
+    expect(turn.meta.consumedSpans.length).toBe(0)
+  })
+})
+
 describe("seam-assistant-turn: (e) stream / complete parity", () => {
   const consume = (events: readonly StreamEvent[]) =>
     Effect.runPromise(
