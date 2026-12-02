@@ -4,9 +4,12 @@
    * Read only or Read and write (`.withTools({ additionalRoots })`). Wider access is an
    * explicit per-agent opt-in: nothing is granted unless listed here, and a writable
    * folder carries a visible warning badge. A path is kept as typed (`~/Downloads` is
-   * fine; the framework expands it). List logic lives in `$lib/additional-roots.ts`.
+   * fine; the framework expands it). The list editor is the package's `ListField` (entries,
+   * remove, add box, issues); this component supplies the entry row (path, access, warning badge),
+   * the access picker and Browse. List logic lives in `$lib/additional-roots.ts` over ui-core.
    */
   import { tooltip } from "$lib/actions/tooltip.js";
+  import { ListField } from "@reactive-agents/svelte/components";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
@@ -43,47 +46,41 @@
     { value: "read-write", label: accessLabel("read-write"), description: "Also create, edit and delete" },
   ];
 
-  function add(path = draft, access = draftAccess) {
-    const next = addRoot(roots, path, access);
-    if (next.length === roots.length) return;
+  /** Add `path` with the draft access; `false` (the list did not grow) keeps the typed text. */
+  function add(path: string): boolean {
+    const next = addRoot(roots, path, draftAccess);
+    if (next.length === roots.length) return false;
     onChange(next);
-    draft = "";
     browsing = false;
+    return true;
   }
 </script>
 
-<div class="roots">
-  {#if roots.length > 0}
-    <ul class="roots-list" aria-label="Extra directories">
-      {#each roots as root, i (`${i}:${root.path}`)}
-        {@const problems = issues.filter((x) => x.index === i)}
-        <li class="roots-row">
-          <span class="roots-path cx-mono" use:tooltip={root.path}>{root.path || "(empty)"}</span>
-          <Select
-            id={`${id}-access-${i}`}
-            class="roots-access"
-            aria-label={`Access for ${root.path}`}
-            value={accessOf(root)}
-            options={accessOptions}
-            onchange={(v) => onChange(setRootAccess(roots, i, v === "read-write" ? "read-write" : "read"))}
-          />
-          {#if accessOf(root) === "read-write"}<Badge tone="warn">Can change files</Badge>{/if}
-          <IconButton icon="x" size="sm" label={`Remove ${root.path}`} onclick={() => onChange(removeRoot(roots, i))} />
-          {#each problems as p (p.message)}<p class="roots-problem" role="alert">{p.message}</p>{/each}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  <div class="roots-add">
-    <input
-      {id}
-      type="text"
-      class="cx-control cx-mono roots-input"
-      placeholder="/absolute/path or ~/folder"
-      aria-label="Extra directory path"
-      bind:value={draft}
-      onkeydown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
+<ListField
+  {id}
+  items={roots}
+  text={(r) => r.path || "(empty)"}
+  variant="rows"
+  {issues}
+  bind:draft
+  labels={{ entry: "Extra directory path", placeholder: "/absolute/path or ~/folder", list: "Extra directories" }}
+  onAdd={add}
+  onRemove={(i) => onChange(removeRoot(roots, i))}
+>
+  {#snippet item({ item: root, index, text, remove })}
+    <span class="roots-path cx-mono" use:tooltip={root.path}>{text}</span>
+    <Select
+      id={`${id}-access-${index}`}
+      class="roots-access"
+      aria-label={`Access for ${root.path}`}
+      value={accessOf(root)}
+      options={accessOptions}
+      onchange={(v) => onChange(setRootAccess(roots, index, v === "read-write" ? "read-write" : "read"))}
     />
+    {#if accessOf(root) === "read-write"}<Badge tone="warn">Can change files</Badge>{/if}
+    <IconButton icon="x" size="sm" label={`Remove ${root.path}`} onclick={remove} />
+  {/snippet}
+  {#snippet draftExtras()}
     <Select
       id={`${id}-draft-access`}
       class="roots-access"
@@ -93,24 +90,20 @@
       onchange={(v) => (draftAccess = v === "read-write" ? "read-write" : "read")}
     />
     <Button size="sm" icon={browsing ? "x" : "folder"} aria-expanded={browsing} onclick={() => (browsing = !browsing)}>{browsing ? "Close" : "Browse"}</Button>
-    <Button size="sm" onclick={() => add()}>Add</Button>
-  </div>
-  {#if alreadyListed}<p class="roots-problem" role="status">{draft.trim()} is already listed.</p>{/if}
-  {#if browsing}
-    <div class="roots-browser">
-      <WorkspaceBrowser current="" onUse={(p) => add(p, draftAccess)} onCancel={() => (browsing = false)} />
-    </div>
-  {/if}
-</div>
+  {/snippet}
+  {#snippet below()}
+    {#if alreadyListed}<p class="roots-problem" role="status">{draft.trim()} is already listed.</p>{/if}
+    {#if browsing}
+      <div class="roots-browser">
+        <WorkspaceBrowser current="" onUse={(p) => { add(p); draft = ""; }} onCancel={() => (browsing = false)} />
+      </div>
+    {/if}
+  {/snippet}
+</ListField>
 
 <style>
-  .roots { display: grid; gap: 6px; }
-  .roots-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-  .roots-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .roots-path { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cortex-t-sm); }
-  .roots-problem { flex-basis: 100%; margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-bad); }
-  .roots-add { display: flex; align-items: center; gap: 6px; }
-  .roots-input { min-width: 0; flex: 1; }
+  .roots-problem { margin: 0; font-size: var(--cortex-t-xs); color: var(--cortex-bad); }
   .roots-browser { padding-top: 4px; }
   :global(.roots-access) { width: 11rem; }
 </style>

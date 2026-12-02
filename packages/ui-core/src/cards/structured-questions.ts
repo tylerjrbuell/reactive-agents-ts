@@ -8,7 +8,7 @@
  * with a string, number, boolean, or `string[]` (multi-choice). The agent validates it
  * again; the checks here (the same rules) let the form say what is wrong before sending.
  */
-import type { InteractionQuestionWire } from "@reactive-agents/ui-core";
+import type { InteractionQuestionWire } from "../protocol/events.js";
 
 /** One question of a structured request. */
 export type StructuredQuestion = InteractionQuestionWire;

@@ -29,6 +29,8 @@ export const RA_DEFAULT_ICONS: IconRegistry = {
   back: '<path d="m15 6-6 6 6 6"/>',
   square: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
   "check-square": '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
 };
 

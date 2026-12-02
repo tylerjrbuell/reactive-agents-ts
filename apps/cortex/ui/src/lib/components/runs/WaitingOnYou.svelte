@@ -12,7 +12,7 @@
   import Button from "$lib/components/kit/Button.svelte";
   import Status from "$lib/components/kit/Status.svelte";
   import StructuredQuestionForm from "$lib/components/StructuredQuestionForm.svelte";
-  import { questionsOf } from "$lib/structured-questions.js";
+  import { questionsOf } from "@reactive-agents/ui-core";
   import { CORTEX_SERVER_URL } from "$lib/constants.js";
   import { pendingInteractions } from "$lib/stores/interaction-watcher.js";
   import { toast } from "$lib/stores/toast-store.js";

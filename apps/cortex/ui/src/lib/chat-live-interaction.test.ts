@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { UiStreamEvent } from "@reactive-agents/ui-core";
-import { buildAnswers, questionsOf } from "./structured-questions.js";
+import { buildAnswers, questionsOf } from "@reactive-agents/ui-core";
 import { answerLiveInteraction, liveInteractionAfter, orphanChatInteractions, type LiveInteraction } from "./chat-live-interaction.js";
 
 const ask: UiStreamEvent = {

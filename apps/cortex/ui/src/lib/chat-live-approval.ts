@@ -8,20 +8,12 @@
  * the app-wide toast and the run view stay one decision.
  */
 import { writable } from "svelte/store";
-import type { UiStreamEvent } from "@reactive-agents/ui-core";
+import { approvalCardKey, hideCardKey, type ApprovalRequest, type UiStreamEvent } from "@reactive-agents/ui-core";
 import { CORTEX_SERVER_URL } from "./constants.js";
 import type { PendingApprovalWire } from "./waiting-on-you.js";
 
 /** The approval a streaming chat turn is waiting on. */
-export interface LiveApproval {
-  readonly runId: string;
-  /** Identifies this request: parallel sub-agents share `runId`, and an answer targets one `gateId`. */
-  readonly gateId: string;
-  readonly toolName: string;
-  readonly args: unknown;
-  /** The sub-agent asking (its name), when the gated call runs inside one. */
-  readonly subAgent?: string;
-}
+export type LiveApproval = ApprovalRequest;
 
 /** Events that mean the run moved past its wait (answered, refused, or ended). */
 const MOVED_ON: ReadonlySet<UiStreamEvent["_tag"]> = new Set([
@@ -52,19 +44,16 @@ export function liveApprovalAfter(current: LiveApproval | undefined, event: UiSt
   return current !== undefined && MOVED_ON.has(event._tag) ? undefined : current;
 }
 
-/** The key a chat approval card is hidden under (one gate of one run). */
-export const approvalCardKey = (a: { readonly runId: string; readonly gateId: string }): string => `${a.runId}|${a.gateId}`;
-
 /**
  * Approval cards the user dismissed in this browser session. Dismiss hides the
- * card only: the approval stays pending and reachable (run view header, Runs
- * "Waiting on you").
+ * card only (`ApprovalCard`'s `onHide`): the approval stays pending and reachable (run view
+ * header, Runs "Waiting on you"). Keys are ui-core `approvalCardKey`.
  */
 export const hiddenApprovalCards = writable<ReadonlySet<string>>(new Set());
 
 /** Hide one approval card (Dismiss). */
 export function hideApprovalCard(a: { readonly runId: string; readonly gateId: string }): void {
-  hiddenApprovalCards.update((s) => new Set([...s, approvalCardKey(a)]));
+  hiddenApprovalCards.update((s) => hideCardKey(s, approvalCardKey(a)));
 }
 
 /**

@@ -7,7 +7,8 @@
   import ChatLiveInteraction from "$lib/components/ChatLiveInteraction.svelte";
   import { orphanChatInteractions, type LiveInteraction } from "$lib/chat-live-interaction.js";
   import { pendingInteractions } from "$lib/stores/interaction-watcher.js";
-  import { approvalCardKey, hiddenApprovalCards, orphanChatApprovals } from "$lib/chat-live-approval.js";
+  import { approvalCardKey } from "@reactive-agents/ui-core";
+  import { hiddenApprovalCards, orphanChatApprovals } from "$lib/chat-live-approval.js";
   import { pendingApprovals } from "$lib/stores/approval-watcher.js";
   import ChatProposals from "$lib/components/ChatProposals.svelte";
   import ChatBtwAsides from "./ChatBtwAsides.svelte";

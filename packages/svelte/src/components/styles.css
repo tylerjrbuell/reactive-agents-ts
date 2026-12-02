@@ -38,6 +38,14 @@
  *   their colours from --ra-surface, --ra-surface-raised, --ra-border-strong, --ra-shadow-pop,
  *   --ra-accent, --ra-accent-fill, --ra-accent-fg, --ra-accent-tint and --ra-focus, which have
  *   light and dark values below.
+ * Cards and form shell (ApprovalCard, QuestionCard, ConfigSection, FieldRow, ListField)
+ *   --ra-card-rail          colour of the 2px rail down the left of an approval or question card
+ *                           (default: --ra-warn, the "needs you" amber)
+ *   --ra-card-tool          colour of the tool name inside an approval card (default: --ra-fg-muted)
+ *   --ra-field-control-width / --ra-field-control-width-wide   control column of a FieldRow
+ *                           (defaults 280px and 340px)
+ *   These take their colours from --ra-warn, --ra-fg*, --ra-surface*, --ra-border*, --ra-bad,
+ *   --ra-accent and --ra-focus, which have light and dark values below, so they need no dark set.
  * Shape and type
  *   --ra-radius          control corner radius
  *   --ra-font            interface font

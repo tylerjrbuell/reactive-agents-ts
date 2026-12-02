@@ -7,7 +7,9 @@
   // once (single / multi choice, yes/no, number, text). Single choice and yes/no use the
   // kit Select; multi choice is a checkbox group. Required questions are marked, and a
   // problem shows under the question it belongs to. Sending hands the id-keyed answer map
-  // to the caller. Rules: lib/structured-questions.ts.
+  // to the caller. Rules: ui-core `structured-questions`. This is Cortex's look (kit Select, Field,
+  // Input) for the `structured` slot of the package's QuestionCard; the package ships a plain
+  // native-control form for hosts without one.
   import Button from "$lib/components/kit/Button.svelte";
   import Field from "$lib/components/kit/Field.svelte";
   import Input from "$lib/components/kit/Input.svelte";
@@ -19,7 +21,7 @@
     type QuestionDraft,
     type StructuredAnswerValue,
     type StructuredQuestion,
-  } from "$lib/structured-questions.js";
+  } from "@reactive-agents/ui-core";
 
   interface Props {
     questions: readonly StructuredQuestion[];

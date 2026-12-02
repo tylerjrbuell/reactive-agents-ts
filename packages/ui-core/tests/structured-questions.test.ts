@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { buildAnswers, optionLabel, otherKey, questionsOf, type StructuredQuestion } from "./structured-questions.js";
+import { buildAnswers, optionLabel, otherKey, questionsOf, type StructuredQuestion } from "../src/cards/structured-questions.js";
 
 const Q: StructuredQuestion[] = [
   { id: "env", prompt: "Where?", type: "single-choice", options: [{ label: "Staging", value: "stg" }, { label: "Production", value: "prod" }] },

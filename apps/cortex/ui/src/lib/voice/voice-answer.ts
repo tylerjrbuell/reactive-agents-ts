@@ -5,14 +5,14 @@
  *
  * The spec mirrors the shapes a question can take: free text, single or multiple
  * choice, yes/no, a number. `voiceQuestionSpec` maps today's wire shape (`kind` +
- * `schema`, see `chat-interactions.ts`) to one; a structured multi-part question
+ * `schema`, see `QuestionRequest` in ui-core) to one; a structured multi-part question
  * plugs in by producing a spec per part.
  *
  * An utterance ending in an explicit confirm phrase ("... send it") comes back with
  * `confirmed: true` and the phrase removed. Everything else is a candidate the
  * person confirms or changes first.
  */
-import { choiceOptions } from "../chat-interactions.js";
+import { choiceOptions } from "@reactive-agents/ui-core";
 
 /** What kind of answer a question wants. */
 export type VoiceQuestionSpec =

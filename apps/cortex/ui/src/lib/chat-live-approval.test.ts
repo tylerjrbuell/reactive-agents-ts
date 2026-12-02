@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { approvalCardKey, decideLiveApproval, liveApprovalAfter, orphanChatApprovals, type LiveApproval } from "./chat-live-approval.js";
+import { approvalCardKey } from "@reactive-agents/ui-core";
+import { decideLiveApproval, liveApprovalAfter, orphanChatApprovals, type LiveApproval } from "./chat-live-approval.js";
 
 const asked: LiveApproval = { runId: "r1", gateId: "g1", toolName: "shell-execute", args: { command: "git push" } };
 

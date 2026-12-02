@@ -5,7 +5,7 @@
 import { splitReasoning, type VoiceModeEvent, type VoiceWaitingOn } from "@reactive-agents/ui-core";
 import { voiceQuestionSpec } from "./voice-answer.js";
 import type { VoiceQuestion } from "./voice-question.js";
-import { questionsOf, type StructuredAnswerValue } from "../structured-questions.js";
+import { questionsOf, type StructuredAnswerValue } from "@reactive-agents/ui-core";
 import { nextVoiceStep } from "./voice-structured.js";
 
 /** What the Settings Test buttons read aloud. */

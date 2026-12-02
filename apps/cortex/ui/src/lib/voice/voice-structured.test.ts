@@ -3,7 +3,7 @@ import { matchSpokenAnswer } from "./voice-answer.js";
 import { IDLE_VOICE_QUESTION, voiceQuestionReduce, type VoiceQuestionEffect, type VoiceQuestionEvent, type VoiceQuestionState } from "./voice-question.js";
 import { answerValueOf, createStructuredVoiceAnswers, deliverPartAnswer, nextVoiceStep, voiceSpecOfQuestion } from "./voice-structured.js";
 import { liveQuestionOpen, voiceQuestionOf, type VoiceTurnLike } from "./voice-text.js";
-import type { StructuredQuestion } from "../structured-questions.js";
+import type { StructuredQuestion } from "@reactive-agents/ui-core";
 
 const QUESTIONS: StructuredQuestion[] = [
   { id: "env", prompt: "Which environment?", type: "single-choice", options: [{ label: "Staging box", value: "stg" }, { label: "Production", value: "prod" }] },

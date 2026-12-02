@@ -5,6 +5,8 @@
  * read-write. Pure helpers: the editor (`AdditionalRootsField.svelte`) and the run view both read them.
  */
 
+import { addUnique, isListed, removeAt, replaceAt, type ListIssue } from "@reactive-agents/ui-core";
+
 /** How an extra directory may be used. */
 export type RootAccess = "read" | "read-write";
 
@@ -14,6 +16,9 @@ export interface ExtraRoot {
   /** Omitted reads as `"read"` (the framework default). */
   readonly access?: RootAccess;
 }
+
+/** What makes two entries the same directory: the path as typed, trimmed. */
+const rootKey = (r: ExtraRoot): string => r.path.trim();
 
 /** The access an entry has: `read` unless it says `read-write`. */
 export const accessOf = (root: ExtraRoot): RootAccess => (root.access === "read-write" ? "read-write" : "read");
@@ -51,11 +56,8 @@ export function rootsBody(roots: readonly ExtraRoot[] | undefined): ExtraRoot[] 
   return out.length > 0 ? out : undefined;
 }
 
-/** A problem with one entry, in words a person can act on. */
-export interface RootIssue {
-  readonly index: number;
-  readonly message: string;
-}
+/** A problem with one entry, in words a person can act on (the list editor's issue shape). */
+export type RootIssue = ListIssue;
 
 /**
  * What is wrong with the list: an empty path, a repeat, a `~user` path (only `~` and `~/dir` expand),
@@ -84,22 +86,23 @@ export const hasWritableRoot = (roots: readonly ExtraRoot[]): boolean => roots.s
 /** True when `path` (trimmed) is already in the list: `addRoot` ignores it, so the editor says so. */
 export const isRootListed = (roots: readonly ExtraRoot[], path: string): boolean => {
   const p = path.trim();
-  return p !== "" && roots.some((r) => r.path.trim() === p);
+  return p !== "" && isListed(roots, p, rootKey);
 };
 
 /** `Add` result: the list with the path appended, or unchanged when it is empty or already there. */
 export function addRoot(roots: readonly ExtraRoot[], path: string, access: RootAccess = "read"): ExtraRoot[] {
   const p = path.trim();
-  if (p === "" || roots.some((r) => r.path.trim() === p)) return [...roots];
-  return [...roots, { path: p, access }];
+  return p === "" ? [...roots] : addUnique(roots, [{ path: p, access }], rootKey);
 }
 
 /** The list with entry `index` set to `access`. */
-export const setRootAccess = (roots: readonly ExtraRoot[], index: number, access: RootAccess): ExtraRoot[] =>
-  roots.map((r, i) => (i === index ? { path: r.path, access } : r));
+export const setRootAccess = (roots: readonly ExtraRoot[], index: number, access: RootAccess): ExtraRoot[] => {
+  const root = roots[index];
+  return root === undefined ? [...roots] : replaceAt(roots, index, { path: root.path, access });
+};
 
 /** The list without entry `index`. */
-export const removeRoot = (roots: readonly ExtraRoot[], index: number): ExtraRoot[] => roots.filter((_, i) => i !== index);
+export const removeRoot = (roots: readonly ExtraRoot[], index: number): ExtraRoot[] => removeAt(roots, index);
 
 /** One-line summary for a section header: `No extra directories`, `2 extra directories (1 writable)`. */
 export function rootsSummary(roots: readonly ExtraRoot[]): string {

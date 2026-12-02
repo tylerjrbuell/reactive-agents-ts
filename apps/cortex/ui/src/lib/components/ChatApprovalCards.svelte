@@ -1,17 +1,19 @@
 <script lang="ts">
   // A chat turn paused on a durable approval gate: the user's message, the gated tool call,
-  // and Approve / Deny / Dismiss. Approve and Deny record the decision and answer at once; the
-  // run goes on in the background and the thread attaches to it (the gated call, its progress and
-  // result stream in like any tool call), so this card goes away immediately. If the run reaches
-  // another gate the card comes back for that gate. Dismiss hides the card only (the turn stays
-  // paused and pending).
+  // and Approve / Deny / Dismiss. The card is `ApprovalCard` (@reactive-agents/svelte); this
+  // adapter owns the Cortex wiring: the pending list from the chat store, the session routes,
+  // the shared "answered" clearing, and attaching the thread to the run that goes on.
+  // Approve and Deny record the decision and answer at once; the run goes on in the background and
+  // the thread attaches to it (the gated call, its progress and result stream in like any tool
+  // call), so this card goes away immediately. If the run reaches another gate the card comes back
+  // for that gate. Dismiss HIDES the card only (`onHide`: the turn stays paused and pending).
   import { chatStore } from "$lib/stores/chat-store.js";
-  import Button from "$lib/components/kit/Button.svelte";
-  import Status from "$lib/components/kit/Status.svelte";
-  import ApprovalParams from "$lib/components/chat/ApprovalParams.svelte";
-  import { startChatApproval, type ApprovalVerb, type ChatPendingApprovalWire } from "$lib/chat-approvals.js";
-  import { approvalCardKey, hiddenApprovalCards, hideApprovalCard } from "$lib/chat-live-approval.js";
+  import { ApprovalCard } from "@reactive-agents/svelte/components";
+  import { approvalCardKey, type ApprovalDecision } from "@reactive-agents/ui-core";
+  import { startChatApproval, type ChatPendingApprovalWire } from "$lib/chat-approvals.js";
+  import { hiddenApprovalCards, hideApprovalCard } from "$lib/chat-live-approval.js";
   import { clearApproval } from "$lib/stores/approval-watcher.js";
+  import { redactSecrets } from "$lib/run-error.js";
 
   interface Props {
     sessionId: string;
@@ -30,18 +32,15 @@
   );
 
   /** runId -> the verb in flight. */
-  let busy = $state<Record<string, ApprovalVerb>>({});
+  let busy = $state<Record<string, ApprovalDecision>>({});
   let errors = $state<Record<string, string>>({});
-  /** runIds whose deny-reason row is open. */
-  let denying = $state<Record<string, boolean>>({});
-  let reasons = $state<Record<string, string>>({});
 
-  async function decide(p: ChatPendingApprovalWire, verb: "approve" | "deny") {
+  async function decide(p: ChatPendingApprovalWire, verb: ApprovalDecision, reason?: string) {
     busy = { ...busy, [p.runId]: verb };
     const { [p.runId]: _cleared, ...rest } = errors;
     errors = rest;
     // The decision is recorded and the run goes on in the background: the answer is immediate.
-    const out = await startChatApproval(sessionId, p.runId, verb, verb === "deny" ? reasons[p.runId] : undefined);
+    const out = await startChatApproval(sessionId, p.runId, verb, reason);
     const { [p.runId]: _done, ...stillBusy } = busy;
     busy = stillBusy;
     if (!out.ok) {
@@ -50,9 +49,6 @@
     }
     // Answered: clear it everywhere (toast, Runs strip, run header) now.
     clearApproval(p.runId);
-    // A re-pause keeps the same runId: start its new gate from a clean card.
-    denying = { ...denying, [p.runId]: false };
-    reasons = { ...reasons, [p.runId]: "" };
     // Back to the normal live view: the card goes, the thread attaches to the running turn
     // (the gated call, its progress and result stream in like any tool call).
     decided = { ...decided, [approvalCardKey(p)]: true };
@@ -64,38 +60,29 @@
   }
 
   /** The word shown while a decision is on its way to the server (a moment: the run then streams live). */
-  const busyLabel = (verb: ApprovalVerb): string => (verb === "approve" ? "Starting the run…" : verb === "deny" ? "Sending the denial…" : "Dismissing…");
+  const busyText = (verb: ApprovalDecision | undefined): string | undefined => (verb === "approve" ? "Starting the run…" : undefined);
 </script>
 
 {#each pending as p (p.runId)}
-  {@const inFlight = busy[p.runId]}
   <div class="pause" data-testid="chat-approval" data-run-id={p.runId}>
     <div class="ask-user"><div class="bubble">{p.userMessage}</div></div>
     <!-- Waiting on you: the amber rail (spec: one status vocabulary). Dismiss hides the card
-         only: the paused turn stays pending (run header, Runs "Waiting on you"). -->
+         only: the paused turn stays pending (run header, Runs "Waiting on you"). A re-pause keeps
+         the run id but has a new gate id, so the keyed card starts clean. -->
     {#if !$hiddenApprovalCards.has(approvalCardKey(p))}
-    <div class="card rail rail-attention">
-      <p class="h"><Status tone="attention" label="Waiting on you" /></p>
-      <p class="what">The agent wants to run <span class="tool">{p.toolName}</span>. The run is paused until you decide; approve to continue.</p>
-      <ApprovalParams args={p.args} />
-      {#if errors[p.runId]}<p class="err" role="alert">{errors[p.runId]}</p>{/if}
-      {#if inFlight}
-        <p class="busy" aria-live="polite"><Status tone="running" label={busyLabel(inFlight)} /></p>
-      {:else if denying[p.runId]}
-        <form class="acts" onsubmit={(e) => { e.preventDefault(); void decide(p, "deny"); }}>
-          <input type="text" bind:value={reasons[p.runId]} placeholder="Tell the agent why (optional)" aria-label="Reason for denying" class="cx-control reason" />
-          <Button type="submit" size="sm" variant="danger">Deny</Button>
-          <Button size="sm" variant="ghost" onclick={() => (denying = { ...denying, [p.runId]: false })}>Back</Button>
-        </form>
-      {:else}
-        <div class="acts">
-          <Button size="sm" variant="primary" icon="check" onclick={() => void decide(p, "approve")}>Approve</Button>
-          <Button size="sm" variant="danger" onclick={() => (denying = { ...denying, [p.runId]: true })}>Deny</Button>
-          <Button size="sm" variant="ghost" onclick={() => hideApprovalCard(p)}>Dismiss</Button>
-          <span class="note">Nothing runs until you approve. New messages wait until you decide.</span>
-        </div>
-      {/if}
-    </div>
+      {#key approvalCardKey(p)}
+        <ApprovalCard
+          approval={p}
+          busy={busy[p.runId]}
+          busyText={busyText(busy[p.runId])}
+          error={errors[p.runId]}
+          mask={redactSecrets}
+          labels={{ detail: "The run is paused until you decide; approve to continue.", note: "Nothing runs until you approve. New messages wait until you decide." }}
+          onApprove={() => void decide(p, "approve")}
+          onDeny={(reason) => void decide(p, "deny", reason)}
+          onHide={() => hideApprovalCard(p)}
+        />
+      {/key}
     {/if}
   </div>
 {/each}
@@ -113,12 +100,4 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .card { display: grid; gap: 8px; padding-left: 20px; max-width: var(--cortex-measure); font-size: var(--cortex-t-sm); }
-  .h, .what, .busy, .err { margin: 0; }
-  .what { color: var(--cortex-text); }
-  .tool { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); color: var(--cortex-io); }
-  .err { color: var(--cortex-bad); overflow-wrap: anywhere; }
-  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .reason { flex: 1; min-width: 12rem; height: 28px; }
-  .note { font-size: var(--cortex-t-xs); color: var(--cortex-text-3); }
 </style>

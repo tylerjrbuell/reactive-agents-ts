@@ -9,7 +9,7 @@
  * on the card; the agent applies their defaults), and a choice only takes its listed
  * options by voice. Approvals never reach this module.
  */
-import { questionsOf, type StructuredAnswerValue, type StructuredQuestion } from "../structured-questions.js";
+import { questionsOf, type StructuredAnswerValue, type StructuredQuestion } from "@reactive-agents/ui-core";
 import type { VoiceAnswerValue, VoiceQuestionSpec } from "./voice-answer.js";
 import type { VoiceQuestion } from "./voice-question.js";
 

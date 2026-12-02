@@ -1,51 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { choiceOptions, formFields, formValue, replyControl, replyToChatInteraction } from "./chat-interactions.js";
+import { replyToChatInteraction } from "./chat-interactions.js";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-
-describe("schema readers", () => {
-  test("choiceOptions keeps non-blank strings only", () => {
-    expect(choiceOptions({ options: ["red", 3, "", "blue"] })).toEqual(["red", "blue"]);
-    expect(choiceOptions({})).toEqual([]);
-    expect(choiceOptions(null)).toEqual([]);
-  });
-
-  test("formFields normalises label/type/required and skips unnamed fields", () => {
-    expect(
-      formFields({ fields: [{ name: "age", type: "number", required: true }, { label: "no name" }, { name: "ok", label: "OK?", type: "boolean" }, { name: "x", type: "date" }] }),
-    ).toEqual([
-      { name: "age", label: "age", type: "number", required: true },
-      { name: "ok", label: "OK?", type: "boolean", required: false },
-      { name: "x", label: "x", type: "text", required: false },
-    ]);
-    expect(formFields({ fields: "nope" })).toEqual([]);
-  });
-
-  test("replyControl falls back to free text when the schema gives nothing to pick", () => {
-    expect(replyControl({ kind: "confirmation", schema: {} })).toBe("confirmation");
-    expect(replyControl({ kind: "choice", schema: { options: ["a"] } })).toBe("choice");
-    expect(replyControl({ kind: "choice", schema: {} })).toBe("text");
-    expect(replyControl({ kind: "form", schema: { fields: [{ name: "a" }] } })).toBe("form");
-    expect(replyControl({ kind: "form", schema: {} })).toBe("text");
-    expect(replyControl({ kind: "other", schema: {} })).toBe("text");
-  });
-});
-
-describe("formValue", () => {
-  const fields = formFields({ fields: [{ name: "name", required: true }, { name: "age", type: "number" }, { name: "ok", type: "boolean" }, { name: "note" }] });
-
-  test("coerces numbers and booleans, drops blank optional fields", () => {
-    expect(formValue(fields, { name: " Ada ", age: "36", ok: true, note: " " })).toEqual({ value: { name: "Ada", age: 36, ok: true }, missing: [] });
-  });
-
-  test("a non-numeric number field stays text; unchecked booleans are false", () => {
-    expect(formValue(fields, { name: "A", age: "old" }).value).toEqual({ name: "A", age: "old", ok: false });
-  });
-
-  test("names required fields that are blank", () => {
-    expect(formValue(fields, {}).missing).toEqual(["name"]);
-  });
-});
 
 describe("replyToChatInteraction", () => {
   test("posts the value to the session-scoped respond route and reads the outcome", async () => {
@@ -60,7 +16,7 @@ describe("replyToChatInteraction", () => {
     expect(seen[0]!.body).toBe(JSON.stringify({ value: false }));
   });
 
-  test("dismiss posts to the dismiss route", async () => {
+  test("dismiss posts to the dismiss route (the durable question's Dismiss goes to the server)", async () => {
     let url = "";
     const out = await replyToChatInteraction("s", "r", "dismiss", async (u) => {
       url = u;

@@ -295,6 +295,8 @@ textarea::placeholder {
   --ra-text-md:        var(--cortex-t-md);
   --ra-text-2xs:       var(--cortex-t-2xs);
   --ra-lh-read:        var(--cortex-lh-read);
+  /* Approval and question cards: the tool name keeps Cortex's data colour. */
+  --ra-card-tool:      var(--cortex-io);
 }
 /* The running dot holds still under Cortex's own reduced-motion setting too. */
 html[data-motion="reduce"] [data-ra-status][data-tone="running"] .dot { animation: none; }

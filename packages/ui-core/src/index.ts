@@ -429,5 +429,11 @@ export * from "./composer/queue.js";
 export * from "./composer/draft.js";
 export * from "./composer/create-composer.js";
 
+// Cards: approval and question card rules, structured questions, list editing.
+export * from "./cards/approval-card.js";
+export * from "./cards/question-card.js";
+export * from "./cards/structured-questions.js";
+export * from "./cards/list-edit.js";
+
 // Voice: speech engines, dictation / read-aloud controllers, voice-mode reducer.
 export * from "./voice/index.js";

@@ -22,7 +22,7 @@ export interface LiveInteraction {
   readonly kind: string;
   readonly prompt: string;
   readonly schema: unknown;
-  /** Typed questions of a structured ask (`lib/structured-questions.ts`); absent for a legacy one. */
+  /** Typed questions of a structured ask (ui-core `structured-questions`); absent for a legacy one. */
   readonly questions?: readonly InteractionQuestionWire[];
 }
 
