@@ -1771,6 +1771,28 @@
         ]
       },
       "status": "rejected"
+    },
+    {
+      "id": "6d26e88c-be46-41ab-b49e-96df07c6b394",
+      "createdAt": "2026-12-02T09:23:51.330Z",
+      "weakness": "think turns that return no tool call while tool work is still outstanding (observed stall, failure class not model id): cogito:8b stalls on ~26-32% of eligible turns, gemma4:e4b 19-23% on MCP cells",
+      "hypothesis": "act-or-answer retry on an observed stall (RA_ACT_OR_ANSWER=1, re-ask the no-call turn once with toolChoice required) vs off; seeded A/B, seed base 3000, 12 H3 tasks, k=3 (qwen3:14b rw-2 k=5 after a timeout), cogito:8b / gemma4:e4b / qwen3:14b (no-harm tier)",
+      "baselineVariantId": "off",
+      "candidateVariantId": "on",
+      "decision": "opt-in",
+      "liftPp": 0.8677048260381589,
+      "tokenOverheadPct": -6.988910091174032,
+      "rationale": "OPT-IN · 3 tier(s) · 0.9pp lift · -7.0% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)",
+      "regressionBaseline": {
+        "metric": "accuracy",
+        "baselineVariantId": "off",
+        "candidateVariantId": "on",
+        "liftPp": 0.8677048260381589,
+        "tokenOverheadPct": -6.988910091174032,
+        "tiersCovered": 3,
+        "pinnedAt": "2026-12-02T09:23:51.330Z"
+      },
+      "status": "opt-in"
     }
   ]
 }

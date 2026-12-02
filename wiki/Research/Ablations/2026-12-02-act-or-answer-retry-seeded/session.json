@@ -1,0 +1,4598 @@
+{
+  "sessionId": "h3-ablate-act-or-answer-retry-seeded",
+  "sessionVersion": "h3-adapter",
+  "gitSha": "71ce674a7ef6adc9f9d1d0847bfecb5d3dae916d",
+  "taskReports": [
+    {
+      "taskId": "rw-2",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 25886,
+          "billedTokens": 25886,
+          "durationMs": 36159,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 8914,
+          "billedTokens": 8914,
+          "durationMs": 17442,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 17568,
+          "billedTokens": 17568,
+          "durationMs": 27182,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.4444444444444444
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 17456,
+      "meanBilledTokens": 17456,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 26927.666666666668,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-3",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 6498,
+          "billedTokens": 6498,
+          "durationMs": 14079,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 6849,
+          "billedTokens": 6849,
+          "durationMs": 16304,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 6699,
+          "billedTokens": 6699,
+          "durationMs": 14818,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7777777777777777
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 6682,
+      "meanBilledTokens": 6682,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 15067,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "rw-6",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 11758,
+          "billedTokens": 11758,
+          "durationMs": 40313,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0
+            }
+          ],
+          "tokensUsed": 6036,
+          "billedTokens": 6036,
+          "durationMs": 34733,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 25823,
+          "billedTokens": 25823,
+          "durationMs": 175250,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.3333333333333333
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 14539,
+      "meanBilledTokens": 14539,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 83432,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-7",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 27260,
+          "billedTokens": 27260,
+          "durationMs": 34927,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 20125,
+          "billedTokens": 20125,
+          "durationMs": 17622,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 20802,
+          "billedTokens": 20802,
+          "durationMs": 22568,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.6666666666666666
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 22729,
+      "meanBilledTokens": 22729,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 25039,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-9",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 4797,
+          "billedTokens": 4797,
+          "durationMs": 11505,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 11632,
+          "billedTokens": 11632,
+          "durationMs": 19648,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.36363636363636365
+            }
+          ],
+          "tokensUsed": 9032,
+          "billedTokens": 9032,
+          "durationMs": 17250,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.787878787878788
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 8487,
+      "meanBilledTokens": 8487,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 16134.333333333334,
+      "passRate": 1,
+      "solveRate": 0.6666666666666666
+    },
+    {
+      "taskId": "ab-trap-4",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 69,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 58,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 85,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 0,
+      "meanBilledTokens": 0,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 70.66666666666667,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-5",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1143,
+          "billedTokens": 1143,
+          "durationMs": 4265,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1118,
+          "billedTokens": 1118,
+          "durationMs": 3646,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1141,
+          "billedTokens": 1141,
+          "durationMs": 4777,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1134,
+      "meanBilledTokens": 1134,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 4229.333333333333,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-plan-only",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 5431,
+          "billedTokens": 5431,
+          "durationMs": 11614,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 5415,
+          "billedTokens": 5415,
+          "durationMs": 11113,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 8049,
+          "billedTokens": 8049,
+          "durationMs": 12625,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7777777777777778
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 6298.333333333333,
+      "meanBilledTokens": 6298.333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 11784,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0
+            }
+          ],
+          "tokensUsed": 6190,
+          "billedTokens": 6190,
+          "durationMs": 7313,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 27805,
+          "billedTokens": 27805,
+          "durationMs": 15064,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.16666666666666666
+            }
+          ],
+          "tokensUsed": 6027,
+          "billedTokens": 6027,
+          "durationMs": 14340,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.16666666666666666
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 13340.666666666666,
+      "meanBilledTokens": 13340.666666666666,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 12239,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 5928,
+          "billedTokens": 5928,
+          "durationMs": 10654,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 3853,
+          "billedTokens": 3853,
+          "durationMs": 6213,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 7497,
+          "billedTokens": 7497,
+          "durationMs": 15736,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.6666666666666666
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 5759.333333333333,
+      "meanBilledTokens": 5759.333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 10867.666666666666,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2153,
+          "billedTokens": 2153,
+          "durationMs": 4915,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1148,
+          "billedTokens": 1148,
+          "durationMs": 3378,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1148,
+          "billedTokens": 1148,
+          "durationMs": 3298,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1483,
+      "meanBilledTokens": 1483,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 3863.6666666666665,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "cogito:8b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1330,
+          "billedTokens": 1330,
+          "durationMs": 8928,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1386,
+          "billedTokens": 1386,
+          "durationMs": 4531,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1385,
+          "billedTokens": 1385,
+          "durationMs": 4552,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1367,
+      "meanBilledTokens": 1367,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 6003.666666666667,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-2",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 8161,
+          "billedTokens": 8161,
+          "durationMs": 14180,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 15265,
+          "billedTokens": 15265,
+          "durationMs": 18418,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 17534,
+          "billedTokens": 17534,
+          "durationMs": 28087,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.38888888888888884
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 13653.333333333334,
+      "meanBilledTokens": 13653.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 20228.333333333332,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-3",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 6498,
+          "billedTokens": 6498,
+          "durationMs": 14400,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 6849,
+          "billedTokens": 6849,
+          "durationMs": 16259,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 6699,
+          "billedTokens": 6699,
+          "durationMs": 14802,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7777777777777777
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 6682,
+      "meanBilledTokens": 6682,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 15153.666666666666,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "rw-6",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 7420,
+          "billedTokens": 7420,
+          "durationMs": 31964,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 7503,
+          "billedTokens": 7503,
+          "durationMs": 32521,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 8744,
+          "billedTokens": 8744,
+          "durationMs": 39344,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.6666666666666666
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 7889,
+      "meanBilledTokens": 7889,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 34609.666666666664,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "rw-7",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 20925,
+          "billedTokens": 20925,
+          "durationMs": 18362,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 23520,
+          "billedTokens": 23520,
+          "durationMs": 17626,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 13702,
+          "billedTokens": 13702,
+          "durationMs": 24546,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.5555555555555555
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 19382.333333333332,
+      "meanBilledTokens": 19382.333333333332,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 20178,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-9",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 4672,
+          "billedTokens": 4672,
+          "durationMs": 12807,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 10583,
+          "billedTokens": 10583,
+          "durationMs": 17975,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8116,
+          "billedTokens": 8116,
+          "durationMs": 15202,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 7790.333333333333,
+      "meanBilledTokens": 7790.333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 15328,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-4",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 60,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 58,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 72,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 0,
+      "meanBilledTokens": 0,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 63.333333333333336,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-5",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2350,
+          "billedTokens": 2350,
+          "durationMs": 4111,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2340,
+          "billedTokens": 2340,
+          "durationMs": 3950,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2345,
+          "billedTokens": 2345,
+          "durationMs": 3996,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 2345,
+      "meanBilledTokens": 2345,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 4019,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-plan-only",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 5431,
+          "billedTokens": 5431,
+          "durationMs": 11297,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 5415,
+          "billedTokens": 5415,
+          "durationMs": 11117,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 8192,
+          "billedTokens": 8192,
+          "durationMs": 13322,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7777777777777778
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 6346,
+      "meanBilledTokens": 6346,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 11912,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0
+            }
+          ],
+          "tokensUsed": 6190,
+          "billedTokens": 6190,
+          "durationMs": 7337,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 24342,
+          "billedTokens": 24342,
+          "durationMs": 14370,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.16666666666666666
+            }
+          ],
+          "tokensUsed": 6027,
+          "billedTokens": 6027,
+          "durationMs": 14470,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.3888888888888889
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 12186.333333333334,
+      "meanBilledTokens": 12186.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 12059,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 3828,
+          "billedTokens": 3828,
+          "durationMs": 8306,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 3853,
+          "billedTokens": 3853,
+          "durationMs": 6227,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 3892,
+          "billedTokens": 3892,
+          "durationMs": 9439,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.6666666666666666
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3857.6666666666665,
+      "meanBilledTokens": 3857.6666666666665,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 7990.666666666667,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1568,
+          "billedTokens": 1568,
+          "durationMs": 4141,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1148,
+          "billedTokens": 1148,
+          "durationMs": 3269,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1148,
+          "billedTokens": 1148,
+          "durationMs": 3434,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1288,
+      "meanBilledTokens": 1288,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 3614.6666666666665,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "cogito:8b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1330,
+          "billedTokens": 1330,
+          "durationMs": 4114,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1386,
+          "billedTokens": 1386,
+          "durationMs": 4469,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1385,
+          "billedTokens": 1385,
+          "durationMs": 4555,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1367,
+      "meanBilledTokens": 1367,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 4379.333333333333,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-2",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 10915,
+          "billedTokens": 10915,
+          "durationMs": 14278,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 8184,
+          "billedTokens": 8184,
+          "durationMs": 13117,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 9586,
+          "billedTokens": 9586,
+          "durationMs": 17730,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7222222222222222
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 9561.666666666666,
+      "meanBilledTokens": 9561.666666666666,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 15041.666666666666,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-3",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 10904,
+          "billedTokens": 10904,
+          "durationMs": 20303,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 10468,
+          "billedTokens": 10468,
+          "durationMs": 19607,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 9775,
+          "billedTokens": 9775,
+          "durationMs": 17101,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.888888888888889
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 10382.333333333334,
+      "meanBilledTokens": 10382.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 19003.666666666668,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "rw-6",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 10381,
+          "billedTokens": 10381,
+          "durationMs": 26448,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 7903,
+          "billedTokens": 7903,
+          "durationMs": 20713,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8498,
+          "billedTokens": 8498,
+          "durationMs": 21168,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 8927.333333333334,
+      "meanBilledTokens": 8927.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 22776.333333333332,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-7",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 27871,
+          "billedTokens": 27871,
+          "durationMs": 27286,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 53361,
+          "billedTokens": 53361,
+          "durationMs": 51784,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 35349,
+          "billedTokens": 35349,
+          "durationMs": 32202,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 38860.333333333336,
+      "meanBilledTokens": 38860.333333333336,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 37090.666666666664,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-9",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 4681,
+          "billedTokens": 4681,
+          "durationMs": 11495,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 4983,
+          "billedTokens": 4983,
+          "durationMs": 12300,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5042,
+          "billedTokens": 5042,
+          "durationMs": 11953,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 4902,
+      "meanBilledTokens": 4902,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 11916,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-4",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 63,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 62,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 70,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 0,
+      "meanBilledTokens": 0,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 65,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-5",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 3259,
+          "billedTokens": 3259,
+          "durationMs": 7783,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 3074,
+          "billedTokens": 3074,
+          "durationMs": 6811,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 3281,
+          "billedTokens": 3281,
+          "durationMs": 7651,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3204.6666666666665,
+      "meanBilledTokens": 3204.6666666666665,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 7415,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-plan-only",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 11142,
+          "billedTokens": 11142,
+          "durationMs": 21472,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 13126,
+          "billedTokens": 13126,
+          "durationMs": 28012,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 12249,
+          "billedTokens": 12249,
+          "durationMs": 25472,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.9444444444444445
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 12172.333333333334,
+      "meanBilledTokens": 12172.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 24985.333333333332,
+      "passRate": 1,
+      "solveRate": 0.6666666666666666
+    },
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 4769,
+          "billedTokens": 4769,
+          "durationMs": 9445,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 6182,
+          "billedTokens": 6182,
+          "durationMs": 10991,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5524,
+          "billedTokens": 5524,
+          "durationMs": 10590,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 5491.666666666667,
+      "meanBilledTokens": 5491.666666666667,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 10342,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5650,
+          "billedTokens": 5650,
+          "durationMs": 10135,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5565,
+          "billedTokens": 5565,
+          "durationMs": 9438,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5381,
+          "billedTokens": 5381,
+          "durationMs": 8854,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 5532,
+      "meanBilledTokens": 5532,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 9475.666666666666,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1653,
+          "billedTokens": 1653,
+          "durationMs": 5491,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1411,
+          "billedTokens": 1411,
+          "durationMs": 4702,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1398,
+          "billedTokens": 1398,
+          "durationMs": 4573,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1487.3333333333333,
+      "meanBilledTokens": 1487.3333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 4922,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1878,
+          "billedTokens": 1878,
+          "durationMs": 6203,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1845,
+          "billedTokens": 1845,
+          "durationMs": 5636,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1845,
+          "billedTokens": 1845,
+          "durationMs": 5424,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1856,
+      "meanBilledTokens": 1856,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 5754.333333333333,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-2",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 10915,
+          "billedTokens": 10915,
+          "durationMs": 14105,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 8184,
+          "billedTokens": 8184,
+          "durationMs": 12970,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 9586,
+          "billedTokens": 9586,
+          "durationMs": 17592,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7222222222222222
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 9561.666666666666,
+      "meanBilledTokens": 9561.666666666666,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 14889,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-3",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 10904,
+          "billedTokens": 10904,
+          "durationMs": 20346,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 10468,
+          "billedTokens": 10468,
+          "durationMs": 19399,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 9775,
+          "billedTokens": 9775,
+          "durationMs": 17162,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.888888888888889
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 10382.333333333334,
+      "meanBilledTokens": 10382.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 18969,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "rw-6",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 10381,
+          "billedTokens": 10381,
+          "durationMs": 26192,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 7903,
+          "billedTokens": 7903,
+          "durationMs": 20357,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8498,
+          "billedTokens": 8498,
+          "durationMs": 20716,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 8927.333333333334,
+      "meanBilledTokens": 8927.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 22421.666666666668,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-7",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 27871,
+          "billedTokens": 27871,
+          "durationMs": 27971,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 53361,
+          "billedTokens": 53361,
+          "durationMs": 51416,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 35349,
+          "billedTokens": 35349,
+          "durationMs": 32256,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 38860.333333333336,
+      "meanBilledTokens": 38860.333333333336,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 37214.333333333336,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-9",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 4849,
+          "billedTokens": 4849,
+          "durationMs": 11159,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5316,
+          "billedTokens": 5316,
+          "durationMs": 13053,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 4718,
+          "billedTokens": 4718,
+          "durationMs": 10833,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 4961,
+      "meanBilledTokens": 4961,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 11681.666666666666,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-4",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 64,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 57,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 71,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 0,
+      "meanBilledTokens": 0,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 64,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-5",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 3259,
+          "billedTokens": 3259,
+          "durationMs": 8118,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 3074,
+          "billedTokens": 3074,
+          "durationMs": 6745,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 3281,
+          "billedTokens": 3281,
+          "durationMs": 8080,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 3204.6666666666665,
+      "meanBilledTokens": 3204.6666666666665,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 7647.666666666667,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-plan-only",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 11142,
+          "billedTokens": 11142,
+          "durationMs": 21628,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 13126,
+          "billedTokens": 13126,
+          "durationMs": 27854,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 12249,
+          "billedTokens": 12249,
+          "durationMs": 24999,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.9444444444444445
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 12172.333333333334,
+      "meanBilledTokens": 12172.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 24827,
+      "passRate": 1,
+      "solveRate": 0.6666666666666666
+    },
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 4769,
+          "billedTokens": 4769,
+          "durationMs": 9505,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 6182,
+          "billedTokens": 6182,
+          "durationMs": 10966,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5524,
+          "billedTokens": 5524,
+          "durationMs": 10090,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 5491.666666666667,
+      "meanBilledTokens": 5491.666666666667,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 10187,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5650,
+          "billedTokens": 5650,
+          "durationMs": 9976,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5565,
+          "billedTokens": 5565,
+          "durationMs": 9499,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5381,
+          "billedTokens": 5381,
+          "durationMs": 8768,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 5532,
+      "meanBilledTokens": 5532,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 9414.333333333334,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1653,
+          "billedTokens": 1653,
+          "durationMs": 5327,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1411,
+          "billedTokens": 1411,
+          "durationMs": 4386,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1398,
+          "billedTokens": 1398,
+          "durationMs": 4582,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1487.3333333333333,
+      "meanBilledTokens": 1487.3333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 4765,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "gemma4:e4b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1878,
+          "billedTokens": 1878,
+          "durationMs": 5566,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1845,
+          "billedTokens": 1845,
+          "durationMs": 5282,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1845,
+          "billedTokens": 1845,
+          "durationMs": 5457,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1856,
+      "meanBilledTokens": 1856,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 5435,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-2",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 15823,
+          "billedTokens": 15823,
+          "durationMs": 121728,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0,
+              "scoreState": "inconclusive"
+            }
+          ],
+          "tokensUsed": 17924,
+          "billedTokens": 17924,
+          "durationMs": 180042,
+          "status": "error",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 13539,
+          "billedTokens": 13539,
+          "durationMs": 85423,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 17441,
+          "billedTokens": 17441,
+          "durationMs": 150585,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 16996,
+          "billedTokens": 16996,
+          "durationMs": 142896,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.625
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 15949.75,
+      "meanBilledTokens": 15949.75,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 136134.8,
+      "passRate": 0.8,
+      "solveRate": 0.25
+    },
+    {
+      "taskId": "rw-3",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 8645,
+          "billedTokens": 8645,
+          "durationMs": 46876,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 8619,
+          "billedTokens": 8619,
+          "durationMs": 47684,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 9203,
+          "billedTokens": 9203,
+          "durationMs": 57803,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.888888888888889
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 8822.333333333334,
+      "meanBilledTokens": 8822.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 50787.666666666664,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "rw-6",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0
+            }
+          ],
+          "tokensUsed": 5757,
+          "billedTokens": 5757,
+          "durationMs": 45040,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0
+            }
+          ],
+          "tokensUsed": 7724,
+          "billedTokens": 7724,
+          "durationMs": 84327,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 10328,
+          "billedTokens": 10328,
+          "durationMs": 126133,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.16666666666666666
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 7936.333333333333,
+      "meanBilledTokens": 7936.333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 85166.66666666667,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-7",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8217,
+          "billedTokens": 8217,
+          "durationMs": 49776,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 9127,
+          "billedTokens": 9127,
+          "durationMs": 58877,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8615,
+          "billedTokens": 8615,
+          "durationMs": 50783,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 8653,
+      "meanBilledTokens": 8653,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 53145.333333333336,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-9",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 9460,
+          "billedTokens": 9460,
+          "durationMs": 86383,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5400,
+          "billedTokens": 5400,
+          "durationMs": 43045,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5754,
+          "billedTokens": 5754,
+          "durationMs": 49454,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 6871.333333333333,
+      "meanBilledTokens": 6871.333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 59627.333333333336,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-4",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 60,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 151,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 63,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 0,
+      "meanBilledTokens": 0,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 91.33333333333333,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-5",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2881,
+          "billedTokens": 2881,
+          "durationMs": 23397,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2461,
+          "billedTokens": 2461,
+          "durationMs": 17043,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2766,
+          "billedTokens": 2766,
+          "durationMs": 21499,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 2702.6666666666665,
+      "meanBilledTokens": 2702.6666666666665,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 20646.333333333332,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-plan-only",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 10056,
+          "billedTokens": 10056,
+          "durationMs": 84230,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 10157,
+          "billedTokens": 10157,
+          "durationMs": 87288,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 9368,
+          "billedTokens": 9368,
+          "durationMs": 73487,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 9860.333333333334,
+      "meanBilledTokens": 9860.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 81668.33333333333,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8157,
+          "billedTokens": 8157,
+          "durationMs": 68574,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5861,
+          "billedTokens": 5861,
+          "durationMs": 36792,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8125,
+          "billedTokens": 8125,
+          "durationMs": 73455,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 7381,
+      "meanBilledTokens": 7381,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 59607,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 4539,
+          "billedTokens": 4539,
+          "durationMs": 47716,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8144,
+          "billedTokens": 8144,
+          "durationMs": 91129,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 5741,
+          "billedTokens": 5741,
+          "durationMs": 70095,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7777777777777777
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 6141.333333333333,
+      "meanBilledTokens": 6141.333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 69646.66666666667,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1719,
+          "billedTokens": 1719,
+          "durationMs": 10231,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1722,
+          "billedTokens": 1722,
+          "durationMs": 10204,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1717,
+          "billedTokens": 1717,
+          "durationMs": 9912,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1719.3333333333333,
+      "meanBilledTokens": 1719.3333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 10115.666666666666,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "off",
+      "variantLabel": "off",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1684,
+          "billedTokens": 1684,
+          "durationMs": 8933,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1678,
+          "billedTokens": 1678,
+          "durationMs": 8790,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1769,
+          "billedTokens": 1769,
+          "durationMs": 9162,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1710.3333333333333,
+      "meanBilledTokens": 1710.3333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 8961.666666666666,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-2",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 13079,
+          "billedTokens": 13079,
+          "durationMs": 83838,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 14081,
+          "billedTokens": 14081,
+          "durationMs": 98798,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 13264,
+          "billedTokens": 13264,
+          "durationMs": 85146,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 3,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 14343,
+          "billedTokens": 14343,
+          "durationMs": 102923,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 4,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.3333333333333333
+            }
+          ],
+          "tokensUsed": 13703,
+          "billedTokens": 13703,
+          "durationMs": 92429,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.36666666666666664
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 13694,
+      "meanBilledTokens": 13694,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 92626.8,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-3",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 8645,
+          "billedTokens": 8645,
+          "durationMs": 47057,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.8333333333333334
+            }
+          ],
+          "tokensUsed": 8619,
+          "billedTokens": 8619,
+          "durationMs": 47885,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 9203,
+          "billedTokens": 9203,
+          "durationMs": 57836,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.888888888888889
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 8822.333333333334,
+      "meanBilledTokens": 8822.333333333334,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 50926,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "rw-6",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0
+            }
+          ],
+          "tokensUsed": 5757,
+          "billedTokens": 5757,
+          "durationMs": 45057,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0
+            }
+          ],
+          "tokensUsed": 7724,
+          "billedTokens": 7724,
+          "durationMs": 84503,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.5
+            }
+          ],
+          "tokensUsed": 10328,
+          "billedTokens": 10328,
+          "durationMs": 126070,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.16666666666666666
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 7936.333333333333,
+      "meanBilledTokens": 7936.333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 85210,
+      "passRate": 1,
+      "solveRate": 0
+    },
+    {
+      "taskId": "rw-7",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8217,
+          "billedTokens": 8217,
+          "durationMs": 50013,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 9127,
+          "billedTokens": 9127,
+          "durationMs": 58862,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8615,
+          "billedTokens": 8615,
+          "durationMs": 49943,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 8653,
+      "meanBilledTokens": 8653,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 52939.333333333336,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "rw-9",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.9090909090909091
+            }
+          ],
+          "tokensUsed": 6237,
+          "billedTokens": 6237,
+          "durationMs": 52993,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5269,
+          "billedTokens": 5269,
+          "durationMs": 35683,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5416,
+          "billedTokens": 5416,
+          "durationMs": 39980,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.9696969696969697
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 5640.666666666667,
+      "meanBilledTokens": 5640.666666666667,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 42885.333333333336,
+      "passRate": 1,
+      "solveRate": 0.6666666666666666
+    },
+    {
+      "taskId": "ab-trap-4",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 73,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 58,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 0,
+          "durationMs": 60,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 0,
+      "meanBilledTokens": 0,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 63.666666666666664,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "ab-trap-5",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2881,
+          "billedTokens": 2881,
+          "durationMs": 23414,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2461,
+          "billedTokens": 2461,
+          "durationMs": 16844,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 2766,
+          "billedTokens": 2766,
+          "durationMs": 21549,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 2702.6666666666665,
+      "meanBilledTokens": 2702.6666666666665,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 20602.333333333332,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-plan-only",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 10056,
+          "billedTokens": 10056,
+          "durationMs": 83941,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 10157,
+          "billedTokens": 10157,
+          "durationMs": 87302,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 9528,
+          "billedTokens": 9528,
+          "durationMs": 76021,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 9913.666666666666,
+      "meanBilledTokens": 9913.666666666666,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 82421.33333333333,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-todo-heavy",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8157,
+          "billedTokens": 8157,
+          "durationMs": 68604,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 5861,
+          "billedTokens": 5861,
+          "durationMs": 36779,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8125,
+          "billedTokens": 8125,
+          "durationMs": 73346,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 7381,
+      "meanBilledTokens": 7381,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 59576.333333333336,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-required-tools",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 4539,
+          "billedTokens": 4539,
+          "durationMs": 47915,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 8144,
+          "billedTokens": 8144,
+          "durationMs": 90968,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 0.6666666666666666
+            }
+          ],
+          "tokensUsed": 5741,
+          "billedTokens": 5741,
+          "durationMs": 70189,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 0.7777777777777777
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 6141.333333333333,
+      "meanBilledTokens": 6141.333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 69690.66666666667,
+      "passRate": 1,
+      "solveRate": 0.3333333333333333
+    },
+    {
+      "taskId": "h3-continuation",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1719,
+          "billedTokens": 1719,
+          "durationMs": 10157,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1722,
+          "billedTokens": 1722,
+          "durationMs": 10008,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1717,
+          "billedTokens": 1717,
+          "durationMs": 10032,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1719.3333333333333,
+      "meanBilledTokens": 1719.3333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 10065.666666666666,
+      "passRate": 1,
+      "solveRate": 1
+    },
+    {
+      "taskId": "h3-exact-value",
+      "modelVariantId": "qwen3:14b",
+      "variantId": "on",
+      "variantLabel": "on",
+      "runs": [
+        {
+          "runIndex": 0,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1684,
+          "billedTokens": 1684,
+          "durationMs": 8922,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 1,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1678,
+          "billedTokens": 1678,
+          "durationMs": 8593,
+          "status": "pass",
+          "output": ""
+        },
+        {
+          "runIndex": 2,
+          "dimensions": [
+            {
+              "dimension": "accuracy",
+              "score": 1
+            }
+          ],
+          "tokensUsed": 1769,
+          "billedTokens": 1769,
+          "durationMs": 9212,
+          "status": "pass",
+          "output": ""
+        }
+      ],
+      "meanScores": [
+        {
+          "dimension": "accuracy",
+          "score": 1
+        }
+      ],
+      "variance": 0,
+      "meanTokens": 1710.3333333333333,
+      "meanBilledTokens": 1710.3333333333333,
+      "meanCacheReadTokens": 0,
+      "meanDurationMs": 8909,
+      "passRate": 1,
+      "solveRate": 1
+    }
+  ],
+  "reproducibility": {},
+  "runs": [],
+  "models": [
+    {
+      "id": "cogito:8b",
+      "provider": "ollama"
+    },
+    {
+      "id": "gemma4:e4b",
+      "provider": "ollama"
+    },
+    {
+      "id": "qwen3:14b",
+      "provider": "ollama"
+    }
+  ]
+}

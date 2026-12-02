@@ -1,0 +1,6 @@
+off-cogito-8b.json sha=71ce674a7 seedBase=3000 seeds=3000,3001,3002 modes={"false/default-off":36} {"runs":36,"withForce":0,"forced":0,"called":0,"answered":0,"noCall":0,"callOk":0,"noCallTurns":77,"offeredTurns":149}
+off-gemma4-e4b.json sha=b92bf2837 seedBase=3000 seeds=3000,3001,3002 modes={"false/default-off":36} {"runs":36,"withForce":0,"forced":0,"called":0,"answered":0,"noCall":0,"callOk":0,"noCallTurns":9,"offeredTurns":77}
+off-qwen3-14b.json sha=b92bf2837 seedBase=3000 seeds=3000,3001,3002,3003,3004 modes={"false/default-off":38} {"runs":38,"withForce":0,"forced":0,"called":0,"answered":0,"noCall":0,"callOk":0,"noCallTurns":11,"offeredTurns":57}
+on-cogito-8b.json sha=0e11d40ef seedBase=3000 seeds=3000,3001,3002 modes={"true/explicit":36} {"runs":36,"withForce":19,"forced":27,"called":26,"answered":0,"noCall":1,"callOk":23,"noCallTurns":56,"offeredTurns":135}
+on-gemma4-e4b.json sha=b92bf2837 seedBase=3000 seeds=3000,3001,3002 modes={"true/explicit":36} {"runs":36,"withForce":0,"forced":0,"called":0,"answered":0,"noCall":0,"callOk":0,"noCallTurns":9,"offeredTurns":77}
+on-qwen3-14b.json sha=b92bf2837 seedBase=3000 seeds=3000,3001,3002,3003,3004 modes={"true/explicit":38} {"runs":38,"withForce":5,"forced":5,"called":5,"answered":0,"noCall":0,"callOk":5,"noCallTurns":8,"offeredTurns":55}

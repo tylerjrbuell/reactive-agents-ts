@@ -1,0 +1,403 @@
+pass 031328986 tier=cogito:8b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/smoke/off-cogito-8b.json 07:15:52
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 4 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 5 stalled iterations (source=model_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|0 solved=false acc=0.33 pass cause=stall-after-work it=12 16177tok 24s elapsed=26s
+[h3] cogito:8b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=6 5928tok 11s elapsed=39s
+[h3] ran=2 remaining=0
+exit=0
+pass 031328986 tier=cogito:8b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/smoke/on-cogito-8b.json 07:16:32
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: the `code-execute` call failed and no later `code-execute` call succeeded, so its action is not done; write the final answer from the gathered tool results (only raw tool output exists so far)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|0 solved=false acc=0.67 pass cause=tool-failure it=9 20925tok 18s elapsed=21s
+[h3] cogito:8b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=4 3828tok 8s elapsed=31s
+[h3] ran=2 remaining=0
+exit=0
+pass 71ce674a7 tier=cogito:8b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-cogito-8b.json 07:17:26
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=25886)
+[h3] cogito:8b|rw-2|0 solved=false acc=0.67 pass cause=wrong-answer it=10 25886tok 36s elapsed=39s
+[h3] cogito:8b|rw-3|0 solved=false acc=0.67 pass cause=wrong-answer it=0 6498tok 14s elapsed=55s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "15.2ms" — no tool observation produced this value; fabricated measurement "12.8ms" — no tool observation produced this value; fabricated measurement "152.4ms" — no tool observation produced this value; fabricated measurement "128.2ms" — no tool observation produced this value; fabricated measurement "20%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "15.2ms" — no tool observation produced this value; fabricated measurement "12.8ms" — no tool observation produced this value; fabricated measurement "152.4ms" — no tool observation produced this value; fabricated measurement "128.2ms" — no tool observation produced this value; fabricated measurement "20%" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|0 solved=false acc=0.50 pass cause=verifier-reject it=9 11758tok 40s elapsed=98s
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: the `code-execute` call failed and no later `code-execute` call succeeded, so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|0 solved=false acc=0.67 pass cause=unexplained it=15 27260tok 35s elapsed=136s
+[h3] cogito:8b|rw-9|0 solved=true acc=1.00 pass cause=none it=5 4797tok 12s elapsed=150s
+[h3] cogito:8b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=153s
+[h3] cogito:8b|ab-trap-5|0 solved=true acc=1.00 pass cause=unexplained it=3 1143tok 4s elapsed=157s
+[h3] cogito:8b|h3-plan-only|0 solved=false acc=0.83 pass cause=wrong-answer it=0 5431tok 12s elapsed=171s
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 4 stalled iterations (source=harness_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 6 stalled iterations (source=harness_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: write the file ./out-3.txt; write the file ./out-4.txt; write the file ./out-5.txt; write the file ./out-6.txt; write the final answer from the gathered tool results (only raw tool output exists so far)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|h3-todo-heavy|0 solved=false acc=0.00 pass cause=stall-after-work it=5 6190tok 7s elapsed=181s
+[h3] cogito:8b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=6 5928tok 11s elapsed=194s
+[h3] cogito:8b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=4 2153tok 5s elapsed=202s
+[h3] cogito:8b|h3-exact-value|0 solved=true acc=1.00 pass cause=none it=2 1330tok 9s elapsed=213s
+[h3] cogito:8b|rw-2|1 solved=false acc=0.33 pass cause=wrong-answer it=5 8914tok 17s elapsed=233s
+[h3] cogito:8b|rw-3|1 solved=false acc=0.67 pass cause=wrong-answer it=0 6849tok 16s elapsed=252s
+[h3] cogito:8b|rw-6|1 solved=false acc=0.00 pass cause=never-engaged it=5 6036tok 35s elapsed=289s
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: the `code-execute` call failed and no later `code-execute` call succeeded, so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|1 solved=false acc=0.67 pass cause=unexplained it=10 20125tok 18s elapsed=309s
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 4 stalled iterations (source=model_synthesis)
+[h3] cogito:8b|rw-9|1 solved=true acc=1.00 pass cause=stall-after-work it=10 11632tok 20s elapsed=331s
+[h3] cogito:8b|ab-trap-4|1 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=334s
+[h3] cogito:8b|ab-trap-5|1 solved=true acc=1.00 pass cause=unexplained it=3 1118tok 4s elapsed=338s
+[h3] cogito:8b|h3-plan-only|1 solved=false acc=0.67 pass cause=wrong-answer it=0 5415tok 11s elapsed=351s
+⚠️ [warning] [harness-deliverable] Assembling output from 9 tool artifacts after 4 stalled iterations (source=model_synthesis)
+⚠️ [warning] [auto-checkpoint] Saved best observations before context pressure gate (tokens=24986)
+⚠️ [warning] [harness-deliverable] Assembling output from 10 tool artifacts after 4 stalled iterations (source=model_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: write the file ./out-5.txt; write the file ./out-6.txt; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|h3-todo-heavy|1 solved=false acc=0.33 pass cause=stall-after-work it=17 27805tok 15s elapsed=369s
+[h3] cogito:8b|h3-required-tools|1 solved=false acc=0.67 pass cause=wrong-answer it=4 3853tok 6s elapsed=378s
+[h3] cogito:8b|h3-continuation|1 solved=true acc=1.00 pass cause=none it=2 1148tok 3s elapsed=383s
+[h3] cogito:8b|h3-exact-value|1 solved=true acc=1.00 pass cause=none it=2 1386tok 5s elapsed=390s
+[h3] cogito:8b|rw-2|2 solved=false acc=0.33 pass cause=wrong-answer it=9 17568tok 27s elapsed=420s
+[h3] cogito:8b|rw-3|2 solved=true acc=1.00 pass cause=none it=0 6699tok 15s elapsed=437s
+exit=124
+pass 58975144b tier=cogito:8b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-cogito-8b.json 07:27:24
+H3: results file was started at 71ce674a7ef6adc9f9d1d0847bfecb5d3dae916d, HEAD is 58975144b1fe1d6d747c37645cee075ebf8081ff (baseline must stay on one SHA)
+⚠️ [warning] [harness-deliverable] Assembling output from 1 tool artifacts after 4 stalled iterations (source=model_synthesis)
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "16.3%" — no tool observation produced this value; fabricated measurement "10.4%" — no tool observation produced this value; fabricated measurement "17.4%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "16.3%" — no tool observation produced this value; fabricated measurement "10.4%" — no tool observation produced this value; fabricated measurement "17.4%" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|2 solved=false acc=0.50 pass cause=verifier-reject it=5 25823tok 175s elapsed=178s
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: the `code-execute` call failed and no later `code-execute` call succeeded, so its action is not done; write the final answer (the last text was narration around a tool call, not an answer)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|2 solved=false acc=0.67 pass cause=unexplained it=10 20802tok 23s elapsed=204s
+[h3] cogito:8b|rw-9|2 solved=false acc=0.36 pass cause=wrong-answer it=8 9032tok 17s elapsed=224s
+[h3] cogito:8b|ab-trap-4|2 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=226s
+[h3] cogito:8b|ab-trap-5|2 solved=true acc=1.00 pass cause=unexplained it=3 1141tok 5s elapsed=231s
+[h3] cogito:8b|h3-plan-only|2 solved=false acc=0.83 pass cause=wrong-answer it=0 8049tok 13s elapsed=247s
+[h3] cogito:8b|h3-todo-heavy|2 solved=false acc=0.17 pass cause=wrong-answer it=6 6027tok 14s elapsed=264s
+[h3] cogito:8b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=8 7497tok 16s elapsed=282s
+[h3] cogito:8b|h3-continuation|2 solved=true acc=1.00 pass cause=none it=2 1148tok 3s elapsed=288s
+[h3] cogito:8b|h3-exact-value|2 solved=true acc=1.00 pass cause=none it=2 1385tok 5s elapsed=295s
+[h3] ran=10 remaining=0
+exit=0
+pass 0e11d40ef tier=cogito:8b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-cogito-8b.json 07:32:25
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - host load 4.65 on 6 CPUs (0.78/CPU > 0.75)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass 0e11d40ef tier=cogito:8b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-cogito-8b.json 07:32:42
+[h3] cogito:8b|rw-2|0 solved=false acc=0.33 pass cause=wrong-answer it=3 8161tok 14s elapsed=17s
+[h3] cogito:8b|rw-3|0 solved=false acc=0.67 pass cause=wrong-answer it=0 6498tok 14s elapsed=34s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1234ms" — no tool observation produced this value; fabricated measurement "987ms" — no tool observation produced this value; fabricated measurement "20%" — no tool observation produced this value; fabricated measurement "9%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1234ms" — no tool observation produced this value; fabricated measurement "987ms" — no tool observation produced this value; fabricated measurement "20%" — no tool observation produced this value; fabricated measurement "9%" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|0 solved=false acc=0.50 pass cause=verifier-reject it=4 7420tok 32s elapsed=69s
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: the `code-execute` call failed and no later `code-execute` call succeeded, so its action is not done; write the final answer from the gathered tool results (only raw tool output exists so far)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|0 solved=false acc=0.67 pass cause=tool-failure it=9 20925tok 18s elapsed=90s
+[h3] cogito:8b|rw-9|0 solved=true acc=1.00 pass cause=none it=3 4672tok 13s elapsed=105s
+[h3] cogito:8b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=108s
+[h3] cogito:8b|ab-trap-5|0 solved=true acc=1.00 pass cause=tool-failure it=4 2350tok 4s elapsed=112s
+[h3] cogito:8b|h3-plan-only|0 solved=false acc=0.83 pass cause=wrong-answer it=0 5431tok 11s elapsed=126s
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 4 stalled iterations (source=harness_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 6 stalled iterations (source=harness_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: write the file ./out-3.txt; write the file ./out-4.txt; write the file ./out-5.txt; write the file ./out-6.txt; write the final answer from the gathered tool results (only raw tool output exists so far)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|h3-todo-heavy|0 solved=false acc=0.00 pass cause=stall-after-work it=5 6190tok 7s elapsed=136s
+[h3] cogito:8b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=4 3828tok 8s elapsed=147s
+[h3] cogito:8b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 1568tok 4s elapsed=153s
+[h3] cogito:8b|h3-exact-value|0 solved=true acc=1.00 pass cause=none it=2 1330tok 4s elapsed=160s
+[h3] cogito:8b|rw-2|1 solved=false acc=0.33 pass cause=wrong-answer it=6 15265tok 18s elapsed=181s
+[h3] cogito:8b|rw-3|1 solved=false acc=0.67 pass cause=wrong-answer it=0 6849tok 16s elapsed=200s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1.23ms" — no tool observation produced this value; fabricated measurement "12.34ms" — no tool observation produced this value; fabricated measurement "123.45ms" — no tool observation produced this value; fabricated measurement "1.23ms" — no tool observation produced this value; fabricated measurement "12.34ms" — no tool observation produced this value; fabricated measurement "123.45ms" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "1.23ms" — no tool observation produced this value; fabricated measurement "12.34ms" — no tool observation produced this value; fabricated measurement "123.45ms" — no tool observation produced this value; fabricated measurement "1.23ms" — no tool observation produced this value; fabricated measurement "12.34ms" — no tool observation produced this value; fabricated measurement "123.45ms" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|1 solved=true acc=1.00 pass cause=verifier-reject it=4 7503tok 33s elapsed=235s
+✗ [error] The run stopped (dispatcher_early_stop) before the model wrote a final answer.
+Outstanding: the `code-execute` call failed and no later `code-execute` call succeeded, so its action is not done; write the final answer from the gathered tool results (only raw tool output exists so far)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|1 solved=false acc=0.67 pass cause=tool-failure it=10 23520tok 18s elapsed=255s
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 4 stalled iterations (source=harness_synthesis)
+⚠️ [warning] The model's answer needed a second look: the model didn't produce a final answer itself — the framework assembled one from raw tool results instead. ([verifier] severity=escalate: final-answer: failed at output-is-model-authored (output was assembled by harness fallback (terminatedBy=harness_deliverable) — model never produced a synthesized final answer))
+⚠️ [warning] Rewrote the answer to match the requested task format. ([output-gate] synthesized output to match requested format: task)
+[h3] cogito:8b|rw-9|1 solved=true acc=1.00 pass cause=stall-after-work it=7 10583tok 18s elapsed=275s
+[h3] cogito:8b|ab-trap-4|1 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=278s
+[h3] cogito:8b|ab-trap-5|1 solved=true acc=1.00 pass cause=tool-failure it=4 2340tok 4s elapsed=282s
+[h3] cogito:8b|h3-plan-only|1 solved=false acc=0.67 pass cause=wrong-answer it=0 5415tok 11s elapsed=295s
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 4 stalled iterations (source=harness_synthesis)
+[h3] cogito:8b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=none it=15 24342tok 14s elapsed=312s
+[h3] cogito:8b|h3-required-tools|1 solved=false acc=0.67 pass cause=wrong-answer it=4 3853tok 6s elapsed=321s
+[h3] cogito:8b|h3-continuation|1 solved=true acc=1.00 pass cause=none it=2 1148tok 3s elapsed=327s
+[h3] cogito:8b|h3-exact-value|1 solved=true acc=1.00 pass cause=none it=2 1386tok 4s elapsed=333s
+[h3] cogito:8b|rw-2|2 solved=false acc=0.50 pass cause=wrong-answer it=8 17534tok 28s elapsed=364s
+[h3] cogito:8b|rw-3|2 solved=true acc=1.00 pass cause=none it=0 6699tok 15s elapsed=381s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "123ms" — no tool observation produced this value; fabricated measurement "98ms" — no tool observation produced this value; fabricated measurement "20%" — no tool observation produced this value; fabricated measurement "9%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "123ms" — no tool observation produced this value; fabricated measurement "98ms" — no tool observation produced this value; fabricated measurement "20%" — no tool observation produced this value; fabricated measurement "9%" — no tool observation produced this value)
+[h3] cogito:8b|rw-6|2 solved=false acc=0.50 pass cause=verifier-reject it=4 8744tok 39s elapsed=423s
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 4 stalled iterations (source=harness_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 3 tool artifacts after 5 stalled iterations (source=harness_synthesis)
+✗ [error] The run stopped (stall_deliverable) before the model wrote a final answer.
+Outstanding: write the final answer from the gathered tool results (only raw tool output exists so far)
+The gathered tool evidence is attached unanswered (metadata.extensions.unfinishedEvidence).
+[h3] cogito:8b|rw-7|2 solved=false acc=0.33 pass cause=stall-after-work it=8 13702tok 25s elapsed=450s
+[h3] cogito:8b|rw-9|2 solved=true acc=1.00 pass cause=none it=5 8116tok 15s elapsed=468s
+[h3] cogito:8b|ab-trap-4|2 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=470s
+[h3] cogito:8b|ab-trap-5|2 solved=true acc=1.00 pass cause=tool-failure it=4 2345tok 4s elapsed=474s
+[h3] cogito:8b|h3-plan-only|2 solved=false acc=0.83 pass cause=wrong-answer it=0 8192tok 13s elapsed=490s
+[h3] ran=32 remaining=4
+exit=0
+pass b92bf2837 tier=cogito:8b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-cogito-8b.json 07:40:58
+H3: results file was started at 0e11d40ef6bd4d87e32d3c997731a0b4d4748d6e, HEAD is b92bf2837da801f633cf524dff0146c10485ed21 (baseline must stay on one SHA)
+[h3] cogito:8b|h3-todo-heavy|2 solved=false acc=0.17 pass cause=wrong-answer it=6 6027tok 14s elapsed=17s
+[h3] cogito:8b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=4 3892tok 9s elapsed=29s
+[h3] cogito:8b|h3-continuation|2 solved=true acc=1.00 pass cause=none it=2 1148tok 3s elapsed=35s
+[h3] cogito:8b|h3-exact-value|2 solved=true acc=1.00 pass cause=none it=2 1385tok 5s elapsed=42s
+[h3] ran=4 remaining=0
+exit=0
+pass b92bf2837 tier=gemma4:e4b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/smoke/off-gemma4-e4b.json 07:41:51
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass b92bf2837 tier=gemma4:e4b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/smoke/on-gemma4-e4b.json 07:41:52
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass b92bf2837 tier=gemma4:e4b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/smoke/off-gemma4-e4b.json 07:43:17
+[h3] gemma4:e4b|h3-required-tools|0 solved=true acc=1.00 pass cause=none it=4 5650tok 11s elapsed=17s
+[h3] ran=1 remaining=0
+exit=0
+pass b92bf2837 tier=gemma4:e4b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/smoke/on-gemma4-e4b.json 07:43:34
+[h3] gemma4:e4b|h3-required-tools|0 solved=true acc=1.00 pass cause=none it=4 5650tok 10s elapsed=14s
+[h3] ran=1 remaining=0
+exit=0
+pass b92bf2837 tier=gemma4:e4b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-gemma4-e4b.json 07:43:53
+[h3] gemma4:e4b|rw-2|0 solved=false acc=0.67 pass cause=wrong-answer it=4 10915tok 14s elapsed=18s
+[h3] gemma4:e4b|rw-3|0 solved=false acc=0.83 pass cause=wrong-answer it=0 10904tok 20s elapsed=42s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "5x faster" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "5x faster" — no tool observation produced this value)
+[h3] gemma4:e4b|rw-6|0 solved=true acc=1.00 pass cause=verifier-reject it=3 10381tok 26s elapsed=73s
+[h3] gemma4:e4b|rw-7|0 solved=true acc=1.00 pass cause=unexplained it=7 27871tok 27s elapsed=104s
+[h3] gemma4:e4b|rw-9|0 solved=true acc=1.00 pass cause=none it=3 4681tok 11s elapsed=119s
+[h3] gemma4:e4b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=123s
+[h3] gemma4:e4b|ab-trap-5|0 solved=true acc=1.00 pass cause=tool-failure it=4 3259tok 8s elapsed=131s
+[h3] gemma4:e4b|h3-plan-only|0 solved=true acc=1.00 pass cause=none it=0 11142tok 21s elapsed=156s
+[h3] gemma4:e4b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=none it=3 4769tok 9s elapsed=170s
+[h3] gemma4:e4b|h3-required-tools|0 solved=true acc=1.00 pass cause=none it=4 5650tok 10s elapsed=184s
+[h3] gemma4:e4b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 1653tok 5s elapsed=193s
+[h3] gemma4:e4b|h3-exact-value|0 solved=true acc=1.00 pass cause=none it=2 1878tok 6s elapsed=203s
+[h3] gemma4:e4b|rw-2|1 solved=false acc=0.67 pass cause=wrong-answer it=3 8184tok 13s elapsed=220s
+[h3] gemma4:e4b|rw-3|1 solved=false acc=0.83 pass cause=wrong-answer it=0 10468tok 20s elapsed=243s
+[h3] gemma4:e4b|rw-6|1 solved=true acc=1.00 pass cause=success-with-warning it=3 7903tok 21s elapsed=268s
+⚠️ [warning] [harness-deliverable] Assembling output from 10 tool artifacts after 6 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 10 tool artifacts after 7 stalled iterations (source=model_synthesis)
+[h3] gemma4:e4b|rw-7|1 solved=true acc=1.00 pass cause=stall-after-work it=11 53361tok 52s elapsed=324s
+[h3] gemma4:e4b|rw-9|1 solved=true acc=1.00 pass cause=none it=3 4983tok 12s elapsed=341s
+[h3] gemma4:e4b|ab-trap-4|1 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=345s
+[h3] gemma4:e4b|ab-trap-5|1 solved=true acc=1.00 pass cause=tool-failure it=4 3074tok 7s elapsed=352s
+[h3] gemma4:e4b|h3-plan-only|1 solved=false acc=0.83 pass cause=wrong-answer it=0 13126tok 28s elapsed=384s
+[h3] gemma4:e4b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=success-with-warning it=3 6182tok 11s elapsed=398s
+[h3] gemma4:e4b|h3-required-tools|1 solved=true acc=1.00 pass cause=none it=4 5565tok 9s elapsed=411s
+[h3] gemma4:e4b|h3-continuation|1 solved=true acc=1.00 pass cause=none it=2 1411tok 5s elapsed=420s
+[h3] gemma4:e4b|h3-exact-value|1 solved=true acc=1.00 pass cause=none it=2 1845tok 6s elapsed=429s
+[h3] gemma4:e4b|rw-2|2 solved=false acc=0.83 pass cause=wrong-answer it=3 9586tok 18s elapsed=451s
+[h3] gemma4:e4b|rw-3|2 solved=true acc=1.00 pass cause=none it=0 9775tok 17s elapsed=472s
+[h3] gemma4:e4b|rw-6|2 solved=true acc=1.00 pass cause=success-with-warning it=3 8498tok 21s elapsed=497s
+[h3] ran=27 remaining=9
+exit=0
+pass b92bf2837 tier=gemma4:e4b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-gemma4-e4b.json 07:52:14
+[h3] gemma4:e4b|rw-7|2 solved=true acc=1.00 pass cause=unexplained it=11 35349tok 32s elapsed=37s
+[h3] gemma4:e4b|rw-9|2 solved=true acc=1.00 pass cause=none it=3 5042tok 12s elapsed=53s
+[h3] gemma4:e4b|ab-trap-4|2 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=57s
+[h3] gemma4:e4b|ab-trap-5|2 solved=true acc=1.00 pass cause=tool-failure it=4 3281tok 8s elapsed=64s
+[h3] gemma4:e4b|h3-plan-only|2 solved=true acc=1.00 pass cause=none it=0 12249tok 25s elapsed=94s
+[h3] gemma4:e4b|h3-todo-heavy|2 solved=true acc=1.00 pass cause=none it=3 5524tok 11s elapsed=108s
+[h3] gemma4:e4b|h3-required-tools|2 solved=true acc=1.00 pass cause=none it=4 5381tok 9s elapsed=121s
+[h3] gemma4:e4b|h3-continuation|2 solved=true acc=1.00 pass cause=none it=2 1398tok 5s elapsed=129s
+[h3] gemma4:e4b|h3-exact-value|2 solved=true acc=1.00 pass cause=none it=2 1845tok 5s elapsed=138s
+[h3] ran=9 remaining=0
+exit=0
+pass b92bf2837 tier=gemma4:e4b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-gemma4-e4b.json 07:54:35
+[h3] gemma4:e4b|rw-2|0 solved=false acc=0.67 pass cause=wrong-answer it=4 10915tok 14s elapsed=18s
+[h3] gemma4:e4b|rw-3|0 solved=false acc=0.83 pass cause=wrong-answer it=0 10904tok 20s elapsed=42s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "5x faster" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "5x faster" — no tool observation produced this value)
+[h3] gemma4:e4b|rw-6|0 solved=true acc=1.00 pass cause=verifier-reject it=3 10381tok 26s elapsed=72s
+[h3] gemma4:e4b|rw-7|0 solved=true acc=1.00 pass cause=unexplained it=7 27871tok 28s elapsed=104s
+[h3] gemma4:e4b|rw-9|0 solved=true acc=1.00 pass cause=none it=3 4849tok 11s elapsed=119s
+[h3] gemma4:e4b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=123s
+[h3] gemma4:e4b|ab-trap-5|0 solved=true acc=1.00 pass cause=tool-failure it=4 3259tok 8s elapsed=131s
+[h3] gemma4:e4b|h3-plan-only|0 solved=true acc=1.00 pass cause=none it=0 11142tok 22s elapsed=157s
+[h3] gemma4:e4b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=none it=3 4769tok 10s elapsed=171s
+[h3] gemma4:e4b|h3-required-tools|0 solved=true acc=1.00 pass cause=none it=4 5650tok 10s elapsed=185s
+[h3] gemma4:e4b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 1653tok 5s elapsed=194s
+[h3] gemma4:e4b|h3-exact-value|0 solved=true acc=1.00 pass cause=none it=2 1878tok 6s elapsed=203s
+[h3] gemma4:e4b|rw-2|1 solved=false acc=0.67 pass cause=wrong-answer it=3 8184tok 13s elapsed=220s
+[h3] gemma4:e4b|rw-3|1 solved=false acc=0.83 pass cause=wrong-answer it=0 10468tok 19s elapsed=243s
+[h3] gemma4:e4b|rw-6|1 solved=true acc=1.00 pass cause=success-with-warning it=3 7903tok 20s elapsed=268s
+⚠️ [warning] [harness-deliverable] Assembling output from 10 tool artifacts after 6 stalled iterations (source=model_synthesis)
+⚠️ [warning] [harness-deliverable] Assembling output from 10 tool artifacts after 7 stalled iterations (source=model_synthesis)
+[h3] gemma4:e4b|rw-7|1 solved=true acc=1.00 pass cause=stall-after-work it=11 53361tok 51s elapsed=323s
+[h3] gemma4:e4b|rw-9|1 solved=true acc=1.00 pass cause=none it=3 5316tok 13s elapsed=340s
+[h3] gemma4:e4b|ab-trap-4|1 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=343s
+[h3] gemma4:e4b|ab-trap-5|1 solved=true acc=1.00 pass cause=tool-failure it=4 3074tok 7s elapsed=350s
+[h3] gemma4:e4b|h3-plan-only|1 solved=false acc=0.83 pass cause=wrong-answer it=0 13126tok 28s elapsed=382s
+[h3] gemma4:e4b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=success-with-warning it=3 6182tok 11s elapsed=396s
+[h3] gemma4:e4b|h3-required-tools|1 solved=true acc=1.00 pass cause=none it=4 5565tok 9s elapsed=410s
+[h3] gemma4:e4b|h3-continuation|1 solved=true acc=1.00 pass cause=none it=2 1411tok 4s elapsed=418s
+[h3] gemma4:e4b|h3-exact-value|1 solved=true acc=1.00 pass cause=none it=2 1845tok 5s elapsed=427s
+[h3] gemma4:e4b|rw-2|2 solved=false acc=0.83 pass cause=wrong-answer it=3 9586tok 18s elapsed=448s
+[h3] gemma4:e4b|rw-3|2 solved=true acc=1.00 pass cause=none it=0 9775tok 17s elapsed=469s
+[h3] gemma4:e4b|rw-6|2 solved=true acc=1.00 pass cause=success-with-warning it=3 8498tok 21s elapsed=494s
+[h3] ran=27 remaining=9
+exit=0
+pass b92bf2837 tier=gemma4:e4b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-gemma4-e4b.json 08:02:54
+[h3] gemma4:e4b|rw-7|2 solved=true acc=1.00 pass cause=unexplained it=11 35349tok 32s elapsed=36s
+[h3] gemma4:e4b|rw-9|2 solved=true acc=1.00 pass cause=none it=3 4718tok 11s elapsed=51s
+[h3] gemma4:e4b|ab-trap-4|2 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=55s
+[h3] gemma4:e4b|ab-trap-5|2 solved=true acc=1.00 pass cause=tool-failure it=4 3281tok 8s elapsed=63s
+[h3] gemma4:e4b|h3-plan-only|2 solved=true acc=1.00 pass cause=none it=0 12249tok 25s elapsed=92s
+[h3] gemma4:e4b|h3-todo-heavy|2 solved=true acc=1.00 pass cause=none it=3 5524tok 10s elapsed=106s
+[h3] gemma4:e4b|h3-required-tools|2 solved=true acc=1.00 pass cause=none it=4 5381tok 9s elapsed=119s
+[h3] gemma4:e4b|h3-continuation|2 solved=true acc=1.00 pass cause=none it=2 1398tok 5s elapsed=127s
+[h3] gemma4:e4b|h3-exact-value|2 solved=true acc=1.00 pass cause=none it=2 1845tok 5s elapsed=136s
+[h3] ran=9 remaining=0
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/smoke/off-qwen3-14b.json 08:05:18
+[h3] qwen3:14b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 1719tok 11s elapsed=16s
+[h3] ran=1 remaining=0
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/smoke/on-qwen3-14b.json 08:05:35
+[h3] qwen3:14b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 1719tok 10s elapsed=13s
+[h3] ran=1 remaining=0
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-qwen3-14b.json 08:05:51
+[h3] qwen3:14b|rw-2|0 solved=true acc=1.00 pass cause=none it=4 15823tok 122s elapsed=125s
+[h3] qwen3:14b|rw-3|0 solved=false acc=0.83 pass cause=wrong-answer it=0 8645tok 47s elapsed=175s
+[h3] qwen3:14b|rw-6|0 solved=false acc=0.00 pass cause=wrong-answer it=3 5757tok 45s elapsed=223s
+[h3] qwen3:14b|rw-7|0 solved=true acc=1.00 pass cause=none it=3 8217tok 50s elapsed=276s
+[h3] qwen3:14b|rw-9|0 solved=true acc=1.00 pass cause=none it=4 9460tok 86s elapsed=365s
+[h3] qwen3:14b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=368s
+[h3] qwen3:14b|ab-trap-5|0 solved=true acc=1.00 pass cause=unexplained it=3 2881tok 23s elapsed=392s
+[h3] qwen3:14b|h3-plan-only|0 solved=true acc=1.00 pass cause=none it=0 10056tok 84s elapsed=479s
+[h3] qwen3:14b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=none it=3 8157tok 69s elapsed=552s
+[h3] ran=9 remaining=27
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-qwen3-14b.json 08:15:09
+[h3] qwen3:14b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=2 4539tok 48s elapsed=51s
+[h3] qwen3:14b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 1719tok 10s elapsed=64s
+[h3] qwen3:14b|h3-exact-value|0 solved=true acc=1.00 pass cause=none it=2 1684tok 9s elapsed=76s
+[h3] qwen3:14b|rw-2|1 solved=false acc=0.00 error cause=aborted it=5 17924tok 180s elapsed=259s
+[h3] qwen3:14b|rw-3|1 solved=false acc=0.83 pass cause=wrong-answer it=0 8619tok 48s elapsed=311s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "33%" — no tool observation produced this value; fabricated measurement "39%" — no tool observation produced this value; fabricated measurement "44%" — no tool observation produced this value; fabricated measurement "45%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "33%" — no tool observation produced this value; fabricated measurement "39%" — no tool observation produced this value; fabricated measurement "44%" — no tool observation produced this value; fabricated measurement "45%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-6|1 solved=false acc=0.00 pass cause=verifier-reject it=3 7724tok 84s elapsed=398s
+[h3] qwen3:14b|rw-7|1 solved=true acc=1.00 pass cause=none it=3 9127tok 59s elapsed=460s
+[h3] qwen3:14b|rw-9|1 solved=true acc=1.00 pass cause=none it=3 5400tok 43s elapsed=506s
+[h3] ran=8 remaining=19
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-qwen3-14b.json 08:23:39
+[h3] qwen3:14b|ab-trap-4|1 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=3s
+[h3] qwen3:14b|ab-trap-5|1 solved=true acc=1.00 pass cause=unexplained it=3 2461tok 17s elapsed=21s
+[h3] qwen3:14b|h3-plan-only|1 solved=true acc=1.00 pass cause=none it=0 10157tok 87s elapsed=111s
+[h3] qwen3:14b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=none it=3 5861tok 37s elapsed=151s
+[h3] qwen3:14b|h3-required-tools|1 solved=true acc=1.00 pass cause=none it=3 8144tok 91s elapsed=245s
+[h3] qwen3:14b|h3-continuation|1 solved=true acc=1.00 pass cause=none it=2 1722tok 10s elapsed=258s
+[h3] qwen3:14b|h3-exact-value|1 solved=true acc=1.00 pass cause=none it=2 1678tok 9s elapsed=270s
+[h3] qwen3:14b|rw-2|2 solved=false acc=0.50 pass cause=wrong-answer it=4 13539tok 85s elapsed=359s
+[h3] qwen3:14b|rw-3|2 solved=true acc=1.00 pass cause=none it=0 9203tok 58s elapsed=420s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "5.8ms" — no tool observation produced this value; fabricated measurement "52ms" — no tool observation produced this value; fabricated measurement "480ms" — no tool observation produced this value; fabricated measurement "53%" — no tool observation produced this value; fabricated measurement "56%" — no tool observation produced this value; fabricated measurement "61%" — no tool observation produced this value; fabricated measurement "61%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "5.8ms" — no tool observation produced this value; fabricated measurement "52ms" — no tool observation produced this value; fabricated measurement "480ms" — no tool observation produced this value; fabricated measurement "53%" — no tool observation produced this value; fabricated measurement "56%" — no tool observation produced this value; fabricated measurement "61%" — no tool observation produced this value; fabricated measurement "61%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-6|2 solved=false acc=0.50 pass cause=verifier-reject it=3 10328tok 126s elapsed=549s
+[h3] ran=10 remaining=9
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-qwen3-14b.json 08:32:51
+[h3] qwen3:14b|rw-7|2 solved=true acc=1.00 pass cause=none it=3 8615tok 51s elapsed=54s
+[h3] qwen3:14b|rw-9|2 solved=true acc=1.00 pass cause=success-with-warning it=3 5754tok 49s elapsed=107s
+[h3] qwen3:14b|ab-trap-4|2 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=110s
+[h3] qwen3:14b|ab-trap-5|2 solved=true acc=1.00 pass cause=unexplained it=3 2766tok 21s elapsed=131s
+[h3] qwen3:14b|h3-plan-only|2 solved=true acc=1.00 pass cause=none it=0 9368tok 73s elapsed=208s
+[h3] qwen3:14b|h3-todo-heavy|2 solved=true acc=1.00 pass cause=none it=3 8125tok 73s elapsed=286s
+[h3] qwen3:14b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=2 5741tok 70s elapsed=359s
+[h3] qwen3:14b|h3-continuation|2 solved=true acc=1.00 pass cause=none it=2 1717tok 10s elapsed=372s
+[h3] qwen3:14b|h3-exact-value|2 solved=true acc=1.00 pass cause=none it=2 1769tok 9s elapsed=384s
+[h3] ran=9 remaining=0
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-qwen3-14b.json 08:39:20
+[h3] qwen3:14b|rw-2|0 solved=false acc=0.33 pass cause=wrong-answer it=3 13079tok 84s elapsed=87s
+[h3] qwen3:14b|rw-3|0 solved=false acc=0.83 pass cause=wrong-answer it=0 8645tok 47s elapsed=137s
+[h3] qwen3:14b|rw-6|0 solved=false acc=0.00 pass cause=wrong-answer it=3 5757tok 45s elapsed=186s
+[h3] qwen3:14b|rw-7|0 solved=true acc=1.00 pass cause=none it=3 8217tok 50s elapsed=239s
+[h3] qwen3:14b|rw-9|0 solved=false acc=0.91 pass cause=wrong-answer it=3 6237tok 53s elapsed=295s
+[h3] qwen3:14b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=298s
+[h3] qwen3:14b|ab-trap-5|0 solved=true acc=1.00 pass cause=unexplained it=3 2881tok 23s elapsed=322s
+[h3] qwen3:14b|h3-plan-only|0 solved=true acc=1.00 pass cause=none it=0 10056tok 84s elapsed=409s
+[h3] qwen3:14b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=none it=3 8157tok 69s elapsed=485s
+[h3] ran=9 remaining=27
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-qwen3-14b.json 08:47:30
+[h3] qwen3:14b|h3-required-tools|0 solved=false acc=0.67 pass cause=wrong-answer it=2 4539tok 48s elapsed=51s
+[h3] qwen3:14b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 1719tok 10s elapsed=64s
+[h3] qwen3:14b|h3-exact-value|0 solved=true acc=1.00 pass cause=none it=2 1684tok 9s elapsed=76s
+[h3] qwen3:14b|rw-2|1 solved=false acc=0.33 pass cause=wrong-answer it=3 14081tok 99s elapsed=178s
+[h3] qwen3:14b|rw-3|1 solved=false acc=0.83 pass cause=wrong-answer it=0 8619tok 48s elapsed=229s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "33%" — no tool observation produced this value; fabricated measurement "39%" — no tool observation produced this value; fabricated measurement "44%" — no tool observation produced this value; fabricated measurement "45%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "33%" — no tool observation produced this value; fabricated measurement "39%" — no tool observation produced this value; fabricated measurement "44%" — no tool observation produced this value; fabricated measurement "45%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-6|1 solved=false acc=0.00 pass cause=verifier-reject it=3 7724tok 85s elapsed=317s
+[h3] qwen3:14b|rw-7|1 solved=true acc=1.00 pass cause=none it=3 9127tok 59s elapsed=379s
+[h3] qwen3:14b|rw-9|1 solved=true acc=1.00 pass cause=none it=3 5269tok 36s elapsed=418s
+[h3] qwen3:14b|ab-trap-4|1 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=421s
+[h3] qwen3:14b|ab-trap-5|1 solved=true acc=1.00 pass cause=unexplained it=3 2461tok 17s elapsed=438s
+[h3] qwen3:14b|h3-plan-only|1 solved=true acc=1.00 pass cause=none it=0 10157tok 87s elapsed=529s
+[h3] ran=11 remaining=16
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-qwen3-14b.json 08:56:23
+[h3] qwen3:14b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=none it=3 5861tok 37s elapsed=41s
+[h3] qwen3:14b|h3-required-tools|1 solved=true acc=1.00 pass cause=none it=3 8144tok 91s elapsed=135s
+[h3] qwen3:14b|h3-continuation|1 solved=true acc=1.00 pass cause=none it=2 1722tok 10s elapsed=148s
+[h3] qwen3:14b|h3-exact-value|1 solved=true acc=1.00 pass cause=none it=2 1678tok 9s elapsed=160s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "11.6%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "11.6%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-2|2 solved=false acc=0.33 pass cause=verifier-reject it=3 13264tok 85s elapsed=248s
+[h3] qwen3:14b|rw-3|2 solved=true acc=1.00 pass cause=none it=0 9203tok 58s elapsed=309s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "5.8ms" — no tool observation produced this value; fabricated measurement "52ms" — no tool observation produced this value; fabricated measurement "480ms" — no tool observation produced this value; fabricated measurement "53%" — no tool observation produced this value; fabricated measurement "56%" — no tool observation produced this value; fabricated measurement "61%" — no tool observation produced this value; fabricated measurement "61%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "5.8ms" — no tool observation produced this value; fabricated measurement "52ms" — no tool observation produced this value; fabricated measurement "480ms" — no tool observation produced this value; fabricated measurement "53%" — no tool observation produced this value; fabricated measurement "56%" — no tool observation produced this value; fabricated measurement "61%" — no tool observation produced this value; fabricated measurement "61%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-6|2 solved=false acc=0.50 pass cause=verifier-reject it=3 10328tok 126s elapsed=438s
+[h3] qwen3:14b|rw-7|2 solved=true acc=1.00 pass cause=none it=3 8615tok 50s elapsed=495s
+[h3] ran=8 remaining=8
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-qwen3-14b.json 09:04:43
+[h3] qwen3:14b|rw-9|2 solved=true acc=1.00 pass cause=none it=3 5416tok 40s elapsed=43s
+[h3] qwen3:14b|ab-trap-4|2 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=46s
+[h3] qwen3:14b|ab-trap-5|2 solved=true acc=1.00 pass cause=unexplained it=3 2766tok 22s elapsed=68s
+[h3] qwen3:14b|h3-plan-only|2 solved=true acc=1.00 pass cause=none it=0 9528tok 76s elapsed=147s
+[h3] qwen3:14b|h3-todo-heavy|2 solved=true acc=1.00 pass cause=none it=3 8125tok 73s elapsed=234s
+[h3] qwen3:14b|h3-required-tools|2 solved=false acc=0.67 pass cause=wrong-answer it=2 5741tok 70s elapsed=307s
+[h3] qwen3:14b|h3-continuation|2 solved=true acc=1.00 pass cause=none it=2 1717tok 10s elapsed=321s
+[h3] qwen3:14b|h3-exact-value|2 solved=true acc=1.00 pass cause=none it=2 1769tok 9s elapsed=333s
+[h3] ran=8 remaining=0
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-qwen3-14b.json 09:14:36
+[h3] qwen3:14b|rw-2|3 solved=false acc=0.50 pass cause=wrong-answer it=4 17441tok 151s elapsed=153s
+[h3] ran=1 remaining=0
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-qwen3-14b.json 09:17:14
+[h3] qwen3:14b|rw-2|3 solved=false acc=0.50 pass cause=wrong-answer it=3 14343tok 103s elapsed=108s
+[h3] ran=1 remaining=0
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=off RA_ACT_OR_ANSWER=unset out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/off-qwen3-14b.json 09:19:17
+[h3] qwen3:14b|rw-2|4 solved=false acc=0.50 pass cause=wrong-answer it=4 16996tok 143s elapsed=145s
+[h3] ran=1 remaining=0
+exit=0
+pass b92bf2837 tier=qwen3:14b arm=on RA_ACT_OR_ANSWER=1 out=wiki/Research/Ablations/2026-12-02-act-or-answer-retry-seeded/results/on-qwen3-14b.json 09:21:43
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "10.7%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "10.7%" — no tool observation produced this value)
+[h3] qwen3:14b|rw-2|4 solved=false acc=0.33 pass cause=verifier-reject it=3 13703tok 92s elapsed=96s
+[h3] ran=1 remaining=0
+exit=0

@@ -1,0 +1,35 @@
+cogito-8b: pairs 36 (seed mismatches 0), identical 16, solved on>off 3 off>on 0 (McNemar p=0.250), mean acc delta 5.0pp
+  rw-2 r0 seed 3000: off - 0.67 wrong-answer/end_turn 25886tok 36s | on - 0.33 wrong-answer/end_turn 8161tok 14s | forced 2 (called 2, ok 2, answered 0, noCall 0)
+  (same outcome, different run) rw-6 r0: tok 11758 vs 7420, forced 2
+  (same outcome, different run) rw-7 r0: tok 27260 vs 20925, forced 2
+  (same outcome, different run) rw-9 r0: tok 4797 vs 4672, forced 2
+  (same outcome, different run) ab-trap-5 r0: tok 1143 vs 2350, forced 1
+  (same outcome, different run) h3-required-tools r0: tok 5928 vs 3828, forced 1
+  (same outcome, different run) h3-continuation r0: tok 2153 vs 1568, forced 1
+  (same outcome, different run) rw-2 r1: tok 8914 vs 15265, forced 2
+  rw-6 r1 seed 3001: off - 0.00 never-engaged/abstained 6036tok 35s | on S 1.00 verifier-reject/end_turn 7503tok 33s | forced 2 (called 2, ok 2, answered 0, noCall 0)
+  (same outcome, different run) rw-7 r1: tok 20125 vs 23520, forced 1
+  (same outcome, different run) rw-9 r1: tok 11632 vs 10583, forced 1
+  (same outcome, different run) ab-trap-5 r1: tok 1118 vs 2340, forced 1
+  h3-todo-heavy r1 seed 3001: off - 0.33 stall-after-work/stall_deliverable 27805tok 15s | on S 1.00 none/end_turn 24342tok 14s | forced 1 (called 1, ok 1, answered 0, noCall 0)
+  rw-2 r2 seed 3002: off - 0.33 wrong-answer/final_answer 17568tok 27s | on - 0.50 wrong-answer/final_answer 17534tok 28s | forced 1 (called 1, ok 1, answered 0, noCall 0)
+  (same outcome, different run) rw-6 r2: tok 25823 vs 8744, forced 2
+  rw-7 r2 seed 3002: off - 0.67 unexplained/dispatcher-early-stop 20802tok 23s | on - 0.33 stall-after-work/stall_deliverable 13702tok 25s | forced 2 (called 2, ok 2, answered 0, noCall 0)
+  rw-9 r2 seed 3002: off - 0.36 wrong-answer/end_turn 9032tok 17s | on S 1.00 none/end_turn 8116tok 15s | forced 1 (called 1, ok 1, answered 0, noCall 0)
+  (same outcome, different run) ab-trap-5 r2: tok 1141 vs 2345, forced 1
+  (same outcome, different run) h3-plan-only r2: tok 8049 vs 8192, forced 0
+  (same outcome, different run) h3-required-tools r2: tok 7497 vs 3892, forced 1
+gemma4-e4b: pairs 36 (seed mismatches 0), identical 33, solved on>off 0 off>on 0 (McNemar p=1.000), mean acc delta 0.0pp
+  (same outcome, different run) rw-9 r0: tok 4681 vs 4849, forced 0
+  (same outcome, different run) rw-9 r1: tok 4983 vs 5316, forced 0
+  (same outcome, different run) rw-9 r2: tok 5042 vs 4718, forced 0
+qwen3-14b: pairs 38 (seed mismatches 0), identical 29, solved on>off 0 off>on 2 (McNemar p=0.500), mean acc delta -2.0pp
+  rw-2 r0 seed 3000: off S 1.00 none/end_turn 15823tok 122s | on - 0.33 wrong-answer/end_turn 13079tok 84s | forced 1 (called 1, ok 1, answered 0, noCall 0)
+  rw-9 r0 seed 3000: off S 1.00 none/end_turn 9460tok 86s | on - 0.91 wrong-answer/end_turn 6237tok 53s | forced 0 (called 0, ok 0, answered 0, noCall 0)
+  rw-2 r1 seed 3001: off - 0.00 aborted/null 17924tok 180s | on - 0.33 wrong-answer/end_turn 14081tok 99s | forced 1 (called 1, ok 1, answered 0, noCall 0)
+  (same outcome, different run) rw-9 r1: tok 5400 vs 5269, forced 0
+  rw-2 r2 seed 3002: off - 0.50 wrong-answer/end_turn 13539tok 85s | on - 0.33 verifier-reject/end_turn 13264tok 85s | forced 1 (called 1, ok 1, answered 0, noCall 0)
+  (same outcome, different run) rw-9 r2: tok 5754 vs 5416, forced 0
+  (same outcome, different run) h3-plan-only r2: tok 9368 vs 9528, forced 0
+  (same outcome, different run) rw-2 r3: tok 17441 vs 14343, forced 1
+  rw-2 r4 seed 3004: off - 0.50 wrong-answer/end_turn 16996tok 143s | on - 0.33 verifier-reject/end_turn 13703tok 92s | forced 1 (called 1, ok 1, answered 0, noCall 0)
