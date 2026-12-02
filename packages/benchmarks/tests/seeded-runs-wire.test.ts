@@ -7,14 +7,41 @@
 // the run carries `options.seed`; and that an unseeded run sends no seed key.
 import { afterAll, describe, expect, it, mock } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 // Bun module mocks are process-global and leak across test files: capture the
 // real module and re-install it in afterAll.
 const realOllamaModule = { ...(await import("ollama")) }
+
+// The SDK mock below does not cover the builder's connection pre-flight
+// (`checkOllamaConnection`: a plain `fetch` of `{OLLAMA_HOST}/api/tags`), nor the
+// other plain-fetch Ollama reads (`/api/show`, `/api/tags`). Without a server
+// there, `build()` throws "Provider connection failed", dispatch returns an
+// error cell and no request reaches the mocked wire. That passed only on a host
+// with a live Ollama and failed in CI (Ollama is unreachable there). A
+// loopback stub makes the test hermetic.
+const stub = createServer((req, res) => {
+  const path = (req.url ?? "").split("?")[0]
+  const body = path === "/api/tags" ? { models: [] }
+    : path === "/api/show" ? { template: "default", capabilities: ["completion", "tools"], model_info: {} }
+    : undefined
+  res.writeHead(body ? 200 : 404, { "content-type": "application/json" })
+  res.end(JSON.stringify(body ?? { error: "not found" }))
+})
+await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve))
+// OLLAMA_ENDPOINT is the top env rung (resolveOllamaEndpoint), so a host
+// OLLAMA_HOST cannot route the pre-flight around the stub.
+const prevOllamaEndpoint = process.env.OLLAMA_ENDPOINT
+process.env.OLLAMA_ENDPOINT = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`
+
 afterAll(() => {
   mock.module("ollama", () => realOllamaModule)
+  if (prevOllamaEndpoint === undefined) delete process.env.OLLAMA_ENDPOINT
+  else process.env.OLLAMA_ENDPOINT = prevOllamaEndpoint
+  stub.close()
 })
 
 type ChatOpts = { readonly stream?: boolean; readonly options?: Record<string, unknown> }
