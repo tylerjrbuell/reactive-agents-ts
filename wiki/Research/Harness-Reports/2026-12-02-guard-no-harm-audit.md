@@ -296,3 +296,96 @@ One coordinated fix per probe cycle. Suggested order:
 3. **F4** (kernel-warden): zero-token unit check first.
 
 The **measure** items need a capable-tier H3 slice and the L1 act-or-answer ablation. They do not need new code.
+
+## Frontier MCP runs: did the harness hold gemini-3.5-flash back?
+
+**Question.** Round-2 live results (`2026-12-02-small-model-regression/results-fix2/summary.txt`) show the capable
+cloud tier at 1/3 on `mcp-discover` and 2/3 on `mcp-auto`. On the same `mcp-discover` task, gemma4:e4b scored 4/5. All
+six traces were read with zero tokens: `rax:diagnose cause`, `attribute` and `grep` on
+`results-fix2/traces/fix2-frontier__mcp-{discover,auto}__*` (gitignored, local only). Task: crypto prices plus
+per-coin trends, then a Notion page. Budget: `maxIterations` 16, raised to 18 by two todo-only refunds (the cap of 2
+per pass for a list the model wrote itself). Tools: `crypto-price`, `web-search`, `notion/notion-create-pages`, plus meta
+tools. Probe fixture: `crypto-price` returns `price: null` for coin names and real prices only for tickers.
+`web-search` returns a per-coin canned page keyed on the coin named in the query. A broad query gets the bitcoin
+page.
+
+**Per failed run** (iterations are LLM calls used of the cap; "write visible" reads `tool-surface-resolved` and the
+wire `toolSchemaNames`):
+
+- **mcp-discover `01M8TDTKS28EDQHGW29RZZZ63N`: harness.** 18 of 18 calls. The write was visible from iteration 0
+  (`owed-tool-pinned` every iteration, compact schema). Two `discover-tools` calls (iterations 2 and 3) disclosed
+  `crypto-price` and `web-search`. Six todo-only iterations (0, 1, 4, 5, 14, 15), two refunded. Eight work calls
+  (6-13): the first `crypto-price` used coin names and got null prices; three broad searches returned the same bitcoin
+  page; per-coin searches and a ticker `crypto-price` followed. Iteration 16 made the write. It failed validation: the
+  model sent `properties.title` in Notion API shape, and the compact schema shows only `properties: object`.
+  Iteration 17, the last think the cap allowed, sent the corrected call (`title` as a string, the shape that
+  succeeded in the passing runs). The pending-batch rule **dropped** it (`pending_batch` warn, `cause:
+  run-budget-exhausted`), and the run failed at `max_iterations`. No refusing guard fired. `ri-early-stop` stood
+  down.
+- **mcp-discover `01M8TDVCW2B2154WGV514P283D`: model (budget contributes).** 18 of 18 calls. The write was visible
+  from iteration 0. Seven todo-only iterations (0, 1, 3, 4, 13, 14, 16), two refunded. Two `discover-tools` calls:
+  one useful (iteration 2), and one at iteration 15 looking for a Notion lookup tool that does not exist. Eight work
+  calls (5-12), one per iteration, never batched. The model never called the write. At iteration 16 it marked its own
+  "find Notion workspace" row done. Its iteration-17 `todo` call was dropped at the cap. No refusing guard fired.
+- **mcp-auto `01M8TDZ0EZ5GWDAGN663K1BEPE`: harness.** 10 of 18 calls, so 8 iterations were left. Every allowed tool
+  was visible at iteration 0 (`allowed-floor`); there was no discovery step. Iterations 3-6 were broad searches;
+  iterations 4-6 returned the bitcoin page again. At iterations 7 and 8 the model sent new, per-coin queries
+  ("Ethereum ETH market price trends…", "XRP XLM price trend…"). `repetition_guard` refused both with "its last 2
+  results added no new information". In the fixture those queries return new pages, as run `01M8TDTKS…` shows (an
+  Ethereum query there got the ETH page). The stall counter took the two refused iterations as model stalls. It hit
+  4/4 at iteration 9, and the exit gate gave `deny-once`. The model's one turn was `todo` done (meta-only, which holds
+  the count). The stall then re-proposed, and the gate ended the run as a `handoff`, failed. The owed write was never
+  tried.
+
+The passing runs did the same work in 11-13 iterations. They put `todo` calls in the same batch as real calls, or
+skipped the start/done marks. In 3 of 4 frontier write attempts, the first write failed validation on the compact
+schema and the next call fixed it.
+
+**Verdict.** Two of the three failures are harness harm. The third is mostly the model.
+
+1. **The pending-batch rule drops an owed tool action on the final think**
+   (`packages/reasoning/src/kernel/loop/pending-batch.ts:65-77`, `:101-107`). `outstandingDeliverableWrites` drains
+   the last batch only when it writes a declared file deliverable (`ArtifactProduced` path through `callWritesPath`).
+   A requested change made through a named tool is a different case: the exit gate's "make the requested change with
+   `X`" item. It never drains, even after the model has fixed the call. Failure class: *the last iteration's owed
+   action is discarded*. **Root fix:** drain when the pending batch holds a call to a tool the exit gate still lists
+   as owed. Use one act and no LLM call, the same bound as the file case. That way the cap judges the run with the
+   write in evidence. Owner: **kernel-warden**. Pin: a capped run whose last think makes an owed non-file write gets
+   `drained`, not `dropped`.
+2. **A harness refusal advances the model's stall clock, and the stall exit hands off with owed work untried.**
+   `repetition_guard`'s information-yield rule (`packages/reasoning/src/kernel/capabilities/act/guard.ts:663-678`)
+   refuses calls with distinct arguments because results for *other* arguments repeated. `nextStalledCount`
+   (`packages/reasoning/src/kernel/assessment/guard-adapters.ts:154-164`, called at
+   `packages/reasoning/src/kernel/loop/turn-guard-operations.ts:501-507`) counts each refused iteration as a stall.
+   `disposeExit` (`packages/reasoning/src/kernel/loop/exit-gate.ts:554-565`) then gives one deny and a handoff, though
+   the owed write was never attempted and budget was left. A stall handoff can only ship gathered text, and that can
+   never do the requested change. Failure class: *the harness counts its own refusal as the model's lack of
+   progress*. **Root fix (boundary):** an iteration whose non-meta calls were all refused by a guard holds the stall
+   count, as a meta-only pass already does. Feed it the same way as `isMetaOnlyPass`. Do not loosen the yield rule in
+   the same cycle. Owner: **kernel-warden**. Pin: two refused repeat calls, then a meta call, do not reach the stall
+   threshold.
+3. **Run `01M8TDVCW…` is the model.** It wasted 7 todo-only iterations, sent one call per iteration, and searched for
+   a tool that does not exist. The harness contributes overhead only. The todo tool's result asks for a `start` and a
+   `done` per row (`packages/tools/src/skills/todo.ts:179`). Model-written lists are refunded at most 2 per pass.
+   Fewer bookkeeping turns (no `start` prompt, or a refund that covers a todo call batched with real work) is a
+   **measure** item for an ablation, not a defect.
+
+**Disclosure default (2026-12-01, capable tier = discover).** It is not the cause. `mcp-auto` uses the tier default,
+yet every allowed tool was on the floor at iteration 0 (no `discover-tools` call), and it still failed through
+mechanism 2. In `mcp-discover`, the explicit `discover` arm cost 1-2 iterations. That was not decisive: run
+`01M8TDTKS…` would have passed with the dropped call drained. The compact schema for the owed write (787 tokens,
+`presentation: compact` with 1,581 of the 4,000-token schema budget spent) cost one failed write in 3 of 4 frontier
+attempts. That is a secondary **measure** item: show the owed tool's full schema while the budget allows.
+
+**Would the later commits change these outcomes?** No. `49b5f2de6` changed only the following: F1 (a failed call is
+cleared by a same-batch or later write success), F2 (side-effect guard), F3 (an identical repeat gets the cached
+result) and F4. None of them applies here: no write succeeded, the refused searches had distinct arguments, and
+`side_effect_guard` never fired. It did not touch the pending-batch rule, the stall counter or the exit gate.
+`7eec68e70` and `31d360099` change the text-call parser. gemini-3.5-flash replied in native function calls on every
+iteration, so they do not apply.
+
+**Instrument note (harness-warden's own).** `rax-diagnose attribute` labels `01M8TDTKS…` as
+`environment:budget-cap`. The decisive event is a `pending_batch` drop of an owed write the model had just fixed.
+That is `harness:tool-call-dropped`, which attribution already knows. The budget-cap reason should check for a
+dropped owed write before it blames the budget. This is a `packages/diagnose` fix for harness-warden in a later
+mission (out of this brief's scope). After it, re-run `attribute --all` on the reference corpora.
