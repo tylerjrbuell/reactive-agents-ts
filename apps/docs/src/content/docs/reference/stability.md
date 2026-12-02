@@ -57,7 +57,7 @@ These work, but the **shape may change** in a later minor. Pin exact versions if
 - **Healing pipeline stages** — `runHealingPipeline` and the 4 built-in stages are exported, but the stage list is not user-extensible yet (no builder for custom stages).
 - **Task contracts** — `.withContract(taskContract)` (required/forbidden tools, fixtures, model floor, success oracle) is wired and enforced at `build()`, but the `TaskContract` shape is still growing.
 - **Prompt experiments and built-in wording** — `ExperimentService` / `ExperimentServiceLive` (A/B prompt variants, `@unstable`) and the text of the built-in prompts in `@reactive-agents/prompts` may change between minors.
-- **Budget killswitch** — `.withBudget({ tokenLimit?, costLimit? })` enforces a cumulative ceiling in-loop; the limits shape may gain fields.
+- **Budget killswitch** — `.withBudget({ tokenLimit?, costLimit? })` sets a cumulative limit checked when the agent proposes to finish (a tool-calling run can overshoot; a per-call check is planned); the limits shape may gain fields.
 - **Cross-run learning** — `.withLearning({ tier?, dbPath? })` and `.withSkillPersistence(enabled?)` persist experience/skills across runs; the store schema is still settling.
 - **Evidence grounding** — `.withGrounding({ mode })` (default off) and the `provenance` / `confidence` / `abstained` result fields.
 - **Context curator internals** — `.withContextProfile(...)` is stable; the curator's compression strategy is not user-replaceable yet.

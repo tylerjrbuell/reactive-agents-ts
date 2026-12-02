@@ -31,7 +31,7 @@ When a day or month budget reaches its warning percent or its limit, Cortex tell
 
 The three periods enforce differently.
 
-- **Per run.** The cap is handed to the framework as its own budget (`.withBudget({ costLimit, warningRatio })`), so the harness stops the run while it executes. The run ends as stopped with `terminationReason: budget_exceeded`, and its header shows a chip, **Stopped by budget: $X cap**. This applies to chat, desk runs and gateway agents alike, because they all build through the same Cortex function. If an agent's own configuration already sets a tighter cost limit, that limit stays; with several per-run budgets that cover a run, the smallest wins.
+- **Per run.** The cap is handed to the framework as its own budget (`.withBudget({ costLimit, warningRatio })`), so the framework ends the run once the cap is crossed and the agent proposes to finish. The framework does not check the cap before each model call (see [Where the limits are soft](#where-the-limits-are-soft)). A run that ends this way is marked stopped with `terminationReason: budget_exceeded`, and its header shows a chip, **Stopped by budget: $X cap**. This applies to chat, desk runs and gateway agents alike, because they all build through the same Cortex function. If an agent's own configuration already sets a tighter cost limit, that limit stays; with several per-run budgets that cover a run, the smallest wins.
 - **Per day and per month.** A budget that is used up blocks new runs and chat turns that spend money. The refusal is an HTTP 402 with a plain message that names the budget, the spend, and when it resets (UTC). Nothing already running is stopped by a day or month budget.
 - **Override once.** The blocked-start dialog offers **Override once**. The override covers one start, can be used a single time, and is held in memory for 10 minutes (a Cortex restart revokes it). The override is recorded in the alert history.
 
@@ -41,9 +41,9 @@ Local providers (`ollama`, `litellm`, `test`) are shown as **free (local)**. The
 
 ## Where the limits are soft
 
-Read these before you rely on a budget as a hard ceiling.
+Do not rely on a per-run cap as a hard ceiling. Day and month budgets are the firm control, because they block new runs.
 
-- **A per-run cap can overshoot.** The framework checks the cap once per iteration, not inside a model call. A call that is already running finishes, and the run can spend several calls past the limit. In one measured run a $0.08 cap stopped at $0.315 after 7 calls at about $0.045 each. Set the cap lower than the amount you can afford to lose, and prefer cheaper models for long runs.
+- **A per-run cap can overshoot.** The framework checks the cap only when the agent proposes to finish, not before each model call. A tool-calling run keeps spending until it answers or reaches `maxIterations`. Measured: a $0.08 cap allowed 10 calls and $0.45 in one scripted run, and stopped at $0.315 after 7 calls in a Cortex browser run. Set the cap well below the amount you can afford to lose, prefer cheaper models for long runs, and use a day or month budget for a firm limit. The framework team is adding a per-call check; this page will be updated when it ships.
 - **Running gateway agents are not start-blocked between fires.** A day or month budget blocks a fire only when its run starts; an agent that is already running keeps going. Only its per-run cap applies.
 - **Ad-hoc desk runs only count under the all-runs and model scopes.** A desk run that is not a saved or gateway agent has no agent id, so an agent-scoped budget does not see it.
 - **No channel notifications yet.** Alerts reach the Cortex UI only; Telegram and other channels are not told.

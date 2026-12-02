@@ -203,7 +203,7 @@ const agent = await ReactiveAgents.create()
 
 The mechanisms (budget enforcement, cost-aware model routing, semantic cache, prompt compression, analytics) are documented once, in [Cost Tracking](/features/cost-tracking/). This section lists the levers and what each is worth.
 
-- **Budgets:** `.withCostTracking({ perRequest, daily, monthly })` throws `BudgetExceededError` on overspend. See [Budget Enforcement](/features/cost-tracking/#budget-enforcement).
+- **Budgets:** `.withCostTracking({ perRequest, daily, monthly })` throws `BudgetExceededError` when a run starts over a used-up budget; `perRequest` is checked once before the run, not per model call. See [Budget Enforcement](/features/cost-tracking/#budget-enforcement).
 - **Model routing:** `.withModelRouting({ minTier, tierModels })` sends simple tasks to a cheaper tier. See [Cost-Aware Model Routing](/features/cost-tracking/#cost-aware-model-routing).
 - **Provider fallback:** `.withFallbacks({ providers })`. See [Builder API](/reference/builder-api/).
 - **Tool result compression:** `.withTools({ resultCompression: { budget } })` keeps large API responses from bloating context. See [Tool Result Compression](/guides/tools/execution-and-results/#tool-result-compression).

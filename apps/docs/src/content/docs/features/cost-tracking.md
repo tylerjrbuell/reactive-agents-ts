@@ -90,7 +90,7 @@ const costLayer = createCostLayer({
 
 When a budget limit is exceeded, the agent fails with a `BudgetExceededError` rather than silently overspending.
 
-On the builder, the same limits are set with `.withCostTracking()` (declarative key: `costTracking`). The agent performs a pre-flight budget check before each run and a per-iteration check during the loop:
+On the builder, the same limits are set with `.withCostTracking()` (declarative key: `costTracking`). The agent performs a pre-flight budget check before each run, using a $0 estimate. `perRequest` is not enforced on each model call during the run. Daily and monthly budgets block new runs once used up, so they are the firm control:
 
 ```typescript
 import { BudgetExceededError } from "@reactive-agents/runtime";
@@ -114,7 +114,7 @@ try {
 }
 ```
 
-`.withBudget({ tokenLimit, costLimit })` is enforced against cumulative run spend, not a fresh allowance for each kernel invocation. Multi-step strategies, direct LLM calls between kernels, structured-output retries, and continuation passes all draw from the same run-scoped meter. Compose's `budgetLimit()` kill switch reads that same spend, so builder budgets and composed budgets agree. The limit is checked once per iteration, not inside a model call, so a run can overshoot it by several calls (one measured run with a $0.08 `costLimit` stopped at $0.315 after 7 calls). See [Compose API](/reference/compose-api/).
+`.withBudget({ tokenLimit, costLimit })` is enforced against cumulative run spend, not a fresh allowance for each kernel invocation. Multi-step strategies, direct LLM calls between kernels, structured-output retries, and continuation passes all draw from the same run-scoped meter. Compose's `budgetLimit()` kill switch reads that same spend, so builder budgets and composed budgets agree. The limit is checked only when the agent proposes to finish, not before each model call, so a tool-calling run overshoots until it answers or reaches `maxIterations` (measured: a $0.08 `costLimit` allowed 10 calls and $0.45 in one scripted run, and stopped at $0.315 after 7 calls in a Cortex run). It is not a hard cap. A per-call check is being added by the framework team; this page will be updated when it ships. Use daily or monthly budgets as the firm control. See [Compose API](/reference/compose-api/).
 
 ### Budget Persistence
 

@@ -65,7 +65,7 @@ If your "agent" is one model call plus a short tool loop, the AI SDK's primitive
 - **Eight reasoning strategies**, selectable per agent instead of hand-rolled: ReAct, Blueprint, Reflexion, Plan-Execute, Tree-of-Thought, Adaptive, Direct, and Code-Action (experimental).
 - **Four-layer memory** — working, semantic, episodic, and procedural memory as a first-class subsystem.
 - **Guardrails** — input/output validation and policy enforcement built into the loop.
-- **Cost routing + budgets** — route to cheaper models and enforce spend ceilings.
+- **Cost routing + budgets** — route to cheaper models and set spend budgets (day and month budgets block new runs; the per-run `withBudget` limit is checked when the agent finishes and can overshoot).
 - **Durable execution + crash-resume** — runs survive process restarts and pick up where they left off.
 - **Human-in-the-loop approvals** — `.withApprovalPolicy` pauses runs awaiting a decision, persisted durably.
 - **Multi-agent (A2A)** — agents delegate to other agents.
