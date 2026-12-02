@@ -13,16 +13,29 @@
  * - `"failed"`: the work ran and failed (syntax error reported by the
  *   interpreter, runtime error, non-zero exit, missing library).
  * - `"timed-out"`: the work ran and was killed at its timeout.
+ *
+ * The union has one home: core's `ToolCallFailureKind` (the type the
+ * `ToolCallCompleted` event carries). This module re-exports it under the
+ * tools name and pins the schema to it at compile time.
  */
 import { Schema } from "effect";
+import type { ToolCallFailureKind } from "@reactive-agents/core";
 
-/** Schema for {@link ToolFailureKind}. */
+/** Why a tool call failed; see the module comment for each value. Same type as core's `ToolCallFailureKind`. */
+export type ToolFailureKind = ToolCallFailureKind;
+
+/** Schema for {@link ToolFailureKind}; its literals must equal core's union (checked below). */
 export const ToolFailureKindSchema = Schema.Literal("not-executed", "failed", "timed-out");
 
-/** Why a tool call failed; see the module comment for each value. */
-export type ToolFailureKind = typeof ToolFailureKindSchema.Type;
+/** `true` only when `A` and `B` are the same union (no missing or extra member). */
+type SameUnion<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+/** Compile-time pin: the build fails if the schema literals drift from `ToolCallFailureKind`. */
+type AssertTrue<T extends true> = T;
+export type ToolFailureKindSchemaMatchesCore = AssertTrue<
+  SameUnion<typeof ToolFailureKindSchema.Type, ToolFailureKind>
+>;
 
-const KINDS: ReadonlySet<string> = new Set<ToolFailureKind>(["not-executed", "failed", "timed-out"]);
+const KINDS: ReadonlySet<string> = new Set<string>(ToolFailureKindSchema.literals);
 
 /**
  * The `failureKind` a handler payload carries, or `undefined` when the payload
