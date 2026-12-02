@@ -19,7 +19,12 @@
 import type { KernelInput, KernelState } from "../state/kernel-state.js";
 import { verifyDelivery } from "../capabilities/verify/delivery-authority.js";
 import { describeUnmet } from "../capabilities/verify/post-conditions.js";
-import { describeUnbackedClaim, succeededToolNames, unbackedClaimedActions } from "../capabilities/verify/claimed-actions.js";
+import {
+  attemptedToolNames,
+  describeUnbackedClaim,
+  succeededToolNames,
+  unbackedClaimedActions,
+} from "../capabilities/verify/claimed-actions.js";
 import { resolveFabricationGuardMode } from "../capabilities/verify/evidence-grounding.js";
 import { deliveryConditions } from "../contract/declared-deliverables.js";
 import { blocksTerminal, type RequirementBasis } from "../contract/requirement-basis.js";
@@ -81,7 +86,7 @@ export function classifyContractOutstanding(
   if (resolveFabricationGuardMode(input.fabricationGuard) !== "off") {
     const skip = new Set(missing);
     const tools = (input.availableToolSchemas ?? []).map((t) => t.name).filter((t) => !skip.has(t));
-    for (const c of unbackedClaimedActions(output, tools, succeededToolNames(state.steps))) {
+    for (const c of unbackedClaimedActions(output, tools, succeededToolNames(state.steps), attemptedToolNames(state.steps))) {
       add(describeUnbackedClaim(c), "evidence");
     }
   }

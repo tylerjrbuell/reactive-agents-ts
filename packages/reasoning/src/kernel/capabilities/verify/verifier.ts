@@ -42,7 +42,7 @@ import {
 } from "./evidence-grounding.js";
 import { detectScaffoldLeak } from "./scaffold-leak.js";
 import { detectDegenerateRepetition } from "./degenerate-repetition.js";
-import { describeUnbackedClaim, succeededToolNames, unbackedClaimedActions } from "./claimed-actions.js";
+import { attemptedToolNames, describeUnbackedClaim, succeededToolNames, unbackedClaimedActions } from "./claimed-actions.js";
 import { emitVerifierVerdict } from "../../utils/diagnostics.js";
 import { judgmentCompletionShadow } from "./completion-judgment-shadow.js";
 import { sanitizeForJudgment } from "./judgment-text-budget.js";
@@ -746,11 +746,14 @@ export const defaultVerifier: Verifier = {
         // Check 4f: claimed-action guard. Same family and gating as 4c/4d: the
         // answer asserts a completed action ("I've filed a report") that a tool
         // on this run's surface performs, and that tool never ran successfully
-        // (ablation 2026-11-10, mimo wide-metric 12/20). See claimed-actions.ts.
+        // (ablation 2026-11-10, mimo wide-metric 12/20). Also an execution outcome
+        // ("all tests pass") when an executor was attempted and none succeeded
+        // (rw-7, 2026-12-02). See claimed-actions.ts.
         const unbacked = unbackedClaimedActions(
           ctx.content,
           ctx.availableUserTools ?? [],
           succeededToolNames(ctx.priorSteps),
+          attemptedToolNames(ctx.priorSteps),
         );
         checks.push({
           name: "output-not-unbacked-action-claim",

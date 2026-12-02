@@ -97,6 +97,7 @@ export { hasHandoffMaterial, latestModelDraft };
 import { todoWrapUpAwaitingReply } from "../capabilities/decide/todo-wrap-up.js";
 import { artifactAnswer, deliverableEvidenceVerified, type DeliverableDecision } from "./runner-helpers/deliverable-decision.js";
 import { emitModelAnswerBoundRelease, modelDenialsSinceLastToolCall, modelDenialsSpent } from "./model-answer-bound.js";
+import { CLAIM_CORRECTION_REASON, disposeClaim, emitClaimResolution, unfinishedClaimLine } from "./unverified-execution-claim.js";
 
 /** The guard that proposed an exit. */
 export type ExitProposer =
@@ -679,7 +680,11 @@ export function proposeExit(args: {
     // Bounds only a finished answer held over work (an answer-shape item keeps its own paths).
     const gap = answerGap(state, judged);
     const modelBound = proposal.proposedBy === "model" && (gap === undefined || !outstanding.includes(gap)) && modelDenialsSpent(history);
-    const decision = disposeExit({
+    // An unverified execution claim: one correction turn, then a partial (unverified-execution-claim.ts).
+    const llmCalls = state.llmCalls ?? 0;
+    const claim = disposeClaim({ outstanding, history, kind: proposal.kind, roomForOneMore: state.iteration < args.maxIterations - 1 && llmCalls < args.maxIterations });
+    const claimRules = claim === "correct" || claim === "ship-partial";
+    const decision: ExitGateDecision = claim === "correct" ? (proposal.proposedBy === "model" ? "deny" : "deny-once") : claim === "ship-partial" ? "handoff" : disposeExit({
       ...(progress === undefined
         ? {}
         : { writeProgress: progress.writeProgress, denialsSoFar: progress.denialsSoFar, maxDenials: progress.maxDenials }),
@@ -698,7 +703,7 @@ export function proposeExit(args: {
       answerTurnGiven: history.some((s) => s.metadata?.exitGate?.answerTurnAt !== undefined) && !answerTurnReaskDue(history),
       modelDenialsSpent: modelBound,
     });
-    if (modelBound && !unmeetableOnly && outstanding.length > 0) {
+    if (modelBound && !claimRules && !unmeetableOnly && outstanding.length > 0) {
       yield* emitModelAnswerBoundRelease({ taskId: args.taskId, iteration: state.iteration, denials: modelDenialsSinceLastToolCall(history), outstanding });
     }
     const progressDenial = decision === "deny-once" && exitDeniedBefore(history) && progress?.writeProgress === true;
@@ -706,8 +711,8 @@ export function proposeExit(args: {
     const record: ExitGateRecord = {
       proposedBy: proposal.proposedBy,
       gateDecision: decision,
-      reason: progressDenial ? `${PROGRESS_DENIAL_REASON}:${proposal.reason}` : proposal.reason,
-      outstanding,
+      reason: claim === "correct" ? `${CLAIM_CORRECTION_REASON}:${proposal.reason}` : progressDenial ? `${PROGRESS_DENIAL_REASON}:${proposal.reason}` : proposal.reason,
+      outstanding: decision === "handoff" ? outstanding.map(unfinishedClaimLine) : outstanding,
       outstandingBasis,
       ...(advisoryWork(work).length > 0 ? { advisory: advisoryWork(work) } : {}),
       ...(progress === undefined ? {} : { writesSatisfied: progress.met }),
@@ -722,6 +727,8 @@ export function proposeExit(args: {
       });
     }
     yield* emitDisposition(args.taskId, state, record, inspected?.check);
+    const output = deliverableToContent(judged);
+    yield* emitClaimResolution({ taskId: args.taskId, state, input: args.input, output, disposition: claim, history });
     // Denials / handoff are interventions and land on the step record; an
     // accept changes nothing about the run, so it is recorded on the event only.
     if (decision !== "accept") {
@@ -768,8 +775,9 @@ export function proposeExit(args: {
     // tool never called stays a hard failure (the post-loop
     // missing_required_tool law), as does a run with no draft: it fails
     // naming what is outstanding, and the gathered evidence rides the result
-    // raw (`unfinishedEvidence`).
-    const draft = latestModelDraft(state);
+    // raw (`unfinishedEvidence`). An answer held only for an unverified claim
+    // ships as the partial whatever its length (unverified-execution-claim.ts).
+    const draft = claim === "ship-partial" ? output : latestModelDraft(state);
     const draftHandoff = draft !== undefined && missingRequiredToolsForInput(state, args.input).length === 0;
     if (draftHandoff) {
       // terminate() passes a handoff decision through its post-condition gate;
@@ -778,10 +786,10 @@ export function proposeExit(args: {
         reason: proposal.reason,
         deliverable: modelSynthesisDeliverable({
           type: "thought",
-          content: `${draft}\n\n${unfinishedBlock(outstanding)}`,
+          content: `${draft}\n\n${unfinishedBlock(record.outstanding)}`,
           iteration: state.iteration,
         }),
-        extraMeta: { ...(proposal.extraMeta ?? {}), deliverableDecision: handoffDecision(proposal, outstanding) },
+        extraMeta: { ...(proposal.extraMeta ?? {}), deliverableDecision: handoffDecision(proposal, record.outstanding) },
       });
       return disposed(
         decision,

@@ -92,6 +92,12 @@ export interface UnbackedClaim {
   readonly phrase: string;
   /** Matching tools offered this run, none of which ran successfully. */
   readonly tools: readonly string[];
+  /**
+   * `execution-outcome`: the claim is an observed result of running something
+   * ("all tests pass", "exits 0") and `tools` are the executor tools the run
+   * attempted, none successfully. Absent: a completed action ("I've filed a report").
+   */
+  readonly kind?: "execution-outcome";
 }
 
 /** True when `word` (or its plural) appears as a word in `sentence`. */
@@ -131,6 +137,86 @@ const OUTWARD_STEMS: ReadonlySet<string> = new Set([
   "send", "email", "message", "post", "submit", "publish", "schedule", "book", "notify", "deploy", "push", "commit", "upload",
 ]);
 
+/** Tool names the run attempted (ran, failed, or refused before running), from the step record. */
+export function attemptedToolNames(steps: readonly ReasoningStep[]): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const s of steps) {
+    const name = s.type === "observation" ? s.metadata?.observationResult?.toolName : undefined;
+    if (name !== undefined) out.add(name);
+  }
+  return out;
+}
+
+// ─── Claimed execution outcomes ──────────────────────────────────────────────
+//
+// rw-7 (2026-12-02 H3 report, cogito:8b seed 5000): `code-execute` refused
+// `bun test` twice (shell input, nothing ran), the dispatcher early stop fired,
+// and "✓ All tests pass" shipped as success in 3 of 5 runs. Nothing compared
+// the claimed outcome with the run's observations.
+//
+// An answer sentence that reports an EXECUTION OUTCOME (tests pass, the build
+// succeeded, a command exits 0, a script ran successfully) is unbacked when an
+// executor tool (name words below: a tool that runs code, a command, a test or
+// a build) was on the run's surface or attempted, and no executor call
+// succeeded. Owner decision 2026-12-02: a run that could have run the check and
+// did not, then claims its result, is making an unverified claim (spike: 13 of
+// 250 graded-pass runs did, on rw-7 only). Never fires when no executor was on
+// the surface or attempted (a plain-answer run), nor when any executor call
+// succeeded (a contradicted result is `detectContradictedTestClaim`'s), nor
+// when the answer says plainly that it could not run or verify.
+// The exit gate gives one correction turn, then ships a partial
+// (loop/unverified-execution-claim.ts).
+
+/** Opening words of an execution-outcome item on the gate's outstanding list (and its `Unfinished:` line). */
+export const UNVERIFIED_CLAIM_PREFIX = "unverified claim: ";
+
+/** Name words of a tool that runs something: code, a command, a test or a build. */
+const EXECUTOR_WORDS: ReadonlySet<string> = new Set([
+  "execute", "exec", "run", "runner", "shell", "terminal", "bash", "test", "tests", "build", "compile", "eval", "repl", "sandbox",
+]);
+
+/** True when the tool name says it runs something (`code-execute`, `shell-execute`, `run_tests`). */
+export const isExecutorTool = (name: string): boolean =>
+  !META_TOOLS.has(name) && !HARNESS_PSEUDO_TOOLS.has(name) && tokenizeToolName(name).some((w) => EXECUTOR_WORDS.has(w));
+
+/** Observed-outcome phrasings of running something. Small and generic on purpose. */
+const EXECUTION_OUTCOME_CLAIMS: readonly RegExp[] = [
+  /\btests?\s+(?:now\s+|all\s+|also\s+)?(?:pass(?:es|ed)?|succeed(?:s|ed)?)\b/gi,
+  /\btests?\s+(?:are|were)\s+(?:now\s+|all\s+)?(?:passing|green)\b/gi,
+  /\bexit(?:s|ed)?\s+(?:with\s+)?(?:code\s+|status\s+)?`?0\b/gi,
+  /\bexit\s+(?:code|status)\s*(?::|of|=|is|was)?\s*`?0\b/gi,
+  /\bbuild\s+(?:succeeded|succeeds|passed|passes)\b/gi,
+  /\b(?:compiled|compiles|built)\s+(?:successfully|without\s+errors?)\b/gi,
+  /\b(?:script|program|code|command|tests?|suite)\s+(?:ran|runs|executed|executes|completed)\s+successfully\b/gi,
+];
+/** A sentence prefix that makes the outcome a goal or an instruction ("run it to make sure the tests pass"). */
+const NOT_AN_OUTCOME_CLAIM = /\b(?:to|so that|make sure|ensure|verify|check|expect(?:ed|s)?|need|needs|must|run)\b/i;
+/** The answer says plainly that nothing was run or verified: an outcome it states is then not claimed as observed. */
+const EXECUTION_DISCLAIMER =
+  /\b(?:cannot|can't|could not|couldn't|unable to|was not able to|not able to|did not|didn't)\s+(?:actually\s+)?(?:run|execute|verify|test)\b|\b(?:not|never)\s+(?:been\s+)?(?:run|executed|verified)\b|\bconceptually\b/i;
+
+/** Execution outcomes the answer reports that no successful executor call backs (see the section header). */
+function unbackedExecutionClaims(
+  answer: string,
+  reachable: readonly string[],
+  succeeded: ReadonlySet<string>,
+): readonly UnbackedClaim[] {
+  const executors = [...new Set(reachable)].filter(isExecutorTool);
+  if (executors.length === 0 || [...succeeded].some(isExecutorTool) || EXECUTION_DISCLAIMER.test(answer)) return [];
+  const out: UnbackedClaim[] = [];
+  for (const pattern of EXECUTION_OUTCOME_CLAIMS) {
+    for (const m of answer.matchAll(pattern)) {
+      const idx = m.index ?? 0;
+      const { sentence, before } = sentenceAt(answer, idx);
+      if (NOT_A_CLAIM.test(before) || NOT_AN_OUTCOME_CLAIM.test(before)) continue;
+      if (answer[idx + sentence.length - before.length] === "?") continue;
+      const phrase = sentence.trim().slice(0, 120);
+      if (!out.some((c) => c.phrase === phrase)) out.push({ phrase, tools: executors, kind: "execution-outcome" });
+    }
+  }
+  return out;
+}
+
 /**
  * Completed actions the answer asserts that no successful tool call backs.
  * `tools` is the run's tool surface (names); meta and harness tools never match.
@@ -140,8 +226,24 @@ const OUTWARD_STEMS: ReadonlySet<string> = new Set([
  * action in a run with ZERO successful non-meta receipts is unbacked whatever
  * tools were offered, including none. Before, an empty surface returned no
  * claims, so a fabricated "email sent" shipped (terminal-decision audit 2026-11-14).
+ *
+ * Also claimed EXECUTION OUTCOMES ("all tests pass") when an executor tool is
+ * in `tools` or `attempted` ({@link attemptedToolNames}) and none succeeded
+ * (`kind: "execution-outcome"`).
  */
 export function unbackedClaimedActions(
+  answer: string,
+  tools: readonly string[],
+  succeeded: ReadonlySet<string>,
+  attempted: ReadonlySet<string> = new Set(),
+): readonly UnbackedClaim[] {
+  const execution = unbackedExecutionClaims(answer, [...tools, ...attempted], succeeded);
+  return [...unbackedActionClaims(answer, tools, succeeded), ...execution].filter(
+    (c, i, all) => all.findIndex((o) => o.phrase === c.phrase) === i,
+  );
+}
+
+function unbackedActionClaims(
   answer: string,
   tools: readonly string[],
   succeeded: ReadonlySet<string>,
@@ -211,6 +313,13 @@ export function requestedActionTools(
 
 /** The outstanding item an unbacked claim becomes (exit gate list, verifier reason). */
 export function describeUnbackedClaim(c: UnbackedClaim): string {
+  if (c.kind === "execution-outcome") {
+    const names = c.tools.map((t) => `\`${t}\``).join(" or ");
+    return (
+      `${UNVERIFIED_CLAIM_PREFIX}"${c.phrase}". No ${names} call ran successfully in this run, so nothing checked it. ` +
+      "Either run the check so its result backs the claim, or remove the claim and say plainly that it was not verified"
+    );
+  }
   if (c.tools.length === 0) {
     return `the answer says "${c.phrase}" but no tool call succeeded in this run: do it with a tool, or say plainly that it was not done`;
   }
