@@ -11,17 +11,29 @@
  * - starts with a known key prefix (`sk-`, `ghp_`, `xoxb-`, `AKIA`, `AIza`, ...;
  *   {@link KEY_PREFIX}) or matches one of the shared log redaction patterns
  *   (`defaultRedactors` from `@reactive-agents/observability`);
- * - follows a credential word segment (`token`, `secret`, `key`, `apikey`,
- *   `auth`, `bearer`, `webhook`, `hooks`, `sig`, `signature`, `password`) and is
- *   not a plain lower-case word (`/auth/callback` keeps `callback`);
+ * - comes anywhere after a strong credential word segment (`token(s)`,
+ *   `secret(s)`, `key(s)`, `api-key`/`apikey`, `access-token`, `bearer`,
+ *   `password(s)`, `sig`, `signature(s)`, `webhook(s)`, `hooks`), whatever its
+ *   shape, unless it is the final segment and names a transport (`sse`, `mcp`,
+ *   `message(s)`, `stream`, `events`, `rpc`, `ws`): `/hooks/abc/def` redacts
+ *   both, `/api/token/abcdef/sse` redacts `abcdef` and keeps `sse`. This fails
+ *   closed, so `/v1/keys/list` loses `list`; an over-redacted export is
+ *   acceptable, a leak is not. A credential word that ends the path
+ *   (`/oauth/token`) is kept;
+ * - comes after the ambiguous word `auth` and is not a plain lower-case word
+ *   (`/auth/callback` keeps `callback`);
  * - is long and opaque: 20+ characters of letters, digits, `_` and `-`, mixing
  *   at least two of lower case, upper case and digits, and not made only of
  *   word-like parts. A part (split on `-` and `_`) is word-like when it is a
  *   word (`page`, `Page`, `camelCase`, `v2`), a number, or lower-case hex.
  *
  * The trade-off: UUIDs, Notion-style hex ids, commit SHAs, dated slugs
- * (`release-notes-2024-01-15`) and CamelCase names are kept, so a secret made
- * only of lower-case hex is caught only after a credential word. Query
+ * (`release-notes-2024-01-15`) and CamelCase names are kept when no credential
+ * word comes before them. So these are missed: a token under 20 characters with
+ * no key prefix and no credential word before it; a token made only of
+ * lower-case hex or word-like parts with no credential word before it; a plain
+ * lower-case word after `auth`; a secret that is itself the final segment after
+ * a strong credential word and spelled like a transport name. Query
  * parameters are matched by name ({@link SECRET_QUERY_PARAM}), case-insensitive.
  * Everything here is pure.
  */
@@ -35,7 +47,12 @@ export const KEY_PREFIX = /^(sk-|sk_|rk_|pk_live_|ghp_|gho_|ghs_|ghu_|github_pat
 /** The shared log redaction patterns without the `g` flag, so `test()` keeps no state. */
 const SHARED_PATTERNS: readonly RegExp[] = defaultRedactors.map((r) => new RegExp(r.pattern.source, r.pattern.flags.replace("g", "")));
 const URL_SHAPE = /^(https?|wss?):\/\/\S+$/i;
-const CREDENTIAL_SEGMENT = /^(tokens?|secrets?|keys?|api[-_]?keys?|auth|bearer|access[-_]?tokens?|webhooks?|hooks|sig|signatures?|passwords?)$/i;
+/** A final segment that names the transport, kept after a strong credential word. */
+const TRANSPORT_SUFFIX = /^(sse|mcp|messages?|stream|events|rpc|ws)$/;
+/** A segment that names a credential: every segment after it is redacted (bar a final {@link TRANSPORT_SUFFIX}). */
+const STRONG_CREDENTIAL_SEGMENT = /^(tokens?|secrets?|keys?|api[-_]?keys?|bearer|access[-_]?tokens?|webhooks?|hooks|sig|signatures?|passwords?)$/i;
+/** `auth` also starts ordinary routes (`/auth/callback`), so a plain word after it is kept. */
+const AMBIGUOUS_CREDENTIAL_SEGMENT = /^auth$/i;
 const PLAIN_WORD = /^[a-z]+(-[a-z]+)*$/;
 const OPAQUE_SHAPE = /^[A-Za-z0-9_-]{20,}$/;
 /** A word (`page`, `Page`, `camelCase`, `v2`), a number (`2024`, `3rd`), or lower-case hex. Linear: each upper-case letter starts a word. */
@@ -56,11 +73,17 @@ const isKeyShaped = (seg: string): boolean => KEY_PREFIX.test(seg) || SHARED_PAT
 /** The indexes of the secret segments of `pathname` split on `/`. */
 const secretSegments = (segments: readonly string[]): ReadonlySet<number> => {
   const out = new Set<number>();
-  let afterCredentialWord = false;
+  let afterAuth = false;
+  let afterStrongWord = false;
+  const last = segments.reduce((at, s, i) => (s !== "" ? i : at), -1);
   segments.forEach((seg, i) => {
     if (seg === "") return;
-    if (isKeyShaped(seg) || isOpaque(seg) || (afterCredentialWord && !PLAIN_WORD.test(seg))) out.add(i);
-    if (CREDENTIAL_SEGMENT.test(seg)) afterCredentialWord = true;
+    // Fail closed: every segment after a strong credential word is redacted whatever its shape,
+    // except a final transport suffix (`/sse`, `/mcp`, ...).
+    const strongSecret = afterStrongWord && !(i === last && TRANSPORT_SUFFIX.test(seg));
+    if (strongSecret || isKeyShaped(seg) || isOpaque(seg) || (afterAuth && !PLAIN_WORD.test(seg))) out.add(i);
+    if (STRONG_CREDENTIAL_SEGMENT.test(seg)) afterStrongWord = true;
+    if (AMBIGUOUS_CREDENTIAL_SEGMENT.test(seg)) afterAuth = true;
   });
   return out;
 };

@@ -14,6 +14,14 @@
 // - `inspect()` in url-secrets.ts ignoring `secretSegments` (the pre-fix rule:
 //   userinfo and query only): the path-key and webhook cells fail on every
 //   export path (7 cells).
+// - `secretSegments` without the strong-word rule (`afterStrongWord`), or with
+//   it reset after one segment: the fail-closed cell fails (`/hooks/abc/def`
+//   keeps a segment). Without the final-transport exemption: the same cell
+//   fails (`/token/abc/mcp` loses `mcp`).
+// - `auth` added to STRONG_CREDENTIAL_SEGMENT: `/auth/callback` is redacted and
+//   two cells fail.
+// - `isOpaque` without the word-like exemption: the Notion UUID is redacted and
+//   6 cells fail.
 // - config-source.ts `printCall` not checking a positional string arg with
 //   `urlHasCredentials` (`withRemoteAgent(name, url)` printed the URL raw, query
 //   and userinfo too): the agentConfigToSource cell fails.
@@ -82,6 +90,19 @@ describe("redactUrlSecrets: the rule", () => {
   it("redacts every segment after a credential word that is not a plain word", () => {
     expect(redactUrlSecrets("https://example.com/webhook/0123456789abcdef0123456789abcdef").value).toBe("https://example.com/webhook/[redacted]");
     expect(redactUrlSecrets("https://example.com/auth/callback").redacted).toBe(false);
+  });
+
+  it("fails closed: every segment after a strong credential word is redacted, bar a final transport name", () => {
+    expect(redactUrlSecrets("https://host/api/token/abcdef/sse").value).toBe("https://host/api/token/[redacted]/sse");
+    expect(redactUrlSecrets("https://host/v1/token/abc/mcp").value).toBe("https://host/v1/token/[redacted]/mcp");
+    // A webhook id and an all-lower-case token: both segments go.
+    expect(redactUrlSecrets("https://host/hooks/abc/def").value).toBe("https://host/hooks/[redacted]/[redacted]");
+    expect(redactUrlSecrets("https://host/hooks/1234567/lowercasetoken").value).toBe("https://host/hooks/[redacted]/[redacted]");
+    // A credential word that ends the path has nothing after it.
+    expect(redactUrlSecrets("https://host/oauth/token")).toEqual({ value: "https://host/oauth/token", redacted: false });
+    // `auth` is ambiguous: a plain word after it is an ordinary route.
+    expect(redactUrlSecrets("https://host/auth/callback")).toEqual({ value: "https://host/auth/callback", redacted: false });
+    expect(redactUrlSecrets(NOTION_URL)).toEqual({ value: NOTION_URL, redacted: false });
   });
 
   it("keeps resource paths: UUIDs, hex ids, commit SHAs, dated slugs, CamelCase names", () => {
