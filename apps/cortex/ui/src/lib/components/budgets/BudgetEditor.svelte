@@ -80,7 +80,7 @@
       </Field>
     {/if}
 
-    <Field id="bud-period" label="Period" hint={draft.period === "run" ? "The cap is checked during the run and the framework ends the run once spend reaches it. A call already in flight can finish first, so a run may end slightly over the cap." : "UTC calendar window. When it is used up, new runs and chat turns that spend money are blocked until it resets; you can override once."}>
+    <Field id="bud-period" label="Period" hint={draft.period === "run" ? "The framework checks the cap when the agent proposes to finish, not before every model call, so a run that keeps calling tools can overshoot it before it ends. Use a day or month budget for a firm limit on new runs." : "UTC calendar window. When it is used up, new runs and chat turns that spend money are blocked until it resets; you can override once."}>
       <Select id="bud-period" bind:value={draft.period} options={PERIOD_OPTIONS} onchange={(v) => (draft.period = v as BudgetPeriod)} />
     </Field>
 

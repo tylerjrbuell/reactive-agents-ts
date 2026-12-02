@@ -81,7 +81,7 @@
             {:else if !b.enabled}
               <Badge>Off</Badge>
             {:else}
-              <Badge tone="io">Checked during the run</Badge>
+              <Badge tone="io">Checked when the agent finishes</Badge>
             {/if}
             <span class="spacer"></span>
             <Switch id={`bud-on-${b.id}`} label="On" checked={b.enabled} onchange={(v) => void toggle(b, v)} />
