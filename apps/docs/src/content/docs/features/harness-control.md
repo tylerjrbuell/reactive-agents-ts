@@ -131,9 +131,12 @@ Each guard is named by the id it reports in its `guard-fired` event.
 `GUARD_IDS` (exported from `@reactive-agents/reasoning`) lists them. First come
 the act-time tool-call guards, in the order the kernel runs them:
 `write_before_read_guard`, `blocked_guard`, `available_tool_guard`,
-`duplicate_guard`, `side_effect_guard`, `repetition_guard`,
-`meta_tool_dedup_guard`, `unconsumed_evidence_guard`. A disabled tool-call guard
-never refuses a call; the others run in their usual order.
+`duplicate_guard`, `side_effect_guard`, `repetition_guard`. A disabled
+tool-call guard never refuses a call; the others run in their usual order.
+`meta_tool_dedup_guard` and `unconsumed_evidence_guard` were removed in 0.20
+because they could never fire; a configured id for either is ignored, not an
+error (the exit gate still shows unread stored evidence before it accepts an
+answer).
 
 The other ids:
 
