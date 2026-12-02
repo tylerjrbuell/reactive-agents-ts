@@ -58,7 +58,7 @@ rax run "Summarize the top AI news" --provider anthropic --reasoning --tools --c
 CORTEX_URL=http://cortex.internal:4321 rax run "Task" --cortex --provider anthropic
 ```
 
-Start the studio with `rax cortex` (npm install) or `bun cortex` (source checkout). Change the port with `CORTEX_PORT` and suppress the browser auto-open with `CORTEX_NO_OPEN=1`.
+Start the studio with `rax cortex` (npm install) or `bun cortex` (source checkout; it runs `dev-stack run --live` on your own desk at port 4321). For a test or QA instance use `dev-stack start --port <other> --isolated` instead, see [Local setup recipes](/features/cortex/local-setup-recipes/#a-second-cortex-for-screenshots-and-tests). Change the port with `CORTEX_PORT` and suppress the browser auto-open with `CORTEX_NO_OPEN=1`.
 
 ## Listen address and session cache
 

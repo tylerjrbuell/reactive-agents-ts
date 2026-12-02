@@ -116,6 +116,6 @@ Chat composer with a Config popover, `/mcp` and `/btw` commands, a Context tab (
 - **Chat file tags are pointers.** A tagged `@file` reaches the agent as its path and size (files of 2 KB or less are still inlined), and **Edit message** restores the tag chips.
 - **Beacon Field.** Repeatable drag, arrow-key moves, the Board's status filter and search, folding of sub-agents, richer nodes and a legend. The sonar rings are back on the Beacon hero.
 - **Opt-in calibration in the Builder.** **Learned calibration** and **Community calibration** switches under Reliability are off by default and write `.withCalibration("auto", { learned, community })`. The Model page shows spend and the model's calibration, marked Shipped or Learned.
-- **`dev-stack start|stop|status`.** `bun run dev-stack start --port 4399 --ui-port 4398` (in `apps/cortex`) runs a second, detached instance; `stop` ends only the processes it started. See [Local setup recipes](/features/cortex/local-setup-recipes/).
+- **`dev-stack start|stop|status`.** `bun run dev-stack start --port 4399 --ui-port 4398` (in `apps/cortex`) runs a second, detached instance (add `--isolated` for test runs; a start on port 4321 or the live data directory needs `--live`); `stop` ends only the processes it started. See [Local setup recipes](/features/cortex/local-setup-recipes/).
 
 Restart Cortex after upgrading to pick these up.
