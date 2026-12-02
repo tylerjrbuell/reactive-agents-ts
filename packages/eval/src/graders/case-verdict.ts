@@ -54,18 +54,20 @@ export const hasCaseGrader = (evalCase: EvalCase): boolean =>
   (evalCase.text !== undefined && evalCase.text.length > 0);
 
 /**
- * Score of one group of deterministic checks: passed over decided. None when
- * the group is empty or any of its checks is inconclusive (the case is then
- * inconclusive and has no score to average).
+ * Score of one group of deterministic checks: passed over all checks in the
+ * group. None when the group is empty, or when it has an inconclusive check
+ * and no failure (the case is then inconclusive and has no score to average).
+ * A group with a failure is scored even if some checks are inconclusive: the
+ * case fails either way, an undecided check counts as not passed (so the score
+ * is a lower bound), and the details name the failures and the undecided count.
  */
 const groupScore = (dimension: string, checks: readonly CheckBreakdown[]): DimensionScore[] => {
-  if (checks.length === 0 || checks.some((c) => c.verdict === "inconclusive")) return [];
+  const failed = checks.filter((c) => c.verdict === "fail");
+  const undecided = checks.filter((c) => c.verdict === "inconclusive").length;
+  if (checks.length === 0 || (undecided > 0 && failed.length === 0)) return [];
   const passed = checks.filter((c) => c.verdict === "pass").length;
-  const failures = checks
-    .filter((c) => c.verdict === "fail")
-    .map((c) => `${c.check}: ${c.detail ?? "failed"}`)
-    .join("; ");
-  const summary = `${passed}/${checks.length} checks passed`;
+  const failures = failed.map((c) => `${c.check}: ${c.detail ?? "failed"}`).join("; ");
+  const summary = `${passed}/${checks.length} checks passed${undecided > 0 ? `, ${undecided} inconclusive` : ""}`;
   return [{ dimension, score: passed / checks.length, details: failures ? `${summary}; ${failures}` : summary }];
 };
 
@@ -155,15 +157,22 @@ export const gradeCase = (
       ...(rubric !== undefined ? [{ check: "rubric" as const, verdict: rubric.verdict, detail: rubric.reason }] : []),
     ];
 
-    const verdict: CaseVerdict = checks.some((c) => c.verdict === "inconclusive")
-      ? "inconclusive"
-      : checks.some((c) => c.verdict === "fail")
-        ? "fail"
+    // A definite failure outranks an unknown: a case with any failing check
+    // fails even when other checks are inconclusive, so a regression suite
+    // never hides a known failure behind an undecided check.
+    const verdict: CaseVerdict = checks.some((c) => c.verdict === "fail")
+      ? "fail"
+      : checks.some((c) => c.verdict === "inconclusive")
+        ? "inconclusive"
         : "pass";
+    // `error` explains an inconclusive grade only; a failed case's undecided
+    // checks stay visible in `checks`.
     const error =
-      structured?.error ??
-      (firstUndecided !== undefined ? `${firstUndecided.check} check inconclusive: ${firstUndecided.detail ?? ""}` : undefined) ??
-      (rubric?.verdict === "inconclusive" ? `rubric grade inconclusive: ${rubric.reason}` : undefined);
+      verdict !== "inconclusive"
+        ? undefined
+        : (structured?.error ??
+          (firstUndecided !== undefined ? `${firstUndecided.check} check inconclusive: ${firstUndecided.detail ?? ""}` : undefined) ??
+          (rubric?.verdict === "inconclusive" ? `rubric grade inconclusive: ${rubric.reason}` : undefined));
 
     return {
       scores,

@@ -186,6 +186,57 @@ describe("runSuite grades expectedBehavior and text", () => {
     expect(result.rubric).toBeUndefined();
   });
 
+  it("a definite fail outranks an inconclusive check: the case fails and names the failure", async () => {
+    // Runner reports steps but no tools: maxSteps fails, shouldUseTool is undecided.
+    const { result, judgeCalls } = await runOne(
+      {
+        ...base,
+        expectedBehavior: { shouldUseTool: "web-search", maxSteps: 1 },
+        rubric: { question: { type: "noul", instructions: "Is it right?" }, passWhen: {} },
+      },
+      () => Effect.succeed({ actualOutput: "x", metrics: { stepsExecuted: 3 } }),
+    );
+    expect(judgeCalls).toBe(0);
+    expect(result.rubric).toBeUndefined();
+    expect(result.verdict).toBe("fail");
+    expect(result.passed).toBe(false);
+    expect(result.error).toBeUndefined();
+    expect(result.checks?.map((c) => [c.check, c.verdict])).toEqual([
+      ["shouldUseTool", "inconclusive"],
+      ["maxSteps", "fail"],
+    ]);
+    const behavior = result.scores.find((s) => s.dimension === "behavior");
+    expect(behavior?.score).toBe(0);
+    expect(behavior?.details).toContain("1 inconclusive");
+    expect(behavior?.details).toContain("maxSteps");
+  });
+
+  it("a fail in one group outranks an inconclusive check in another", async () => {
+    const { result } = await runOne({
+      ...base,
+      expectedBehavior: { maxSteps: 1 },
+      text: [{ kind: "matches", pattern: "[" }],
+    });
+    expect(result.verdict).toBe("fail");
+    expect(result.passed).toBe(false);
+    // The text group is undecided, so it has no score; behavior still reports its failure.
+    expect(result.scores.map((s) => s.dimension)).toEqual(["behavior"]);
+  });
+
+  it("no fails and some inconclusive checks stay inconclusive, rubric not asked", async () => {
+    const { result, judgeCalls } = await runOne({
+      ...base,
+      expectedBehavior: { maxSteps: 10 },
+      text: [{ kind: "matches", pattern: "[" }],
+      rubric: { question: { type: "noul", instructions: "Is it right?" }, passWhen: {} },
+    });
+    expect(judgeCalls).toBe(0);
+    expect(result.verdict).toBe("inconclusive");
+    expect(result.passed).toBe(false);
+    expect(result.overallScore).toBe(0);
+    expect(result.error).toContain("inconclusive");
+  });
+
   it("runCase grades expectedBehavior from its metrics", async () => {
     const judge = makeJudge();
     const result = await Effect.runPromise(
