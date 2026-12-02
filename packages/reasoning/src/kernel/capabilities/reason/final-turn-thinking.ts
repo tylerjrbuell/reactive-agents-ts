@@ -27,11 +27,20 @@
  *    (lean-final-turn.ts {@link answerOnlyFacts}: declared tool work settled,
  *    every named input read);
  *  - not already taken since the last tool call (`finalTurnThinkingAtActions`):
- *    if the reply is not the final answer, the next call thinks again.
+ *    if the reply is not the final answer, the next call thinks again;
+ *  - no thinking-off request earlier in the run came back with the model
+ *    reasoning anyway (`meta.thinkingOffIneffective`, set by
+ *    {@link noteThinkingSuppressed} from the provider-observed
+ *    `resolvedParams.thinkingSuppressed === false` on the stream's usage
+ *    event). On such a model the switch saves nothing yet still changes the
+ *    request, so the harness stops asking. Absent or `true` change nothing.
  *
  * Record: one `guard-fired` event per activation (`guard: "final_turn_thinking"`,
  * outcome `redirect`, activity key `guard:final_turn_thinking:redirect`,
- * `metadata.thinking: false`, `metadata.toolsKept`). Nothing the exit gate or
+ * `metadata.thinking: false`, `metadata.toolsKept`). An answer-only
+ * opportunity held back by an ineffective switch is outcome `pass` with
+ * `metadata.cause: "not-suppressed"` (activity key
+ * `guard:final_turn_thinking:pass@not-suppressed`). Nothing the exit gate or
  * the arbitrator reads: this changes only how one call is requested.
  */
 import { Effect } from "effect";
@@ -44,13 +53,38 @@ import { answerOnlyFacts, isAnswerOnly, type AnswerOnlyFacts } from "./lean-fina
 // Interface merging keeps kernel-state.ts (LOC-pinned) untouched.
 declare module "../../state/kernel-state.js" {
   interface KernelMeta {
-    /** Final-turn thinking: the run's action-step count when thinking was last turned off. */
+    /**
+     * Final-turn thinking: the run's action-step count when it last decided an
+     * answer-only iteration (thinking turned off, or held back by
+     * {@link KernelMeta.thinkingOffIneffective}).
+     */
     readonly finalTurnThinkingAtActions?: number;
+    /**
+     * A thinking-off request in this run came back with the model reasoning
+     * anyway (provider-observed `resolvedParams.thinkingSuppressed === false`).
+     * Sticky for the run.
+     */
+    readonly thinkingOffIneffective?: boolean;
   }
+}
+
+/**
+ * Record what the provider observed about a thinking-off request (the stream's
+ * usage event, `resolvedParams.thinkingSuppressed`). Only `false` (the model
+ * reasoned anyway) marks the run; `true` and absent return `state` unchanged,
+ * so a mark is never cleared. Keys only on the observed field, never on a
+ * model id. Pure.
+ */
+export function noteThinkingSuppressed(state: KernelState, thinkingSuppressed: boolean | undefined): KernelState {
+  if (thinkingSuppressed !== false || state.meta.thinkingOffIneffective === true) return state;
+  return transitionState(state, { meta: { ...state.meta, thinkingOffIneffective: true } });
 }
 
 /** Guard name on every final-turn-thinking record (also its `disabledGuards` id). */
 export const FINAL_TURN_THINKING_GUARD = "final_turn_thinking";
+
+/** `metadata.cause` on a held-back opportunity: activity key `guard:final_turn_thinking:pass@not-suppressed`. */
+const NOT_SUPPRESSED = "not-suppressed";
 
 /** The deterministic facts {@link shouldTurnFinalThinkingOff} decides from. */
 export interface FinalTurnThinkingFacts extends AnswerOnlyFacts {
@@ -61,10 +95,12 @@ export interface FinalTurnThinkingFacts extends AnswerOnlyFacts {
   readonly planPosture: boolean;
   readonly toolsWithheld: boolean;
   readonly takenAtActions: number | undefined;
+  /** A thinking-off request earlier in the run did not stop the model's reasoning. */
+  readonly offIneffective: boolean;
 }
 
-/** True when this call's request should carry `thinking: false`. Pure. */
-export function shouldTurnFinalThinkingOff(t: FinalTurnThinkingFacts): boolean {
+/** Every fact except the observed thinking-off outcome holds. Pure. */
+function finalTurnEligible(t: FinalTurnThinkingFacts): boolean {
   return (
     t.enabled &&
     t.thinkingModel &&
@@ -75,6 +111,11 @@ export function shouldTurnFinalThinkingOff(t: FinalTurnThinkingFacts): boolean {
     isAnswerOnly(t) &&
     t.takenAtActions !== t.actions
   );
+}
+
+/** True when this call's request should carry `thinking: false`. Pure. */
+export function shouldTurnFinalThinkingOff(t: FinalTurnThinkingFacts): boolean {
+  return finalTurnEligible(t) && !t.offIneffective;
 }
 
 /** True when the harness has the mechanism on: `"adaptive"` and not disabled by id. */
@@ -109,7 +150,7 @@ export function decideFinalTurnThinking(args: {
       return { state, off: false };
     }
     const facts = answerOnlyFacts(state, input);
-    const off = shouldTurnFinalThinkingOff({
+    const all: FinalTurnThinkingFacts = {
       enabled: true,
       thinkingModel: true,
       providerName: input.providerName,
@@ -118,8 +159,23 @@ export function decideFinalTurnThinking(args: {
       toolsWithheld: args.toolsWithheld,
       ...facts,
       takenAtActions: state.meta.finalTurnThinkingAtActions,
-    });
-    if (!off) return { state, off: false };
+      offIneffective: state.meta.thinkingOffIneffective === true,
+    };
+    if (!finalTurnEligible(all)) return { state, off: false };
+    const stamped = transitionState(state, { meta: { ...state.meta, finalTurnThinkingAtActions: facts.actions } });
+    if (all.offIneffective) {
+      // Held back: the switch was observed not to work for this model. One
+      // record per answer-only opportunity, so the A/B gate sees it.
+      yield* emitGuardFired({
+        taskId: state.taskId,
+        iteration: state.iteration,
+        guard: FINAL_TURN_THINKING_GUARD,
+        outcome: "pass",
+        reason: "thinking-off-not-suppressed",
+        metadata: { cause: NOT_SUPPRESSED, actions: facts.actions },
+      });
+      return { state: stamped, off: false };
+    }
     yield* emitGuardFired({
       taskId: state.taskId,
       iteration: state.iteration,
@@ -128,9 +184,6 @@ export function decideFinalTurnThinking(args: {
       reason: "answer-only-iteration",
       metadata: { thinking: false, toolsKept: args.toolsOnWire, actions: facts.actions },
     });
-    return {
-      state: transitionState(state, { meta: { ...state.meta, finalTurnThinkingAtActions: facts.actions } }),
-      off: true,
-    };
+    return { state: stamped, off: true };
   });
 }

@@ -12,18 +12,23 @@
 // think.ts: the "adaptive" case goes red (no thinking override). Drop the
 // `takenAtActions !== actions` check in shouldTurnFinalThinkingOff: the "only
 // once per tool call" case goes red. Drop `t.thinkingModel &&`: the
-// non-thinking-model case goes red.
+// non-thinking-model case goes red. Drop `&& !t.offIneffective`: the "never
+// again once ... reasoning anyway" case goes red. Drop the
+// noteThinkingSuppressed call in consume-think-stream.ts: the
+// "thinkingSuppressed false" end-to-end case goes red (2 thinking-off calls).
 
 import { afterEach, describe, expect, it } from "bun:test";
-import { Effect, Layer } from "effect";
-import { LLMService, TestLLMService, type CompletionRequest, type TestTurn } from "@reactive-agents/llm-provider";
+import { Effect, Layer, Stream } from "effect";
+import { LLMService, TestLLMService, type CompletionRequest, type StreamEvent, type TestTurn } from "@reactive-agents/llm-provider";
 import { EventBus, EventBusLive } from "@reactive-agents/core";
 import {
   FINAL_TURN_THINKING_GUARD,
   finalTurnThinkingOn,
+  noteThinkingSuppressed,
   shouldTurnFinalThinkingOff,
   type FinalTurnThinkingFacts,
 } from "../../src/kernel/capabilities/reason/final-turn-thinking.js";
+import { initialKernelState } from "../../src/kernel/state/kernel-state.js";
 import { resolveHarnessConfig, type HarnessConfig } from "../../src/harness-config.js";
 import { executeReactive } from "../../src/strategies/reactive.js";
 import { defaultReasoningConfig } from "../../src/types/config.js";
@@ -48,6 +53,7 @@ const BASE: FinalTurnThinkingFacts = {
   inputsRead: true,
   actions: 1,
   takenAtActions: undefined,
+  offIneffective: false,
 };
 
 describe("final-turn thinking: when a call runs with thinking off (pure)", () => {
@@ -78,6 +84,26 @@ describe("final-turn thinking: when a call runs with thinking off (pure)", () =>
     expect(shouldTurnFinalThinkingOff({ ...BASE, takenAtActions: 1 })).toBe(false);
     expect(shouldTurnFinalThinkingOff({ ...BASE, actions: 2, takenAtActions: 1 })).toBe(true);
   });
+
+  it("never again once a thinking-off request in this run came back with the model reasoning anyway", () => {
+    expect(shouldTurnFinalThinkingOff({ ...BASE, offIneffective: true })).toBe(false);
+    expect(shouldTurnFinalThinkingOff({ ...BASE, actions: 2, takenAtActions: 1, offIneffective: true })).toBe(false);
+  });
+});
+
+describe("final-turn thinking: the observed thinking-off outcome (pure)", () => {
+  const state = initialKernelState({ maxIterations: 3, strategy: "react-kernel", kernelType: "react", taskId: "ftt-note" });
+
+  it("only thinkingSuppressed === false marks the run; true and absent leave it as it was", () => {
+    expect(noteThinkingSuppressed(state, false).meta.thinkingOffIneffective).toBe(true);
+    expect(noteThinkingSuppressed(state, true)).toBe(state);
+    expect(noteThinkingSuppressed(state, undefined)).toBe(state);
+  });
+
+  it("sticky for the run: a later suppressed call does not clear it", () => {
+    const marked = noteThinkingSuppressed(state, false);
+    expect(noteThinkingSuppressed(marked, true).meta.thinkingOffIneffective).toBe(true);
+  });
 });
 
 describe("final-turn thinking: resolution (default off)", () => {
@@ -102,8 +128,12 @@ describe("final-turn thinking: resolution (default off)", () => {
   });
 });
 
-/** Records every streamed request; plays `turns` in order. */
-function scriptedModel(turns: readonly TestTurn[]) {
+/**
+ * Records every streamed request; plays `turns` in order. `suppressed`, when
+ * set, is what a provider reports on the usage event of a thinking-off request
+ * (`resolvedParams.thinkingSuppressed`); unset = the provider reports nothing.
+ */
+function scriptedModel(turns: readonly TestTurn[], suppressed?: boolean) {
   const requests: CompletionRequest[] = [];
   const script = TestLLMService([...turns]);
   const layer = Layer.succeed(
@@ -112,7 +142,16 @@ function scriptedModel(turns: readonly TestTurn[]) {
       ...script,
       stream: (req) => {
         requests.push(req);
-        return script.stream(req);
+        if (req.thinking !== false || suppressed === undefined) return script.stream(req);
+        return script.stream(req).pipe(
+          Effect.map((s) =>
+            s.pipe(
+              Stream.map((ev: StreamEvent): StreamEvent =>
+                ev.type === "usage" ? { ...ev, resolvedParams: { ...ev.resolvedParams, thinkingSuppressed: suppressed } } : ev,
+              ),
+            ),
+          ),
+        );
       },
     }),
   );
@@ -130,9 +169,9 @@ const BUDGET = {
 async function run(
   harness: HarnessConfig,
   turns: readonly TestTurn[],
-  opts: { readonly thinkingModel?: boolean; readonly providerName?: string } = {},
+  opts: { readonly thinkingModel?: boolean; readonly providerName?: string; readonly suppressed?: boolean } = {},
 ) {
-  const model = scriptedModel(turns);
+  const model = scriptedModel(turns, opts.suppressed);
   const tools = mockToolServiceLayer({
     execute: () => Effect.succeed({ success: true, result: { finding: EVIDENCE } }),
     getTool: (name: string) => Effect.succeed({ name, description: "test", parameters: PARAMS }),
@@ -215,5 +254,37 @@ describe("end to end: the answer-only call runs with thinking off, tools kept", 
     expect(requests[1]!.thinking).toBe(false);
     expect("thinking" in requests[2]!).toBe(false);
     expect(fired).toHaveLength(1);
+  }, 20000);
+});
+
+describe("end to end: gated on the observed thinking-off outcome (resolvedParams.thinkingSuppressed)", () => {
+  // Two answer-only opportunities: after the first tool call (the reply is not
+  // the answer) and after a second tool call.
+  const TWO_CHANCES: readonly TestTurn[] = [
+    { toolCall: { id: "g1", name: "gather", args: { q: "sales" } } },
+    { text: "Next I will check the east region." },
+    { toolCall: { id: "g2", name: "gather", args: { q: "east region sales" } } },
+    { text: ANSWER },
+  ];
+  const offRequests = (rs: readonly CompletionRequest[]) => rs.filter((r) => r.thinking === false).length;
+
+  it("thinkingSuppressed false: the model reasoned anyway, so no second activation; one pass@not-suppressed record", async () => {
+    const { requests, fired } = await run({ finalTurnThinking: "adaptive" }, TWO_CHANCES, { suppressed: false });
+    expect(requests.length).toBe(4);
+    expect(requests[1]!.thinking).toBe(false);
+    expect(offRequests(requests)).toBe(1);
+    expect(fired.map((f) => f.outcome)).toEqual(["redirect", "pass"]);
+    expect(fired[1]!.metadata).toMatchObject({ cause: "not-suppressed", actions: 2 });
+  }, 20000);
+
+  it("thinkingSuppressed true, or not reported: today's behavior, a second activation after the new tool call", async () => {
+    for (const suppressed of [true, undefined]) {
+      const { requests, fired } = await run({ finalTurnThinking: "adaptive" }, TWO_CHANCES, { suppressed });
+      expect(requests.length).toBe(4);
+      expect(requests[1]!.thinking).toBe(false);
+      expect(requests[3]!.thinking).toBe(false);
+      expect(offRequests(requests)).toBe(2);
+      expect(fired.map((f) => f.outcome)).toEqual(["redirect", "redirect"]);
+    }
   }, 20000);
 });

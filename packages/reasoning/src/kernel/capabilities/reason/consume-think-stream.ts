@@ -19,6 +19,7 @@ import { explainProviderError } from "./provider-error-explain.js";
 import { gatewayStream } from "../../llm-gateway.js";
 import { describeLlmFailure, IN_BAND_STREAM_ERROR_CLASS } from "../../utils/llm-failure.js";
 import { transitionState, type KernelState, type KernelContext } from "../../../kernel/state/kernel-state.js";
+import { noteThinkingSuppressed } from "./final-turn-thinking.js";
 
 /** Locals {@link consumeThinkStream} needs from `handleThinking`. */
 export interface ConsumeThinkStreamParams {
@@ -154,6 +155,9 @@ export function consumeThinkStream(params: ConsumeThinkStreamParams) {
           }
         } else if (event.type === "usage") {
           accumulatedUsage = event.usage;
+          // Did a thinking-off request take effect? Provider-observed; only
+          // `false` marks the run (final-turn-thinking.ts).
+          state = noteThinkingSuppressed(state, event.resolvedParams?.thinkingSuppressed);
         } else if (event.type === "logprobs") {
           accumulatedLogprobs = [...accumulatedLogprobs, ...event.logprobs];
         } else if (event.type === "tool_use_start") {
