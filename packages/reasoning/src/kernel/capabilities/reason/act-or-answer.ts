@@ -36,6 +36,11 @@
  * Record: a `harness_signal` step with a typed `intervention` (the latch reads
  * it; the receipt aggregates it) and one `guard-fired` event
  * (`guard: "act-or-answer"`, `metadata.result`: called | answered | no-call).
+ * Activity keys (trace `mechanismActivity`): a forced iteration that called or
+ * answered is outcome `redirect` (`guard:act-or-answer:redirect`); one that
+ * returned no call, or whose forced request failed, is outcome `pass` with
+ * `metadata.cause: "no-call"` (`guard:act-or-answer:pass@no-call`), so every
+ * activation leaves a key ({@link NO_CALL_ACTIVATION}).
  *
  * Proactive mode (`actOrAnswer: "proactive"`): the retry costs a full extra LLM
  * call per rescue. When the turn is known BEFORE the call to expect an action,
@@ -109,6 +114,14 @@ const FINAL_ANSWER = "final-answer";
 
 /** How the forced retry came out. */
 export type ActOrAnswerResult = "called" | "answered" | "no-call";
+
+/**
+ * Metadata on a no-call activation's `pass` event. The trace drops a `pass`
+ * event from the activity keys unless it names a `cause`; with this one a
+ * forced iteration that returned no call still counts as an activation
+ * (`guard:act-or-answer:pass@no-call`). Record-only: nothing the model sees.
+ */
+const NO_CALL_ACTIVATION = { cause: "no-call" } as const;
 
 /** The consumed-stream shape `consumeThinkStream` returns on success. */
 export type ConsumedThinkStream = Extract<
@@ -447,7 +460,7 @@ export function callThinkActOrAnswer(call: ThinkCallParams, force: ProactiveForc
       guard: ACT_OR_ANSWER_ACTOR,
       outcome: "pass",
       reason: "no-call",
-      metadata: { mode: "proactive", result: "no-call", tools: [], offered: force.forced.schemas.map((s) => s.name), outstanding: force.outstanding, forcedFailed: true },
+      metadata: { mode: "proactive", result: "no-call", tools: [], offered: force.forced.schemas.map((s) => s.name), outstanding: force.outstanding, forcedFailed: true, ...NO_CALL_ACTIVATION },
     });
     // The unforced re-send starts from the turn's state: carry the forced count onto it.
     return { stream: tallied(yield* callThinkWithRecovery(call), { forced: 1 }), proactive: undefined };
@@ -484,7 +497,14 @@ export function settleActOrAnswer(params: ActOrAnswerParams) {
       guard: ACT_OR_ANSWER_ACTOR,
       outcome: result === "no-call" ? "pass" : "redirect",
       reason: result,
-      metadata: { mode: "proactive", result, tools: toolNames, offered: proactive.forced.schemas.map((s) => s.name), outstanding },
+      metadata: {
+        mode: "proactive",
+        result,
+        tools: toolNames,
+        offered: proactive.forced.schemas.map((s) => s.name),
+        outstanding,
+        ...(result === "no-call" ? NO_CALL_ACTIVATION : {}),
+      },
     });
     const record = makeStep(
       "harness_signal",
@@ -600,6 +620,7 @@ function retryActOrAnswer(params: ActOrAnswerParams, first: ConsumedThinkStream,
         offered: forcedSchemas.map((s) => s.name),
         outstanding,
         ...(forced._tag === "failed" ? { retryFailed: true } : {}),
+        ...(result === "no-call" ? NO_CALL_ACTIVATION : {}),
       },
     });
 

@@ -18,7 +18,8 @@ import {
   type StreamEvent,
   type StructuredCompletionRequest,
 } from "@reactive-agents/llm-provider";
-import { EventBus, EventBusLive } from "@reactive-agents/core";
+import { EventBus, EventBusLive, type AgentEvent } from "@reactive-agents/core";
+import { eventActivityKeys, toTraceEvent } from "@reactive-agents/trace";
 import { NativeFCDriver, NativeFCStrategy } from "@reactive-agents/tools";
 import { handleThinking } from "../../../../src/kernel/capabilities/reason/think.js";
 import { handleActing } from "../../../../src/kernel/capabilities/act/act.js";
@@ -157,14 +158,15 @@ function startState(arm: Arm): KernelState {
 
 type Fired = { readonly outcome: string; readonly metadata?: Record<string, unknown> };
 
-async function think(arm: Arm): Promise<{ state: KernelState; requests: CompletionRequest[]; fired: Fired[] }> {
+async function think(arm: Arm): Promise<{ state: KernelState; requests: CompletionRequest[]; fired: Fired[]; raw: AgentEvent[] }> {
   const requests: CompletionRequest[] = [];
   const fired: Fired[] = [];
+  const raw: AgentEvent[] = [];
   const program = Effect.gen(function* () {
     const bus = yield* EventBus;
     yield* bus.subscribe((ev) =>
       ev._tag === "GuardFiredEmitted" && ev.guard === ACT_OR_ANSWER_ACTOR
-        ? Effect.sync(() => { fired.push({ outcome: ev.outcome, metadata: ev.metadata }); })
+        ? Effect.sync(() => { fired.push({ outcome: ev.outcome, metadata: ev.metadata }); raw.push(ev); })
         : Effect.void,
     );
     return yield* handleThinking(startState(arm), context(arm));
@@ -174,8 +176,15 @@ async function think(arm: Arm): Promise<{ state: KernelState; requests: Completi
       Effect.provide(Layer.merge(scriptedLLM(requests, arm.forced ?? callEvents("web-search", { query: "current value" }), arm.unforced), EventBusLive)),
     ),
   );
-  return { state, requests, fired };
+  return { state, requests, fired, raw };
 }
+
+/** The trace activity keys (`mechanismActivity` family) the run's act-or-answer events produce. */
+const activityKeys = (raw: readonly AgentEvent[]): string[] =>
+  raw.flatMap((e, i) => {
+    const t = toTraceEvent(e, i);
+    return t ? [...eventActivityKeys(t)] : [];
+  });
 
 const records = (s: KernelState) =>
   s.steps.filter((st) => st.type === "harness_signal" && st.metadata?.intervention?.actor === ACT_OR_ANSWER_ACTOR);
@@ -403,6 +412,37 @@ describe("act-or-answer proactive — the first request of a turn that must act 
     expect(fired[0]?.metadata).toMatchObject({ mode: "proactive", result: "no-call", forcedFailed: true });
     expect(state.meta.terminatedBy).not.toBe("llm_error");
     expect(state.status).not.toBe("failed");
+  }, 15000);
+});
+
+describe("act-or-answer activity key — every activation leaves one, a no-call one included", () => {
+  // The adaptive gate counts activations by key fragment `guard:act-or-answer:`.
+  // A forced iteration that returned no call is outcome "pass", which
+  // `mechanismActivity` drops unless the event names a cause.
+  const noCall: readonly StreamEvent[] = [
+    { type: "content_complete", content: "still no call", stopReason: "end_turn" },
+    { type: "usage", usage },
+  ];
+
+  it("retry (on) and adaptive: a forced retry with no call keys guard:act-or-answer:pass@no-call", async () => {
+    for (const on of [true, "adaptive"] as const) {
+      const { fired, raw } = await think({ on, forced: noCall });
+      expect(fired).toHaveLength(1);
+      expect(fired[0]?.metadata?.result).toBe("no-call");
+      expect(activityKeys(raw)).toEqual(["guard:act-or-answer:pass@no-call"]);
+    }
+  }, 15000);
+
+  it("a forced retry that called keeps its redirect key", async () => {
+    const { raw } = await think({ on: "adaptive" });
+    expect(activityKeys(raw)).toEqual(["guard:act-or-answer:redirect"]);
+  }, 15000);
+
+  it("proactive: a no-call forced request and a rejected forced request both key an activation", async () => {
+    const noCallRun = await think({ on: "proactive", forced: noCall });
+    expect(activityKeys(noCallRun.raw)).toEqual(["guard:act-or-answer:pass@no-call", "guard:act-or-answer:pass@no-call"]);
+    const failed = await think({ on: "proactive", forced: "fail" });
+    expect(activityKeys(failed.raw)[0]).toBe("guard:act-or-answer:pass@no-call");
   }, 15000);
 });
 

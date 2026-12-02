@@ -35,6 +35,7 @@ import {
   type CompletionRequest,
   type StructuredCompletionRequest,
   type LLMMessage,
+  type ProviderTimings,
   type StreamEvent,
   type StopReason,
 } from "@reactive-agents/llm-provider";
@@ -145,6 +146,12 @@ type PartialCompletion = {
   readonly attempts?: readonly StructuredAttemptReport[];
   /** `stream` only: ms from request start to the first output delta. */
   readonly firstTokenMs?: number;
+  /**
+   * Server-measured load / prefill / decode split (`CompletionResponse.timings`
+   * on complete(), the `usage` event on stream()). Rides the exchange verbatim;
+   * absent when the provider measures none.
+   */
+  readonly timings?: ProviderTimings;
 };
 
 /**
@@ -320,6 +327,7 @@ function emitForRequestWith(
         : {}),
       ...(typeof fullResponse?.thinkingChars === "number" ? { thinkingChars: fullResponse.thinkingChars } : {}),
       ...(fullResponse?.attempts !== undefined ? { attempts: fullResponse.attempts } : {}),
+      ...(fullResponse?.timings !== undefined ? { timings: fullResponse.timings } : {}),
     },
   }).pipe(Effect.zipRight(contextPressure));
 }
@@ -544,6 +552,7 @@ export const makeObservableLLM = (
               toolCalls: { name: string; id: string; argsJson: string }[];
               usage?: PartialCompletion["usage"];
               resolvedParams?: PartialCompletion["resolvedParams"];
+              timings?: ProviderTimings;
               stopReason?: StopReason;
               thinking?: string;
               /** In-band stream `error` event message (the stream itself ends successfully). */
@@ -624,6 +633,8 @@ export const makeObservableLLM = (
                         ...(typeof event.resolvedParams?.contextWindow === "number"
                           ? { resolvedParams: { contextWindow: event.resolvedParams.contextWindow } }
                           : {}),
+                        // Load / prefill / decode split, when the provider measures it.
+                        ...(event.timings !== undefined ? { timings: event.timings } : {}),
                         usage: {
                           inputTokens: event.usage.inputTokens,
                           outputTokens: event.usage.outputTokens,
@@ -712,6 +723,7 @@ export const makeObservableLLM = (
                       toolCalls,
                       usage: s.usage,
                       ...(s.resolvedParams ? { resolvedParams: s.resolvedParams } : {}),
+                      ...(s.timings ? { timings: s.timings } : {}),
                       // W1.4 forensics: hand the accumulated reasoning to the
                       // exchange emitter, which caps it to a preview. Only
                       // when non-empty — no-thinking streams keep the exact

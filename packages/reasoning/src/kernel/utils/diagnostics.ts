@@ -28,6 +28,7 @@ import {
   EXCHANGE_SYSTEM_PROMPT_MAX,
   EXCHANGE_MESSAGE_MAX,
   billedInputTokens,
+  type ProviderTimings,
 } from "@reactive-agents/llm-provider";
 
 // ── KernelStateLike ─────────────────────────────────────────────────────────
@@ -605,6 +606,8 @@ export function emitLLMExchange(args: ExchangeAttribution & {
     readonly attempts?: readonly StructuredAttemptReport[];
     /** Set on a FAILED call: provider error class + message (G2). Rides the exchange verbatim. */
     readonly error?: { readonly class: string; readonly message: string };
+    /** Provider-measured load / prefill / decode split (llm-provider `ProviderTimings`). Rides the exchange verbatim. */
+    readonly timings?: ProviderTimings;
   };
 }): Effect.Effect<void, never> {
   return Effect.gen(function* () {
@@ -659,6 +662,7 @@ export function emitLLMExchange(args: ExchangeAttribution & {
       ...(args.response.attempts !== undefined && args.response.attempts.length > 0
         ? { attempts: args.response.attempts }
         : {}),
+      ...(args.response.timings !== undefined ? { timings: args.response.timings } : {}),
     };
 
     // The two W1.4 forensics fields are declared on BOTH sides of the wire:
