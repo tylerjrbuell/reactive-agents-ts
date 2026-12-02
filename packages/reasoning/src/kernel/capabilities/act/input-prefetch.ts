@@ -16,7 +16,11 @@
  *    policy and the act-time guard chain, and needs no approval;
  *  - each file exists, is a regular file inside the run's file roots
  *    (additional roots included), is not a credential path, and fits a size
- *    budget scaled to the context window ({@link prefetchBudget}).
+ *    budget scaled to the context window ({@link prefetchBudget});
+ *  - every named input qualifies (all or nothing). When some would read and
+ *    any other is skipped, none is read: state is unchanged and one `pass`
+ *    event with `metadata.cause: "partial"` lists the skipped inputs (activity
+ *    key `guard:input-prefetch:pass@partial`).
  * A task with no qualifying file is untouched (no step, message or event).
  *
  * Execution goes through the one tool execution boundary
@@ -262,6 +266,23 @@ export function prefetchNamedInputs(
       calls.push(call);
     }
     if (calls.length === 0) return state;
+    // All or nothing: a partial prefetch misleads. Shown some of the task's
+    // inputs as "the task's named inputs", a model can act on them as the
+    // whole set and never read the rest (adaptive A/B 2026-12-02: a task named
+    // "notes-1.txt through notes-6.txt", two were read, the model wrote all six
+    // outputs from two). So any skipped input means no read; the event records
+    // the skipped list so the trace shows why.
+    if (skipped.length > 0) {
+      yield* emitGuardFired({
+        taskId: state.taskId,
+        iteration: state.iteration,
+        guard: INPUT_PREFETCH_GUARD,
+        outcome: "pass",
+        reason: "not every named input could be read, so the harness read none",
+        metadata: { cause: "partial", tool: PREFETCH_READ_TOOL, readable: calls.map((c) => String(c.arguments.path)), skipped, budget },
+      });
+      return state;
+    }
 
     const sharedScratchpad = yield* Ref.get(yield* currentScratchpadStore);
     for (const [k, v] of state.scratchpad) sharedScratchpad.set(k, v);

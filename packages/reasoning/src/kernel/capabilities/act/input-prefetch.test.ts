@@ -12,6 +12,9 @@
 //   3. INACTIVE: off, or nothing qualifies (no named input, missing file,
 //      outside the roots, over budget, approval-gated, no read tool): the
 //      first model request is byte-identical to the off arm and no event fires.
+//   4. ALL-OR-NOTHING: when some named inputs would read and any other is
+//      skipped, none is read (first request equals the off arm's) and one
+//      pass event with cause "partial" lists the skipped inputs.
 
 import { afterAll, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
@@ -46,6 +49,7 @@ fs.writeFileSync(path.join(ROOT, "mean.txt"), "stale");
 fs.writeFileSync(path.join(ROOT, "medium.csv"), "x".repeat(20_000));
 for (const name of ["part-a.csv", "part-b.csv", "part-c.csv"]) fs.writeFileSync(path.join(ROOT, name), "y".repeat(12_000));
 fs.writeFileSync(path.join(OUTSIDE, "secret-data.csv"), "nope");
+for (const name of ["a.txt", "c.txt"]) fs.writeFileSync(path.join(ROOT, name), "note\n");
 afterAll(() => {
   fs.rmSync(ROOT, { recursive: true, force: true });
   fs.rmSync(OUTSIDE, { recursive: true, force: true });
@@ -228,10 +232,14 @@ describe("WIRING: on, a task-named existing input is read before the first model
     expect(result).toBe(call + 1);
   });
 
-  it("the total budget stops the files that would exceed it, and the event says why", async () => {
-    const c = await run({ task: "Merge part-a.csv, part-b.csv and part-c.csv into one summary." });
-    expect(c.executed).toHaveLength(2);
-    expect(c.guards[0]?.metadata?.paths).toEqual(["part-a.csv", "part-b.csv"]);
+  it("a file over the total budget makes the prefetch partial: nothing is read, one pass@partial event says why", async () => {
+    const task = "Merge part-a.csv, part-b.csv and part-c.csv into one summary.";
+    const c = await run({ task });
+    const off = await run({ task, harness: OFF });
+    expect(c.executed).toHaveLength(0);
+    expect(stable(c.firstRequest)).toBe(stable(off.firstRequest));
+    expect(c.guards).toHaveLength(1);
+    expect(c.guards[0]?.metadata?.cause).toBe("partial");
     expect(JSON.stringify(c.guards[0]?.metadata?.skipped)).toContain("part-c.csv");
   });
 
@@ -248,6 +256,28 @@ describe("WIRING: on, a task-named existing input is read before the first model
     expect(c.guards).toHaveLength(1);
     expect(c.guards[0]?.metadata?.paths).toEqual(["readings.csv"]);
     expect(c.executed.some((e) => e.includes("mean.txt"))).toBe(false);
+  });
+});
+
+// All-or-nothing (adaptive A/B 2026-12-02, h3-todo-heavy): a task named
+// "notes-1.txt through notes-6.txt"; the prefetch read notes-1 and notes-6,
+// skipped the pattern "notes-N.txt", and the model, shown two of six inputs
+// as the task's inputs, wrote all six outputs without reading the rest.
+describe("ALL-OR-NOTHING: any skipped named input means no input is read", () => {
+  it("a range plus a pattern name where only the endpoints exist: no read, thread unchanged, one pass@partial event", async () => {
+    const task = "Summarize a.txt through c.txt, one summary per file named x-N.txt.";
+    const on = await run({ task });
+    const off = await run({ task, harness: OFF });
+    expect(on.executed).toHaveLength(0);
+    expect(stable(on.firstRequest)).toBe(stable(off.firstRequest));
+    expect(on.pass.steps.some((s) => s.metadata?.intervention?.actor === INPUT_PREFETCH_ACTOR)).toBe(false);
+    expect(on.guards).toHaveLength(1);
+    const g = on.guards[0] as { outcome?: string; metadata?: Record<string, unknown> };
+    expect(g.outcome).toBe("pass");
+    expect(g.metadata?.cause).toBe("partial");
+    const skipped = JSON.stringify(g.metadata?.skipped);
+    expect(skipped).toContain("x-N.txt");
+    expect(skipped).toContain("not an existing file");
   });
 });
 
