@@ -24,6 +24,7 @@
   import { freshChatPayload } from "$lib/chat-defaults.js";
   import { fetchModelsForProvider, type UiModelOption } from "$lib/framework-models.js";
   import { modelHref } from "$lib/model-link.js";
+  import { emptyProviderState } from "$lib/provider-links.js";
   import { loadProviders } from "$lib/providers.js";
   import { runNameOf, type RunRow } from "$lib/runs-table.js";
   import { keyEnvOf } from "$lib/settings-page.js";
@@ -51,6 +52,8 @@
   let cap = $state<ModelCapability | null>(null);
   let capError = $state<string | null>(null);
   let models = $state<UiModelOption[]>([]);
+  let modelsLoading = $state(false);
+  let modelsError = $state<string | undefined>(undefined);
   const MODEL_SORTS: { value: ModelListSort; label: string }[] = [
     { value: "default", label: "Provider order" },
     { value: "price", label: "Lowest price" },
@@ -73,6 +76,8 @@
     cap = null;
     capError = null;
     models = [];
+    modelsLoading = false;
+    modelsError = undefined;
     modelRuns = [];
     speed = null;
     calibration = undefined;
@@ -100,7 +105,13 @@
         .then((rows) => { if (!cancelled) modelRuns = runsOnModel(rows, p, m); })
         .catch(() => {});
     } else {
-      void fetchModelsForProvider(p).then((r) => { if (!cancelled) models = r.options; });
+      modelsLoading = true;
+      void fetchModelsForProvider(p).then((r) => {
+        if (cancelled) return;
+        models = r.options;
+        modelsError = r.error;
+        modelsLoading = false;
+      });
     }
     return () => { cancelled = true; };
   });
@@ -135,7 +146,7 @@
       <PageHeader title={model || providerLabel || provider}>
         {#snippet lead()}
           <nav class="mp-crumbs" aria-label="Breadcrumb">
-            <a href="/settings#defaults">Settings</a>
+            <a href="/settings#providers">Settings</a>
             <span aria-hidden="true">›</span>
             {#if model}
               <a href="/models/{encodeURIComponent(provider)}">{providerLabel || provider}</a>
@@ -233,8 +244,11 @@
         </SettingsGroup>
       {:else}
         <SettingsGroup id="models" title="Models" description="Pick a model to see its capabilities. Prices are per million input / output tokens.">
-          {#if models.length === 0}
-            <p class="mp-empty" role="status">No models listed for this provider.</p>
+          {#if modelsLoading}
+            <p class="mp-empty" role="status">Loading models…</p>
+          {:else if models.length === 0}
+            {@const empty = emptyProviderState({ provider, keyEnv, error: modelsError })}
+            <p class="mp-empty" role="status">{empty.text}{#if empty.action} <a class="mp-empty-link" href={empty.action.href}>{empty.action.label}</a>{/if}</p>
           {:else}
             <div class="mp-sort">
               <Select id="models-sort" bind:value={modelSort} options={MODEL_SORTS} aria-label="Sort models" />
@@ -289,6 +303,7 @@
   .mp-warn { margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-warn); }
   .mp-muted, .mp-empty { margin: 0; font-size: var(--cortex-t-sm); color: var(--cortex-text-3); }
   .mp-empty { padding: 16px; }
+  .mp-empty-link { color: var(--cortex-accent); }
   .mp-data { font-family: var(--cortex-font-data); font-size: var(--cortex-t-xs); font-variant-numeric: tabular-nums; color: var(--cortex-text); }
   .mp-run {
     display: grid;

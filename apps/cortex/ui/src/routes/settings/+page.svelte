@@ -14,6 +14,7 @@
   import { settings as settingsStore, DEFAULTS, type CortexSettings } from "$lib/stores/settings.js";
   import { MOTION_OPTIONS, parseMotion } from "$lib/motion.js";
   import { THEME_OPTIONS, parseTheme } from "$lib/theme.js";
+  import { providerModelsLink } from "$lib/provider-links.js";
   import { keyRowLabelOf } from "$lib/provider-keys.js";
   import { aboutVersionsOf, keyEnvOf, savePatchOf, SETTINGS_SECTIONS, type AboutVersions } from "$lib/settings-page.js";
   import OllamaEndpointRow from "$lib/components/settings/OllamaEndpointRow.svelte";
@@ -243,6 +244,9 @@
                 {providerLabelOf(localSettings.defaultProvider)} needs a key: <code>{providerKeyEnv}</code> in the server's environment, or one saved under Providers.
               {:else}
                 Local and self-hosted providers need no key.
+              {/if}
+              {#if providerModelsLink(localSettings.defaultProvider)}
+                <a class="st-link" href={providerModelsLink(localSettings.defaultProvider)}>Models</a>
               {/if}
             {/snippet}
             {#snippet control()}

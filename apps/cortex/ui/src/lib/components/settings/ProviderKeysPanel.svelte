@@ -20,6 +20,7 @@
     withStatus,
     type ProviderKeyStatus,
   } from "$lib/provider-keys.js";
+  import { providerModelsLink } from "$lib/provider-links.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Badge from "$lib/components/kit/Badge.svelte";
   import Input from "$lib/components/kit/Input.svelte";
@@ -160,6 +161,7 @@
         <div class="pk-controls">
           <Badge tone={row.badge.tone}>{row.badge.text}</Badge>
           {#if s.stored}<span class="pk-mask">{s.stored.masked}</span>{/if}
+          {#if providerModelsLink(s.provider)}<a class="pk-link" href={providerModelsLink(s.provider)} aria-label="{labelOf(s.provider)} models">Models</a>{/if}
           {#if editing !== s.provider}
             <Button size="sm" onclick={() => openForm(s.provider)}>{s.stored ? "Replace" : "Add key"}</Button>
             <Button size="sm" variant="ghost" disabled={busy === s.provider || s.source === "none"} onclick={() => test(s.provider)}>Test</Button>
@@ -225,6 +227,7 @@
   .pk-help :global(code) { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); word-break: break-all; }
   .pk-warn { color: var(--cortex-warn); }
   .pk-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+  .pk-link { font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
   .pk-mask { font-family: var(--cortex-font-data); font-size: var(--cortex-t-2xs); color: var(--cortex-text-2); }
   .pk-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .pk-form :global(input) { flex: 1; min-width: 220px; }

@@ -18,6 +18,7 @@
     ollamaSettingsApi,
     type OllamaSettingsView,
   } from "$lib/ollama-endpoint.js";
+  import { providerModelsLink } from "$lib/provider-links.js";
   import Button from "$lib/components/kit/Button.svelte";
   import Input from "$lib/components/kit/Input.svelte";
   import SettingsRow from "./SettingsRow.svelte";
@@ -76,6 +77,7 @@
       <div class="acts">
         <Button size="sm" variant={isCloudEndpoint(value) ? "primary" : "ghost"} onclick={() => (value = OLLAMA_CLOUD_ENDPOINT)}>Ollama Cloud</Button>
         <Button size="sm" variant="ghost" onclick={() => (value = "")}>Local</Button>
+        <a class="ml" href={providerModelsLink("ollama")} aria-label="Ollama models">Models</a>
         <Button size="sm" variant="primary" disabled={busy || !dirty} onclick={() => void apply()}>{busy ? "Saving" : "Apply"}</Button>
       </div>
     </div>
@@ -84,5 +86,6 @@
 
 <style>
   .ep { display: grid; gap: 8px; }
-  .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .ml { font-size: var(--cortex-t-xs); color: var(--cortex-accent); }
 </style>
