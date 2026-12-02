@@ -30,7 +30,8 @@ import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
 import { runPass } from "../../src/kernel/loop/run-pass.js";
 import type { KernelInput, KernelRunOptions } from "../../src/kernel/state/kernel-state.js";
 import { getRecoveryHint, isArgumentValidationError } from "../../src/kernel/capabilities/act/recovery-hint.js";
-import { formatToolParametersForRecovery, type ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
+import type { ToolSchema } from "../../src/kernel/capabilities/attend/tool-formatting.js";
+import { formatToolParametersForRecovery } from "../../src/kernel/capabilities/attend/recovery-schema.js";
 
 const CREATE = "notion/notion-create-pages";
 const UPDATE = "notion/notion-update-page";
@@ -140,6 +141,8 @@ describe("a validation failure shows the failing tool's parameter schema", () =>
     expect(first).toContain("content: string");
     // Enum values are part of the shape.
     expect(first).toContain("draft");
+    // The path the server named (`pages.0`) gets its own subschema, first.
+    expect(first).toContain("At pages.0 the tool expects: object {properties: object, required; content: string}.");
   });
 
   it("the rendered schema is bounded", () => {

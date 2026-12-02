@@ -10,7 +10,8 @@
  * that file under the 1,000-LOC new-giant bar.
  */
 
-import { formatToolParametersForRecovery, type ToolSchema } from "../attend/tool-formatting.js";
+import type { ToolSchema } from "../attend/tool-formatting.js";
+import { formatErrorPathSchemas, formatToolParametersForRecovery, resolveErrorPaths } from "../attend/recovery-schema.js";
 
 /** The recovery tool a failed file path points at, when the agent has it. */
 const LIST_DIRECTORY_TOOL = "list-directory";
@@ -122,8 +123,14 @@ export function getRecoveryHint(
   // "Review the expected parameters above" pointed at nothing the model could
   // use: recorded run 01M8QTCZ80WW9NVSETNA2QCXP3 (2026-12-01) retried
   // notion-create-pages with a second wrong guess.
+  // The subschema at each path the error names comes first, in full: the
+  // whole-tool list alone flattened `pages[].properties.<key>` to `object`
+  // (learning audit 2026-12-02, run 01M8T5D34AKW77R2Y8W7VXD6KJ).
   if (toolSchema !== undefined && isArgumentValidationError(errorMsg)) {
-    return ` → Check argument format against ${formatToolParametersForRecovery(toolSchema)}. Fix the arguments to match and call ${toolName} again.`;
+    const paths = resolveErrorPaths(toolSchema, errorMsg);
+    const atPaths = formatErrorPathSchemas(paths);
+    const named = new Set(paths.map((p) => p.parameter));
+    return ` → ${atPaths}Check argument format against ${formatToolParametersForRecovery(toolSchema, named)}. Fix the arguments to match and call ${toolName} again.`;
   }
 
   // File not found. "Verify the file exists" was advice the model could not

@@ -609,10 +609,17 @@ export function executeToolCall(
           const hint = getRecoveryHint(toolRequest.tool, msg, config?.exposedToolNames);
           return toolService.getTool(toolRequest.tool).pipe(
             Effect.map((toolDef) => {
+              // With the tool's own schema, an argument rejection gets the
+              // path-addressed shape (recovery-schema.ts), as the native path does.
+              const schemaHint = getRecoveryHint(toolRequest.tool, msg, config?.exposedToolNames, {
+                name: toolRequest.tool,
+                description: "",
+                parameters: toolDef.parameters,
+              });
               const paramHints = toolDef.parameters
                 .map((p) => `"${p.name}": "${p.type}${p.required ? ", required" : ", optional"}"`)
                 .join(", ");
-              const content = `[Tool error: ${msg}${hint}] Expected: ${toolRequest.tool}({${paramHints}})`;
+              const content = `[Tool error: ${msg}${schemaHint}] Expected: ${toolRequest.tool}({${paramHints}})`;
               return {
                 content,
                 observationResult: makeObservationResult(toolRequest.tool, false, content),
