@@ -1,5 +1,7 @@
 ---
 title: Intelligent Context Synthesis
+type: explanation
+mixed: true
 description: >-
   Optional kernel pass that rewrites the reasoning transcript between iterations
   — templates or LLM — with per-strategy overrides.

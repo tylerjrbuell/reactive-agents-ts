@@ -37,6 +37,18 @@
         "date"
       ]
     },
+    "type": {
+      "type": "string",
+      "enum": [
+        "tutorial",
+        "how-to",
+        "explanation",
+        "reference"
+      ]
+    },
+    "mixed": {
+      "type": "boolean"
+    },
     "topic": {
       "type": "string",
       "enum": [

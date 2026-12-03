@@ -1,5 +1,6 @@
 ---
 title: Security Hardening
+type: how-to
 description: >-
   Practical hardening checklist for production agents, tools, and MCP
   transports.

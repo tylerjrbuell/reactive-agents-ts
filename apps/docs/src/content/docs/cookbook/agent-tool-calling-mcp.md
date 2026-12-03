@@ -1,5 +1,6 @@
 ---
 title: Build an AI Agent with Tool Calling and MCP in TypeScript
+type: tutorial
 description: >-
   A hands-on TypeScript tutorial for building an AI agent with function calling
   and Model Context Protocol (MCP). Define your own tools with the tool()

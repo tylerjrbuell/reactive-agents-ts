@@ -6,7 +6,9 @@
  * Each group is one top-level sidebar group: same name, same order as the
  * `sidebar` array in `astro.config.mjs`. `tests/docs-map-sync.test.ts` fails
  * when the names or the order drift, or when a link points at a page that does
- * not exist or is filed under another sidebar group. Every href is a route
+ * not exist or is filed under another sidebar group. Reference pages (rax
+ * diagnose, the examples catalog) are filed under Reference, like in the
+ * sidebar. Every href is a route
  * with a trailing slash (links in components are not covered by
  * starlight-links-validator).
  */
@@ -71,7 +73,6 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
     links: [
       { text: "Observability", href: "/features/observability/" },
       { text: "OpenTelemetry Tracing", href: "/features/observe/" },
-      { text: "Diagnose a Run", href: "/reference/cli/diagnose/" },
       { text: "Snapshot & Replay", href: "/features/snapshot-replay/" },
       { text: "Verification", href: "/features/verification/" },
       { text: "Evaluation", href: "/features/eval/" },
@@ -137,7 +138,6 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
     links: [
       { text: "Troubleshooting", href: "/guides/troubleshooting/" },
       { text: "FAQ", href: "/guides/faq/" },
-      { text: "Examples", href: "/guides/examples/" },
       { text: "What's New", href: "/guides/whats-new/" },
     ],
   },
@@ -148,8 +148,10 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
       { text: "Configuration", href: "/reference/configuration/" },
       { text: "CLI Commands", href: "/reference/cli/" },
       { text: "rax run", href: "/reference/cli/run/" },
+      { text: "Diagnose a Run", href: "/reference/cli/diagnose/" },
       { text: "Cheatsheet", href: "/reference/cheatsheet/" },
       { text: "Glossary", href: "/reference/glossary/" },
+      { text: "Examples", href: "/guides/examples/" },
     ],
   },
 ];

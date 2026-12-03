@@ -1,5 +1,6 @@
 ---
 title: Testing Agents
+type: how-to
 description: >-
   Patterns for testing agents deterministically with the test provider and
   Effect layers.

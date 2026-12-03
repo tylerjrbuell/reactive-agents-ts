@@ -1,5 +1,6 @@
 ---
 title: Composable Kernel Architecture
+type: explanation
 description: >-
   ThoughtKernel abstraction, KernelRunner universal loop, and custom kernel
   registration via StrategyRegistry.

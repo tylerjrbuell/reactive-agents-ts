@@ -108,7 +108,8 @@ export function llmsDetails({ pages, version }: LlmsEntryInput): string {
 
   const grouped = new Map<string, DocsPage[]>();
   for (const page of pages) {
-    const label = SECTIONS.find(([prefix]) => page.slug.startsWith(prefix))?.[1] ?? "Other";
+    // `${slug}/` so a section's own index page ("cookbook", "reference") lands in its section.
+    const label = SECTIONS.find(([prefix]) => `${page.slug}/`.startsWith(prefix))?.[1] ?? "Other";
     grouped.set(label, [...(grouped.get(label) ?? []), page]);
   }
   const order = [...SECTIONS.map(([, label]) => label), "Other"];

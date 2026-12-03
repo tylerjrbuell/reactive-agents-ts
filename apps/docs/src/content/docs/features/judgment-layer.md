@@ -1,5 +1,7 @@
 ---
 title: Judgment Layer
+type: how-to
+mixed: true
 stability: experimental
 description: >-
     Calibrated typed judgments (Choice/Score/Noul) via @reactive-agents/judgment

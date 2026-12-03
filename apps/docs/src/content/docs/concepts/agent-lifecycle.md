@@ -1,5 +1,6 @@
 ---
 title: Agent Lifecycle
+type: explanation
 description: >-
   The run lifecycle: the 12 lifecycle phases the runtime takes every run
   through, each wired to its service when enabled.

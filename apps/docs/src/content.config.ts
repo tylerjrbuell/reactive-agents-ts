@@ -4,6 +4,7 @@ import { docsSchema } from "@astrojs/starlight/schema";
 import { docsLoaderWithMeta } from "./content/docs-loader-with-meta";
 import { starlightSafeSkillsLoader } from "./content/skills-loader";
 import { STABILITY_TIERS } from "./content/indicators";
+import { DOC_KINDS } from "./content/doc-kinds";
 
 /** Controlled `topic` values for the Related block (Docs-IA-Proposal section c). */
 const DOC_TOPICS = [
@@ -53,6 +54,14 @@ export const collections = {
         // section c) and up to 4 hand-picked related slugs (e.g. "guides/memory").
         // RelatedPages.astro renders them; with no `related` it falls back to other
         // pages that share the topic.
+        // Diátaxis kind, one per page; PageTitle.astro shows it as a badge.
+        // Required: the loader (docs-loader-with-meta.ts) fails the build on a
+        // page without it. It is optional here only because the release notes
+        // are exempt for now (KIND_EXEMPT_PREFIXES in content/doc-kinds.ts).
+        // `mixed: true` marks a page that clearly mixes kinds; `type` is then
+        // the dominant one.
+        type: z.enum(DOC_KINDS).optional(),
+        mixed: z.boolean().optional(),
         topic: z.enum(DOC_TOPICS).optional(),
         related: z.array(z.string()).max(4).optional(),
         // Curated Q&A -> Schema.org FAQPage JSON-LD

@@ -1,5 +1,6 @@
 ---
 title: "ReactiveAgent: chat, sessions and run control"
+type: reference
 description: >-
   Reference for chat, sessions, resume, pause, stop, approvals and the runtime handles for memory, skills, judgment and dynamic tools on a ReactiveAgent.
 sidebar:

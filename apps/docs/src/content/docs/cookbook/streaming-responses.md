@@ -1,5 +1,6 @@
 ---
 title: Streaming Responses
+type: how-to
 description: >-
   Stream tokens in real time, show iteration progress, and handle cancellation
   with agent.runStream().

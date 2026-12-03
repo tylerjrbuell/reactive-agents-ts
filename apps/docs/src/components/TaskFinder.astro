@@ -4,6 +4,10 @@
  * One link per task, each to the one canonical page for that task. Every link
  * fires `home_task_<n>` through umami-deep.js (catalog: wiki/Reference/Umami-Events.md).
  * Add a task here only when a canonical page exists for it.
+ *
+ * `data-ra-hub-marked="skip"` opts the links out of the New/Updated dots that
+ * NewContentMarkers adds to hub lists (as DocsMap.astro does): three tiles
+ * carried a coloured dot with no legend on the home page.
  */
 const tasks = [
   { text: "Build my first agent in 5 minutes", href: "/guides/quickstart/" },
@@ -23,7 +27,7 @@ const tasks = [
   <h2 id="ra-tasks-h" class="ra-tasks-h">I want to...</h2>
   <ul class="ra-tasks-list">
     {tasks.map((t, i) => (
-      <li><a href={t.href} data-ra-task={i + 1}>{t.text}</a></li>
+      <li><a href={t.href} data-ra-task={i + 1} data-ra-hub-marked="skip">{t.text}</a></li>
     ))}
   </ul>
 </section>
@@ -64,24 +68,20 @@ const tasks = [
     align-items: center;
     flex: 1;
     min-height: 3.5rem;
-    padding: 0.75rem 2.1rem 0.75rem 1rem;
+    padding: 0.75rem 1rem;
     border: 1px solid var(--sl-color-hairline);
     border-radius: 0.5rem;
     text-decoration: none;
     line-height: 1.35;
     color: var(--sl-color-white);
   }
-  /* New/Updated dot (injected after the link by NewContentMarkers): pin it
-     inside the tile instead of letting it sit on the border. */
-  .ra-tasks-list :global(.ra-marker-icon) {
-    position: absolute;
-    top: 50%;
-    right: 0.9rem;
-    margin: 0;
-    transform: translateY(-50%);
-  }
-  .ra-tasks-list :global(.ra-marker-icon:hover) {
-    transform: translateY(-50%) scale(1.25);
+  /* Phones: the scroll-to-top button sits at the right edge (custom.css,
+     47 px wide, 12 px from the edge). Keep the label clear of that strip so
+     the button never covers task text as the list scrolls past it. */
+  @media (max-width: 640px) {
+    .ra-tasks-list a {
+      padding-right: 3rem;
+    }
   }
   .ra-tasks-list a:hover,
   .ra-tasks-list a:focus-visible {

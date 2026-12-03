@@ -1,5 +1,6 @@
 ---
 title: rax diagnose
+type: reference
 description: Forensic CLI for recorded JSONL traces - list, replay, grep, diff, debrief, signals, cause and attribute subcommands.
 topic: cli
 related:

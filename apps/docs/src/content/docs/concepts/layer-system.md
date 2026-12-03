@@ -1,5 +1,6 @@
 ---
 title: Layer System
+type: explanation
 description: How the composable layer system works.
 topic: concepts
 related:

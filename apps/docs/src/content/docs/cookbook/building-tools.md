@@ -1,5 +1,6 @@
 ---
 title: 'Advanced Custom Tools'
+type: how-to
 description: >-
   The deeper-control path for custom tools — raw ToolDefinition objects,
   side-effecting tools with Effect-native handlers, and a manual approval

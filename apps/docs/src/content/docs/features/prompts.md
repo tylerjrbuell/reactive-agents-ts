@@ -1,5 +1,6 @@
 ---
 title: Prompt Templates
+type: how-to
 stability: stable
 description: >-
   Version-controlled prompt templates with variable interpolation and

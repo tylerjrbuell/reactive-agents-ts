@@ -222,20 +222,30 @@ export default defineConfig({
             // on one screen (Starlight expands the group holding the current page).
             // Badges are never written here: stability and New/Updated come from
             // page frontmatter via route-middleware.ts.
+            //
+            // Structure rules (Diátaxis inside the domain groups), enforced by
+            // tests/docs-structure.test.ts from src/content/docs-structure.ts:
+            // groups nest at most 2 deep (3 under Cortex Studio); a group has 2
+            // to 9 direct items; every top-level group opens on an "Overview"
+            // link ("Introduction" in Get Started); the links of a group run
+            // tutorial, how-to, explanation by each page's `type` frontmatter;
+            // reference pages are listed only under Reference; every page has
+            // exactly one entry.
             sidebar: [
                 {
                     label: 'Get Started',
                     items: [
+                        // Overview first, then tutorials, how-to guides, explanation.
                         { label: 'Introduction', link: 'guides/introduction/' },
-                        { label: 'Installation', link: 'guides/installation/' },
                         { label: 'Quickstart', link: 'guides/quickstart/' },
-                        {
-                            label: 'Scaffold a Project',
-                            link: 'features/create-reactive-agent/',
-                        },
                         {
                             label: 'Your First Agent',
                             link: 'guides/your-first-agent/',
+                        },
+                        { label: 'Installation', link: 'guides/installation/' },
+                        {
+                            label: 'Scaffold a Project',
+                            link: 'features/create-reactive-agent/',
                         },
                         {
                             label: 'Choosing a Stack',
@@ -249,11 +259,11 @@ export default defineConfig({
                             label: 'Compare',
                             collapsed: true,
                             items: [
-                                { label: 'Benchmarks', link: 'features/benchmarks/' },
                                 {
                                     label: 'Migrating from LangChain',
                                     link: 'guides/migrating-from-langchain/',
                                 },
+                                { label: 'Benchmarks', link: 'features/benchmarks/' },
                                 {
                                     label: 'vs. LangGraph',
                                     link: 'guides/reactive-agents-vs-langgraph/',
@@ -279,14 +289,21 @@ export default defineConfig({
                     label: 'Build',
                     collapsed: true,
                     items: [
+                        { label: 'Overview', link: 'guides/build/' },
                         {
-                            label: 'LLM Providers',
-                            link: 'features/llm-providers/',
-                        },
-                        { label: 'Local Models', link: 'guides/local-models/' },
-                        {
-                            label: 'Local Model Performance',
-                            link: 'features/local-model-performance/',
+                            label: 'Models',
+                            collapsed: true,
+                            items: [
+                                {
+                                    label: 'LLM Providers',
+                                    link: 'features/llm-providers/',
+                                },
+                                { label: 'Local Models', link: 'guides/local-models/' },
+                                {
+                                    label: 'Local Model Performance',
+                                    link: 'features/local-model-performance/',
+                                },
+                            ],
                         },
                         { label: 'Prompts', link: 'features/prompts/' },
                         {
@@ -302,7 +319,6 @@ export default defineConfig({
                                 { label: 'Execution and Results', link: 'guides/tools/execution-and-results/' },
                             ],
                         },
-                        { label: 'Memory', link: 'guides/memory/' },
                         {
                             label: 'Typed Structured Output',
                             link: 'guides/structured-output/',
@@ -315,10 +331,12 @@ export default defineConfig({
                             label: 'Streaming Responses',
                             link: 'features/streaming/',
                         },
+                        // The recipe's one sidebar entry: it is the page for agent.chat().
                         {
                             label: 'Chat & Sessions',
                             link: 'cookbook/chat-and-sessions/',
                         },
+                        { label: 'Memory', link: 'guides/memory/' },
                     ],
                 },
                 {
@@ -329,6 +347,12 @@ export default defineConfig({
                     collapsed: true,
                     items: [
                         { label: 'Overview', link: 'features/frontend-and-ui/' },
+                        // The tutorial comes first. It is this recipe's one
+                        // sidebar entry (the Cookbook overview links it).
+                        {
+                            label: 'Tutorial: Next.js Agent',
+                            link: 'cookbook/nextjs-ai-agent/',
+                        },
                         // Single pages sit at the top level of the group: a
                         // sub-group holding one page only adds a click.
                         {
@@ -340,11 +364,11 @@ export default defineConfig({
                             link: 'features/agentic-ui-core/',
                         },
                         {
-                            label: 'Components',
+                            label: 'Drop-in UI Blocks',
                             collapsed: true,
                             items: [
                                 {
-                                    label: 'Drop-in UI Blocks',
+                                    label: 'Overview',
                                     link: 'features/agentic-ui-blocks/',
                                 },
                                 {
@@ -373,10 +397,6 @@ export default defineConfig({
                                 },
                             ],
                         },
-                        {
-                            label: 'Recipe: Next.js Agent',
-                            link: 'cookbook/nextjs-ai-agent/',
-                        },
                     ],
                 },
                 {
@@ -384,13 +404,20 @@ export default defineConfig({
                     label: 'Reasoning & Harness',
                     collapsed: true,
                     items: [
+                        { label: 'Overview', link: 'guides/reasoning-and-harness/' },
                         {
-                            label: 'Reasoning Strategies',
-                            link: 'guides/reasoning/',
-                        },
-                        {
-                            label: 'Choosing a Strategy',
-                            link: 'guides/choosing-strategies/',
+                            label: 'Strategies',
+                            collapsed: true,
+                            items: [
+                                {
+                                    label: 'Reasoning Strategies',
+                                    link: 'guides/reasoning/',
+                                },
+                                {
+                                    label: 'Choosing a Strategy',
+                                    link: 'guides/choosing-strategies/',
+                                },
+                            ],
                         },
                         {
                             label: 'Plan Review (agent.plan)',
@@ -398,28 +425,40 @@ export default defineConfig({
                         },
                         { label: 'Code Action', link: 'features/code-action/' },
                         {
-                            label: 'Context Engineering',
-                            link: 'guides/context-engineering/',
-                        },
-                        {
-                            label: 'Context Synthesis',
-                            link: 'features/intelligent-context-synthesis/',
-                        },
-                        {
-                            label: 'Harness Controls (config)',
-                            link: 'features/harness-control/',
-                        },
-                        {
-                            label: 'Harness Control Flow (internals)',
-                            link: 'features/harness-control-flow/',
-                        },
-                        {
-                            label: 'Reactive Intelligence',
-                            link: 'features/reactive-intelligence/',
-                        },
-                        {
                             label: 'Judgment Layer',
                             link: 'features/judgment-layer/',
+                        },
+                        {
+                            label: 'Context',
+                            collapsed: true,
+                            items: [
+                                {
+                                    label: 'Context Engineering',
+                                    link: 'guides/context-engineering/',
+                                },
+                                {
+                                    label: 'Context Synthesis',
+                                    link: 'features/intelligent-context-synthesis/',
+                                },
+                            ],
+                        },
+                        {
+                            label: 'Harness',
+                            collapsed: true,
+                            items: [
+                                {
+                                    label: 'Harness Controls (config)',
+                                    link: 'features/harness-control/',
+                                },
+                                {
+                                    label: 'Harness Control Flow (internals)',
+                                    link: 'features/harness-control-flow/',
+                                },
+                                {
+                                    label: 'Reactive Intelligence',
+                                    link: 'features/reactive-intelligence/',
+                                },
+                            ],
                         },
                     ],
                 },
@@ -428,6 +467,9 @@ export default defineConfig({
                     label: 'Observe & Verify',
                     collapsed: true,
                     items: [
+                        // The overview links rax diagnose, a reference page
+                        // listed under Reference > Rax CLI.
+                        { label: 'Overview', link: 'guides/observe-and-verify/' },
                         {
                             label: 'Observability',
                             link: 'features/observability/',
@@ -437,6 +479,15 @@ export default defineConfig({
                             link: 'features/observe/',
                         },
                         {
+                            label: 'Snapshot & Replay',
+                            link: 'features/snapshot-replay/',
+                        },
+                        {
+                            label: 'Debrief & Chat',
+                            link: 'features/debrief-chat/',
+                        },
+                        { label: 'Evaluation', link: 'features/eval/' },
+                        {
                             label: 'Decision Tracing',
                             link: 'concepts/decision-tracing/',
                         },
@@ -445,19 +496,9 @@ export default defineConfig({
                             link: 'features/process-model/',
                         },
                         {
-                            label: 'Snapshot & Replay',
-                            link: 'features/snapshot-replay/',
-                        },
-                        { label: 'Diagnose a Run (rax diagnose)', link: 'reference/cli/diagnose/' },
-                        {
-                            label: 'Debrief & Chat',
-                            link: 'features/debrief-chat/',
-                        },
-                        {
                             label: 'Verification',
                             link: 'features/verification/',
                         },
-                        { label: 'Evaluation', link: 'features/eval/' },
                     ],
                 },
                 {
@@ -475,10 +516,10 @@ export default defineConfig({
                             collapsed: true,
                             items: [
                                 { label: 'Overview', link: 'features/cortex/chat-and-composer/' },
-                                { label: 'Sessions and turns', link: 'features/cortex/chat-and-composer/sessions-and-turns/' },
                                 { label: 'Composer, Config and attachments', link: 'features/cortex/chat-and-composer/composer-and-config/' },
                                 { label: 'Plan and Execute', link: 'features/cortex/chat-and-composer/plan-and-execute/' },
                                 { label: 'Stop, compact and control', link: 'features/cortex/chat-and-composer/stop-compact-and-control/' },
+                                { label: 'Sessions and turns', link: 'features/cortex/chat-and-composer/sessions-and-turns/' },
                             ],
                         },
                         {
@@ -528,6 +569,7 @@ export default defineConfig({
                     label: 'Safety & Control',
                     collapsed: true,
                     items: [
+                        { label: 'Overview', link: 'guides/safety-and-control/' },
                         { label: 'Guardrails', link: 'guides/guardrails/' },
                         {
                             label: 'Human-in-the-Loop Approval',
@@ -556,6 +598,7 @@ export default defineConfig({
                     label: 'Connect & Extend',
                     collapsed: true,
                     items: [
+                        { label: 'Overview', link: 'guides/connect-and-extend/' },
                         { label: 'Agent Skills', link: 'guides/agent-skills/' },
                         { label: 'Sub-Agents', link: 'guides/sub-agents/' },
                         { label: 'Lifecycle Hooks', link: 'guides/hooks/' },
@@ -589,6 +632,7 @@ export default defineConfig({
                     label: 'Ship to Production',
                     collapsed: true,
                     items: [
+                        { label: 'Overview', link: 'guides/ship-to-production/' },
                         {
                             label: 'Production Checklist',
                             link: 'guides/production-checklist/',
@@ -611,10 +655,8 @@ export default defineConfig({
                     label: 'How It Works',
                     collapsed: true,
                     items: [
-                        {
-                            label: 'How It Fits Together',
-                            link: 'concepts/how-it-fits/',
-                        },
+                        // "How Reactive Agents fits together": the one picture of the group.
+                        { label: 'Overview', link: 'concepts/how-it-fits/' },
                         {
                             label: 'Architecture',
                             link: 'concepts/architecture/',
@@ -637,23 +679,64 @@ export default defineConfig({
                 {
                     label: 'Cookbook',
                     collapsed: true,
-                    items: [{ autogenerate: { directory: 'cookbook' } }],
+                    // Listed by hand, not autogenerated: 17 recipes in one
+                    // list broke the 9-item cap. Two recipes have their one
+                    // entry elsewhere (Chat & Sessions under Build, the
+                    // Next.js tutorial under Frontend & UI); the overview
+                    // links both. A new recipe needs an entry here
+                    // (tests/docs-structure.test.ts fails without one).
+                    items: [
+                        { label: 'Overview', link: 'cookbook/' },
+                        { label: 'Tool Calling & MCP', link: 'cookbook/agent-tool-calling-mcp/' },
+                        { label: 'Local Agents with Ollama', link: 'cookbook/local-agent-ollama/' },
+                        {
+                            label: 'Agents and tools',
+                            collapsed: true,
+                            items: [
+                                { label: 'Builder Stacks', link: 'cookbook/builder-stacks/' },
+                                { label: 'Advanced Custom Tools', link: 'cookbook/building-tools/' },
+                                { label: 'Custom Strategies', link: 'cookbook/custom-strategies/' },
+                                { label: 'Multi-Agent Patterns', link: 'cookbook/multi-agent-patterns/' },
+                                { label: 'Workspace-Scoped Coding Agent', link: 'cookbook/workspace-and-skills/' },
+                                { label: 'Composition Recipes', link: 'cookbook/composition-recipes/' },
+                                { label: 'Judgment Recipes', link: 'cookbook/judgment-recipes/' },
+                            ],
+                        },
+                        {
+                            label: 'Run, test and ship',
+                            collapsed: true,
+                            items: [
+                                { label: 'Streaming Responses', link: 'cookbook/streaming-responses/' },
+                                { label: 'Status Display (TUI)', link: 'cookbook/status-display/' },
+                                { label: 'Error Handling & Resilience', link: 'cookbook/error-handling/' },
+                                { label: 'Observability & Metrics', link: 'cookbook/observability-metrics/' },
+                                { label: 'Testing Agents', link: 'cookbook/testing-agents/' },
+                                { label: 'Production Deployment', link: 'cookbook/production-deployment/' },
+                            ],
+                        },
+                    ],
                 },
                 {
                     label: 'Help & More',
                     collapsed: true,
+                    // The Examples Catalog and Telemetry are reference pages:
+                    // they are listed under Reference > Project, and the
+                    // overview links both.
                     items: [
-                        { label: 'FAQ', link: 'guides/faq/' },
+                        { label: 'Overview', link: 'guides/help/' },
                         {
                             label: 'Troubleshooting',
                             link: 'guides/troubleshooting/',
                         },
-                        { label: 'Examples Catalog', link: 'guides/examples/' },
                         {
                             label: 'Interactive Playground',
                             link: 'guides/playground/',
                         },
-                        { label: 'Telemetry', link: 'telemetry/' },
+                        { label: 'Contributing', link: 'guides/contributing/' },
+                        { label: 'FAQ', link: 'guides/faq/' },
+                        // Release notes sit in two groups so neither passes
+                        // nine entries. When a release is added, move the
+                        // oldest entry of "What's New" down to "Earlier releases".
                         {
                             label: "What's New",
                             collapsed: true,
@@ -665,19 +748,27 @@ export default defineConfig({
                                 { label: 'v0.19 release details', link: 'guides/whats-new/v0-19-details/' },
                                 { label: 'v0.18', link: 'guides/whats-new/v0-18/' },
                                 { label: 'v0.17', link: 'guides/whats-new/v0-17/' },
+                            ],
+                        },
+                        {
+                            label: 'Earlier releases',
+                            collapsed: true,
+                            items: [
                                 { label: 'v0.15 and v0.16', link: 'guides/whats-new/v0-15-to-v0-16/' },
                                 { label: 'v0.13 and v0.14', link: 'guides/whats-new/v0-13-to-v0-14/' },
                                 { label: 'v0.11 and v0.12', link: 'guides/whats-new/v0-11-to-v0-12/' },
                                 { label: 'v0.5 to v0.10', link: 'guides/whats-new/v0-5-to-v0-10/' },
                             ],
                         },
-                        { label: 'Contributing', link: 'guides/contributing/' },
                     ],
                 },
                 {
                     label: 'Reference',
                     collapsed: true,
+                    // Every reference page is listed here, and only here; the
+                    // other groups link to it from their overview pages.
                     items: [
+                        { label: 'Overview', link: 'reference/' },
                         { label: 'Glossary', link: 'reference/glossary/' },
                         { label: 'Cheatsheet', link: 'reference/cheatsheet/' },
                         {
@@ -692,26 +783,54 @@ export default defineConfig({
                                 { label: 'Limits, Cost and Resilience', link: 'reference/builder-api/limits-cost-resilience/' },
                                 { label: 'Observability, Lifecycle and Testing', link: 'reference/builder-api/observability-and-lifecycle/' },
                                 { label: 'Multi-Agent, MCP and Gateway', link: 'reference/builder-api/integrations/' },
-                                { label: 'Agent: Running and Streaming', link: 'reference/builder-api/agent-runtime/' },
-                                { label: 'Agent: Chat, Sessions and Run Control', link: 'reference/builder-api/agent-sessions-and-control/' },
+                            ],
+                        },
+                        {
+                            // What build() returns: the agent and its result.
+                            label: 'Agent API',
+                            collapsed: true,
+                            items: [
+                                { label: 'Running and Streaming', link: 'reference/builder-api/agent-runtime/' },
+                                { label: 'Chat, Sessions and Run Control', link: 'reference/builder-api/agent-sessions-and-control/' },
                                 { label: 'AgentResult and Debrief', link: 'reference/builder-api/agent-result/' },
                             ],
                         },
-                        { label: 'Configuration Reference', link: 'reference/configuration/' },
-                        { label: 'Portable Agent File', link: 'reference/agent-file/' },
-                        { label: 'Compose API', link: 'reference/compose-api/' },
-                        { label: 'Harness Tag Reference', link: 'reference/harness-tags/' },
-                        { label: 'API Stability & Versioning', link: 'reference/stability/' },
+                        {
+                            label: 'Configuration',
+                            collapsed: true,
+                            items: [
+                                { label: 'Configuration Reference', link: 'reference/configuration/' },
+                                { label: 'Portable Agent File', link: 'reference/agent-file/' },
+                            ],
+                        },
+                        {
+                            label: 'Compose and harness',
+                            collapsed: true,
+                            items: [
+                                { label: 'Compose API', link: 'reference/compose-api/' },
+                                { label: 'Harness Tag Reference', link: 'reference/harness-tags/' },
+                            ],
+                        },
                         {
                             label: 'Rax CLI',
                             collapsed: true,
                             items: [
-                                { label: 'Rax CLI Overview', link: 'guides/cli-artisan/' },
+                                { label: 'Overview', link: 'guides/cli-artisan/' },
                                 { label: 'Command Reference', link: 'reference/cli/' },
                                 { label: 'rax run', link: 'reference/cli/run/' },
                                 { label: 'rax serve', link: 'reference/cli/serve/' },
                                 { label: 'rax deploy', link: 'reference/cli/deploy/' },
                                 { label: 'rax keys', link: 'reference/cli/keys/' },
+                                { label: 'rax diagnose', link: 'reference/cli/diagnose/' },
+                            ],
+                        },
+                        {
+                            label: 'Project',
+                            collapsed: true,
+                            items: [
+                                { label: 'API Stability & Versioning', link: 'reference/stability/' },
+                                { label: 'Telemetry', link: 'telemetry/' },
+                                { label: 'Examples Catalog', link: 'guides/examples/' },
                             ],
                         },
                     ],

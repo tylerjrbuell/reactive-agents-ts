@@ -1,5 +1,7 @@
 ---
 title: Reactive Intelligence
+type: explanation
+mixed: true
 description: >-
   Real-time entropy sensing, adaptive control, and local learning for smarter
   agent reasoning.

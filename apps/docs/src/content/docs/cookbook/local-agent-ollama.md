@@ -1,5 +1,6 @@
 ---
 title: Build a Local AI Agent with Ollama in TypeScript
+type: tutorial
 description: >-
   Step-by-step tutorial to build and run a local AI agent in TypeScript with
   Ollama — no API key, full privacy, and one-line parity with frontier models.

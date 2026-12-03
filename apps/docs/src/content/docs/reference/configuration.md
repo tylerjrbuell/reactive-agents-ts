@@ -1,5 +1,6 @@
 ---
 title: Configuration Reference
+type: reference
 description: 'Lookup of builder options, their defaults and environment variables, plus the declarative createAgent config'
 topic: config-reference
 related:

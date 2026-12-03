@@ -1,5 +1,7 @@
 ---
 title: A2A Protocol
+type: how-to
+mixed: true
 stability: experimental
 description: >-
   Agent-to-Agent communication using Google's A2A protocol — Agent Cards,

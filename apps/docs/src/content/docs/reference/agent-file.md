@@ -1,5 +1,7 @@
 ---
 title: Portable Agent File (Open Agent Spec)
+type: reference
+mixed: true
 description: >-
   Save an agent as one Open Agent Spec JSON file and load it back: the field
   mapping, secrets, code tools, import results, errors and limits.

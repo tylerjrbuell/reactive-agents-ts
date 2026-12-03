@@ -1,5 +1,7 @@
 ---
 title: Agent Gateway
+type: how-to
+mixed: true
 stability: unstable
 description: >-
   Persistent autonomous agent harness with adaptive heartbeats, cron scheduling,
@@ -359,7 +361,6 @@ Every autonomous action is logged to the EventBus. Nothing happens in the dark.
 | Event | When |
 |-------|------|
 | `GatewayEventReceived` | An event enters the router |
-| `PolicyDecisionMade` | A policy makes a routing decision |
 | `ProactiveActionInitiated` | The LLM is invoked for an autonomous task |
 | `ProactiveActionCompleted` | An autonomous task finishes |
 | `ProactiveActionSuppressed` | A policy blocked an event from reaching the LLM |

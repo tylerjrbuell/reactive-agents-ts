@@ -1,5 +1,6 @@
 ---
 title: rax serve
+type: reference
 description: Serve an agent with rax serve over A2A or MCP (streamable HTTP or stdio) - options, environment variables, endpoints, host config and exit codes.
 topic: cli
 related:

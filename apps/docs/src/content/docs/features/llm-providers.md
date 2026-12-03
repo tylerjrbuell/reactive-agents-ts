@@ -1,5 +1,7 @@
 ---
 title: LLM Providers
+type: how-to
+mixed: true
 stability: stable
 description: >-
   Multi-provider LLM support — Anthropic, OpenAI, Google Gemini, Groq, xAI,

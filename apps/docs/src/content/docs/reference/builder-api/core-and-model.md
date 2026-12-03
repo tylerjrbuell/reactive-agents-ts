@@ -1,5 +1,6 @@
 ---
 title: Core, model and profiles
+type: reference
 description: >-
   Builder reference for identity, prompts, model and provider selection, HarnessProfile presets and harness-level toggles.
 sidebar:

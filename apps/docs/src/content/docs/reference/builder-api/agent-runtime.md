@@ -1,5 +1,6 @@
 ---
 title: "ReactiveAgent: running and streaming"
+type: reference
 description: >-
   Reference for the ReactiveAgent facade returned by build(): run, runStream, runEffect, streamObject, multimodal input, resource management, cancel, health, lifecycle control and events.
 sidebar:
@@ -275,7 +276,6 @@ yield * eventBus.on('ReasoningStepCompleted', onStepComplete)
 | `ProactiveActionInitiated`   | `agentId`, `eventId`, `action`                                                     |
 | `ProactiveActionCompleted`   | `agentId`, `eventId`, `success`, `durationMs`                                      |
 | `ProactiveActionSuppressed`  | `agentId`, `eventId`, `reason`                                                     |
-| `PolicyDecisionMade`         | `agentId`, `eventId`, `action`, `policyTag`                                        |
 | `HeartbeatSkipped`           | `agentId`, `consecutiveSkips`, `reason`                                            |
 | `EventsMerged`               | `agentId`, `mergedCount`, `mergeKey`                                               |
 | `BudgetExhausted`            | `agentId`, `budgetType` (`"tokens"` or `"cost"`), `limit`, `used`, `timestamp` — a run's `.withBudget()` or `budgetLimit()` cap was crossed; one event per exhausted dimension (see [Cost Tracking](/features/cost-tracking/)) |

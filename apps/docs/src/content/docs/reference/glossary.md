@@ -1,5 +1,6 @@
 ---
 title: Glossary
+type: reference
 description: >-
   Every Reactive Agents term in one line, with a link to its full definition:
   run, pass, iteration, harness, kernel, strategy, guard, gate, Reactive

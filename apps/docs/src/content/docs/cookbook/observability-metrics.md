@@ -1,5 +1,6 @@
 ---
 title: Observability & Metrics
+type: how-to
 description: >-
   Read the metrics dashboard, export telemetry, subscribe to EventBus events,
   and wire up external monitoring.

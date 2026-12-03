@@ -1,5 +1,6 @@
 ---
 title: Drop-in UI Blocks
+type: explanation
 stability: unstable
 description: >-
   Overview of the drop-in agentic UI blocks: headless rules in

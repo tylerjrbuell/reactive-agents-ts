@@ -1,5 +1,6 @@
 ---
 title: Local Model Performance
+type: explanation
 description: >-
   Tier-specific tuning, calibration, and performance characteristics for local
   LLM providers.

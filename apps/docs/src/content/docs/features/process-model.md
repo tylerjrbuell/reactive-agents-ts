@@ -1,5 +1,7 @@
 ---
 title: The Process Model
+type: explanation
+mixed: true
 description: >-
   Agents are processes: inspect a live run, pause and fork it from any
   checkpoint, and get a signed trust receipt grading how the answer was

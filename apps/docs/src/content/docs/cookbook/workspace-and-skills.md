@@ -1,5 +1,6 @@
 ---
 title: Workspace-Scoped Coding Agent
+type: how-to
 description: >-
   Point an agent at one project directory, let it load that project's skills,
   cap risky tools, and override the workspace for a single run.

@@ -1,5 +1,6 @@
 ---
 title: Multi-Agent Patterns
+type: how-to
 description: >-
   Patterns for building multi-agent systems — agent specialization,
   event-driven coordination, dynamic sub-agent spawning, and A2A delegation.

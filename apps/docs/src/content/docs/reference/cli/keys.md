@@ -1,5 +1,6 @@
 ---
 title: rax keys
+type: reference
 description: Save, list and remove provider API keys in the per-user key store with rax keys, and how rax run, rax serve and rax playground pick a key.
 topic: cli
 related:

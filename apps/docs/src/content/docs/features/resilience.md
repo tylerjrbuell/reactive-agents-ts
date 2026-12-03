@@ -1,5 +1,7 @@
 ---
 title: Resilience & Caching
+type: how-to
+mixed: true
 description: >-
   Circuit breaker, embedding cache, budget persistence, tool result caching, and
   Docker sandbox for production-grade reliability.

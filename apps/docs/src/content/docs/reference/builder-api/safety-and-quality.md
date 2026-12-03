@@ -1,5 +1,6 @@
 ---
 title: Safety, quality and approval
+type: reference
 description: >-
   Builder reference for guardrails, kill switch, contracts, verification, judgment, grounding, structured output, approval policy and durable runs.
 sidebar:

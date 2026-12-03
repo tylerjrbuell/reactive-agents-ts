@@ -1,5 +1,6 @@
 ---
 title: API Stability & Versioning
+type: reference
 description: >-
   SemVer commitments, stability tiers, what's stable vs experimental in the
   current release, and the deprecation policy.

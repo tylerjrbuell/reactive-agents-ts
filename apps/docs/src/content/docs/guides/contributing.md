@@ -1,5 +1,6 @@
 ---
 title: Contributing
+type: how-to
 description: 'How to develop, test, and release changes to Reactive Agents.'
 sidebar:
   order: 99

@@ -1,5 +1,6 @@
 ---
 title: Frontend & UI
+type: explanation
 stability: unstable
 description: >-
   Start here for frontend work: pick a path by intent (chat UI, React, Vue or

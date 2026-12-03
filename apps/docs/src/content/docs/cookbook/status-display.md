@@ -1,5 +1,6 @@
 ---
 title: Status Display (TUI)
+type: how-to
 description: >-
   Show a live spinner, collapsible think panel, cost display, and tool call
   scrollback in interactive terminal sessions.

@@ -1,5 +1,6 @@
 ---
 title: Observability, lifecycle and testing
+type: reference
 description: >-
   Builder reference for observability, Cortex reporting, streaming, logging, tracing, health checks, audit, error handling, lifecycle hooks and test scenarios.
 sidebar:

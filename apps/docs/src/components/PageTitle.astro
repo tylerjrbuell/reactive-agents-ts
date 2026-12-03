@@ -7,6 +7,8 @@ import MarkerIcon from "./MarkerIcon.astro";
 import StabilityBadge from "./StabilityBadge.astro";
 import WhatsNewToggle from "./WhatsNewToggle.astro";
 import WhatChanged from "./WhatChanged.astro";
+import { Badge } from "@astrojs/starlight/components";
+import { DOC_KIND_HELP_HREF, DOC_KIND_LABEL, DOC_KIND_PURPOSE, isDocKind } from "../content/doc-kinds";
 import {
   CURRENT_RELEASE,
   extractHeadings,
@@ -42,6 +44,10 @@ const showTryIt = shouldShowTryIt(pageId, (data as { tryIt?: boolean }).tryIt);
 // (adoption plan Phase 1: Quickstart visible without scrolling at 390 and
 // 1440 px). The header stays Star-only; umami-deep.js fires quickstart_click.
 const showQuickstart = pageId !== "guides/quickstart" && pageId !== "404";
+// Diátaxis kind of the page (frontmatter `type`), linked to the section of the
+// Introduction that explains the four kinds. Not shown on the 404 page.
+const rawKind = (data as { type?: unknown }).type;
+const kind = isDocKind(rawKind) && pageId !== "404" ? rawKind : undefined;
 const { sections: changed } = tocMarks(
   (route?.toc?.items ?? []) as TocNode[],
   extractHeadings((route?.entry as { body?: string } | undefined)?.body ?? ""),
@@ -58,6 +64,11 @@ const { sections: changed } = tocMarks(
 </div>
 
 <div class="ra-title-meta">
+  {kind && (
+    <a class="ra-kind" href={DOC_KIND_HELP_HREF} title={DOC_KIND_PURPOSE[kind]} data-ra-kind={kind}>
+      <Badge text={DOC_KIND_LABEL[kind]} variant="default" class="ra-kind-badge" />
+    </a>
+  )}
   {indicators.stability && <StabilityBadge tier={indicators.stability} />}
   {lastCommit && (
     <span class="ra-last-updated">

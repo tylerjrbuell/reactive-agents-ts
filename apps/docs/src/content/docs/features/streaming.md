@@ -1,5 +1,7 @@
 ---
 title: Streaming
+type: how-to
+mixed: true
 description: >-
   Token-by-token output streaming with two density modes, fiber-isolated
   concurrent streams, and adapters for SSE, ReadableStream, and AsyncIterable.

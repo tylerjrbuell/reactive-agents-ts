@@ -1,5 +1,6 @@
 ---
 title: rax deploy
+type: reference
 description: Deploy an agent with rax deploy to local Docker, Fly.io, Railway, Render, Cloud Run or DigitalOcean - options, provider CLI contracts and always-on daemon settings.
 topic: cli
 related:

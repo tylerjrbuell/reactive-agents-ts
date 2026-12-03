@@ -1,5 +1,6 @@
 ---
 title: Memory, learning and context
+type: reference
 description: >-
   Builder reference for withMemory, cross-run learning, debriefs, skill persistence, consolidation, RAG documents and task context.
 sidebar:

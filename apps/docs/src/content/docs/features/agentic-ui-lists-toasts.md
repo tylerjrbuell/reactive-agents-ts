@@ -1,5 +1,7 @@
 ---
 title: Lists, Tooltips and Toasts
+type: how-to
+mixed: true
 stability: unstable
 description: >-
   VirtualList, Tooltip and Toaster Svelte 5 components over the headless windowing, tooltip and toast rules in @reactive-agents/ui-core, with props, data-ra-* hooks and --ra-* tokens.

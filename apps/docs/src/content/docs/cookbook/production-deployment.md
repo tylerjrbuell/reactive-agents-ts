@@ -1,5 +1,6 @@
 ---
 title: Production Deployment
+type: how-to
 description: >-
   Best practices for deploying Reactive Agents to production — observability,
   cost controls, safety, and monitoring.

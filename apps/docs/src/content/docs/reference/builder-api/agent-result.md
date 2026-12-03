@@ -1,5 +1,6 @@
 ---
 title: AgentResult and debrief
+type: reference
 description: >-
   Reference for AgentResult: how to tell what happened, terminatedBy values, abstention rules, exhausted-run behavior and the AgentDebrief shape.
 sidebar:

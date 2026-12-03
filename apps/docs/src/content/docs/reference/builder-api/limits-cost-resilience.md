@@ -1,5 +1,6 @@
 ---
 title: Limits, cost and resilience
+type: reference
 description: >-
   Builder reference for iteration and time limits, retry, context profile, cost tracking, budgets, model routing, pricing, circuit breaker, rate limiting and fallbacks.
 sidebar:

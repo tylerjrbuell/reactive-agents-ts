@@ -1,7 +1,8 @@
 /**
  * Wraps Starlight's `docsLoader` to (1) merge each page's last commit
  * (display only, see `last-commit.ts`) into its entry and (2) fail the build
- * on invalid authored `since`/`updated` versions (see `indicators.ts`).
+ * on invalid authored `since`/`updated` versions (see `indicators.ts`) or a
+ * page with no `type` (its Diátaxis kind, see `doc-kinds.ts`).
  * Nothing is written back to source frontmatter.
  */
 import { dirname, join, relative } from "node:path";
@@ -15,6 +16,7 @@ import {
   type IndicatorFrontmatter,
 } from "./indicators.js";
 import { loadLastCommits } from "./last-commit.js";
+import { missingKindError } from "./doc-kinds.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const CONTENT_DIR = join(REPO_ROOT, "apps/docs/src/content/docs");
@@ -32,6 +34,9 @@ export function docsLoaderWithMeta(): Loader {
 
       for (const entry of context.store.values()) {
         errors.push(...validateVersions(entry.id, entry.data as IndicatorFrontmatter, current));
+        // Every page declares its Diátaxis kind (doc-kinds.ts lists the exemptions).
+        const noKind = missingKindError(entry.id, (entry.data as { type?: unknown }).type);
+        if (noKind) errors.push(noKind);
         const fm = entry.data as IndicatorFrontmatter & { title?: string; sidebar?: { label?: string } };
         for (const [where, text] of [["title", fm.title], ["sidebar.label", fm.sidebar?.label]] as const) {
           const bad = redundantStabilityLabel(`${entry.id} ${where}`, text, fm.stability);

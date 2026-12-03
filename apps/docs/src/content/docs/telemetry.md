@@ -1,5 +1,7 @@
 ---
 title: Telemetry
+type: reference
+mixed: true
 description: Anonymous run telemetry is off by default. Exactly what it collects if you opt in, what it never collects, and how opt-in and opt-out interact.
 topic: observability
 ---

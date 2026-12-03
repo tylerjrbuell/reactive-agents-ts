@@ -1,5 +1,7 @@
 ---
 title: Vue Drop-in Blocks
+type: how-to
+mixed: true
 stability: unstable
 description: >-
   The drop-in blocks of @reactive-agents/vue/components: the same set as the

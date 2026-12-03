@@ -1,5 +1,6 @@
 ---
 title: Rax CLI
+type: explanation
 description: >-
   Rax (Reactive Agents Executable) is to Reactive Agents what Artisan is to
   Laravel.

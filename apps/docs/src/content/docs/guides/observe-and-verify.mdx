@@ -1,0 +1,35 @@
+---
+title: Observe and verify overview
+type: explanation
+description: >-
+  See what a run did and why, check its answer, and replay or diagnose it:
+  observability, OpenTelemetry tracing, decision tracing, the process model,
+  replay, debrief, verification and evaluation.
+topic: observability
+related:
+  - features/observability
+  - reference/cli/diagnose
+  - features/verification
+  - features/cortex
+---
+
+Every run can leave a trace. This group shows how to read it, export it, replay it and check the answer the run produced. To watch runs in a UI instead, see [Cortex Studio](/features/cortex/).
+
+## How-to guides
+
+- [Observability](/features/observability/): turn on tracing, metrics and structured logging.
+- [OpenTelemetry Tracing](/features/observe/): export a run as OpenTelemetry spans.
+- [Snapshot & Replay](/features/snapshot-replay/): re-run a recorded run with a changed prompt or model.
+- [Debrief & Chat](/features/debrief-chat/): read the structured debrief of a run and ask the agent about it.
+- [Evaluation](/features/eval/): score runs with a judge and detect regressions.
+
+## Explanation
+
+- [Decision Tracing](/concepts/decision-tracing/): how the reason behind each decision is recorded.
+- [Process Model](/features/process-model/): a run as a process you can inspect, pause and fork.
+- [Verification](/features/verification/): how an answer is checked for facts and quality.
+
+## Reference
+
+- [rax diagnose](/reference/cli/diagnose/): the CLI that lists, replays, searches and explains recorded traces.
+- [Observability, lifecycle and testing](/reference/builder-api/observability-and-lifecycle/): the builder methods and their options.

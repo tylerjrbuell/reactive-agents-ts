@@ -1,5 +1,7 @@
 ---
 title: Approval and Question Cards, Config Shell
+type: how-to
+mixed: true
 stability: unstable
 description: >-
   ApprovalCard, QuestionCard, ConfigSection, FieldRow and ListField Svelte 5 components over the headless card and config rules in @reactive-agents/ui-core, with the two kinds of Dismiss, labels and tokens.

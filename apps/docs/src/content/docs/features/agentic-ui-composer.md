@@ -1,5 +1,7 @@
 ---
 title: Composer and Slash Menu
+type: how-to
+mixed: true
 stability: unstable
 description: >-
   The chat Composer and SlashMenu Svelte 5 components over the headless createComposer rules in @reactive-agents/ui-core: send, queue and stop, file drop and paste, slash commands, snippets and controlled mode.

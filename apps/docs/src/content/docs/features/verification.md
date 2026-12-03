@@ -1,5 +1,7 @@
 ---
 title: Verification
+type: explanation
+mixed: true
 stability: unstable
 description: >-
   Fact-checking and output quality verification using semantic entropy, fact

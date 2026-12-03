@@ -1,5 +1,7 @@
 ---
 title: Evaluation Framework
+type: how-to
+mixed: true
 stability: unstable
 description: >-
   LLM-as-judge scoring, EvalStore persistence, regression detection, and custom

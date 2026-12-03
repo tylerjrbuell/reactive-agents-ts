@@ -1,5 +1,6 @@
 ---
 title: Reasoning, tools and skills
+type: reference
 description: >-
   Builder reference for withReasoning, withTools, withRequiredTools, meta-tools and skills, with ReasoningOptions, ToolsOptions and MetaToolsConfig.
 sidebar:

@@ -1,5 +1,7 @@
 ---
 title: React Drop-in Blocks
+type: how-to
+mixed: true
 stability: unstable
 description: >-
   The drop-in blocks of @reactive-agents/react/components: the same set as the

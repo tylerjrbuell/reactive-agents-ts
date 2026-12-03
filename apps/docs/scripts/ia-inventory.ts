@@ -78,6 +78,10 @@ export interface FrontmatterInfo {
   topic: string | null;
   related: string[] | null;
   audience: string | null;
+  /** Diátaxis kind from `type` frontmatter (src/content/docs-structure.ts); null when absent. */
+  kind: string | null;
+  /** `mixed: true`: the page clearly mixes kinds; `kind` is the dominant one. */
+  mixed: boolean;
   raw: string;
 }
 
@@ -101,7 +105,11 @@ export interface PageRecord {
   path: string;
   title: string;
   description: string;
+  /** Top-level content directory ("guides", "features", ...). */
   type: string;
+  /** Diátaxis kind (`type` frontmatter), or null. */
+  kind: string | null;
+  mixed: boolean;
   words: number;
   sidebar: { group: string; position: number; via: string }[];
   inbound: string[];
@@ -189,6 +197,8 @@ export function parseFrontmatter(fm: string): FrontmatterInfo {
     topic: typeof data.topic === "string" ? data.topic : null,
     related: Array.isArray(related) ? related.map(String) : null,
     audience: typeof data.audience === "string" ? data.audience : null,
+    kind: typeof data.type === "string" ? data.type : null,
+    mixed: data.mixed === true,
     raw: fm,
   };
 }
@@ -488,6 +498,8 @@ export function buildInventory(pages: PageSource[], configText: string): Invento
         title: p.frontmatter.title,
         description: p.frontmatter.description,
         type: p.slug.includes("/") ? p.slug.split("/")[0]! : p.slug === "" ? "home" : "root",
+        kind: p.frontmatter.kind,
+        mixed: p.frontmatter.mixed,
         words: words.get(p.slug)!,
         sidebar: es.map((e) => ({ group: e.group, position: e.position, via: e.via })),
         inbound: inb,
@@ -550,7 +562,8 @@ export function renderReport(inv: Inventory): string {
   L.push("- **depth**: fewest clicks from home. Home is a splash page with no sidebar, so sidebar-only pages cost 2 clicks (+1 per collapsed ancestor group); content links cost 1 each. `linkDepth` ignores the sidebar.");
   L.push(`- **long**: more than ${LONG_PAGE_WORDS} words (body incl. code, excluding imports and tags).`);
   L.push(`- **near-duplicate**: 5-word shingle containment >= ${SHINGLE_CONTAINMENT} of the smaller page (min ${MIN_SHARED_SHINGLES} shared shingles), or >= ${H2_MIN_SHARED} shared H2 headings making up >= ${H2_OVERLAP} of the smaller page's H2s.`);
-  L.push("- **sidebar position inside `autogenerate` groups** is approximated (order, then slug).", "");
+  L.push("- **sidebar position inside `autogenerate` groups** is approximated (order, then slug).");
+  L.push("- **kind**: the page's Diátaxis kind from `type` frontmatter (tutorial, how-to, explanation, reference); `(mixed)` marks `mixed: true`. Rules and gate: `apps/docs/src/content/docs-structure.ts`.", "");
   L.push("## Summary", "");
   L.push("| Metric | Value |", "|---|---|");
   const rows: [string, string | number][] = [
@@ -568,6 +581,9 @@ export function renderReport(inv: Inventory): string {
     ["Broken or redirected internal links", s.linkIssues],
     ["Pages missing `topic` frontmatter", s.missingTopic],
     ["Pages missing `related` frontmatter", s.missingRelated],
+    ...["tutorial", "how-to", "explanation", "reference"].map((k): [string, number] => [`Kind: ${k}`, inv.pages.filter((p) => p.kind === k).length]),
+    ["Kind: none declared (`type` frontmatter)", inv.pages.filter((p) => p.kind === null).length],
+    ["Pages marked `mixed: true`", inv.pages.filter((p) => p.mixed).length],
   ];
   for (const [k, v] of rows) L.push(`| ${k} | ${v} |`);
   L.push("");
@@ -587,8 +603,11 @@ export function renderReport(inv: Inventory): string {
   sect("Broken or redirected links", inv.pages.flatMap((p) => p.linkIssues.map((i) => `- ${url(p.slug)}: \`${i.raw}\` (${i.kind}${i.note ? `: ${i.note}` : ""})`)));
   sect("Deepest pages", inv.pages.filter((p) => p.depth === null || p.depth >= 3).sort((a, b) => (b.depth ?? 99) - (a.depth ?? 99) || a.slug.localeCompare(b.slug)).map((p) => `- ${url(p.slug)}: depth ${p.depth ?? "unreachable"}, linkDepth ${p.linkDepth ?? "unreachable"}`));
 
+  sect("No Diátaxis kind declared", inv.pages.filter((p) => p.kind === null).map((p) => `- ${url(p.slug)}`));
+  sect("Mixed kinds (`mixed: true`, dominant kind shown; candidates for a later split)", inv.pages.filter((p) => p.mixed).map((p) => `- ${url(p.slug)}: ${p.kind ?? "none"}`));
+
   L.push("## All pages", "");
-  L.push("| Path | Title | Type | Words | Sidebar (group #pos) | In | Out | Depth | LinkDepth | Flags |", "|---|---|---|---|---|---|---|---|---|---|");
+  L.push("| Path | Title | Type | Kind | Words | Sidebar (group #pos) | In | Out | Depth | LinkDepth | Flags |", "|---|---|---|---|---|---|---|---|---|---|---|");
   for (const p of inv.pages) {
     const flags = [
       p.orphan ? "ORPHAN" : p.noSidebar && p.slug !== "" && p.slug !== "404" ? "no-sidebar" : "",
@@ -599,7 +618,7 @@ export function renderReport(inv: Inventory): string {
       p.linkIssues.length ? `links(${p.linkIssues.length})` : "",
     ].filter(Boolean).join(" ");
     const sb = p.sidebar.length ? p.sidebar.map((e) => `${e.group} #${e.position}`).join(" ; ") : "NONE";
-    L.push(`| ${url(p.slug)} | ${cell(p.title)} | ${p.type} | ${p.words} | ${cell(sb)} | ${p.inbound.length} | ${p.outbound.length} | ${p.depth ?? "-"} | ${p.linkDepth ?? "-"} | ${flags} |`);
+    L.push(`| ${url(p.slug)} | ${cell(p.title)} | ${p.type} | ${p.kind ?? "-"}${p.mixed ? " (mixed)" : ""} | ${p.words} | ${cell(sb)} | ${p.inbound.length} | ${p.outbound.length} | ${p.depth ?? "-"} | ${p.linkDepth ?? "-"} | ${flags} |`);
   }
   L.push("", "## Link graph (inbound sources and outbound targets)", "");
   for (const p of inv.pages) {

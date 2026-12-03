@@ -1,5 +1,7 @@
 ---
 title: Plan Review with agent.plan()
+type: how-to
+mixed: true
 stability: experimental
 description: >-
   Ask an agent for a plan first, review or edit it, then execute it. The plan is

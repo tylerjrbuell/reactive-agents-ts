@@ -1,5 +1,7 @@
 ---
 title: Working with Sub-Agents
+type: how-to
+mixed: true
 description: >-
   Delegate tasks to specialized sub-agents with persona control and context
   forwarding

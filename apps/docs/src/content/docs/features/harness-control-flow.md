@@ -1,5 +1,6 @@
 ---
 title: Harness Control Flow
+type: explanation
 description: >-
   How Reactive Intelligence's entropy sensor, RI controller, and calibration
   system work together inside the harness to guide agent reasoning.

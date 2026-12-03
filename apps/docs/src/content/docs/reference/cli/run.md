@@ -1,5 +1,6 @@
 ---
 title: rax run
+type: reference
 description: Run an agent with a one-shot prompt from the command line - options, workspace, terminal and approval flags, stdout and stderr, signals and exit codes.
 topic: cli
 related:

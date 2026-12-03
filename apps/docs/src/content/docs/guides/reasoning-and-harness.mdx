@@ -1,0 +1,37 @@
+---
+title: Reasoning and harness overview
+type: explanation
+description: >-
+  How an agent reasons and how you control it: reasoning strategies, plan
+  review, context, the harness controls, Reactive Intelligence and the judgment
+  layer. What each page in the Reasoning & Harness group covers.
+topic: reasoning
+related:
+  - guides/reasoning
+  - guides/choosing-strategies
+  - features/harness-control
+  - concepts/how-it-fits
+---
+
+A strategy decides how the agent works through a task. It drives the kernel, the one reasoning loop, one iteration (model call) at a time. The harness is everything that governs the model's work inside a run: the strategy, the context the model sees, the tool surface, and the guards and gates. This group explains the strategies and shows how to set the harness. The terms are defined in [How Reactive Agents fits together](/concepts/how-it-fits/).
+
+## How-to guides
+
+- [Plan Review](/guides/plan-then-execute/): ask for a plan with `agent.plan()`, review or edit it, then execute it.
+- [Code Action](/features/code-action/): let the model write code that composes tools as function calls.
+- [Judgment Layer](/features/judgment-layer/): ask typed yes/no, choice and score questions with `agent.judge()`.
+- [Harness Controls](/features/harness-control/): set the harness per agent with `.withHarness()`.
+
+## Explanation
+
+- [Reasoning Strategies](/guides/reasoning/): what each strategy does and how to enable reasoning.
+- [Choosing a Strategy](/guides/choosing-strategies/): which strategy fits which task.
+- [Context Engineering](/guides/context-engineering/): how the context sent to the model is built and kept within budget.
+- [Context Synthesis](/features/intelligent-context-synthesis/): the optional pass that rewrites the transcript between iterations.
+- [Harness Control Flow](/features/harness-control-flow/): how the entropy sensor, the controller and calibration fit together.
+- [Reactive Intelligence](/features/reactive-intelligence/): entropy sensing, adaptive control and local learning.
+
+## Reference
+
+- [Reasoning, tools and skills](/reference/builder-api/reasoning-and-tools/): the builder methods and their options.
+- [Compose API](/reference/compose-api/) and [Harness Tag Reference](/reference/harness-tags/): hooks into the harness.

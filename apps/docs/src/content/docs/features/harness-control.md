@@ -1,5 +1,7 @@
 ---
 title: Harness Control Surface
+type: how-to
+mixed: true
 description: >-
   Typed, per-agent configuration for the harness mechanisms that decide how
   much the harness spends per iteration and how much it hides from the model.

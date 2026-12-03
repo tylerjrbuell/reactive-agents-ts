@@ -2534,6 +2534,27 @@ summary:hover .sl-badge.ra-rollup {
 .ra-title-meta .ra-last-updated {
     margin: 0;
 }
+/* Diátaxis kind of the page (PageTitle.astro): a neutral text badge, so it
+   does not compete with the coloured stability badge next to it. gray-2 is
+   Starlight's secondary text colour in both themes. */
+.ra-title-meta .ra-kind {
+    display: inline-flex;
+    text-decoration: none;
+    border-radius: 0.25rem;
+}
+.ra-title-meta .ra-kind .sl-badge.ra-kind-badge {
+    color: var(--sl-color-gray-2);
+    background: transparent;
+    border-color: var(--sl-color-gray-4);
+}
+.ra-title-meta .ra-kind:hover .sl-badge.ra-kind-badge {
+    color: var(--sl-color-white);
+    border-color: var(--sl-color-gray-3);
+}
+.ra-title-meta .ra-kind:focus-visible {
+    outline: 2px solid var(--sl-color-text-accent);
+    outline-offset: 2px;
+}
 /* First-screen Quickstart CTA (PageTitle.astro), every page but the Quickstart. */
 .ra-title-meta .ra-title-quickstart {
     display: inline-flex;
@@ -4227,6 +4248,26 @@ ol.ra-steps > li:last-child {
 .ra-fb-float:hover {
     opacity: 1;
     border-color: var(--sl-color-accent);
+}
+/* Scroll-to-top button (starlight-scroll-to-top, position "center"). On a
+   phone the centred button sat on top of left-aligned text: at 390 px it
+   covered a task-finder label on the home page. Move it to the right edge,
+   above the chat widget in the corner; lines of text rarely reach that strip
+   and the task finder keeps it clear. The id selector outranks the plugin's
+   own class rules, which it injects at run time. */
+@media (max-width: 40rem) {
+    #scroll-to-top-button {
+        left: auto;
+        right: 0.75rem;
+        bottom: 5.5rem;
+        transform: scale(0);
+    }
+    #scroll-to-top-button.visible {
+        transform: scale(1);
+    }
+    #scroll-to-top-button .scroll-to-top-btn-tooltip {
+        right: 0;
+    }
 }
 .ra-fb-float--hidden {
     display: none;

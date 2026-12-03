@@ -1,5 +1,6 @@
 ---
 title: Human-in-the-Loop Approval
+type: how-to
 stability: unstable
 description: >-
   Have a person approve or deny high-risk tool calls: live in process, or

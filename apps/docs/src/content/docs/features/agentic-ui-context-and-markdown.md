@@ -1,5 +1,7 @@
 ---
 title: Context Window Views and Markdown
+type: how-to
+mixed: true
 stability: unstable
 description: >-
   Headless context-window view models in @reactive-agents/ui-core, the Svelte 5

@@ -1,5 +1,6 @@
 ---
 title: Effect-TS Primer
+type: explanation
 description: The key Effect-TS concepts used in Reactive Agents.
 topic: concepts
 related:

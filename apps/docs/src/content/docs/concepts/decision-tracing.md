@@ -1,5 +1,7 @@
 ---
 title: Decision Tracing
+type: explanation
+mixed: true
 description: >-
   Capture *why* every agent decision is made — tool selection, assumption,
   termination — as typed, queryable rationale across the harness.

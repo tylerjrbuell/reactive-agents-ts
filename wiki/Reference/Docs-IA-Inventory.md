@@ -19,25 +19,32 @@ Companion: [[Docs-IA-Proposal]]. Plan: [[2026-11-17-docs-adoption-readiness]] Ph
 - **long**: more than 3500 words (body incl. code, excluding imports and tags).
 - **near-duplicate**: 5-word shingle containment >= 0.1 of the smaller page (min 40 shared shingles), or >= 3 shared H2 headings making up >= 0.5 of the smaller page's H2s.
 - **sidebar position inside `autogenerate` groups** is approximated (order, then slug).
+- **kind**: the page's Diátaxis kind from `type` frontmatter (tutorial, how-to, explanation, reference); `(mixed)` marks `mixed: true`. Rules and gate: `apps/docs/src/content/docs-structure.ts`.
 
 ## Summary
 
 | Metric | Value |
 |---|---|
-| Pages | 144 |
+| Pages | 180 |
 | Orphans (404 page excluded: framework-owned) | 0 |
-| Pages with zero inbound content links (sidebar-only) | 3 |
+| Pages with zero inbound content links (sidebar-only) | 10 |
 | Pages not in the sidebar (excl. home) | 0 |
-| Pages in more than one sidebar group | 1 |
+| Pages in more than one sidebar group | 0 |
 | Duplicate-title groups | 0 |
-| Near-duplicate page pairs | 10 |
+| Near-duplicate page pairs | 18 |
 | Pages over 3500 words | 0 |
 | Median click depth (excl. home) | 2 |
-| Max click depth | 3 |
+| Max click depth | 4 |
 | Unreachable from home | 1 |
-| Broken or redirected internal links | 34 |
-| Pages missing `topic` frontmatter | 14 |
-| Pages missing `related` frontmatter | 24 |
+| Broken or redirected internal links | 28 |
+| Pages missing `topic` frontmatter | 19 |
+| Pages missing `related` frontmatter | 29 |
+| Kind: tutorial | 6 |
+| Kind: how-to | 93 |
+| Kind: explanation | 43 |
+| Kind: reference | 27 |
+| Kind: none declared (`type` frontmatter) | 11 |
+| Pages marked `mixed: true` | 45 |
 
 ## Orphans
 
@@ -45,9 +52,16 @@ None.
 
 ## Zero inbound content links (reachable only through the sidebar)
 
-- /concepts/agent-lifecycle/
-- /cookbook/status-display/
+- /cookbook/
+- /guides/build/
+- /guides/connect-and-extend/
+- /guides/help/
 - /guides/introduction/
+- /guides/observe-and-verify/
+- /guides/reasoning-and-harness/
+- /guides/safety-and-control/
+- /guides/ship-to-production/
+- /reference/
 
 ## Not in the sidebar (has inbound links)
 
@@ -55,7 +69,7 @@ None.
 
 ## Pages in more than one sidebar group
 
-- /cookbook/chat-and-sessions/: Build ; Cookbook
+None.
 
 ## Duplicate titles
 
@@ -63,16 +77,24 @@ None.
 
 ## Near-duplicate pairs
 
+- /concepts/how-it-fits/ / /reference/glossary/: containment 0.32, shared H2 8
 - /cookbook/judgment-recipes/ / /features/judgment-layer/: containment 0.12, shared H2 0
-- /features/cortex/chat-and-composer/composer-and-config/ / /features/cortex/memory-and-skills/: containment 0.37, shared H2 0
-- /features/cortex/lab-builder/ / /features/cortex/memory-and-skills/: containment 0.46, shared H2 0
-- /features/cortex/run-view-and-traces/ / /features/cortex/tour/: containment 0.15, shared H2 0
+- /features/agentic-ui-cards-config/ / /features/agentic-ui-lists-toasts/: containment 0.12, shared H2 1
+- /features/agentic-ui-composer/ / /features/agentic-ui-lists-toasts/: containment 0.12, shared H2 1
+- /features/agentic-ui-react-blocks/ / /features/agentic-ui-vue-blocks/: containment 0.53, shared H2 12
+- /features/cortex/chat-and-composer/composer-and-config/ / /features/cortex/memory-and-skills/: containment 0.34, shared H2 0
+- /features/cortex/lab-builder/ / /features/cortex/memory-and-skills/: containment 0.43, shared H2 0
+- /features/cortex/run-view-and-traces/ / /features/cortex/tour/: containment 0.12, shared H2 0
+- /guides/build/ / /guides/observe-and-verify/: containment 0, shared H2 3
+- /guides/build/ / /guides/reasoning-and-harness/: containment 0, shared H2 3
+- /guides/observe-and-verify/ / /guides/reasoning-and-harness/: containment 0.01, shared H2 3
 - /guides/reactive-agents-vs-agent-sdks/ / /guides/reactive-agents-vs-langgraph/: containment 0.11, shared H2 3
 - /guides/reactive-agents-vs-agent-sdks/ / /guides/reactive-agents-vs-mastra/: containment 0.08, shared H2 3
-- /guides/reactive-agents-vs-agent-sdks/ / /guides/reactive-agents-vs-vercel-ai-sdk/: containment 0.13, shared H2 3
+- /guides/reactive-agents-vs-agent-sdks/ / /guides/reactive-agents-vs-vercel-ai-sdk/: containment 0.14, shared H2 3
 - /guides/reactive-agents-vs-langgraph/ / /guides/reactive-agents-vs-mastra/: containment 0.1, shared H2 5
 - /guides/reactive-agents-vs-langgraph/ / /guides/reactive-agents-vs-vercel-ai-sdk/: containment 0.1, shared H2 3
 - /guides/reactive-agents-vs-mastra/ / /guides/reactive-agents-vs-vercel-ai-sdk/: containment 0.07, shared H2 3
+- /reference/cli/run/ / /reference/cli/serve/: containment 0.11, shared H2 2
 
 ## Pages over 3500 words
 
@@ -80,12 +102,6 @@ None.
 
 ## Broken or redirected links
 
-- /: `/reference/compose-api` (redirected: missing trailing slash)
-- /: `/reference/harness-tags` (redirected: missing trailing slash)
-- /: `/cookbook/composition-recipes` (redirected: missing trailing slash)
-- /: `/features/snapshot-replay` (redirected: missing trailing slash)
-- /: `/reference/cli` (redirected: missing trailing slash)
-- /: `/features/create-reactive-agent` (redirected: missing trailing slash)
 - /features/reactive-intelligence/: `/guides/agent-skills` (redirected: missing trailing slash)
 - /guides/durable-execution/: `/guides/reasoning` (redirected: missing trailing slash)
 - /guides/durable-execution/: `/features/snapshot-replay` (redirected: missing trailing slash)
@@ -118,195 +134,317 @@ None.
 ## Deepest pages
 
 - /404/: depth unreachable, linkDepth unreachable
-- /concepts/agent-lifecycle/: depth 3, linkDepth unreachable
-- /concepts/composable-kernel/: depth 3, linkDepth 3
+- /cookbook/status-display/: depth 4, linkDepth unreachable
+- /features/agentic-ui-blocks/: depth 4, linkDepth 4
+- /features/agentic-ui-react-blocks/: depth 4, linkDepth 4
+- /features/agentic-ui-vue-blocks/: depth 4, linkDepth 4
+- /guides/messaging-channels/legacy-mcp-setups/: depth 4, linkDepth 4
+- /guides/messaging-channels/security-and-troubleshooting/: depth 4, linkDepth 4
+- /guides/messaging-channels/signal/: depth 4, linkDepth 4
+- /guides/messaging-channels/telegram/: depth 4, linkDepth 4
+- /guides/messaging-channels/webhook/: depth 4, linkDepth 4
 - /concepts/decision-tracing/: depth 3, linkDepth 3
+- /cookbook/: depth 3, linkDepth unreachable
+- /cookbook/agent-tool-calling-mcp/: depth 3, linkDepth 3
 - /cookbook/building-tools/: depth 3, linkDepth 3
-- /cookbook/custom-strategies/: depth 3, linkDepth 4
+- /cookbook/custom-strategies/: depth 3, linkDepth 3
 - /cookbook/error-handling/: depth 3, linkDepth 3
 - /cookbook/judgment-recipes/: depth 3, linkDepth 3
-- /cookbook/local-agent-ollama/: depth 3, linkDepth 7
+- /cookbook/local-agent-ollama/: depth 3, linkDepth 4
 - /cookbook/multi-agent-patterns/: depth 3, linkDepth 3
 - /cookbook/nextjs-ai-agent/: depth 3, linkDepth 4
-- /cookbook/observability-metrics/: depth 3, linkDepth 3
-- /cookbook/status-display/: depth 3, linkDepth unreachable
 - /cookbook/streaming-responses/: depth 3, linkDepth 3
-- /features/benchmarks/: depth 3, linkDepth 3
+- /cookbook/workspace-and-skills/: depth 3, linkDepth 3
+- /features/agentic-ui-cards-config/: depth 3, linkDepth 3
+- /features/agentic-ui-composer/: depth 3, linkDepth 3
+- /features/agentic-ui-context-and-markdown/: depth 3, linkDepth 3
+- /features/agentic-ui-core/: depth 3, linkDepth 3
+- /features/agentic-ui-lists-toasts/: depth 3, linkDepth 3
+- /features/benchmarks/: depth 3, linkDepth 4
+- /features/code-action/: depth 3, linkDepth 3
 - /features/cortex/chat-and-composer/composer-and-config/: depth 3, linkDepth 3
 - /features/cortex/chat-and-composer/plan-and-execute/: depth 3, linkDepth 3
 - /features/cortex/chat-and-composer/sessions-and-turns/: depth 3, linkDepth 3
-- /features/harness-control/: depth 3, linkDepth 3
+- /features/cortex/rerun-and-fork/: depth 3, linkDepth 3
+- /features/cortex/toolsets/: depth 3, linkDepth 3
+- /features/cortex/variables/: depth 3, linkDepth 3
+- /features/debrief-chat/: depth 3, linkDepth 3
+- /features/eval/: depth 3, linkDepth 3
+- /features/frontend-and-ui/: depth 3, linkDepth 4
+- /features/gateway/: depth 3, linkDepth 3
 - /features/harness-control-flow/: depth 3, linkDepth 3
+- /features/prompts/: depth 3, linkDepth 3
 - /features/resilience/: depth 3, linkDepth 3
-- /features/verification/: depth 3, linkDepth 3
-- /guides/messaging-channels/legacy-mcp-setups/: depth 3, linkDepth 3
+- /guides/build/: depth 3, linkDepth unreachable
+- /guides/channel-adapters/: depth 3, linkDepth 4
+- /guides/connect-and-extend/: depth 3, linkDepth unreachable
+- /guides/deploying-agents/: depth 3, linkDepth 3
+- /guides/help/: depth 3, linkDepth unreachable
+- /guides/messaging-channels/: depth 3, linkDepth 3
 - /guides/messaging-channels/reliability/: depth 3, linkDepth 3
-- /guides/messaging-channels/routes/: depth 3, linkDepth 3
-- /guides/messaging-channels/security-and-troubleshooting/: depth 3, linkDepth 3
-- /guides/messaging-channels/signal/: depth 3, linkDepth 3
-- /guides/messaging-channels/telegram/: depth 3, linkDepth 3
-- /guides/messaging-channels/webhook/: depth 3, linkDepth 3
-- /guides/reactive-agents-vs-agent-sdks/: depth 3, linkDepth 5
-- /guides/reactive-agents-vs-langgraph/: depth 3, linkDepth 4
-- /guides/reactive-agents-vs-mastra/: depth 3, linkDepth 5
-- /guides/reactive-agents-vs-vercel-ai-sdk/: depth 3, linkDepth 5
+- /guides/multimodal/: depth 3, linkDepth 3
+- /guides/observe-and-verify/: depth 3, linkDepth unreachable
+- /guides/reasoning-and-harness/: depth 3, linkDepth unreachable
+- /guides/safety-and-control/: depth 3, linkDepth unreachable
+- /guides/ship-to-production/: depth 3, linkDepth unreachable
+- /guides/web-integration/: depth 3, linkDepth 3
+- /reference/: depth 3, linkDepth unreachable
+- /reference/cli/deploy/: depth 3, linkDepth 3
+
+## No Diátaxis kind declared
+
+- /guides/whats-new/
+- /guides/whats-new/v0-11-to-v0-12/
+- /guides/whats-new/v0-13-to-v0-14/
+- /guides/whats-new/v0-15-to-v0-16/
+- /guides/whats-new/v0-17/
+- /guides/whats-new/v0-18/
+- /guides/whats-new/v0-19/
+- /guides/whats-new/v0-19-details/
+- /guides/whats-new/v0-20-by-area/
+- /guides/whats-new/v0-20-details/
+- /guides/whats-new/v0-5-to-v0-10/
+
+## Mixed kinds (`mixed: true`, dominant kind shown; candidates for a later split)
+
+- /concepts/decision-tracing/: explanation
+- /features/a2a-protocol/: how-to
+- /features/agentic-ui-cards-config/: how-to
+- /features/agentic-ui-composer/: how-to
+- /features/agentic-ui-context-and-markdown/: how-to
+- /features/agentic-ui-core/: how-to
+- /features/agentic-ui-lists-toasts/: how-to
+- /features/agentic-ui-react-blocks/: how-to
+- /features/agentic-ui-vue-blocks/: how-to
+- /features/cortex/budgets/: how-to
+- /features/cortex/connect-your-app/: how-to
+- /features/cortex/gateway-and-channels/: how-to
+- /features/cortex/rerun-and-fork/: how-to
+- /features/cortex/run-view-and-traces/: how-to
+- /features/cortex/settings-and-keys/: how-to
+- /features/cost-tracking/: how-to
+- /features/create-reactive-agent/: how-to
+- /features/debrief-chat/: how-to
+- /features/eval/: how-to
+- /features/gateway/: how-to
+- /features/harness-control/: how-to
+- /features/intelligent-context-synthesis/: explanation
+- /features/interaction/: how-to
+- /features/judgment-layer/: how-to
+- /features/llm-providers/: how-to
+- /features/observability/: how-to
+- /features/process-model/: explanation
+- /features/reactive-intelligence/: explanation
+- /features/resilience/: how-to
+- /features/snapshot-replay/: how-to
+- /features/streaming/: how-to
+- /features/verification/: explanation
+- /guides/agent-skills/: how-to
+- /guides/build-ai-agents-typescript/: explanation
+- /guides/channel-adapters/: how-to
+- /guides/choosing-strategies/: explanation
+- /guides/context-engineering/: explanation
+- /guides/guardrails/: how-to
+- /guides/memory/: explanation
+- /guides/plan-then-execute/: how-to
+- /guides/reasoning/: explanation
+- /guides/sub-agents/: how-to
+- /guides/tools/built-in-tools/: how-to
+- /reference/agent-file/: reference
+- /telemetry/: reference
 
 ## All pages
 
-| Path | Title | Type | Words | Sidebar (group #pos) | In | Out | Depth | LinkDepth | Flags |
-|---|---|---|---|---|---|---|---|---|---|
-| / | Reactive Agents | home | 2419 | NONE | 0 | 24 | 0 | 0 | links(6) |
-| /404/ | Page Not Found | root | 193 | NONE | 0 | 6 | - | - |  |
-| /concepts/agent-lifecycle/ | Agent Lifecycle | concepts | 891 | How It Works #2 | 0 | 0 | 3 | - |  |
-| /concepts/architecture/ | Architecture | concepts | 740 | How It Works #1 | 5 | 2 | 2 | 2 |  |
-| /concepts/composable-kernel/ | Composable Kernel Architecture | concepts | 1545 | How It Works #3 | 1 | 0 | 3 | 3 |  |
-| /concepts/decision-tracing/ | Decision Tracing | concepts | 1671 | How It Works #5 | 2 | 1 | 3 | 3 |  |
-| /concepts/effect-ts/ | Effect-TS Primer | concepts | 656 | How It Works #6 | 6 | 0 | 2 | 2 |  |
-| /concepts/layer-system/ | Layer System | concepts | 348 | How It Works #4 | 1 | 0 | 2 | 2 |  |
-| /cookbook/agent-tool-calling-mcp/ | Build an AI Agent with Tool Calling and MCP in TypeScript | cookbook | 1363 | Cookbook #16 | 3 | 6 | 2 | 2 |  |
-| /cookbook/builder-stacks/ | Common builder stacks | cookbook | 833 | Cookbook #1 | 6 | 18 | 2 | 2 |  |
-| /cookbook/building-tools/ | Advanced Custom Tools | cookbook | 685 | Cookbook #8 | 4 | 8 | 3 | 3 |  |
-| /cookbook/chat-and-sessions/ | Chat & Sessions | cookbook | 1205 | Build #12 ; Cookbook #9 | 2 | 0 | 2 | 3 | multi-group |
-| /cookbook/composition-recipes/ | Composition Recipes | cookbook | 449 | Cookbook #2 | 4 | 3 | 1 | 1 |  |
-| /cookbook/custom-strategies/ | Custom Reasoning Strategies | cookbook | 559 | Cookbook #5 | 1 | 1 | 3 | 4 |  |
-| /cookbook/error-handling/ | Error Handling & Resilience | cookbook | 647 | Cookbook #10 | 2 | 3 | 3 | 3 |  |
-| /cookbook/judgment-recipes/ | Judgment Recipes | cookbook | 1012 | Cookbook #13 | 3 | 1 | 3 | 3 | near-dup(1) |
-| /cookbook/local-agent-ollama/ | Build a Local AI Agent with Ollama in TypeScript | cookbook | 1229 | Cookbook #15 | 1 | 3 | 3 | 7 |  |
-| /cookbook/multi-agent-patterns/ | Multi-Agent Patterns | cookbook | 989 | Cookbook #4 | 3 | 4 | 3 | 3 |  |
-| /cookbook/nextjs-ai-agent/ | Add an AI Agent to a Next.js App | cookbook | 863 | Cookbook #17 | 3 | 2 | 3 | 4 |  |
-| /cookbook/observability-metrics/ | Observability & Metrics | cookbook | 928 | Cookbook #11 | 2 | 3 | 3 | 3 |  |
-| /cookbook/production-deployment/ | Production Deployment | cookbook | 809 | Cookbook #6 | 4 | 8 | 2 | 2 |  |
-| /cookbook/status-display/ | Status Display (TUI) | cookbook | 899 | Cookbook #12 | 0 | 3 | 3 | - |  |
-| /cookbook/streaming-responses/ | Streaming Responses | cookbook | 410 | Cookbook #7 | 2 | 3 | 3 | 3 |  |
-| /cookbook/testing-agents/ | Testing Agents | cookbook | 1598 | Cookbook #3 | 7 | 3 | 2 | 2 |  |
-| /cookbook/workspace-and-skills/ | Workspace-Scoped Coding Agent | cookbook | 339 | Cookbook #14 | 2 | 1 | 1 | 1 |  |
-| /features/a2a-protocol/ | A2A Protocol | features | 1405 | Build #21 | 8 | 3 | 2 | 2 |  |
-| /features/agentic-ui-core/ | Agentic UI Core | features | 1725 | Build #23 | 2 | 3 | 2 | 3 |  |
-| /features/benchmarks/ | Benchmarks | features | 557 | vs. Alternatives #1 | 1 | 2 | 3 | 3 |  |
-| /features/code-action/ | Code-Action Strategy | features | 347 | Build #5 | 2 | 1 | 2 | 3 |  |
-| /features/cortex/ | Cortex Studio | features | 334 | How It Works > Cortex Studio #1 | 10 | 17 | 1 | 1 |  |
-| /features/cortex/approvals-and-questions/ | Approvals and questions | features | 1341 | How It Works > Cortex Studio #9 | 6 | 3 | 2 | 2 |  |
-| /features/cortex/chat-and-composer/ | Chat and composer | features | 574 | How It Works > Cortex Studio > Chat and composer #1 | 9 | 8 | 2 | 2 |  |
-| /features/cortex/chat-and-composer/composer-and-config/ | Composer, Config and attachments | features | 2202 | How It Works > Cortex Studio > Chat and composer #3 | 1 | 1 | 3 | 3 | near-dup(1) |
-| /features/cortex/chat-and-composer/plan-and-execute/ | Plan and Execute mode | features | 729 | How It Works > Cortex Studio > Chat and composer #4 | 2 | 2 | 3 | 3 |  |
-| /features/cortex/chat-and-composer/sessions-and-turns/ | Chat sessions and turns | features | 1402 | How It Works > Cortex Studio > Chat and composer #2 | 1 | 1 | 3 | 3 |  |
-| /features/cortex/chat-and-composer/stop-compact-and-control/ | Stop, continue, compact and agent control | features | 969 | How It Works > Cortex Studio > Chat and composer #5 | 3 | 2 | 2 | 2 |  |
-| /features/cortex/connect-your-app/ | Connect your app | features | 578 | How It Works > Cortex Studio #13 | 1 | 1 | 2 | 2 |  |
-| /features/cortex/gateway-and-channels/ | Gateway and channels | features | 3315 | How It Works > Cortex Studio #6 | 3 | 4 | 2 | 2 |  |
-| /features/cortex/goals-plans-loops/ | Goals, plans and loops | features | 993 | How It Works > Cortex Studio #3 | 5 | 2 | 2 | 2 |  |
-| /features/cortex/judgments-and-evals/ | Judgments and evals | features | 406 | How It Works > Cortex Studio #8 | 3 | 4 | 2 | 2 |  |
-| /features/cortex/lab-builder/ | Lab builder | features | 2680 | How It Works > Cortex Studio #5 | 5 | 4 | 2 | 2 | near-dup(1) |
-| /features/cortex/local-setup-recipes/ | Local setup recipes | features | 602 | How It Works > Cortex Studio #12 | 2 | 1 | 2 | 2 |  |
-| /features/cortex/memory-and-skills/ | Memory and skills | features | 832 | How It Works > Cortex Studio #7 | 4 | 2 | 2 | 2 | near-dup(2) |
-| /features/cortex/run-view-and-traces/ | Run view and traces | features | 1307 | How It Works > Cortex Studio #4 | 4 | 2 | 2 | 2 | near-dup(1) |
-| /features/cortex/settings-and-keys/ | Settings and keys | features | 1660 | How It Works > Cortex Studio #11 | 5 | 3 | 2 | 2 |  |
-| /features/cortex/tour/ | Cortex tour | features | 1490 | How It Works > Cortex Studio #2 | 2 | 6 | 1 | 1 | near-dup(1) |
-| /features/cortex/voice/ | Voice | features | 1393 | How It Works > Cortex Studio #10 | 4 | 1 | 2 | 2 |  |
-| /features/cost-tracking/ | Cost Tracking | features | 1425 | Ship to Production #7 | 8 | 6 | 2 | 2 |  |
-| /features/create-reactive-agent/ | create-reactive-agent | features | 609 | Get Started #4 | 3 | 3 | 1 | 1 |  |
-| /features/debrief-chat/ | Debrief & Chat | features | 1120 | How It Works #13 | 6 | 4 | 2 | 2 |  |
-| /features/eval/ | Evaluation Framework | features | 2356 | Ship to Production #8 | 7 | 4 | 2 | 2 |  |
-| /features/gateway/ | Agent Gateway | features | 3266 | Build #20 | 10 | 4 | 2 | 2 |  |
-| /features/harness-control/ | Harness Control Surface | features | 1378 | How It Works #8 | 2 | 3 | 3 | 3 |  |
-| /features/harness-control-flow/ | Harness Control Flow | features | 594 | How It Works #9 | 4 | 2 | 3 | 3 |  |
-| /features/intelligent-context-synthesis/ | Intelligent Context Synthesis | features | 476 | How It Works #10 | 3 | 2 | 2 | 2 |  |
-| /features/interaction/ | Interaction Modes | features | 572 | Ship to Production #5 | 3 | 3 | 2 | 2 |  |
-| /features/judgment-layer/ | Judgment Layer | features | 3417 | Ship to Production #10 | 6 | 1 | 2 | 3 | near-dup(1) |
-| /features/llm-providers/ | LLM Providers | features | 3052 | Build #1 | 11 | 6 | 2 | 2 |  |
-| /features/local-model-performance/ | Local Model Performance | features | 583 | Build #18 | 2 | 4 | 2 | 2 |  |
-| /features/observability/ | Observability | features | 1828 | Ship to Production #12 | 10 | 4 | 2 | 2 |  |
-| /features/observe/ | OpenTelemetry Tracing | features | 716 | Ship to Production #14 | 7 | 3 | 2 | 2 |  |
-| /features/process-model/ | The Process Model | features | 1875 | Build #11 | 8 | 6 | 2 | 2 |  |
-| /features/prompts/ | Prompt Templates | features | 754 | Build #6 | 1 | 3 | 2 | 2 |  |
-| /features/reactive-intelligence/ | Reactive Intelligence | features | 1503 | How It Works #7 | 7 | 6 | 2 | 2 | links(1) |
-| /features/resilience/ | Resilience & Caching | features | 719 | How It Works #11 | 3 | 3 | 3 | 3 |  |
-| /features/snapshot-replay/ | Snapshot & Replay | features | 808 | Ship to Production #15 | 6 | 3 | 1 | 1 |  |
-| /features/streaming/ | Streaming | features | 2407 | Build #10 | 8 | 5 | 2 | 2 |  |
-| /features/verification/ | Verification | features | 997 | How It Works #12 | 2 | 4 | 3 | 3 |  |
-| /guides/agent-skills/ | Agent Skills | guides | 1463 | Build #16 | 8 | 2 | 1 | 1 |  |
-| /guides/build-ai-agents-typescript/ | How to Build AI Agents in TypeScript | guides | 963 | Get Started #7 | 1 | 20 | 2 | 6 |  |
-| /guides/channel-adapters/ | Channel Adapters | guides | 1146 | Build #19 | 2 | 3 | 2 | 3 |  |
-| /guides/choosing-a-stack/ | Choosing a Stack | guides | 662 | Get Started #6 | 12 | 6 | 1 | 1 |  |
-| /guides/choosing-strategies/ | Choosing a Reasoning Strategy | guides | 2944 | Build #3 | 15 | 5 | 2 | 2 |  |
-| /guides/cli-artisan/ | Rax CLI | guides | 525 | Rax CLI #1 | 1 | 4 | 2 | 2 |  |
-| /guides/context-engineering/ | Context Engineering | guides | 1159 | Build #14 | 8 | 3 | 2 | 2 |  |
-| /guides/contributing/ | Contributing | guides | 677 | Help & More #5 | 1 | 3 | 2 | 2 |  |
-| /guides/cost-optimization/ | Cost Optimization | guides | 1032 | Ship to Production #6 | 3 | 6 | 2 | 2 |  |
-| /guides/deploying-agents/ | Deploying Agents | guides | 679 | Ship to Production #2 | 3 | 2 | 2 | 3 |  |
-| /guides/durable-execution/ | Durable Execution | guides | 1971 | Ship to Production #3 | 11 | 4 | 2 | 2 | links(2) |
-| /guides/durable-hitl/ | Human-in-the-Loop Approval | guides | 1923 | Ship to Production #4 | 16 | 2 | 2 | 2 |  |
-| /guides/examples/ | Examples Catalog | guides | 1327 | Help & More #3 | 5 | 3 | 1 | 1 |  |
-| /guides/faq/ | FAQ | guides | 1242 | Help & More #1 | 2 | 10 | 1 | 1 |  |
-| /guides/guardrails/ | Guardrails | guides | 1255 | Ship to Production #9 | 6 | 3 | 2 | 2 |  |
-| /guides/hooks/ | Lifecycle Hooks | guides | 621 | Build #13 | 3 | 4 | 2 | 2 |  |
-| /guides/installation/ | Installation | guides | 911 | Get Started #2 | 4 | 7 | 1 | 1 |  |
-| /guides/introduction/ | Introduction | guides | 644 | Get Started #1 | 0 | 5 | 2 | - |  |
-| /guides/local-models/ | Local Models Guide | guides | 1548 | Build #17 | 17 | 6 | 1 | 1 |  |
-| /guides/memory/ | Memory | guides | 1823 | Build #7 | 10 | 4 | 2 | 2 |  |
-| /guides/messaging-channels/ | Messaging Channels | guides | 489 | Build > Messaging Channels #1 | 15 | 11 | 2 | 2 |  |
-| /guides/messaging-channels/legacy-mcp-setups/ | Legacy MCP setups (Signal and Telegram) | guides | 850 | Build > Messaging Channels #8 | 2 | 3 | 3 | 3 |  |
-| /guides/messaging-channels/reliability/ | Reliability and conversation control | guides | 2122 | Build > Messaging Channels #6 | 2 | 2 | 3 | 3 |  |
-| /guides/messaging-channels/routes/ | Routes: one connection, many agents | guides | 1162 | Build > Messaging Channels #5 | 2 | 2 | 3 | 3 |  |
-| /guides/messaging-channels/security-and-troubleshooting/ | Channel security and troubleshooting | guides | 568 | Build > Messaging Channels #7 | 1 | 1 | 3 | 3 |  |
-| /guides/messaging-channels/signal/ | Signal (native) | guides | 481 | Build > Messaging Channels #3 | 2 | 2 | 3 | 3 |  |
-| /guides/messaging-channels/telegram/ | Telegram (bot) | guides | 936 | Build > Messaging Channels #2 | 2 | 1 | 3 | 3 |  |
-| /guides/messaging-channels/webhook/ | Webhook channel (HTTP) | guides | 250 | Build > Messaging Channels #4 | 1 | 1 | 3 | 3 |  |
-| /guides/migrating-from-langchain/ | Migrating from LangChain.js | guides | 806 | vs. Alternatives #2 | 4 | 3 | 1 | 1 |  |
-| /guides/multimodal/ | Multimodal Input | guides | 603 | Build #9 | 1 | 4 | 2 | 2 |  |
-| /guides/plan-then-execute/ | Plan Review with agent.plan() | guides | 2741 | Build #4 | 3 | 2 | 2 | 2 |  |
-| /guides/playground/ | Interactive Playground | guides | 865 | Help & More #4 | 2 | 0 | 1 | 1 |  |
-| /guides/production-checklist/ | Production Deployment Checklist | guides | 1138 | Ship to Production #1 | 11 | 7 | 1 | 1 |  |
-| /guides/quickstart/ | Quickstart | guides | 1169 | Get Started #3 | 16 | 13 | 1 | 1 |  |
-| /guides/reactive-agents-vs-agent-sdks/ | Reactive Agents vs the OpenAI / Claude Agent SDKs | guides | 1009 | vs. Alternatives #6 | 3 | 6 | 3 | 5 | near-dup(3) |
-| /guides/reactive-agents-vs-langgraph/ | Reactive Agents vs LangGraph | guides | 1257 | vs. Alternatives #3 | 5 | 5 | 3 | 4 | near-dup(3) |
-| /guides/reactive-agents-vs-mastra/ | Reactive Agents vs Mastra | guides | 1480 | vs. Alternatives #4 | 4 | 4 | 3 | 5 | near-dup(3) |
-| /guides/reactive-agents-vs-vercel-ai-sdk/ | Reactive Agents vs Vercel AI SDK | guides | 1279 | vs. Alternatives #5 | 4 | 4 | 3 | 5 | near-dup(3) |
-| /guides/reasoning/ | Reasoning | guides | 2270 | Build #2 | 9 | 4 | 2 | 3 |  |
-| /guides/security-hardening/ | Security Hardening | guides | 815 | Ship to Production #11 | 6 | 7 | 2 | 2 |  |
-| /guides/structured-output/ | Typed Structured Output | guides | 2298 | Build #8 | 9 | 4 | 2 | 2 | links(4) |
-| /guides/sub-agents/ | Working with Sub-Agents | guides | 1879 | Build #15 | 6 | 3 | 2 | 2 |  |
-| /guides/tools/ | Tools | guides | 587 | Build > Tools #1 | 14 | 8 | 1 | 1 |  |
-| /guides/tools/built-in-tools/ | Built-in tools | guides | 2697 | Build > Tools #2 | 2 | 0 | 2 | 2 |  |
-| /guides/tools/custom-tools/ | Custom tools | guides | 1178 | Build > Tools #3 | 3 | 4 | 2 | 2 |  |
-| /guides/tools/execution-and-results/ | Execution and results | guides | 704 | Build > Tools #6 | 4 | 0 | 2 | 2 |  |
-| /guides/tools/mcp-tools/ | MCP tools | guides | 2252 | Build > Tools #4 | 8 | 2 | 2 | 2 |  |
-| /guides/tools/scoping-and-policy/ | Scoping and policy | guides | 1500 | Build > Tools #5 | 5 | 1 | 2 | 2 |  |
-| /guides/troubleshooting/ | Troubleshooting | guides | 1557 | Help & More #2 | 5 | 1 | 2 | 2 |  |
-| /guides/web-integration/ | Web Framework Integration | guides | 961 | Build #22 | 6 | 4 | 2 | 3 |  |
-| /guides/whats-new/ | What's New | guides | 3222 | Help & More > What's New #1 | 9 | 35 | 1 | 1 |  |
-| /guides/whats-new/v0-11-to-v0-12/ | v0.11 and v0.12 release notes | guides | 1988 | Help & More > What's New #5 | 1 | 20 | 2 | 2 |  |
-| /guides/whats-new/v0-13-to-v0-14/ | v0.13 and v0.14 release notes | guides | 2128 | Help & More > What's New #4 | 1 | 10 | 2 | 2 |  |
-| /guides/whats-new/v0-15-to-v0-16/ | v0.15 and v0.16 release notes | guides | 1262 | Help & More > What's New #3 | 1 | 3 | 2 | 2 |  |
-| /guides/whats-new/v0-17/ | v0.17 release notes | guides | 1515 | Help & More > What's New #2 | 1 | 17 | 2 | 2 |  |
-| /guides/whats-new/v0-5-to-v0-10/ | v0.5 to v0.10 release notes | guides | 1136 | Help & More > What's New #6 | 1 | 21 | 2 | 2 | links(19) |
-| /guides/your-first-agent/ | Your First Agent | guides | 1082 | Get Started #5 | 5 | 8 | 2 | 2 |  |
-| /reference/builder-api/ | ReactiveAgentBuilder | reference | 1923 | API Reference > Builder API #1 | 35 | 12 | 1 | 1 |  |
-| /reference/builder-api/agent-result/ | AgentResult and debrief | reference | 1689 | API Reference > Builder API #11 | 2 | 2 | 2 | 2 |  |
-| /reference/builder-api/agent-runtime/ | ReactiveAgent: running and streaming | reference | 1579 | API Reference > Builder API #9 | 4 | 6 | 2 | 2 |  |
-| /reference/builder-api/agent-sessions-and-control/ | ReactiveAgent: chat, sessions and run control | reference | 1448 | API Reference > Builder API #10 | 1 | 7 | 2 | 2 |  |
-| /reference/builder-api/core-and-model/ | Core, model and profiles | reference | 685 | API Reference > Builder API #2 | 1 | 4 | 2 | 2 |  |
-| /reference/builder-api/integrations/ | Multi-agent, MCP and gateway | reference | 726 | API Reference > Builder API #8 | 1 | 3 | 2 | 2 |  |
-| /reference/builder-api/limits-cost-resilience/ | Limits, cost and resilience | reference | 691 | API Reference > Builder API #6 | 1 | 2 | 2 | 2 |  |
-| /reference/builder-api/memory-and-context/ | Memory, learning and context | reference | 294 | API Reference > Builder API #4 | 1 | 1 | 2 | 2 |  |
-| /reference/builder-api/observability-and-lifecycle/ | Observability, lifecycle and testing | reference | 367 | API Reference > Builder API #7 | 1 | 5 | 2 | 2 |  |
-| /reference/builder-api/reasoning-and-tools/ | Reasoning, tools and skills | reference | 1787 | API Reference > Builder API #3 | 3 | 3 | 2 | 2 |  |
-| /reference/builder-api/safety-and-quality/ | Safety, quality and approval | reference | 1056 | API Reference > Builder API #5 | 1 | 6 | 2 | 2 |  |
-| /reference/cheatsheet/ | API Cheatsheet | reference | 1192 | API Reference #1 | 5 | 7 | 1 | 1 |  |
-| /reference/cli/ | CLI Reference | reference | 2342 | Rax CLI #2 | 9 | 8 | 1 | 1 |  |
-| /reference/cli/diagnose/ | rax diagnose | reference | 2147 | Rax CLI #3 | 3 | 2 | 2 | 2 |  |
-| /reference/compose-api/ | Compose API | reference | 678 | API Reference #3 | 5 | 3 | 1 | 1 | links(2) |
-| /reference/configuration/ | Configuration Reference | reference | 2252 | API Reference #2 | 8 | 7 | 2 | 2 |  |
-| /reference/harness-tags/ | Harness Tag Reference | reference | 410 | API Reference #4 | 3 | 0 | 1 | 1 |  |
-| /reference/stability/ | API Stability & Versioning | reference | 1649 | API Reference #5 | 6 | 4 | 1 | 1 |  |
-| /telemetry/ | Telemetry | root | 384 | Ship to Production #13 | 5 | 1 | 2 | 2 |  |
+| Path | Title | Type | Kind | Words | Sidebar (group #pos) | In | Out | Depth | LinkDepth | Flags |
+|---|---|---|---|---|---|---|---|---|---|---|
+| / | Reactive Agents | home | explanation | 2801 | NONE | 0 | 31 | 0 | 0 |  |
+| /404/ | Page Not Found | root | reference | 133 | NONE | 0 | 6 | - | - |  |
+| /concepts/agent-lifecycle/ | Agent Lifecycle | concepts | explanation | 1029 | How It Works #3 | 2 | 1 | 1 | 1 |  |
+| /concepts/architecture/ | Architecture | concepts | explanation | 813 | How It Works #2 | 5 | 3 | 2 | 2 |  |
+| /concepts/composable-kernel/ | Composable Kernel Architecture | concepts | explanation | 1666 | How It Works #4 | 2 | 3 | 2 | 2 |  |
+| /concepts/decision-tracing/ | Decision Tracing | concepts | explanation (mixed) | 1859 | Observe & Verify #7 | 4 | 1 | 3 | 3 |  |
+| /concepts/effect-ts/ | Effect-TS Primer | concepts | explanation | 656 | How It Works #6 | 6 | 0 | 2 | 2 |  |
+| /concepts/how-it-fits/ | How Reactive Agents fits together | concepts | explanation | 1634 | How It Works #1 | 38 | 24 | 1 | 1 | near-dup(1) |
+| /concepts/layer-system/ | Layer System | concepts | explanation | 348 | How It Works #5 | 1 | 0 | 2 | 2 |  |
+| /cookbook/ | Cookbook | root | explanation | 246 | Cookbook #1 | 0 | 18 | 3 | - |  |
+| /cookbook/agent-tool-calling-mcp/ | Build an AI Agent with Tool Calling and MCP in TypeScript | cookbook | tutorial | 1361 | Cookbook #2 | 4 | 7 | 3 | 3 |  |
+| /cookbook/builder-stacks/ | Common builder stacks | cookbook | how-to | 860 | Cookbook > Agents and tools #1 | 7 | 19 | 2 | 2 |  |
+| /cookbook/building-tools/ | Advanced Custom Tools | cookbook | how-to | 718 | Cookbook > Agents and tools #2 | 5 | 8 | 3 | 3 |  |
+| /cookbook/chat-and-sessions/ | Chat & Sessions | cookbook | how-to | 1215 | Build #6 | 8 | 1 | 2 | 2 |  |
+| /cookbook/composition-recipes/ | Composition Recipes | cookbook | how-to | 449 | Cookbook > Agents and tools #6 | 4 | 3 | 2 | 2 |  |
+| /cookbook/custom-strategies/ | Custom Reasoning Strategies | cookbook | how-to | 605 | Cookbook > Agents and tools #3 | 2 | 1 | 3 | 3 |  |
+| /cookbook/error-handling/ | Error Handling & Resilience | cookbook | how-to | 647 | Cookbook > Run, test and ship #3 | 3 | 3 | 3 | 3 |  |
+| /cookbook/judgment-recipes/ | Judgment Recipes | cookbook | how-to | 1012 | Cookbook > Agents and tools #7 | 4 | 1 | 3 | 3 | near-dup(1) |
+| /cookbook/local-agent-ollama/ | Build a Local AI Agent with Ollama in TypeScript | cookbook | tutorial | 1232 | Cookbook #3 | 2 | 4 | 3 | 4 |  |
+| /cookbook/multi-agent-patterns/ | Multi-Agent Patterns | cookbook | how-to | 1014 | Cookbook > Agents and tools #4 | 4 | 4 | 3 | 3 |  |
+| /cookbook/nextjs-ai-agent/ | Add an AI Agent to a Next.js App | cookbook | tutorial | 863 | Frontend & UI #2 | 5 | 2 | 3 | 4 |  |
+| /cookbook/observability-metrics/ | Observability & Metrics | cookbook | how-to | 936 | Cookbook > Run, test and ship #4 | 3 | 3 | 2 | 2 |  |
+| /cookbook/production-deployment/ | Production Deployment | cookbook | how-to | 826 | Cookbook > Run, test and ship #6 | 6 | 8 | 2 | 2 |  |
+| /cookbook/status-display/ | Status Display (TUI) | cookbook | how-to | 899 | Cookbook > Run, test and ship #2 | 1 | 3 | 4 | - |  |
+| /cookbook/streaming-responses/ | Streaming Responses | cookbook | how-to | 410 | Cookbook > Run, test and ship #1 | 3 | 3 | 3 | 3 |  |
+| /cookbook/testing-agents/ | Testing Agents | cookbook | how-to | 1598 | Cookbook > Run, test and ship #5 | 8 | 3 | 2 | 2 |  |
+| /cookbook/workspace-and-skills/ | Workspace-Scoped Coding Agent | cookbook | how-to | 360 | Cookbook > Agents and tools #5 | 2 | 2 | 3 | 3 |  |
+| /features/a2a-protocol/ | A2A Protocol | features | how-to (mixed) | 1535 | Connect & Extend #5 | 13 | 4 | 2 | 2 |  |
+| /features/agentic-ui-blocks/ | Drop-in UI Blocks | features | explanation | 224 | Frontend & UI > Drop-in UI Blocks #1 | 8 | 9 | 4 | 4 |  |
+| /features/agentic-ui-cards-config/ | Approval and Question Cards, Config Shell | features | how-to (mixed) | 1482 | Frontend & UI > Drop-in UI Blocks #3 | 3 | 5 | 3 | 3 | near-dup(1) |
+| /features/agentic-ui-composer/ | Composer and Slash Menu | features | how-to (mixed) | 1268 | Frontend & UI > Drop-in UI Blocks #2 | 4 | 5 | 3 | 3 | near-dup(1) |
+| /features/agentic-ui-context-and-markdown/ | Context Window Views and Markdown | features | how-to (mixed) | 1381 | Frontend & UI > Drop-in UI Blocks #5 | 6 | 4 | 3 | 3 |  |
+| /features/agentic-ui-core/ | Agentic UI Core | features | how-to (mixed) | 2573 | Frontend & UI #4 | 9 | 10 | 3 | 3 |  |
+| /features/agentic-ui-lists-toasts/ | Lists, Tooltips and Toasts | features | how-to (mixed) | 882 | Frontend & UI > Drop-in UI Blocks #4 | 4 | 5 | 3 | 3 | near-dup(2) |
+| /features/agentic-ui-react-blocks/ | React Drop-in Blocks | features | how-to (mixed) | 1226 | Frontend & UI > Drop-in UI Blocks #6 | 8 | 5 | 4 | 4 | near-dup(1) |
+| /features/agentic-ui-vue-blocks/ | Vue Drop-in Blocks | features | how-to (mixed) | 1326 | Frontend & UI > Drop-in UI Blocks #7 | 8 | 4 | 4 | 4 | near-dup(1) |
+| /features/benchmarks/ | Benchmarks | features | how-to | 610 | Get Started > Compare #2 | 1 | 2 | 3 | 4 |  |
+| /features/code-action/ | Code-Action Strategy | features | how-to | 347 | Reasoning & Harness #3 | 4 | 1 | 3 | 3 |  |
+| /features/cortex/ | Cortex Studio | features | explanation | 327 | Cortex Studio #1 | 14 | 18 | 1 | 1 |  |
+| /features/cortex/approvals-and-questions/ | Approvals and questions | features | how-to | 1357 | Cortex Studio > Runs and control #5 | 6 | 3 | 2 | 2 |  |
+| /features/cortex/budgets/ | Spend budgets and alerts | features | how-to (mixed) | 974 | Cortex Studio > Runs and control #4 | 3 | 1 | 2 | 2 |  |
+| /features/cortex/chat-and-composer/ | Chat and composer | features | explanation | 601 | Cortex Studio > Chat and composer #1 | 12 | 8 | 2 | 2 |  |
+| /features/cortex/chat-and-composer/composer-and-config/ | Composer, Config and attachments | features | how-to | 3269 | Cortex Studio > Chat and composer #2 | 3 | 2 | 3 | 3 | near-dup(1) |
+| /features/cortex/chat-and-composer/plan-and-execute/ | Plan and Execute mode | features | how-to | 729 | Cortex Studio > Chat and composer #3 | 2 | 2 | 3 | 3 |  |
+| /features/cortex/chat-and-composer/sessions-and-turns/ | Chat sessions and turns | features | explanation | 1465 | Cortex Studio > Chat and composer #5 | 1 | 1 | 3 | 3 |  |
+| /features/cortex/chat-and-composer/stop-compact-and-control/ | Stop, continue, compact and agent control | features | how-to | 1119 | Cortex Studio > Chat and composer #4 | 5 | 2 | 2 | 2 |  |
+| /features/cortex/connect-your-app/ | Connect your app | features | how-to (mixed) | 710 | Cortex Studio > Connect #3 | 2 | 2 | 2 | 2 |  |
+| /features/cortex/gateway-and-channels/ | Gateway and channels | features | how-to (mixed) | 3414 | Cortex Studio > Connect #1 | 3 | 4 | 2 | 2 |  |
+| /features/cortex/goals-plans-loops/ | Goals, plans and loops | features | how-to | 996 | Cortex Studio > Runs and control #3 | 6 | 2 | 2 | 2 |  |
+| /features/cortex/judgments-and-evals/ | Judgments and evals | features | how-to | 943 | Cortex Studio > Build and test #6 | 4 | 4 | 2 | 2 |  |
+| /features/cortex/lab-builder/ | Lab builder | features | how-to | 2122 | Cortex Studio > Build and test #1 | 11 | 6 | 2 | 2 | near-dup(1) |
+| /features/cortex/local-setup-recipes/ | Local setup recipes | features | how-to | 942 | Cortex Studio > Setup #2 | 4 | 2 | 2 | 2 |  |
+| /features/cortex/memory-and-skills/ | Memory and skills | features | how-to | 895 | Cortex Studio > Build and test #5 | 4 | 2 | 2 | 2 | near-dup(2) |
+| /features/cortex/rerun-and-fork/ | Rerun and fork a run | features | how-to (mixed) | 868 | Cortex Studio > Runs and control #2 | 1 | 1 | 3 | 3 |  |
+| /features/cortex/run-view-and-traces/ | Run view and traces | features | how-to (mixed) | 3228 | Cortex Studio > Runs and control #1 | 8 | 5 | 2 | 2 | near-dup(1) |
+| /features/cortex/settings-and-keys/ | Settings and keys | features | how-to (mixed) | 2362 | Cortex Studio > Setup #1 | 10 | 5 | 2 | 2 |  |
+| /features/cortex/tools-and-workspace/ | Tools, shell and workspace | features | how-to | 1882 | Cortex Studio > Build and test #2 | 5 | 7 | 2 | 2 |  |
+| /features/cortex/toolsets/ | Toolsets | features | how-to | 426 | Cortex Studio > Build and test #3 | 2 | 3 | 3 | 3 |  |
+| /features/cortex/tour/ | Cortex tour | features | tutorial | 1791 | Cortex Studio #2 | 2 | 7 | 1 | 1 | near-dup(1) |
+| /features/cortex/variables/ | Variables | features | how-to | 1085 | Cortex Studio > Build and test #4 | 1 | 1 | 3 | 3 |  |
+| /features/cortex/voice/ | Voice | features | how-to | 1951 | Cortex Studio > Connect #2 | 6 | 1 | 2 | 2 |  |
+| /features/cost-tracking/ | Cost Tracking | features | how-to (mixed) | 2311 | Safety & Control #6 | 16 | 6 | 2 | 2 |  |
+| /features/create-reactive-agent/ | create-reactive-agent | features | how-to (mixed) | 826 | Get Started #5 | 6 | 4 | 1 | 1 |  |
+| /features/debrief-chat/ | Debrief & Chat | features | how-to (mixed) | 1188 | Observe & Verify #5 | 7 | 5 | 3 | 3 |  |
+| /features/eval/ | Evaluation Framework | features | how-to (mixed) | 2356 | Observe & Verify #6 | 8 | 4 | 3 | 3 |  |
+| /features/frontend-and-ui/ | Frontend & UI | features | explanation | 821 | Frontend & UI #1 | 2 | 16 | 3 | 4 |  |
+| /features/gateway/ | Agent Gateway | features | how-to (mixed) | 3332 | Connect & Extend #7 | 12 | 4 | 3 | 3 |  |
+| /features/harness-control/ | Harness Control Surface | features | how-to (mixed) | 3185 | Reasoning & Harness > Harness #1 | 10 | 7 | 2 | 2 |  |
+| /features/harness-control-flow/ | Harness Control Flow | features | explanation | 678 | Reasoning & Harness > Harness #2 | 5 | 4 | 3 | 3 |  |
+| /features/intelligent-context-synthesis/ | Intelligent Context Synthesis | features | explanation (mixed) | 476 | Reasoning & Harness > Context #2 | 4 | 2 | 2 | 2 |  |
+| /features/interaction/ | Interaction Modes | features | how-to (mixed) | 572 | Safety & Control #4 | 4 | 3 | 2 | 2 |  |
+| /features/judgment-layer/ | Judgment Layer | features | how-to (mixed) | 3455 | Reasoning & Harness #4 | 9 | 1 | 2 | 2 | near-dup(1) |
+| /features/llm-providers/ | LLM Providers | features | how-to (mixed) | 3461 | Build > Models #1 | 15 | 6 | 2 | 2 |  |
+| /features/local-model-performance/ | Local Model Performance | features | explanation | 903 | Build > Models #3 | 4 | 4 | 2 | 2 |  |
+| /features/observability/ | Observability | features | how-to (mixed) | 1864 | Observe & Verify #2 | 14 | 5 | 1 | 1 |  |
+| /features/observe/ | OpenTelemetry Tracing | features | how-to | 716 | Observe & Verify #3 | 9 | 3 | 2 | 2 |  |
+| /features/process-model/ | The Process Model | features | explanation (mixed) | 2012 | Observe & Verify #8 | 9 | 7 | 2 | 2 |  |
+| /features/prompts/ | Prompt Templates | features | how-to | 754 | Build #2 | 2 | 3 | 3 | 3 |  |
+| /features/reactive-intelligence/ | Reactive Intelligence | features | explanation (mixed) | 1655 | Reasoning & Harness > Harness #3 | 11 | 7 | 2 | 2 | links(1) |
+| /features/resilience/ | Resilience & Caching | features | how-to (mixed) | 1012 | Ship to Production #5 | 4 | 4 | 3 | 3 |  |
+| /features/snapshot-replay/ | Snapshot & Replay | features | how-to (mixed) | 796 | Observe & Verify #4 | 8 | 3 | 1 | 1 |  |
+| /features/streaming/ | Streaming | features | how-to (mixed) | 2694 | Build #5 | 11 | 6 | 2 | 2 |  |
+| /features/verification/ | Verification | features | explanation (mixed) | 1026 | Observe & Verify #9 | 5 | 5 | 2 | 2 |  |
+| /guides/agent-skills/ | Agent Skills | guides | how-to (mixed) | 1862 | Connect & Extend #2 | 14 | 3 | 1 | 1 |  |
+| /guides/build/ | Build overview | guides | explanation | 233 | Build #1 | 0 | 19 | 3 | - | near-dup(2) |
+| /guides/build-ai-agents-typescript/ | How to Build AI Agents in TypeScript | guides | explanation (mixed) | 1008 | Get Started #7 | 1 | 21 | 2 | 3 |  |
+| /guides/channel-adapters/ | Channel Adapters | guides | how-to (mixed) | 1146 | Connect & Extend #8 | 3 | 3 | 3 | 4 |  |
+| /guides/choosing-a-stack/ | Choosing a Stack | guides | how-to | 665 | Get Started #6 | 12 | 6 | 1 | 1 |  |
+| /guides/choosing-strategies/ | Choosing a Reasoning Strategy | guides | explanation (mixed) | 3006 | Reasoning & Harness > Strategies #2 | 16 | 6 | 2 | 2 |  |
+| /guides/cli-artisan/ | Rax CLI | guides | explanation | 537 | Reference > Rax CLI #1 | 3 | 4 | 2 | 2 |  |
+| /guides/connect-and-extend/ | Connect and extend overview | guides | explanation | 177 | Connect & Extend #1 | 0 | 10 | 3 | - |  |
+| /guides/context-engineering/ | Context Engineering | guides | explanation (mixed) | 1219 | Reasoning & Harness > Context #1 | 10 | 5 | 2 | 2 |  |
+| /guides/contributing/ | Contributing | guides | how-to | 677 | Help & More #4 | 2 | 3 | 2 | 2 |  |
+| /guides/cost-optimization/ | Cost Optimization | guides | how-to | 1079 | Safety & Control #7 | 4 | 7 | 2 | 2 |  |
+| /guides/deploying-agents/ | Deploying Agents | guides | how-to | 679 | Ship to Production #3 | 4 | 2 | 3 | 3 |  |
+| /guides/durable-execution/ | Durable Execution | guides | how-to | 2592 | Ship to Production #4 | 18 | 5 | 1 | 1 | links(2) |
+| /guides/durable-hitl/ | Human-in-the-Loop Approval | guides | how-to | 2403 | Safety & Control #3 | 21 | 4 | 2 | 2 |  |
+| /guides/examples/ | Examples Catalog | guides | reference | 1327 | Reference > Project #3 | 8 | 3 | 1 | 1 |  |
+| /guides/faq/ | FAQ | guides | explanation | 1263 | Help & More #5 | 3 | 10 | 1 | 1 |  |
+| /guides/guardrails/ | Guardrails | guides | how-to (mixed) | 1276 | Safety & Control #2 | 9 | 4 | 1 | 1 |  |
+| /guides/help/ | Help and more | guides | explanation | 158 | Help & More #1 | 0 | 9 | 3 | - |  |
+| /guides/hooks/ | Lifecycle Hooks | guides | how-to | 838 | Connect & Extend #4 | 9 | 6 | 2 | 2 |  |
+| /guides/installation/ | Installation | guides | how-to | 1115 | Get Started #4 | 4 | 9 | 1 | 1 |  |
+| /guides/introduction/ | Introduction | guides | explanation | 894 | Get Started #1 | 0 | 7 | 2 | - |  |
+| /guides/local-models/ | Local Models Guide | guides | how-to | 1577 | Build > Models #2 | 20 | 8 | 1 | 1 |  |
+| /guides/memory/ | Memory | guides | explanation (mixed) | 1966 | Build #7 | 13 | 4 | 2 | 2 |  |
+| /guides/messaging-channels/ | Messaging Channels | guides | explanation | 489 | Connect & Extend > Messaging Channels #1 | 17 | 11 | 3 | 3 |  |
+| /guides/messaging-channels/legacy-mcp-setups/ | Legacy MCP setups (Signal and Telegram) | guides | how-to | 850 | Connect & Extend > Messaging Channels #8 | 2 | 3 | 4 | 4 |  |
+| /guides/messaging-channels/reliability/ | Reliability and conversation control | guides | how-to | 2117 | Connect & Extend > Messaging Channels #6 | 3 | 2 | 3 | 3 |  |
+| /guides/messaging-channels/routes/ | Routes: one connection, many agents | guides | how-to | 1176 | Connect & Extend > Messaging Channels #5 | 5 | 2 | 2 | 2 |  |
+| /guides/messaging-channels/security-and-troubleshooting/ | Channel security and troubleshooting | guides | how-to | 568 | Connect & Extend > Messaging Channels #7 | 1 | 1 | 4 | 4 |  |
+| /guides/messaging-channels/signal/ | Signal (native) | guides | how-to | 481 | Connect & Extend > Messaging Channels #3 | 2 | 2 | 4 | 4 |  |
+| /guides/messaging-channels/telegram/ | Telegram (bot) | guides | how-to | 936 | Connect & Extend > Messaging Channels #2 | 2 | 1 | 4 | 4 |  |
+| /guides/messaging-channels/webhook/ | Webhook channel (HTTP) | guides | how-to | 250 | Connect & Extend > Messaging Channels #4 | 1 | 1 | 4 | 4 |  |
+| /guides/migrating-from-langchain/ | Migrating from LangChain.js | guides | how-to | 848 | Get Started > Compare #1 | 4 | 4 | 1 | 1 |  |
+| /guides/multimodal/ | Multimodal Input | guides | how-to | 603 | Build #4 | 2 | 4 | 3 | 3 |  |
+| /guides/observe-and-verify/ | Observe and verify overview | guides | explanation | 169 | Observe & Verify #1 | 0 | 11 | 3 | - | near-dup(2) |
+| /guides/plan-then-execute/ | Plan Review with agent.plan() | guides | how-to (mixed) | 2767 | Reasoning & Harness #2 | 8 | 2 | 2 | 2 |  |
+| /guides/playground/ | Interactive Playground | guides | how-to | 868 | Help & More #3 | 3 | 0 | 1 | 1 |  |
+| /guides/production-checklist/ | Production Deployment Checklist | guides | how-to | 1178 | Ship to Production #2 | 12 | 7 | 1 | 1 |  |
+| /guides/quickstart/ | Quickstart | guides | tutorial | 1978 | Get Started #2 | 17 | 15 | 1 | 1 |  |
+| /guides/reactive-agents-vs-agent-sdks/ | Reactive Agents vs the OpenAI / Claude Agent SDKs | guides | explanation | 1029 | Get Started > Compare #6 | 3 | 8 | 2 | 2 | near-dup(3) |
+| /guides/reactive-agents-vs-langgraph/ | Reactive Agents vs LangGraph | guides | explanation | 1267 | Get Started > Compare #3 | 6 | 6 | 1 | 1 | near-dup(3) |
+| /guides/reactive-agents-vs-mastra/ | Reactive Agents vs Mastra | guides | explanation | 1500 | Get Started > Compare #4 | 5 | 5 | 1 | 1 | near-dup(3) |
+| /guides/reactive-agents-vs-vercel-ai-sdk/ | Reactive Agents vs Vercel AI SDK | guides | explanation | 1326 | Get Started > Compare #5 | 5 | 5 | 1 | 1 | near-dup(3) |
+| /guides/reasoning/ | Reasoning | guides | explanation (mixed) | 2338 | Reasoning & Harness > Strategies #1 | 13 | 5 | 2 | 2 |  |
+| /guides/reasoning-and-harness/ | Reasoning and harness overview | guides | explanation | 243 | Reasoning & Harness #1 | 0 | 14 | 3 | - | near-dup(2) |
+| /guides/safety-and-control/ | Safety and control overview | guides | explanation | 131 | Safety & Control #1 | 0 | 8 | 3 | - |  |
+| /guides/security-hardening/ | Security Hardening | guides | how-to | 1400 | Safety & Control #5 | 11 | 9 | 2 | 2 |  |
+| /guides/serve-over-mcp/ | Serve an agent over MCP | guides | how-to | 2519 | Connect & Extend #6 | 12 | 6 | 1 | 1 |  |
+| /guides/ship-to-production/ | Ship to production overview | guides | explanation | 109 | Ship to Production #1 | 0 | 8 | 3 | - |  |
+| /guides/structured-output/ | Typed Structured Output | guides | how-to | 2306 | Build #3 | 11 | 4 | 2 | 2 | links(4) |
+| /guides/sub-agents/ | Working with Sub-Agents | guides | how-to (mixed) | 2042 | Connect & Extend #3 | 8 | 3 | 2 | 2 |  |
+| /guides/tools/ | Tools | guides | explanation | 611 | Build > Tools #1 | 13 | 10 | 2 | 2 |  |
+| /guides/tools/built-in-tools/ | Built-in tools | guides | how-to (mixed) | 3072 | Build > Tools #2 | 9 | 0 | 2 | 2 |  |
+| /guides/tools/custom-tools/ | Custom tools | guides | how-to | 1255 | Build > Tools #3 | 8 | 4 | 2 | 2 |  |
+| /guides/tools/execution-and-results/ | Execution and results | guides | explanation | 918 | Build > Tools #7 | 8 | 1 | 2 | 2 |  |
+| /guides/tools/mcp-oauth/ | MCP OAuth | guides | how-to | 1543 | Build > Tools #5 | 11 | 1 | 2 | 2 |  |
+| /guides/tools/mcp-tools/ | MCP tools | guides | how-to | 2013 | Build > Tools #4 | 12 | 5 | 2 | 2 |  |
+| /guides/tools/scoping-and-policy/ | Scoping and policy | guides | how-to | 3054 | Build > Tools #6 | 17 | 2 | 2 | 2 |  |
+| /guides/troubleshooting/ | Troubleshooting | guides | how-to | 1557 | Help & More #2 | 6 | 1 | 2 | 2 |  |
+| /guides/web-integration/ | Web Framework Integration | guides | how-to | 978 | Frontend & UI #3 | 12 | 5 | 3 | 3 |  |
+| /guides/whats-new/ | What's New | guides | - | 3497 | Help & More > What's New #1 | 16 | 39 | 1 | 1 |  |
+| /guides/whats-new/v0-11-to-v0-12/ | v0.11 and v0.12 release notes | guides | - | 2002 | Help & More > Earlier releases #3 | 1 | 20 | 2 | 2 |  |
+| /guides/whats-new/v0-13-to-v0-14/ | v0.13 and v0.14 release notes | guides | - | 2128 | Help & More > Earlier releases #2 | 1 | 10 | 2 | 2 |  |
+| /guides/whats-new/v0-15-to-v0-16/ | v0.15 and v0.16 release notes | guides | - | 1262 | Help & More > Earlier releases #1 | 1 | 3 | 2 | 2 |  |
+| /guides/whats-new/v0-17/ | v0.17 release notes | guides | - | 1514 | Help & More > What's New #7 | 1 | 17 | 2 | 2 |  |
+| /guides/whats-new/v0-18/ | v0.18 release notes | guides | - | 1557 | Help & More > What's New #6 | 1 | 10 | 2 | 2 |  |
+| /guides/whats-new/v0-19/ | v0.19 release notes | guides | - | 3417 | Help & More > What's New #4 | 2 | 34 | 2 | 2 |  |
+| /guides/whats-new/v0-19-details/ | v0.19 release details | guides | - | 3038 | Help & More > What's New #5 | 2 | 21 | 2 | 2 |  |
+| /guides/whats-new/v0-20-by-area/ | v0.20 changes by area | guides | - | 2452 | Help & More > What's New #3 | 2 | 25 | 2 | 2 |  |
+| /guides/whats-new/v0-20-details/ | v0.20 release details | guides | - | 3078 | Help & More > What's New #2 | 2 | 32 | 2 | 2 |  |
+| /guides/whats-new/v0-5-to-v0-10/ | v0.5 to v0.10 release notes | guides | - | 1183 | Help & More > Earlier releases #4 | 1 | 22 | 2 | 2 | links(19) |
+| /guides/your-first-agent/ | Your First Agent | guides | tutorial | 1105 | Get Started #3 | 5 | 8 | 2 | 2 |  |
+| /reference/ | Reference | root | explanation | 198 | Reference #1 | 0 | 20 | 3 | - |  |
+| /reference/agent-file/ | Portable Agent File (Open Agent Spec) | reference | reference (mixed) | 3498 | Reference > Configuration #2 | 14 | 7 | 1 | 1 |  |
+| /reference/builder-api/ | ReactiveAgentBuilder | reference | reference | 2929 | Reference > Builder API #1 | 42 | 13 | 1 | 1 |  |
+| /reference/builder-api/agent-result/ | AgentResult and debrief | reference | reference | 1894 | Reference > Agent API #3 | 6 | 3 | 2 | 2 |  |
+| /reference/builder-api/agent-runtime/ | ReactiveAgent: running and streaming | reference | reference | 1764 | Reference > Agent API #1 | 9 | 7 | 2 | 2 |  |
+| /reference/builder-api/agent-sessions-and-control/ | ReactiveAgent: chat, sessions and run control | reference | reference | 1485 | Reference > Agent API #2 | 2 | 7 | 2 | 2 |  |
+| /reference/builder-api/core-and-model/ | Core, model and profiles | reference | reference | 1117 | Reference > Builder API #2 | 4 | 7 | 2 | 2 |  |
+| /reference/builder-api/integrations/ | Multi-agent, MCP and gateway | reference | reference | 962 | Reference > Builder API #8 | 2 | 5 | 2 | 2 |  |
+| /reference/builder-api/limits-cost-resilience/ | Limits, cost and resilience | reference | reference | 1000 | Reference > Builder API #6 | 2 | 4 | 2 | 2 |  |
+| /reference/builder-api/memory-and-context/ | Memory, learning and context | reference | reference | 294 | Reference > Builder API #4 | 1 | 1 | 2 | 2 |  |
+| /reference/builder-api/observability-and-lifecycle/ | Observability, lifecycle and testing | reference | reference | 400 | Reference > Builder API #7 | 2 | 5 | 2 | 2 |  |
+| /reference/builder-api/reasoning-and-tools/ | Reasoning, tools and skills | reference | reference | 2104 | Reference > Builder API #3 | 4 | 4 | 2 | 2 |  |
+| /reference/builder-api/safety-and-quality/ | Safety, quality and approval | reference | reference | 1121 | Reference > Builder API #5 | 3 | 6 | 1 | 1 |  |
+| /reference/cheatsheet/ | API Cheatsheet | reference | reference | 1245 | Reference #3 | 6 | 9 | 1 | 1 |  |
+| /reference/cli/ | CLI Reference | reference | reference | 2662 | Reference > Rax CLI #2 | 16 | 16 | 2 | 2 |  |
+| /reference/cli/deploy/ | rax deploy | reference | reference | 420 | Reference > Rax CLI #5 | 5 | 1 | 3 | 3 |  |
+| /reference/cli/diagnose/ | rax diagnose | reference | reference | 2873 | Reference > Rax CLI #7 | 10 | 2 | 1 | 1 |  |
+| /reference/cli/keys/ | rax keys | reference | reference | 679 | Reference > Rax CLI #6 | 9 | 2 | 2 | 2 |  |
+| /reference/cli/run/ | rax run | reference | reference | 1485 | Reference > Rax CLI #3 | 7 | 6 | 2 | 2 | near-dup(1) |
+| /reference/cli/serve/ | rax serve | reference | reference | 1287 | Reference > Rax CLI #4 | 6 | 6 | 2 | 2 | near-dup(1) |
+| /reference/compose-api/ | Compose API | reference | reference | 700 | Reference > Compose and harness #1 | 7 | 4 | 1 | 1 | links(2) |
+| /reference/configuration/ | Configuration Reference | reference | reference | 2434 | Reference > Configuration #1 | 11 | 9 | 2 | 2 |  |
+| /reference/glossary/ | Glossary | reference | reference | 699 | Reference #2 | 4 | 1 | 2 | 2 | near-dup(1) |
+| /reference/harness-tags/ | Harness Tag Reference | reference | reference | 430 | Reference > Compose and harness #2 | 6 | 2 | 2 | 2 |  |
+| /reference/stability/ | API Stability & Versioning | reference | reference | 1876 | Reference > Project #1 | 13 | 7 | 1 | 1 |  |
+| /telemetry/ | Telemetry | root | reference (mixed) | 384 | Reference > Project #2 | 8 | 1 | 2 | 2 |  |
 
 ## Link graph (inbound sources and outbound targets)
 
 ### /
 
-- description: Agents you can control, audit and improve. TypeScript agents that can finish the job on a 4B local model or a frontier API, with an evidence receipt for every run (Ed25519-signable) and a trace you can diagnose a failed run from. Built on Effect-TS.
+- description: Agents you can control, audit and improve. An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs.
 - inbound (0): none
-- outbound (24): /cookbook/composition-recipes/, /cookbook/workspace-and-skills/, /features/cortex/, /features/cortex/tour/, /features/create-reactive-agent/, /features/snapshot-replay/, /guides/agent-skills/, /guides/choosing-a-stack/, /guides/examples/, /guides/faq/, /guides/installation/, /guides/local-models/, /guides/migrating-from-langchain/, /guides/playground/, /guides/production-checklist/, /guides/quickstart/, /guides/tools/, /guides/whats-new/, /reference/builder-api/, /reference/cheatsheet/, /reference/cli/, /reference/compose-api/, /reference/harness-tags/, /reference/stability/
+- outbound (31): /concepts/agent-lifecycle/, /concepts/how-it-fits/, /features/cortex/, /features/cortex/tour/, /features/create-reactive-agent/, /features/observability/, /features/snapshot-replay/, /guides/agent-skills/, /guides/choosing-a-stack/, /guides/durable-execution/, /guides/examples/, /guides/faq/, /guides/guardrails/, /guides/installation/, /guides/local-models/, /guides/migrating-from-langchain/, /guides/playground/, /guides/production-checklist/, /guides/quickstart/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /guides/serve-over-mcp/, /guides/whats-new/, /reference/agent-file/, /reference/builder-api/, /reference/builder-api/safety-and-quality/, /reference/cheatsheet/, /reference/cli/diagnose/, /reference/compose-api/, /reference/stability/
 
 ### /404/
 
@@ -316,26 +454,26 @@ None.
 
 ### /concepts/agent-lifecycle/
 
-- description: The 12-phase execution engine that powers every agent — now fully wired to all services.
-- inbound (0): none
-- outbound (0): none
+- description: The run lifecycle: the 12 lifecycle phases the runtime takes every run through, each wired to its service when enabled.
+- inbound (2): /, /concepts/how-it-fits/
+- outbound (1): /concepts/how-it-fits/
 
 ### /concepts/architecture/
 
 - description: The layered architecture of Reactive Agents.
-- inbound (5): /features/process-model/, /guides/contributing/, /guides/introduction/, /guides/your-first-agent/, /reference/cheatsheet/
-- outbound (2): /features/process-model/, /reference/builder-api/
+- inbound (5): /concepts/composable-kernel/, /features/process-model/, /guides/contributing/, /guides/your-first-agent/, /reference/cheatsheet/
+- outbound (3): /concepts/how-it-fits/, /features/process-model/, /reference/builder-api/
 
 ### /concepts/composable-kernel/
 
 - description: ThoughtKernel abstraction, KernelRunner universal loop, and custom kernel registration via StrategyRegistry.
-- inbound (1): /guides/whats-new/v0-5-to-v0-10/
-- outbound (0): none
+- inbound (2): /concepts/how-it-fits/, /guides/whats-new/v0-5-to-v0-10/
+- outbound (3): /concepts/architecture/, /concepts/how-it-fits/, /guides/hooks/
 
 ### /concepts/decision-tracing/
 
 - description: Capture *why* every agent decision is made — tool selection, assumption, termination — as typed, queryable rationale across the harness.
-- inbound (2): /guides/reasoning/, /guides/whats-new/v0-11-to-v0-12/
+- inbound (4): /guides/observe-and-verify/, /guides/reasoning/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-20-details/
 - outbound (1): /reference/cli/diagnose/
 
 ### /concepts/effect-ts/
@@ -344,161 +482,221 @@ None.
 - inbound (6): /cookbook/builder-stacks/, /guides/faq/, /guides/hooks/, /guides/installation/, /guides/quickstart/, /reference/builder-api/agent-runtime/
 - outbound (0): none
 
+### /concepts/how-it-fits/
+
+- description: The one picture of Reactive Agents: builder, agent, run, runtime, harness, strategy, kernel, iteration, guards and gates, Reactive Intelligence and observability, with one definition per term.
+- inbound (38): /, /concepts/agent-lifecycle/, /concepts/architecture/, /concepts/composable-kernel/, /cookbook/chat-and-sessions/, /cookbook/local-agent-ollama/, /features/harness-control/, /features/harness-control-flow/, /features/process-model/, /features/reactive-intelligence/, /features/verification/, /guides/build-ai-agents-typescript/, /guides/choosing-strategies/, /guides/context-engineering/, /guides/cost-optimization/, /guides/durable-execution/, /guides/durable-hitl/, /guides/guardrails/, /guides/hooks/, /guides/introduction/, /guides/local-models/, /guides/migrating-from-langchain/, /guides/quickstart/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /guides/reasoning/, /guides/reasoning-and-harness/, /guides/tools/, /guides/whats-new/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-5-to-v0-10/, /reference/cheatsheet/, /reference/compose-api/, /reference/glossary/, /reference/harness-tags/, /reference/stability/
+- outbound (24): /concepts/agent-lifecycle/, /concepts/composable-kernel/, /cookbook/chat-and-sessions/, /features/cortex/, /features/harness-control/, /features/judgment-layer/, /features/observability/, /features/reactive-intelligence/, /features/snapshot-replay/, /features/streaming/, /features/verification/, /guides/cli-artisan/, /guides/context-engineering/, /guides/durable-hitl/, /guides/guardrails/, /guides/hooks/, /guides/reasoning/, /guides/tools/built-in-tools/, /guides/tools/scoping-and-policy/, /reference/builder-api/, /reference/builder-api/agent-result/, /reference/cli/diagnose/, /reference/glossary/, /reference/harness-tags/
+
 ### /concepts/layer-system/
 
 - description: How the composable layer system works.
 - inbound (1): /reference/cheatsheet/
 - outbound (0): none
 
+### /cookbook/
+
+- description: Recipes for Reactive Agents: two step-by-step tutorials and how-to recipes for agents, tools, streaming, testing, error handling and deployment.
+- inbound (0): none
+- outbound (18): /cookbook/agent-tool-calling-mcp/, /cookbook/builder-stacks/, /cookbook/building-tools/, /cookbook/chat-and-sessions/, /cookbook/composition-recipes/, /cookbook/custom-strategies/, /cookbook/error-handling/, /cookbook/judgment-recipes/, /cookbook/local-agent-ollama/, /cookbook/multi-agent-patterns/, /cookbook/nextjs-ai-agent/, /cookbook/observability-metrics/, /cookbook/production-deployment/, /cookbook/status-display/, /cookbook/streaming-responses/, /cookbook/testing-agents/, /cookbook/workspace-and-skills/, /guides/examples/
+
 ### /cookbook/agent-tool-calling-mcp/
 
 - description: A hands-on TypeScript tutorial for building an AI agent with function calling and Model Context Protocol (MCP). Define your own tools with the tool() helper, plug in MCP servers over stdio and streamable-http, and run the same code on local and frontier models.
-- inbound (3): /cookbook/building-tools/, /guides/build-ai-agents-typescript/, /guides/tools/
-- outbound (6): /guides/choosing-strategies/, /guides/quickstart/, /guides/tools/, /guides/tools/execution-and-results/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/
+- inbound (4): /cookbook/, /cookbook/building-tools/, /guides/build-ai-agents-typescript/, /guides/tools/
+- outbound (7): /guides/choosing-strategies/, /guides/quickstart/, /guides/tools/, /guides/tools/execution-and-results/, /guides/tools/mcp-oauth/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/
 
 ### /cookbook/builder-stacks/
 
 - description: Copy-paste ReactiveAgents.create() chains — tools, memory, streaming, Agent as Data — with links to the full API reference.
-- inbound (6): /404/, /guides/examples/, /guides/quickstart/, /guides/your-first-agent/, /reference/builder-api/, /reference/configuration/
-- outbound (18): /concepts/effect-ts/, /cookbook/building-tools/, /cookbook/multi-agent-patterns/, /cookbook/streaming-responses/, /cookbook/testing-agents/, /features/debrief-chat/, /features/streaming/, /guides/hooks/, /guides/memory/, /guides/quickstart/, /guides/reasoning/, /guides/tools/, /guides/your-first-agent/, /reference/builder-api/, /reference/builder-api/agent-runtime/, /reference/builder-api/reasoning-and-tools/, /reference/cheatsheet/, /reference/configuration/
+- inbound (7): /404/, /cookbook/, /guides/examples/, /guides/quickstart/, /guides/your-first-agent/, /reference/builder-api/, /reference/configuration/
+- outbound (19): /concepts/effect-ts/, /cookbook/building-tools/, /cookbook/multi-agent-patterns/, /cookbook/streaming-responses/, /cookbook/testing-agents/, /features/debrief-chat/, /features/streaming/, /guides/hooks/, /guides/memory/, /guides/quickstart/, /guides/reasoning/, /guides/tools/, /guides/your-first-agent/, /reference/agent-file/, /reference/builder-api/, /reference/builder-api/agent-runtime/, /reference/builder-api/reasoning-and-tools/, /reference/cheatsheet/, /reference/configuration/
 
 ### /cookbook/building-tools/
 
 - description: The deeper-control path for custom tools — raw ToolDefinition objects, side-effecting tools with Effect-native handlers, and a manual approval check — for when defineTool() isn't enough.
-- inbound (4): /cookbook/builder-stacks/, /cookbook/testing-agents/, /guides/build-ai-agents-typescript/, /guides/tools/custom-tools/
+- inbound (5): /cookbook/, /cookbook/builder-stacks/, /cookbook/testing-agents/, /guides/build-ai-agents-typescript/, /guides/tools/custom-tools/
 - outbound (8): /cookbook/agent-tool-calling-mcp/, /cookbook/testing-agents/, /guides/durable-hitl/, /guides/tools/, /guides/tools/custom-tools/, /guides/tools/execution-and-results/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/
 
 ### /cookbook/chat-and-sessions/
 
 - description: Build conversational agents with multi-turn memory using agent.chat() and agent.session().
-- inbound (2): /features/debrief-chat/, /guides/whats-new/v0-15-to-v0-16/
-- outbound (0): none
+- inbound (8): /concepts/how-it-fits/, /cookbook/, /features/debrief-chat/, /features/frontend-and-ui/, /guides/build/, /guides/whats-new/v0-15-to-v0-16/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-details/
+- outbound (1): /concepts/how-it-fits/
 
 ### /cookbook/composition-recipes/
 
 - description: Nine production-ready patterns for the Compose API, from compliance to telemetry
-- inbound (4): /, /features/prompts/, /guides/hooks/, /reference/compose-api/
+- inbound (4): /cookbook/, /features/prompts/, /guides/hooks/, /reference/compose-api/
 - outbound (3): /features/observe/, /features/prompts/, /guides/hooks/
 
 ### /cookbook/custom-strategies/
 
 - description: Build and register your own reasoning strategies for specialized agent behavior.
-- inbound (1): /guides/reasoning/
+- inbound (2): /cookbook/, /guides/reasoning/
 - outbound (1): /guides/choosing-strategies/
 
 ### /cookbook/error-handling/
 
 - description: Handle failures gracefully with typed errors, provider fallbacks, retry policies, and execution timeouts.
-- inbound (2): /cookbook/production-deployment/, /features/resilience/
+- inbound (3): /cookbook/, /cookbook/production-deployment/, /features/resilience/
 - outbound (3): /cookbook/production-deployment/, /features/resilience/, /guides/production-checklist/
 
 ### /cookbook/judgment-recipes/
 
 - description: Worked recipes for the judgment layer (@reactive-agents/judgment) — confidence-gated escalation, speculative fan-out, re-ranking, and citation checking with agent.judge().
-- inbound (3): /features/judgment-layer/, /guides/whats-new/v0-17/, /reference/builder-api/agent-sessions-and-control/
+- inbound (4): /cookbook/, /features/judgment-layer/, /guides/whats-new/v0-17/, /reference/builder-api/agent-sessions-and-control/
 - outbound (1): /features/judgment-layer/
 
 ### /cookbook/local-agent-ollama/
 
 - description: Step-by-step tutorial to build and run a local AI agent in TypeScript with Ollama — no API key, full privacy, and one-line parity with frontier models.
-- inbound (1): /guides/build-ai-agents-typescript/
-- outbound (3): /guides/local-models/, /guides/quickstart/, /guides/tools/
+- inbound (2): /cookbook/, /guides/build-ai-agents-typescript/
+- outbound (4): /concepts/how-it-fits/, /guides/local-models/, /guides/quickstart/, /guides/tools/
 
 ### /cookbook/multi-agent-patterns/
 
 - description: Patterns for building multi-agent systems — agent specialization, event-driven coordination, dynamic sub-agent spawning, and A2A delegation.
-- inbound (3): /cookbook/builder-stacks/, /features/a2a-protocol/, /guides/sub-agents/
+- inbound (4): /cookbook/, /cookbook/builder-stacks/, /features/a2a-protocol/, /guides/sub-agents/
 - outbound (4): /cookbook/testing-agents/, /features/a2a-protocol/, /features/gateway/, /guides/sub-agents/
 
 ### /cookbook/nextjs-ai-agent/
 
 - description: Build a streaming AI agent in a Next.js (App Router) TypeScript app. A Route Handler runs the agent server-side and streams tokens to a React component over Server-Sent Events.
-- inbound (3): /cookbook/streaming-responses/, /guides/build-ai-agents-typescript/, /guides/web-integration/
+- inbound (5): /cookbook/, /cookbook/streaming-responses/, /features/frontend-and-ui/, /guides/build-ai-agents-typescript/, /guides/web-integration/
 - outbound (2): /guides/quickstart/, /guides/web-integration/
 
 ### /cookbook/observability-metrics/
 
 - description: Read the metrics dashboard, export telemetry, subscribe to EventBus events, and wire up external monitoring.
-- inbound (2): /features/observability/, /features/observe/
+- inbound (3): /cookbook/, /features/observability/, /features/observe/
 - outbound (3): /features/cortex/, /features/observability/, /features/observe/
 
 ### /cookbook/production-deployment/
 
 - description: Best practices for deploying Reactive Agents to production — observability, cost controls, safety, and monitoring.
-- inbound (4): /cookbook/error-handling/, /guides/choosing-a-stack/, /guides/production-checklist/, /guides/security-hardening/
+- inbound (6): /cookbook/, /cookbook/error-handling/, /guides/choosing-a-stack/, /guides/production-checklist/, /guides/security-hardening/, /guides/ship-to-production/
 - outbound (8): /cookbook/error-handling/, /features/gateway/, /guides/deploying-agents/, /guides/memory/, /guides/messaging-channels/, /guides/production-checklist/, /guides/security-hardening/, /reference/configuration/
 
 ### /cookbook/status-display/
 
 - description: Show a live spinner, collapsible think panel, cost display, and tool call scrollback in interactive terminal sessions.
-- inbound (0): none
+- inbound (1): /cookbook/
 - outbound (3): /features/observability/, /features/streaming/, /reference/cli/
 
 ### /cookbook/streaming-responses/
 
 - description: Stream tokens in real time, show iteration progress, and handle cancellation with agent.runStream().
-- inbound (2): /cookbook/builder-stacks/, /features/streaming/
+- inbound (3): /cookbook/, /cookbook/builder-stacks/, /features/streaming/
 - outbound (3): /cookbook/nextjs-ai-agent/, /features/streaming/, /guides/web-integration/
 
 ### /cookbook/testing-agents/
 
 - description: Patterns for testing agents deterministically with the test provider and Effect layers.
-- inbound (7): /cookbook/builder-stacks/, /cookbook/building-tools/, /cookbook/multi-agent-patterns/, /features/eval/, /features/llm-providers/, /features/snapshot-replay/, /reference/builder-api/observability-and-lifecycle/
+- inbound (8): /cookbook/, /cookbook/builder-stacks/, /cookbook/building-tools/, /cookbook/multi-agent-patterns/, /features/eval/, /features/llm-providers/, /features/snapshot-replay/, /reference/builder-api/observability-and-lifecycle/
 - outbound (3): /cookbook/building-tools/, /features/eval/, /features/snapshot-replay/
 
 ### /cookbook/workspace-and-skills/
 
 - description: Point an agent at one project directory, let it load that project's skills, cap risky tools, and override the workspace for a single run.
-- inbound (2): /, /guides/whats-new/
-- outbound (1): /guides/durable-execution/
+- inbound (2): /cookbook/, /guides/whats-new/v0-18/
+- outbound (2): /guides/durable-execution/, /guides/tools/scoping-and-policy/
 
 ### /features/a2a-protocol/
 
 - description: Agent-to-Agent communication using Google's A2A protocol — Agent Cards, JSON-RPC server/client, and agent discovery.
-- inbound (8): /cookbook/multi-agent-patterns/, /features/gateway/, /guides/messaging-channels/, /guides/sub-agents/, /guides/tools/custom-tools/, /guides/whats-new/, /guides/whats-new/v0-17/, /guides/whats-new/v0-5-to-v0-10/
-- outbound (3): /cookbook/multi-agent-patterns/, /features/gateway/, /guides/sub-agents/
+- inbound (13): /cookbook/multi-agent-patterns/, /features/gateway/, /guides/connect-and-extend/, /guides/messaging-channels/, /guides/serve-over-mcp/, /guides/sub-agents/, /guides/tools/custom-tools/, /guides/whats-new/v0-17/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-details/, /guides/whats-new/v0-5-to-v0-10/, /reference/builder-api/integrations/, /reference/cli/serve/
+- outbound (4): /cookbook/multi-agent-patterns/, /features/gateway/, /guides/serve-over-mcp/, /guides/sub-agents/
+
+### /features/agentic-ui-blocks/
+
+- description: Overview of the drop-in agentic UI blocks: headless rules in @reactive-agents/ui-core and Svelte 5, React and Vue components for the chat composer, lists, toasts, approval and question cards, the config form shell, context-window views and markdown.
+- inbound (8): /features/agentic-ui-cards-config/, /features/agentic-ui-composer/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-core/, /features/agentic-ui-lists-toasts/, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/, /features/frontend-and-ui/
+- outbound (9): /features/agentic-ui-cards-config/, /features/agentic-ui-composer/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-core/, /features/agentic-ui-lists-toasts/, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/, /features/frontend-and-ui/, /guides/web-integration/
+
+### /features/agentic-ui-cards-config/
+
+- description: ApprovalCard, QuestionCard, ConfigSection, FieldRow and ListField Svelte 5 components over the headless card and config rules in @reactive-agents/ui-core, with the two kinds of Dismiss, labels and tokens.
+- inbound (3): /features/agentic-ui-blocks/, /features/frontend-and-ui/, /guides/whats-new/v0-20-by-area/
+- outbound (5): /features/agentic-ui-blocks/, /features/agentic-ui-core/, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/, /guides/web-integration/
+
+### /features/agentic-ui-composer/
+
+- description: The chat Composer and SlashMenu Svelte 5 components over the headless createComposer rules in @reactive-agents/ui-core: send, queue and stop, file drop and paste, slash commands, snippets and controlled mode.
+- inbound (4): /features/agentic-ui-blocks/, /features/agentic-ui-core/, /features/frontend-and-ui/, /guides/whats-new/v0-20-by-area/
+- outbound (5): /features/agentic-ui-blocks/, /features/agentic-ui-core/, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/, /guides/web-integration/
+
+### /features/agentic-ui-context-and-markdown/
+
+- description: Headless context-window view models in @reactive-agents/ui-core, the Svelte 5 ContextGauge, ContextChart, ContextAttribution and ContextFindings blocks, and the optional sanitising Markdown component at @reactive-agents/svelte/markdown.
+- inbound (6): /features/agentic-ui-blocks/, /features/agentic-ui-core/, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/, /features/frontend-and-ui/, /guides/whats-new/v0-20-by-area/
+- outbound (4): /features/agentic-ui-blocks/, /features/agentic-ui-core/, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/
 
 ### /features/agentic-ui-core/
 
 - description: The headless, framework-agnostic engine behind the React, Vue, and Svelte bindings — versioned wire protocol, resumable stream client, run state machine, safe generative UI, durable human-in-the-loop rails, and zero-token fixture testing.
-- inbound (2): /features/streaming/, /guides/web-integration/
-- outbound (3): /features/streaming/, /guides/durable-hitl/, /guides/web-integration/
+- inbound (9): /features/agentic-ui-blocks/, /features/agentic-ui-cards-config/, /features/agentic-ui-composer/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-lists-toasts/, /features/frontend-and-ui/, /features/streaming/, /guides/web-integration/, /guides/whats-new/v0-20-by-area/
+- outbound (10): /features/agentic-ui-blocks/, /features/agentic-ui-composer/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-lists-toasts/, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/, /features/streaming/, /guides/durable-execution/, /guides/durable-hitl/, /guides/web-integration/
+
+### /features/agentic-ui-lists-toasts/
+
+- description: VirtualList, Tooltip and Toaster Svelte 5 components over the headless windowing, tooltip and toast rules in @reactive-agents/ui-core, with props, data-ra-* hooks and --ra-* tokens.
+- inbound (4): /features/agentic-ui-blocks/, /features/agentic-ui-core/, /features/frontend-and-ui/, /guides/whats-new/v0-20-by-area/
+- outbound (5): /features/agentic-ui-blocks/, /features/agentic-ui-core/, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/, /guides/web-integration/
+
+### /features/agentic-ui-react-blocks/
+
+- description: The drop-in blocks of @reactive-agents/react/components: the same set as the Svelte blocks (composer, approval and question cards, run control, lists, tooltips, toasts, context views) with render props, className and one shared --ra-* token sheet, plus the optional sanitising Markdown subpath.
+- inbound (8): /features/agentic-ui-blocks/, /features/agentic-ui-cards-config/, /features/agentic-ui-composer/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-core/, /features/agentic-ui-lists-toasts/, /features/agentic-ui-vue-blocks/, /features/frontend-and-ui/
+- outbound (5): /features/agentic-ui-blocks/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-vue-blocks/, /guides/web-integration/, /reference/stability/
+
+### /features/agentic-ui-vue-blocks/
+
+- description: The drop-in blocks of @reactive-agents/vue/components: the same set as the Svelte blocks (composer, approval and question cards, run control, lists, tooltips, toasts, context views) as Vue 3 components with props, emits and slots and one shared --ra-* token sheet, plus the optional sanitising Markdown subpath.
+- inbound (8): /features/agentic-ui-blocks/, /features/agentic-ui-cards-config/, /features/agentic-ui-composer/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-core/, /features/agentic-ui-lists-toasts/, /features/agentic-ui-react-blocks/, /features/frontend-and-ui/
+- outbound (4): /features/agentic-ui-blocks/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-react-blocks/, /reference/stability/
 
 ### /features/benchmarks/
 
-- description: Internal benchmark harness — 20 tasks across 5 complexity tiers for evaluating your own agents against a real LLM.
+- description: Internal benchmark harness: a fixed task set across 5 complexity tiers for evaluating your own agents against a real LLM.
 - inbound (1): /features/eval/
 - outbound (2): /features/eval/, /guides/reactive-agents-vs-langgraph/
 
 ### /features/code-action/
 
 - description: LLM generates executable code that composes tools as function calls — runs in a Worker sandbox for isolation.
-- inbound (2): /guides/choosing-strategies/, /guides/whats-new/v0-11-to-v0-12/
+- inbound (4): /guides/choosing-strategies/, /guides/reasoning-and-harness/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-19/
 - outbound (1): /guides/choosing-strategies/
 
 ### /features/cortex/
 
 - description: A local companion web app for Reactive Agents: watch reasoning traces live, inspect run history, chat with agents and build them without writing code.
-- inbound (10): /, /cookbook/observability-metrics/, /features/observability/, /guides/cli-artisan/, /guides/multimodal/, /guides/quickstart/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-5-to-v0-10/, /reference/builder-api/observability-and-lifecycle/
-- outbound (17): /features/cortex/approvals-and-questions/, /features/cortex/chat-and-composer/, /features/cortex/connect-your-app/, /features/cortex/gateway-and-channels/, /features/cortex/goals-plans-loops/, /features/cortex/judgments-and-evals/, /features/cortex/lab-builder/, /features/cortex/local-setup-recipes/, /features/cortex/memory-and-skills/, /features/cortex/run-view-and-traces/, /features/cortex/settings-and-keys/, /features/cortex/tour/, /features/cortex/voice/, /features/observability/, /features/reactive-intelligence/, /reference/builder-api/, /reference/cli/
+- inbound (14): /, /concepts/how-it-fits/, /cookbook/observability-metrics/, /features/frontend-and-ui/, /features/observability/, /guides/cli-artisan/, /guides/multimodal/, /guides/observe-and-verify/, /guides/quickstart/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-19/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-5-to-v0-10/, /reference/builder-api/observability-and-lifecycle/
+- outbound (18): /features/cortex/approvals-and-questions/, /features/cortex/budgets/, /features/cortex/chat-and-composer/, /features/cortex/connect-your-app/, /features/cortex/gateway-and-channels/, /features/cortex/goals-plans-loops/, /features/cortex/judgments-and-evals/, /features/cortex/lab-builder/, /features/cortex/local-setup-recipes/, /features/cortex/memory-and-skills/, /features/cortex/run-view-and-traces/, /features/cortex/settings-and-keys/, /features/cortex/tour/, /features/cortex/voice/, /features/observability/, /features/reactive-intelligence/, /reference/builder-api/, /reference/cli/
 
 ### /features/cortex/approvals-and-questions/
 
 - description: Gate tool calls and shell commands behind your approval, answer agent questions, and handle sub-agent requests, live or durable.
-- inbound (6): /features/cortex/, /features/cortex/chat-and-composer/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/gateway-and-channels/, /features/cortex/lab-builder/, /guides/whats-new/
+- inbound (6): /features/cortex/, /features/cortex/chat-and-composer/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/gateway-and-channels/, /features/cortex/lab-builder/, /guides/whats-new/v0-19-details/
 - outbound (3): /features/cortex/chat-and-composer/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/lab-builder/
+
+### /features/cortex/budgets/
+
+- description: Set a USD limit per run, day or month for all runs, one agent or one model in Cortex, see warnings and blocks, and know exactly where the limits are soft.
+- inbound (3): /features/cortex/, /features/cortex/run-view-and-traces/, /features/cortex/settings-and-keys/
+- outbound (1): /features/cortex/run-view-and-traces/
 
 ### /features/cortex/chat-and-composer/
 
 - description: Chat sessions: the composer, slash commands (/mcp, /btw), @ file tagging, attachments, the Config popover and the conversation to-do dock.
-- inbound (9): /features/cortex/, /features/cortex/approvals-and-questions/, /features/cortex/chat-and-composer/composer-and-config/, /features/cortex/chat-and-composer/plan-and-execute/, /features/cortex/chat-and-composer/sessions-and-turns/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/goals-plans-loops/, /features/cortex/tour/, /guides/whats-new/
+- inbound (12): /features/cortex/, /features/cortex/approvals-and-questions/, /features/cortex/chat-and-composer/composer-and-config/, /features/cortex/chat-and-composer/plan-and-execute/, /features/cortex/chat-and-composer/sessions-and-turns/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/goals-plans-loops/, /features/cortex/toolsets/, /features/cortex/tour/, /features/frontend-and-ui/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-by-area/
 - outbound (8): /features/cortex/approvals-and-questions/, /features/cortex/chat-and-composer/composer-and-config/, /features/cortex/chat-and-composer/plan-and-execute/, /features/cortex/chat-and-composer/sessions-and-turns/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/goals-plans-loops/, /features/cortex/memory-and-skills/, /features/cortex/voice/
 
 ### /features/cortex/chat-and-composer/composer-and-config/
 
 - description: The Cortex composer: quick-bar chips, the Config popover and slash command surface, skills, documents, @ file tagging and picture, audio and file attachments.
-- inbound (1): /features/cortex/chat-and-composer/
-- outbound (1): /features/cortex/chat-and-composer/
+- inbound (3): /features/cortex/chat-and-composer/, /features/cortex/tools-and-workspace/, /guides/whats-new/v0-20-by-area/
+- outbound (2): /features/cortex/chat-and-composer/, /features/cortex/tools-and-workspace/
 
 ### /features/cortex/chat-and-composer/plan-and-execute/
 
@@ -515,44 +713,44 @@ None.
 ### /features/cortex/chat-and-composer/stop-compact-and-control/
 
 - description: Pause, stop and continue a Cortex chat turn, why a run stopped, compacting a long chat, and letting the agent propose changes to its own session.
-- inbound (3): /features/cortex/approvals-and-questions/, /features/cortex/chat-and-composer/, /features/cortex/tour/
+- inbound (5): /features/cortex/approvals-and-questions/, /features/cortex/chat-and-composer/, /features/cortex/tour/, /guides/whats-new/, /guides/whats-new/v0-20-by-area/
 - outbound (2): /features/cortex/approvals-and-questions/, /features/cortex/chat-and-composer/
 
 ### /features/cortex/connect-your-app/
 
 - description: Stream any agent to Cortex with withCortex() or rax run --cortex, what gets streamed, and how the server is built.
-- inbound (1): /features/cortex/
-- outbound (1): /features/cortex/settings-and-keys/
+- inbound (2): /features/cortex/, /features/frontend-and-ui/
+- outbound (2): /features/cortex/local-setup-recipes/, /features/cortex/settings-and-keys/
 
 ### /features/cortex/gateway-and-channels/
 
 - description: Connect a saved Gateway process agent to Telegram, Signal or a signed webhook from the Lab, control who may message it, and watch it in the Gateway tab.
-- inbound (3): /features/cortex/, /features/cortex/lab-builder/, /guides/whats-new/
+- inbound (3): /features/cortex/, /features/cortex/lab-builder/, /guides/whats-new/v0-19-details/
 - outbound (4): /features/cortex/approvals-and-questions/, /features/cortex/lab-builder/, /features/gateway/, /guides/messaging-channels/
 
 ### /features/cortex/goals-plans-loops/
 
 - description: Supervised goals, planning mode, timed loops and schedules, and agent proposals in Cortex chat.
-- inbound (5): /features/cortex/, /features/cortex/chat-and-composer/, /features/cortex/chat-and-composer/plan-and-execute/, /features/cortex/judgments-and-evals/, /guides/whats-new/
+- inbound (6): /features/cortex/, /features/cortex/chat-and-composer/, /features/cortex/chat-and-composer/plan-and-execute/, /features/cortex/judgments-and-evals/, /guides/whats-new/v0-18/, /guides/whats-new/v0-19-details/
 - outbound (2): /features/cortex/chat-and-composer/, /features/cortex/chat-and-composer/plan-and-execute/
 
 ### /features/cortex/judgments-and-evals/
 
 - description: Typed judgments with TypeSafe Jev or Ollama, the run Judgments ledger, and the rubric graders behind goal checks.
-- inbound (3): /features/cortex/, /features/cortex/lab-builder/, /features/cortex/run-view-and-traces/
+- inbound (4): /features/cortex/, /features/cortex/lab-builder/, /features/cortex/run-view-and-traces/, /features/cortex/tour/
 - outbound (4): /features/cortex/goals-plans-loops/, /features/cortex/run-view-and-traces/, /features/eval/, /features/judgment-layer/
 
 ### /features/cortex/lab-builder/
 
 - description: The Lab: build, save and export agents from the full framework option set, plus verification, shell, workspace, output schema and guardrails.
-- inbound (5): /features/cortex/, /features/cortex/approvals-and-questions/, /features/cortex/gateway-and-channels/, /features/cortex/settings-and-keys/, /features/cortex/tour/
-- outbound (4): /features/cortex/approvals-and-questions/, /features/cortex/gateway-and-channels/, /features/cortex/judgments-and-evals/, /guides/security-hardening/
+- inbound (11): /features/cortex/, /features/cortex/approvals-and-questions/, /features/cortex/gateway-and-channels/, /features/cortex/run-view-and-traces/, /features/cortex/settings-and-keys/, /features/cortex/tools-and-workspace/, /features/cortex/toolsets/, /features/cortex/tour/, /features/cortex/variables/, /guides/serve-over-mcp/, /reference/agent-file/
+- outbound (6): /features/cortex/approvals-and-questions/, /features/cortex/gateway-and-channels/, /features/cortex/judgments-and-evals/, /features/cortex/tools-and-workspace/, /reference/agent-file/, /reference/cli/run/
 
 ### /features/cortex/local-setup-recipes/
 
 - description: Run Cortex with Ollama, Ollama Cloud, and the Speaches container for local speech.
-- inbound (2): /features/cortex/, /features/cortex/voice/
-- outbound (1): /features/cortex/voice/
+- inbound (4): /features/cortex/, /features/cortex/connect-your-app/, /features/cortex/voice/, /guides/whats-new/v0-19-details/
+- outbound (2): /features/cortex/settings-and-keys/, /features/cortex/voice/
 
 ### /features/cortex/memory-and-skills/
 
@@ -560,172 +758,208 @@ None.
 - inbound (4): /features/cortex/, /features/cortex/chat-and-composer/, /features/cortex/run-view-and-traces/, /features/cortex/tour/
 - outbound (2): /features/cortex/run-view-and-traces/, /guides/agent-skills/
 
+### /features/cortex/rerun-and-fork/
+
+- description: Run a finished run again with one thing changed (provider, model, strategy or iteration cap), or fork it from an iteration with an edited instruction, and follow the lineage between the runs.
+- inbound (1): /features/cortex/run-view-and-traces/
+- outbound (1): /features/cortex/run-view-and-traces/
+
 ### /features/cortex/run-view-and-traces/
 
-- description: Inspect a run: vitals, the Why it ended diagnosis, loop and timeline traces, and the Context, Memory and Safety tabs.
-- inbound (4): /features/cortex/, /features/cortex/judgments-and-evals/, /features/cortex/memory-and-skills/, /features/cortex/tour/
-- outbound (2): /features/cortex/judgments-and-evals/, /features/cortex/memory-and-skills/
+- description: Inspect a run: vitals, the Why it ended diagnosis, iteration and timeline traces, and the Context, Memory and Safety tabs.
+- inbound (8): /features/cortex/, /features/cortex/budgets/, /features/cortex/judgments-and-evals/, /features/cortex/memory-and-skills/, /features/cortex/rerun-and-fork/, /features/cortex/tour/, /guides/whats-new/, /guides/whats-new/v0-20-by-area/
+- outbound (5): /features/cortex/budgets/, /features/cortex/judgments-and-evals/, /features/cortex/lab-builder/, /features/cortex/memory-and-skills/, /features/cortex/rerun-and-fork/
 
 ### /features/cortex/settings-and-keys/
 
 - description: Provider keys, defaults, storage and the request guard (CORTEX_ALLOWED_HOSTS) that protects a Cortex server with no login.
-- inbound (5): /features/cortex/, /features/cortex/connect-your-app/, /features/cortex/tour/, /guides/security-hardening/, /guides/whats-new/
-- outbound (3): /features/cortex/lab-builder/, /features/cortex/voice/, /features/llm-providers/
+- inbound (10): /features/cortex/, /features/cortex/connect-your-app/, /features/cortex/local-setup-recipes/, /features/cortex/tour/, /guides/security-hardening/, /guides/whats-new/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-by-area/, /reference/builder-api/core-and-model/, /reference/cli/
+- outbound (5): /features/cortex/budgets/, /features/cortex/lab-builder/, /features/cortex/voice/, /features/llm-providers/, /reference/cli/keys/
+
+### /features/cortex/tools-and-workspace/
+
+- description: The Lab's Tools settings: MCP servers and sign-in, custom tools, the host shell, workspace and extra directories, and web search providers.
+- inbound (5): /features/cortex/chat-and-composer/composer-and-config/, /features/cortex/lab-builder/, /features/cortex/toolsets/, /guides/whats-new/, /guides/whats-new/v0-20-by-area/
+- outbound (7): /features/cortex/chat-and-composer/composer-and-config/, /features/cortex/lab-builder/, /features/cortex/toolsets/, /guides/security-hardening/, /guides/tools/mcp-oauth/, /guides/tools/scoping-and-policy/, /reference/cli/
+
+### /features/cortex/toolsets/
+
+- description: Bundle tools, built-in toolsets and MCP servers under one name, cut a large MCP server down to a few tools, and reuse the bundle in the Builder, chat and saved prompts.
+- inbound (2): /features/cortex/tools-and-workspace/, /guides/whats-new/v0-20-by-area/
+- outbound (3): /features/cortex/chat-and-composer/, /features/cortex/lab-builder/, /features/cortex/tools-and-workspace/
 
 ### /features/cortex/tour/
 
 - description: A walk through the five places in Cortex: Beacon, Chat, Runs, the run view and the Lab.
 - inbound (2): /, /features/cortex/
-- outbound (6): /features/cortex/chat-and-composer/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/lab-builder/, /features/cortex/memory-and-skills/, /features/cortex/run-view-and-traces/, /features/cortex/settings-and-keys/
+- outbound (7): /features/cortex/chat-and-composer/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/judgments-and-evals/, /features/cortex/lab-builder/, /features/cortex/memory-and-skills/, /features/cortex/run-view-and-traces/, /features/cortex/settings-and-keys/
+
+### /features/cortex/variables/
+
+- description: Define a value once under Lab > Variables and use it as a {{name}} token in every agent field, saved prompt, run and gateway agent. Keep credentials as write-only secrets for MCP servers, and use the built-in date and workspace variables.
+- inbound (1): /guides/whats-new/v0-20-by-area/
+- outbound (1): /features/cortex/lab-builder/
 
 ### /features/cortex/voice/
 
 - description: Dictate to the agent, hear replies read aloud and run a hands-free voice mode, with browser engines or any OpenAI-compatible speech server.
-- inbound (4): /features/cortex/, /features/cortex/chat-and-composer/, /features/cortex/local-setup-recipes/, /features/cortex/settings-and-keys/
+- inbound (6): /features/cortex/, /features/cortex/chat-and-composer/, /features/cortex/local-setup-recipes/, /features/cortex/settings-and-keys/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-by-area/
 - outbound (1): /features/cortex/local-setup-recipes/
 
 ### /features/cost-tracking/
 
 - description: Model routing, budget enforcement, semantic caching, and cost analytics.
-- inbound (8): /features/debrief-chat/, /features/eval/, /features/llm-providers/, /features/resilience/, /guides/cost-optimization/, /guides/production-checklist/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/
+- inbound (16): /features/debrief-chat/, /features/eval/, /features/llm-providers/, /features/observability/, /features/resilience/, /guides/cost-optimization/, /guides/production-checklist/, /guides/safety-and-control/, /guides/ship-to-production/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /guides/whats-new/v0-19/, /guides/whats-new/v0-19-details/, /reference/builder-api/agent-result/, /reference/builder-api/agent-runtime/, /reference/builder-api/limits-cost-resilience/
 - outbound (6): /features/debrief-chat/, /features/eval/, /features/resilience/, /guides/cost-optimization/, /reference/builder-api/, /reference/compose-api/
 
 ### /features/create-reactive-agent/
 
 - description: Scaffold a new Reactive Agents project in seconds with seven templates, six providers, and four package managers, including a Cloudflare Worker starter.
-- inbound (3): /, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-17/
-- outbound (3): /guides/choosing-a-stack/, /guides/quickstart/, /reference/stability/
+- inbound (6): /, /guides/agent-skills/, /guides/installation/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-17/, /reference/cli/
+- outbound (4): /guides/agent-skills/, /guides/choosing-a-stack/, /guides/quickstart/, /reference/stability/
 
 ### /features/debrief-chat/
 
 - description: Structured run artifacts, post-run synthesis, and conversational interaction with agents.
-- inbound (6): /cookbook/builder-stacks/, /features/cost-tracking/, /features/process-model/, /guides/memory/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/
-- outbound (4): /cookbook/chat-and-sessions/, /features/cost-tracking/, /features/process-model/, /guides/memory/
+- inbound (7): /cookbook/builder-stacks/, /features/cost-tracking/, /features/process-model/, /guides/memory/, /guides/observe-and-verify/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-19/
+- outbound (5): /cookbook/chat-and-sessions/, /features/cost-tracking/, /features/process-model/, /guides/memory/, /reference/builder-api/agent-result/
 
 ### /features/eval/
 
 - description: LLM-as-judge scoring, EvalStore persistence, regression detection, and custom dimensions via @reactive-agents/eval.
-- inbound (7): /cookbook/testing-agents/, /features/benchmarks/, /features/cortex/judgments-and-evals/, /features/cost-tracking/, /guides/whats-new/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/
+- inbound (8): /cookbook/testing-agents/, /features/benchmarks/, /features/cortex/judgments-and-evals/, /features/cost-tracking/, /guides/observe-and-verify/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /guides/whats-new/v0-19/
 - outbound (4): /cookbook/testing-agents/, /features/benchmarks/, /features/cost-tracking/, /features/judgment-layer/
+
+### /features/frontend-and-ui/
+
+- description: Start here for frontend work: pick a path by intent (chat UI, React, Vue or Svelte bindings, headless state, a finished app), see which package exports what, and what is shipped versus planned.
+- inbound (2): /features/agentic-ui-blocks/, /guides/web-integration/
+- outbound (16): /cookbook/chat-and-sessions/, /cookbook/nextjs-ai-agent/, /features/agentic-ui-blocks/, /features/agentic-ui-cards-config/, /features/agentic-ui-composer/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-core/, /features/agentic-ui-lists-toasts/, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/, /features/cortex/, /features/cortex/chat-and-composer/, /features/cortex/connect-your-app/, /features/streaming/, /guides/web-integration/, /reference/stability/
 
 ### /features/gateway/
 
 - description: Persistent autonomous agent harness with adaptive heartbeats, cron scheduling, webhooks, and a composable policy engine.
-- inbound (10): /cookbook/multi-agent-patterns/, /cookbook/production-deployment/, /features/a2a-protocol/, /features/cortex/gateway-and-channels/, /guides/channel-adapters/, /guides/deploying-agents/, /guides/messaging-channels/, /guides/security-hardening/, /guides/whats-new/, /guides/whats-new/v0-5-to-v0-10/
+- inbound (12): /cookbook/multi-agent-patterns/, /cookbook/production-deployment/, /features/a2a-protocol/, /features/cortex/gateway-and-channels/, /guides/channel-adapters/, /guides/connect-and-extend/, /guides/deploying-agents/, /guides/messaging-channels/, /guides/security-hardening/, /guides/whats-new/v0-19/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-5-to-v0-10/
 - outbound (4): /features/a2a-protocol/, /guides/channel-adapters/, /guides/messaging-channels/, /guides/production-checklist/
 
 ### /features/harness-control/
 
-- description: Typed, per-agent configuration for the harness mechanisms that decide how much the harness spends per model turn and how much it hides from the model.
-- inbound (2): /features/llm-providers/, /guides/whats-new/v0-15-to-v0-16/
-- outbound (3): /features/harness-control-flow/, /guides/local-models/, /guides/reasoning/
+- description: Typed, per-agent configuration for the harness mechanisms that decide how much the harness spends per iteration and how much it hides from the model.
+- inbound (10): /concepts/how-it-fits/, /features/llm-providers/, /guides/local-models/, /guides/reasoning-and-harness/, /guides/whats-new/, /guides/whats-new/v0-15-to-v0-16/, /guides/whats-new/v0-19/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-details/, /reference/builder-api/core-and-model/
+- outbound (7): /concepts/how-it-fits/, /features/harness-control-flow/, /guides/local-models/, /guides/plan-then-execute/, /guides/reasoning/, /guides/tools/built-in-tools/, /guides/tools/scoping-and-policy/
 
 ### /features/harness-control-flow/
 
-- description: How the kernel's entropy sensor, reactive controller, and calibration system work together to guide agent reasoning.
-- inbound (4): /features/harness-control/, /features/local-model-performance/, /features/reactive-intelligence/, /guides/whats-new/v0-5-to-v0-10/
-- outbound (2): /features/observability/, /features/reactive-intelligence/
+- description: How Reactive Intelligence's entropy sensor, RI controller, and calibration system work together inside the harness to guide agent reasoning.
+- inbound (5): /features/harness-control/, /features/local-model-performance/, /features/reactive-intelligence/, /guides/reasoning-and-harness/, /guides/whats-new/v0-5-to-v0-10/
+- outbound (4): /concepts/how-it-fits/, /features/local-model-performance/, /features/observability/, /features/reactive-intelligence/
 
 ### /features/intelligent-context-synthesis/
 
 - description: Optional kernel pass that rewrites the reasoning transcript between iterations — templates or LLM — with per-strategy overrides.
-- inbound (3): /guides/local-models/, /guides/reasoning/, /guides/whats-new/v0-5-to-v0-10/
+- inbound (4): /guides/local-models/, /guides/reasoning/, /guides/reasoning-and-harness/, /guides/whats-new/v0-5-to-v0-10/
 - outbound (2): /guides/reasoning/, /reference/builder-api/reasoning-and-tools/
 
 ### /features/interaction/
 
 - description: Five human-in-the-loop interaction modes, checkpoints, approval gates, and preference learning as a standalone Effect layer.
-- inbound (3): /features/reactive-intelligence/, /guides/durable-execution/, /reference/compose-api/
+- inbound (4): /features/reactive-intelligence/, /guides/durable-execution/, /guides/safety-and-control/, /reference/compose-api/
 - outbound (3): /features/reactive-intelligence/, /guides/durable-execution/, /reference/compose-api/
 
 ### /features/judgment-layer/
 
 - description: Calibrated typed judgments (Choice/Score/Noul) via @reactive-agents/judgment — a provider-abstracted primitive for programmable common sense.
-- inbound (6): /cookbook/judgment-recipes/, /features/cortex/judgments-and-evals/, /features/eval/, /guides/whats-new/v0-17/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/safety-and-quality/
+- inbound (9): /concepts/how-it-fits/, /cookbook/judgment-recipes/, /features/cortex/judgments-and-evals/, /features/eval/, /guides/reasoning-and-harness/, /guides/whats-new/v0-17/, /guides/whats-new/v0-19/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/safety-and-quality/
 - outbound (1): /cookbook/judgment-recipes/
 
 ### /features/llm-providers/
 
 - description: Multi-provider LLM support — Anthropic, OpenAI, Google Gemini, Groq, xAI, Ollama, LiteLLM, and custom providers.
-- inbound (11): /features/cortex/settings-and-keys/, /features/local-model-performance/, /guides/faq/, /guides/local-models/, /guides/multimodal/, /guides/whats-new/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /guides/whats-new/v0-5-to-v0-10/, /reference/builder-api/core-and-model/, /telemetry/
+- inbound (15): /features/cortex/settings-and-keys/, /features/local-model-performance/, /guides/build/, /guides/faq/, /guides/local-models/, /guides/multimodal/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /guides/whats-new/v0-18/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-20-details/, /guides/whats-new/v0-5-to-v0-10/, /reference/builder-api/core-and-model/, /telemetry/
 - outbound (6): /cookbook/testing-agents/, /features/cost-tracking/, /features/harness-control/, /guides/local-models/, /reference/configuration/, /telemetry/
 
 ### /features/local-model-performance/
 
 - description: Tier-specific tuning, calibration, and performance characteristics for local LLM providers.
-- inbound (2): /features/reactive-intelligence/, /guides/local-models/
+- inbound (4): /features/harness-control-flow/, /features/reactive-intelligence/, /guides/build/, /guides/local-models/
 - outbound (4): /features/harness-control-flow/, /features/llm-providers/, /features/reactive-intelligence/, /guides/choosing-strategies/
 
 ### /features/observability/
 
 - description: Distributed tracing, metrics, structured logging, and agent state snapshots.
-- inbound (10): /cookbook/observability-metrics/, /cookbook/status-display/, /features/cortex/, /features/harness-control-flow/, /features/observe/, /guides/cost-optimization/, /guides/hooks/, /guides/production-checklist/, /guides/whats-new/, /guides/whats-new/v0-5-to-v0-10/
-- outbound (4): /cookbook/observability-metrics/, /features/cortex/, /features/observe/, /telemetry/
+- inbound (14): /, /concepts/how-it-fits/, /cookbook/observability-metrics/, /cookbook/status-display/, /features/cortex/, /features/harness-control-flow/, /features/observe/, /guides/cost-optimization/, /guides/hooks/, /guides/observe-and-verify/, /guides/production-checklist/, /guides/whats-new/v0-18/, /guides/whats-new/v0-19/, /guides/whats-new/v0-5-to-v0-10/
+- outbound (5): /cookbook/observability-metrics/, /features/cortex/, /features/cost-tracking/, /features/observe/, /telemetry/
 
 ### /features/observe/
 
 - description: Export OpenInference-compliant OTel spans from every agent run — compatible with Jaeger, Grafana Tempo, Langfuse, and any OTLP backend.
-- inbound (7): /cookbook/composition-recipes/, /cookbook/observability-metrics/, /features/observability/, /guides/quickstart/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-17/
+- inbound (9): /cookbook/composition-recipes/, /cookbook/observability-metrics/, /features/observability/, /guides/observe-and-verify/, /guides/quickstart/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-17/, /guides/whats-new/v0-19-details/
 - outbound (3): /cookbook/observability-metrics/, /features/observability/, /reference/stability/
 
 ### /features/process-model/
 
 - description: Agents are processes: inspect a live run, pause and fork it from any checkpoint, and get a signed trust receipt grading how the answer was produced.
-- inbound (8): /concepts/architecture/, /features/debrief-chat/, /features/snapshot-replay/, /features/verification/, /guides/whats-new/v0-17/, /reference/builder-api/agent-result/, /reference/builder-api/safety-and-quality/, /reference/cli/
-- outbound (6): /concepts/architecture/, /features/debrief-chat/, /features/snapshot-replay/, /guides/durable-execution/, /guides/durable-hitl/, /reference/builder-api/
+- inbound (9): /concepts/architecture/, /features/debrief-chat/, /features/snapshot-replay/, /features/verification/, /guides/observe-and-verify/, /guides/whats-new/v0-17/, /reference/builder-api/agent-result/, /reference/builder-api/safety-and-quality/, /reference/cli/
+- outbound (7): /concepts/architecture/, /concepts/how-it-fits/, /features/debrief-chat/, /features/snapshot-replay/, /guides/durable-execution/, /guides/durable-hitl/, /reference/builder-api/
 
 ### /features/prompts/
 
 - description: Version-controlled prompt templates with variable interpolation and composition.
-- inbound (1): /cookbook/composition-recipes/
+- inbound (2): /cookbook/composition-recipes/, /guides/build/
 - outbound (3): /cookbook/composition-recipes/, /guides/context-engineering/, /guides/reasoning/
 
 ### /features/reactive-intelligence/
 
 - description: Real-time entropy sensing, adaptive control, and local learning for smarter agent reasoning.
-- inbound (7): /features/cortex/, /features/harness-control-flow/, /features/interaction/, /features/local-model-performance/, /guides/whats-new/v0-5-to-v0-10/, /reference/builder-api/observability-and-lifecycle/, /reference/configuration/
-- outbound (6): /features/harness-control-flow/, /features/interaction/, /features/local-model-performance/, /guides/agent-skills/, /guides/choosing-strategies/, /telemetry/
+- inbound (11): /concepts/how-it-fits/, /features/cortex/, /features/harness-control-flow/, /features/interaction/, /features/local-model-performance/, /guides/reasoning-and-harness/, /guides/whats-new/, /guides/whats-new/v0-20-details/, /guides/whats-new/v0-5-to-v0-10/, /reference/builder-api/observability-and-lifecycle/, /reference/configuration/
+- outbound (7): /concepts/how-it-fits/, /features/harness-control-flow/, /features/interaction/, /features/local-model-performance/, /guides/agent-skills/, /guides/choosing-strategies/, /telemetry/
 
 ### /features/resilience/
 
 - description: Circuit breaker, embedding cache, budget persistence, tool result caching, and Docker sandbox for production-grade reliability.
-- inbound (3): /cookbook/error-handling/, /features/cost-tracking/, /guides/whats-new/v0-5-to-v0-10/
-- outbound (3): /cookbook/error-handling/, /features/cost-tracking/, /guides/guardrails/
+- inbound (4): /cookbook/error-handling/, /features/cost-tracking/, /guides/ship-to-production/, /guides/whats-new/v0-5-to-v0-10/
+- outbound (4): /cookbook/error-handling/, /features/cost-tracking/, /guides/guardrails/, /guides/tools/built-in-tools/
 
 ### /features/snapshot-replay/
 
 - description: Deterministically re-run a recorded agent run with prompt or model overrides — tool results held constant.
-- inbound (6): /, /cookbook/testing-agents/, /features/process-model/, /guides/durable-execution/, /guides/whats-new/v0-11-to-v0-12/, /reference/cli/diagnose/
+- inbound (8): /, /concepts/how-it-fits/, /cookbook/testing-agents/, /features/process-model/, /guides/durable-execution/, /guides/observe-and-verify/, /guides/whats-new/v0-11-to-v0-12/, /reference/cli/diagnose/
 - outbound (3): /cookbook/testing-agents/, /features/process-model/, /reference/stability/
 
 ### /features/streaming/
 
 - description: Token-by-token output streaming with two density modes, fiber-isolated concurrent streams, and adapters for SSE, ReadableStream, and AsyncIterable.
-- inbound (8): /cookbook/builder-stacks/, /cookbook/status-display/, /cookbook/streaming-responses/, /features/agentic-ui-core/, /guides/web-integration/, /guides/whats-new/, /guides/whats-new/v0-17/, /guides/whats-new/v0-5-to-v0-10/
-- outbound (5): /cookbook/streaming-responses/, /features/agentic-ui-core/, /guides/durable-hitl/, /guides/structured-output/, /guides/web-integration/
+- inbound (11): /concepts/how-it-fits/, /cookbook/builder-stacks/, /cookbook/status-display/, /cookbook/streaming-responses/, /features/agentic-ui-core/, /features/frontend-and-ui/, /guides/build/, /guides/web-integration/, /guides/whats-new/v0-17/, /guides/whats-new/v0-18/, /guides/whats-new/v0-5-to-v0-10/
+- outbound (6): /cookbook/streaming-responses/, /features/agentic-ui-core/, /guides/durable-execution/, /guides/durable-hitl/, /guides/structured-output/, /guides/web-integration/
 
 ### /features/verification/
 
 - description: Fact-checking and output quality verification using semantic entropy, fact decomposition, NLI, and hallucination detection.
-- inbound (2): /guides/guardrails/, /guides/whats-new/v0-11-to-v0-12/
-- outbound (4): /features/process-model/, /guides/guardrails/, /guides/production-checklist/, /reference/builder-api/
+- inbound (5): /concepts/how-it-fits/, /guides/guardrails/, /guides/observe-and-verify/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-20-details/
+- outbound (5): /concepts/how-it-fits/, /features/process-model/, /guides/guardrails/, /guides/production-checklist/, /reference/builder-api/
 
 ### /guides/agent-skills/
 
 - description: Two skill systems — Developer Skills for coding agents building with the framework, and Living Skills for agents running inside the framework.
-- inbound (8): /, /features/cortex/memory-and-skills/, /features/reactive-intelligence/, /guides/memory/, /guides/sub-agents/, /reference/builder-api/agent-runtime/, /reference/builder-api/agent-sessions-and-control/, /reference/cli/
-- outbound (2): /guides/context-engineering/, /guides/sub-agents/
+- inbound (14): /, /features/cortex/memory-and-skills/, /features/create-reactive-agent/, /features/reactive-intelligence/, /guides/connect-and-extend/, /guides/installation/, /guides/memory/, /guides/quickstart/, /guides/sub-agents/, /guides/whats-new/, /guides/whats-new/v0-19/, /reference/builder-api/agent-runtime/, /reference/builder-api/agent-sessions-and-control/, /reference/cli/
+- outbound (3): /features/create-reactive-agent/, /guides/context-engineering/, /guides/sub-agents/
+
+### /guides/build/
+
+- description: The building blocks of an agent: model and provider, prompts, tools, memory, structured output, multimodal input, streaming and chat. What each page in the Build group covers.
+- inbound (0): none
+- outbound (19): /cookbook/chat-and-sessions/, /features/llm-providers/, /features/local-model-performance/, /features/prompts/, /features/streaming/, /guides/local-models/, /guides/memory/, /guides/multimodal/, /guides/quickstart/, /guides/structured-output/, /guides/tools/, /guides/tools/built-in-tools/, /guides/tools/custom-tools/, /guides/tools/execution-and-results/, /guides/tools/mcp-oauth/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/, /reference/builder-api/, /reference/configuration/
 
 ### /guides/build-ai-agents-typescript/
 
 - description: A practical guide to building AI agents in TypeScript — reasoning loops, tool calling, memory, streaming, and running the same agent on local Ollama models or frontier APIs.
 - inbound (1): /guides/reactive-agents-vs-agent-sdks/
-- outbound (20): /cookbook/agent-tool-calling-mcp/, /cookbook/building-tools/, /cookbook/local-agent-ollama/, /cookbook/nextjs-ai-agent/, /guides/choosing-a-stack/, /guides/choosing-strategies/, /guides/cost-optimization/, /guides/guardrails/, /guides/local-models/, /guides/memory/, /guides/migrating-from-langchain/, /guides/production-checklist/, /guides/quickstart/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /guides/reasoning/, /guides/tools/, /guides/web-integration/, /guides/your-first-agent/
+- outbound (21): /concepts/how-it-fits/, /cookbook/agent-tool-calling-mcp/, /cookbook/building-tools/, /cookbook/local-agent-ollama/, /cookbook/nextjs-ai-agent/, /guides/choosing-a-stack/, /guides/choosing-strategies/, /guides/cost-optimization/, /guides/guardrails/, /guides/local-models/, /guides/memory/, /guides/migrating-from-langchain/, /guides/production-checklist/, /guides/quickstart/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /guides/reasoning/, /guides/tools/, /guides/web-integration/, /guides/your-first-agent/
 
 ### /guides/channel-adapters/
 
 - description: The ChannelAdapter contract every messaging platform implements, the shared building blocks (reconnect, rate limiting, dedupe), and the conformance suite.
-- inbound (2): /features/gateway/, /guides/messaging-channels/
+- inbound (3): /features/gateway/, /guides/connect-and-extend/, /guides/messaging-channels/
 - outbound (3): /features/gateway/, /guides/deploying-agents/, /guides/messaging-channels/
 
 ### /guides/choosing-a-stack/
@@ -737,103 +971,115 @@ None.
 ### /guides/choosing-strategies/
 
 - description: The canonical guide to Reactive Agents reasoning strategies: what each of the eight does, a decision tree for picking one, per-strategy options, local-model fit and automatic strategy switching.
-- inbound (15): /cookbook/agent-tool-calling-mcp/, /cookbook/custom-strategies/, /features/code-action/, /features/local-model-performance/, /features/reactive-intelligence/, /guides/build-ai-agents-typescript/, /guides/choosing-a-stack/, /guides/local-models/, /guides/plan-then-execute/, /guides/reasoning/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-5-to-v0-10/, /guides/your-first-agent/, /reference/builder-api/reasoning-and-tools/, /reference/stability/
-- outbound (5): /features/code-action/, /guides/choosing-a-stack/, /guides/local-models/, /guides/plan-then-execute/, /guides/reasoning/
+- inbound (16): /cookbook/agent-tool-calling-mcp/, /cookbook/custom-strategies/, /features/code-action/, /features/local-model-performance/, /features/reactive-intelligence/, /guides/build-ai-agents-typescript/, /guides/choosing-a-stack/, /guides/local-models/, /guides/plan-then-execute/, /guides/reasoning/, /guides/reasoning-and-harness/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-5-to-v0-10/, /guides/your-first-agent/, /reference/builder-api/reasoning-and-tools/, /reference/stability/
+- outbound (6): /concepts/how-it-fits/, /features/code-action/, /guides/choosing-a-stack/, /guides/local-models/, /guides/plan-then-execute/, /guides/reasoning/
 
 ### /guides/cli-artisan/
 
 - description: Rax (Reactive Agents Executable) is to Reactive Agents what Artisan is to Laravel.
-- inbound (1): /reference/cli/
+- inbound (3): /concepts/how-it-fits/, /reference/, /reference/cli/
 - outbound (4): /features/cortex/, /guides/quickstart/, /reference/builder-api/, /reference/cli/
+
+### /guides/connect-and-extend/
+
+- description: Extend an agent and connect it to other agents, apps and chat platforms: skills, sub-agents, lifecycle hooks, A2A, serving over MCP, the gateway and messaging channels.
+- inbound (0): none
+- outbound (10): /features/a2a-protocol/, /features/gateway/, /guides/agent-skills/, /guides/channel-adapters/, /guides/hooks/, /guides/messaging-channels/, /guides/serve-over-mcp/, /guides/sub-agents/, /reference/builder-api/integrations/, /reference/cli/serve/
 
 ### /guides/context-engineering/
 
 - description: Model-adaptive context management for efficient, reliable agents.
-- inbound (8): /features/prompts/, /guides/agent-skills/, /guides/choosing-a-stack/, /guides/hooks/, /guides/local-models/, /guides/memory/, /reference/builder-api/limits-cost-resilience/, /reference/configuration/
-- outbound (3): /guides/choosing-a-stack/, /guides/local-models/, /guides/memory/
+- inbound (10): /concepts/how-it-fits/, /features/prompts/, /guides/agent-skills/, /guides/choosing-a-stack/, /guides/hooks/, /guides/local-models/, /guides/memory/, /guides/reasoning-and-harness/, /reference/builder-api/limits-cost-resilience/, /reference/configuration/
+- outbound (5): /concepts/how-it-fits/, /guides/choosing-a-stack/, /guides/local-models/, /guides/memory/, /guides/tools/scoping-and-policy/
 
 ### /guides/contributing/
 
 - description: How to develop, test, and release changes to Reactive Agents.
-- inbound (1): /guides/faq/
+- inbound (2): /guides/faq/, /guides/help/
 - outbound (3): /concepts/architecture/, /guides/faq/, /guides/troubleshooting/
 
 ### /guides/cost-optimization/
 
 - description: Budget planning, provider pricing, and cost control strategies for Reactive Agents
-- inbound (3): /features/cost-tracking/, /guides/build-ai-agents-typescript/, /guides/production-checklist/
-- outbound (6): /features/cost-tracking/, /features/observability/, /guides/choosing-a-stack/, /guides/local-models/, /guides/tools/execution-and-results/, /reference/builder-api/
+- inbound (4): /features/cost-tracking/, /guides/build-ai-agents-typescript/, /guides/production-checklist/, /guides/safety-and-control/
+- outbound (7): /concepts/how-it-fits/, /features/cost-tracking/, /features/observability/, /guides/choosing-a-stack/, /guides/local-models/, /guides/tools/execution-and-results/, /reference/builder-api/
 
 ### /guides/deploying-agents/
 
 - description: Ship an agent to Fly.io, Railway, Render or Google Cloud Run with `rax deploy`: daemon and SDK modes, name rules, the authenticated Cloud Run default, and the Render blueprint steps.
-- inbound (3): /cookbook/production-deployment/, /guides/channel-adapters/, /guides/messaging-channels/
+- inbound (4): /cookbook/production-deployment/, /guides/channel-adapters/, /guides/messaging-channels/, /guides/ship-to-production/
 - outbound (2): /features/gateway/, /guides/production-checklist/
 
 ### /guides/durable-execution/
 
 - description: Persist agent runs to disk and resume a crashed or paused run from its last checkpoint — kill the process, restart, finish the job.
-- inbound (11): /cookbook/workspace-and-skills/, /features/interaction/, /features/process-model/, /guides/durable-hitl/, /guides/structured-output/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/safety-and-quality/, /reference/cheatsheet/, /reference/cli/
-- outbound (4): /features/interaction/, /features/snapshot-replay/, /guides/durable-hitl/, /guides/reasoning/
+- inbound (18): /, /cookbook/workspace-and-skills/, /features/agentic-ui-core/, /features/interaction/, /features/process-model/, /features/streaming/, /guides/durable-hitl/, /guides/ship-to-production/, /guides/structured-output/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-18/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-details/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/safety-and-quality/, /reference/cheatsheet/, /reference/cli/
+- outbound (5): /concepts/how-it-fits/, /features/interaction/, /features/snapshot-replay/, /guides/durable-hitl/, /guides/reasoning/
 
 ### /guides/durable-hitl/
 
 - description: Have a person approve or deny high-risk tool calls: live in process, or durably from any process with gates that survive process death.
-- inbound (16): /cookbook/building-tools/, /features/agentic-ui-core/, /features/process-model/, /features/streaming/, /guides/durable-execution/, /guides/production-checklist/, /guides/security-hardening/, /guides/tools/custom-tools/, /guides/web-integration/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /reference/builder-api/agent-runtime/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/safety-and-quality/, /reference/cheatsheet/, /reference/stability/
-- outbound (2): /guides/durable-execution/, /reference/builder-api/
+- inbound (21): /concepts/how-it-fits/, /cookbook/building-tools/, /features/agentic-ui-core/, /features/process-model/, /features/streaming/, /guides/durable-execution/, /guides/production-checklist/, /guides/safety-and-control/, /guides/security-hardening/, /guides/tools/custom-tools/, /guides/tools/mcp-tools/, /guides/web-integration/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-details/, /reference/builder-api/agent-runtime/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/safety-and-quality/, /reference/cheatsheet/, /reference/cli/run/, /reference/stability/
+- outbound (4): /concepts/how-it-fits/, /guides/durable-execution/, /guides/tools/mcp-tools/, /reference/builder-api/
 
 ### /guides/examples/
 
-- description: 30+ runnable examples across 11 categories — every layer of the framework, ready to clone and run.
-- inbound (5): /, /guides/introduction/, /guides/quickstart/, /guides/whats-new/v0-17/, /reference/cli/
+- description: 40+ runnable examples across 11 categories — every layer of the framework, ready to clone and run.
+- inbound (8): /, /cookbook/, /guides/help/, /guides/introduction/, /guides/quickstart/, /guides/whats-new/v0-17/, /reference/, /reference/cli/
 - outbound (3): /cookbook/builder-stacks/, /guides/choosing-a-stack/, /guides/quickstart/
 
 ### /guides/faq/
 
 - description: Honest answers to "should I use this?" — production readiness, gotchas, comparisons, what we don't do well yet.
-- inbound (2): /, /guides/contributing/
+- inbound (3): /, /guides/contributing/, /guides/help/
 - outbound (10): /concepts/effect-ts/, /features/llm-providers/, /guides/contributing/, /guides/migrating-from-langchain/, /guides/production-checklist/, /guides/quickstart/, /guides/troubleshooting/, /guides/whats-new/, /reference/cheatsheet/, /reference/stability/
 
 ### /guides/guardrails/
 
 - description: Input and output safety — injection detection, PII scanning, toxicity filtering, kill switch, and behavioral contracts.
-- inbound (6): /features/resilience/, /features/verification/, /guides/build-ai-agents-typescript/, /guides/security-hardening/, /guides/tools/, /guides/whats-new/
-- outbound (3): /features/verification/, /guides/production-checklist/, /guides/security-hardening/
+- inbound (9): /, /concepts/how-it-fits/, /features/resilience/, /features/verification/, /guides/build-ai-agents-typescript/, /guides/safety-and-control/, /guides/security-hardening/, /guides/tools/, /guides/whats-new/v0-19/
+- outbound (4): /concepts/how-it-fits/, /features/verification/, /guides/production-checklist/, /guides/security-hardening/
+
+### /guides/help/
+
+- description: Where to go when something fails or you have a question: troubleshooting, the FAQ, the playground, release notes, how to contribute and where to ask.
+- inbound (0): none
+- outbound (9): /guides/contributing/, /guides/examples/, /guides/faq/, /guides/playground/, /guides/troubleshooting/, /guides/whats-new/, /reference/cli/diagnose/, /reference/stability/, /telemetry/
 
 ### /guides/hooks/
 
-- description: Intercept and extend the 12-phase execution engine with custom hooks
-- inbound (3): /cookbook/builder-stacks/, /cookbook/composition-recipes/, /guides/whats-new/v0-11-to-v0-12/
-- outbound (4): /concepts/effect-ts/, /cookbook/composition-recipes/, /features/observability/, /guides/context-engineering/
+- description: Intercept and extend the run lifecycle (12 lifecycle phases) with custom hooks
+- inbound (9): /concepts/composable-kernel/, /concepts/how-it-fits/, /cookbook/builder-stacks/, /cookbook/composition-recipes/, /guides/connect-and-extend/, /guides/introduction/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-19/, /reference/harness-tags/
+- outbound (6): /concepts/effect-ts/, /concepts/how-it-fits/, /cookbook/composition-recipes/, /features/observability/, /guides/context-engineering/, /reference/harness-tags/
 
 ### /guides/installation/
 
 - description: How to install and configure Reactive Agents.
 - inbound (4): /, /guides/introduction/, /guides/quickstart/, /guides/whats-new/v0-5-to-v0-10/
-- outbound (7): /concepts/effect-ts/, /guides/choosing-a-stack/, /guides/local-models/, /guides/quickstart/, /guides/your-first-agent/, /reference/cheatsheet/, /reference/configuration/
+- outbound (9): /concepts/effect-ts/, /features/create-reactive-agent/, /guides/agent-skills/, /guides/choosing-a-stack/, /guides/local-models/, /guides/quickstart/, /guides/your-first-agent/, /reference/cheatsheet/, /reference/configuration/
 
 ### /guides/introduction/
 
-- description: Agents you can control, audit and improve. A composable TypeScript agent harness framework for building reliable LLM agents — the same code from a local 4B model to frontier APIs, on a typed, observable 12-phase engine.
+- description: Agents you can control, audit and improve. An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs.
 - inbound (0): none
-- outbound (5): /concepts/architecture/, /guides/examples/, /guides/installation/, /guides/quickstart/, /guides/structured-output/
+- outbound (7): /concepts/how-it-fits/, /guides/examples/, /guides/hooks/, /guides/installation/, /guides/quickstart/, /guides/structured-output/, /reference/glossary/
 
 ### /guides/local-models/
 
 - description: Choose the right local model for your task and configure Reactive Agents for optimal performance
-- inbound (17): /, /404/, /cookbook/local-agent-ollama/, /features/harness-control/, /features/llm-providers/, /guides/build-ai-agents-typescript/, /guides/choosing-a-stack/, /guides/choosing-strategies/, /guides/context-engineering/, /guides/cost-optimization/, /guides/installation/, /guides/quickstart/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /guides/your-first-agent/
-- outbound (6): /features/intelligent-context-synthesis/, /features/llm-providers/, /features/local-model-performance/, /guides/choosing-strategies/, /guides/context-engineering/, /reference/builder-api/
+- inbound (20): /, /404/, /cookbook/local-agent-ollama/, /features/harness-control/, /features/llm-providers/, /guides/build/, /guides/build-ai-agents-typescript/, /guides/choosing-a-stack/, /guides/choosing-strategies/, /guides/context-engineering/, /guides/cost-optimization/, /guides/installation/, /guides/quickstart/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-details/, /guides/your-first-agent/
+- outbound (8): /concepts/how-it-fits/, /features/harness-control/, /features/intelligent-context-synthesis/, /features/llm-providers/, /features/local-model-performance/, /guides/choosing-strategies/, /guides/context-engineering/, /reference/builder-api/
 
 ### /guides/memory/
 
 - description: How agent memory works in Reactive Agents.
-- inbound (10): /cookbook/builder-stacks/, /cookbook/production-deployment/, /features/debrief-chat/, /guides/build-ai-agents-typescript/, /guides/context-engineering/, /guides/production-checklist/, /guides/whats-new/, /guides/your-first-agent/, /reference/builder-api/agent-sessions-and-control/, /reference/cli/
+- inbound (13): /cookbook/builder-stacks/, /cookbook/production-deployment/, /features/debrief-chat/, /guides/build/, /guides/build-ai-agents-typescript/, /guides/context-engineering/, /guides/production-checklist/, /guides/serve-over-mcp/, /guides/whats-new/, /guides/whats-new/v0-19/, /guides/your-first-agent/, /reference/builder-api/agent-sessions-and-control/, /reference/cli/
 - outbound (4): /features/debrief-chat/, /guides/agent-skills/, /guides/context-engineering/, /guides/sub-agents/
 
 ### /guides/messaging-channels/
 
 - description: Connect agents to Signal, Telegram and HTTP with native channel adapters (delivery receipts, typed errors, reconnect), routes and a durable inbox, or the legacy MCP-server setups.
-- inbound (15): /cookbook/production-deployment/, /features/cortex/gateway-and-channels/, /features/gateway/, /guides/channel-adapters/, /guides/messaging-channels/legacy-mcp-setups/, /guides/messaging-channels/reliability/, /guides/messaging-channels/routes/, /guides/messaging-channels/security-and-troubleshooting/, /guides/messaging-channels/signal/, /guides/messaging-channels/telegram/, /guides/messaging-channels/webhook/, /guides/tools/mcp-tools/, /guides/whats-new/, /guides/whats-new/v0-5-to-v0-10/, /reference/builder-api/integrations/
+- inbound (17): /cookbook/production-deployment/, /features/cortex/gateway-and-channels/, /features/gateway/, /guides/channel-adapters/, /guides/connect-and-extend/, /guides/messaging-channels/legacy-mcp-setups/, /guides/messaging-channels/reliability/, /guides/messaging-channels/routes/, /guides/messaging-channels/security-and-troubleshooting/, /guides/messaging-channels/signal/, /guides/messaging-channels/telegram/, /guides/messaging-channels/webhook/, /guides/tools/mcp-tools/, /guides/whats-new/v0-19/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-5-to-v0-10/, /reference/builder-api/integrations/
 - outbound (11): /features/a2a-protocol/, /features/gateway/, /guides/channel-adapters/, /guides/deploying-agents/, /guides/messaging-channels/legacy-mcp-setups/, /guides/messaging-channels/reliability/, /guides/messaging-channels/routes/, /guides/messaging-channels/security-and-troubleshooting/, /guides/messaging-channels/signal/, /guides/messaging-channels/telegram/, /guides/messaging-channels/webhook/
 
 ### /guides/messaging-channels/legacy-mcp-setups/
@@ -845,13 +1091,13 @@ None.
 ### /guides/messaging-channels/reliability/
 
 - description: Channel router reliability: durable inbox across restarts, burst batching and mid-run follow-ups, outbox retries and pacing, follow-up timers and the /new reset.
-- inbound (2): /guides/messaging-channels/, /guides/messaging-channels/routes/
+- inbound (3): /guides/messaging-channels/, /guides/messaging-channels/routes/, /guides/whats-new/v0-19-details/
 - outbound (2): /guides/messaging-channels/, /guides/messaging-channels/routes/
 
 ### /guides/messaging-channels/routes/
 
 - description: withChannels routes: match inbound conversations, target agents, sender policy, per-route limits and slow-turn acknowledgements.
-- inbound (2): /guides/messaging-channels/, /guides/messaging-channels/reliability/
+- inbound (5): /guides/messaging-channels/, /guides/messaging-channels/reliability/, /guides/whats-new/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-details/
 - outbound (2): /guides/messaging-channels/, /guides/messaging-channels/reliability/
 
 ### /guides/messaging-channels/security-and-troubleshooting/
@@ -882,139 +1128,175 @@ None.
 
 - description: Side-by-side guide for moving agents from LangChain.js to Reactive Agents
 - inbound (4): /, /guides/build-ai-agents-typescript/, /guides/faq/, /guides/reactive-agents-vs-langgraph/
-- outbound (3): /guides/choosing-a-stack/, /guides/quickstart/, /guides/tools/
+- outbound (4): /concepts/how-it-fits/, /guides/choosing-a-stack/, /guides/quickstart/, /guides/tools/
 
 ### /guides/multimodal/
 
 - description: Send images, audio, and files to an agent with TaskInput content parts, ask what a model accepts before you send, and know what happens when it cannot.
-- inbound (1): /guides/whats-new/
+- inbound (2): /guides/build/, /guides/whats-new/v0-19/
 - outbound (4): /features/cortex/, /features/llm-providers/, /guides/structured-output/, /reference/builder-api/
+
+### /guides/observe-and-verify/
+
+- description: See what a run did and why, check its answer, and replay or diagnose it: observability, OpenTelemetry tracing, decision tracing, the process model, replay, debrief, verification and evaluation.
+- inbound (0): none
+- outbound (11): /concepts/decision-tracing/, /features/cortex/, /features/debrief-chat/, /features/eval/, /features/observability/, /features/observe/, /features/process-model/, /features/snapshot-replay/, /features/verification/, /reference/builder-api/observability-and-lifecycle/, /reference/cli/diagnose/
 
 ### /guides/plan-then-execute/
 
 - description: Ask an agent for a plan first, review or edit it, then execute it. The plan is a typed object backed by the agent's checklist, and it works with no UI.
-- inbound (3): /guides/choosing-strategies/, /reference/builder-api/reasoning-and-tools/, /reference/stability/
+- inbound (8): /features/harness-control/, /guides/choosing-strategies/, /guides/reasoning-and-harness/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-20-details/, /reference/builder-api/reasoning-and-tools/, /reference/stability/
 - outbound (2): /guides/choosing-strategies/, /guides/tools/
 
 ### /guides/playground/
 
 - description: Run Reactive Agents in your browser — no install needed. Powered by StackBlitz WebContainers.
-- inbound (2): /, /guides/whats-new/v0-11-to-v0-12/
+- inbound (3): /, /guides/help/, /guides/whats-new/v0-11-to-v0-12/
 - outbound (0): none
 
 ### /guides/production-checklist/
 
 - description: Everything to enable before deploying Reactive Agents to production
-- inbound (11): /, /cookbook/error-handling/, /cookbook/production-deployment/, /features/gateway/, /features/verification/, /guides/build-ai-agents-typescript/, /guides/deploying-agents/, /guides/faq/, /guides/guardrails/, /guides/security-hardening/, /guides/your-first-agent/
+- inbound (12): /, /cookbook/error-handling/, /cookbook/production-deployment/, /features/gateway/, /features/verification/, /guides/build-ai-agents-typescript/, /guides/deploying-agents/, /guides/faq/, /guides/guardrails/, /guides/security-hardening/, /guides/ship-to-production/, /guides/your-first-agent/
 - outbound (7): /cookbook/production-deployment/, /features/cost-tracking/, /features/observability/, /guides/cost-optimization/, /guides/durable-hitl/, /guides/memory/, /guides/security-hardening/
 
 ### /guides/quickstart/
 
 - description: Build your first Reactive Agent in 5 minutes.
-- inbound (16): /, /404/, /cookbook/agent-tool-calling-mcp/, /cookbook/builder-stacks/, /cookbook/local-agent-ollama/, /cookbook/nextjs-ai-agent/, /features/create-reactive-agent/, /guides/build-ai-agents-typescript/, /guides/cli-artisan/, /guides/examples/, /guides/faq/, /guides/installation/, /guides/introduction/, /guides/migrating-from-langchain/, /guides/reactive-agents-vs-agent-sdks/, /guides/whats-new/v0-13-to-v0-14/
-- outbound (13): /concepts/effect-ts/, /cookbook/builder-stacks/, /features/cortex/, /features/observe/, /guides/choosing-a-stack/, /guides/examples/, /guides/installation/, /guides/local-models/, /guides/troubleshooting/, /guides/your-first-agent/, /reference/builder-api/, /reference/builder-api/agent-runtime/, /reference/cheatsheet/
+- inbound (17): /, /404/, /cookbook/agent-tool-calling-mcp/, /cookbook/builder-stacks/, /cookbook/local-agent-ollama/, /cookbook/nextjs-ai-agent/, /features/create-reactive-agent/, /guides/build/, /guides/build-ai-agents-typescript/, /guides/cli-artisan/, /guides/examples/, /guides/faq/, /guides/installation/, /guides/introduction/, /guides/migrating-from-langchain/, /guides/reactive-agents-vs-agent-sdks/, /guides/whats-new/v0-13-to-v0-14/
+- outbound (15): /concepts/effect-ts/, /concepts/how-it-fits/, /cookbook/builder-stacks/, /features/cortex/, /features/observe/, /guides/agent-skills/, /guides/choosing-a-stack/, /guides/examples/, /guides/installation/, /guides/local-models/, /guides/troubleshooting/, /guides/your-first-agent/, /reference/builder-api/, /reference/builder-api/agent-runtime/, /reference/cheatsheet/
 
 ### /guides/reactive-agents-vs-agent-sdks/
 
 - description: When a vendor Agent SDK is enough — and when a framework earns its keep. An honest look at raw SDKs vs Reactive Agents for building TypeScript agents.
 - inbound (3): /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/
-- outbound (6): /guides/build-ai-agents-typescript/, /guides/quickstart/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /reference/builder-api/
+- outbound (8): /concepts/how-it-fits/, /guides/build-ai-agents-typescript/, /guides/quickstart/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /guides/whats-new/, /reference/builder-api/
 
 ### /guides/reactive-agents-vs-langgraph/
 
 - description: How Reactive Agents and LangGraph compare for building TypeScript AI agents — type safety, control flow, model support, and ecosystem. An honest, sourced breakdown.
-- inbound (5): /features/benchmarks/, /guides/build-ai-agents-typescript/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/
-- outbound (5): /guides/migrating-from-langchain/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /reference/builder-api/
+- inbound (6): /, /features/benchmarks/, /guides/build-ai-agents-typescript/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/
+- outbound (6): /concepts/how-it-fits/, /guides/migrating-from-langchain/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /reference/builder-api/
 
 ### /guides/reactive-agents-vs-mastra/
 
 - description: How Reactive Agents and Mastra compare for building TypeScript AI agents — type safety, reasoning strategies, local models, durability, and DX. An honest, sourced breakdown.
-- inbound (4): /guides/build-ai-agents-typescript/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-vercel-ai-sdk/
-- outbound (4): /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-vercel-ai-sdk/, /reference/builder-api/
+- inbound (5): /, /guides/build-ai-agents-typescript/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-vercel-ai-sdk/
+- outbound (5): /concepts/how-it-fits/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-vercel-ai-sdk/, /reference/builder-api/
 
 ### /guides/reactive-agents-vs-vercel-ai-sdk/
 
-- description: How Reactive Agents and the Vercel AI SDK compare — and how they complement each other. SDK toolkit vs agent harness: an honest, sourced breakdown.
-- inbound (4): /guides/build-ai-agents-typescript/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/
-- outbound (4): /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /reference/builder-api/
+- description: How Reactive Agents and the Vercel AI SDK compare — and how they complement each other. SDK toolkit vs agent framework: an honest, sourced breakdown.
+- inbound (5): /, /guides/build-ai-agents-typescript/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/
+- outbound (5): /concepts/how-it-fits/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /reference/builder-api/
 
 ### /guides/reasoning/
 
 - description: Reasoning strategies — ReAct, Reflexion, Plan-Execute-Reflect, Tree-of-Thought, and Adaptive meta-strategy.
-- inbound (9): /cookbook/builder-stacks/, /features/harness-control/, /features/intelligent-context-synthesis/, /features/prompts/, /guides/build-ai-agents-typescript/, /guides/choosing-strategies/, /guides/durable-execution/, /guides/structured-output/, /reference/configuration/
-- outbound (4): /concepts/decision-tracing/, /cookbook/custom-strategies/, /features/intelligent-context-synthesis/, /guides/choosing-strategies/
+- inbound (13): /concepts/how-it-fits/, /cookbook/builder-stacks/, /features/harness-control/, /features/intelligent-context-synthesis/, /features/prompts/, /guides/build-ai-agents-typescript/, /guides/choosing-strategies/, /guides/durable-execution/, /guides/reasoning-and-harness/, /guides/structured-output/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-20-details/, /reference/configuration/
+- outbound (5): /concepts/decision-tracing/, /concepts/how-it-fits/, /cookbook/custom-strategies/, /features/intelligent-context-synthesis/, /guides/choosing-strategies/
+
+### /guides/reasoning-and-harness/
+
+- description: How an agent reasons and how you control it: reasoning strategies, plan review, context, the harness controls, Reactive Intelligence and the judgment layer. What each page in the Reasoning & Harness group covers.
+- inbound (0): none
+- outbound (14): /concepts/how-it-fits/, /features/code-action/, /features/harness-control/, /features/harness-control-flow/, /features/intelligent-context-synthesis/, /features/judgment-layer/, /features/reactive-intelligence/, /guides/choosing-strategies/, /guides/context-engineering/, /guides/plan-then-execute/, /guides/reasoning/, /reference/builder-api/reasoning-and-tools/, /reference/compose-api/, /reference/harness-tags/
+
+### /guides/safety-and-control/
+
+- description: Limit what an agent may do and spend: guardrails, human approval, interaction modes, security hardening, cost tracking and cost optimization. What each page in the Safety & Control group covers.
+- inbound (0): none
+- outbound (8): /features/cost-tracking/, /features/interaction/, /guides/cost-optimization/, /guides/durable-hitl/, /guides/guardrails/, /guides/security-hardening/, /reference/builder-api/limits-cost-resilience/, /reference/builder-api/safety-and-quality/
 
 ### /guides/security-hardening/
 
 - description: Practical hardening checklist for production agents, tools, and MCP transports.
-- inbound (6): /cookbook/production-deployment/, /features/cortex/lab-builder/, /guides/guardrails/, /guides/production-checklist/, /guides/tools/, /guides/whats-new/
-- outbound (7): /cookbook/production-deployment/, /features/cortex/settings-and-keys/, /features/gateway/, /guides/durable-hitl/, /guides/guardrails/, /guides/production-checklist/, /guides/tools/mcp-tools/
+- inbound (11): /cookbook/production-deployment/, /features/cortex/tools-and-workspace/, /guides/guardrails/, /guides/production-checklist/, /guides/safety-and-control/, /guides/ship-to-production/, /guides/tools/, /guides/whats-new/, /guides/whats-new/v0-19/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-details/
+- outbound (9): /cookbook/production-deployment/, /features/cortex/settings-and-keys/, /features/gateway/, /guides/durable-hitl/, /guides/guardrails/, /guides/production-checklist/, /guides/serve-over-mcp/, /guides/tools/built-in-tools/, /guides/tools/mcp-tools/
+
+### /guides/serve-over-mcp/
+
+- description: Put a Reactive Agents agent inside Claude Code, Cursor or Codex: agent.serveMCP() and rax serve --protocol mcp expose it as one run_agent tool over streamable HTTP or stdio, with loopback, Origin, bearer-token and OAuth 2.1 resource-server protection.
+- inbound (12): /, /features/a2a-protocol/, /guides/connect-and-extend/, /guides/security-hardening/, /guides/tools/mcp-tools/, /guides/whats-new/, /guides/whats-new/v0-20-details/, /reference/agent-file/, /reference/builder-api/integrations/, /reference/cli/, /reference/cli/serve/, /reference/stability/
+- outbound (6): /features/a2a-protocol/, /features/cortex/lab-builder/, /guides/memory/, /guides/tools/mcp-tools/, /reference/agent-file/, /reference/cli/serve/
+
+### /guides/ship-to-production/
+
+- description: Take an agent to production: the production checklist, deploying with rax deploy, durable runs that resume after a crash, and resilience and caching.
+- inbound (0): none
+- outbound (8): /cookbook/production-deployment/, /features/cost-tracking/, /features/resilience/, /guides/deploying-agents/, /guides/durable-execution/, /guides/production-checklist/, /guides/security-hardening/, /reference/cli/deploy/
 
 ### /guides/structured-output/
 
 - description: Extract a schema-validated TypeScript object from every agent run — with provenance, per-field confidence, and streaming partial objects as tokens arrive.
-- inbound (9): /features/streaming/, /guides/introduction/, /guides/multimodal/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /reference/builder-api/agent-runtime/, /reference/builder-api/safety-and-quality/
+- inbound (11): /features/streaming/, /guides/build/, /guides/introduction/, /guides/multimodal/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-details/, /reference/builder-api/agent-runtime/, /reference/builder-api/safety-and-quality/
 - outbound (4): /guides/durable-execution/, /guides/reasoning/, /guides/tools/, /reference/stability/
 
 ### /guides/sub-agents/
 
 - description: Delegate tasks to specialized sub-agents with persona control and context forwarding
-- inbound (6): /cookbook/multi-agent-patterns/, /features/a2a-protocol/, /guides/agent-skills/, /guides/memory/, /guides/whats-new/, /guides/whats-new/v0-5-to-v0-10/
+- inbound (8): /cookbook/multi-agent-patterns/, /features/a2a-protocol/, /guides/agent-skills/, /guides/connect-and-extend/, /guides/memory/, /guides/whats-new/, /guides/whats-new/v0-19/, /guides/whats-new/v0-5-to-v0-10/
 - outbound (3): /cookbook/multi-agent-patterns/, /features/a2a-protocol/, /guides/agent-skills/
 
 ### /guides/tools/
 
 - description: Giving agents the ability to act in the world: opt-in built-ins, custom tools, MCP servers, scoping and policy, and how tool calls run.
-- inbound (14): /, /cookbook/agent-tool-calling-mcp/, /cookbook/builder-stacks/, /cookbook/building-tools/, /cookbook/local-agent-ollama/, /guides/build-ai-agents-typescript/, /guides/choosing-a-stack/, /guides/migrating-from-langchain/, /guides/plan-then-execute/, /guides/structured-output/, /guides/whats-new/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /guides/whats-new/v0-5-to-v0-10/
-- outbound (8): /cookbook/agent-tool-calling-mcp/, /guides/guardrails/, /guides/security-hardening/, /guides/tools/built-in-tools/, /guides/tools/custom-tools/, /guides/tools/execution-and-results/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/
+- inbound (13): /cookbook/agent-tool-calling-mcp/, /cookbook/builder-stacks/, /cookbook/building-tools/, /cookbook/local-agent-ollama/, /guides/build/, /guides/build-ai-agents-typescript/, /guides/choosing-a-stack/, /guides/migrating-from-langchain/, /guides/plan-then-execute/, /guides/structured-output/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-17/, /guides/whats-new/v0-5-to-v0-10/
+- outbound (10): /concepts/how-it-fits/, /cookbook/agent-tool-calling-mcp/, /guides/guardrails/, /guides/security-hardening/, /guides/tools/built-in-tools/, /guides/tools/custom-tools/, /guides/tools/execution-and-results/, /guides/tools/mcp-oauth/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/
 
 ### /guides/tools/built-in-tools/
 
 - description: The built-in tool registry: what ships, how to opt in, web search setup, git and GitHub CLIs, document stores and the kernel meta-tools.
-- inbound (2): /guides/tools/, /guides/whats-new/
+- inbound (9): /concepts/how-it-fits/, /features/harness-control/, /features/resilience/, /guides/build/, /guides/security-hardening/, /guides/tools/, /guides/tools/execution-and-results/, /guides/whats-new/v0-18/, /guides/whats-new/v0-19/
 - outbound (0): none
 
 ### /guides/tools/custom-tools/
 
 - description: Authoring your own tools: defineTool, ToolBuilder, the function adapter, rich results (images, audio, files) and agents as tools.
-- inbound (3): /cookbook/building-tools/, /guides/tools/, /guides/whats-new/
+- inbound (8): /cookbook/building-tools/, /guides/build/, /guides/tools/, /guides/whats-new/, /guides/whats-new/v0-18/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-details/, /reference/agent-file/
 - outbound (4): /cookbook/building-tools/, /features/a2a-protocol/, /guides/durable-hitl/, /guides/tools/scoping-and-policy/
 
 ### /guides/tools/execution-and-results/
 
 - description: How tool calls execute and what comes back: parallel and chain execution, sandboxing, input validation, result compression and memory integration.
-- inbound (4): /cookbook/agent-tool-calling-mcp/, /cookbook/building-tools/, /guides/cost-optimization/, /guides/tools/
-- outbound (0): none
+- inbound (8): /cookbook/agent-tool-calling-mcp/, /cookbook/building-tools/, /guides/build/, /guides/cost-optimization/, /guides/tools/, /guides/whats-new/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-20-details/
+- outbound (1): /guides/tools/built-in-tools/
+
+### /guides/tools/mcp-oauth/
+
+- description: Sign in to OAuth 2.1 MCP servers: grants, token storage, rax mcp login/logout/status, mcpLogin from your own app, stored-login reuse and issuer binding.
+- inbound (11): /cookbook/agent-tool-calling-mcp/, /features/cortex/tools-and-workspace/, /guides/build/, /guides/tools/, /guides/tools/mcp-tools/, /guides/whats-new/, /guides/whats-new/v0-17/, /guides/whats-new/v0-20-details/, /reference/builder-api/integrations/, /reference/cli/, /reference/configuration/
+- outbound (1): /guides/tools/mcp-tools/
 
 ### /guides/tools/mcp-tools/
 
 - description: Connect Model Context Protocol servers: stdio, streamable-http, SSE and WebSocket transports, Docker and registry servers, OAuth 2.1, multiple servers and read-only marking.
-- inbound (8): /cookbook/agent-tool-calling-mcp/, /cookbook/building-tools/, /guides/security-hardening/, /guides/tools/, /guides/whats-new/v0-17/, /reference/builder-api/integrations/, /reference/cli/, /reference/configuration/
-- outbound (2): /guides/messaging-channels/, /reference/builder-api/agent-runtime/
+- inbound (12): /cookbook/agent-tool-calling-mcp/, /cookbook/building-tools/, /guides/build/, /guides/durable-hitl/, /guides/security-hardening/, /guides/serve-over-mcp/, /guides/tools/, /guides/tools/mcp-oauth/, /guides/whats-new/, /guides/whats-new/v0-20-details/, /reference/cli/run/, /reference/configuration/
+- outbound (5): /guides/durable-hitl/, /guides/messaging-channels/, /guides/serve-over-mcp/, /guides/tools/mcp-oauth/, /reference/builder-api/agent-runtime/
 
 ### /guides/tools/scoping-and-policy/
 
-- description: Limit and disclose the tool set: allowedTools, focusedTools, disclosure modes, risk-level overrides, per-tool call caps and the working directory.
-- inbound (5): /cookbook/agent-tool-calling-mcp/, /cookbook/building-tools/, /guides/tools/, /guides/tools/custom-tools/, /reference/builder-api/agent-runtime/
-- outbound (1): /reference/builder-api/
+- description: Limit and disclose the tool set: allowedTools, focusedTools, disclosure modes and the schema budget, risk-level overrides, per-tool call caps and the working directory.
+- inbound (17): /concepts/how-it-fits/, /cookbook/agent-tool-calling-mcp/, /cookbook/building-tools/, /cookbook/workspace-and-skills/, /features/cortex/tools-and-workspace/, /features/harness-control/, /guides/build/, /guides/context-engineering/, /guides/tools/, /guides/tools/custom-tools/, /guides/whats-new/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-details/, /reference/builder-api/agent-runtime/, /reference/builder-api/limits-cost-resilience/, /reference/builder-api/reasoning-and-tools/, /reference/cli/run/
+- outbound (2): /reference/builder-api/, /reference/builder-api/agent-runtime/
 
 ### /guides/troubleshooting/
 
 - description: Fast diagnosis for common Reactive Agents issues in development and production.
-- inbound (5): /guides/contributing/, /guides/faq/, /guides/quickstart/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-5-to-v0-10/
+- inbound (6): /guides/contributing/, /guides/faq/, /guides/help/, /guides/quickstart/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-5-to-v0-10/
 - outbound (1): /reference/cli/diagnose/
 
 ### /guides/web-integration/
 
 - description: React hooks, Vue composables, and Svelte stores for streaming agent output in browser applications.
-- inbound (6): /cookbook/nextjs-ai-agent/, /cookbook/streaming-responses/, /features/agentic-ui-core/, /features/streaming/, /guides/build-ai-agents-typescript/, /guides/whats-new/v0-5-to-v0-10/
-- outbound (4): /cookbook/nextjs-ai-agent/, /features/agentic-ui-core/, /features/streaming/, /guides/durable-hitl/
+- inbound (12): /cookbook/nextjs-ai-agent/, /cookbook/streaming-responses/, /features/agentic-ui-blocks/, /features/agentic-ui-cards-config/, /features/agentic-ui-composer/, /features/agentic-ui-core/, /features/agentic-ui-lists-toasts/, /features/agentic-ui-react-blocks/, /features/frontend-and-ui/, /features/streaming/, /guides/build-ai-agents-typescript/, /guides/whats-new/v0-5-to-v0-10/
+- outbound (5): /cookbook/nextjs-ai-agent/, /features/agentic-ui-core/, /features/frontend-and-ui/, /features/streaming/, /guides/durable-hitl/
 
 ### /guides/whats-new/
 
 - description: The current release and what is on dev, with an index of every earlier release.
-- inbound (9): /, /404/, /guides/faq/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-15-to-v0-16/, /guides/whats-new/v0-17/, /guides/whats-new/v0-5-to-v0-10/, /reference/stability/
-- outbound (35): /cookbook/workspace-and-skills/, /features/a2a-protocol/, /features/cortex/, /features/cortex/approvals-and-questions/, /features/cortex/chat-and-composer/, /features/cortex/gateway-and-channels/, /features/cortex/goals-plans-loops/, /features/cortex/settings-and-keys/, /features/debrief-chat/, /features/eval/, /features/gateway/, /features/llm-providers/, /features/observability/, /features/observe/, /features/streaming/, /guides/durable-execution/, /guides/durable-hitl/, /guides/guardrails/, /guides/local-models/, /guides/memory/, /guides/messaging-channels/, /guides/multimodal/, /guides/security-hardening/, /guides/structured-output/, /guides/sub-agents/, /guides/tools/, /guides/tools/built-in-tools/, /guides/tools/custom-tools/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-15-to-v0-16/, /guides/whats-new/v0-17/, /guides/whats-new/v0-5-to-v0-10/, /reference/cli/, /telemetry/
+- inbound (16): /, /404/, /guides/faq/, /guides/help/, /guides/reactive-agents-vs-agent-sdks/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-15-to-v0-16/, /guides/whats-new/v0-17/, /guides/whats-new/v0-18/, /guides/whats-new/v0-19/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-20-details/, /guides/whats-new/v0-5-to-v0-10/, /reference/stability/
+- outbound (39): /concepts/how-it-fits/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/run-view-and-traces/, /features/cortex/settings-and-keys/, /features/cortex/tools-and-workspace/, /features/harness-control/, /features/observe/, /features/reactive-intelligence/, /guides/agent-skills/, /guides/durable-execution/, /guides/local-models/, /guides/memory/, /guides/messaging-channels/routes/, /guides/security-hardening/, /guides/serve-over-mcp/, /guides/sub-agents/, /guides/tools/custom-tools/, /guides/tools/execution-and-results/, /guides/tools/mcp-oauth/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-15-to-v0-16/, /guides/whats-new/v0-17/, /guides/whats-new/v0-18/, /guides/whats-new/v0-19/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-20-details/, /guides/whats-new/v0-5-to-v0-10/, /reference/agent-file/, /reference/builder-api/, /reference/builder-api/agent-runtime/, /reference/builder-api/core-and-model/, /reference/cli/keys/, /reference/cli/run/, /reference/cli/serve/, /reference/stability/
 
 ### /guides/whats-new/v0-11-to-v0-12/
 
@@ -1038,13 +1320,43 @@ None.
 
 - description: Release notes for v0.17.0: local judgment, safer connections, truthful runs (October 2026).
 - inbound (1): /guides/whats-new/
-- outbound (17): /cookbook/judgment-recipes/, /features/a2a-protocol/, /features/cost-tracking/, /features/create-reactive-agent/, /features/eval/, /features/judgment-layer/, /features/llm-providers/, /features/observe/, /features/process-model/, /features/streaming/, /guides/examples/, /guides/local-models/, /guides/structured-output/, /guides/tools/, /guides/tools/mcp-tools/, /guides/whats-new/, /reference/cli/
+- outbound (17): /cookbook/judgment-recipes/, /features/a2a-protocol/, /features/cost-tracking/, /features/create-reactive-agent/, /features/eval/, /features/judgment-layer/, /features/llm-providers/, /features/observe/, /features/process-model/, /features/streaming/, /guides/examples/, /guides/local-models/, /guides/structured-output/, /guides/tools/, /guides/tools/mcp-oauth/, /guides/whats-new/, /reference/cli/
+
+### /guides/whats-new/v0-18/
+
+- description: Release notes for v0.18.0: workspaces, skills, and a single run scope (November 2026).
+- inbound (1): /guides/whats-new/
+- outbound (10): /cookbook/workspace-and-skills/, /features/cortex/goals-plans-loops/, /features/llm-providers/, /features/observability/, /features/streaming/, /guides/durable-execution/, /guides/tools/built-in-tools/, /guides/tools/custom-tools/, /guides/whats-new/, /reference/cli/
+
+### /guides/whats-new/v0-19/
+
+- description: Release notes for v0.19.0 (opt-in defaults, honest outcomes, and billed costs) and the v0.19.1 patch (November 2026).
+- inbound (2): /guides/whats-new/, /guides/whats-new/v0-19-details/
+- outbound (34): /cookbook/chat-and-sessions/, /features/code-action/, /features/cortex/, /features/cortex/voice/, /features/cost-tracking/, /features/debrief-chat/, /features/eval/, /features/gateway/, /features/harness-control/, /features/judgment-layer/, /features/llm-providers/, /features/observability/, /guides/agent-skills/, /guides/durable-execution/, /guides/durable-hitl/, /guides/guardrails/, /guides/hooks/, /guides/local-models/, /guides/memory/, /guides/messaging-channels/, /guides/multimodal/, /guides/plan-then-execute/, /guides/security-hardening/, /guides/structured-output/, /guides/sub-agents/, /guides/tools/built-in-tools/, /guides/tools/custom-tools/, /guides/tools/scoping-and-policy/, /guides/whats-new/, /guides/whats-new/v0-19-details/, /reference/builder-api/agent-result/, /reference/cli/deploy/, /reference/configuration/, /telemetry/
+
+### /guides/whats-new/v0-19-details/
+
+- description: Detail for v0.19.0: harness and strategy fixes, CLI, gateway and channels, every security hardening change, and the Cortex changes (November 2026).
+- inbound (2): /guides/whats-new/, /guides/whats-new/v0-19/
+- outbound (21): /features/a2a-protocol/, /features/cortex/, /features/cortex/approvals-and-questions/, /features/cortex/chat-and-composer/, /features/cortex/gateway-and-channels/, /features/cortex/goals-plans-loops/, /features/cortex/local-setup-recipes/, /features/cortex/settings-and-keys/, /features/cost-tracking/, /features/gateway/, /features/harness-control/, /features/observe/, /guides/messaging-channels/, /guides/messaging-channels/reliability/, /guides/messaging-channels/routes/, /guides/security-hardening/, /guides/whats-new/, /guides/whats-new/v0-19/, /reference/cli/, /reference/cli/deploy/, /reference/cli/diagnose/
+
+### /guides/whats-new/v0-20-by-area/
+
+- description: v0.20.0 changes by area: deprecations, the harness and kernel, tools, providers, the runtime, drop-in UI blocks and Cortex (December 2026).
+- inbound (2): /guides/whats-new/, /guides/whats-new/v0-20-details/
+- outbound (25): /concepts/how-it-fits/, /features/agentic-ui-cards-config/, /features/agentic-ui-composer/, /features/agentic-ui-context-and-markdown/, /features/agentic-ui-core/, /features/agentic-ui-lists-toasts/, /features/cortex/chat-and-composer/, /features/cortex/chat-and-composer/composer-and-config/, /features/cortex/chat-and-composer/stop-compact-and-control/, /features/cortex/run-view-and-traces/, /features/cortex/settings-and-keys/, /features/cortex/tools-and-workspace/, /features/cortex/toolsets/, /features/cortex/variables/, /features/cortex/voice/, /features/llm-providers/, /guides/plan-then-execute/, /guides/reasoning/, /guides/tools/execution-and-results/, /guides/whats-new/, /guides/whats-new/v0-20-details/, /reference/agent-file/, /reference/builder-api/, /reference/builder-api/agent-runtime/, /telemetry/
+
+### /guides/whats-new/v0-20-details/
+
+- description: Detail for v0.20.0: smaller API additions, the security review of new features, CLI changes and fixes (December 2026).
+- inbound (2): /guides/whats-new/, /guides/whats-new/v0-20-by-area/
+- outbound (32): /concepts/decision-tracing/, /cookbook/chat-and-sessions/, /features/a2a-protocol/, /features/harness-control/, /features/llm-providers/, /features/reactive-intelligence/, /features/verification/, /guides/durable-execution/, /guides/durable-hitl/, /guides/local-models/, /guides/messaging-channels/routes/, /guides/plan-then-execute/, /guides/reasoning/, /guides/security-hardening/, /guides/serve-over-mcp/, /guides/structured-output/, /guides/tools/custom-tools/, /guides/tools/execution-and-results/, /guides/tools/mcp-oauth/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/, /guides/whats-new/, /guides/whats-new/v0-20-by-area/, /reference/agent-file/, /reference/builder-api/, /reference/builder-api/agent-runtime/, /reference/builder-api/core-and-model/, /reference/cli/, /reference/cli/diagnose/, /reference/cli/keys/, /reference/cli/run/, /reference/cli/serve/
 
 ### /guides/whats-new/v0-5-to-v0-10/
 
 - description: Archived release notes for v0.10.x down to v0.5.0: local models, MCP hardening, native function calling, the Reactive Intelligence layer and the A2A protocol.
 - inbound (1): /guides/whats-new/
-- outbound (21): /concepts/composable-kernel/, /features/a2a-protocol/, /features/cortex/, /features/gateway/, /features/harness-control-flow/, /features/intelligent-context-synthesis/, /features/llm-providers/, /features/observability/, /features/reactive-intelligence/, /features/resilience/, /features/streaming/, /guides/choosing-strategies/, /guides/installation/, /guides/messaging-channels/, /guides/sub-agents/, /guides/tools/, /guides/troubleshooting/, /guides/web-integration/, /guides/whats-new/, /reference/builder-api/, /reference/cli/
+- outbound (22): /concepts/composable-kernel/, /concepts/how-it-fits/, /features/a2a-protocol/, /features/cortex/, /features/gateway/, /features/harness-control-flow/, /features/intelligent-context-synthesis/, /features/llm-providers/, /features/observability/, /features/reactive-intelligence/, /features/resilience/, /features/streaming/, /guides/choosing-strategies/, /guides/installation/, /guides/messaging-channels/, /guides/sub-agents/, /guides/tools/, /guides/troubleshooting/, /guides/web-integration/, /guides/whats-new/, /reference/builder-api/, /reference/cli/
 
 ### /guides/your-first-agent/
 
@@ -1052,47 +1364,59 @@ None.
 - inbound (5): /cookbook/builder-stacks/, /guides/build-ai-agents-typescript/, /guides/choosing-a-stack/, /guides/installation/, /guides/quickstart/
 - outbound (8): /concepts/architecture/, /cookbook/builder-stacks/, /guides/choosing-strategies/, /guides/local-models/, /guides/memory/, /guides/production-checklist/, /reference/builder-api/, /reference/builder-api/agent-result/
 
+### /reference/
+
+- description: Where each reference page is: the glossary, the cheatsheet, the builder and agent APIs, configuration, the portable agent file, the Compose API, harness tags, the rax CLI, stability, telemetry and the examples catalog.
+- inbound (0): none
+- outbound (20): /guides/cli-artisan/, /guides/examples/, /reference/agent-file/, /reference/builder-api/, /reference/builder-api/agent-result/, /reference/builder-api/agent-runtime/, /reference/builder-api/agent-sessions-and-control/, /reference/cheatsheet/, /reference/cli/, /reference/cli/deploy/, /reference/cli/diagnose/, /reference/cli/keys/, /reference/cli/run/, /reference/cli/serve/, /reference/compose-api/, /reference/configuration/, /reference/glossary/, /reference/harness-tags/, /reference/stability/, /telemetry/
+
+### /reference/agent-file/
+
+- description: Save an agent as one Open Agent Spec JSON file and load it back: the field mapping, secrets, code tools, import results, errors and limits.
+- inbound (14): /, /cookbook/builder-stacks/, /features/cortex/lab-builder/, /guides/serve-over-mcp/, /guides/whats-new/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-20-details/, /reference/, /reference/builder-api/, /reference/cli/, /reference/cli/run/, /reference/cli/serve/, /reference/configuration/, /reference/stability/
+- outbound (7): /features/cortex/lab-builder/, /guides/serve-over-mcp/, /guides/tools/custom-tools/, /reference/builder-api/, /reference/cli/keys/, /reference/cli/run/, /reference/stability/
+
 ### /reference/builder-api/
 
 - description: Method-by-method reference for the ReactiveAgentBuilder - signatures, option shapes and behavior.
-- inbound (35): /, /404/, /concepts/architecture/, /cookbook/builder-stacks/, /features/cortex/, /features/cost-tracking/, /features/process-model/, /features/verification/, /guides/cli-artisan/, /guides/cost-optimization/, /guides/durable-hitl/, /guides/local-models/, /guides/multimodal/, /guides/quickstart/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /guides/tools/scoping-and-policy/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-5-to-v0-10/, /guides/your-first-agent/, /reference/builder-api/agent-result/, /reference/builder-api/agent-runtime/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/core-and-model/, /reference/builder-api/integrations/, /reference/builder-api/limits-cost-resilience/, /reference/builder-api/memory-and-context/, /reference/builder-api/observability-and-lifecycle/, /reference/builder-api/reasoning-and-tools/, /reference/builder-api/safety-and-quality/, /reference/cheatsheet/, /reference/configuration/
-- outbound (12): /cookbook/builder-stacks/, /reference/builder-api/agent-result/, /reference/builder-api/agent-runtime/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/core-and-model/, /reference/builder-api/integrations/, /reference/builder-api/limits-cost-resilience/, /reference/builder-api/memory-and-context/, /reference/builder-api/observability-and-lifecycle/, /reference/builder-api/reasoning-and-tools/, /reference/builder-api/safety-and-quality/, /reference/configuration/
+- inbound (42): /, /404/, /concepts/architecture/, /concepts/how-it-fits/, /cookbook/builder-stacks/, /features/cortex/, /features/cost-tracking/, /features/process-model/, /features/verification/, /guides/build/, /guides/cli-artisan/, /guides/cost-optimization/, /guides/durable-hitl/, /guides/local-models/, /guides/multimodal/, /guides/quickstart/, /guides/reactive-agents-vs-agent-sdks/, /guides/reactive-agents-vs-langgraph/, /guides/reactive-agents-vs-mastra/, /guides/reactive-agents-vs-vercel-ai-sdk/, /guides/tools/scoping-and-policy/, /guides/whats-new/, /guides/whats-new/v0-11-to-v0-12/, /guides/whats-new/v0-13-to-v0-14/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-20-details/, /guides/whats-new/v0-5-to-v0-10/, /guides/your-first-agent/, /reference/, /reference/agent-file/, /reference/builder-api/agent-result/, /reference/builder-api/agent-runtime/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/core-and-model/, /reference/builder-api/integrations/, /reference/builder-api/limits-cost-resilience/, /reference/builder-api/memory-and-context/, /reference/builder-api/observability-and-lifecycle/, /reference/builder-api/reasoning-and-tools/, /reference/builder-api/safety-and-quality/, /reference/cheatsheet/, /reference/configuration/
+- outbound (13): /cookbook/builder-stacks/, /reference/agent-file/, /reference/builder-api/agent-result/, /reference/builder-api/agent-runtime/, /reference/builder-api/agent-sessions-and-control/, /reference/builder-api/core-and-model/, /reference/builder-api/integrations/, /reference/builder-api/limits-cost-resilience/, /reference/builder-api/memory-and-context/, /reference/builder-api/observability-and-lifecycle/, /reference/builder-api/reasoning-and-tools/, /reference/builder-api/safety-and-quality/, /reference/configuration/
 
 ### /reference/builder-api/agent-result/
 
 - description: Reference for AgentResult: how to tell what happened, terminatedBy values, abstention rules, exhausted-run behavior and the AgentDebrief shape.
-- inbound (2): /guides/your-first-agent/, /reference/builder-api/
-- outbound (2): /features/process-model/, /reference/builder-api/
+- inbound (6): /concepts/how-it-fits/, /features/debrief-chat/, /guides/whats-new/v0-19/, /guides/your-first-agent/, /reference/, /reference/builder-api/
+- outbound (3): /features/cost-tracking/, /features/process-model/, /reference/builder-api/
 
 ### /reference/builder-api/agent-runtime/
 
 - description: Reference for the ReactiveAgent facade returned by build(): run, runStream, runEffect, streamObject, multimodal input, resource management, cancel, health, lifecycle control and events.
-- inbound (4): /cookbook/builder-stacks/, /guides/quickstart/, /guides/tools/mcp-tools/, /reference/builder-api/
-- outbound (6): /concepts/effect-ts/, /guides/agent-skills/, /guides/durable-hitl/, /guides/structured-output/, /guides/tools/scoping-and-policy/, /reference/builder-api/
+- inbound (9): /cookbook/builder-stacks/, /guides/quickstart/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/, /guides/whats-new/, /guides/whats-new/v0-20-by-area/, /guides/whats-new/v0-20-details/, /reference/, /reference/builder-api/
+- outbound (7): /concepts/effect-ts/, /features/cost-tracking/, /guides/agent-skills/, /guides/durable-hitl/, /guides/structured-output/, /guides/tools/scoping-and-policy/, /reference/builder-api/
 
 ### /reference/builder-api/agent-sessions-and-control/
 
 - description: Reference for chat, sessions, resume, pause, stop, approvals and the runtime handles for memory, skills, judgment and dynamic tools on a ReactiveAgent.
-- inbound (1): /reference/builder-api/
+- inbound (2): /reference/, /reference/builder-api/
 - outbound (7): /cookbook/judgment-recipes/, /features/judgment-layer/, /guides/agent-skills/, /guides/durable-execution/, /guides/durable-hitl/, /guides/memory/, /reference/builder-api/
 
 ### /reference/builder-api/core-and-model/
 
 - description: Builder reference for identity, prompts, model and provider selection, HarnessProfile presets and harness-level toggles.
-- inbound (1): /reference/builder-api/
-- outbound (4): /features/llm-providers/, /reference/builder-api/, /reference/compose-api/, /reference/configuration/
+- inbound (4): /guides/whats-new/, /guides/whats-new/v0-20-details/, /reference/builder-api/, /reference/cli/keys/
+- outbound (7): /features/cortex/settings-and-keys/, /features/harness-control/, /features/llm-providers/, /reference/builder-api/, /reference/cli/keys/, /reference/compose-api/, /reference/configuration/
 
 ### /reference/builder-api/integrations/
 
 - description: Builder reference for A2A, sub-agents, MCP servers, the persistent gateway, messaging channels and custom Effect layers.
-- inbound (1): /reference/builder-api/
-- outbound (3): /guides/messaging-channels/, /guides/tools/mcp-tools/, /reference/builder-api/
+- inbound (2): /guides/connect-and-extend/, /reference/builder-api/
+- outbound (5): /features/a2a-protocol/, /guides/messaging-channels/, /guides/serve-over-mcp/, /guides/tools/mcp-oauth/, /reference/builder-api/
 
 ### /reference/builder-api/limits-cost-resilience/
 
 - description: Builder reference for iteration and time limits, retry, context profile, cost tracking, budgets, model routing, pricing, circuit breaker, rate limiting and fallbacks.
-- inbound (1): /reference/builder-api/
-- outbound (2): /guides/context-engineering/, /reference/builder-api/
+- inbound (2): /guides/safety-and-control/, /reference/builder-api/
+- outbound (4): /features/cost-tracking/, /guides/context-engineering/, /guides/tools/scoping-and-policy/, /reference/builder-api/
 
 ### /reference/builder-api/memory-and-context/
 
@@ -1103,66 +1427,96 @@ None.
 ### /reference/builder-api/observability-and-lifecycle/
 
 - description: Builder reference for observability, Cortex reporting, streaming, logging, tracing, health checks, audit, error handling, lifecycle hooks and test scenarios.
-- inbound (1): /reference/builder-api/
+- inbound (2): /guides/observe-and-verify/, /reference/builder-api/
 - outbound (5): /cookbook/testing-agents/, /features/cortex/, /features/reactive-intelligence/, /reference/builder-api/, /reference/configuration/
 
 ### /reference/builder-api/reasoning-and-tools/
 
 - description: Builder reference for withReasoning, withTools, withRequiredTools, meta-tools and skills, with ReasoningOptions, ToolsOptions and MetaToolsConfig.
-- inbound (3): /cookbook/builder-stacks/, /features/intelligent-context-synthesis/, /reference/builder-api/
-- outbound (3): /guides/choosing-strategies/, /guides/plan-then-execute/, /reference/builder-api/
+- inbound (4): /cookbook/builder-stacks/, /features/intelligent-context-synthesis/, /guides/reasoning-and-harness/, /reference/builder-api/
+- outbound (4): /guides/choosing-strategies/, /guides/plan-then-execute/, /guides/tools/scoping-and-policy/, /reference/builder-api/
 
 ### /reference/builder-api/safety-and-quality/
 
 - description: Builder reference for guardrails, kill switch, contracts, verification, judgment, grounding, structured output, approval policy and durable runs.
-- inbound (1): /reference/builder-api/
+- inbound (3): /, /guides/safety-and-control/, /reference/builder-api/
 - outbound (6): /features/judgment-layer/, /features/process-model/, /guides/durable-execution/, /guides/durable-hitl/, /guides/structured-output/, /reference/builder-api/
 
 ### /reference/cheatsheet/
 
 - description: Every important builder method, agent runtime call, and event tag — on one page.
-- inbound (5): /, /cookbook/builder-stacks/, /guides/faq/, /guides/installation/, /guides/quickstart/
-- outbound (7): /concepts/architecture/, /concepts/layer-system/, /guides/durable-execution/, /guides/durable-hitl/, /reference/builder-api/, /reference/cli/, /reference/configuration/
+- inbound (6): /, /cookbook/builder-stacks/, /guides/faq/, /guides/installation/, /guides/quickstart/, /reference/
+- outbound (9): /concepts/architecture/, /concepts/how-it-fits/, /concepts/layer-system/, /guides/durable-execution/, /guides/durable-hitl/, /reference/builder-api/, /reference/cli/, /reference/configuration/, /reference/glossary/
 
 ### /reference/cli/
 
 - description: Command reference for Rax, the CLI for Reactive Agents.
-- inbound (9): /, /cookbook/status-display/, /features/cortex/, /guides/cli-artisan/, /guides/whats-new/, /guides/whats-new/v0-17/, /guides/whats-new/v0-5-to-v0-10/, /reference/cheatsheet/, /reference/cli/diagnose/
-- outbound (8): /features/process-model/, /guides/agent-skills/, /guides/cli-artisan/, /guides/durable-execution/, /guides/examples/, /guides/memory/, /guides/tools/mcp-tools/, /reference/cli/diagnose/
+- inbound (16): /cookbook/status-display/, /features/cortex/, /features/cortex/tools-and-workspace/, /guides/cli-artisan/, /guides/whats-new/v0-17/, /guides/whats-new/v0-18/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-details/, /guides/whats-new/v0-5-to-v0-10/, /reference/, /reference/cheatsheet/, /reference/cli/deploy/, /reference/cli/diagnose/, /reference/cli/keys/, /reference/cli/run/, /reference/cli/serve/
+- outbound (16): /features/cortex/settings-and-keys/, /features/create-reactive-agent/, /features/process-model/, /guides/agent-skills/, /guides/cli-artisan/, /guides/durable-execution/, /guides/examples/, /guides/memory/, /guides/serve-over-mcp/, /guides/tools/mcp-oauth/, /reference/agent-file/, /reference/cli/deploy/, /reference/cli/diagnose/, /reference/cli/keys/, /reference/cli/run/, /reference/cli/serve/
+
+### /reference/cli/deploy/
+
+- description: Deploy an agent with rax deploy to local Docker, Fly.io, Railway, Render, Cloud Run or DigitalOcean - options, provider CLI contracts and always-on daemon settings.
+- inbound (5): /guides/ship-to-production/, /guides/whats-new/v0-19/, /guides/whats-new/v0-19-details/, /reference/, /reference/cli/
+- outbound (1): /reference/cli/
 
 ### /reference/cli/diagnose/
 
 - description: Forensic CLI for recorded JSONL traces - list, replay, grep, diff, debrief, signals, cause and attribute subcommands.
-- inbound (3): /concepts/decision-tracing/, /guides/troubleshooting/, /reference/cli/
+- inbound (10): /, /concepts/decision-tracing/, /concepts/how-it-fits/, /guides/help/, /guides/observe-and-verify/, /guides/troubleshooting/, /guides/whats-new/v0-19-details/, /guides/whats-new/v0-20-details/, /reference/, /reference/cli/
 - outbound (2): /features/snapshot-replay/, /reference/cli/
+
+### /reference/cli/keys/
+
+- description: Save, list and remove provider API keys in the per-user key store with rax keys, and how rax run, rax serve and rax playground pick a key.
+- inbound (9): /features/cortex/settings-and-keys/, /guides/whats-new/, /guides/whats-new/v0-20-details/, /reference/, /reference/agent-file/, /reference/builder-api/core-and-model/, /reference/cli/, /reference/cli/run/, /reference/cli/serve/
+- outbound (2): /reference/builder-api/core-and-model/, /reference/cli/
+
+### /reference/cli/run/
+
+- description: Run an agent with a one-shot prompt from the command line - options, workspace, terminal and approval flags, stdout and stderr, signals and exit codes.
+- inbound (7): /features/cortex/lab-builder/, /guides/whats-new/, /guides/whats-new/v0-20-details/, /reference/, /reference/agent-file/, /reference/cli/, /reference/cli/serve/
+- outbound (6): /guides/durable-hitl/, /guides/tools/mcp-tools/, /guides/tools/scoping-and-policy/, /reference/agent-file/, /reference/cli/, /reference/cli/keys/
+
+### /reference/cli/serve/
+
+- description: Serve an agent with rax serve over A2A or MCP (streamable HTTP or stdio) - options, environment variables, endpoints, host config and exit codes.
+- inbound (6): /guides/connect-and-extend/, /guides/serve-over-mcp/, /guides/whats-new/, /guides/whats-new/v0-20-details/, /reference/, /reference/cli/
+- outbound (6): /features/a2a-protocol/, /guides/serve-over-mcp/, /reference/agent-file/, /reference/cli/, /reference/cli/keys/, /reference/cli/run/
 
 ### /reference/compose-api/
 
 - description: Reference for .compose(), harness transforms, phase hooks, and pattern matching
-- inbound (5): /, /features/cost-tracking/, /features/interaction/, /guides/whats-new/v0-11-to-v0-12/, /reference/builder-api/core-and-model/
-- outbound (3): /cookbook/composition-recipes/, /features/interaction/, /reference/harness-tags/
+- inbound (7): /, /features/cost-tracking/, /features/interaction/, /guides/reasoning-and-harness/, /guides/whats-new/v0-11-to-v0-12/, /reference/, /reference/builder-api/core-and-model/
+- outbound (4): /concepts/how-it-fits/, /cookbook/composition-recipes/, /features/interaction/, /reference/harness-tags/
 
 ### /reference/configuration/
 
 - description: Lookup of builder options, their defaults and environment variables, plus the declarative createAgent config
-- inbound (8): /cookbook/builder-stacks/, /cookbook/production-deployment/, /features/llm-providers/, /guides/installation/, /reference/builder-api/, /reference/builder-api/core-and-model/, /reference/builder-api/observability-and-lifecycle/, /reference/cheatsheet/
-- outbound (7): /cookbook/builder-stacks/, /features/reactive-intelligence/, /guides/context-engineering/, /guides/reasoning/, /guides/tools/mcp-tools/, /reference/builder-api/, /telemetry/
+- inbound (11): /cookbook/builder-stacks/, /cookbook/production-deployment/, /features/llm-providers/, /guides/build/, /guides/installation/, /guides/whats-new/v0-19/, /reference/, /reference/builder-api/, /reference/builder-api/core-and-model/, /reference/builder-api/observability-and-lifecycle/, /reference/cheatsheet/
+- outbound (9): /cookbook/builder-stacks/, /features/reactive-intelligence/, /guides/context-engineering/, /guides/reasoning/, /guides/tools/mcp-oauth/, /guides/tools/mcp-tools/, /reference/agent-file/, /reference/builder-api/, /telemetry/
+
+### /reference/glossary/
+
+- description: Every Reactive Agents term in one line, with a link to its full definition: run, pass, iteration, harness, kernel, strategy, guard, gate, Reactive Intelligence and more.
+- inbound (4): /concepts/how-it-fits/, /guides/introduction/, /reference/, /reference/cheatsheet/
+- outbound (1): /concepts/how-it-fits/
 
 ### /reference/harness-tags/
 
-- description: Complete catalog of harness emission tags, payloads, and contexts (Wave A–D)
-- inbound (3): /, /guides/whats-new/v0-11-to-v0-12/, /reference/compose-api/
-- outbound (0): none
+- description: Catalog of harness hook tags, payloads, and contexts
+- inbound (6): /concepts/how-it-fits/, /guides/hooks/, /guides/reasoning-and-harness/, /guides/whats-new/v0-11-to-v0-12/, /reference/, /reference/compose-api/
+- outbound (2): /concepts/how-it-fits/, /guides/hooks/
 
 ### /reference/stability/
 
-- description: SemVer commitments, stability tiers, what's stable vs experimental as of v0.18, and the deprecation policy.
-- inbound (6): /, /features/create-reactive-agent/, /features/observe/, /features/snapshot-replay/, /guides/faq/, /guides/structured-output/
-- outbound (4): /guides/choosing-strategies/, /guides/durable-hitl/, /guides/plan-then-execute/, /guides/whats-new/
+- description: SemVer commitments, stability tiers, what's stable vs experimental in the current release, and the deprecation policy.
+- inbound (13): /, /features/agentic-ui-react-blocks/, /features/agentic-ui-vue-blocks/, /features/create-reactive-agent/, /features/frontend-and-ui/, /features/observe/, /features/snapshot-replay/, /guides/faq/, /guides/help/, /guides/structured-output/, /guides/whats-new/, /reference/, /reference/agent-file/
+- outbound (7): /concepts/how-it-fits/, /guides/choosing-strategies/, /guides/durable-hitl/, /guides/plan-then-execute/, /guides/serve-over-mcp/, /guides/whats-new/, /reference/agent-file/
 
 ### /telemetry/
 
 - description: Anonymous run telemetry is off by default. Exactly what it collects if you opt in, what it never collects, and how opt-in and opt-out interact.
-- inbound (5): /features/llm-providers/, /features/observability/, /features/reactive-intelligence/, /guides/whats-new/, /reference/configuration/
+- inbound (8): /features/llm-providers/, /features/observability/, /features/reactive-intelligence/, /guides/help/, /guides/whats-new/v0-19/, /guides/whats-new/v0-20-by-area/, /reference/, /reference/configuration/
 - outbound (1): /features/llm-providers/
 

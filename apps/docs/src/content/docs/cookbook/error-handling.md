@@ -1,5 +1,6 @@
 ---
 title: Error Handling & Resilience
+type: how-to
 description: >-
   Handle failures gracefully with typed errors, provider fallbacks, retry
   policies, and execution timeouts.

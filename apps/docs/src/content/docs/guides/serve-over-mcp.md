@@ -1,5 +1,6 @@
 ---
 title: Serve an agent over MCP
+type: how-to
 description: >-
   Put a Reactive Agents agent inside Claude Code, Cursor or Codex: agent.serveMCP() and rax serve --protocol mcp
   expose it as one run_agent tool over streamable HTTP or stdio, with loopback, Origin, bearer-token and OAuth 2.1

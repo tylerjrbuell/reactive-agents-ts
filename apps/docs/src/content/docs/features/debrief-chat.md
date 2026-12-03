@@ -1,5 +1,7 @@
 ---
 title: Debrief & Chat
+type: how-to
+mixed: true
 description: >-
   Structured run artifacts, post-run synthesis, and conversational interaction
   with agents.

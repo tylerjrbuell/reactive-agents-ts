@@ -1,5 +1,6 @@
 ---
 title: Multi-agent, MCP and gateway
+type: reference
 description: >-
   Builder reference for A2A, sub-agents, MCP servers, the persistent gateway, messaging channels and custom Effect layers.
 sidebar:

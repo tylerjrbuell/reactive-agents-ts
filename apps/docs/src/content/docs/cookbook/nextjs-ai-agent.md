@@ -1,5 +1,6 @@
 ---
 title: Add an AI Agent to a Next.js App
+type: tutorial
 description: >-
   Build a streaming AI agent in a Next.js (App Router) TypeScript app. A Route
   Handler runs the agent server-side and streams tokens to a React component

@@ -1,5 +1,7 @@
 ---
 title: Observability
+type: how-to
+mixed: true
 stability: unstable
 description: 'Distributed tracing, metrics, structured logging, and agent state snapshots.'
 sidebar:

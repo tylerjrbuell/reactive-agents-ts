@@ -1,5 +1,6 @@
 ---
 title: ReactiveAgentBuilder
+type: reference
 description: Method-by-method reference for the ReactiveAgentBuilder - signatures, option shapes and behavior.
 topic: config-reference
 related:

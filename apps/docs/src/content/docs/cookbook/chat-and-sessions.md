@@ -1,5 +1,6 @@
 ---
 title: Chat & Sessions
+type: how-to
 description: >-
   Build conversational agents with multi-turn memory using agent.chat() and
   agent.session().

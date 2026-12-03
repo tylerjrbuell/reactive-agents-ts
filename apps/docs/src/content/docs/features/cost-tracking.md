@@ -1,5 +1,7 @@
 ---
 title: Cost Tracking
+type: how-to
+mixed: true
 stability: unstable
 description: 'Model routing, budget enforcement, semantic caching, and cost analytics.'
 sidebar:

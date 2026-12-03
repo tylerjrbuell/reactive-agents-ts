@@ -1,5 +1,7 @@
 ---
 title: Agentic UI Core
+type: how-to
+mixed: true
 stability: unstable
 description: >-
   The headless, framework-agnostic engine behind the React, Vue, and Svelte

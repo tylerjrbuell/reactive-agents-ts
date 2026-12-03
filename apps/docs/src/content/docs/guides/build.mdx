@@ -1,0 +1,38 @@
+---
+title: Build overview
+type: explanation
+description: >-
+  The building blocks of an agent: model and provider, prompts, tools, memory,
+  structured output, multimodal input, streaming and chat. What each page in the
+  Build group covers.
+topic: agents
+related:
+  - guides/quickstart
+  - guides/tools
+  - features/llm-providers
+  - reference/builder-api
+---
+
+An agent is built from a model, a prompt, tools and memory. It returns text, a typed object or a stream. This group has one page per building block. If you have not built an agent yet, do the [Quickstart](/guides/quickstart/) first.
+
+## How-to guides
+
+- [LLM Providers](/features/llm-providers/): pick a provider and a model, and set provider options.
+- [Local Models](/guides/local-models/): choose a local model and configure the agent for it.
+- [Prompt Templates](/features/prompts/): write versioned prompt templates with variables.
+- [Tools](/guides/tools/): let the agent act. Start with the overview, then [built-in tools](/guides/tools/built-in-tools/), [custom tools](/guides/tools/custom-tools/), [MCP tools](/guides/tools/mcp-tools/), [MCP OAuth](/guides/tools/mcp-oauth/) and [scoping and policy](/guides/tools/scoping-and-policy/).
+- [Typed Structured Output](/guides/structured-output/): get a schema-validated object from a run.
+- [Multimodal Input](/guides/multimodal/): send images, audio and files to an agent.
+- [Streaming](/features/streaming/): stream tokens and run events as they happen.
+- [Chat & Sessions](/cookbook/chat-and-sessions/): hold a multi-turn conversation with `agent.chat()` and `agent.session()`.
+
+## Explanation
+
+- [Memory](/guides/memory/): how agent memory works and what each memory type stores.
+- [Local Model Performance](/features/local-model-performance/): how the harness tunes itself to a local model's tier.
+- [Tool execution and results](/guides/tools/execution-and-results/): how tool calls run and what comes back.
+
+## Reference
+
+- [Builder API](/reference/builder-api/): every builder method and its options.
+- [Configuration Reference](/reference/configuration/): options, defaults and environment variables.

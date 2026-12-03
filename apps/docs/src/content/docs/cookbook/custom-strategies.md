@@ -1,5 +1,6 @@
 ---
 title: Custom Reasoning Strategies
+type: how-to
 description: >-
   Build and register your own reasoning strategies for specialized agent
   behavior.
