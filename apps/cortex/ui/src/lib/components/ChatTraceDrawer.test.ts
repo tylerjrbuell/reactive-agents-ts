@@ -32,3 +32,20 @@ describe("ChatTraceDrawer cause card", () => {
     expect(untraced).not.toContain('data-testid="chat-run-cause"');
   });
 });
+
+describe("ChatTraceDrawer receipt section", () => {
+  // Seen live 2026-12-03: the section was rendered once per trace state (trace drawn / no trace
+  // drawn), so the card was destroyed and built again when the trace file loaded a moment after
+  // the turn ended. The new one had no receipt yet: it read "Loading the receipt…" and asked the
+  // route a third time. One render site keeps one section across every trace state.
+  test("the Run trace tab renders the receipt section at one site, whatever the trace state", async () => {
+    const source = await Bun.file(file).text();
+    expect(source.match(/\{@render receiptSection\(\)\}/g)?.length).toBe(1);
+    expect(source.match(/<ChatTurnReceipt\b/g)?.length).toBe(1);
+  });
+
+  test("the section is drawn while the trace is not: a turn with no trace still has its receipt section", async () => {
+    const html = await renderComponent(file, { ...base, initialTab: "trace", turn: turn({ runId: undefined }) });
+    expect(html).toContain('data-testid="chat-turn-receipt"');
+  });
+});

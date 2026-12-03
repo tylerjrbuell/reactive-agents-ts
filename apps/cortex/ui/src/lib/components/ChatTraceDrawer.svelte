@@ -435,26 +435,26 @@
           <Button size="sm" icon="copy" onclick={copyJsonl}>Copy JSONL</Button>
           <Button size="sm" icon="download" onclick={downloadJsonl}>Download .jsonl</Button>
         </div>
-        <div class="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-4">
+      {/if}
+      <!-- One scroll area and one receipt section for every trace state: the section must not be
+           built again when the trace loads a moment after the turn ends (it would start over at
+           "Loading the receipt…" and read the route again). -->
+      <div class="min-h-0 flex-1 overflow-y-auto {trace.kind === 'ready' ? 'space-y-2 px-4 pb-4' : 'space-y-3 p-4'}">
+        {#if trace.kind === "ready"}
           {@render causeCard()}
           {#each trace.runs as run (run.runId)}
             {@render runBlock(run)}
           {/each}
-          {@render receiptSection()}
-        </div>
-      {:else}
-        <!-- No trace to draw (loading, missing or failed): the turn's receipt is still shown under the reason. -->
-        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          {#if trace.kind === "loading"}
-            <p class="m-0 text-[12px] text-[var(--cortex-text-2)]" role="status">Loading trace…</p>
-          {:else if trace.kind === "error"}
-            <p class="m-0 text-[12px] text-bad" role="alert">Could not load the trace ({trace.message}). Reopen this tab to retry.</p>
-          {:else if trace.kind === "empty"}
-            <p class="m-0 text-[12px] leading-relaxed text-[var(--cortex-text-2)]">{trace.reason}</p>
-          {/if}
-          {@render receiptSection()}
-        </div>
-      {/if}
+        {:else if trace.kind === "loading"}
+          <!-- No trace to draw (loading, missing or failed): the turn's receipt is still shown under the reason. -->
+          <p class="m-0 text-[12px] text-[var(--cortex-text-2)]" role="status">Loading trace…</p>
+        {:else if trace.kind === "error"}
+          <p class="m-0 text-[12px] text-bad" role="alert">Could not load the trace ({trace.message}). Reopen this tab to retry.</p>
+        {:else if trace.kind === "empty"}
+          <p class="m-0 text-[12px] leading-relaxed text-[var(--cortex-text-2)]">{trace.reason}</p>
+        {/if}
+        {@render receiptSection()}
+      </div>
     {/if}
   </div>
 </aside>
