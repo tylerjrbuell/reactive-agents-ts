@@ -5,5 +5,5 @@
     "rootDir": "../..",
     "types": ["bun-types"]
   },
-  "include": ["index.ts", "src/**/*"]
+  "include": ["index.ts", "src/**/*", "internal/**/*"]
 }

@@ -8,7 +8,7 @@
  *   V2  +memory   — same task, memory ON (isolates memory-flush cost)
  *   V3  +tools    — small deterministic 2-tool task, memory OFF (tool-path cost)
  *
- * Usage: DEFAULT_MODEL=qwen3.5:latest bun run apps/examples/src/research/perf-bottleneck-isolation.ts
+ * Usage: DEFAULT_MODEL=qwen3.5:latest bun run apps/examples/internal/probes/perf-bottleneck-isolation.ts
  */
 import { Schema } from 'effect'
 import { ReactiveAgents } from 'reactive-agents'

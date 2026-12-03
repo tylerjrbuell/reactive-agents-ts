@@ -1,26 +1,23 @@
 /**
- * Example 21: Strategy Switching — M2 Live Witness
+ * Example 21: Strategy Switching — observing the switch decision
  *
- * Witnesses the M2 strategy-switching mechanism by:
+ * Shows how to turn on strategy switching (the harness moves a stalled run
+ * to a different reasoning strategy) and how to observe the decision from
+ * a harness hook:
  *   1. Building an agent with `.withReactiveIntelligence({ controller: { strategySwitch: true } })`
  *   2. Tapping all harness emissions to capture the `control.strategy-evaluated`
- *      Compose tag (the canonical surface fired by the RI dispatcher when it
- *      recommends a strategy switch — see
- *      `packages/reactive-intelligence/src/controller/dispatcher.ts:115`).
- *   3. Hooking the `strategy-select` phase via `harness.before(...)` as a
- *      wiring proxy — that phase runs on every iteration regardless of
- *      entropy, so it proves the RI control path is reachable.
+ *      tag, which the reactive-intelligence controller emits when it
+ *      recommends a strategy switch.
+ *   3. Hooking the `strategy-select` step via `harness.before(...)` as a
+ *      stand-in: that step runs on every iteration regardless of entropy,
+ *      so it shows the controller is connected.
  *
- * Known limitation (documented):
- *   `control.strategy-evaluated` is entropy-driven — it requires the
- *   dispatcher to observe a failing strategy with composite entropy
- *   exceeding the threshold. Under the test provider with a deterministic
- *   scenario this almost never fires. The example therefore PASSES on the
- *   wiring proxy (strategy-select phase hook firing) and reports whether
- *   the tag itself was observed for documentation purposes.
- *
- * Phase 2 follow-up: re-witness with a cassette-driven scenario that
- * replays a stalled trace from a real model run.
+ * Limitation:
+ *   `control.strategy-evaluated` is entropy-driven: the controller must see
+ *   a failing strategy with composite entropy above the threshold. Under
+ *   the test provider with a deterministic scenario this almost never
+ *   happens. The example therefore passes on the `strategy-select` hook
+ *   firing and reports whether the tag itself was observed.
  *
  * Usage:
  *   bun run apps/examples/src/reasoning/21-strategy-switch-live.ts

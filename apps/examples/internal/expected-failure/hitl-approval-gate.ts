@@ -26,7 +26,7 @@
  *   //   3. that handler must call interactionManager.approvalGate(...)
  *
  * Usage:
- *   bun run apps/examples/src/interaction/hitl-approval-gate.ts
+ *   bun run apps/examples/internal/expected-failure/hitl-approval-gate.ts
  */
 
 import { ReactiveAgents } from "reactive-agents";

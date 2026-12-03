@@ -1,6 +1,11 @@
-# Messaging Examples
+# messaging/
 
-Demonstrates agents that communicate via Signal and Telegram using MCP servers.
+Agents that receive and answer messages on Signal and Telegram. Run each command from the repo root.
+
+| File | Shows | Needs | Run |
+| --- | --- | --- | --- |
+| [signal-telegram-hub.ts](signal-telegram-hub.ts) | A persistent agent that answers Signal and Telegram messages through MCP servers | Test mode with no key; a real run needs `ANTHROPIC_API_KEY`, Docker, a Signal number and a Telegram session (below) | `bun run apps/examples/src/messaging/signal-telegram-hub.ts` |
+| [telegram-routes.ts](telegram-routes.ts) | One Telegram bot behind `.withChannels({ routes })`: the owner gets every tool, other allowed senders a read-only subset | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_ID`, and a model (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a local Ollama) | `bun run apps/examples/src/messaging/telegram-routes.ts` |
 
 ## signal-telegram-hub.ts
 

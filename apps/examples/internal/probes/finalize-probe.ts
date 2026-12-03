@@ -9,7 +9,7 @@
  *   - No `[Insert ...]` / `[placeholder]` survives (regression net for the
  *     0af217c8 fix that motivated finalize.ts extraction)
  *
- * Run:  bun apps/examples/src/reasoning/finalize-probe.ts
+ * Run:  bun apps/examples/internal/probes/finalize-probe.ts
  */
 import { ReactiveAgents } from "reactive-agents";
 

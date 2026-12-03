@@ -1,9 +1,9 @@
 /**
- * Example: RunHandle Cancellation Witness
+ * Example: Cancelling a streaming run with RunHandle
  *
- * Witnesses the `agent.runStream()` → `RunHandle` control-plane surface
- * (see `packages/runtime/src/run-controller.ts:11` and
- * `packages/runtime/src/reactive-agent.ts:761`).
+ * Shows the control handle that `agent.runStream()` returns: start a
+ * streaming run, read events, then cancel it and start another run on the
+ * same agent.
  *
  * RunHandle extends AsyncGenerator<AgentStreamEvent> with four verbs:
  *

@@ -6,8 +6,6 @@
  * - Fact decomposition: breaks output into atomic claims
  * - Multi-source: cross-references claims via LLM + optional Tavily search
  *
- * One of the 7 unique differentiators of Reactive Agents.
- *
  * Usage:
  *   ANTHROPIC_API_KEY=sk-ant-... bun run apps/examples/src/trust/13-verification.ts
  *   bun run apps/examples/src/trust/13-verification.ts  # test mode

@@ -8,8 +8,6 @@
  * Run 1: Solves a math task (baseline — no prior experience)
  * Run 2: Same agent name (with shared memory) benefits from past strategy outcomes
  *
- * One of the 7 unique differentiators — no other framework has this.
- *
  * Usage:
  *   ANTHROPIC_API_KEY=sk-ant-... bun run apps/examples/src/advanced/18-self-improvement.ts
  *   bun run apps/examples/src/advanced/18-self-improvement.ts  # test mode

@@ -1,9 +1,9 @@
 /**
  * Example: Builder Configuration Surfaces
  *
- * Pins a batch of declarative builder methods that have no other example
- * witness. Each surface is exercised as a builder chain that compiles +
- * builds successfully under the test provider:
+ * Shows a batch of builder configuration methods that no other example
+ * covers. Each one is used in a builder chain that compiles and builds
+ * under the test provider:
  *
  *   - .withBudget({ tokenLimit, costLimit, warningRatio })
  *   - .withTimeout(ms)

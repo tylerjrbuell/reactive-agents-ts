@@ -27,7 +27,7 @@
  * the "≤" relation (strictly-lower step count expected with test provider).
  *
  * Usage:
- *   bun run apps/examples/src/advanced/with-lean-harness.ts
+ *   bun run apps/examples/internal/probes/with-lean-harness.ts
  */
 
 import { ReactiveAgents } from "reactive-agents";

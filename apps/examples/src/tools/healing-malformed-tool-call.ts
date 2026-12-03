@@ -1,29 +1,29 @@
 /**
- * Example: Healing Pipeline — M4 Live Witness
+ * Example: Tool-Call Healing — repairing a malformed tool call
  *
- * Witnesses the M4 healing pipeline (Phase 1 KEEP verdict: 86.7% recovery
- * rate, +80pp accuracy lift, 10:1 token ROI) by feeding a malformed tool
- * call through `runHealingPipeline` and asserting the canonical recovery
- * paths fire.
+ * Shows how the harness repairs a tool call the model got slightly wrong
+ * (a number sent as a string, a misspelled parameter name) instead of
+ * failing the call. Feeds malformed calls through `runHealingPipeline`
+ * and checks which repairs are applied.
  *
- * Two witnesses:
+ * Two checks:
  *
- *   1. **Direct witness (deterministic):** import `runHealingPipeline` from
+ *   1. **Direct check (deterministic):** import `runHealingPipeline` from
  *      `@reactive-agents/tools` and feed it three malformed call shapes —
  *      a numeric type coercion (`"5"` → `5`), a fuzzy parameter-name match
  *      (`fistNum` → `firstNum`), and an unrecognized tool name (which
  *      MUST fail healing). Assert the pipeline emits the expected
  *      HealingAction entries and that `succeeded` flips correctly.
  *
- *   2. **In-loop witness (best-effort):** build a real agent with an `add`
+ *   2. **In-run check (best-effort):** build a real agent with an `add`
  *      tool and a test scenario emitting a malformed `toolCall`. Tap the
- *      `observation.tool-result` Compose tag (act.ts:922) which carries
- *      `ctx.healed: boolean`. Report whether the live path fired.
+ *      `observation.tool-result` harness tag, which carries
+ *      `ctx.healed: boolean`. Report whether healing ran inside the run.
  *
- * Documented limitation: under the test provider the streaming tool-call
- * path doesn't always dispatch through the act phase (the runner currently
- * favors the first text turn), so the in-loop witness is informational
- * only — the direct witness is the gate.
+ * Limitation: under the test provider the streamed tool call does not
+ * always reach the kernel's act step (the first text reply can win), so
+ * the in-run check is informational only. The example passes or fails on
+ * the direct check.
  *
  * Usage:
  *   bun run apps/examples/src/tools/healing-malformed-tool-call.ts

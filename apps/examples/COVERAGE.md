@@ -6,11 +6,15 @@ release criterion for the "canonical smoke suite" goal.
 
 Legend:
 - ✅ — covered by ≥1 registered example, witness asserts behaviour
-- 🟡 — xfail / aspirational failing-spec witness (gap documented in code)
+- 🟡 — xfail / aspirational failing-spec witness (gap documented in code). These files live in
+  `internal/expected-failure/`, not `src/` (moved 2026-12-02; runner ids FX1, MX1, AX1, R23, IX1, IX2 unchanged).
+  Maintainer probes, including the unregistered `with-lean-harness.ts` ("archived A22" below), live in `internal/probes/`.
+  See `internal/README.md`.
 - ❌ — no witness, no xfail; gap not yet captured
 - 🔵 — covered indirectly (mentioned in a multi-feature example, not the focus)
 
 Updated: 2026-05-24. Smoke run: 43 examples, 6 xfail, 0 fail. (AX2 killswitch-toggle flipped from xfail after rawTerminatedBy propagation chain landed.)
+Smoke run 2026-12-02 (`bun run smoke`, after the move to `internal/`): 48 selected, 48 passed, 6 xfail, 0 unexpected-pass. The tables below were not re-audited on that date.
 
 ---
 

@@ -11,7 +11,7 @@
  * strategies against the live crypto-price tool (hits CoinGecko) and asserts
  * the output contains REAL numeric values, not placeholders.
  *
- * Run:  bun apps/examples/src/reasoning/finalize-probe-tools.ts
+ * Run:  bun apps/examples/internal/probes/finalize-probe-tools.ts
  */
 import { ReactiveAgents } from "reactive-agents";
 

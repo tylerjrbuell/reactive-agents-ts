@@ -1,3 +1,25 @@
+/**
+ * Demo: Island survival simulation
+ *
+ * A multi-file demo: a deterministic engine runs castaways on an island and serves a live dashboard
+ * in the browser. Agents are optional add-ons: one generates the island with `.withOutputSchema()`,
+ * one narrates each day, and survivor decisions can go through a structured-output or judgment agent.
+ *
+ * What it shows:
+ * - Agents as parts of a larger program: the engine owns the rules, a model only fills typed slots
+ * - `.withOutputSchema()` for a typed world blueprint, with a deterministic fallback when it fails
+ * - Every model call degrades to scripted behavior, so the simulation never stalls
+ *
+ * Needs: nothing. With no model it uses a seeded fallback island and scripted survivors. A local
+ * Ollama (or `--provider` and an API key) adds the generated island and the narrator.
+ *
+ * Usage:
+ *   bun run apps/examples/src/demos/island-sim/index.ts        # then open http://localhost:3007
+ *   bun run apps/examples/src/demos/island-sim/index.ts --provider ollama --model cogito:14b --port 3007
+ *
+ * This file is the entry point; the folders beside it (engine, world, decision, narrator, ui) are
+ * its modules. See README.md in this folder for the game rules and controls.
+ */
 import { ReactiveAgents } from "reactive-agents";
 import type { WorldState } from "./world/schema.js";
 import type { WorldGenerator } from "./world/generator.js";

@@ -4,8 +4,9 @@
  * Process A works an incident, checkpointing each step to disk, then is
  * "killed" mid-run. Process B — a fresh agent, same config, same store —
  * reconstructs the run from its last checkpoint and finishes the job, without
- * re-running the tools that already completed. The reliability pillar, made
- * visible.
+ * re-running the tools that already completed.
+ *
+ * Needs: a local Ollama with the model named in LOCAL_MODEL. No API key.
  *
  * Run:
  *   LOCAL_MODEL=gemma4:e4b bun run apps/examples/src/demos/durable-resume.ts

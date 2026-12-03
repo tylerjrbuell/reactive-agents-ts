@@ -1,11 +1,14 @@
 # interaction/
 
-Autonomy modes — control how much human supervision an agent requires.
+Autonomy modes: how much human supervision an agent runs under.
 
-| #   | File              | Shows                                                                                    | Offline? |
-| --- | ----------------- | ---------------------------------------------------------------------------------------- | -------- |
-| 21  | interaction-modes | Default autonomous, direct `createInteractionLayer()` / `InteractionManager` usage, `.withKillSwitch()`, and full supervised stack | ✅       |
+Runs with no API key, on the test provider. Run the command from the repo root.
 
-Runs offline. Demonstrates transitioning between supervision levels using the interaction layer and kill switch.
+| #   | Run                                                             | Shows                                                                                                   |
+| --- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 21  | `bun run apps/examples/src/interaction/21-interaction-modes.ts` | Default autonomous mode, direct `createInteractionLayer()` / `InteractionManager` use, `.withKillSwitch()`, and a fully supervised setup |
 
-Run: `bun run ../../index.ts --filter interaction`
+For an approval gate that pauses a run until a person approves a tool call, see
+[`../advanced/durable-hitl.ts`](../advanced/durable-hitl.ts).
+
+Run: `bun run apps/examples/index.ts --offline --filter interaction`

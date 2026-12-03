@@ -13,7 +13,7 @@
  *   - No placeholder leakage (covered by primitives #1+#2 but re-asserted
  *     to catch any regression introduced by the #3 migration)
  *
- * Run:  bun apps/examples/src/reasoning/run-pass-probe.ts
+ * Run:  bun apps/examples/internal/probes/run-pass-probe.ts
  */
 import { ReactiveAgents } from "reactive-agents";
 

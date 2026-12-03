@@ -22,7 +22,7 @@
  *     const b = await ReactiveAgents.create().withProvider("test").withA2A({ cassette }).build();
  *
  * Usage:
- *   bun run apps/examples/src/multi-agent/a2a-cassette-replay.ts
+ *   bun run apps/examples/internal/expected-failure/a2a-cassette-replay.ts
  */
 
 import { ReactiveAgents } from "reactive-agents";

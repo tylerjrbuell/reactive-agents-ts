@@ -1,7 +1,7 @@
 /**
- * Example: Snapshot / Replay Determinism Witness
+ * Example: Snapshot and replay a recorded run
  *
- * Witnesses the public surface of `@reactive-agents/replay` (shipped May 14):
+ * Shows the public API of `@reactive-agents/replay`:
  *
  *   - `snapshotFromRecordedRun()` — extract a TraceSnapshot from a RecordedRun
  *   - `snapshotFromAgentResult()` — same shape from a live agent outcome

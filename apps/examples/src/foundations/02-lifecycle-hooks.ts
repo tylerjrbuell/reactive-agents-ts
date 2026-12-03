@@ -2,8 +2,8 @@
  * Example 02: Lifecycle Hooks
  *
  * Demonstrates the ExecutionEngine's lifecycle hook system:
- * - Register before/after hooks on engine phases (full ExecutionContext)
- * - Register a per-turn `think` hook that sees each kernel turn's iteration and state
+ * - Register before/after hooks on lifecycle phases (full ExecutionContext)
+ * - Register a `think` hook that runs on every iteration (one model call) and sees its state
  * - Observe the agent loop's internal execution flow
  * - Modify execution context via hooks
  *

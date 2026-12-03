@@ -1,11 +1,10 @@
 /**
  * Example: Agent Event Bus Subscription
  *
- * Witnesses the typed `agent.subscribe()` surface — the canonical
- * consumer-side seam for observing agent telemetry events. Distinct
- * from `.withHarness(h => h.tap(...))` which sits at kernel
- * chokepoints for behavior transforms; subscribe() sits on the
- * EventBus for behavior observation.
+ * Shows the typed `agent.subscribe()` method: the way for application
+ * code to observe an agent's events. It differs from
+ * `.withHarness(h => h.tap(...))`, which hooks into the kernel to change
+ * behavior; subscribe() reads the EventBus and only observes.
  *
  * Two overloads pinned:
  *   1. Tag-filtered: `agent.subscribe("TaskStarted", handler)` —

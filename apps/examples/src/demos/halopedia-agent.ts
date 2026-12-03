@@ -1,3 +1,24 @@
+/**
+ * Demo: Wiki research chat agent (Halopedia)
+ *
+ * An interactive terminal chat agent that answers Halo lore questions from the public Halopedia
+ * wiki, with cited sources. Shows a custom toolset built with `defineToolset()` and `fetchJsonTool()`,
+ * a persona, memory across sessions, and a chat session that summarizes old turns when it overflows.
+ *
+ * What it shows:
+ * - Seven custom tools (search, get page, get section, get table, find in page, explore links,
+ *   compare) defined once with `defineToolset()` and passed to `.withTools({ builtins: false, tools })`
+ * - `.withToolIntent()` so small talk skips the tools and lore questions use them
+ * - `.withMemory({ tier: 'enhanced' })` with the `recall`, `find` and `relate` meta-tools
+ * - `agent.session({ persist: true, onOverflow })` for a rolling summary of dropped chat turns
+ *
+ * Needs: a local Ollama with the `gemma4` model pulled (`ollama pull gemma4`) and network access
+ * to halopedia.org. No API key. It has no offline mode and is not part of the example suite.
+ *
+ * Usage:
+ *   bun run apps/examples/src/demos/halopedia-agent.ts
+ *   # then type a question; "exit" quits
+ */
 import { ReactiveAgents } from 'reactive-agents'
 import {
     boundedMap,

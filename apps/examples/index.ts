@@ -47,6 +47,9 @@ interface ExampleMeta {
      *     now exists; demote this flag and tighten witness).
      * When the targeted feature ships, remove the flag in the same commit so
      * regression is caught immediately.
+     *
+     * Expected-failure files live in `./internal/expected-failure/`, outside
+     * `./src/`, so they are not listed as user examples (see internal/README.md).
      */
     expectsFail?: boolean
 }
@@ -124,7 +127,7 @@ const EXAMPLES: ExampleMeta[] = [
         label: 'with-session-persistence (xfail)',
         category: 'foundations',
         requiresKey: false,
-        path: './src/foundations/with-session-persistence.ts',
+        path: './internal/expected-failure/with-session-persistence.ts',
         expectsFail: true,
     },
     // tools — 05 offline, 06-07 real
@@ -193,7 +196,7 @@ const EXAMPLES: ExampleMeta[] = [
         label: 'a2a-cassette-replay (xfail)',
         category: 'multi-agent',
         requiresKey: false,
-        path: './src/multi-agent/a2a-cassette-replay.ts',
+        path: './internal/expected-failure/a2a-cassette-replay.ts',
         expectsFail: true,
     },
     // trust — real
@@ -275,7 +278,7 @@ const EXAMPLES: ExampleMeta[] = [
         requiresKey: false,
         path: './src/advanced/durable-hitl.ts',
     },
-    // NOTE: with-lean-harness.ts is intentionally NOT registered. Witness
+    // NOTE: internal/probes/with-lean-harness.ts is intentionally NOT registered. Witness
     // requires verifier/RI prompts to observe a delta, but the test provider
     // returns canned responses (no verifier prompt is generated). When
     // run via the suite, DEFAULT_PROVIDER=ollama leaks through opts and the
@@ -291,7 +294,7 @@ const EXAMPLES: ExampleMeta[] = [
         label: 'with-trace-recorder (xfail)',
         category: 'advanced',
         requiresKey: false,
-        path: './src/advanced/with-trace-recorder.ts',
+        path: './internal/expected-failure/with-trace-recorder.ts',
         expectsFail: true,
     },
     {
@@ -378,7 +381,7 @@ const EXAMPLES: ExampleMeta[] = [
         label: 'mechanisms-cassette (xfail)',
         category: 'reasoning',
         requiresKey: false,
-        path: './src/reasoning/24-mechanisms-cassette-xfail.ts',
+        path: './internal/expected-failure/24-mechanisms-cassette-xfail.ts',
         expectsFail: true,
     },
     // interaction — offline
@@ -397,7 +400,7 @@ const EXAMPLES: ExampleMeta[] = [
         label: 'hitl-approval-gate (xfail)',
         category: 'interaction',
         requiresKey: false,
-        path: './src/interaction/hitl-approval-gate.ts',
+        path: './internal/expected-failure/hitl-approval-gate.ts',
         expectsFail: true,
     },
     {
@@ -410,7 +413,7 @@ const EXAMPLES: ExampleMeta[] = [
         label: 'controller-variants-unwired (xfail)',
         category: 'interaction',
         requiresKey: false,
-        path: './src/interaction/controller-variants-unwired.ts',
+        path: './internal/expected-failure/controller-variants-unwired.ts',
         expectsFail: true,
     },
     // gateway — offline (fast heartbeat interval in test mode)

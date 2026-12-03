@@ -1,21 +1,20 @@
 /**
  * Example 07: Cross-Session Skill Recall
  *
- * Witnesses the `.withSkillPersistence()` + `.withMemory({ dbPath })` surfaces
- * (HS-122, shipped in `packages/runtime/src/builder.ts:817` and wired through
- * `packages/runtime/src/runtime.ts:1372`).
+ * Shows `.withSkillPersistence()` with `.withMemory({ dbPath })`: a skill
+ * one agent installs is available to a second agent that opens the same
+ * memory database.
  *
  * Pass criterion: a skill installed by **agent #1** into a shared SQLite memory
- * DB is recalled by **agent #2** that points at the same `dbPath` — proving the
- * SkillStoreService write path is durable across process-equivalent sessions
- * and that the recall layer surfaces it on the second agent (M6 KEEP graduation).
+ * DB is listed by **agent #2** that points at the same `dbPath`. That shows
+ * the skill store survives across sessions (two agents here stand in for two
+ * processes).
  *
- * NB on the test provider: the reactive-intelligence learning engine short-
- * circuits skill synthesis for `provider === "test"` runs
- * (see learning-engine.ts:95-103). To exercise persistence deterministically,
- * this example uses `agent.loadSkill(path)` — the canonical public install
- * surface — which bypasses synthesis and writes directly to the SkillStore.
- * Cross-session readback via `agent.skills()` is still the witnessed assertion.
+ * Note on the test provider: the framework does not synthesize skills from
+ * runs when `provider === "test"`. To exercise persistence deterministically,
+ * this example uses `agent.loadSkill(path)`, the public way to install a
+ * skill, which writes directly to the skill store. Reading it back in the
+ * second session with `agent.skills()` is the assertion.
  *
  * Usage:
  *   bun run apps/examples/src/foundations/07-cross-session-skill-recall.ts

@@ -12,7 +12,7 @@
  *     primitive successfully delivered usable critique text to the
  *     satisfaction / refinement logic)
  *
- * Run:  bun apps/examples/src/reasoning/critique-probe.ts
+ * Run:  bun apps/examples/internal/probes/critique-probe.ts
  */
 import { ReactiveAgents } from "reactive-agents";
 

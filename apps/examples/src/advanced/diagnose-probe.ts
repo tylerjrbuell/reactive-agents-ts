@@ -1,11 +1,11 @@
 /**
- * Example: @reactive-agents/diagnose programmatic API witness
+ * Example: Diagnose a recorded run from code (@reactive-agents/diagnose API)
  *
- * The primary surface is the rax-diagnose CLI; this example pins the
- * programmatic exports (used by the harness-improvement-loop skill and
- * by tests) so they stay reachable.
+ * Most people diagnose a failed run with the `rax-diagnose` CLI. This example
+ * shows the same functions imported from code: list trace files, resolve a
+ * trace path, and call the diagnose commands directly.
  *
- * Witnesses:
+ * Checks:
  *   - `listTraces(dir)` discovers trace files
  *   - `resolveTracePath(input)` resolves names + paths
  *   - `DEFAULT_TRACE_DIR` constant exported

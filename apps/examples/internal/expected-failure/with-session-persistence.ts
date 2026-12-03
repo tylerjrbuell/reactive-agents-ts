@@ -29,7 +29,7 @@
  *   2. Drop `expectsFail: true` in apps/examples/index.ts in the same commit.
  *
  * Usage:
- *   bun run apps/examples/src/foundations/with-session-persistence.ts
+ *   bun run apps/examples/internal/expected-failure/with-session-persistence.ts
  */
 
 import { ReactiveAgents } from "reactive-agents";

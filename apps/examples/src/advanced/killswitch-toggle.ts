@@ -1,7 +1,8 @@
 /**
- * Example: Compose Killswitch Toggle Witness
+ * Example: The five killswitches, one at a time
  *
- * Pins all 5 compose killswitches end-to-end under the test provider:
+ * Runs each `@reactive-agents/compose` killswitch on its own agent under the
+ * test provider and checks that it ends the run with its own reason:
  *
  *   - budgetLimit         — abort when state.tokens >= maxTokens
  *   - timeoutAfter        — abort when wall-clock budget exceeded
@@ -14,12 +15,8 @@
  *
  * Each killswitch runs in its OWN agent build (isolated harness composition)
  * so a stuck-on side effect from one killswitch cannot mask another. The
- * witness asserts the agent's termination metadata contains the killswitch's
+ * example asserts the agent's termination metadata contains the killswitch's
  * `reason:` prefix.
- *
- * History: May 19 2026 honesty sweep flagged 3/6 killswitches as shipped
- * dead — tests used wrong state shapes and false-passed. Fixes landed at
- * that time; this example is the executable regression net.
  *
  * `result.terminatedBy` is the closed TerminatedBy enum, so a dynamic
  * killswitch reason like "budget-limit:tokens:109/1" is read from

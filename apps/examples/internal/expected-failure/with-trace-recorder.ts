@@ -19,7 +19,7 @@
  *   2. Drop `expectsFail: true` in apps/examples/index.ts in the same commit.
  *
  * Usage:
- *   bun run apps/examples/src/advanced/with-trace-recorder.ts
+ *   bun run apps/examples/internal/expected-failure/with-trace-recorder.ts
  */
 
 import { ReactiveAgents } from "reactive-agents";

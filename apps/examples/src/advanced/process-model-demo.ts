@@ -1,6 +1,5 @@
 /**
- * Example: The Process Model — inspect, fork, and the trust receipt
- * (Arc 1 launch demo, composes Tasks 1-9).
+ * Example: The Process Model — inspect a live run, fork it, read its receipt
  *
  * A durable, reasoning agent runs a forced multi-step calculator task on a
  * local Ollama model. While it runs, `handle.inspect()` projects live
@@ -15,8 +14,8 @@
  * the CLI instead of in-process) — see `apps/docs/src/content/docs/features/process-model.md`.
  *
  * Requires a local Ollama with `qwen3:4b` pulled (`ollama pull qwen3:4b`).
- * No API key needed. Gracefully skips (exit 0) when Ollama is unreachable —
- * this demo is NOT part of the CI-gated suite (see index.ts registration).
+ * No API key needed. Skips (exit 0) when Ollama is unreachable, and in the
+ * example suite's `--offline` mode.
  *
  * Usage:
  *   bun apps/examples/src/advanced/process-model-demo.ts
