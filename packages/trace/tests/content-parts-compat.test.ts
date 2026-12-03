@@ -90,7 +90,8 @@ describe("stage F: llm-exchange parts summary and content-part-degraded", () => 
       reason: "tool results carry text only",
     });
     expect(isTraceEvent(ev)).toBe(true);
-    const { reason: _r, ...noReason } = ev as Record<string, unknown>;
+    const record: Record<string, unknown> = { ...ev };
+    const { reason: _r, ...noReason } = record;
     expect(isTraceEvent(noReason)).toBe(false);
   });
 

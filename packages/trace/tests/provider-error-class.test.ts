@@ -13,8 +13,10 @@ import lines from "./fixtures/provider-error-lines-2026-11-10.json";
 import { mk } from "./fixtures/mk-event.js";
 
 const real = (runId: keyof typeof lines): Trace => {
-  const events: TraceEvent[] = lines[runId].filter((e: unknown): e is TraceEvent => isTraceEvent(e));
-  expect(events.length).toBe(lines[runId].length);
+  // JSON lines are untyped input; widen to unknown so isTraceEvent is the only gate.
+  const raw: readonly unknown[] = lines[runId];
+  const events: TraceEvent[] = raw.filter(isTraceEvent);
+  expect(events.length).toBe(raw.length);
   return { runId, events };
 };
 

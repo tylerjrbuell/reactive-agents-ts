@@ -53,7 +53,7 @@ describe("analyzeCause — ungrounded-success (spike pins)", () => {
 
   it("has words and a next step", () => {
     expect(causeDescription("ungrounded-success").length).toBeGreaterThan(0);
-    expect(causeNextActions({ runId: "r", cause: "ungrounded-success", subCause: "no-action", confidence: "probable", evidence: [], missing: [], outcomeStatus: "success" }).length).toBeGreaterThan(0);
+    expect(causeNextActions({ cause: "ungrounded-success", subCause: "no-action" }).length).toBeGreaterThan(0);
   });
 });
 

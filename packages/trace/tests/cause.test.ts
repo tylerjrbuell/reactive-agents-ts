@@ -433,7 +433,8 @@ describe.skipIf(!existsSync(CELLS))("acceptance — 24 hand-labelled real cells"
       expect(file).toBeDefined();
       const c = analyzeCause(await loadTrace(join(dir, file!)));
       // Every verdict the classifier marks decisive must match the human label.
-      if (c.confidence === "decisive") expect(c.cause).toBe(expected as string);
+      // Labels come from JSON as plain strings; compare at string type.
+      if (c.confidence === "decisive") expect<string>(c.cause).toBe(expected);
       // Coverage pin: no cell may degrade to insufficient-trace on these fresh-signal traces.
       expect(c.confidence).not.toBe("insufficient-trace");
     });
@@ -444,7 +445,7 @@ describe.skipIf(!existsSync(CELLS))("acceptance — 24 hand-labelled real cells"
       const dir = join(CELLS, cell, "trace");
       const file = readdirSync(dir).find((f) => f.endsWith(".jsonl") && f !== "llm-direct.jsonl")!;
       const c = analyzeCause(await loadTrace(join(dir, file)));
-      expect(c.cause).toBe(expected as string);
+      expect<string>(c.cause).toBe(expected);
       if (c.confidence === "decisive") decisive++;
     }
     // 22, was 23: i-timeout's reasonless run-aborted is now aborted/interrupt,
@@ -463,7 +464,7 @@ describe.skipIf(!existsSync(GAP))("acceptance — gap-closure cells (regression 
       const dir = join(GAP, cell, "trace");
       const file = readdirSync(dir).find((f) => f.endsWith(".jsonl") && f !== "llm-direct.jsonl")!;
       const c = analyzeCause(await loadTrace(join(dir, file)));
-      expect(c.cause).toBe(expected);
+      expect<string>(c.cause).toBe(expected);
       expect(c.confidence).not.toBe("insufficient-trace");
     });
     it(`${cell} llm-direct sink (if any) => direct-chat`, async () => {

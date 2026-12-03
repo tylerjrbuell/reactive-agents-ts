@@ -146,7 +146,8 @@ describe("budget-cap: token and cost budgets are not the iteration budget", () =
       completed("failure", { terminatedBy: "max_iterations" }),
     ]));
     expect(c.cause).toBe("budget-cap");
-    expect(["cap-cutoff", "no-progress-at-cap", "unknown-progress"]).toContain(c.subCause);
+    const capSubCauses: readonly (string | undefined)[] = ["cap-cutoff", "no-progress-at-cap", "unknown-progress"];
+    expect(capSubCauses).toContain(c.subCause);
     expect(causeDescription(c.cause, c.subCause)).toMatch(/iteration budget/);
   });
 

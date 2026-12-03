@@ -20,7 +20,7 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "tsup --config ../../tsup.config.base.ts && tsup src/normalize.ts --format esm --dts --sourcemap --out-dir dist",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json",
     "test": "bun test --reporter=dots"
   },
   "dependencies": {
