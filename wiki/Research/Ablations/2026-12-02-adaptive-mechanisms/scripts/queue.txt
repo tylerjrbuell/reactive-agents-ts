@@ -1,0 +1,15 @@
+# tier arm, priority order (grouped by tier to limit model swaps)
+# Core matrix (handoff 2026-12-02): off + A/A + bundle per tier, seed base 8000.
+# Off/A/A arms first (mechanisms inactive, valid across the prefetch predicate fix);
+# bundle arms after the fix lands, from a new bench SHA (inactive byte-identity holds).
+# Done at 1f5a74a5e: cogito:8b off, aa, bundle (bundle superseded: prefetch partial-range harm on h3-todo-heavy).
+qwen3:14b off
+qwen3:14b aa
+gemma4:e4b off
+gemma4:e4b aa
+qwen3:4b off
+qwen3:4b aa
+cogito:8b bundle2
+qwen3:14b bundle2
+gemma4:e4b bundle2
+qwen3:4b bundle2

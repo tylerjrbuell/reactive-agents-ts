@@ -1,0 +1,13 @@
+cogito:8b off
+cogito:8b aa
+cogito:8b bundle
+qwen3:14b off
+qwen3:14b aa
+gemma4:e4b off
+gemma4:e4b aa
+qwen3:4b off
+qwen3:4b aa
+cogito:8b bundle2
+qwen3:14b bundle2
+gemma4:e4b bundle2
+qwen3:4b bundle2

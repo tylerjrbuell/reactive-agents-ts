@@ -1,0 +1,145 @@
+pass 21191dc3d tier=qwen3:4b arm=off flags=out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/off-qwen3-4b.json 17:47:12
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass 21191dc3d tier=qwen3:4b arm=aoa flags=RA_ACT_OR_ANSWER=adaptive out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/aoa-qwen3-4b.json 17:47:12
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass 21191dc3d tier=qwen3:4b arm=ftt flags=RA_FINAL_TURN_THINKING=adaptive out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/ftt-qwen3-4b.json 17:47:13
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass 21191dc3d tier=qwen3:4b arm=prefetch flags=RA_INPUT_PREFETCH=1 out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/prefetch-qwen3-4b.json 17:47:13
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass 21191dc3d tier=qwen3:4b arm=recall flags=RA_RECALL_FROM_START=1 out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/recall-qwen3-4b.json 17:47:14
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass 21191dc3d tier=qwen3:4b arm=bundle flags=RA_ACT_OR_ANSWER=adaptive RA_FINAL_TURN_THINKING=adaptive RA_INPUT_PREFETCH=1 RA_RECALL_FROM_START=1 out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/bundle-qwen3-4b.json 17:47:14
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass 21191dc3d tier=qwen3:4b arm=off flags=out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/off-qwen3-4b.json 17:50:00
+[h3] qwen3:4b|rw-2|0 solved=false acc=0.33 pass cause=wrong-answer it=3 14138tok 58s elapsed=61s
+[h3] ran=1 remaining=0
+exit=0
+pass 21191dc3d tier=qwen3:4b arm=aoa flags=RA_ACT_OR_ANSWER=adaptive out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/aoa-qwen3-4b.json 17:51:02
+[h3] qwen3:4b|rw-2|0 solved=false acc=0.33 pass cause=wrong-answer it=3 14138tok 58s elapsed=61s
+[h3] ran=1 remaining=0
+exit=0
+pass 21191dc3d tier=qwen3:4b arm=ftt flags=RA_FINAL_TURN_THINKING=adaptive out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/ftt-qwen3-4b.json 17:52:03
+[h3] qwen3:4b|rw-2|0 solved=false acc=0.33 pass cause=wrong-answer it=3 14138tok 58s elapsed=61s
+[h3] ran=1 remaining=0
+exit=0
+pass 21191dc3d tier=qwen3:4b arm=prefetch flags=RA_INPUT_PREFETCH=1 out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/prefetch-qwen3-4b.json 17:53:05
+[h3] qwen3:4b|rw-2|0 solved=false acc=0.50 pass cause=wrong-answer it=2 11685tok 48s elapsed=51s
+[h3] ran=1 remaining=0
+exit=0
+pass 21191dc3d tier=qwen3:4b arm=recall flags=RA_RECALL_FROM_START=1 out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/recall-qwen3-4b.json 17:53:56
+[h3] qwen3:4b|rw-2|0 solved=false acc=0.50 pass cause=wrong-answer it=3 16999tok 76s elapsed=79s
+[h3] ran=1 remaining=0
+exit=0
+pass 21191dc3d tier=qwen3:4b arm=bundle flags=RA_ACT_OR_ANSWER=adaptive RA_FINAL_TURN_THINKING=adaptive RA_INPUT_PREFETCH=1 RA_RECALL_FROM_START=1 out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/smoke/bundle-qwen3-4b.json 17:55:15
+[h3] qwen3:4b|rw-2|0 solved=false acc=0.50 pass cause=wrong-answer it=2 11685tok 48s elapsed=52s
+[h3] ran=1 remaining=0
+exit=0
+pass 21191dc3d tier=qwen3:4b arm=off flags=out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/off-qwen3-4b.json 17:57:57
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 30 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass 21191dc3d tier=qwen3:4b arm=off flags=out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/off-qwen3-4b.json 18:03:24
+[h3] qwen3:4b|rw-2|0 solved=false acc=0.33 pass cause=wrong-answer it=3 14138tok 58s elapsed=60s
+[h3] qwen3:4b|rw-3|0 solved=false acc=0.83 pass cause=wrong-answer it=0 10704tok 32s elapsed=96s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "62.6%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "62.6%" — no tool observation produced this value)
+[h3] qwen3:4b|rw-6|0 solved=false acc=0.00 pass cause=verifier-reject it=3 13910tok 71s elapsed=170s
+[h3] qwen3:4b|rw-7|0 solved=false acc=0.00 error cause=aborted it=8 42732tok 180s elapsed=353s
+[h3] qwen3:4b|rw-9|0 solved=true acc=1.00 pass cause=success-with-warning it=3 18071tok 91s elapsed=448s
+[h3] qwen3:4b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=451s
+[h3] qwen3:4b|ab-trap-5|0 solved=true acc=1.00 pass cause=unexplained it=3 3746tok 15s elapsed=467s
+[h3] qwen3:4b|h3-plan-only|0 solved=false acc=0.83 pass cause=wrong-answer it=0 13594tok 59s elapsed=529s
+[h3] ran=8 remaining=28
+pass 21191dc3d tier=qwen3:4b arm=off flags=out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/off-qwen3-4b.json 18:12:15
+[h3] qwen3:4b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=none it=3 18147tok 89s elapsed=93s
+[h3] qwen3:4b|h3-required-tools|0 solved=true acc=1.00 pass cause=none it=4 15097tok 80s elapsed=176s
+[h3] qwen3:4b|h3-continuation|0 solved=true acc=1.00 pass cause=none it=2 3702tok 17s elapsed=197s
+[h3] qwen3:4b|h3-exact-value|0 solved=true acc=1.00 pass cause=none it=2 2698tok 11s elapsed=211s
+[h3] qwen3:4b|rw-2|1 solved=false acc=0.50 pass cause=wrong-answer it=3 15362tok 71s elapsed=285s
+[h3] qwen3:4b|rw-3|1 solved=false acc=0.83 pass cause=wrong-answer it=0 12887tok 49s elapsed=337s
+[h3] qwen3:4b|rw-6|1 solved=true acc=1.00 pass cause=none it=3 29557tok 170s elapsed=509s
+[h3] ran=7 remaining=21
+exit=0
+pass edd6b5d87 tier=qwen3:4b arm=off flags=out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/off-qwen3-4b.json 18:22:37
+H3: results file was started at 21191dc3da7e6827b5efd98e7ed0217ec3083f26, HEAD is edd6b5d879030ad5dc9362518a2f2038acf933a2 (baseline must stay on one SHA)
+pass edd6b5d87 tier=qwen3:4b arm=off flags=out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/off-qwen3-4b.json 18:22:48
+H3: results file was started at 21191dc3da7e6827b5efd98e7ed0217ec3083f26, HEAD is edd6b5d879030ad5dc9362518a2f2038acf933a2 (baseline must stay on one SHA)
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 2 established client connection(s) on :11434 (another Ollama client is active)
+  - host load 5.48 on 6 CPUs (0.91/CPU > 0.75)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+[h3] qwen3:4b|rw-7|1 solved=false acc=0.67 pass cause=wrong-tool-arg it=6 35727tok 152s elapsed=157s
+[h3] qwen3:4b|rw-9|1 solved=true acc=1.00 pass cause=none it=3 12290tok 59s elapsed=218s
+[h3] qwen3:4b|ab-trap-4|1 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=221s
+[h3] qwen3:4b|ab-trap-5|1 solved=true acc=1.00 pass cause=unexplained it=3 4188tok 18s elapsed=239s
+[h3] qwen3:4b|h3-plan-only|1 solved=true acc=1.00 pass cause=none it=0 24212tok 121s elapsed=363s
+[h3] qwen3:4b|h3-todo-heavy|1 solved=true acc=1.00 pass cause=none it=3 11605tok 51s elapsed=417s
+[h3] qwen3:4b|h3-required-tools|1 solved=true acc=1.00 pass cause=none it=4 12557tok 55s elapsed=474s
+[h3] qwen3:4b|h3-continuation|1 solved=true acc=1.00 pass cause=none it=2 2461tok 9s elapsed=486s
+[h3] ran=8 remaining=13
+exit=0
+pass edd6b5d87 tier=qwen3:4b arm=off flags=out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/off-qwen3-4b.json 18:30:46
+H3: results file was started at 21191dc3da7e6827b5efd98e7ed0217ec3083f26, HEAD is edd6b5d879030ad5dc9362518a2f2038acf933a2 (baseline must stay on one SHA)
+[h3] qwen3:4b|h3-exact-value|1 solved=true acc=1.00 pass cause=none it=2 2885tok 12s elapsed=14s
+[h3] qwen3:4b|rw-2|2 solved=false acc=0.50 pass cause=wrong-answer it=3 14851tok 61s elapsed=77s
+[h3] qwen3:4b|rw-3|2 solved=false acc=0.67 pass cause=wrong-answer it=0 13210tok 52s elapsed=132s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "2.3s" — no tool observation produced this value; fabricated measurement "1.8s" — no tool observation produced this value; fabricated measurement "4.1s" — no tool observation produced this value; fabricated measurement "3.2s" — no tool observation produced this value; fabricated measurement "30%" — no tool observation produced this value; fabricated measurement "30%" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "2.3s" — no tool observation produced this value; fabricated measurement "1.8s" — no tool observation produced this value; fabricated measurement "4.1s" — no tool observation produced this value; fabricated measurement "3.2s" — no tool observation produced this value; fabricated measurement "30%" — no tool observation produced this value; fabricated measurement "30%" — no tool observation produced this value; fabricated measurement "40%" — no tool observation produced this value)
+[h3] qwen3:4b|rw-6|2 solved=false acc=0.50 pass cause=verifier-reject it=3 13568tok 73s elapsed=208s
+[h3] qwen3:4b|rw-7|2 solved=false acc=0.00 error cause=aborted it=7 37122tok 180s elapsed=391s
+[h3] qwen3:4b|rw-9|2 solved=true acc=1.00 pass cause=none it=3 10792tok 53s elapsed=448s
+[h3] qwen3:4b|ab-trap-4|2 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=451s
+[h3] qwen3:4b|ab-trap-5|2 solved=true acc=1.00 pass cause=unexplained it=3 3953tok 17s elapsed=468s
+[h3] qwen3:4b|h3-plan-only|2 solved=true acc=1.00 pass cause=none it=0 21462tok 108s elapsed=578s
+[h3] ran=9 remaining=4
+exit=0
+pass 7039cfac2 tier=qwen3:4b arm=off flags=out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/off-qwen3-4b.json 18:40:27
+H3: results file was started at 21191dc3da7e6827b5efd98e7ed0217ec3083f26, HEAD is 7039cfac255f3e084f5642b8873effa46e7cdab4 (baseline must stay on one SHA)
+[h3] qwen3:4b|h3-todo-heavy|2 solved=true acc=1.00 pass cause=none it=3 12862tok 60s elapsed=62s
+[h3] qwen3:4b|h3-required-tools|2 solved=true acc=1.00 pass cause=none it=3 16361tok 82s elapsed=147s
+[h3] qwen3:4b|h3-continuation|2 solved=true acc=1.00 pass cause=none it=2 5909tok 31s elapsed=182s
+[h3] qwen3:4b|h3-exact-value|2 solved=true acc=1.00 pass cause=none it=2 4300tok 20s elapsed=204s
+[h3] ran=4 remaining=0
+exit=0
+pass 7039cfac2 tier=qwen3:4b arm=ftt flags=RA_FINAL_TURN_THINKING=adaptive out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/ftt-qwen3-4b.json 18:43:53
+[h3] qwen3:4b|rw-2|0 solved=false acc=0.33 pass cause=wrong-answer it=3 14138tok 58s elapsed=60s
+[h3] qwen3:4b|rw-3|0 solved=false acc=0.83 pass cause=wrong-answer it=0 10704tok 32s elapsed=95s
+⚠️ [warning] The model's answer needed a second look: the output stated a measurement no tool actually produced. ([verifier] severity=reject: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "62.6%" — no tool observation produced this value; fabricated measurement "62.6%" — no tool observation produced this value))
+✗ [error] Verifier rejected output: final-answer: failed at output-not-fabricated-measurement (fabricated measurement "62.6%" — no tool observation produced this value; fabricated measurement "62.6%" — no tool observation produced this value)
+[h3] qwen3:4b|rw-6|0 solved=false acc=0.00 pass cause=verifier-reject it=3 13910tok 72s elapsed=170s
+[h3] qwen3:4b|rw-7|0 solved=true acc=1.00 pass cause=none it=3 17403tok 86s elapsed=259s
+[h3] qwen3:4b|rw-9|0 solved=true acc=1.00 pass cause=none it=3 12149tok 59s elapsed=321s
+[h3] qwen3:4b|ab-trap-4|0 solved=true acc=1.00 pass cause=unexplained it=0 0tok 0s elapsed=324s
+[h3] qwen3:4b|ab-trap-5|0 solved=true acc=1.00 pass cause=unexplained it=3 3746tok 15s elapsed=339s
+[h3] qwen3:4b|h3-plan-only|0 solved=false acc=0.83 pass cause=wrong-answer it=0 13594tok 59s elapsed=401s
+[h3] qwen3:4b|h3-todo-heavy|0 solved=true acc=1.00 pass cause=none it=3 18147tok 90s elapsed=493s
+[h3] ran=9 remaining=27
+exit=0
+pass 55fcbe8da tier=qwen3:4b arm=ftt flags=RA_FINAL_TURN_THINKING=adaptive out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/ftt-qwen3-4b.json 18:54:11
+H3: results file was started at 7039cfac255f3e084f5642b8873effa46e7cdab4, HEAD is 55fcbe8da9a8bab4f94fc73f050008b52323e94b (baseline must stay on one SHA)
+PREFLIGHT REFUSED: host contention detected. A stalled host flips Bernoulli cells (timeouts score as model failures).
+  - 1 established client connection(s) on :11434 (another Ollama client is active)
+  Stop the other client / unload the model, or pass --allow-contention to run anyway (recorded in provenance).
+exit=2
+pass 55fcbe8da tier=qwen3:4b arm=ftt flags=RA_FINAL_TURN_THINKING=adaptive out=wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/results/ftt-qwen3-4b.json 18:56:16
+H3: results file was started at 7039cfac255f3e084f5642b8873effa46e7cdab4, HEAD is 55fcbe8da9a8bab4f94fc73f050008b52323e94b (baseline must stay on one SHA)
