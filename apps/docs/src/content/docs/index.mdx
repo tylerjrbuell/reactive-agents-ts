@@ -72,7 +72,7 @@ import demoGif from '../../assets/local-vs-frontier.gif'
 
 - **The same code runs on a local or a hosted model.** A 4B Ollama model or Claude, GPT or Gemini: only the model line changes. Per-model context profiles, tool-call healing, output verification and a single termination check do the adapting. [See the demo](/guides/examples/#demos).
 - **A receipt for every run.** Each run returns a claim-to-evidence record with a verdict. Ed25519 signing is off by default: add `.withReceiptSigning()` or set `RA_RECEIPT_KEY`. [Builder reference](/reference/builder-api/safety-and-quality/).
-- **Failed runs explain themselves.** Every run writes a trace, and `rax diagnose cause <runId>` names why it failed. Each of the 12 [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase) of a run has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax diagnose](/reference/cli/diagnose/) · [Snapshot & replay](/features/snapshot-replay/).
+- **Failed runs explain themselves.** Every run writes a trace, and `rax diagnose cause <runId>` names why it failed. Each of the {metrics.phases} [lifecycle phases](/concepts/how-it-fits/#lifecycle-phase) of a run has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax diagnose](/reference/cli/diagnose/) · [Snapshot & replay](/features/snapshot-replay/).
 - **Runs can survive a crash.** Opt in with `.withDurableRuns()`: the run checkpoints each step and a fresh process resumes it. [Durable execution](/guides/durable-execution/).
 - **Quiet and private by default.** No telemetry unless you opt in (`DO_NOT_TRACK` always wins), and output is quiet when piped. Memory, guardrails, cost routing and durability run only when you add them with a `.with*()` call. [Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence), the harness layer that watches entropy and progress signals and intervenes, is on by default (experimental) and sends no data anywhere. [Observability](/features/observability/).
 - **A local studio, no hosted dashboard.** Cortex shows runs live, lets you inspect traces and build agents, all on your machine. [Cortex](/features/cortex/).
@@ -206,9 +206,9 @@ The receipt grades the evidence trail. The debrief explains the reasoning, inclu
 
 <p class="ra-story-eyebrow">05 · across models</p>
 
-## Reliable across every model tier
+## The same code on a local or a hosted model
 
-That run above was local. Swap one line and the identical code finishes the same class of task on a frontier model: **tool-call healing, verification, and a single exit gate** make the harness the reliable part, not the model.
+That run above was local. Swap one line and the identical code runs on a frontier model: **tool-call healing, verification, and a single exit gate** are the same harness mechanisms on both.
 
 <img
   src={demoGif.src}
@@ -225,7 +225,7 @@ That run above was local. Swap one line and the identical code finishes the same
 
 <p class="ra-story-eyebrow">06 · your turn</p>
 
-## Start in 60 seconds
+## Start in 5 minutes
 
 ```bash
 bun add reactive-agents
@@ -360,7 +360,7 @@ If you're going to spend the time anyway, spend it on **your agent's logic** —
 ## What You Get Out of the Box
 
 <p class="ra-lab-meta">
-    Built-in reliability machinery — on by default, no extra wiring required.
+    Built-in reliability machinery. On by default with no extra wiring, except where a card says opt-in.
 </p>
 
 <CardGrid>
@@ -368,8 +368,8 @@ If you're going to spend the time anyway, spend it on **your agent's logic** —
         A 4-stage Healing Pipeline runs before every tool execution: tool-name
         fuzzy match → parameter-name aliasing → path resolution → type
         coercion. Malformed calls from smaller models get repaired
-        deterministically instead of failing or burning an LLM reprompt —
-        which is what makes 4B+ Ollama models usable for tool-calling agents.
+        deterministically instead of failing or burning an LLM reprompt.
+        It runs the same way on a local 4B Ollama model and a hosted one.
     </Card>
     <Card title="Compact context on long runs" icon="document">
         Three-stage context curation: tool results are compressed and stashed,
@@ -377,17 +377,16 @@ If you're going to spend the time anyway, spend it on **your agent's logic** —
         reactive trim kicks in under pressure. Long runs stay inside the
         context window without you managing it.
     </Card>
-    <Card title="Secret-leak detection" icon="warning">
-        Every output is scanned for system-prompt, API-key, credential, and
-        internal-instruction leaks (4 categories) with regex-based detection
-        and false-positive filters — deterministic and fast, no extra LLM
-        call.
+    <Card title="Input guardrails (opt-in)" icon="warning">
+        Not on by default: add `.withGuardrails()` and the task input is
+        checked by pattern-based prompt-injection, PII and toxicity detectors
+        before the model sees it, with no extra LLM call. Output screening is
+        a separate opt-in. [Guardrails guide &rarr;](/guides/guardrails/)
     </Card>
-    <Card title="Guaranteed termination" icon="approve-check">
-        Every run ends at a single exit gate, the one place that decides a
-        pass is done, with a loop detector and iteration cap built in. A CI lint
-        guard prevents new bypass paths. Agents finish cleanly instead of
-        hanging or looping.
+    <Card title="One exit gate, bounded runs" icon="approve-check">
+        Every pass ends at a single exit gate, the one place that decides a
+        pass is done, with a loop detector and an iteration cap built in. A CI
+        lint gate rejects new code paths that end a pass anywhere else.
     </Card>
 </CardGrid>
 
@@ -410,41 +409,41 @@ Everything below backs the six points above: the same code on any model tier, a 
 
 <CardGrid stagger>
     <Card title="Type-Safe from End to End" icon="seti:typescript">
-        **Strict TypeScript** throughout. Every agent, tool, memory entry, and
-        LLM call is validated by Effect-TS schemas. Failures are typed tagged
-        errors, not exceptions. **{metrics.tests.toLocaleString()}+ tests** keep
-        every service boundary honest on every PR.
+        **Strict TypeScript** with Effect-TS schemas at the service
+        boundaries. Failures are typed tagged errors; a shrink-only CI ratchet
+        drains the remaining string throws. **{metrics.tests.toLocaleString()}+ tests**
+        run on every PR.
     </Card>
     <Card title="Composable Layer Architecture" icon="puzzle">
-        **13 capability layers, composed one `.with*()` call at a time.** Each is an independent Effect
+        **Capability layers, composed one `.with*()` call at a time.** Each is an independent Effect
         `Layer` with explicit dependencies. Memory without guardrails? Reasoning
         without cost tracking? Just stream tokens? Pick exactly what you need —
         no hidden coupling, no surprise state, no wasted resources.
     </Card>
     <Card title="Observable Execution Engine" icon="magnifier">
-        **Deterministic run lifecycle of 12 phases** with `before` / `after` /
+        **A run lifecycle of {metrics.phases} lifecycle phases** with `before` / `after` /
         `on-error` hooks per phase. Every phase emits spans, metrics, and
         EventBus events. You see what your agent decided, why, in what order, at
         what cost — no manual instrumentation required.
     </Card>
     <Card title="Reasoning, Honestly Scoped" icon="star">
-        **ReAct is the default** — it wins on cost and reliability across every
-        tier. Reflexion, Plan-Execute, Tree-of-Thought, and Code-Action
+        **ReAct is the default** on every tier: it is the strategy we measured
+        most. Reflexion, Plan-Execute, Tree-of-Thought, and Code-Action
         (@experimental) are there for frontier/niche work, not sold as a default
         win (heavy strategies trade real cost for parity, and we document them
         that way). Adaptive routes to reactive on local tiers automatically.
         Strategy switching is opt-in, because it showed no measured lift at
         +28% tokens. Register your own.
     </Card>
-    <Card title="Reliable on Local Models" icon="setting">
+    <Card title="Same Code on Local Models" icon="setting">
         The 4-stage Healing Pipeline repairs malformed tool calls
-        deterministically — no LLM reprompt needed — and model-adaptive
-        context tunes prompts and compaction per tier. That's what makes
-        Ollama 4B+ viable for tool-calling agents. Same code,
-        frontier-to-local.
+        deterministically, with no LLM reprompt, and model-adaptive
+        context tunes prompts and compaction per tier. The same agent code
+        runs on a local Ollama model or a hosted one; results depend on the
+        model, so test yours.
     </Card>
     <Card title="MCP-Native Tool I/O" icon="puzzle">
-        **Connect any Model Context Protocol server** — local (`stdio`) or remote (`streamable-http`). The 9,400+ public MCP servers (filesystem, GitHub, Slack,
+        **Connect any Model Context Protocol server** — local (`stdio`) or remote (`streamable-http`). Public MCP servers (filesystem, GitHub, Slack,
         browsers, databases) plug in alongside your custom tools via `.withMCP()`. The protocol
         is the integration layer; we don't reinvent it.
     </Card>
@@ -462,7 +461,7 @@ Everything below backs the six points above: the same code on any model tier, a 
         proves what it did instead of asserting it.
     </Card>
     <Card title="Developer Experience" icon="rocket">
-        **60 seconds to first agent.** Progressive disclosure — start with 3
+        **First agent in 5 minutes.** Progressive disclosure — start with 3
         lines, add reasoning, memory, guardrails, and observability as you need
         them. The builder API reads like a sentence. `rax` CLI scaffolds, runs,
         and inspects.

@@ -16,7 +16,7 @@ After loading this skill you know: (1) what the framework does, (2) the canonica
 
 ## Framework overview
 
-Reactive Agents is an open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. It is an Effect-TS layered runtime. Agents are composed via a fluent `ReactiveAgentBuilder` — each `.withX()` call wires in an optional capability layer. The runtime ships as focused `@reactive-agents/*` packages covering reasoning, memory, tools, MCP, guardrails, identity, observability, orchestration, cost, verification, eval, A2A networking, and web framework integrations (React, Vue, Svelte).
+Agents you can control, audit and improve. Reactive Agents is an open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. It is an Effect-TS layered runtime. Agents are composed via a fluent `ReactiveAgentBuilder` — each `.withX()` call wires in an optional capability layer. The runtime ships as focused `@reactive-agents/*` packages covering reasoning, memory, tools, MCP, guardrails, identity, observability, orchestration, cost, verification, eval, A2A networking, and web framework integrations (React, Vue, Svelte).
 
 Eight LLM providers are supported: `anthropic`, `openai`, `gemini`, `groq`, `xai`, `ollama`, `litellm`, and `test`.
 

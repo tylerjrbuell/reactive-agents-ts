@@ -23,6 +23,7 @@ try {
 const sameAs = [
   "https://github.com/tylerjrbuell/reactive-agents-ts",
   "https://www.npmjs.com/package/reactive-agents",
+  "https://github.com/tylerjrbuell/reactive-agents-ts/discussions",
   "https://discord.gg/Mp99vQam3Q",
 ];
 
@@ -37,6 +38,20 @@ const data = entry.data;
 
 const site = Astro.site ?? new URL("https://docs.reactiveagents.dev");
 const isHome = (entry.id || "index") === "index";
+
+// Starlight renders `<title>{page} | {site}</title>` and og:type "article" for
+// every page. On the home page that gives "Reactive Agents | Reactive Agents"
+// and the wrong type, so both are corrected here before the default head
+// renders (it reads the same `route.head` array).
+if (isHome) {
+  for (const tag of route.head) {
+    if (tag.tag === "title") {
+      tag.content = "Reactive Agents | Agents you can control, audit and improve";
+    } else if (tag.tag === "meta" && tag.attrs?.property === "og:type") {
+      tag.attrs.content = "website";
+    }
+  }
+}
 
 const canonical = new URL(route.slug ? `/${route.slug}/` : "/", site).href;
 const ogImage = new URL("/og-default.png", site).href;
@@ -194,7 +209,7 @@ const jsonLd = [
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta name="twitter:image" content={ogImage} />
-<meta name="twitter:card" content="summary_large_image" />
+{/* twitter:card (summary_large_image) comes from Starlight's default head. */}
 
 {
   jsonLd.map((schema) => (

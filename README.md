@@ -17,7 +17,7 @@ An open-source TypeScript framework for building agents, built on a controllable
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/tylerjrbuell/reactive-agents-ts/pulls)
 [![Open in GitHub Codespaces](https://img.shields.io/badge/Open%20in-Codespaces-black?logo=github)](https://codespaces.new/tylerjrbuell/reactive-agents-ts?quickstart=1)
 
-[Documentation](https://docs.reactiveagents.dev/) · [Quick Start](#quick-start) · [How it compares](#how-it-compares) · [Cortex](#cortex-studio) · [Discord](https://discord.gg/Mp99vQam3Q)
+[Documentation](https://docs.reactiveagents.dev/) · [Quick Start](#quick-start) · [How it compares](#how-it-compares) · [Cortex](#cortex-studio) · [Discussions](https://github.com/tylerjrbuell/reactive-agents-ts/discussions) · [Discord](https://discord.gg/Mp99vQam3Q)
 
 </div>
 
@@ -49,7 +49,7 @@ An open-source TypeScript framework for building agents, built on a controllable
 
 ## Quick Start
 
-Install and run your first agent in under 60 seconds. [Bun](https://bun.sh) (recommended) or Node.js 22.5+, same code on both.
+Install and run your first agent in 5 minutes. [Bun](https://bun.sh) (recommended) or Node.js 22.5+, same code on both.
 
 ```bash
 bun add reactive-agents        # Bun (recommended)
@@ -130,9 +130,10 @@ Everything else lives on the [documentation site](https://docs.reactiveagents.de
 
 ## Community
 
-- **Discord:** [join the community](https://discord.gg/Mp99vQam3Q) for questions and support
+- **GitHub Discussions:** [ask questions and share what you build](https://github.com/tylerjrbuell/reactive-agents-ts/discussions)
+- **Discord:** [community chat](https://discord.gg/Mp99vQam3Q)
 - **Newsletter:** the sign-up form is at the end of every [docs page](https://docs.reactiveagents.dev/) (double opt-in)
-- **GitHub:** [Discussions](https://github.com/tylerjrbuell/reactive-agents-ts/discussions) · [Issues](https://github.com/tylerjrbuell/reactive-agents-ts/issues) · security reports go privately to a [Security Advisory](https://github.com/tylerjrbuell/reactive-agents-ts/security/advisories/new)
+- **GitHub:** [Issues](https://github.com/tylerjrbuell/reactive-agents-ts/issues) · security reports go privately to a [Security Advisory](https://github.com/tylerjrbuell/reactive-agents-ts/security/advisories/new)
 - **Contributing:** start with [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [contributing guide](https://docs.reactiveagents.dev/guides/contributing/)
 
 ```bash

@@ -42,12 +42,17 @@ export default defineConfig({
         starlight({
             title: 'Reactive Agents',
             description:
-                'An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. Every run gets an evidence receipt and a trace you can diagnose. Built on Effect-TS.',
+                'Agents you can control, audit and improve. An open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. Every run gets an evidence receipt and a trace you can diagnose. Built on Effect-TS.',
             social: [
                 {
                     icon: 'github',
                     label: 'GitHub',
                     href: 'https://github.com/tylerjrbuell/reactive-agents-ts',
+                },
+                {
+                    icon: 'comment',
+                    label: 'GitHub Discussions',
+                    href: 'https://github.com/tylerjrbuell/reactive-agents-ts/discussions',
                 },
                 {
                     icon: 'discord',
@@ -106,9 +111,14 @@ export default defineConfig({
                             description: 'Source code, issues, releases',
                         },
                         {
+                            label: 'GitHub Discussions',
+                            url: 'https://github.com/tylerjrbuell/reactive-agents-ts/discussions',
+                            description: 'Questions, ideas and show-and-tell',
+                        },
+                        {
                             label: 'Discord',
                             url: 'https://discord.gg/Mp99vQam3Q',
-                            description: 'Community support and discussion',
+                            description: 'Community chat',
                         },
                     ],
                 }),

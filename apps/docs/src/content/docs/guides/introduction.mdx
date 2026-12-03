@@ -40,7 +40,7 @@ Reactive Agents solves each of these with a layered, composable architecture:
 
 | Problem | Solution |
 |---------|----------|
-| No type safety | Effect-TS schemas validate every boundary |
+| No type safety | Effect-TS schemas at the service boundaries, tagged errors |
 | Monolithic | Layer system — enable only what you need |
 | Opaque | A run lifecycle of 12 phases with hooks, typed events and a trace for every run |
 | Unsafe | Built-in guardrails, verification, and cost controls |
@@ -51,7 +51,7 @@ Reactive Agents solves each of these with a layered, composable architecture:
   <Card title="Transparent harness" icon="magnifier">
     Every one of the 12 lifecycle phases emits typed events with `before` / `after` / `on-error` hooks. System prompts are readable templates, not buried strings. Raw provider clients ship standalone — skip the harness entirely if you want.
   </Card>
-  <Card title="Reliable on local models" icon="setting">
+  <Card title="Same code on local models" icon="setting">
     A 4-stage healing pipeline repairs malformed tool calls on the fly — deterministic string/type fixes instead of an LLM reprompt — so local Ollama models can run the same tool-calling loop as frontier APIs.
   </Card>
   <Card title="Typed structured output" icon="seti:typescript">

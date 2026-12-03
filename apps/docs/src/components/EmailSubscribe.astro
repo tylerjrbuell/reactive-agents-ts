@@ -140,7 +140,7 @@ const placement = sidebar ? "sidebar" : compact ? "endcap" : "panel";
                 } else if (res.status === 429) {
                     showMsg(msg, "Too many requests — please try again in a moment.", "warn");
                 } else {
-                    showMsg(msg, "Something went wrong. Try again or reach us on Discord.", "err");
+                    showMsg(msg, "Something went wrong. Try again or reach us on GitHub Discussions.", "err");
                 }
             } catch (_) {
                 track("subscribe_error", { placement, path: location.pathname, status: 0 });

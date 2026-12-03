@@ -3,7 +3,7 @@
  * End-of-page block rendered on every docs page from Footer.astro. It exists
  * because the right sidebar (star, newsletter, feedback) is hidden below ~1152 px
  * and sits under a long TOC above that. Everything here works at any width:
- * install snippet, Quickstart, Star on GitHub, Discord, newsletter, feedback.
+ * install snippet, Quickstart, Star on GitHub, Discussions, Discord, newsletter, feedback.
  * The splash home page already renders the full subscribe panel, so the form
  * is skipped there.
  *
@@ -42,6 +42,7 @@ const title = route?.entry?.data?.title ?? "";
       {githubStats.stars > 0 && <span class="ra-star-count">{githubStats.stars}</span>}
     </a>
     <p class="ra-endcap-links">
+      <a href={`${GITHUB_URL}/discussions`} target="_blank" rel="noopener">Discussions</a>
       <a href={DISCORD_URL} target="_blank" rel="noopener">Discord</a>
       <button type="button" class="ra-endcap-fb" data-ra-feedback="endcap">Share feedback</button>
       <a

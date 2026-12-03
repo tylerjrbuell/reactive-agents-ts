@@ -35,7 +35,7 @@ faq:
       eight reasoning strategies, built-in guardrails and cost routing, durable
       execution, and local-model parity. The Vercel AI SDK is a lower-level
       toolkit (provider abstraction plus UI streaming); Reactive Agents is a
-      higher-level agent harness and can sit on top of an SDK.
+      higher-level agent framework and can sit on top of an SDK.
   - q: Do I need Bun to use Reactive Agents?
     a: >-
       No. Bun 1.1.0+ is recommended for best performance, but Node.js 22.5+ is
@@ -56,7 +56,7 @@ related:
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import metrics from '../../../data/metrics.json';
 
-Skeptical-engineer questions answered straight. If you have one that isn't here, [open an issue](https://github.com/tylerjrbuell/reactive-agents-ts/issues) or ask in [Discord](https://discord.gg/Mp99vQam3Q) and we'll add it.
+Skeptical-engineer questions answered straight. If you have one that isn't here, [open an issue](https://github.com/tylerjrbuell/reactive-agents-ts/issues) or ask in [GitHub Discussions](https://github.com/tylerjrbuell/reactive-agents-ts/discussions) or [Discord](https://discord.gg/Mp99vQam3Q) and we'll add it.
 
 ## Should I use this?
 
@@ -96,7 +96,7 @@ Three reasons that matter once you're past hello-world:
 
 ### What's the catch with local models?
 
-Local Ollama models (4B+) can run the same tool-calling agent loop as paid frontier models — *because* of the framework, not despite it. Specifically:
+The same agent code runs on a local Ollama model (4B and up) or a paid frontier model. We do not claim the framework makes a small model score higher than a plain tool loop: results depend on the model, so test yours. What the framework does on local models:
 
 - The **Healing Pipeline** repairs malformed tool calls (name aliases, param aliases, paths, type coercion) before they fail
 - The **TextParseDriver** handles models without native function-calling via XML / JSON / pseudo-code cascade
@@ -150,12 +150,12 @@ Open an issue with the `enhancement` label. We prioritize the gaps that block re
 
 ### …get help when I'm stuck?
 
-In order of speed:
+Where to look first:
 
 1. **[Troubleshooting guide](/guides/troubleshooting/)** — symptom → cause → fix for the most common failures
-2. **[Discord](https://discord.gg/Mp99vQam3Q)** — community support, usually a response within hours
-3. **[GitHub Issues](https://github.com/tylerjrbuell/reactive-agents-ts/issues)** — for repeatable bugs / feature requests
-4. **[GitHub Discussions](https://github.com/tylerjrbuell/reactive-agents-ts/discussions)** — for "how do I X" questions and design conversations
+2. **[GitHub Discussions](https://github.com/tylerjrbuell/reactive-agents-ts/discussions)** — for "how do I X" questions and design conversations
+3. **[Discord](https://discord.gg/Mp99vQam3Q)** — community chat
+4. **[GitHub Issues](https://github.com/tylerjrbuell/reactive-agents-ts/issues)** — for repeatable bugs / feature requests
 
 ### …keep an eye on releases?
 

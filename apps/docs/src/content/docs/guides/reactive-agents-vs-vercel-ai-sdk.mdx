@@ -2,7 +2,7 @@
 title: Reactive Agents vs Vercel AI SDK
 description: >-
   How Reactive Agents and the Vercel AI SDK compare — and how they complement
-  each other. SDK toolkit vs agent harness: an honest, sourced breakdown.
+  each other. SDK toolkit vs agent framework: an honest, sourced breakdown.
 sidebar:
   order: 23
 topic: compare
@@ -17,7 +17,7 @@ agent, both forms are shown; flip the tab to your preference. The fluent equival
 are covered in the [Builder API reference](/reference/builder-api/).
 </Aside>
 
-If you're choosing between **Reactive Agents** and the **Vercel AI SDK**, the most useful thing to know up front is that they sit at *different altitudes*. The Vercel AI SDK is a lower-level **TypeScript toolkit** — a unified provider interface plus best-in-class UI streaming primitives. Reactive Agents is a higher-level **agent harness** that runs on top of that kind of foundation: a deterministic execution engine, reasoning strategies, memory, guardrails, durability, and governance.
+If you're choosing between **Reactive Agents** and the **Vercel AI SDK**, the most useful thing to know up front is that they sit at *different altitudes*. The Vercel AI SDK is a lower-level **TypeScript toolkit** — a unified provider interface plus best-in-class UI streaming primitives. Reactive Agents is a higher-level **agent framework built on a harness** that runs on top of that kind of foundation: a deterministic execution engine, reasoning strategies, memory, guardrails, durability, and governance.
 
 They are frequently **complementary, not strictly either/or**. Plenty of teams use the AI SDK for its UI hooks and provider abstraction, and reach for a harness when their agent loop grows beyond a simple tool-calling loop. This page tries to be fair about where each shines.
 
@@ -27,7 +27,7 @@ They are frequently **complementary, not strictly either/or**. Plenty of teams u
 
 | Capability | Reactive Agents | Vercel AI SDK |
 |---|---|---|
-| Positioning | Higher-level agent harness | Lower-level SDK / TypeScript toolkit |
+| Positioning | Higher-level agent framework built on a harness | Lower-level SDK / TypeScript toolkit |
 | Unified provider API | ✅ 8 providers + LiteLLM (40+) | ✅ 25+ providers |
 | Local model support | ✅ Ollama first-class, 4B → frontier same code | ✅ via Ollama community/compatible providers |
 | UI streaming primitives | SSE + `@reactive-agents/{react,vue,svelte}` adapters | ✅ first-party `useChat` / `useCompletion` (React, Vue, Svelte, Angular) |

@@ -31,7 +31,7 @@ TypeScript is a strong fit for agents: you get end-to-end types across tool inpu
 
 ## The quickest path
 
-Install the umbrella package and run your first agent in under a minute:
+Install the umbrella package and run your first agent in 5 minutes:
 
 ```bash
 bun add reactive-agents
@@ -79,7 +79,7 @@ A toy agent is one LLM call. A production agent needs more, and each piece is a 
 
 ### A reasoning loop
 
-The think → act → observe cycle. Reactive Agents ships eight strategies — ReAct, Blueprint, Reflexion, Plan-Execute, Tree-of-Thought, Adaptive, Direct, and Code-Action — and switches between them when a task calls for it. Add it with `reasoning: {}` (declarative) or `.withReasoning()` (builder).
+The think → act → observe cycle. Reactive Agents ships eight strategies — ReAct, Blueprint, Reflexion, Plan-Execute, Tree-of-Thought, Adaptive, Direct, and Code-Action. Switching strategy mid-run is opt-in. Add it with `reasoning: {}` (declarative) or `.withReasoning()` (builder).
 → [Reasoning Strategies](/guides/reasoning/) · [Choosing a Strategy](/guides/choosing-strategies/)
 
 ### Tools and tool calling
@@ -104,7 +104,7 @@ Production agents need guardrails (injection/PII/toxicity), budgets and model ro
 
 ### Local-to-frontier portability
 
-The same agent code runs on a 4B-parameter local Ollama model and on Claude, GPT, or Gemini — swap one line. Model-adaptive context profiles tune prompts and compaction so small models punch above their weight.
+The same agent code runs on a 4B-parameter local Ollama model and on Claude, GPT, or Gemini — swap one line. Model-adaptive context profiles tune prompts and compaction per model tier, and tool-call healing repairs malformed calls before they run.
 → [Local Models](/guides/local-models/) · [Tutorial: build a local agent with Ollama](/cookbook/local-agent-ollama/)
 
 ## A more complete agent

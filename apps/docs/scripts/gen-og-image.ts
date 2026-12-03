@@ -1,8 +1,15 @@
 // Generates the branded static social-preview image (public/og-default.png).
-// Run manually after changing branding: `bun run scripts/gen-og-image.ts`.
+// Run after changing branding: `bun apps/docs/scripts/gen-og-image.ts` (any cwd).
 // Referenced site-wide as og:image / twitter:image via src/components/Head.astro.
+//
+// Rules for the text: the product name, the ratified tagline and the docs URL.
+// No counts (packages, strategies, phases, tests): a share image is cached by
+// every platform for months and cannot follow metrics.json.
+import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
+const OUT = fileURLToPath(new URL("../public/og-default.png", import.meta.url));
+const FONT = "Liberation Sans, DejaVu Sans, sans-serif";
 const W = 1200,
   H = 630;
 const svg = `
@@ -21,14 +28,14 @@ const svg = `
   <rect width="${W}" height="${H}" fill="url(#bg)"/>
   <rect width="${W}" height="${H}" fill="url(#glow)"/>
   <rect x="0" y="0" width="14" height="${H}" fill="#7c3aed"/>
-  <text x="86" y="160" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="26" font-weight="bold" letter-spacing="3" fill="#7c3aed">EFFECT-TS &#183; OPEN SOURCE &#183; MIT</text>
-  <text x="84" y="250" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="84" font-weight="bold" fill="#ffffff">Reactive Agents</text>
-  <text x="86" y="320" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="38" fill="#c4bbe6">The TypeScript AI agent framework built on Effect-TS</text>
-  <text x="86" y="404" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="30" fill="#9a8fc7">Type-safe &#183; composable &#183; observable &#8212; 12-phase execution,</text>
-  <text x="86" y="446" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="30" fill="#9a8fc7">6 reasoning strategies, local Ollama to frontier APIs.</text>
-  <rect x="86" y="520" width="290" height="56" rx="28" fill="#7c3aed"/>
-  <text x="231" y="557" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="26" font-weight="bold" fill="#ffffff">docs.reactiveagents.dev</text>
+  <text x="86" y="150" font-family="${FONT}" font-size="26" font-weight="bold" letter-spacing="3" fill="#a78bfa">OPEN SOURCE &#183; TYPESCRIPT &#183; MIT</text>
+  <text x="84" y="246" font-family="${FONT}" font-size="88" font-weight="bold" fill="#ffffff">Reactive Agents</text>
+  <text x="86" y="330" font-family="${FONT}" font-size="46" font-weight="bold" fill="#e9e4ff">Agents you can control, audit and improve.</text>
+  <text x="86" y="404" font-family="${FONT}" font-size="30" fill="#9a8fc7">An open-source TypeScript framework for building agents,</text>
+  <text x="86" y="446" font-family="${FONT}" font-size="30" fill="#9a8fc7">built on a controllable, observable harness.</text>
+  <rect x="86" y="516" width="400" height="60" rx="30" fill="#7c3aed"/>
+  <text x="286" y="555" text-anchor="middle" font-family="${FONT}" font-size="26" font-weight="bold" fill="#ffffff">docs.reactiveagents.dev</text>
 </svg>`;
 
-await sharp(Buffer.from(svg)).png().toFile("public/og-default.png");
-console.log("public/og-default.png written");
+await sharp(Buffer.from(svg)).png().toFile(OUT);
+console.log(`${OUT} written`);
