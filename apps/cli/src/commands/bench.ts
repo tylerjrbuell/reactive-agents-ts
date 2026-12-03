@@ -3,7 +3,35 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { info } from "../ui.js";
 
+const HELP = `
+  Usage: rax bench [options]
+
+  Run the benchmark suite against an LLM provider. Repo checkout only: it
+  needs @reactive-agents/benchmarks, which is not published to npm.
+
+  Options:
+    --provider <name>   anthropic | openai | gemini | groq | xai | ollama | litellm | test (default: test)
+    --model <id>        Model to benchmark
+    --tier <list>       Comma-separated task tiers
+    --timeout <sec>     Per-task timeout in seconds
+    --session <id>      Run a named session instead: regression-gate | real-world-full |
+                        local-models | competitor-comparison | frontier-spot-check
+    --log-level <lvl>   silent | progress | verbose (default: progress)
+    --output <path>     Write the JSON report to a file
+    --help, -h          Show this help
+
+  Example:
+    rax bench --provider test --output bench-report.json
+`.trimEnd();
+
 export async function runBench(argv: string[]) {
+  // Help returns before the benchmarks package loads: without this guard
+  // `rax bench --help` started a benchmark run.
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(HELP);
+    return;
+  }
+
   const getArg = (flag: string): string | undefined => {
     const idx = argv.indexOf(flag);
     return idx >= 0 && idx + 1 < argv.length ? argv[idx + 1] : undefined;

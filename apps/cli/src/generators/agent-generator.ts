@@ -11,6 +11,9 @@ interface AgentConfig {
   provider?: string;
 }
 
+// Recipes name a built-in toolset (`BUILTIN_TOOLSET_ALIASES` in
+// @reactive-agents/tools). A bare `.withTools()` registers no capability
+// tools, so the generated agent could only answer from the model's knowledge.
 function makeRecipeTemplates(provider: string): Record<AgentRecipe, (name: string) => string> {
   return {
     basic: (name) => `import { ReactiveAgents } from "reactive-agents";
@@ -31,7 +34,7 @@ export const ${toCamelCase(name)} = () =>
     .withSystemPrompt("You are a research assistant. Gather information, synthesize findings, and provide well-sourced answers.")
     .withMemory()
     .withReasoning()
-    .withTools()
+    .withTools({ builtins: "research" }) // web-search, http-get, grep
     .build();
 `,
 
@@ -43,7 +46,9 @@ export const ${toCamelCase(name)} = () =>
     .withName("${name}")
     .withSystemPrompt("You are a coding assistant. Write clean, well-tested code and explain your decisions.")
     .withReasoning()
-    .withTools()
+    // Read-only file access to the working directory (file-read, list-directory, grep).
+    // Use builtins: "file" to also let the agent write and edit files.
+    .withTools({ builtins: "read" })
     .build();
 `,
 
@@ -56,7 +61,7 @@ export const ${toCamelCase(name)} = () =>
     .withSystemPrompt("You are an orchestrator agent. Decompose complex tasks and coordinate sub-agents.")
     .withMemory()
     .withReasoning()
-    .withTools()
+    .withTools({ builtins: "research" }) // web-search, http-get, grep
     .build();
 `,
   };

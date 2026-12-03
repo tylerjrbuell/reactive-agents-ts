@@ -54,6 +54,25 @@ describe("create-reactive-agent flag validation", () => {
     expect(r.stderr).toContain("Invalid pm: pip");
   });
 
+  // The Templates list padded names to 14 columns; longer names
+  // (with-structured-output, with-approval-gates) pushed their descriptions out.
+  test("--help lists every template with descriptions in one column", () => {
+    const r = runCli(["--help"]);
+    expect(r.status).toBe(0);
+    const rows = r.stdout
+      .slice(r.stdout.indexOf("Templates:"), r.stdout.indexOf("Example:"))
+      .split("\n")
+      .slice(1)
+      .filter((line) => line.trim() !== "");
+    expect(rows.length).toBe(7);
+    const columns = rows.map((line) => {
+      const gap = /^ {2}\S+ {2,}/.exec(line);
+      return gap ? gap[0].length : -1;
+    });
+    expect(columns[0]).toBeGreaterThan(0);
+    expect(new Set(columns).size).toBe(1);
+  });
+
   test("valid flags still scaffold and exit 0", () => {
     const r = runCli(["ok-project", "--template=minimal", "--provider=ollama", "--pm=bun", "--yes"]);
     expect(r.stderr).toBe("");

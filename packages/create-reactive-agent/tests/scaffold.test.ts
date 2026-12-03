@@ -422,5 +422,7 @@ describe("scaffold (filesystem)", () => {
     const opts = baseOpts();
     await scaffold(opts);
     await expect(scaffold(opts)).rejects.toThrow(/not empty/);
+    // The error names a next step, not just the problem.
+    await expect(scaffold(opts)).rejects.toThrow(/Choose another name, or empty the directory\./);
   });
 });

@@ -73,6 +73,8 @@ function getStr(flags: ReadonlyMap<string, string | boolean>, key: string): stri
 }
 
 function printHelp(): void {
+  // Pad to the longest template name so the descriptions line up.
+  const nameWidth = Math.max(...listTemplates().map((t) => t.name.length));
   console.log(`create-reactive-agent v${VERSION}
 
 Scaffold a new Reactive Agents project.
@@ -91,7 +93,7 @@ Options:
 
 Templates:
 ${listTemplates()
-  .map((t) => `  ${t.name.padEnd(14)} ${t.description}`)
+  .map((t) => `  ${t.name.padEnd(nameWidth)}  ${t.description}`)
   .join("\n")}
 
 Example:

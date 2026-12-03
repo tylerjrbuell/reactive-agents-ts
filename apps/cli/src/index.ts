@@ -27,28 +27,32 @@ import { printBanner, printVersion, VERSION } from "./banner.js";
 import { fail, info } from "./ui.js";
 import { isEntrypoint } from "./runtime.js";
 
-const HELP = `
+/**
+ * Top-level `rax --help` text. Quick start lists only commands that work from
+ * an npm install with no API key (pinned by tests/first-run-help.test.ts).
+ */
+export const HELP = `
   Usage: rax <command> [options]
 
   Commands:
     init <name> [--template <template>]               Scaffold a new project (default template: ${DEFAULT_TEMPLATE})
-                  templates: ${listTemplates().map((t) => t.name).join(", ")}
+                                                      templates: ${listTemplates().map((t) => t.name).join(", ")}
     create agent <name> [--recipe basic|...]          Generate an agent file
     run <prompt> [--agent <file>] [options]           Run an agent as a process (signals, exit codes; see rax run --help)
     cortex [--port <n>] [--no-open] [--help]          Cortex companion studio (requires @reactive-agents/cortex)
     serve [--agent <file>] [--protocol a2a|mcp]       Serve an agent over A2A or MCP (http|stdio)
     discover <url>                                    Fetch and display remote agent card
-    dev [--entry <path>] [--no-watch]                Run agent entrypoint in dev mode
+    dev [--entry <path>] [--no-watch]                 Run agent entrypoint in dev mode
     eval run --suite <name>                           Run evaluation suite
     playground [--provider ...] [--stream] [--memory] [--memory-tier 1|2]
-                  Launch interactive agent REPL
-    inspect <agent-id> [--logs-tail <n>]             Inspect local deployment signals/logs
+                                                      Launch interactive agent REPL
+    inspect <agent-id> [--logs-tail <n>]              Inspect local deployment signals/logs
     bench [--provider ...] [--model ...] [--tier ...] [--output ...]
-                  Run benchmark suite against an LLM provider
-    demo                                        Run a zero-config live demo (no API key needed)
-    examples <sub> [...]                             Run examples/demos (see --help on usage error)
+                                                      Run benchmark suite against an LLM provider (repo checkout only)
+    demo                                              Run a zero-config demo (no API key needed)
+    examples <sub> [...]                              Run examples/demos (repo checkout only)
     deploy up [--target local|fly|railway|render|cloudrun|digitalocean] [--mode daemon|sdk] [--dry-run]
-                              Build + deploy agent container
+                                                      Build + deploy agent container
     deploy down [--target ...]                        Stop deployment (auto-detects target)
     deploy status [--target ...]                      Show deployment status (auto-detects target)
     deploy logs [-f] [--target ...]                   Tail deployment logs (auto-detects target)
@@ -56,15 +60,17 @@ const HELP = `
     trace inspect <path>                              Parse and display a JSONL trace file
     trace compare <a> <b>                             Compare two trace files side-by-side
     diagnose <sub> [...]                              Forensic CLI for recorded traces
-                                                        ${DIAGNOSE_SUBCOMMANDS.join(" | ")}
-                                                        (run \`rax diagnose --help\` for details)
-    skills export --agent <id> [--name <s>] [--out <file|dir>]   Export skills as SKILL.md
-    skills import <file> --agent <id> [--rebind <id>] [--regenerate-id]   Import from SKILL.md
+                                                      ${DIAGNOSE_SUBCOMMANDS.join(" | ")}
+                                                      (run \`rax diagnose --help\` for details)
+    skills export --agent <id> [--name <s>] [--out <file|dir>]
+                                                      Export skills as SKILL.md
+    skills import <file> --agent <id> [--rebind <id>] [--regenerate-id]
+                                                      Import from SKILL.md
     skills list --agent <id>                          List skills for an agent
     mcp login <name|--url <endpoint>> [options]       OAuth login to a remote MCP server
     mcp logout <name|--url <endpoint>>                Delete (and revoke) stored MCP credentials
     mcp status                                        List stored MCP OAuth credentials
-                                                        (run \`rax mcp --help\` for details)
+                                                      (run \`rax mcp --help\` for details)
     keys set <provider>                               Save a provider API key (stdin or hidden prompt)
     keys list | keys remove <provider>                Show saved keys (masked) / delete one
     ps [--db <path>] [--all]                          List durable runs (process model)
@@ -73,9 +79,9 @@ const HELP = `
     version                                           Show version
 
   Quick start:
-    rax demo                                    See reactive-agents in action (no setup needed)
-    rax examples suite                          Run the full example suite
-    rax examples demo island-sim                Run island simulation demo
+    rax demo                                          See an agent run (no API key needed)
+    rax init my-agent                                 Scaffold a project
+    rax run "Say hello" --provider test               Run an agent on the keyless test provider
 `.trimEnd();
 
 export function main(argv: string[] = process.argv.slice(2)) {

@@ -56,6 +56,8 @@ rax init <name> [--template minimal|with-tools|streaming|with-structured-output|
 | `with-memory`             | Cross-session memory (SQLite) - the agent remembers across runs             |
 | `cloudflare-worker`       | Deployable Cloudflare Worker (edge) agent on OpenAI, with wrangler config   |
 
+The project name comes first. A name that starts with `-` is rejected with the usage line, so `rax init --template minimal my-agent` fails instead of creating a directory named `--template`.
+
 Generated `src/index.ts` imports from `"reactive-agents"` and is runnable after you install dependencies (`bun install` or `npm install`) and copy `.env.example` to `.env`.
 
 Every template also writes an `AGENTS.md` for coding agents (Claude Code, Cursor, Codex): it points them at the current docs (`llms.txt`, `.md` pages, `npx skills add https://docs.reactiveagents.dev`) instead of training data. A `.mcp.json` registers the `reactive-agents-docs` [docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server) (`npx -y @reactive-agents/docs-mcp@<range>`, pinned to the project's `reactive-agents` range), so the agent can search the docs, skills and examples for that version without network calls. See [What gets scaffolded](/features/create-reactive-agent/#what-gets-scaffolded).
@@ -71,12 +73,14 @@ rax create agent <name> --interactive
 
 **Recipes:**
 
-| Recipe | What It Generates |
-|--------|------------------|
-| `basic` | Minimal agent with LLM only |
-| `researcher` | Agent with memory + reasoning |
-| `coder` | Agent optimized for code tasks |
-| `orchestrator` | Multi-agent orchestrator with memory |
+| Recipe | What It Generates | Built-in toolset |
+|--------|------------------|------------------|
+| `basic` | Minimal agent with LLM only | none |
+| `researcher` | Agent with memory + reasoning | `research`: web-search, http-get, grep |
+| `coder` | Agent with reasoning and a coding system prompt | `read`: file-read, list-directory, grep (read-only) |
+| `orchestrator` | Agent with memory + reasoning and an orchestrator system prompt | `research`: web-search, http-get, grep |
+
+The toolset is set in the generated file as `.withTools({ builtins: "research" })` or `.withTools({ builtins: "read" })`. The `coder` recipe cannot write files; change it to `builtins: "file"` to let the agent write and edit files too.
 
 **Interactive mode:**
 
@@ -121,7 +125,10 @@ output instead.
 
 ```bash
 rax demo
+rax demo --help
 ```
+
+`--help` (or `-h`) prints the help and exits without running the demo or calling a model.
 
 ### `rax examples`
 
@@ -133,7 +140,7 @@ rax examples list
 rax examples demo <name> [--provider <provider>] [--model <model>] [--port <port>]
 ```
 
-`suite` and `demo` need Bun (see [Runtime](#runtime)). `suite` runs from a repository checkout: the published CLI does not ship the example sources.
+`suite` and `demo` need Bun (see [Runtime](#runtime)). Both run from a repository checkout only: the published CLI does not ship the example sources, and each exits with a message that says so.
 
 - `suite --offline` runs examples that need no provider credentials. `--filter` selects a category; numeric arguments run selected numbered examples.
 - `list` prints available standalone demos.
@@ -263,6 +270,8 @@ Options:
 - `--agent <name>` — agent config name to load from your project (default: `default`)
 
 The runtime guard rejects identical `judge.model === sutModel` pairings to prevent self-judging bias.
+
+`rax eval --help` (or `-h`) prints the usage for every `eval` subcommand and exits with code 0.
 
 ### `rax eval gate`
 
@@ -397,7 +406,8 @@ rax bench --session <name> [--log-level ...] [--output <file>]
 - Without `--session`, `--provider` defaults to `test` (the mock provider; other values are `anthropic`, `openai`, `gemini`, `groq`, `xai`, `ollama`, `litellm`). `--tier` takes a comma-separated list; `--timeout` is in seconds.
 - With `--session`, the named session decides providers and models. Valid names: `regression-gate`, `real-world-full`, `local-models`, `competitor-comparison`, `frontier-spot-check`. An unknown name lists them and exits with code 1. A session that uses only Ollama models defaults `BENCH_JUDGE_PROVIDER` to `ollama` unless you set it.
 - `--log-level` defaults to `progress`. `--output` writes the JSON report to that file.
-- `rax bench` has no `--help` flag: any call without `--session` starts a run. Live providers cost real tokens.
+- `--help` (or `-h`) prints the options and exits without starting a run.
+- Any other call without `--session` starts a run. Live providers cost real tokens.
 
 ### `rax version`
 

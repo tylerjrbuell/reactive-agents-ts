@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "bun:test";
 import { rmSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { BUILTIN_TOOLSET_ALIASES } from "@reactive-agents/tools";
 import { generateAgent } from "../src/generators/agent-generator.js";
 
 const TEST_DIR = join(import.meta.dir, ".test-output");
@@ -75,5 +76,26 @@ describe("Agent Generator", () => {
     const content = readFileSync(result.filePath, "utf-8");
     expect(content).toContain("orchestrator agent");
     expect(content).toContain("withMemory");
+  });
+
+  // A bare `.withTools()` registers no capability tools: the generated agent
+  // answered from the model's knowledge only. Each recipe names a built-in
+  // toolset the `builtins` option accepts (BUILTIN_TOOLSET_ALIASES).
+  it("gives each tool-using recipe a real built-in toolset", () => {
+    const expected = {
+      researcher: '.withTools({ builtins: "research" })',
+      coder: '.withTools({ builtins: "read" })',
+      orchestrator: '.withTools({ builtins: "research" })',
+    } as const;
+
+    for (const [recipe, call] of Object.entries(expected) as [keyof typeof expected, string][]) {
+      const result = generateAgent({ name: `${recipe}-bot`, recipe, targetDir: TEST_DIR });
+      const content = readFileSync(result.filePath, "utf-8");
+      expect(content).toContain(call);
+      expect(content).not.toContain(".withTools()");
+    }
+    for (const alias of ["research", "read"]) {
+      expect(Object.hasOwn(BUILTIN_TOOLSET_ALIASES, alias)).toBe(true);
+    }
   });
 });

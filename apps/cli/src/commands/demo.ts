@@ -342,7 +342,31 @@ async function runReplayDemo(): Promise<void> {
     console.log()
 }
 
-export async function runDemo(_argv: string[]): Promise<void> {
+const HELP = `
+  Usage: rax demo
+
+  Run one demo task: an agent fetches the top Hacker News stories and
+  summarizes them.
+
+  With a provider key set (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY)
+  or a local Ollama running, the demo calls that model live. With neither, it
+  prints recorded example output and calls no model.
+
+  Options:
+    --help, -h         Show this help
+
+  Example:
+    rax demo
+`.trimEnd()
+
+export async function runDemo(argv: string[]): Promise<void> {
+    // Help returns before provider detection: without this guard
+    // `rax demo --help` ran the demo, a live model call when a key is set.
+    if (argv.includes('--help') || argv.includes('-h')) {
+        console.log(HELP)
+        return
+    }
+
     banner(
         'Reactive Agents — Live Demo',
         'The open-source agent framework built for control, not magic.'

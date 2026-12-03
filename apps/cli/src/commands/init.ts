@@ -42,6 +42,14 @@ export function parseInitArgs(args: readonly string[]): InitRequest {
       `Usage: rax init <project-name> [--template ${validTemplateNames().join("|")}]`,
     );
   }
+  // The name comes first: `rax init --template minimal my-agent` used to
+  // create a project directory called "--template".
+  if (name.startsWith("-")) {
+    throw new Error(
+      `Invalid project name: ${name}. The project name comes first.\n` +
+        `Usage: rax init <project-name> [--template ${validTemplateNames().join("|")}]`,
+    );
+  }
 
   let template = DEFAULT_TEMPLATE;
   const templateIdx = args.indexOf("--template");

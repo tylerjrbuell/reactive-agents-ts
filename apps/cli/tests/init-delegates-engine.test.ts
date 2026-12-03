@@ -71,6 +71,22 @@ describe("rax init parseInitArgs (engine template names)", () => {
     expect(message).not.toContain("full,");
   });
 
+  // `rax init --template minimal my-agent` used to create a project
+  // directory named "--template".
+  it("rejects a project name that starts with `-` and shows the usage", () => {
+    for (const args of [["--template", "minimal", "my-agent"], ["-t"], ["--provider=test", "p"]]) {
+      let message = "";
+      try {
+        parseInitArgs(args);
+      } catch (err) {
+        message = err instanceof Error ? err.message : String(err);
+      }
+      expect(message).toContain(`Invalid project name: ${args[0]}`);
+      expect(message).toContain("Usage: rax init <project-name> [--template ");
+    }
+    expect(parseInitArgs(["my-agent", "--template", "minimal"]).projectName).toBe("my-agent");
+  });
+
   it("requires a project name", () => {
     expect(() => parseInitArgs([])).toThrow(/rax init/);
   });

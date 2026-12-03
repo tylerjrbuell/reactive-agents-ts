@@ -25,6 +25,13 @@ const USAGE =
   "  rax eval ledger [--path <improvement-ledger.json>]";
 
 export async function runEval(args: string[]): Promise<void> {
+  // Help prints the usage to stdout and returns before any subcommand runs;
+  // it used to print the same text as an error and exit 1.
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(`${USAGE}\n\nExample:\n  rax eval run --suite ./my-suite.json --provider test`);
+    return;
+  }
+
   const subcommand = args[0];
   if (subcommand === "gate") {
     return runEvalGate(args);

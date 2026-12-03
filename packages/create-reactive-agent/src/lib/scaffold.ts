@@ -11,7 +11,9 @@ export async function scaffold(opts: ScaffoldOptions): Promise<ScaffoldResult> {
   if (existsSync(targetDir)) {
     const entries = await readdir(targetDir);
     if (entries.length > 0) {
-      throw new Error(`Target directory is not empty: ${targetDir}`);
+      throw new Error(
+        `Target directory is not empty: ${targetDir}. Choose another name, or empty the directory.`,
+      );
     }
   } else {
     await mkdir(targetDir, { recursive: true });
