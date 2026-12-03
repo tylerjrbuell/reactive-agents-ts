@@ -32,7 +32,7 @@ const agent = await ReactiveAgents.create()
   .build();
 ```
 
-Every killswitch takes `onTrigger: "stop" | "terminate"` (default `"stop"`): `stop` ends the run gracefully, `terminate` ends it hard. `requireApprovalFor` uses `onDeny` for the same choice.
+Every killswitch takes `onTrigger: "stop" | "terminate"` (default `"stop"`). `requireApprovalFor` uses `onDeny` for the same choice. A killswitch fires only before the model has an accepted final answer, so under either verb the run ends **failed**: no output is shipped as the answer, and `result.error` names the stop as the cause (for example `budget-limit:tokens:…`). The two verbs give the same outcome, and the run's terminal steps run under both: `terminate` marks the run failed the moment the killswitch fires, while `stop` is marked failed by the kernel's first terminal step. A custom hook that aborts with no reason is not a killswitch limit stop and keeps its own outcome.
 
 ## API
 
