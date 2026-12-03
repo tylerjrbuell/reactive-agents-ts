@@ -117,10 +117,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
       state: KernelState,
       tool: string,
       input: string,
-      opts?: {
-        readonly callId?: string;
-        readonly rationale?: import("@reactive-agents/core").Rationale;
-      },
+      opts?: Parameters<KernelHooks["onAction"]>[3],
     ): Effect.Effect<void, never> => {
       const effects: Effect.Effect<void, never>[] = [
         publishReasoningStep(eventBus, {
@@ -152,6 +149,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
             args: actionArgs(input),
             ...(opts.rationale ? { rationale: opts.rationale } : {}),
             ...llmCallIdOf(state),
+            ...(opts.initiator !== undefined ? { initiator: opts.initiator } : {}),
           }),
         );
       }
@@ -178,6 +176,10 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
       // ULID here instead made ToolCallStarted/ToolCallCompleted unjoinable — a
       // stream consumer could not match a completion to its start.
       const resolvedCallId = resolvedToolCall?.id ?? lastStep?.id ?? "";
+      // Who started the call: the action step stores `initiator: "harness"`
+      // when the harness made the call with no model reply behind it (input
+      // prefetch), so the completion carries the same mark as its start.
+      const initiator = lastStep?.metadata?.initiator === "harness" ? { initiator: "harness" as const } : {};
       const effects: Effect.Effect<void, never>[] = [
         publishReasoningStep(eventBus, {
           _tag: "ReasoningStepCompleted",
@@ -210,6 +212,7 @@ export function buildKernelHooks(eventBus: Option.Option<EventBusInstance>, agen
           // A call that never ran, and the tool's typed failure kind (both absent on success).
           ...toolCallFailureFields(success, outcome),
           ...llmCallIdOf(state),
+          ...initiator,
         };
         effects.push(publishReasoningStep(eventBus, completed));
       } else {

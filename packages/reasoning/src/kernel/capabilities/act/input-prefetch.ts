@@ -292,10 +292,12 @@ export function prefetchNamedInputs(
       const action = makeStep("action", `${call.name}(${JSON.stringify(call.arguments)})`, {
         toolCall: { id: call.id, name: call.name, arguments: call.arguments },
         toolUsed: call.name,
+        // No model reply is behind this call: the published tool events say so.
+        initiator: "harness",
       });
       steps = [...steps, action];
       toolsUsed.add(call.name);
-      yield* context.hooks.onAction(state, call.name, JSON.stringify(call.arguments), { callId: call.id });
+      yield* context.hooks.onAction(state, call.name, JSON.stringify(call.arguments), { callId: call.id, initiator: "harness" });
       const observe = yield* executeToolAndObserve(
         context.toolService,
         { toolName: call.name, args: call.arguments },

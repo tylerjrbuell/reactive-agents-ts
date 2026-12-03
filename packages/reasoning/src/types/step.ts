@@ -101,6 +101,13 @@ export const StepMetadataSchema = Schema.Struct({
    */
   refusedCalls: Schema.optional(Schema.Array(Schema.String)),
   /**
+   * Present on an action step the harness made on its own, with no model
+   * reply behind it (input prefetch). The kernel hooks copy it onto the
+   * published `ToolCallStarted` / `ToolCallCompleted` as `initiator`. Absent:
+   * the model requested the call.
+   */
+  initiator: Schema.optional(Schema.Literal("harness")),
+  /**
    * Spec §5b — a harness intervention recorded on the step that carried it
    * (gate redirect, recovery nudge, guard fire, strategy switch, the piece-1
    * lexical-proposal rejection). Aggregated onto `result.receipt.interventions[]`

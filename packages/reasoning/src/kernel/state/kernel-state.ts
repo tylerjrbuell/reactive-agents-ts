@@ -978,7 +978,7 @@ export interface KernelHooks {
     opts?: {
       readonly callId?: string;
       readonly rationale?: import("@reactive-agents/core").Rationale;
-    },
+    } & Pick<Extract<import("@reactive-agents/core").AgentEvent, { _tag: "ToolCallStarted" }>, "initiator">,
   ) => Effect.Effect<void, never>;
   readonly onObservation: (state: KernelState, result: string, success: boolean, outcome?: import("../utils/observation-helpers.js").ToolCallOutcome) => Effect.Effect<void, never>;
   readonly onDone: (state: KernelState) => Effect.Effect<void, never>;

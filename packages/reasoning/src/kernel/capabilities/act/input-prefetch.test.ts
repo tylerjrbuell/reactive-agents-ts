@@ -171,6 +171,8 @@ interface Captured {
   readonly firstRequest: string;
   readonly executed: readonly string[];
   readonly guards: readonly { guard: string; metadata?: Record<string, unknown> }[];
+  /** Every published ToolCallStarted / ToolCallCompleted, in order. */
+  readonly toolEvents: readonly { _tag: string; toolName: string; callId: string; initiator?: string }[];
 }
 
 const run = async (
@@ -181,12 +183,15 @@ const run = async (
     approval?: ResolvedApprovalPolicy;
     /** Extra roots bound in the run slot (as the run entry binds them). */
     extraRoots?: ReadonlyArray<AllowedRoot>;
+    /** Scripted model replies (default: one final answer). */
+    scenario?: TestTurn[];
   } = {},
 ): Promise<Captured> => {
   const requests: string[] = [];
   const executed: string[] = [];
   const guards: { guard: string; metadata?: Record<string, unknown> }[] = [];
-  const scenario: TestTurn[] = [{ text: "The mean is 2." }];
+  const toolEvents: { _tag: string; toolName: string; callId: string; initiator?: string }[] = [];
+  const scenario: TestTurn[] = over.scenario ?? [{ text: "The mean is 2." }];
   const base = TestLLMService(scenario);
   const record = (req: unknown): void => {
     const r = req as { messages?: unknown; tools?: readonly { name?: string }[] };
@@ -218,6 +223,9 @@ const run = async (
     Effect.gen(function* () {
       const bus = yield* EventBus;
       yield* bus.on("GuardFiredEmitted", (e) => Effect.sync(() => { guards.push(e); }));
+      for (const tag of ["ToolCallStarted", "ToolCallCompleted"] as const) {
+        yield* bus.on(tag, (e) => Effect.sync(() => { toolEvents.push(e); }));
+      }
       // A real macrotask hop before the pass: the prefetch's synchronous
       // run-slot read (getAdditionalRoots) must still see the run's roots
       // after the fiber resumes from an await.
@@ -232,7 +240,7 @@ const run = async (
       Effect.provide(Layer.mergeAll(llm, tools, envelope, EventBusLive)),
     ),
   );
-  return { pass, firstRequest: requests[0] ?? "", executed, guards: guards.filter((g) => g.guard === INPUT_PREFETCH_GUARD) };
+  return { pass, firstRequest: requests[0] ?? "", executed, guards: guards.filter((g) => g.guard === INPUT_PREFETCH_GUARD), toolEvents };
 };
 
 /** The first request with run-specific ids and dates removed, for byte comparison across arms. */
@@ -281,6 +289,27 @@ describe("WIRING: on, a task-named existing input is read before the first model
     expect(c.executed).toHaveLength(1);
     expect(c.executed[0]).toContain("secret-data.csv");
     expect(c.guards[0]?.metadata?.paths).toEqual([outsideFile]);
+  });
+
+  // Calibration reads these events: a prefetch's reads carry no model reply,
+  // so counting them as one parallel model reply poisons the parallel-calls
+  // rating. A missing llmCallId cannot tell them apart (other emitters omit it
+  // too); the typed `initiator: "harness"` does.
+  it("prefetched reads publish ToolCallStarted and ToolCallCompleted with initiator harness; a later model call has none", async () => {
+    const c = await run({
+      task: "Compute the mean of readings.csv and a.txt and write it to mean.txt.",
+      scenario: [
+        { toolCall: { id: "model-1", name: "file-write", args: { path: "mean.txt", content: "2" } } },
+        { text: "The mean is 2." },
+      ],
+    });
+    const prefetched = c.toolEvents.filter((e) => e.callId !== "model-1");
+    const model = c.toolEvents.filter((e) => e.callId === "model-1");
+    // Two files: one start and one completion each.
+    expect(prefetched.map((e) => e._tag).sort()).toEqual(["ToolCallCompleted", "ToolCallCompleted", "ToolCallStarted", "ToolCallStarted"]);
+    for (const e of prefetched) expect(e.initiator).toBe("harness");
+    expect(model.map((e) => e._tag)).toEqual(["ToolCallStarted", "ToolCallCompleted"]);
+    for (const e of model) expect("initiator" in e).toBe(false);
   });
 
   it("one activity event names the path; the deliverable mean.txt is never read", async () => {
