@@ -1,5 +1,0 @@
----
-"@reactive-agents/ui-core": minor
----
-
-New `receiptViewOf(receipt, { signature?, redacted?, noneReason? })`: the view model of a run's receipt (`AgentResult.receipt`, `StreamCompleted.receipt`). It gives the verdict in words with what it grades, the verifier's verdict or "did not run", how the run ended, tools used with call counts, deliverables, harness interventions, recovered tool effects, provenance and the signature state, and an explicit state for no receipt or an unreadable value. A row exists only for a field the receipt carries. A signed receipt nobody verified reads `unchecked`, never `valid`: pass the result of the runtime's `verifyReceipt` as `signature`. `redacted` is for a stored copy whose keeper removed a secret value: a signed one then reads "cannot be checked" instead of plain invalid. `noneReason` replaces the general sentence of the empty state. Also new: `RECEIPT_FOOTNOTE`, `ReceiptCardLabels` and `DEFAULT_RECEIPT_LABELS`. `TrustReceiptWire` now types its optional fields (`deliverables`, `interventions`, `terminatedBy`, `verifierVerdict`, `replayed`, `forkedFrom`, `configHash`, `signature`); existing readers are unaffected.
