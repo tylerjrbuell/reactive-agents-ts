@@ -35,6 +35,7 @@ Why this warden exists: the docs, READMEs and consumer skills are the first thin
 - `apps/docs/**` (content `src/content/docs/**`, `src/components/**`, `src/pages/**`, `src/styles/**`, `src/data/**`, `public/**`, `scripts/**`, `astro.config.mjs`, `package.json`, `tests/**`)
 - `apps/docs/skills/**` (the public consumer skills; index served at `/.well-known/skills/index.json`)
 - `README.md`
+- `ROADMAP.md`, `CONTRIBUTING.md` (public, linked from the README; same claim rules as the README)
 - `wiki/Reference/Umami-Events.md`, `wiki/Reference/Distribution/**` (the docs-facing wiki pages)
 - `.changeset/<slug>.md` for user-facing docs or README behavior
 

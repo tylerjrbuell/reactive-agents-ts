@@ -399,6 +399,22 @@
       "docs": []
     },
     {
+      "glob": "ROADMAP.md",
+      "owner": "docs-warden",
+      "checks": [
+        "check-docs-gates"
+      ],
+      "docs": []
+    },
+    {
+      "glob": "CONTRIBUTING.md",
+      "owner": "docs-warden",
+      "checks": [
+        "check-docs-gates"
+      ],
+      "docs": []
+    },
+    {
       "glob": "apps/examples/**",
       "owner": "dx-warden",
       "checks": [],
