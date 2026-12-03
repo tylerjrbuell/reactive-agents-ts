@@ -1,0 +1,207 @@
+/*
+ * Docs diagrams (src/components/diagrams/). Site tokens only: no colour is
+ * set in the SVG itself, so both themes come from here.
+ *
+ * Text uses two inks: --dg-ink (titles) and --dg-ink-2 (secondary). Against
+ * every fill a label can sit on (page, surface, accent tint) both are above
+ * 4.5:1 in both themes; tests/diagrams.test.ts computes it from the tokens in
+ * custom.css. Violet, cyan and amber are used for strokes and marks only.
+ */
+.ra-dg {
+  --dg-ink: var(--sl-color-white);
+  --dg-ink-2: var(--sl-color-gray-2);
+  --dg-surface: var(--sl-color-gray-6);
+  --dg-page: var(--sl-color-black);
+  --dg-line: var(--sl-color-gray-4);
+  --dg-line-strong: var(--sl-color-gray-3);
+  --dg-accent: var(--sl-color-text-accent);
+  --dg-accent-fill: var(--sl-color-accent-low);
+  container-type: inline-size;
+  margin: 1.5rem 0;
+  padding: 0;
+  border: 1px solid var(--ra-hair);
+  border-radius: 0.75rem;
+  background: var(--dg-page);
+}
+
+.ra-dg-art {
+  padding: 0.75rem 0.5rem 0.25rem;
+}
+
+/* One drawing shows: the narrow one by default, the wide one when it fits at
+   full size. The hidden one is display:none, so it is out of the tab order and
+   the accessibility tree. */
+.ra-dg-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 0.5rem;
+}
+.ra-dg-wide {
+  display: none;
+  max-width: 760px;
+}
+.ra-dg-narrow {
+  max-width: 380px;
+}
+@container (min-width: 760px) {
+  .ra-dg-wide {
+    display: block;
+  }
+  .ra-dg-narrow {
+    display: none;
+  }
+}
+.ra-dg-svg:focus-visible {
+  outline: 2px solid var(--dg-accent);
+  outline-offset: 2px;
+}
+
+/* Type. Sizes are viewBox units; the smallest is 13. */
+.ra-dg-svg text {
+  font-family: inherit;
+  font-size: 13px;
+  fill: var(--dg-ink-2);
+}
+.ra-dg-svg .dg-t {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--dg-ink);
+}
+.ra-dg-svg .dg-ink {
+  fill: var(--dg-ink);
+}
+.ra-dg-svg .dg-mono {
+  font-family: var(--__sl-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+}
+
+/* Nodes. */
+.dg-node > rect {
+  fill: var(--dg-surface);
+  stroke: var(--dg-line);
+  stroke-width: 1.25;
+}
+.dg-frame > rect,
+.dg-ghost > rect {
+  fill: none;
+}
+.dg-accent-frame > rect {
+  fill: color-mix(in srgb, var(--dg-accent-fill) 40%, transparent);
+  stroke: var(--dg-accent);
+}
+.dg-loop-frame > rect {
+  fill: none;
+  stroke: var(--ra-violet);
+  stroke-width: 1.5;
+}
+.dg-accent > rect {
+  fill: var(--dg-accent-fill);
+  stroke: var(--dg-accent);
+  stroke-width: 1.5;
+}
+.dg-gate > rect {
+  stroke: var(--ra-cyan-text);
+  stroke-width: 1.75;
+}
+.dg-chip > rect {
+  fill: var(--dg-page);
+}
+.dg-dashed > rect,
+path.dg-dashed {
+  stroke-dasharray: 5 4;
+}
+
+/* Connectors. The violet-to-cyan stroke is reserved for one meaning across
+   the diagrams: the path that loops or returns. */
+.dg-line {
+  fill: none;
+  stroke: var(--dg-line-strong);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dg-loop {
+  stroke-width: 2;
+}
+.dg-head {
+  fill: var(--dg-line-strong);
+}
+.dg-head-loop {
+  fill: var(--ra-cyan-text);
+}
+.dg-g1 {
+  stop-color: var(--ra-violet);
+}
+.dg-g2 {
+  stop-color: var(--ra-cyan-text);
+}
+
+/* Hook marks on the lifecycle diagram; position repeats what colour says. */
+.dg-hook-before {
+  fill: var(--ra-violet);
+}
+.dg-hook-after {
+  fill: var(--ra-cyan-text);
+}
+.dg-hook-error {
+  fill: var(--ra-warn-text);
+}
+
+/* The one motion idea: on hover or keyboard focus the steps light up once, in
+   order. It never starts on its own and does not repeat. */
+@keyframes ra-dg-step {
+  35% {
+    fill: var(--dg-accent-fill);
+    stroke: var(--dg-accent);
+    stroke-width: 2.5;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ra-dg[data-ra-dg-motion] .ra-dg-art:hover .dg-step > rect,
+  .ra-dg[data-ra-dg-motion] .ra-dg-svg:focus-visible .dg-step > rect {
+    animation: ra-dg-step 0.7s ease-in-out both;
+    animation-delay: calc(var(--i) * 0.22s);
+  }
+}
+
+/* Caption and text version. */
+.ra-dg-caption {
+  margin: 0;
+  padding: 0.25rem 1rem 0.75rem;
+  font-size: var(--sl-text-sm);
+  line-height: 1.5;
+  color: var(--sl-color-gray-2);
+}
+.ra-dg-text {
+  border-top: 1px solid var(--ra-hair);
+  padding: 0.6rem 1rem;
+  font-size: var(--sl-text-sm);
+  line-height: 1.6;
+  color: var(--sl-color-gray-2);
+}
+.ra-dg-text > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--sl-color-white);
+  /* 24 px tall target. */
+  padding: 0.15rem 0;
+}
+.ra-dg-text > summary:focus-visible {
+  outline: 2px solid var(--dg-accent);
+  outline-offset: 2px;
+}
+.ra-dg-text p {
+  margin: 0.6rem 0 0;
+}
+.ra-dg-text ul,
+.ra-dg-text ol {
+  margin: 0.4rem 0 0;
+  padding-inline-start: 1.25rem;
+}
+.ra-dg-text li {
+  margin: 0.2rem 0;
+}
+.ra-dg-text code {
+  font-size: 0.9em;
+}

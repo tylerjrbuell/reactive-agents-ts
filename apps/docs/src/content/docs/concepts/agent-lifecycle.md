@@ -15,49 +15,7 @@ Every [run](/concepts/how-it-fits/#run) flows through a deterministic run lifecy
 
 ## Phase Diagram
 
-```
-  ┌──────────┐
-  │ BOOTSTRAP│ ← Load memory context, build system prompt
-  └────┬─────┘
-       │
-  ┌────▼─────┐
-  │ GUARDRAIL│ ← GuardrailService.check() — blocks unsafe input
-  └────┬─────┘
-       │
-  ┌────▼──────┐
-  │ COST_ROUTE│ ← CostService.routeToModel() — select optimal tier
-  └────┬──────┘
-       │
-  ┌────▼───────────┐
-  │ STRATEGY_SELECT│ ← Choose reasoning strategy (or direct LLM)
-  └────┬───────────┘
-       │
-  ┌────▼──┐    ┌─────┐    ┌────────┐
-  │ THINK │───►│ ACT │───►│OBSERVE │──┐
-  └───────┘    └─────┘    └────────┘  │
-       ▲                              │
-       └──────────────────────────────┘  (loop until done)
-       │
-  ┌────▼───┐
-  │ VERIFY │ ← VerificationService.verify() — fact-check output
-  └────┬───┘
-       │
-  ┌────▼────────┐
-  │ MEMORY_FLUSH│ ← MemoryService.flush() + snapshot()
-  └────┬────────┘
-       │
-  ┌────▼──────┐
-  │ COST_TRACK│ ← CostService.recordCost() — log spend
-  └────┬──────┘
-       │
-  ┌────▼────┐
-  │  AUDIT  │ ← ObservabilityService.info() — audit trail
-  └────┬────┘
-       │
-  ┌────▼─────┐
-  │ COMPLETE │ ← Build TaskResult with output + metadata
-  └──────────┘
-```
+<div data-ra-diagram="lifecycle"></div>
 
 ## Phase Details
 

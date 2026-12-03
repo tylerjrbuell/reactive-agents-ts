@@ -23,28 +23,9 @@ The Agent Gateway turns reactive agents into **persistent, autonomous services**
 
 Most agent frameworks route every input through an LLM. The gateway inverts this:
 
-```
-                         ┌──────── THE HARNESS ────────┐
-                         │  (zero LLM calls)           │
-Heartbeats ──┐           │                             │
-Crons ───────┤           │  InputRouter                │
-Webhooks ────┼──────────▶│    → PolicyEngine            │
-Channels ────┤           │    → EventBus               │
-A2A ─────────┘           │    → AuditLog               │
-                         └──────────┬──────────────────┘
-                                    │
-                         Does this need intelligence?
-                                    │
-                    ┌───────────────┼───────────────┐
-                    │ NO                            │ YES
-                    ▼                               ▼
-              Skip / Queue / Merge          ┌─ THE HORSE ─┐
-              (deterministic)               │  LLM Call    │
-                                            │  Exec Engine │
-                                            └──────────────┘
-```
+<div data-ra-diagram="gateway-flow"></div>
 
-**The Harness** handles event routing, policy evaluation, rate limiting, budget enforcement, and event merging — all without touching the LLM. **The Horse** (the LLM) is only invoked when the policy engine decides intelligence is genuinely needed.
+The gateway's policy layer (the "harness" of this section's title; not the [harness](/concepts/how-it-fits/#harness) that governs a run) handles event routing, policy evaluation, rate limiting, budget enforcement and event merging without a model call. The agent run (the "horse") starts only when the policy engine decides to execute.
 
 This means autonomous agents are cheaper, faster, and more predictable than architectures that blindly invoke an LLM on every tick.
 

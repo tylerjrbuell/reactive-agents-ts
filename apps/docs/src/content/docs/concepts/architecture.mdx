@@ -10,6 +10,7 @@ related:
 ---
 
 import { FileTree, Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../components/diagrams/Diagram.astro';
 
 Reactive Agents uses a layered, composable architecture built on Effect-TS. This page covers the source layout and the service layers. For the concepts themselves (run, harness, strategy, kernel, iteration, gates) start with [How Reactive Agents fits together](/concepts/how-it-fits/).
 
@@ -89,31 +90,9 @@ Each subsystem is fenced by a grep-able enforcement script in `scripts/`, so a c
 
 ## Layer Stack
 
-```
-                    ┌─────────────────────────┐
-                    │    ReactiveAgentBuilder  │  Public API
-                    └────────────┬────────────┘
-                                 │
-                    ┌────────────▼────────────┐
-                    │      ExecutionEngine     │  run lifecycle (12 lifecycle phases)
-                    └────────────┬────────────┘
-                                 │
-         ┌───────────────────────┼───────────────────────┐
-         │                       │                       │
-    ┌────▼────┐            ┌─────▼─────┐           ┌─────▼─────┐
-    │  Memory │            │ Reasoning │           │   Tools   │
-    │ (L2)    │            │ (L3)      │           │ (L8)      │
-    └────┬────┘            └─────┬─────┘           └─────┬─────┘
-         │                       │                       │
-    ┌────▼────────────────────────▼───────────────────────▼────┐
-    │                    LLM Provider (L1.5)                    │
-    └────────────────────────────┬─────────────────────────────┘
-                                 │
-    ┌────────────────────────────▼─────────────────────────────┐
-    │           Core Services (L1)                             │
-    │   EventBus  ·  AgentService  ·  TaskService              │
-    └──────────────────────────────────────────────────────────┘
-```
+<Diagram name="architecture" />
+
+`ReactiveAgentBuilder` and the `ExecutionEngine` (the run lifecycle) live in the `runtime` package; `reactive-agents` re-exports the public API.
 
 ## Optional Layers
 
@@ -134,22 +113,7 @@ These can be enabled independently:
 
 ## Dependency Graph
 
-```
-Core ← LLM Provider ← Memory
-                     ← Reasoning
-                     ← Tools
-
-Core ← Guardrails (standalone)
-     ← Verification (standalone)
-     ← Cost (standalone)
-     ← Identity (standalone)
-     ← Observability (standalone)
-     ← Interaction (needs EventBus)
-     ← Orchestration (standalone)
-     ← Prompts (standalone)
-     ← A2A (needs Core + Tools)
-     ← Gateway (needs Core EventBus)
-```
+The [layer stack](#layer-stack) above is the dependency graph: a package depends only on packages in its own layer or a layer below. Every package in the diagram except `runtime-shim` depends on `core`. `llm-provider` depends on `memory`, not the other way round. For the exact edges, read the `dependencies` of a package's `package.json`.
 
 ## How Layers Compose
 

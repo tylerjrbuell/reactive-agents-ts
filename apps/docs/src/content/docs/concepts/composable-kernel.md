@@ -181,6 +181,10 @@ The runner handles these steps internally:
 8. **Guards and the exit gate** — required-tools availability (pre-loop), loop detection, and the [exit gate](/concepts/how-it-fits/#exit-gate)'s fabrication and contract checks
 9. **Terminal hooks + return** — fires `onDone` or `onError`, returns the final `KernelState`
 
+What the main loop does on each [iteration](/concepts/how-it-fits/#iteration), in [kernel capability](/concepts/how-it-fits/#kernel-capability) terms:
+
+<div data-ra-diagram="kernel-loop"></div>
+
 ### Using the built-in kernel step
 
 The built-in `reactKernel` implements the Think → Act → Observe step contract and is the default kernel step used by all looping strategies. Both it and the assembler, `makeKernel`, are public:

@@ -17,6 +17,10 @@
  * legend for them, and the sidebar already shows those badges.
  */
 import { DOCS_MAP_GROUPS as groups } from "../data/docs-map";
+// Each group heading in the wide grid carries its line icon (decorative; the
+// name is the label). The phone rows stay text-only: they are 44 px rows in
+// two columns and the longer names already fill them.
+import GroupIcon from "./GroupIcon.astro";
 ---
 
 <nav class="ra-docsmap not-content" aria-labelledby="ra-docsmap-h">
@@ -24,7 +28,7 @@ import { DOCS_MAP_GROUPS as groups } from "../data/docs-map";
   <ul class="ra-docsmap-grid">
     {groups.map((g) => (
       <li class="ra-docsmap-group">
-        <h3 class="ra-docsmap-name"><a href={g.overview} data-ra-map-group={g.name} data-ra-hub-marked="skip">{g.name}</a></h3>
+        <h3 class="ra-docsmap-name"><a href={g.overview} data-ra-map-group={g.name} data-ra-hub-marked="skip"><GroupIcon group={g.name} />{g.name}</a></h3>
         <ul class="ra-docsmap-links">
           {g.links.map((l) => (
             <li><a href={l.href} data-ra-map-group={g.name} data-ra-hub-marked="skip">{l.text}</a></li>
@@ -132,8 +136,17 @@ import { DOCS_MAP_GROUPS as groups } from "../data/docs-map";
   }
   /* The heading link keeps the heading's look; underline on hover and focus says it is a link. */
   .ra-docsmap-name a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     color: inherit;
     text-decoration: none;
+  }
+  .ra-docsmap-name :global(.ra-group-icon) {
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+    color: var(--sl-color-text-accent);
   }
   .ra-docsmap-name a:hover,
   .ra-docsmap-name a:focus-visible {

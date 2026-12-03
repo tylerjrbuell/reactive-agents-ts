@@ -1,0 +1,31 @@
+---
+// The line icon of a sidebar group (src/data/group-icons.ts), drawn inline.
+// Decorative: the group name next to it is the label, so it is aria-hidden.
+// Renders nothing for a name with no icon. Global class (not scoped) so the
+// home docs map and the page title can size it from their own styles.
+import { GROUP_ICONS } from "../data/group-icons";
+
+interface Props {
+  /** Top-level sidebar group label, e.g. "Build". */
+  group: string;
+}
+const { group } = Astro.props;
+const body = GROUP_ICONS[group];
+---
+
+{body && (
+  <svg
+    class="ra-group-icon"
+    viewBox="0 0 24 24"
+    width="20"
+    height="20"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.6"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+    focusable="false"
+    set:html={body}
+  />
+)}

@@ -13,6 +13,8 @@
  * never mistaken for a component.
  */
 
+import { diagramMarkdown } from "../components/diagrams/index";
+
 /** Public origin of the docs site (mirrors `site` in astro.config.mjs). */
 export const DOCS_ORIGIN = "https://docs.reactiveagents.dev";
 
@@ -115,6 +117,64 @@ function capitalize(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
+/**
+ * The one diagram rule: a diagram (src/components/diagrams/) becomes its text
+ * form, set off by blank lines. Both spellings land here: `<Diagram name />`
+ * in `.mdx` and the `<div data-ra-diagram="name"></div>` line in `.md`.
+ */
+function diagramBlock(name: string): string {
+  const text = diagramMarkdown(name);
+  return text ? `\n${text}\n` : "";
+}
+
+const DIAGRAM_LINE_RE = /^<div\s+data-ra-diagram="([\w-]+)"\s*>\s*<\/div>[ \t]*$/gm;
+
+const LIST_OPEN_RE = /^\s*<(ol|ul)\b[^>]*>\s*$/;
+const LIST_CLOSE_RE = /^\s*<\/(?:ol|ul)>\s*$/;
+const ITEM_OPEN_RE = /^\s*<li\b[^>]*>\s*$/;
+const ITEM_CLOSE_RE = /^\s*<\/li>\s*$/;
+
+/** Open `<ol>` / `<ul>` wrappers and the marker owed to the next text line; carried across code fences. */
+interface ListState {
+  readonly stack: Array<{ readonly ordered: boolean; n: number }>;
+  pending: string | null;
+}
+
+/**
+ * Step wrappers written as HTML (`<ol class="ra-steps">`, `<li>` and their
+ * closing tags, each on its own line) become markdown list markers: the first
+ * text line of an item gets `1.` (or `-`), the wrapper lines go.
+ */
+function convertListWrappers(text: string, state: ListState): string {
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    const open = LIST_OPEN_RE.exec(line);
+    if (open) {
+      state.stack.push({ ordered: open[1] === "ol", n: 0 });
+      continue;
+    }
+    const top = state.stack[state.stack.length - 1];
+    if (top && LIST_CLOSE_RE.test(line)) {
+      state.stack.pop();
+      state.pending = null;
+      continue;
+    }
+    if (top && ITEM_OPEN_RE.test(line)) {
+      top.n += 1;
+      state.pending = top.ordered ? `${top.n}.` : "-";
+      continue;
+    }
+    if (top && ITEM_CLOSE_RE.test(line)) continue;
+    if (state.pending !== null && line.trim() !== "") {
+      out.push(`${state.pending} ${line.trimStart()}`);
+      state.pending = null;
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
 function convertComponent(
   closing: boolean,
   name: string,
@@ -139,6 +199,15 @@ function convertComponent(
       return attrs.text ? `(${attrs.text})` : "";
     case "AgentPrompt":
       return opts.agentPrompt ? `\n\`\`\`text\n${opts.agentPrompt}\n\`\`\`\n` : "";
+    case "Diagram":
+      return diagramBlock(attrs.name ?? "");
+    case "Since": {
+      // The marker is an icon on the page; here it is text. Wrapped in \u0001
+      // so a marker in a heading can be moved under it (see convertProse).
+      const text =
+        attrs.type === "deprecated" ? "deprecated" : attrs.version ? `${attrs.type === "updated" ? "updated in" : "since"} ${attrs.version}` : "";
+      return text ? `\u0001${text}\u0001` : "";
+    }
     default:
       // Layout wrappers (Tabs, CardGrid, FileTree, Steps) and visual-only
       // components (screenshots, demos, CTAs) carry no text an agent needs.
@@ -164,7 +233,8 @@ function rewriteLinks(text: string, opts: ConvertOptions): string {
 }
 
 function convertProse(text: string, opts: ConvertOptions): string {
-  let out = text;
+  // Diagram placeholder lines (the `.md` spelling) first, before any tag handling.
+  let out = text.replace(DIAGRAM_LINE_RE, (_m, name: string) => diagramBlock(name));
   if (opts.mdx) {
     // Top-level ESM (component imports, data imports, possibly multi-line) is
     // build plumbing.
@@ -184,6 +254,11 @@ function convertProse(text: string, opts: ConvertOptions): string {
     out = out.replace(COMPONENT_TAG_RE, (_m, slash: string, name: string, rawAttrs: string) =>
       convertComponent(slash === "/", name, parseAttrs(rawAttrs), opts),
     );
+    // `<Since />` text: under the heading when it sat in one (the heading text
+    // stays the page's heading, so anchors derived from it still match), inline
+    // elsewhere.
+    out = out.replace(/^(#{1,6} .*?)[ \t]*\u0001([^\u0001]*)\u0001[ \t]*$/gm, "$1\n\n($2)");
+    out = out.replace(/\u0001([^\u0001]*)\u0001/g, "($1)");
     // Generated numbers (`{metrics.tests.toLocaleString()}`) and JSX spacing.
     out = out.replace(/\{metrics\.(\w+)(\.toLocaleString\(\))?\}/g, (whole, key: string, locale?: string) => {
       const value = opts.metrics?.[key];
@@ -224,8 +299,17 @@ function convertProse(text: string, opts: ConvertOptions): string {
 
 /** Convert a docs page source body to agent-readable markdown. */
 export function sourceToAgentMarkdown(body: string, opts: ConvertOptions): string {
+  const lists: ListState = { stack: [], pending: null };
   const converted = splitFences(body)
-    .map((seg) => (seg.code ? seg.text : convertProse(seg.text, opts)))
+    .map((seg) => {
+      if (seg.code) {
+        // An item that opens with a code block: the marker gets its own line.
+        const marker = lists.pending;
+        lists.pending = null;
+        return marker === null ? seg.text : `${marker}\n\n${seg.text}`;
+      }
+      return convertProse(opts.mdx ? convertListWrappers(seg.text, lists) : seg.text, opts);
+    })
     .join("\n");
   return converted.replace(/\n{3,}/g, "\n\n").trim();
 }

@@ -14,6 +14,7 @@ import {
 } from './src/agent-docs/llms-entry.ts'
 import { CURRENT_VERSION } from './src/content/indicators.ts'
 import { readableTablesIntegration } from './src/readable-tables.mjs'
+import { diagramsIntegration } from './src/components/diagrams/index.ts'
 
 // llms.txt is the agent entry point: description, agent guidance and a page
 // index of markdown twins (src/agent-docs/llms-entry.ts). Counts come from
@@ -46,6 +47,10 @@ export default defineConfig({
         // processor (Sätteri), so it applies to .md and .mdx pages. Listed
         // before starlight() so it runs before Starlight's heading links.
         readableTablesIntegration(),
+        // Draws the docs diagrams (src/components/diagrams/) where a `.md`
+        // page writes `<div data-ra-diagram="name"></div>`; `.mdx` pages use
+        // the <Diagram /> component. Same HAST-plugin wiring as above.
+        diagramsIntegration(),
         starlight({
             title: 'Reactive Agents',
             description:
@@ -106,6 +111,9 @@ export default defineConfig({
                 // Per-page markdown twins (<page>.md) come from src/pages/[...slug].md.ts.
                 starlightLlmsTxt({
                     projectName: 'Reactive Agents',
+                    // Diagrams: drop the drawings (an SVG is noise as text);
+                    // the figure's caption and "Text version" list stay.
+                    customSelectors: { all: ['.ra-dg-art'] },
                     description: llmsDescription(docsMetrics.providers),
                     details: llmsDetails({
                         pages: docsPages,
@@ -144,7 +152,7 @@ export default defineConfig({
                     },
                 },
             },
-            customCss: ['./src/styles/custom.css'],
+            customCss: ['./src/styles/custom.css', './src/styles/diagrams.css'],
             // Sidebar badges (stability, New/Updated) come from page frontmatter.
             routeMiddleware: './src/route-middleware.ts',
             head: [

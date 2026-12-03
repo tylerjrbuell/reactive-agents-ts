@@ -7,6 +7,8 @@ import MarkerIcon from "./MarkerIcon.astro";
 import StabilityBadge from "./StabilityBadge.astro";
 import WhatsNewToggle from "./WhatsNewToggle.astro";
 import WhatChanged from "./WhatChanged.astro";
+import GroupIcon from "./GroupIcon.astro";
+import { DOCS_MAP_GROUPS } from "../data/docs-map";
 import { Badge } from "@astrojs/starlight/components";
 import { DOC_KIND_HELP_HREF, DOC_KIND_LABEL, DOC_KIND_PURPOSE, isDocKind } from "../content/doc-kinds";
 import {
@@ -40,6 +42,9 @@ const id = route?.entry?.id ?? "";
 // frontmatter `tryIt` override).
 const pageId = id.replace(/\.(mdx?|md)$/, "").replace(/\/index$/, "");
 const showTryIt = shouldShowTryIt(pageId, (data as { tryIt?: boolean }).tryIt);
+// The sidebar group this page is the overview of, if any: its title opens with
+// the group's line icon (the same icon as on the home docs map).
+const overviewOf = DOCS_MAP_GROUPS.find((g) => g.overview === `/${pageId}/`)?.name;
 // First-screen Quickstart link on every page except the Quickstart itself
 // (adoption plan Phase 1: Quickstart visible without scrolling at 390 and
 // 1440 px). The header stays Star-only; umami-deep.js fires quickstart_click.
@@ -58,7 +63,7 @@ const { sections: changed } = tocMarks(
 
 <div class="ra-title-row">
   <h1 id="_top" class="ra-page-title" data-page-id={id}>
-    {data.title}{pageMark && <MarkerIcon marker={{ kind: pageMark.kind, version: pageMark.version }} label={pageMark.label} />}
+    {overviewOf && <GroupIcon group={overviewOf} />}{data.title}{pageMark && <MarkerIcon marker={{ kind: pageMark.kind, version: pageMark.version }} label={pageMark.label} />}
   </h1>
   {id && pageId !== "404" && <CopyPage id={id} />}
 </div>

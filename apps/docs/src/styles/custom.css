@@ -2750,6 +2750,15 @@ summary:hover .sl-badge.ra-rollup {
 .ra-title-row > .ra-page-title {
     min-width: 0;
 }
+/* A group's overview page opens with the group's line icon (GroupIcon.astro,
+   decorative). Sized in em so it follows the title at every width. */
+.ra-page-title > .ra-group-icon {
+    width: 0.82em;
+    height: 0.82em;
+    margin-inline-end: 0.35em;
+    vertical-align: -0.08em;
+    color: var(--sl-color-text-accent);
+}
 .ra-title-row > .ra-copy-page {
     margin-top: 1.1rem;
 }

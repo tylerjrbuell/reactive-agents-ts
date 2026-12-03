@@ -14,30 +14,17 @@ related:
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import Diagram from '../../../components/diagrams/Diagram.astro';
 
 Reactive Agents is an open-source TypeScript framework for building agents, built on a controllable, observable harness that runs reliably on local models and frontier APIs. This page is the one place its terms are defined. Other pages link here the first time they use a term; the [glossary](/reference/glossary/) lists every term in one line.
 
 ## The picture
 
-```text
-Reactive Agents (the framework)
-└─ Builder ── builds ──> Agent
-                          └─ runs a Task as a Run (or a Chat as Turns in a Session)
-                              └─ Runtime: the run lifecycle (12 lifecycle phases)
-                                  └─ Harness: everything that governs the model work in a run
-                                      ├─ Strategy: decides how many kernel passes and in what shape
-                                      │   └─ Kernel: the one reasoning loop
-                                      │       └─ Iteration: one model turn, built from kernel capabilities
-                                      │           sense · comprehend · attend · recall · reason · decide · act · verify · reflect · learn
-                                      ├─ Context: context assembly, context profile, compaction, tool surface
-                                      ├─ Guards and gates: guards per iteration; approval gate; the exit gate ends the run
-                                      ├─ Reactive Intelligence: the controller that watches signals and intervenes
-                                      └─ Verification, judgment, grounding
-Observability spans all of it: events, traces, receipts, rax diagnose.
-Cortex is the local studio; rax is the CLI.
-```
+<Diagram name="how-it-fits" />
 
-Read it top down. You configure an agent with the builder. The agent runs a task as a run. The runtime takes each run through its lifecycle, and inside that lifecycle the harness governs what the model does: which strategy, how the kernel loops, what context and tools the model sees, which checks can stop it, and when the run is done.
+A chat works the same way: a session is a sequence of turns, and a turn may contain a run. Cortex (the local studio) and rax (the CLI) sit outside this picture.
+
+Read it from the outside in. You configure an agent with the builder. The agent runs a task as a run. The runtime takes each run through its lifecycle, and inside that lifecycle the harness governs what the model does: which strategy, how the kernel loops, what context and tools the model sees, which checks can stop it, and when the run is done.
 
 ## Product and building
 

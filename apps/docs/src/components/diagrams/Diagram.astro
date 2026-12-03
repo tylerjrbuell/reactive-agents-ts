@@ -1,0 +1,16 @@
+---
+// A docs diagram in an `.mdx` page: <Diagram name="how-it-fits" />.
+// The drawing, caption and text version come from ./index.ts (one renderer
+// for `.mdx` and `.md` pages); the styles are src/styles/diagrams.css.
+// The page's markdown twin carries the text form instead
+// (src/agent-docs/page-markdown.ts).
+import { renderDiagram } from "./index";
+
+interface Props {
+  /** A name from `DIAGRAMS` in ./index.ts. An unknown name fails the build. */
+  name: string;
+}
+const { name } = Astro.props;
+---
+
+<Fragment set:html={renderDiagram(name)} />
