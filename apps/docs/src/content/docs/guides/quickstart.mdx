@@ -237,7 +237,13 @@ console.log(result.output);
 That's the minimum. `.withProvider()` (builder) or `provider` (config) picks the default model for the provider automatically (`claude-sonnet-4-6` for Anthropic). Set `ANTHROPIC_API_KEY` in your environment before running — or use the local tab with [Ollama](https://ollama.com) and no key at all (see the [Local Models guide](../local-models/)).
 
 :::caution[Ran it without a key?]
-With `ANTHROPIC_API_KEY` unset, the run prints a warning that the key is missing, then an authentication error from the provider, then an `AgentRunError` stack trace. The stack is the same missing key, not a framework bug: set the key in `.env` (or export it) and run again. The snippets above stay minimal, so they do not catch errors; in your own code wrap `agent.run()` in `try`/`catch` and print `err.message` for a one-line error. Projects from `rax init` already do this.
+With `ANTHROPIC_API_KEY` unset, `build()` prints a warning that the key is missing. The run then stops before any model call with an `AgentRunError` whose message names the fix, and the process exits with code 1. Node prints a stack trace under the message; the message is the part to read:
+
+```text
+Missing ANTHROPIC_API_KEY for provider "anthropic": no model call was made. Set ANTHROPIC_API_KEY in your environment or .env, or run `rax keys set anthropic` and build with .withProvider("anthropic", { useStoredKey: true }), or switch to provider "ollama" (local, no key).
+```
+
+The check reads the environment (including `.env`). A key saved with `rax keys set` is used only when you build with `.withProvider("anthropic", { useStoredKey: true })`.
 :::
 
 To pin a specific model or add a name:

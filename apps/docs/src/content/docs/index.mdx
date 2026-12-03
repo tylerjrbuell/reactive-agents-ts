@@ -365,9 +365,9 @@ If you're going to spend the time anyway, spend it on **your agent's logic** —
 
 <CardGrid>
     <Card title="Self-healing tool calls" icon="setting">
-        A 4-stage Healing Pipeline runs before every tool execution: tool-name
-        fuzzy match → parameter-name aliasing → path resolution → type
-        coercion. Malformed calls from smaller models get repaired
+        A Healing Pipeline runs before every tool execution: tool-name
+        fuzzy match → parameter-name and argument-structure repair → path
+        resolution → type coercion. Malformed calls from smaller models get repaired
         deterministically instead of failing or burning an LLM reprompt.
         It runs the same way on a local 4B Ollama model and a hosted one.
     </Card>
@@ -421,22 +421,22 @@ Everything below backs the six points above: the same code on any model tier, a 
         no hidden coupling, no surprise state, no wasted resources.
     </Card>
     <Card title="Observable Execution Engine" icon="magnifier">
-        **A run lifecycle of {metrics.phases} lifecycle phases** with `before` / `after` /
-        `on-error` hooks per phase. Every phase emits spans, metrics, and
+        **Every run has {metrics.phases} lifecycle phases**, each with `before` /
+        `after` / `on-error` hooks. Every phase emits spans, metrics, and
         EventBus events. You see what your agent decided, why, in what order, at
         what cost — no manual instrumentation required.
     </Card>
     <Card title="Reasoning, Honestly Scoped" icon="star">
-        **ReAct is the default** on every tier: it is the strategy we measured
-        most. Reflexion, Plan-Execute, Tree-of-Thought, and Code-Action
-        (@experimental) are there for frontier/niche work, not sold as a default
+        **ReAct is the default strategy**; the others are opt-in. Reflexion,
+        Plan-Execute, Tree-of-Thought, and Code-Action (@experimental) are
+        there for frontier/niche work, not sold as a default
         win (heavy strategies trade real cost for parity, and we document them
         that way). Adaptive routes to reactive on local tiers automatically.
         Strategy switching is opt-in, because it showed no measured lift at
         +28% tokens. Register your own.
     </Card>
     <Card title="Same Code on Local Models" icon="setting">
-        The 4-stage Healing Pipeline repairs malformed tool calls
+        The Healing Pipeline repairs malformed tool calls
         deterministically, with no LLM reprompt, and model-adaptive
         context tunes prompts and compaction per tier. The same agent code
         runs on a local Ollama model or a hosted one; results depend on the
@@ -627,7 +627,7 @@ npm create reactive-agent my-agent
 # or bun create reactive-agent my-agent
 ```
 
-Interactive prompts guide you through template (`minimal`, `with-tools`, `streaming`), provider (`anthropic`, `openai`, `google`, `groq`, `xai`, `ollama`), and package manager. Pass `--yes` for zero-prompt CI scaffolding.
+Interactive prompts guide you through template (`minimal`, `with-tools`, `streaming`, `with-structured-output`, `with-approval-gates`, `with-memory`, `cloudflare-worker`), provider (`anthropic`, `openai`, `google`, `groq`, `xai`, `ollama`), and package manager. Pass `--yes` for zero-prompt CI scaffolding.
 
 → [create-reactive-agent](/features/create-reactive-agent)
 
