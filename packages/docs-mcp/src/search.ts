@@ -1,5 +1,5 @@
 import { slugifyHeading as slug } from "./build/markdown.js";
-import type { ContentBundle, DocType } from "./content.js";
+import type { ContentBundle } from "./content.js";
 
 /** What a search can return. */
 export type ContentKind = "docs" | "skills" | "examples";
@@ -16,14 +16,6 @@ export interface SearchHit {
   readonly section?: string;
   readonly snippet: string;
   readonly score: number;
-  /** Docs pages only: the page's Diátaxis kind (tutorial, how-to, reference, explanation). */
-  readonly docType?: DocType;
-  /** Docs pages only, present when true: the page also does a second kind's job. */
-  readonly mixed?: true;
-  /** Docs pages only, present when true: a release-notes page. */
-  readonly releaseNote?: true;
-  /** Docs pages only: the sidebar group, with its sub-group when the page is in one (`Build > Tools`). */
-  readonly group?: string;
 }
 
 /** Search options. */
@@ -37,19 +29,6 @@ export interface SearchOptions {
    * For "closest match" suggestions, where a weak match beats none. Default false.
    */
   readonly loose?: boolean;
-  /**
-   * Keep only docs pages of these Diátaxis kinds. Skills and examples have no kind, so with this set
-   * they are left out.
-   */
-  readonly docTypes?: readonly DocType[];
-  /**
-   * Release notes (the What's New pages). `"auto"` (default): left out unless the query asks for them
-   * (see {@link asksForReleaseNotes}). `"include"`: ranked like any page. `"only"`: nothing else is returned.
-   * `loose` searches include them.
-   */
-  readonly releaseNotes?: "auto" | "include" | "only";
-  /** Set false to rank by text match alone, without the intent boost (see {@link intentOf}). Default true. */
-  readonly intentBoost?: boolean;
 }
 
 interface Field {
@@ -69,8 +48,6 @@ interface Entry {
   readonly id: string;
   readonly title: string;
   readonly url: string | undefined;
-  /** Docs pages only. */
-  readonly doc: { readonly docType: DocType; readonly mixed: boolean; readonly releaseNote: boolean; readonly group: string } | undefined;
   /** title, headings, body */
   readonly fields: readonly [Field, Field, Field];
   readonly sections: readonly Section[];
@@ -116,17 +93,6 @@ const field = (text: string): Field => {
   return { tf, length: tokens.length };
 };
 
-/**
- * Words a reader uses for each kind of page, indexed with the page title. Only the tutorial list goes past
- * the kind's own name: "getting started" and "walkthrough" name no topic, so without it they match nothing useful.
- */
-const KIND_WORDS: Readonly<Record<DocType, string>> = {
-  tutorial: "tutorial walkthrough getting get started",
-  "how-to": "how-to guide",
-  reference: "reference",
-  explanation: "explanation",
-};
-
 /** Split markdown into heading-led sections (fences respected). The first section has no heading. */
 function sections(markdown: string): Section[] {
   const out: Section[] = [];
@@ -161,9 +127,7 @@ export function buildSearchIndex(bundle: ContentBundle): SearchIndex {
       id: d.path,
       title: d.title,
       url: d.url,
-      doc: { docType: d.docType, mixed: d.mixed, releaseNote: d.releaseNote, group: d.subgroup !== "" ? `${d.group} > ${d.subgroup}` : d.group },
-      // The words for the page's kind are searchable with its title: "tutorial" finds the tutorials.
-      fields: [field(`${d.title} ${d.path} ${KIND_WORDS[d.docType]}`), field(d.headings.map((h) => h.text).join("\n")), field(`${d.description}\n${d.body}`)],
+      fields: [field(`${d.title} ${d.path}`), field(d.headings.map((h) => h.text).join("\n")), field(`${d.description}\n${d.body}`)],
       sections: sections(`${d.description}\n\n${d.body}`),
     });
   for (const s of bundle.skills)
@@ -172,7 +136,6 @@ export function buildSearchIndex(bundle: ContentBundle): SearchIndex {
       id: s.name,
       title: s.name,
       url: undefined,
-      doc: undefined,
       fields: [field(s.name), field(s.headings.map((h) => h.text).join("\n")), field(`${s.description}\n${s.body}`)],
       sections: sections(`${s.description}\n\n${s.body}`),
     });
@@ -182,7 +145,6 @@ export function buildSearchIndex(bundle: ContentBundle): SearchIndex {
       id: e.path,
       title: e.title,
       url: undefined,
-      doc: undefined,
       fields: [field(`${e.title} ${e.path}`), field(e.summary), field(e.source)],
       sections: [{ heading: "", anchor: "", text: `${e.summary}\n\n${e.source}`, terms: new Set(tokenize(e.source)) }],
     });
@@ -241,60 +203,6 @@ const MIN_IDF_COVERAGE = 1 / 3;
 /** Relevance floor, part 2: a hit must score at least this share of the best hit's score. */
 const MIN_RELATIVE_SCORE = 0.6;
 
-/** What a query is after, as far as its wording shows: the kind of page that fits, and the next best. */
-export interface QueryIntent {
-  readonly docType: DocType;
-  /** A second kind that also fits (a tutorial for a how-to question, and the reverse). */
-  readonly alsoFits?: DocType;
-}
-
-const TUTORIAL_INTENT = /\b(getting started|get started|tutorial|walk-?through|step[- ]by[- ]step|first)\b/;
-const EXPLANATION_INTENT = /^\s*(what is|what are|what's|whats|why)\b|\bhow (does|do)\b.*\bworks?\b|\bconcepts?\b|\bdifferences?\b|\bvs\.?(\s|$)|\bversus\b|\bexplain/;
-const HOW_TO_INTENT = /\bhow (do|can|should|would) (i|we|you)\b|\bhow to\b|\b(add|set ?up|connect|configure|enable|install|deploy)\b/;
-/** An API name or flag, case-sensitive: `.withTools()`, `withMCP`, `maxIterations`, `AgentResult`, `run()`, `max_tokens`, `--provider`. */
-const API_NAME = /\bwith[A-Z]\w*|(^|\s)--?[a-z][\w-]*|\w\(\)|\b[a-z]+[A-Z]\w*|\b[A-Z][a-z0-9]+[A-Z]\w*|\b[a-z]+_[a-z_]+\b/;
-const REFERENCE_INTENT = /\b(flags?|signature|parameters?)\b/;
-
-/**
- * Read the intent of a query from its wording alone. Checked in this order; the first match wins:
- * 1. tutorial: "getting started", "first", "tutorial", "walkthrough", "step by step".
- * 2. explanation: "what is", "why", "how does ... work", "concept", "difference", "vs", "explain".
- * 3. how-to: "how do I", "how to", "add", "set up", "connect", "configure", "enable", "install", "deploy".
- * 4. reference: an API name or flag (`.withTools()`, `withMCP`, `maxIterations`, `--provider`, `run()`),
- *    or "flags", "signature", "parameters".
- *
- * `undefined` when none applies: plain topic words carry no intent and get no boost.
- */
-export function intentOf(query: string): QueryIntent | undefined {
-  const q = query.slice(0, MAX_QUERY_CHARS);
-  const lower = q.toLowerCase();
-  if (TUTORIAL_INTENT.test(lower)) return { docType: "tutorial", alsoFits: "how-to" };
-  if (EXPLANATION_INTENT.test(lower)) return { docType: "explanation" };
-  if (HOW_TO_INTENT.test(lower)) return { docType: "how-to", alsoFits: "tutorial" };
-  if (API_NAME.test(q) || REFERENCE_INTENT.test(lower)) return { docType: "reference" };
-  return undefined;
-}
-
-/**
- * Intent boost: a docs page of the kind the query is after scores 15% higher, and a page of the next-best
- * kind, or a `mixed` page (it does a second kind's job too), 7% higher. Small on purpose: it reorders
- * results whose text scores are within that margin and cannot lift a weak match over a strong one.
- */
-const INTENT_BOOST = 1.15;
-const INTENT_BOOST_SECOND = 1.07;
-
-const RELEASE_NOTES_QUERY =
-  /\bv?\d+\.\d+(\.\d+)?\b|\breleases?\b|\breleased\b|\bchange-?log\b|\bwhat'?s new\b|\bbreaking\b|\bupgrad(e|es|ed|ing)\b|\bmigrat(e|es|ed|ing|ion)\b/i;
-
-/**
- * True when a query asks for release notes: it names a version (`0.19`, `v0.20.0`) or says release,
- * changelog, what's new, breaking, upgrade or migrate. Otherwise release notes are left out of results:
- * they repeat every feature name, so they would crowd out the page that documents the feature.
- */
-export function asksForReleaseNotes(query: string): boolean {
-  return RELEASE_NOTES_QUERY.test(query.slice(0, MAX_QUERY_CHARS));
-}
-
 /** True when `a` and `b` differ by at most one insertion, deletion, substitution or swap of two adjacent letters. */
 function withinOneEdit(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
@@ -328,10 +236,6 @@ function resolveTerm(index: SearchIndex, term: string): string {
  * A relevance floor applies unless `options.loose` is set: a hit must match at least half of the query's
  * words (or its rare ones) and score at least 60% of the best hit. So a query the bundle cannot answer returns
  * few or no hits instead of `limit` weak ones.
- *
- * Docs pages carry their Diátaxis kind. The query's wording picks an intent ({@link intentOf}) and pages of
- * the fitting kind get a small, bounded boost. Release notes are left out unless the query asks for them
- * ({@link asksForReleaseNotes}) or `options.releaseNotes` says otherwise. `options.docTypes` filters by kind.
  */
 export function search(index: SearchIndex, query: string, options: SearchOptions = {}): SearchHit[] {
   const limit = Math.max(1, Math.min(options.limit ?? 5, 50));
@@ -341,24 +245,9 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
   const idf = new Map(terms.map((t) => [t, idfOf(index, t)]));
   const totalIdf = terms.reduce((sum, t) => sum + (idf.get(t) ?? 0), 0);
 
-  const docTypes = options.docTypes !== undefined ? new Set(options.docTypes) : undefined;
-  const releaseNotes = options.releaseNotes ?? "auto";
-  const withReleaseNotes = releaseNotes !== "auto" || options.loose === true || asksForReleaseNotes(query);
-  const intent = options.intentBoost === false ? undefined : intentOf(query);
-  const boostOf = (doc: Entry["doc"]): number => {
-    if (intent === undefined || doc === undefined) return 1;
-    if (doc.docType === intent.docType) return INTENT_BOOST;
-    return doc.docType === intent.alsoFits || doc.mixed ? INTENT_BOOST_SECOND : 1;
-  };
-
   let scored: { entry: Entry; score: number }[] = [];
   for (const entry of index.entries) {
     if (!kinds.has(entry.kind)) continue;
-    if ((docTypes !== undefined || releaseNotes === "only") && entry.doc === undefined) continue;
-    if (entry.doc !== undefined) {
-      if (docTypes !== undefined && !docTypes.has(entry.doc.docType)) continue;
-      if (entry.doc.releaseNote ? !withReleaseNotes : releaseNotes === "only") continue;
-    }
     let score = 0;
     let matched = 0;
     let covered = 0;
@@ -381,7 +270,7 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
     if (score <= 0) continue;
     const covers = matched >= MIN_WORD_COVERAGE * terms.length || covered >= MIN_IDF_COVERAGE * totalIdf;
     if (options.loose !== true && !covers) continue;
-    scored.push({ entry, score: score * KIND_WEIGHTS[entry.kind] * boostOf(entry.doc) });
+    scored.push({ entry, score: score * KIND_WEIGHTS[entry.kind] });
   }
   scored.sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
   if (options.loose !== true) {
@@ -411,14 +300,6 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
       ...(section !== undefined ? { section } : {}),
       snippet: best !== undefined ? snippetOf(best, byIdf) : "",
       score: Math.round(score * 100) / 100,
-      ...(entry.doc !== undefined
-        ? {
-            docType: entry.doc.docType,
-            ...(entry.doc.mixed ? { mixed: true as const } : {}),
-            ...(entry.doc.releaseNote ? { releaseNote: true as const } : {}),
-            ...(entry.doc.group !== "" ? { group: entry.doc.group } : {}),
-          }
-        : {}),
     };
   });
 }

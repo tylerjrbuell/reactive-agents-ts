@@ -9,8 +9,6 @@
  */
 export {
   BUNDLED_CONTENT_URLS,
-  DOC_TYPES,
-  isDocType,
   loadBundledContent,
   loadContentFile,
   parseContentBundle,
@@ -18,27 +16,14 @@ export {
   type ContentError,
   type ContentResult,
   type DocPage,
-  type DocType,
   type ExampleEntry,
   type Heading,
   type SkillEntry,
 } from "./content.js";
-export {
-  asksForReleaseNotes,
-  buildSearchIndex,
-  intentOf,
-  search,
-  tokenize,
-  type ContentKind,
-  type QueryIntent,
-  type SearchHit,
-  type SearchIndex,
-  type SearchOptions,
-} from "./search.js";
+export { buildSearchIndex, search, tokenize, type ContentKind, type SearchHit, type SearchIndex, type SearchOptions } from "./search.js";
 export {
   attributedUrl,
   createDocsServer,
-  DOC_TYPE_FILTERS,
   DOCS_ATTRIBUTION,
   normalizeDocPath,
   normalizeExamplePath,

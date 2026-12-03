@@ -5,8 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { collectContent, collectExamples, exampleExclusion } from "../src/build/collect.js";
-import { DOC_TYPES, type ContentBundle } from "../src/content.js";
-import { asksForReleaseNotes, buildSearchIndex, intentOf, search } from "../src/search.js";
+import type { ContentBundle } from "../src/content.js";
 import { createDocsServer } from "../src/server.js";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../..");
@@ -41,31 +40,6 @@ const QUERIES: readonly { readonly query: string; readonly top3: readonly string
   { query: "strem tokens", top3: ["cookbook/streaming-responses", "features/streaming"], example: ["streaming/23-token-streaming.ts"] },
 ];
 
-/**
- * Kind-aware ranking: the wording of a question says which kind of page fits, and that kind comes first.
- * `docType`: the Diátaxis kind of the FIRST `search_docs` result (all content kinds searched).
- * `top`: when set, the first result is this page.
- */
-const KIND_QUERIES: readonly { readonly query: string; readonly docType: string; readonly top?: string }[] = [
-  // "how do I / how to / add / connect": a how-to guide.
-  { query: "how do I add approval", docType: "how-to", top: "guides/durable-hitl" },
-  { query: "how to connect an MCP server", docType: "how-to" },
-  { query: "how do I add guardrails", docType: "how-to", top: "guides/guardrails" },
-  { query: "how do I stream tokens", docType: "how-to" },
-  // A bare API name or flag: the reference page.
-  { query: ".withReasoning()", docType: "reference", top: "reference/builder-api/reasoning-and-tools" },
-  { query: "withTools", docType: "reference", top: "reference/builder-api/reasoning-and-tools" },
-  { query: "rax run --provider", docType: "reference" },
-  // "what is / how does ... work / difference": an explanation.
-  { query: "what is the harness", docType: "explanation" },
-  { query: "how does the kernel work", docType: "explanation" },
-  { query: "difference between reasoning strategies", docType: "explanation" },
-  // "getting started / first / tutorial / walkthrough": a tutorial.
-  { query: "getting started", docType: "tutorial", top: "guides/quickstart" },
-  { query: "first agent tutorial", docType: "tutorial", top: "guides/your-first-agent" },
-  { query: "walkthrough build an agent", docType: "tutorial" },
-];
-
 /** Queries with nothing in the bundle that answers them. */
 const NO_MATCH = ["quantum banana spreadsheet", "kubernetes helm chart", "zzqqxxnotaword"] as const;
 
@@ -82,11 +56,6 @@ interface Hit {
   readonly id: string;
   readonly title: string;
   readonly snippet: string;
-  readonly score: number;
-  readonly docType?: string;
-  readonly mixed?: boolean;
-  readonly releaseNote?: boolean;
-  readonly group?: string;
 }
 interface ExampleRow {
   readonly path: string;
@@ -110,7 +79,7 @@ const listExamples = async (query?: string): Promise<readonly ExampleRow[]> =>
   ((await call("list_examples", query === undefined ? {} : { query })).structuredContent as { examples: ExampleRow[] }).examples;
 
 beforeAll(async () => {
-  const collected = await collectContent(REPO_ROOT, "0.0.0-test");
+  const collected = collectContent(REPO_ROOT, "0.0.0-test");
   if ("_tag" in collected) throw new Error(collected.message);
   bundle = collected;
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -135,127 +104,6 @@ describe("coding-agent query table", () => {
       expect(example).toContain(first);
     });
   }
-});
-
-describe("kind-aware ranking", () => {
-  for (const q of KIND_QUERIES) {
-    test(`search_docs("${q.query}") puts a ${q.docType} page first`, async () => {
-      const first = (await searchDocs(q.query))[0];
-      expect({ id: first?.id, kind: first?.kind, docType: first?.docType }).toMatchObject({ kind: "docs", docType: q.docType });
-      if (q.top !== undefined) expect(first?.id).toBe(q.top);
-    });
-  }
-
-  test("intentOf reads the kind a query is after from its wording, and nothing from plain topic words", () => {
-    const kindOf = (q: string): string | undefined => intentOf(q)?.docType;
-    expect(["how do I add approval", "how to deploy", "set up memory", "connect an MCP server", "configure the gateway"].map(kindOf)).toEqual(
-      Array.from({ length: 5 }, () => "how-to"),
-    );
-    expect(["withMCP", ".withTools()", "maxIterations", "rax run --provider", "AgentResult", "agent.run()", "rax serve flags"].map(kindOf)).toEqual(
-      Array.from({ length: 7 }, () => "reference"),
-    );
-    expect(["what is the harness", "why durable execution", "how does the kernel work", "difference between strategies", "kernel concept"].map(kindOf)).toEqual(
-      Array.from({ length: 5 }, () => "explanation"),
-    );
-    expect(["getting started", "my first agent", "memory tutorial", "walkthrough"].map(kindOf)).toEqual(Array.from({ length: 4 }, () => "tutorial"));
-    // An intent phrase wins over an API name in the same question: the caller wants steps, not the signature.
-    expect(kindOf("how do I use withMCP")).toBe("how-to");
-    expect(["memory", "streaming", "cost budget limit", "Ollama without an API key", "durable run resume after crash"].map(kindOf)).toEqual(
-      Array.from({ length: 5 }, () => undefined),
-    );
-  });
-
-  test("search_docs reports the intent it ranked with", async () => {
-    const intentFor = async (query: string): Promise<unknown> => ((await call("search_docs", { query })).structuredContent as { intent: unknown }).intent;
-    expect(await intentFor("how do I add approval")).toBe("how-to");
-    expect(await intentFor("memory")).toBeNull();
-  });
-
-  test("the boost is bounded: it reorders near-ties and never lifts a weak match over a strong one", () => {
-    const index = buildSearchIndex(bundle);
-    const typeOf = new Map(bundle.docs.map((d) => [d.path, d.docType]));
-    for (const { query } of KIND_QUERIES) {
-      const intent = intentOf(query);
-      expect(intent).toBeDefined();
-      const raw = new Map(search(index, query, { limit: 50, intentBoost: false }).map((h) => [h.id, h.score]));
-      for (const h of search(index, query, { limit: 50 })) {
-        const before = raw.get(h.id);
-        if (before === undefined) continue;
-        // Scores are rounded to 2 decimals, so allow that much slack.
-        const ratio = h.score / before;
-        const max = h.kind === "docs" && typeOf.get(h.id) === intent?.docType ? 1.15 : h.kind === "docs" ? 1.07 : 1;
-        expect({ query, id: h.id, ok: ratio >= 0.99 && ratio <= max + 0.01 }).toEqual({ query, id: h.id, ok: true });
-      }
-    }
-    // A bare API name is a reference question, but the guide named for it leads the reference page by more
-    // than the boost: the guide stays first and the reference page moves up without passing it.
-    const ids = search(index, "withGuardrails", { limit: 5 }).map((h) => h.id);
-    expect(ids[0]).toBe("guides/guardrails");
-    expect(ids).toContain("reference/builder-api/safety-and-quality");
-    // No intent, no boost: the ranking is the plain text ranking.
-    expect(search(index, "memory", { limit: 10 })).toEqual(search(index, "memory", { limit: 10, intentBoost: false }));
-  });
-
-  for (const docType of DOC_TYPES) {
-    test(`search_docs with docType "${docType}" returns only ${docType} pages`, async () => {
-      const seen: Hit[] = [];
-      for (const query of ["memory", "tools", "how do I add approval", "withMCP", "getting started", "what is the harness"]) {
-        const r = await call("search_docs", { query, limit: 20, docType });
-        expect(r.isError).toBeFalsy();
-        seen.push(...(r.structuredContent as { results: Hit[] }).results);
-      }
-      expect(seen.length).toBeGreaterThan(5);
-      expect(seen.filter((h) => h.kind !== "docs" || h.docType !== docType).map((h) => `${h.id} (${h.kind}, ${h.docType ?? "-"})`)).toEqual([]);
-      // Each hit also names its sidebar group (the home page has none), and the text row states the kind.
-      expect(seen.filter((h) => (h.group ?? "") === "" && h.id !== "index").map((h) => h.id)).toEqual([]);
-      const row = (await call("search_docs", { query: "memory", docType })).content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
-      expect(row).toContain(`[docs: ${docType}`);
-    });
-  }
-
-  test("docType is validated, and does not combine with a non-docs kind", async () => {
-    const code = (r: CallToolResult): string | undefined => (r.structuredContent as { error?: { code?: string } } | undefined)?.error?.code;
-    expect(code(await call("search_docs", { query: "memory", docType: "guide" }))).toBe("invalid_params");
-    expect(code(await call("search_docs", { query: "memory", docType: "how-to", kind: "skills" }))).toBe("invalid_params");
-    expect((await call("search_docs", { query: "memory", docType: "how-to", kind: "docs" })).isError).toBeFalsy();
-  });
-});
-
-describe("release notes stay out of results unless asked for", () => {
-  const notesIn = (hits: readonly Hit[]): string[] => hits.filter((h) => h.releaseNote === true || h.id.startsWith("guides/whats-new")).map((h) => h.id);
-
-  test("no table query returns a release-notes page", async () => {
-    for (const { query } of [...QUERIES, ...KIND_QUERIES]) expect({ query, notes: notesIn(await searchDocs(query, 20)) }).toEqual({ query, notes: [] });
-    // These two returned release notes in the top 5 before the rule.
-    expect(notesIn(await searchDocs("how does the kernel work", 20))).toEqual([]);
-    expect(notesIn(await searchDocs("why durable execution", 20))).toEqual([]);
-  });
-
-  test("a query that names a version, a release, the changelog, what's new, breaking changes or an upgrade gets them", async () => {
-    for (const query of ["what changed in 0.19", "v0.19 release", "changelog", "what's new", "breaking changes", "upgrade from 0.18"]) {
-      expect(asksForReleaseNotes(query)).toBe(true);
-      expect({ query, found: notesIn(await searchDocs(query, 20)).length > 0 }).toEqual({ query, found: true });
-    }
-    expect((await searchDocs("what is new in 0.19"))[0]?.id).toBe("guides/whats-new/v0-19");
-    for (const query of ["durable run resume after crash", "how does the kernel work", "memory"]) expect(asksForReleaseNotes(query)).toBe(false);
-  });
-
-  test('docType "release-notes" returns only release notes, for any query; the reference filter leaves them out', async () => {
-    const only = ((await call("search_docs", { query: "durable execution", limit: 20, docType: "release-notes" })).structuredContent as { results: Hit[] }).results;
-    expect(only.length).toBeGreaterThan(0);
-    expect(only.filter((h) => h.releaseNote !== true).map((h) => h.id)).toEqual([]);
-    expect(only.every((h) => h.docType === "reference")).toBe(true);
-    const reference = ((await call("search_docs", { query: "durable execution", limit: 20, docType: "reference" })).structuredContent as { results: Hit[] }).results;
-    expect(notesIn(reference)).toEqual([]);
-  });
-
-  test("get_doc still serves a release-notes page, and a mistyped path still suggests one", async () => {
-    const page = await call("get_doc", { path: "guides/whats-new/v0-19" });
-    expect(page.isError).toBeFalsy();
-    expect(page.content.map((c) => (c.type === "text" ? c.text : "")).join("\n")).toContain("Kind: reference, release notes | Help & More");
-    const missing = await call("get_doc", { path: "guides/whats-new/v0-19-detail" });
-    expect((missing.structuredContent as { error: { suggestions: string[] } }).error.suggestions.some((s) => s.startsWith("guides/whats-new"))).toBe(true);
-  });
 });
 
 describe("example index holds only runnable, user-facing entry files", () => {

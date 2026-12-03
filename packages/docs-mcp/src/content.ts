@@ -8,18 +8,6 @@ export interface Heading {
   readonly anchor: string;
 }
 
-/**
- * The four Diátaxis kinds a docs page can be (its `type` frontmatter): tutorial (a lesson to follow),
- * how-to (steps to one goal), reference (facts to look up), explanation (how and why it works).
- * The docs site owns the list (`apps/docs/src/content/doc-kinds.ts`); a test pins the two together.
- * Called `DocType` here because `kind` already means docs / skills / examples in this package.
- */
-export const DOC_TYPES = ["tutorial", "how-to", "reference", "explanation"] as const;
-export type DocType = (typeof DOC_TYPES)[number];
-
-/** True when `value` is one of the four {@link DOC_TYPES}. */
-export const isDocType = (value: unknown): value is DocType => typeof value === "string" && (DOC_TYPES as readonly string[]).includes(value);
-
 /** One docs-site page, as plain markdown (frontmatter, MDX imports and components stripped). */
 export interface DocPage {
   /** Route path, e.g. `guides/tools/mcp-tools`; the root page is `index`. */
@@ -30,20 +18,6 @@ export interface DocPage {
   readonly url: string;
   readonly headings: readonly Heading[];
   readonly body: string;
-  /** The page's Diátaxis kind (`type` frontmatter). */
-  readonly docType: DocType;
-  /** The page does a second kind's job too (`mixed: true` frontmatter); `docType` is the dominant kind. */
-  readonly mixed: boolean;
-  /** The What's New page or a per-release page under it. Left out of search unless asked for. */
-  readonly releaseNote: boolean;
-  /** Top-level sidebar group, e.g. `Build`. Empty for a page outside the sidebar (the home page). */
-  readonly group: string;
-  /** Sub-group path inside `group`, e.g. `Tools`; empty when the page is a direct item of the group. */
-  readonly subgroup: string;
-  /** 1-based place among the group's pages in sidebar reading order; 0 outside the sidebar. */
-  readonly position: number;
-  /** The page is its group's overview: the first link of the group. */
-  readonly overview: boolean;
 }
 
 /** One consumer skill (`apps/docs/skills/<name>/SKILL.md`). */
@@ -67,13 +41,10 @@ export interface ExampleEntry {
 
 /** The content bundle `scripts/build-content.ts` writes to `generated/content.json`. */
 export interface ContentBundle {
-  /** 2 since docs pages carry their kind and sidebar place; a format 1 bundle is rejected. */
-  readonly format: 2;
+  readonly format: 1;
   /** Package version the content was built with (lockstep with `reactive-agents`). */
   readonly version: string;
   readonly docsBaseUrl: string;
-  /** Top-level sidebar groups of the docs site, in sidebar order. */
-  readonly groups: readonly string[];
   readonly docs: readonly DocPage[];
   readonly skills: readonly SkillEntry[];
   readonly examples: readonly ExampleEntry[];
@@ -110,14 +81,7 @@ const isHeading = (v: unknown): v is Heading => isRecord(v) && typeof v["depth"]
 const headingsOk = (v: Record<string, unknown>): boolean => Array.isArray(v["headings"]) && v["headings"].every(isHeading);
 
 const isDocPage = (v: unknown): v is DocPage =>
-  isRecord(v) &&
-  stringsOk(v, ["path", "title", "description", "url", "body", "group", "subgroup"]) &&
-  headingsOk(v) &&
-  isDocType(v["docType"]) &&
-  typeof v["mixed"] === "boolean" &&
-  typeof v["releaseNote"] === "boolean" &&
-  typeof v["overview"] === "boolean" &&
-  typeof v["position"] === "number";
+  isRecord(v) && stringsOk(v, ["path", "title", "description", "url", "body"]) && headingsOk(v);
 const isSkill = (v: unknown): v is SkillEntry => isRecord(v) && stringsOk(v, ["name", "description", "body"]) && headingsOk(v);
 const isExample = (v: unknown): v is ExampleEntry =>
   isRecord(v) && stringsOk(v, ["path", "title", "summary", "source"]) && (v["language"] === "typescript" || v["language"] === "markdown");
@@ -126,14 +90,13 @@ const isExample = (v: unknown): v is ExampleEntry =>
 export function parseContentBundle(raw: unknown): ContentResult {
   const invalid = (message: string): ContentError => ({ _tag: "ContentError", reason: "invalid", message });
   if (!isRecord(raw)) return invalid("content bundle is not an object");
-  const { format, version, docsBaseUrl, groups, docs, skills, examples } = raw;
-  if (format !== 2) return invalid(`unsupported content format ${String(format)} (this server reads format 2; rebuild the bundle)`);
+  const { format, version, docsBaseUrl, docs, skills, examples } = raw;
+  if (format !== 1) return invalid(`unsupported content format ${String(format)}`);
   if (!isString(version) || !isString(docsBaseUrl)) return invalid("content bundle lacks version or docsBaseUrl");
-  if (!Array.isArray(groups) || !groups.every(isString)) return invalid("content bundle has a malformed groups list");
   if (!Array.isArray(docs) || !docs.every(isDocPage)) return invalid("content bundle has a malformed docs list");
   if (!Array.isArray(skills) || !skills.every(isSkill)) return invalid("content bundle has a malformed skills list");
   if (!Array.isArray(examples) || !examples.every(isExample)) return invalid("content bundle has a malformed examples list");
-  return { _tag: "Ok", bundle: { format, version, docsBaseUrl, groups, docs, skills, examples } };
+  return { _tag: "Ok", bundle: { format, version, docsBaseUrl, docs, skills, examples } };
 }
 
 /** Read and validate a content bundle from a file. */
