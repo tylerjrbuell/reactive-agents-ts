@@ -1,6 +1,6 @@
 {
   "tests": 20700,
-  "testFiles": 2805,
+  "testFiles": 2806,
   "grandTotal": 42,
   "updated": "2026-11-17",
   "_note": "`tests` and `updated`: rounded-down floor of the latest full-suite run on dev (`bun run repo test --all`, 2026-11-17: 20,757 passing). Displayed as '20,700+'. Do not use the 23,602 figure (double-counted). NOT auto-refreshed by CI; update manually after a full run when the count moves. `testFiles` and `grandTotal` are a snapshot refreshed only by the release sync (`metrics:sync-readme`, apps/docs/scripts/sync-readme-metrics.ts) from metrics.json; they may be a few files behind the tree between syncs."
