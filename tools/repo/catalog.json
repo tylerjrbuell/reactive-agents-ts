@@ -611,6 +611,34 @@
       "invoke": "bun run --cwd apps/cortex screenshots:docs"
     },
     {
+      "id": "apps/cortex/scripts/docs-screenshots/seed-mcp.ts",
+      "path": "apps/cortex/scripts/docs-screenshots/seed-mcp.ts",
+      "kind": "test-support",
+      "summary": "Seeds the fake MCP servers for the demo Cortex screenshots",
+      "invoke": "bun run --cwd apps/cortex screenshots:docs"
+    },
+    {
+      "id": "apps/cortex/scripts/docs-screenshots/seed-studio.ts",
+      "path": "apps/cortex/scripts/docs-screenshots/seed-studio.ts",
+      "kind": "test-support",
+      "summary": "Seeds evals, budgets, variables, toolsets and reruns for the demo Cortex",
+      "invoke": "bun run --cwd apps/cortex screenshots:docs"
+    },
+    {
+      "id": "apps/cortex/scripts/docs-screenshots/seed-studio-http.ts",
+      "path": "apps/cortex/scripts/docs-screenshots/seed-studio-http.ts",
+      "kind": "test-support",
+      "summary": "HTTP helpers the studio screenshot seed uses against the demo Cortex",
+      "invoke": "bun run --cwd apps/cortex screenshots:docs"
+    },
+    {
+      "id": "apps/cortex/scripts/docs-screenshots/freshness.ts",
+      "path": "apps/cortex/scripts/docs-screenshots/freshness.ts",
+      "kind": "test-support",
+      "summary": "Reports how many Cortex UI commits landed after the screenshots' capture commit",
+      "invoke": "bun run repo test apps/cortex/tests/docs-screenshots.test.ts"
+    },
+    {
       "id": "apps/cortex/scripts/docs-screenshots/seed-chat.ts",
       "path": "apps/cortex/scripts/docs-screenshots/seed-chat.ts",
       "kind": "test-support",

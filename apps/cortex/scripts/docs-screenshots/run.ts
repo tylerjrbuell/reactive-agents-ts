@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
+import { sourcesNewerThanBuild, uiHeadCommit, uiUncommitted } from "./freshness.js";
 import { MASKS, SHOTS, VIEWPORT, type CropBox, type Dataset, type Shot, type ShotContext } from "./shots.js";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -45,6 +46,8 @@ const demoEnv = (): Record<string, string> => ({
   XDG_DATA_HOME: join(demoDir, ".local", "share"),
   DEMO_DIR: demoDir,
   DEMO_PORT: String(port),
+  // The server prints its own timezone and clock ({{timezone}}, {{datetime}} on Lab > Variables): never the machine's.
+  TZ: "UTC",
 });
 
 /** playwright-core: the repo's own install when there is one, else the bun cache copy (see README). */
@@ -70,10 +73,24 @@ async function healthy(): Promise<boolean> {
   }
 }
 
-async function sh(script: string, label: string): Promise<void> {
+/** Run a seed script in the demo environment; returns what it printed (a seed ends with one JSON object). */
+async function sh(script: string, label: string): Promise<string> {
   const p = Bun.spawn(["bun", "run", join(here, script)], { cwd: cortexRoot, env: demoEnv(), stdout: "pipe", stderr: "pipe" });
-  const [code, err] = await Promise.all([p.exited, new Response(p.stderr).text(), new Response(p.stdout).text()]);
+  const [code, err, stdout] = await Promise.all([p.exited, new Response(p.stderr).text(), new Response(p.stdout).text()]);
   if (code !== 0) throw new Error(`${label} failed (exit ${code}):\n${err.slice(-1500)}`);
+  return stdout;
+}
+
+/** The last JSON object a seed printed, as string values (ids the shots navigate to). */
+function seedOutput(stdout: string): Record<string, string> {
+  const start = stdout.lastIndexOf("\n{");
+  try {
+    const parsed: unknown = JSON.parse(stdout.slice(start < 0 ? stdout.indexOf("{") : start + 1));
+    if (parsed === null || typeof parsed !== "object") return {};
+    return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, String(v)]));
+  } catch {
+    return {};
+  }
 }
 
 /** Start the demo server; retries (a dist rebuild by another session can briefly break imports). */
@@ -91,6 +108,26 @@ async function startServer(): Promise<ReturnType<typeof Bun.spawn>> {
   throw new Error("demo Cortex did not start (3 attempts)");
 }
 
+// The shots show `ui/build`. A build older than the UI source would be captured and stamped as current: refuse it.
+{
+  const newer = sourcesNewerThanBuild(cortexRoot);
+  if (newer === undefined) {
+    console.error("no built UI (ui/build). Run `bun run --cwd apps/cortex build:ui` first.");
+    process.exit(2);
+  }
+  if (newer.length > 0 && !args.includes("--allow-stale-build")) {
+    console.error(`the built UI is older than ${newer.length} source file(s), e.g. ${newer.slice(0, 3).join(", ")}.`);
+    console.error("Run `bun run --cwd apps/cortex build:ui` first (or pass --allow-stale-build to capture it anyway).");
+    process.exit(2);
+  }
+}
+/** The UI commit this run's images show (stamped on each captured shot; the freshness test reads it). */
+const uiCommit = uiHeadCommit(repoRoot) ?? null;
+{
+  const dirty = uiUncommitted(repoRoot);
+  if (dirty.length > 0) console.warn(`CHECK: ${dirty.length} UI source file(s) have uncommitted changes; the images show them, the stamped commit ${uiCommit} does not.`);
+}
+
 const selected = SHOTS.filter((s) => (only ? only.includes(s.id) : includePending || s.status === "stable"));
 if (selected.length === 0) {
   console.error(`no shots selected (known: ${SHOTS.map((s) => `${s.id}${s.status === "pending" ? " (pending)" : ""}`).join(", ")})`);
@@ -99,11 +136,13 @@ if (selected.length === 0) {
 
 type Result = { shot: Shot; png: Buffer; file: string; bytes: number; crop?: CropBox };
 const results: Result[] = [];
+/** Shots whose capture threw (`id: first line of the error`). Their old image and manifest entry stay. */
+const failures: string[] = [];
 const pw = loadPlaywright();
 const browser = await pw.chromium.launch({ headless: true });
 
 /** Capture one shot in a fresh browser context. */
-async function capture(shot: Shot, ctxInfo: Pick<ShotContext, "sessionId" | "runId">): Promise<void> {
+async function capture(shot: Shot, ctxInfo: Pick<ShotContext, "sessionId" | "runId" | "seeded">): Promise<void> {
   const full = shot.motion === "full";
   const ctx = await browser.newContext({
     viewport: { width: shot.width ?? VIEWPORT.width, height: shot.height ?? VIEWPORT.height },
@@ -124,12 +163,16 @@ async function capture(shot: Shot, ctxInfo: Pick<ShotContext, "sessionId" | "run
     await page.screenshot({ path: `${evidence}.png` }).catch(() => undefined);
     writeFileSync(`${evidence}.txt`, await page.evaluate(() => document.body.innerText).catch(() => ""));
     console.error(`shot ${shot.id} failed; evidence: ${evidence}.png/.txt (demo dir is wiped on the next run)`);
+    await ctx.close().catch(() => undefined);
     throw e;
   }
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   // No toasts (they carry run ids), no caret. Dynamic text is replaced with fixed values (shots.ts MASKS).
   // No chat speed readout either (tok/s, TTFT): it exists only when timing resolved, so it differs run to run.
-  await page.addStyleTag({ content: "*{caret-color:transparent!important}.z-toast{display:none!important}[data-testid=turn-speed]{display:none!important}" });
+  // The toast stack is the framework's Toaster (`.ra-toaster`, @reactive-agents/svelte) since 2026-12-01; a shot that
+  // is about a toast keeps it with `showToasts`.
+  const hideToasts = shot.showToasts ? "" : ".ra-toaster{display:none!important}";
+  await page.addStyleTag({ content: `*{caret-color:transparent!important}${hideToasts}[data-testid=turn-speed]{display:none!important}` });
   await page.evaluate((masks) => {
     const rules = masks.map(([src, to]) => [new RegExp(src, "g"), to] as const);
     const fix = (s: string): string => rules.reduce((acc, [re, to]) => acc.replace(re, to), s);
@@ -182,10 +225,14 @@ async function runDataset(dataset: Dataset, shots: readonly Shot[]): Promise<voi
   const seeded = dataset === "demo" || dataset === "board";
   if (seeded) await sh("seed.ts", "seed");
   if (dataset === "chat") await sh("seed-chat.ts", "seed-chat");
+  // `studio`: desk runs first (scripted turns are not on any HTTP route), then everything the API owns.
+  if (dataset === "studio") await sh("seed-studio.ts", "seed-studio");
   const server = await startServer();
   try {
     const ids = new Map<string, string>();
     let failedRunId = "";
+    let seededIds: Record<string, string> = {};
+    if (dataset === "studio") seededIds = seedOutput(await sh("seed-studio-http.ts", "seed-studio-http"));
     if (dataset === "chat") {
       const list = (await (await fetch(`${base}/api/chat/sessions`)).json()) as Array<{ sessionId: string; name: string }>;
       for (const s of list) ids.set(s.name, s.sessionId);
@@ -208,8 +255,20 @@ async function runDataset(dataset: Dataset, shots: readonly Shot[]): Promise<voi
         if (!failedRunId) throw new Error("no failed run was seeded");
         return failedRunId;
       },
+      seeded: (key: string): string => {
+        const id = seededIds[key];
+        if (!id) throw new Error(`the ${dataset} seed printed no "${key}"`);
+        return id;
+      },
     };
-    for (const shot of shots) await capture(shot, info);
+    // One failed shot does not lose the rest: it is listed at the end and the run exits non-zero.
+    for (const shot of shots) {
+      try {
+        await capture(shot, info);
+      } catch (e) {
+        failures.push(`${shot.id}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+      }
+    }
   } finally {
     try { server.kill(); } catch { /* gone */ }
   }
@@ -220,6 +279,10 @@ try {
   await runDataset("demo", selected.filter((s) => s.dataset === undefined || s.dataset === "demo"));
   await runDataset("board", selected.filter((s) => s.dataset === "board"));
   await runDataset("chat", selected.filter((s) => s.dataset === "chat"));
+  await runDataset("studio", selected.filter((s) => s.dataset === "studio"));
+  // Nothing of the demo stays behind (the default demo dir is under the system temp dir). A run with a failed shot
+  // keeps it: the evidence is in there (remove it by hand, or the next run wipes it).
+  if (failures.length === 0) rmSync(demoDir, { recursive: true, force: true });
 } finally {
   await browser.close();
 }
@@ -234,8 +297,10 @@ for (const r of results) {
 
 const manifestPath = join(outDir, "manifest.json");
 /** `capturedOn`: the day this entry's image was last written (a run keeps the date of shots it did not capture). */
-type Entry = { id: string; file: string | null; status: string; route: string; caption: string; alt: string; width: number; height: number; bytes: number | null; sha256: string | null; capturedOn: string | null; note?: string; variantOf?: string; crop?: CropBox };
-const today = new Date().toISOString().slice(0, 10);
+type Entry = { id: string; file: string | null; status: string; route: string; caption: string; alt: string; width: number; height: number; bytes: number | null; sha256: string | null; capturedOn: string | null; uiCommit?: string | null; note?: string; variantOf?: string; crop?: CropBox };
+// The local calendar day (the day the person ran it), not the UTC one.
+const now = new Date();
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 const prior: Entry[] = existsSync(manifestPath) ? (JSON.parse(readFileSync(manifestPath, "utf8")) as { shots: Entry[] }).shots : [];
 const byId = new Map(prior.map((e) => [e.id, e] as const));
 // Workspace package.json files stay at a baseline version; the repo VERSION file is the real one (what /api/health reports).
@@ -258,6 +323,7 @@ for (const shot of SHOTS) {
     bytes: r ? r.bytes : cur?.bytes ?? null,
     sha256: r ? createHash("sha256").update(r.png).digest("hex") : cur?.sha256 ?? null,
     capturedOn: r ? today : cur?.capturedOn ?? null,
+    uiCommit: r ? uiCommit : cur?.uiCommit ?? null,
     ...(shot.note ? { note: shot.note } : {}),
   });
   if (shot.crop) {
@@ -276,6 +342,7 @@ for (const shot of SHOTS) {
       bytes: rc ? rc.bytes : curc?.bytes ?? null,
       sha256: rc ? createHash("sha256").update(rc.png).digest("hex") : curc?.sha256 ?? null,
       capturedOn: rc ? today : curc?.capturedOn ?? null,
+      uiCommit: rc ? uiCommit : curc?.uiCommit ?? null,
       variantOf: shot.id,
       crop: shot.crop,
       note: `Readability crop of ${shot.id}: ${shot.crop.width}x${shot.crop.height} CSS px from (${shot.crop.x}, ${shot.crop.y}) of the full capture, for display at 480 to 820 px wide.`,
@@ -286,6 +353,8 @@ const manifest = {
   generatedBy: "bun run --cwd apps/cortex screenshots:docs",
   cortexVersion,
   capturedOn: today,
+  // The newest commit that changed the UI source when this run captured (each shot carries its own).
+  uiCommit,
   viewport: `${VIEWPORT.width}x${VIEWPORT.height} @2x, downscaled to ${VIEWPORT.width} wide`,
   data: "seeded demo data, scripted `test` provider, no keys, no network, HOME and data dir under a temp folder",
   shots: SHOTS.flatMap((s) => [byId.get(s.id)!, ...(s.crop ? [byId.get(`${s.id}--crop`)!] : [])]),
@@ -294,6 +363,10 @@ const manifest = {
 writeFileSync(`${manifestPath}.tmp`, `${JSON.stringify(manifest, null, 2)}\n`);
 renameSync(`${manifestPath}.tmp`, manifestPath);
 console.log(`manifest: ${manifestPath}`);
+if (failures.length > 0) {
+  console.error(`${failures.length} shot(s) failed and were not rewritten:\n  ${failures.join("\n  ")}\nevidence: ${demoDir}/failed-<id>.png and .txt`);
+  process.exitCode = 1;
+}
 
 // `--compare DIR`: byte-compare every image this run wrote with the same file in DIR (a previous run).
 const compareDir = flag("--compare");
