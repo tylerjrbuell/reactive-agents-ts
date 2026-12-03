@@ -173,12 +173,16 @@ const LONG_PAGE_CHARS = 20_000;
 /** Max examples `list_examples` returns for a query. */
 const EXAMPLE_QUERY_LIMIT = 5;
 
-/** For a long page returned whole: one line that tells the caller how to fetch a single section next time. */
+/**
+ * For a long page returned whole: one line that tells the caller how to fetch a single section next time.
+ * The sections listed are the headings of the shallowest depth that has at least two, so a body that
+ * opens with its own lone `#` title lists its `##` sections, not the title (which spans the whole page).
+ */
 function longPageNote(d: DocPage): string[] {
   if (d.body.length <= LONG_PAGE_CHARS) return [];
-  const top = Math.min(...d.headings.map((h) => h.depth));
-  const sections = d.headings.filter((h) => h.depth === top).map((h) => h.text);
-  if (sections.length < 2) return [];
+  const depths = [...new Set(d.headings.map((h) => h.depth))].sort((a, b) => a - b);
+  const sections = depths.map((depth) => d.headings.filter((h) => h.depth === depth).map((h) => h.text)).find((names) => names.length >= 2);
+  if (sections === undefined) return [];
   return [`Long page (${d.body.length} characters). To read one part, call get_doc with \`section\`: ${sections.join(" | ")}`, ""];
 }
 

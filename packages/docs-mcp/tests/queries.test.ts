@@ -465,7 +465,10 @@ describe("server robustness", () => {
     expect(whole).toContain(largest.body);
     expect(whole).toContain("Long page (");
     expect(whole).toContain("call get_doc with `section`");
-    const first = largest.headings.find((h) => h.depth === Math.min(...largest.headings.map((x) => x.depth)));
+    // A section the note lists: the shallowest depth with at least two headings (a lone h1 names the whole page).
+    const depths = [...new Set(largest.headings.map((x) => x.depth))].sort((a, b) => a - b);
+    const listed = depths.find((d) => largest.headings.filter((h) => h.depth === d).length >= 2);
+    const first = largest.headings.find((h) => h.depth === listed);
     const part = textOf(await call("get_doc", { path: largest.path, section: first?.text ?? "" }));
     expect(part).not.toContain("Long page (");
     expect(part.length).toBeLessThan(whole.length);

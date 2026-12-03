@@ -4,6 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { collectContent } from "../src/build/collect.js";
+import { extractHeadings } from "../src/build/markdown.js";
 import type { ContentBundle } from "../src/content.js";
 import { DOC_TYPES, parseContentBundle } from "../src/content.js";
 import { attributedUrl, createDocsServer, DOCS_ATTRIBUTION, TOOL_NAMES } from "../src/server.js";
@@ -448,5 +449,42 @@ describe("MCP server over a real client", () => {
     const { resourceTemplates } = await client.listResourceTemplates();
     expect(resourceTemplates.map((t) => t.uriTemplate)).toContain("reactive-agents-docs://docs/{+path}");
     await expect(client.readResource({ uri: "reactive-agents-docs://docs/nope" })).rejects.toThrow(/Resource not found/);
+  });
+});
+
+describe("the long-page note on a page whose body carries its own h1", () => {
+  /** A page over the long-page limit: one `#` title, three `##` sections, one `###` inside the second. */
+  const filler = "Filler sentence for a long page. ".repeat(250);
+  const body = ["# Fixture Reference", "", "Intro.", "", "## Alpha", "", filler, "", "## Beta", "", filler, "", "### Beta detail", "", "Detail.", "", "## Gamma", "", filler].join("\n");
+  let fixtureClient: Client;
+
+  const get = async (args: Record<string, unknown>): Promise<CallToolResult> => (await fixtureClient.callTool({ name: "get_doc", arguments: args })) as CallToolResult;
+
+  beforeAll(async () => {
+    const template = bundle.docs[0];
+    if (template === undefined) throw new Error("no docs");
+    const page = { ...template, path: "fixture/long-page", title: "Fixture Reference", body, headings: extractHeadings(body) };
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    fixtureClient = new Client({ name: "docs-mcp-long-page-test", version: "0.0.0" });
+    await Promise.all([createDocsServer({ ...bundle, docs: [...bundle.docs, page] }).connect(serverSide), fixtureClient.connect(clientSide)]);
+  });
+
+  afterAll(async () => {
+    await fixtureClient.close();
+  });
+
+  test("lists the h2 sections, not the lone h1, and each listed name resolves as `section`", async () => {
+    expect(body.length).toBeGreaterThan(20_000);
+    const whole = textOf(await get({ path: "fixture/long-page" }));
+    expect(whole).toContain(body);
+    expect(whole).toContain(`Long page (${body.length} characters). To read one part, call get_doc with \`section\`: Alpha | Beta | Gamma\n`);
+    for (const section of ["Alpha", "Beta", "Gamma"]) {
+      const part = await get({ path: "fixture/long-page", section });
+      expect({ section, isError: part.isError === true }).toEqual({ section, isError: false });
+      expect(textOf(part)).toContain(`## ${section}`);
+      expect(textOf(part)).not.toContain("Long page (");
+      expect(textOf(part).length).toBeLessThan(body.length);
+    }
+    expect(textOf(await get({ path: "fixture/long-page", section: "Beta" }))).toContain("### Beta detail");
   });
 });
