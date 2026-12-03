@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 // Sätteri is the Markdown processor Astro runs the docs through (a dependency of astro).
 import { markdownToHtml, mdxToJs } from "satteri";
-import { MAX_CELL_CHARS, cellKey, loadDocSources, longCells, parseTables, splitRow } from "../scripts/table-cells";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { MAX_CELL_CHARS, PINNED_TABLES, cellKey, isPinnedTable, loadDocSources, longCells, parseTables, splitRow } from "../scripts/table-cells";
 import { sourceToAgentMarkdown } from "../src/agent-docs/page-markdown";
 // The plugin is plain ESM (astro.config.mjs imports it), so it has no types.
 // @ts-ignore untyped .mjs module
@@ -22,6 +24,10 @@ import allowlist from "./table-cell-allowlist.json";
  * length then). It is shrink-only: an entry whose cell is fixed must be
  * deleted, an allowlisted cell may not grow, and the list may not get longer.
  * List what is left with `bun apps/docs/scripts/table-cells.ts --over`.
+ *
+ * One exemption: a table that a code test outside the docs parses as a table
+ * (PINNED_TABLES in scripts/table-cells.ts) is not measured, because turning
+ * it into an entry list breaks that test. It is not a way around the cap.
  */
 const ALLOWLIST_CEILING = 52;
 
@@ -59,6 +65,37 @@ describe("table parser", () => {
     const src = `| Name | Description |\n|---|---|\n| \`a\` | ${long} |\n| \`b\` | short |\n`;
     expect(longCells("p.md", src).map((c) => [cellKey(c), c.chars, c.line])).toEqual([["p.md :: `a`", MAX_CELL_CHARS + 1, 3]]);
     expect(longCells("p.md", `<!-- BEGIN GENERATED: x -->\n${src}<!-- END GENERATED: x -->\n`)).toEqual([]);
+  });
+});
+
+describe("tables pinned by a code test", () => {
+  const long = "x".repeat(MAX_CELL_CHARS + 1);
+  const table = (header: readonly string[]): string => `| ${header.join(" | ")} |\n|---|---|\n| \`a\` | ${long} |\n`;
+  const sources = new Map(loadDocSources().map(({ file, source }) => [file, source]));
+
+  it("exempts only the pinned table: same page and same header row", () => {
+    for (const pin of PINNED_TABLES) {
+      expect(longCells(pin.file, table(pin.header))).toEqual([]);
+      // The same header on another page, and another table on the pinned page, are still measured.
+      expect(longCells("other/page.md", table(pin.header)).map(cellKey)).toEqual(["other/page.md :: `a`"]);
+      expect(longCells(pin.file, table(["Name", "Description"])).map(cellKey)).toEqual([`${pin.file} :: \`a\``]);
+      expect(longCells(pin.file, table([...pin.header].reverse())).map(cellKey)).toEqual([`${pin.file} :: \`a\``]);
+      expect(longCells(pin.file, `${table(pin.header)}\n${table(["Name", "Description"])}`)).toHaveLength(1);
+    }
+  });
+
+  it("every pin names a table that exists once on its page and a test that reads that page", () => {
+    for (const pin of PINNED_TABLES) {
+      const matches = parseTables(sources.get(pin.file) ?? "").filter((t) => isPinnedTable(pin.file, t));
+      expect(`${pin.file}: ${matches.length}`).toBe(`${pin.file}: 1`);
+      const test = resolve(import.meta.dir, "../../..", pin.pinnedBy);
+      expect(pin.pinnedBy.startsWith("apps/docs/")).toBe(false);
+      expect(existsSync(test) && readFileSync(test, "utf8").includes(pin.file.split("/").slice(-2).join("/"))).toBe(true);
+    }
+  });
+
+  it("the pin list does not grow without a reviewed change here", () => {
+    expect(PINNED_TABLES.map((p) => p.file)).toEqual(["reference/cli/diagnose.md"]);
   });
 });
 

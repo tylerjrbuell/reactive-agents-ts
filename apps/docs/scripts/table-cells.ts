@@ -90,10 +90,38 @@ export function parseTables(source: string): TableInfo[] {
   return tables;
 }
 
-/** Cells over `max` characters outside generated blocks, one record per cell. */
+export interface PinnedTable {
+  /** Page, relative to the docs content root. */
+  readonly file: string;
+  /** The table's header row, cell for cell. */
+  readonly header: readonly string[];
+  /** Repo-relative path of the test that parses this table. */
+  readonly pinnedBy: string;
+}
+
+/**
+ * Tables a code test parses as a table, so they cannot become entry lists.
+ * `longCells` skips them: they are not counted against the cell cap or the
+ * allowlist ceiling. An entry needs a test outside the docs that reads the
+ * table's rows; "the text is long" is not a reason. `tests/docs-tables.test.ts`
+ * fails when an entry's page, table or pinning test is gone.
+ */
+export const PINNED_TABLES: readonly PinnedTable[] = [
+  {
+    file: "reference/cli/diagnose.md",
+    header: ["Reason", "What the trace shows"],
+    pinnedBy: "packages/trace/tests/attribution-docs-table.test.ts",
+  },
+];
+
+/** True when `table` on page `file` is one of the `pinned` tables (same page, same header row). */
+export const isPinnedTable = (file: string, table: Pick<TableInfo, "header">, pinned: readonly PinnedTable[] = PINNED_TABLES): boolean =>
+  pinned.some((p) => p.file === file && p.header.length === table.header.length && p.header.every((cell, i) => cell === table.header[i]));
+
+/** Cells over `max` characters outside generated blocks and pinned tables, one record per cell. */
 export function longCells(file: string, source: string, max = MAX_CELL_CHARS): LongCell[] {
   return parseTables(source)
-    .filter((t) => !t.generated)
+    .filter((t) => !t.generated && !isPinnedTable(file, t))
     .flatMap((t) =>
       t.rows.flatMap((row, r) =>
         row.filter((cell) => cell.length > max).map((cell) => ({ file, line: t.line + 2 + r, rowKey: row[0] ?? "", chars: cell.length })),
@@ -118,7 +146,7 @@ if (import.meta.main) {
   if (args.includes("--over")) {
     const over = sources.flatMap(({ file, source }) => longCells(file, source));
     for (const c of over.sort((a, b) => cellKey(a).localeCompare(cellKey(b)))) console.log(`${c.chars}\t${cellKey(c)}`);
-    console.log(`${over.length} cells over ${MAX_CELL_CHARS} characters outside generated blocks`);
+    console.log(`${over.length} cells over ${MAX_CELL_CHARS} characters outside generated blocks and pinned tables`);
   } else {
     const rows = all.reduce((n, t) => n + t.rows.length, 0);
     const count = (min: number): number => all.filter((t) => t.longestCell > min).length;
