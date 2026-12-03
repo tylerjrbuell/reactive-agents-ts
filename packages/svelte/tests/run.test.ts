@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { mockAgentEndpoint, type RunFixture } from "@reactive-agents/ui-core/testing";
 import type { FetchLike, RunState } from "@reactive-agents/ui-core";
+import { get } from "svelte/store";
 import { createRun } from "../src/run.js";
+import { createInteractions } from "../src/interactions.js";
 
 const FIXTURE: RunFixture = {
   protocolVersion: 1,
@@ -80,5 +82,55 @@ describe("createRun", () => {
     await settle();
     const last = states.at(-1)!;
     expect([last.status, last.text, last.output]).toEqual(["cancelled", "partial", undefined]);
+  });
+
+  test("pauses on a question; respond answers it; the first stream is over, even on a response left open; reattach from the last seq finishes the run", async () => {
+    const question = { runId: "r2", interactionId: "i1", kind: "choice" as const, prompt: "Which colour?", schema: {} };
+    const answered: RunFixture = {
+      protocolVersion: 1,
+      events: [
+        { _tag: "RunAttached", runId: "r2", status: "streaming", resumeCursor: 1, protocolVersion: 1, seq: 1 },
+        { _tag: "TextDelta", text: "blue it is", seq: 2 },
+        { _tag: "StreamCompleted", output: "blue it is", metadata: {}, runId: "r2", seq: 3 },
+      ],
+    };
+    const first = handFed();
+    const resumed = fixtureFetch(answered);
+    const calls: Array<[string, string, unknown]> = [];
+    const fetchImpl: FetchLike = (input, init) => {
+      const method = init?.method ?? "GET";
+      calls.push([method, String(input), typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined]);
+      if (calls.length === 1) return Promise.resolve(first.response);
+      if (String(input) === "/api/interaction") return Promise.resolve(new Response(JSON.stringify({ success: true, output: "answered" }), { status: 200 }));
+      return resumed(input, init);
+    };
+    const store = createRun({ endpoint: "/api/agent", fetchImpl });
+    const interactions = createInteractions({ interactionEndpoint: "/api/interaction", fetchImpl });
+    const { states } = collect(store);
+    store.run("pick a colour");
+    await settle();
+    first.send(1, { _tag: "StreamCompleted", output: "", metadata: {}, runId: "r2", pendingInteraction: question });
+    await settle();
+    expect(states.at(-1)!.status).toBe("awaiting-interaction");
+    expect(states.at(-1)!.pendingInteraction).toEqual(question);
+
+    expect(await interactions.respond("r2", "i1", "blue")).toEqual({ success: true, output: "answered" });
+    expect(calls[1]).toEqual(["POST", "/api/interaction", { runId: "r2", interactionId: "i1", value: "blue" }]);
+
+    // The server writes the rest of the run to the response that reported the pause: nobody reads it.
+    first.send(2, { _tag: "TextDelta", text: "blue it is" });
+    first.send(3, { _tag: "StreamCompleted", output: "blue it is", metadata: {}, runId: "r2" });
+    await settle();
+    expect(calls).toHaveLength(2);
+    const paused = states.at(-1)!;
+    expect([paused.status, paused.text, paused.lastSeq]).toEqual(["awaiting-interaction", "", 1]);
+
+    store.reattach("r2", get(store).lastSeq);
+    await settle();
+    expect(calls[2]?.slice(0, 2)).toEqual(["GET", "/api/agent/r2?cursor=1"]);
+    const last = states.at(-1)!;
+    expect(last.status).toBe("completed");
+    expect(last.output).toBe("blue it is");
+    expect(last.pendingInteraction).toBeUndefined();
   });
 });

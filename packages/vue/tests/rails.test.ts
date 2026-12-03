@@ -45,6 +45,15 @@ const RESUMED: RunFixture = {
     { _tag: "StreamCompleted", output: "resumed answer", metadata: {}, runId: "r1", seq: 5 },
   ],
 };
+/** What the server sends once the question of {@link PAUSED_ON_QUESTION} is answered. */
+const ANSWERED: RunFixture = {
+  protocolVersion: 1,
+  events: [
+    { _tag: "RunAttached", runId: "r2", status: "streaming", resumeCursor: 1, protocolVersion: 1, seq: 1 },
+    { _tag: "TextDelta", text: "blue it is", seq: 2 },
+    { _tag: "StreamCompleted", output: "blue it is", metadata: {}, runId: "r2", seq: 3 },
+  ],
+};
 
 interface Call {
   readonly method: string;
@@ -86,6 +95,20 @@ const openStream = (): { fetchImpl: FetchLike; signals: AbortSignal[] } => {
     return new Response(body, { status: 200 });
   };
   return { fetchImpl, signals };
+};
+
+/** A fixture's events on a response the server never closes; `send` writes more events to that same response. */
+const heldOpen = (fixture: RunFixture): { response: () => Response; send: (event: RunFixture["events"][number]) => void } => {
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const send = ({ seq, ...event }: RunFixture["events"][number]): void =>
+    controller?.enqueue(new TextEncoder().encode(`id: ${seq}\ndata: ${JSON.stringify(event)}\n\n`));
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+      fixture.events.forEach(send);
+    },
+  });
+  return { response: () => new Response(body, { status: 200 }), send };
 };
 
 const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms));
@@ -157,6 +180,37 @@ describe("useRun", () => {
     expect(state.value.status).toBe("completed");
     expect(state.value.output).toBe("resumed answer");
     expect(state.value.pendingApproval).toBeUndefined();
+  });
+
+  test("pauses on a question; respond answers it; the first stream is over, even on a response left open; reattach from the last seq finishes the run", async () => {
+    const first = heldOpen(PAUSED_ON_QUESTION);
+    const { fetchImpl, calls } = transport(first.response, json({ success: true, output: "answered" }), sse(ANSWERED));
+    const { state, run, reattach } = useRun({ endpoint: "/api/agent", fetchImpl });
+    const { respond } = useInteractions({ interactionEndpoint: "/api/interaction", fetchImpl });
+    run("pick a colour");
+    await settle();
+    expect(state.value.status).toBe("awaiting-interaction");
+    expect(state.value.pendingInteraction).toEqual(QUESTION);
+
+    const ask = state.value.pendingInteraction!;
+    expect(await respond(ask.runId, ask.interactionId, "blue")).toEqual({ success: true, output: "answered" });
+    expect(calls[1]?.body).toEqual({ runId: "r2", interactionId: "i1", value: "blue" });
+
+    // The server writes the rest of the run to the response that reported the pause: nobody reads it.
+    first.send(ANSWERED.events[1]!);
+    first.send(ANSWERED.events[2]!);
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(state.value.status).toBe("awaiting-interaction");
+    expect(state.value.text).toBe("");
+    expect(state.value.lastSeq).toBe(1);
+
+    reattach(ask.runId, state.value.lastSeq);
+    await settle();
+    expect([calls[2]?.method, calls[2]?.url]).toEqual(["GET", "/api/agent/r2?cursor=1"]);
+    expect(state.value.status).toBe("completed");
+    expect(state.value.output).toBe("blue it is");
+    expect(state.value.pendingInteraction).toBeUndefined();
   });
 
   test("a refused request ends in error with the server's reason", async () => {
