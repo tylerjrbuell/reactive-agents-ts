@@ -37,8 +37,14 @@ function turboRootInputs(): string[] {
  * checkout. Whatever the build reads beyond {@link DOCS_SITE_SOURCES} and {@link CONTENT_SOURCES} is absent
  * here, on every machine, whether or not the real checkout has a generated `metrics.json`.
  */
-function declaredSourcesRoot(): string {
+function declaredSourcesRoot(fixtureCache?: Readonly<Record<string, unknown>>): string {
   const root = mkdtempSync(join(tmpdir(), "docs-mcp-clean-checkout-"));
+  if (fixtureCache !== undefined) {
+    // A real file in place of the link: the test decides what the tracked snapshot holds.
+    const target = join(root, DOCS_SITE_SOURCES.testCount);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, JSON.stringify(fixtureCache));
+  }
   const link = (rel: string): void => {
     const target = join(root, rel);
     if (existsSync(target)) return;
@@ -107,6 +113,53 @@ describe("the content build takes no gitignored input", () => {
     // Each source file the build declares is hashed by turbo, so a change to one rebuilds the bundle.
     for (const rel of declared) expect({ rel, hashed: inputs.some((input) => rel === input || rel.startsWith(`${input}/`)) }).toEqual({ rel, hashed: true });
     expect(isGitIgnored(IGNORED_METRICS)).toBe(true);
+  });
+});
+
+describe("testFiles and grandTotal come from the tracked snapshot when it carries them", () => {
+  /**
+   * The fallback text as a `{metrics.<key>}` expression leaves it. A `${metrics.<key>}` inside a template
+   * literal attribute (the docs home's lifecycle card) is not counted: the docs site's conversion leaves
+   * that one in place whatever the values are, so it says nothing about which keys the snapshot carries.
+   */
+  const FALLBACK = new RegExp(`(?<!\\$)${UNRESOLVED_METRIC.replace(/[()]/g, "\\$&")}`, "g");
+
+  /** Build over a fixture snapshot; report where the fallback text stands and each page's body. */
+  const buildWith = async (cache: Readonly<Record<string, unknown>>): Promise<{ fallbacks: Record<string, number>; body: (path: string) => string }> => {
+    const fixtureRoot = declaredSourcesRoot(cache);
+    try {
+      expect(existsSync(join(fixtureRoot, IGNORED_METRICS))).toBe(false);
+      const built = await collectContent(fixtureRoot, "0.0.0-test");
+      if ("_tag" in built) throw new Error(built.message);
+      const fallbacks: Record<string, number> = {};
+      for (const doc of built.docs) {
+        const count = doc.body.match(FALLBACK)?.length ?? 0;
+        if (count > 0) fallbacks[doc.path] = count;
+      }
+      return { fallbacks, body: (path) => built.docs.find((d) => d.path === path)?.body ?? "" };
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true });
+    }
+  };
+
+  test("with both keys the bundle has no fallback text and shows the snapshot's numbers", async () => {
+    const { fallbacks, body } = await buildWith({ tests: 20700, testFiles: 1357, grandTotal: 4646 });
+    expect(fallbacks).toEqual({});
+    expect(body("guides/faq")).toContain("**20,700+ tests across 1357 files**");
+    expect(body("guides/faq")).toContain("**1357** test files");
+    expect(body("index")).toContain("4646");
+  });
+
+  test("without them the fallback text stands in, and only where a page uses those two keys", async () => {
+    const { fallbacks, body } = await buildWith({ tests: 20700 });
+    expect(fallbacks).toEqual({ "guides/faq": 2, "guides/whats-new/v0-5-to-v0-10": 1, index: 1 });
+    expect(body("guides/faq")).toContain(`**20,700+ tests across ${UNRESOLVED_METRIC} files**`);
+    expect(body("index")).not.toContain("4646");
+  });
+
+  test("a non-numeric value is treated as absent", async () => {
+    const { fallbacks } = await buildWith({ tests: 20700, testFiles: "1357", grandTotal: null });
+    expect(fallbacks).toEqual({ "guides/faq": 2, "guides/whats-new/v0-5-to-v0-10": 1, index: 1 });
   });
 });
 

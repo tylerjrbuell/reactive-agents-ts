@@ -23,7 +23,7 @@ export const DOCS_SITE_SOURCES = {
   config: "apps/docs/astro.config.mjs",
   /** Packages, strategies, providers and lifecycle phases derived from code; the docs site's `facts:check` keeps it current. */
   facts: "apps/docs/src/data/framework-facts.json",
-  /** The test-count snapshot (`tests`). */
+  /** The count snapshot: `tests`, and `testFiles` and `grandTotal` when it carries them. */
   testCount: "apps/docs/src/data/metrics-cache.json",} as const;
 
 /**
@@ -46,9 +46,13 @@ const METRIC_EXPRESSION =/\{metrics\.(\w+)(?:\.toLocaleString\(\))?\}/g;
  * The docs site reads `apps/docs/src/data/metrics.json` instead. That file is gitignored and written by
  * the site's `prebuild`, so a fresh checkout does not have it and this build must never read it. The keys
  * here carry the same numbers that file gets from the same sources: `packages`, `packagesPrivate`,
- * `packagesTotal`, `strategies`, `providers`, `phases`, `tests`. A key the tracked files cannot give
- * (today `grandTotal` and `testFiles`, which the site counts from the working tree) is absent, and
+ * `packagesTotal`, `strategies`, `providers`, `phases`, `tests`, and `testFiles` and `grandTotal` when
+ * the `testCount` snapshot carries them as numbers (the site counts those two from the working tree and
+ * the snapshot records the result). A key the tracked files do not give is absent, and
  * {@link fillUnresolvedMetrics} writes {@link UNRESOLVED_METRIC} in its place.
+ *
+ * Number formatting is not decided here: the site's page-to-markdown conversion ({@link DOCS_SITE_SOURCES}
+ * `markdown`) writes each value the way the page asks for it (`.toLocaleString()` or plain).
  */
 export function loadSiteMetrics(repoRoot: string): SiteMetrics | CollectError {
   const read = (rel: string): Record<string, unknown> | undefined => {
@@ -81,7 +85,7 @@ export function loadSiteMetrics(repoRoot: string): SiteMetrics | CollectError {
   set("strategies", isRecord(strategies) ? lengthOf(strategies["canonical"]) : undefined);
   set("providers", lengthOf(facts["providers"]));
   set("phases", lengthOf(facts["phases"]));
-  set("tests", cache["tests"]);
+  for (const key of ["tests", "testFiles", "grandTotal"]) set(key, cache[key]);
   return { values };
 }
 
