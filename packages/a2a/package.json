@@ -2,6 +2,7 @@
   "name": "@reactive-agents/a2a",
   "version": "0.20.0",
   "type": "module",
+  "description": "Agent2Agent (A2A) protocol for Reactive Agents: Agent Cards plus a JSON-RPC 2.0 server and client",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
