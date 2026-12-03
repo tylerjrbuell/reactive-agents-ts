@@ -10,7 +10,7 @@ import { Effect } from "effect";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { discoverSkills } from "../../src/skills/skill-registry.js";
+import { discoverSkills, skillScanPaths } from "../../src/skills/skill-registry.js";
 import {
   makeSkillResolverService,
   SkillResolverService,
@@ -143,6 +143,63 @@ describe("discoverSkills — explicit root", () => {
     expect(result.skills.map((s) => s.name)).toEqual(["once"]);
     expect(result.collisions).toHaveLength(0);
   });
+
+  const seedWorkspaceDirs = (): void => {
+    writeSkill(path.join(ROOT, ".agent-1", "skills"), "ws-agent", "agent dir");
+    writeSkill(path.join(ROOT, ".agents", "skills"), "ws-agents", "agents dir");
+    writeSkill(path.join(ROOT, ".claude", "skills"), "ws-claude", "claude dir");
+    writeSkill(path.join(ROOT, "docs", "skills"), "configured", "configured path");
+    writeSkill(path.join(HOME, ".agents", "skills"), "home-a", "global a");
+  };
+
+  it("workspace: false skips the three default workspace dirs and keeps configured paths", () => {
+    seedWorkspaceDirs();
+
+    const result = discoverSkills(ROOT, ["docs/skills"], { agentId: "agent-1", workspace: false });
+
+    expect(result.skills.map((s) => s.name)).toEqual(["configured"]);
+    expect(skillScanPaths(ROOT, ["docs/skills"], { agentId: "agent-1", workspace: false })).toEqual([
+      path.join(ROOT, "docs", "skills"),
+    ]);
+  });
+
+  it("workspace: false with global: true keeps configured paths and the user-global dirs", () => {
+    seedWorkspaceDirs();
+
+    const result = discoverSkills(ROOT, ["docs/skills"], {
+      agentId: "agent-1",
+      workspace: false,
+      global: true,
+    });
+
+    expect(result.skills.map((s) => s.name).sort()).toEqual(["configured", "home-a"]);
+  });
+
+  it("workspace: false still scans a default dir the caller lists explicitly in paths", () => {
+    writeSkill(path.join(ROOT, ".agents", "skills"), "listed", "explicit");
+
+    const result = discoverSkills(ROOT, [".agents/skills"], { workspace: false });
+
+    expect(result.skills.map((s) => s.name)).toEqual(["listed"]);
+  });
+
+  it("workspace defaults to true: omitted and explicit true scan the same dirs", () => {
+    seedWorkspaceDirs();
+
+    const omitted = skillScanPaths(ROOT, ["docs/skills"], { agentId: "agent-1" });
+    const explicit = skillScanPaths(ROOT, ["docs/skills"], { agentId: "agent-1", workspace: true });
+
+    expect(explicit).toEqual(omitted);
+    expect(omitted).toEqual([
+      path.join(ROOT, ".agent-1", "skills"),
+      path.join(ROOT, ".agents", "skills"),
+      path.join(ROOT, "docs", "skills"),
+      path.join(ROOT, ".claude", "skills"),
+    ]);
+    expect(
+      discoverSkills(ROOT, ["docs/skills"], { agentId: "agent-1" }).skills.map((s) => s.name).sort(),
+    ).toEqual(["configured", "ws-agent", "ws-agents", "ws-claude"]);
+  });
 });
 
 describe("SkillResolverService.resolve — root and includeGlobal", () => {
@@ -230,5 +287,27 @@ describe("SkillResolverService.resolve — root and includeGlobal", () => {
 
     expect(on).toEqual(["home-only"]);
     expect(off).toEqual([]);
+  });
+
+  it("includeWorkspace: false in config skips the default workspace dirs", async () => {
+    writeSkill(path.join(ROOT, ".agent-1", "skills"), "ws-agent", "a");
+    writeSkill(path.join(ROOT, ".agents", "skills"), "ws-agents", "b");
+    writeSkill(path.join(ROOT, ".claude", "skills"), "ws-claude", "c");
+    writeSkill(path.join(ROOT, "docs", "skills"), "configured", "d");
+
+    const off = await resolveNames({
+      customPaths: ["docs/skills"],
+      agentId: "agent-1",
+      projectRoot: ROOT,
+      includeWorkspace: false,
+    });
+    const byDefault = await resolveNames({
+      customPaths: ["docs/skills"],
+      agentId: "agent-1",
+      projectRoot: ROOT,
+    });
+
+    expect(off).toEqual(["configured"]);
+    expect(byDefault).toEqual(["configured", "ws-agent", "ws-agents", "ws-claude"]);
   });
 });

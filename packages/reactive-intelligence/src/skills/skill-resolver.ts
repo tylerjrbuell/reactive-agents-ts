@@ -53,6 +53,13 @@ export type SkillResolverConfig = {
    */
   readonly includeGlobal?: boolean;
   /**
+   * Scan the default workspace dirs `<root>/.<agentId>/skills`, `<root>/.agents/skills`
+   * and `<root>/.claude/skills`. Default `true`. Set `false` when those dirs hold
+   * many skills that would crowd the skill catalog in the system prompt; then only
+   * `customPaths` (plus the user-global dirs when `includeGlobal`) are scanned.
+   */
+  readonly includeWorkspace?: boolean;
+  /**
    * Skill names to ALWAYS activate (inject full instructions at bootstrap),
    * regardless of confidence tier or task relevance. This is the deterministic
    * "load this skill into context" control — a caller who passes
@@ -385,7 +392,11 @@ export const makeSkillResolverService = (config: SkillResolverConfig) =>
             const discovery = discoverSkills(
               root ?? config.projectRoot ?? process.cwd(),
               config.customPaths,
-              { agentId, global: includeGlobal ?? config.includeGlobal ?? false },
+              {
+                agentId,
+                global: includeGlobal ?? config.includeGlobal ?? false,
+                workspace: config.includeWorkspace ?? true,
+              },
             );
 
             // 3. Merge (learned wins on name collision), sort (expert first,

@@ -221,6 +221,14 @@ export type DiscoverSkillsOptions = {
   readonly global?: boolean;
   /** When set, `<root>/.<agentId>/skills` is scanned alongside `<root>/.agents/skills`. */
   readonly agentId?: string;
+  /**
+   * Scan the default workspace dirs `<root>/.<agentId>/skills`, `<root>/.agents/skills`
+   * and `<root>/.claude/skills`. Default `true`. Set `false` to keep a crowded
+   * workspace skill folder out of the skill catalog: only explicit `paths` (and,
+   * with `global: true`, the user-global dirs) are scanned. A default dir listed
+   * in `paths` is still scanned.
+   */
+  readonly workspace?: boolean;
 };
 
 /**
@@ -236,12 +244,13 @@ export function skillScanPaths(
   // HOME read per call: Bun's os.homedir() caches the startup value, so a run
   // (or a hermetic test) that rebinds HOME would otherwise scan the wrong dir.
   const home = process.env.HOME || os.homedir();
+  const workspace = options.workspace !== false;
   const ordered = [
     // Agent-scoped dir first: the more specific source wins (unchanged from before).
-    ...(options.agentId ? [path.join(absRoot, `.${options.agentId}`, "skills")] : []),
-    path.join(absRoot, ".agents", "skills"),
+    ...(workspace && options.agentId ? [path.join(absRoot, `.${options.agentId}`, "skills")] : []),
+    ...(workspace ? [path.join(absRoot, ".agents", "skills")] : []),
     ...paths.map((p) => path.resolve(absRoot, p)),
-    path.join(absRoot, ".claude", "skills"),
+    ...(workspace ? [path.join(absRoot, ".claude", "skills")] : []),
     ...(options.global === true
       ? [
           path.join(home, ".agents", "skills"),
@@ -260,6 +269,8 @@ export function skillScanPaths(
  *   2. `paths`, each resolved against `root` (never cwd); absolute paths are used as-is
  *   3. `<root>/.claude/skills` — Claude Code compatibility, lowest workspace precedence
  *   4. only with `global: true`: `~/.agents/skills`, then `~/.reactive-agents/skills`
+ *
+ * With `workspace: false`, tiers 1 and 3 are skipped (tiers 2 and 4 unchanged).
  *
  * Learned (SQLite) skills are merged later by the resolver and still win over
  * every filesystem source.
