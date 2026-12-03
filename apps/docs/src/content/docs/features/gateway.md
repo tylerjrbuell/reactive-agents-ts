@@ -365,7 +365,9 @@ Every autonomous action is logged to the EventBus. Nothing happens in the dark.
 | `ProactiveActionSuppressed` | A policy blocked an event from reaching the LLM |
 | `HeartbeatSkipped` | A heartbeat tick was skipped (with reason and skip count) |
 | `EventsMerged` | Multiple events were batched into one |
-| `BudgetExhausted` | Daily token budget reached |
+| `BudgetExhausted` | A single run crossed its own `.withBudget()` or `budgetLimit()` cap (not the gateway daily budget) |
+
+The gateway's daily token budget does not publish `BudgetExhausted`. When it is used up, the cost budget policy queues or skips the event and the gateway publishes `ProactiveActionSuppressed` with a `reason` of `Daily token budget exhausted (used/budget)`. With `onExhausted: "escalate"` no suppression event is published.
 
 Subscribe to any of these for real-time monitoring:
 
@@ -374,8 +376,9 @@ await agent.subscribe("ProactiveActionSuppressed", (event) => {
   console.log(`Suppressed: ${event.reason} (event: ${event.eventId})`);
 });
 
+// One event per exhausted dimension of a run budget: budgetType is "tokens" or "cost".
 await agent.subscribe("BudgetExhausted", (event) => {
-  console.log(`Budget hit: ${event.tokensUsed}/${event.dailyBudget} tokens`);
+  console.log(`Run budget hit: ${event.budgetType} ${event.used}/${event.limit}`);
 });
 ```
 

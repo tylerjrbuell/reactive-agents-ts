@@ -278,7 +278,7 @@ yield * eventBus.on('ReasoningStepCompleted', onStepComplete)
 | `PolicyDecisionMade`         | `agentId`, `eventId`, `action`, `policyTag`                                        |
 | `HeartbeatSkipped`           | `agentId`, `consecutiveSkips`, `reason`                                            |
 | `EventsMerged`               | `agentId`, `mergedCount`, `mergeKey`                                               |
-| `BudgetExhausted`            | `agentId`, `tokensUsed`, `dailyBudget`                                             |
+| `BudgetExhausted`            | `agentId`, `budgetType` (`"tokens"` or `"cost"`), `limit`, `used`, `timestamp` — a run's `.withBudget()` or `budgetLimit()` cap was crossed; one event per exhausted dimension (see [Cost Tracking](/features/cost-tracking/)) |
 | `StrategySwitchEvaluated`    | `taskId`, `fromStrategy`, `recommendedStrategy`, `rationale`, `willSwitch`         |
 | `StrategySwitched`           | `taskId`, `fromStrategy`, `toStrategy`, `switchNumber`, `stepsCarriedOver`         |
 | `ProviderFallbackActivated`  | `taskId`, `fromProvider`, `toProvider`, `reason`, `attemptNumber`                  |

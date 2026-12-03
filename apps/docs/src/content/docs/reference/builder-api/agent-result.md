@@ -45,7 +45,7 @@ interface AgentResult {
     terminatedBy?:
         | 'final_answer_tool' // Exited via the final-answer tool call
         | 'final_answer'      // Exited via inline FINAL ANSWER: text
-        | 'max_iterations'    // Hit the iteration/llmCalls ceiling
+        | 'max_iterations'    // Hit the iteration/llmCalls ceiling, OR a token/cost budget stop (see below)
         | 'guard_stop'        // A harness guard (loop, stall, low progress) stopped a failed run before the cap
         | 'end_turn'          // LLM stopped generating (no tool call, no final answer)
         | 'llm_error'         // LLM request or stream failed (provider error, network, etc.)
@@ -151,6 +151,13 @@ source it was verified against (`packages/runtime/src/reactive-agent.ts`,
 3. **`result.terminatedBy`** — how the loop ended: `final_answer_tool` |
    `final_answer` | `max_iterations` | `guard_stop` | `end_turn` | `llm_error` | `abstained`
    (`packages/core/src/types/result.ts` — the `TerminatedBy` literal).
+   The union has no budget member: a run stopped by its `.withBudget()` token
+   or cost cap, or by the `budgetLimit()` kill switch, also reports
+   `max_iterations`. To tell a budget stop from an iteration cap, subscribe to
+   the `BudgetExhausted` event (`budgetType`, `limit`, `used`), which fires only
+   on a budget stop, or read `result.error`: a `.withBudget()` stop carries the
+   `budget_exceeded` reason there. See
+   [Cost Tracking](/features/cost-tracking/). A typed stop cause is planned.
 4. **`result.goalAchieved`** — the semantic readout, distinct from `success`:
    `true` = a final answer was delivered; `false` = exhausted / errored /
    abstained; `null` = ambiguous (`end_turn` — the model stopped its turn

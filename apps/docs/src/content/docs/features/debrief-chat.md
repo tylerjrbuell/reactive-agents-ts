@@ -169,7 +169,7 @@ interface AgentResult {
 
   // New optional fields
   format?: "text" | "json" | "markdown" | "csv" | "html";
-  terminatedBy?: "final_answer_tool" | "final_answer" | "max_iterations" | "end_turn";
+  terminatedBy?: "final_answer_tool" | "final_answer" | "max_iterations" | "end_turn" | "llm_error" | "abstained" | "guard_stop";
   debrief?: AgentDebrief;                              // Instant deterministic fallback
   debriefRich?: () => Promise<AgentDebrief | undefined>; // Awaits forked LLM synthesis (v0.12.0+)
 }
@@ -181,8 +181,13 @@ interface AgentResult {
 |-------|---------|
 | `"final_answer_tool"` | Agent called the `final-answer` meta-tool (preferred) |
 | `"final_answer"` | Agent wrote "FINAL ANSWER:" in text (legacy fallback) |
-| `"max_iterations"` | Hit the iteration cap |
+| `"max_iterations"` | Hit the iteration cap, or stopped by a `.withBudget()` token or cost cap (the budget cause is on `result.error` and the `BudgetExhausted` event; see [Cost Tracking](/features/cost-tracking/)) |
 | `"end_turn"` | Model stopped naturally without explicit completion |
+| `"llm_error"` | The model request or stream failed |
+| `"abstained"` | The agent declined because it could not ground an answer |
+| `"guard_stop"` | A harness guard (loop, stall, low progress) stopped a failed run before the cap |
+
+Full semantics: [AgentResult and debrief](/reference/builder-api/agent-result/).
 
 ---
 
