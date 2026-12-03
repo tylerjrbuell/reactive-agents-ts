@@ -19,6 +19,9 @@ D=$R/wiki/Research/Ablations/2026-12-02-adaptive-mechanisms
 tier=$1; arm=$2; shift 2; slug=${tier//:/-}
 # bundle2 = bundle at the prefetch all-or-nothing fix (018282f0e), from its own bench worktree.
 if [ "$arm" = "bundle2" ]; then BENCH_WT=${BENCH_WT2:?set BENCH_WT2}; BENCH_SHA=${BENCH_SHA2:?set BENCH_SHA2}; fi
+# release = the v0.20.0 release candidate with no RA_* flag set: final-turn thinking and input
+# prefetch on by default (7ff358438), act-or-answer and recall-from-start off. From BENCH_WT3.
+if [ "$arm" = "release" ]; then BENCH_WT=${BENCH_WT3:?set BENCH_WT3}; BENCH_SHA=${BENCH_SHA3:?set BENCH_SHA3}; fi
 [ -f "$BENCH_WT/packages/benchmarks/src/h3/run-h3.ts" ] || { echo "ABORT: no run-h3.ts in $BENCH_WT"; exit 4; }
 if [ -n "${BENCH_SHA:-}" ] && [ "$(git -C "$BENCH_WT" rev-parse HEAD)" != "$(git -C "$BENCH_WT" rev-parse "$BENCH_SHA")" ]; then
   echo "ABORT: bench worktree not at $BENCH_SHA"; exit 4
@@ -29,7 +32,7 @@ fi
 cd "$R" || exit 3
 unset RA_ACT_OR_ANSWER RA_FINAL_TURN_THINKING RA_INPUT_PREFETCH RA_RECALL_FROM_START
 case "$arm" in
-  off|aa) ;;
+  off|aa|release) ;;
   aoa) export RA_ACT_OR_ANSWER=adaptive ;;
   ftt) export RA_FINAL_TURN_THINKING=adaptive ;;
   prefetch) export RA_INPUT_PREFETCH=1 ;;

@@ -13,3 +13,7 @@ cogito:8b bundle2
 qwen3:14b bundle2
 gemma4:e4b bundle2
 qwen3:4b bundle2
+cogito:8b release
+qwen3:14b release
+gemma4:e4b release
+qwen3:4b release

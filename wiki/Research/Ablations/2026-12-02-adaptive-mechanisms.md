@@ -84,7 +84,31 @@ Wall is the run wall per solved task. Tokens are raw tokens on Ollama.
 
 ## Release-default arm (gates the shipped pair; doubles as the final H3, item 14)
 
-Final-turn thinking and input prefetch become default-on at the release-candidate commit. A no-flag arm at that commit runs the shipped configuration on all four tiers against these `off` arms. It is recorded in [[2026-12-02-v0.20-best-release-goal]] when done.
+Final-turn thinking and input prefetch become default-on at the release-candidate commit. A no-flag arm at that commit runs the shipped configuration on all four tiers against these `off` arms.
+
+**Run (2026-12-03).** Arm `release` at `63dfb2df3`, bench worktree `bench-63dfb2df3`, no `RA_*` flag set, seed base 8000, k=3. The release candidate also carries the 2026-12-02/03 fixes: harness-made calls kept out of calibration, the killswitch stop ends failed, and a thinking-only reply is never the answer.
+
+| tier | off solved | release solved | lost (solved to unsolved) | tokens, off to release | run wall, off to release |
+|---|---|---|---|---|---|
+| cogito:8b | 16/36 | **17/36** | 0 | 246K to 219K | 551 s to 411 s |
+| qwen3:14b | 24/36 | **27/36** | 0 | 281K to 175K | 2163 s to 1264 s |
+| gemma4:e4b | 25/36 | **28/36** | 1 (`rw-6|0`) | 317K to 285K | 494 s to 450 s |
+| qwen3:4b | 25/36 | 25/36 | 1 (`rw-3|1`) | 452K to 387K | 2169 s to 1811 s |
+
+The two lost runs are within the tier's decode noise. gemma4:e4b's A/A flips were 2/36. Each of those tiers also gained runs. No tier lost solved tasks.
+
+**Gate (adaptive, per mechanism key, release vs off):**
+
+| mechanism | cogito:8b | qwen3:14b | gemma4:e4b | qwen3:4b | verdict |
+|---|---|---|---|---|---|
+| final-turn thinking | inactive (0/36) | WIN 21/36: wall -68%, calls -53%, tokens -63% (p<0.001) | WIN 21/36: wall -33%, calls -35%, tokens -30% (p<=0.007) | WIN 20/36: wall -25%, calls -31%, tokens -24% (p<=0.001) | **DEFAULT-ON-ADAPTIVE** |
+| input prefetch | WIN 21/36: wall -48%, calls -33%, tokens -26% (p<=0.031) | WIN 21/36: wall -64%, calls -45%, tokens -53% (p<=0.001) | WIN 21/36: calls -38%, tokens -35% (p<0.001) | WIN 21/36: wall -27%, calls -30%, tokens -26% (p<=0.001) | **DEFAULT-ON-ADAPTIVE** |
+
+The shipped pair holds the bundle verdicts. On cogito:8b the gate reports "LEAK" for final-turn thinking, which is inactive there; it is the prefetch's effect on the same runs, as in the bundle read.
+
+**Caveat on wall time.** Worktree package builds ran on the host during part of the qwen3:14b arm (about 04:30 to 05:10 UTC), so its wall-time figures for that stretch are inflated. Calls and tokens do not depend on host load and carry the verdict.
+
+This is also the final H3 at the release candidate (goal item 14). The comparison is with these `off` arms at `1f5a74a5e`, not with v0.19-final.
 
 ## Files
 
