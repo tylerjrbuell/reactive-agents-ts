@@ -18,6 +18,15 @@ import { ReactiveAgents, ReactiveAgentBuilder } from "../src/index.js";
  * (mirrors why the existing object-form `.withMCP()` builder tests never
  * call `.build()` at all).
  */
+/**
+ * Every fake config that reaches `.build()` uses a command that cannot exist,
+ * so the downstream stdio connect fails at once with ENOENT. Never use a real
+ * executable here: with `docker` the connect really ran `docker run mcp/<name>`
+ * on hosts that have Docker (GitHub runners), pulled the image and blew the
+ * 5000 ms test timeout, while hosts without Docker failed fast and passed.
+ */
+const NO_SUCH_COMMAND = "__reactive-agents-test-no-such-mcp-command__";
+
 const buildIgnoringDownstreamConnectFailure = async (
   builder: ReactiveAgentBuilder
 ): Promise<void> => {
@@ -76,7 +85,7 @@ describe("ReactiveAgentBuilder — .withMCP() registry-resolved (string) form", 
     const registry = fakeRegistry(async (request) => ({
       name: request.name,
       transport: "stdio",
-      command: "docker",
+      command: NO_SUCH_COMMAND,
       args: ["run", "-i", "--rm", `mcp/${request.name}`],
     }));
 
@@ -102,7 +111,7 @@ describe("ReactiveAgentBuilder — .withMCP() registry-resolved (string) form", 
       order.push(`start:${request.name}`);
       await new Promise((r) => setTimeout(r, 5));
       order.push(`end:${request.name}`);
-      return { name: request.name, transport: "stdio", command: "docker" };
+      return { name: request.name, transport: "stdio", command: NO_SUCH_COMMAND };
     });
     // Batch string[] has no per-entry options, so register the fake under
     // "docker-hub" itself for this one test to exercise the default id.
@@ -132,13 +141,13 @@ describe("ReactiveAgentBuilder — .withMCP() registry-resolved (string) form", 
     const registry = fakeRegistry(async (request) => ({
       name: request.name,
       transport: "stdio",
-      command: "docker",
+      command: NO_SUCH_COMMAND,
     }));
 
     const builder = ReactiveAgents.create()
       .withName("toolkit-agent")
       .withProvider("test")
-      .withMCP({ name: "hand-written", transport: "stdio", command: "echo" })
+      .withMCP({ name: "hand-written", transport: "stdio", command: NO_SUCH_COMMAND })
       .withMCP("brave-search", { registry: registry.id });
 
     await buildIgnoringDownstreamConnectFailure(builder);
