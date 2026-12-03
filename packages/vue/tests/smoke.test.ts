@@ -62,7 +62,7 @@ describe("useAgent — behavioral", () => {
   });
 
   it("flips loading.value during fetch and resolves output on success", async () => {
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(JSON.stringify({ output: "vue says hi" }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -80,7 +80,7 @@ describe("useAgent — behavioral", () => {
   });
 
   it("captures error.value + re-throws on non-OK response", async () => {
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response("nope", { status: 503, statusText: "Service Unavailable" })) as FetchFn;
 
     const agent = useAgent("/api/agent");
@@ -91,7 +91,7 @@ describe("useAgent — behavioral", () => {
   });
 
   it("falls back to data.result when data.output is absent", async () => {
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(JSON.stringify({ result: "fallback" }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -138,7 +138,7 @@ describe("useAgentStream — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -165,7 +165,7 @@ describe("useAgentStream — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -179,7 +179,7 @@ describe("useAgentStream — behavioral", () => {
   });
 
   it("captures error.value when fetch rejects (non-OK status)", async () => {
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response("err", { status: 502, statusText: "Bad Gateway" })) as FetchFn;
 
     const agent = useAgentStream("/api/agent");

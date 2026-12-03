@@ -96,6 +96,6 @@
   },
   "scripts": {
     "build": "tsup src/index.ts src/testing.ts src/styles.ts src/components/index.ts src/markdown/index.ts --format esm --dts --out-dir dist --external react --external marked --external dompurify --external @reactive-agents/ui-core && node scripts/build-styles.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tests/tsconfig.json"
   }
 }

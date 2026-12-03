@@ -52,7 +52,7 @@ describe("createStructuredStream — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -82,7 +82,7 @@ describe("createStructuredStream — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -107,7 +107,7 @@ describe("createStructuredStream — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -126,7 +126,7 @@ describe("createStructuredStream — behavioral", () => {
   });
 
   it("transitions to error on non-OK HTTP response", async () => {
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response("err", { status: 500, statusText: "Internal Server Error" })) as FetchFn;
 
     const stream = createStructuredStream("/api/agent/structured");

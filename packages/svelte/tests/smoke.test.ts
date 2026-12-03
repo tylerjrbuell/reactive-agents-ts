@@ -97,7 +97,7 @@ describe("createAgent — behavioral", () => {
   });
 
   it("transitions loading → output on successful fetch", async () => {
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(JSON.stringify({ output: "hello world" }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -121,7 +121,7 @@ describe("createAgent — behavioral", () => {
   });
 
   it("transitions to error state on non-OK response", async () => {
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response("nope", { status: 500, statusText: "Internal Server Error" })) as FetchFn;
 
     const agent = createAgent("/api/agent");
@@ -182,7 +182,7 @@ describe("createAgentStream — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -214,7 +214,7 @@ describe("createAgentStream — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },

@@ -90,6 +90,6 @@
   },
   "scripts": {
     "build": "tsup src/index.ts src/testing.ts --format esm --dts --out-dir dist --external svelte --external @reactive-agents/ui-core && svelte-package -i src/components -o dist/components && svelte-package -i src/markdown -o dist/markdown",
-    "typecheck": "svelte-check --tsconfig ./tsconfig.json"
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json && tsc -p tests/tsconfig.json"
   }
 }

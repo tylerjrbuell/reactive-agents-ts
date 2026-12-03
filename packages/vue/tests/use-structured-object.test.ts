@@ -41,7 +41,7 @@ describe("useStructuredObject — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -66,7 +66,7 @@ describe("useStructuredObject — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -85,7 +85,7 @@ describe("useStructuredObject — behavioral", () => {
       "",
     ].join("\n");
 
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(sseBody, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
@@ -100,7 +100,7 @@ describe("useStructuredObject — behavioral", () => {
   });
 
   it("captures error.value when fetch returns non-OK status", async () => {
-    globalThis.fetch = (async () =>
+    globalThis.fetch = (async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response("err", { status: 502, statusText: "Bad Gateway" })) as FetchFn;
 
     const stream = useStructuredObject("/api/agent/structured");
