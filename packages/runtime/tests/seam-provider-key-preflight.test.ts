@@ -5,8 +5,10 @@
 // error, before any provider request. Pins: zero HTTP requests and the typed
 // error for a keyless hosted provider; the cases that must still start
 // (ollama, test, litellm with a base URL, a config key, a stored key).
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Either } from "effect";
@@ -28,20 +30,53 @@ const HOSTED = [
   ["xai", "XAI_API_KEY"],
 ] as const;
 
+/** The Anthropic SDK's own base-URL variable. The gate never reads it (it reads the builder's `baseUrl`). */
+const ANTHROPIC_BASE_URL_ENV = "ANTHROPIC_BASE_URL";
+
 const saved = new Map<string, string | undefined>();
 let storeDir = "";
 let requests: string[] = [];
 const realFetch = globalThis.fetch;
 
+// The Anthropic SDK keeps the `fetch` it saw when it was first imported, so a
+// `globalThis.fetch` stub set here is not called when another test file in the
+// same process imported the SDK first. A loopback server stands in for the
+// Anthropic API instead: the SDK is pointed at it through its own environment
+// variable, and it counts and refuses every request.
+let anthropicStub: Server | undefined;
+let anthropicStubUrl = "";
+
+beforeAll(async () => {
+  const server = createServer((req, res) => {
+    requests.push(`${anthropicStubUrl}${req.url ?? ""}`);
+    req.resume();
+    res.writeHead(401, { "content-type": "application/json" });
+    res.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "refused by test" } }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  anthropicStub = server;
+  anthropicStubUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  anthropicStub?.closeAllConnections();
+  await new Promise<void>((resolve) => (anthropicStub ? anthropicStub.close(() => resolve()) : resolve()));
+});
+
+/** True when a request reached the Anthropic stand-in. */
+const reachedAnthropic = (): boolean => requests.some((url) => url.startsWith(`${anthropicStubUrl}/`));
+
 beforeEach(() => {
   storeDir = mkdtempSync(join(tmpdir(), "ra-key-preflight-"));
   // bun auto-loads the repo .env; every test starts with no key and an empty store.
-  for (const name of [...KEY_ENVS, PROVIDER_KEYS_DIR_ENV]) {
+  for (const name of [...KEY_ENVS, PROVIDER_KEYS_DIR_ENV, ANTHROPIC_BASE_URL_ENV]) {
     saved.set(name, process.env[name]);
     delete process.env[name];
   }
   process.env[PROVIDER_KEYS_DIR_ENV] = storeDir;
-  // Every HTTP request is counted and refused; nothing leaves the process.
+  process.env[ANTHROPIC_BASE_URL_ENV] = anthropicStubUrl;
+  // Every HTTP request is counted and refused, by the loopback server above or
+  // by this stub (direct `fetch` callers); nothing leaves the machine.
   requests = [];
   globalThis.fetch = ((input: Parameters<typeof fetch>[0]) => {
     requests.push(String(input instanceof Request ? input.url : input));
@@ -173,7 +208,7 @@ describe("provider-key preflight: runs that must still start", () => {
     const agent = await builder.build();
     try {
       const failure = await rejectionOf(agent.run("Say hi"));
-      expect(requests.length).toBeGreaterThan(0);
+      expect(reachedAnthropic()).toBe(true);
       expect(taggedBehind(failure)).not.toBeInstanceOf(ProviderKeyMissingError);
     } finally {
       await agent.dispose();
@@ -187,7 +222,7 @@ describe("provider-key preflight: runs that must still start", () => {
     const agent = await builder.build();
     try {
       const failure = await rejectionOf(agent.run("Say hi"));
-      expect(requests.length).toBeGreaterThan(0);
+      expect(reachedAnthropic()).toBe(true);
       expect(taggedBehind(failure)).not.toBeInstanceOf(ProviderKeyMissingError);
     } finally {
       await agent.dispose();
@@ -199,7 +234,7 @@ describe("provider-key preflight: runs that must still start", () => {
     const agent = await ReactiveAgents.create().withName("e").withProvider("anthropic").withMaxIterations(1).build();
     try {
       const failure = await rejectionOf(agent.run("Say hi"));
-      expect(requests.length).toBeGreaterThan(0);
+      expect(reachedAnthropic()).toBe(true);
       expect(taggedBehind(failure)).not.toBeInstanceOf(ProviderKeyMissingError);
     } finally {
       await agent.dispose();
