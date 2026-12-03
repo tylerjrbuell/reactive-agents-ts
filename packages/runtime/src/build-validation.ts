@@ -1,6 +1,6 @@
 import {
   checkOllamaConnection,
-  LLMProviderType,
+  LLM_PROVIDER_NAMES,
   resolveCanonical,
   type LLMProvider,
 } from "@reactive-agents/llm-provider";
@@ -17,11 +17,16 @@ import type {
 type ProviderName = LLMProvider | "test";
 
 /**
- * Every provider name build validation accepts: the canonical
- * `LLMProviderType` literals (which include `"custom"`, a user-defined
- * `LLMService`) plus the in-repo `"test"` provider.
+ * Every provider name the provider layer accepts (`createLLMProviderLayer`):
+ * the names with a built-in provider layer plus the in-repo `"test"` provider.
+ * `"custom"` is not one of them: a user-supplied `LLMService` replaces the
+ * service with `.withReplayLLM(layer)` and needs no provider name.
+ *
+ * This is the provider layer's own list (`LLM_PROVIDER_NAMES`, the one
+ * `UnknownProviderError.validProviders` is built from), not a second copy, so
+ * the build check and the provider layer cannot disagree.
  */
-export const KNOWN_PROVIDER_NAMES: readonly string[] = [...LLMProviderType.literals, "test"];
+export const KNOWN_PROVIDER_NAMES: readonly string[] = LLM_PROVIDER_NAMES;
 
 /** Levenshtein distance between two short strings (two-row, deterministic). */
 const editDistance = (a: string, b: string): number => {
@@ -44,7 +49,9 @@ const MAX_SUGGESTION_DISTANCE = 2;
  * know, or `undefined` when the name is known. The message names the value,
  * the nearest known name (case-insensitive, within two single-character
  * edits; the first in `KNOWN_PROVIDER_NAMES` order wins a tie), the full list
- * and the `.withProvider()` fix.
+ * and the `.withProvider()` fix. A name with no near match (which includes
+ * `"custom"`) also gets the way to supply an own `LLMService`:
+ * `.withReplayLLM(layer)`.
  *
  * @param provider - The name as given to `.withProvider()`; may be any string
  *   from an untyped caller.
@@ -63,10 +70,12 @@ export function unknownProviderMessage(provider: string): string | undefined {
   }
   return (
     `Unknown provider "${provider}".${nearest ? ` Did you mean "${nearest}"?` : ""} ` +
-    `Known providers: ${KNOWN_PROVIDER_NAMES.join(", ")}. ` +
-    `The name selects no provider, so the agent would run on the local (Ollama) provider instead.\n` +
-    `    Fix: pass a known name to .withProvider(...)${nearest ? `, e.g. .withProvider("${nearest}")` : ""}. ` +
-    `(.withStrictValidation() makes this a hard build error.)`
+    `Valid providers: ${KNOWN_PROVIDER_NAMES.join(", ")}. ` +
+    `The name selects no provider, so the agent cannot be built.\n` +
+    `    Fix: pass a valid name to .withProvider(...)${nearest ? `, e.g. .withProvider("${nearest}")` : ""}.` +
+    (nearest
+      ? ""
+      : ` To run on your own LLMService, replace the service with .withReplayLLM(layer); the provider name is then not checked.`)
   );
 }
 
@@ -132,6 +141,8 @@ export function providerRequiresApiKey(provider: ProviderName): boolean {
  * (missing API key, unknown-for-provider model). Carries the individual
  * failure messages so callers can inspect `error.failures` programmatically
  * instead of parsing the joined `message`. Opt out with `.withLazyValidation()`.
+ * An unknown provider name is the one failure no mode defers: it is thrown in
+ * default, strict and lazy validation alike.
  */
 export class BuildValidationError extends Error {
   readonly _tag = "BuildValidationError" as const;
@@ -295,7 +306,8 @@ export function validateBuild(
   /**
    * True when the agent's base `LLMService` was replaced with
    * `.withReplayLLM(layer)`. The provider name then selects nothing, so the
-   * unknown-provider check does not apply.
+   * unknown-provider check does not apply. `.withLayers(...)` does not count:
+   * it adds services and the provider layer is still built from the name.
    */
   llmServiceReplaced?: boolean,
 ): BuildValidationResult {
@@ -305,13 +317,12 @@ export function validateBuild(
   let resolvedCapability: Capability | undefined;
 
   // Unknown provider name (a typo such as "antropic", from an untyped caller
-  // or a cast). Same shape as the two checks below: warning by default, hard
-  // error under strict, always a warning under lazy validation.
+  // or a cast). An error in every validation mode, never a warning: the
+  // provider layer fails on the name whatever the mode, so lazy validation
+  // has nothing to defer. Failing here gives `build()` one typed
+  // BuildValidationError carrying the nearest-match hint.
   const unknownProvider = llmServiceReplaced ? undefined : unknownProviderMessage(provider);
-  if (unknownProvider) {
-    if (strict && !lazy) errors.push(unknownProvider);
-    else warnings.push(unknownProvider);
-  }
+  if (unknownProvider) errors.push(unknownProvider);
 
   // Missing API key and unknown-for-provider model are WARNINGS by default
   // (build succeeds; the run() error boundary surfaces a clean typed failure if

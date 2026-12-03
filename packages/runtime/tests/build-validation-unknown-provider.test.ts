@@ -1,12 +1,15 @@
 // Run: bun test packages/runtime/tests/build-validation-unknown-provider.test.ts --timeout 15000
 //
-// A provider name the framework does not know (the typo "antropic") is named
-// at build time: a warning by default, a BuildValidationError failure under
-// `.withStrictValidation()`. Known names, the "custom" name and an agent whose
-// LLM service was replaced with `.withReplayLLM()` are never flagged.
+// A provider name the framework does not know (the typo "antropic", or
+// "custom") fails `build()` once, typed: a BuildValidationError failure in
+// default, lazy and strict validation alike, with no warning line first. The
+// provider layer fails on the name whatever the mode, so no mode can defer it.
+// `buildEffect()` keeps the provider layer's own typed UnknownProviderError.
+// An agent whose LLM service was replaced with `.withReplayLLM()` is never
+// flagged. The known names equal the names the provider layer accepts.
 import { describe, test, expect } from "bun:test";
-import { Layer, Schema } from "effect";
-import { LLMProviderType, LLMService, TestLLMService } from "@reactive-agents/llm-provider";
+import { Effect, Either, Layer, Schema } from "effect";
+import { LLMService, TestLLMService, UnknownProviderError } from "@reactive-agents/llm-provider";
 import { ReactiveAgents, type ProviderName } from "../src";
 import { ProviderNameSchema } from "../src/agent-config.js";
 import {
@@ -24,87 +27,130 @@ const untypedForBuilder = (name: string): ProviderName => name as ProviderName;
 
 const UNKNOWN = /Unknown provider/;
 
-const captureWarnings = async (run: () => Promise<void>): Promise<string[]> => {
+/** Run `build`, returning what it rejected with and every warning line printed meanwhile. */
+const buildOutcome = async (
+  build: () => Promise<{ dispose: () => Promise<void> }>,
+): Promise<{ caught: unknown; warnings: string[] }> => {
   const warnings: string[] = [];
   const origWarn = console.warn;
   console.warn = (msg: string) => warnings.push(String(msg));
+  let caught: unknown;
   try {
-    await run();
+    const agent = await build();
+    await agent.dispose();
+  } catch (e) {
+    caught = e;
   } finally {
     console.warn = origWarn;
   }
-  return warnings;
+  return { caught, warnings };
 };
 
-describe("build validation names an unknown provider", () => {
-  test("a typo warns by default: names the value, the known names, the nearest match and .withProvider()", () => {
-    const { warnings, errors } = validateBuild(untyped("antropic"), undefined, "unknown", false, false);
-    expect(errors).toEqual([]);
-    const hit = warnings.filter((w) => UNKNOWN.test(w));
-    expect(hit.length).toBe(1);
-    expect(hit[0]).toContain('"antropic"');
-    expect(hit[0]).toContain('Did you mean "anthropic"?');
-    expect(hit[0]).toContain(".withProvider(");
-    for (const name of KNOWN_PROVIDER_NAMES) expect(hit[0]).toContain(name);
+const builderFor = (name: string) => ReactiveAgents.create().withProvider(untypedForBuilder(name));
+
+/** The validation modes: none may defer or soften the unknown-provider failure. */
+const MODES = {
+  default: (name: string) => builderFor(name),
+  lazy: (name: string) => builderFor(name).withLazyValidation(),
+  strict: (name: string) => builderFor(name).withStrictValidation(),
+  "strict + lazy": (name: string) => builderFor(name).withStrictValidation().withLazyValidation(),
+} as const;
+
+describe("an unknown provider name fails the build once, typed", () => {
+  test("the message names the value, the valid names, the nearest match and .withProvider(); it never claims a fallback", () => {
+    const message = unknownProviderMessage("antropic");
+    expect(message).toBe(
+      'Unknown provider "antropic". Did you mean "anthropic"? ' +
+        "Valid providers: anthropic, openai, ollama, gemini, litellm, groq, xai, test. " +
+        "The name selects no provider, so the agent cannot be built.\n" +
+        '    Fix: pass a valid name to .withProvider(...), e.g. .withProvider("anthropic").',
+    );
+    expect(message).not.toContain("Ollama");
+    for (const name of KNOWN_PROVIDER_NAMES) expect(message).toContain(name);
   });
 
-  test("build() succeeds with the warning by default", async () => {
-    const warnings = await captureWarnings(async () => {
-      const agent = await ReactiveAgents.create().withProvider(untypedForBuilder("antropic")).build();
-      await agent.dispose();
-    });
-    expect(warnings.some((w) => w.includes('Unknown provider "antropic"'))).toBe(true);
-  });
-
-  test("under strict validation the typo is a BuildValidationError failure", async () => {
-    let caught: unknown;
-    try {
-      await ReactiveAgents.create().withProvider(untypedForBuilder("antropic")).withStrictValidation().build();
-    } catch (e) {
-      caught = e;
+  test("validateBuild reports it as an error, never a warning, in every strict/lazy combination", () => {
+    for (const strict of [false, true]) {
+      for (const lazy of [false, true]) {
+        const { warnings, errors } = validateBuild(untyped("antropic"), undefined, "unknown", strict, lazy);
+        expect(errors.filter((e) => UNKNOWN.test(e))).toEqual([unknownProviderMessage("antropic")!]);
+        expect(warnings.some((w) => UNKNOWN.test(w))).toBe(false);
+      }
     }
-    expect(caught).toBeInstanceOf(BuildValidationError);
-    const failures = (caught as BuildValidationError).failures;
-    expect(failures.some((f) => f.includes('Unknown provider "antropic"') && f.includes('"anthropic"'))).toBe(true);
   });
 
-  test("lazy validation keeps the typo a warning even under strict", () => {
-    const { warnings, errors } = validateBuild(untyped("antropic"), undefined, "unknown", true, true);
-    expect(errors.some((e) => UNKNOWN.test(e))).toBe(false);
-    expect(warnings.some((w) => UNKNOWN.test(w))).toBe(true);
+  for (const [mode, make] of Object.entries(MODES)) {
+    for (const name of ["antropic", "custom"]) {
+      test(`build() rejects "${name}" with BuildValidationError under ${mode} validation, with no warning line`, async () => {
+        const { caught, warnings } = await buildOutcome(() => make(name).build());
+        expect(caught).toBeInstanceOf(BuildValidationError);
+        const error = caught as BuildValidationError;
+        expect(error._tag).toBe("BuildValidationError");
+        expect(error.failures).toContain(unknownProviderMessage(name)!);
+        expect(error.message).toContain(`Unknown provider "${name}"`);
+        expect(warnings.some((w) => /provider/i.test(w))).toBe(false);
+      });
+    }
+  }
+
+  test('"custom" is not a provider name: the failure says how to supply an own LLMService', () => {
+    expect(KNOWN_PROVIDER_NAMES).not.toContain("custom");
+    expect(unknownProviderMessage("custom")).toBe(
+      'Unknown provider "custom". ' +
+        "Valid providers: anthropic, openai, ollama, gemini, litellm, groq, xai, test. " +
+        "The name selects no provider, so the agent cannot be built.\n" +
+        "    Fix: pass a valid name to .withProvider(...). " +
+        "To run on your own LLMService, replace the service with .withReplayLLM(layer); the provider name is then not checked.",
+    );
   });
 
-  test("the nearest match ignores case, and a name near nothing gets no suggestion", () => {
+  test("the nearest match ignores case, and a name near nothing gets the own-service fix instead", () => {
     expect(unknownProviderMessage("OpenAI")).toContain('Did you mean "openai"?');
     expect(unknownProviderMessage("gemni")).toContain('Did you mean "gemini"?');
     const far = unknownProviderMessage("my-inhouse-gateway");
     expect(far).toContain('Unknown provider "my-inhouse-gateway"');
     expect(far).not.toContain("Did you mean");
+    expect(far).toContain(".withReplayLLM(layer)");
   });
 
-  test("every known provider name passes, including the declarative-config names and \"custom\"", () => {
-    const names = new Set<string>([...LLMProviderType.literals, "test", "custom"]);
-    expect([...names].sort()).toEqual([...KNOWN_PROVIDER_NAMES].sort());
-    // Every name the declarative config accepts is a known name ("custom" is builder-only).
+  test("buildEffect() keeps the provider layer's typed UnknownProviderError, whose validProviders are the known names", async () => {
+    for (const name of ["antropic", "custom"]) {
+      const result = await Effect.runPromise(Effect.either(builderFor(name).buildEffect()));
+      expect(Either.isLeft(result)).toBe(true);
+      const error = Either.isLeft(result) ? result.left : undefined;
+      expect(error).toBeInstanceOf(UnknownProviderError);
+      const typed = error as UnknownProviderError;
+      expect(typed.provider).toBe(name);
+      // One source of truth: the build check and the provider layer accept the same names.
+      expect([...typed.validProviders]).toEqual([...KNOWN_PROVIDER_NAMES]);
+    }
+  });
+
+  test("every valid provider name passes, and they are exactly the declarative-config names", () => {
     const declarative = Schema.is(ProviderNameSchema);
-    expect([...names].filter((n) => !declarative(n))).toEqual(["custom"]);
-    for (const name of names) {
+    for (const name of KNOWN_PROVIDER_NAMES) {
+      expect(declarative(name)).toBe(true);
       expect(unknownProviderMessage(name)).toBeUndefined();
       const { warnings, errors } = validateBuild(untyped(name), undefined, "unknown", true, false);
       expect([...warnings, ...errors].some((m) => UNKNOWN.test(m))).toBe(false);
     }
+    expect(declarative("custom")).toBe(false);
   });
 
-  test("a replaced LLM service (.withReplayLLM) is not flagged, whatever the provider name", async () => {
-    const custom = Layer.succeed(LLMService, LLMService.of(TestLLMService([])));
-    const warnings = await captureWarnings(async () => {
-      const agent = await ReactiveAgents.create()
-        .withProvider(untypedForBuilder("my-inhouse-gateway"))
-        .withReplayLLM(custom)
-        .withStrictValidation()
-        .build();
-      await agent.dispose();
-    });
-    expect(warnings.some((w) => UNKNOWN.test(w))).toBe(false);
+  test("a replaced LLM service (.withReplayLLM) builds, whatever the provider name or mode", async () => {
+    const replaced = Layer.succeed(LLMService, LLMService.of(TestLLMService([])));
+    for (const make of Object.values(MODES)) {
+      for (const name of ["my-inhouse-gateway", "custom"]) {
+        const { caught, warnings } = await buildOutcome(() => make(name).withReplayLLM(replaced).build());
+        expect(caught).toBeUndefined();
+        expect(warnings.some((w) => UNKNOWN.test(w))).toBe(false);
+      }
+    }
+  });
+
+  test(".withLayers() does not replace the LLM service, so the name is still checked", async () => {
+    const extra = Layer.succeed(LLMService, LLMService.of(TestLLMService([])));
+    const { caught } = await buildOutcome(() => builderFor("custom").withLayers(extra).build());
+    expect(caught).toBeInstanceOf(BuildValidationError);
   });
 });
