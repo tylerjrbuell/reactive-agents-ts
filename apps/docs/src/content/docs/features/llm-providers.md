@@ -85,6 +85,8 @@ const agent = await ReactiveAgents.create()
   .build();
 ```
 
+From 0.20.1 `build()` [names an unknown provider](/guides/troubleshooting/#unknown-provider-name), such as the typo `"antropic"`, and the nearest known name.
+
 ### Dynamic Provider Configuration (any OpenAI-compatible endpoint)
 
 `openai`, `groq`, `xai`, and `litellm` all speak the same OpenAI Chat

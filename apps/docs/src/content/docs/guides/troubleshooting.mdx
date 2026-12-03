@@ -55,6 +55,21 @@ Use an explicit model in builder config:
 .withModel("qwen3.5")
 ```
 
+### Unknown provider name
+
+**Symptom**
+- On 0.20.0 and earlier: you asked for a cloud provider, but the agent runs on a local Ollama model, or fails with an Ollama connection error when no Ollama server is running. Nothing names the cause.
+- From 0.20.1: `build()` prints one `⚠` line on stderr that starts `Unknown provider "antropic". Did you mean "anthropic"?`, then lists the known providers and the fix.
+
+**Root cause**
+- The string given to `.withProvider()` is not a known provider name. `.withProvider()` is typed, so this comes from untyped JavaScript, a cast, or a name read from an environment variable or config file. An unknown name selects no provider, so the agent runs on the local (Ollama) provider instead.
+
+**Fix**
+- Pass a known name: `anthropic`, `openai`, `ollama`, `gemini`, `litellm`, `groq`, `xai`, `custom` or `test`.
+- The suggestion is the nearest known name, compared without case and within two single-character edits. A name further away gets the list with no suggestion.
+- The build still **succeeds** with the warning by default. Under `.withStrictValidation()` it throws `BuildValidationError`, with the message in `error.failures`. `.withLazyValidation()` keeps it a warning even under strict validation.
+- An agent whose LLM service is replaced with `.withReplayLLM(layer)` is not checked, because the provider name selects nothing there.
+
 ### Capability-source fallback warning at build time
 
 <small>v0.12+</small>

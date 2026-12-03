@@ -28,6 +28,8 @@ Methods that bound a run and its cost: iteration, timeout and retry limits, cost
 | `withLlmTimeout`       | `(ms: number) => this`                       | Per-LLM-call timeout in milliseconds — bounds a **single provider request**, distinct from `withTimeout`. Honored by the Ollama/local provider (maps to `LLMConfig.ollamaTimeoutMs`; equivalent to the `OLLAMA_TIMEOUT_MS` env var but scoped to this agent — useful to tolerate cold model loads, e.g. `.withLlmTimeout(600_000)`). Hosted providers (Anthropic/OpenAI/Gemini) ignore it |
 | `withRetryPolicy`      | `(policy: RetryPolicy) => this`              | Retry on transient LLM failures. `{ maxRetries: number, backoffMs: number }`                     |
 
+From 0.20.1 an unknown provider name (a typo such as `"antropic"`) follows the same two rows. By default `build()` succeeds and warns with the value, the nearest known name and the known providers. `withStrictValidation` makes it a `BuildValidationError`. `withLazyValidation` keeps it a warning even under strict validation. See [Troubleshooting](/guides/troubleshooting/#unknown-provider-name).
+
 ### ContextProfile fields
 
 | Field                     | Type                                          | Description                                                                     |
