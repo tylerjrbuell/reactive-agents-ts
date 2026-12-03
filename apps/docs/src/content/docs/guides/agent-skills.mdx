@@ -65,11 +65,12 @@ command = "npx"
 args = ["-y", "@reactive-agents/docs-mcp"]
 ```
 
-The server has 7 read-only tools:
+The server has 8 read-only tools:
 
 | Tool | Use it when |
 |---|---|
-| `search_docs(query, limit?, kind?)` | You need the right page, skill or example. Keyword search with snippets and the id to fetch. |
+| `search_docs(query, limit?, kind?, docType?)` | You need the right page, skill or example. Keyword search with snippets and the id to fetch. `docType` keeps only docs pages of one kind: `tutorial`, `how-to`, `reference`, `explanation` or `release-notes`. |
+| `list_docs(group?, docType?)` | You want to browse instead of search. No argument lists the sidebar groups; `group` lists that group's pages in reading order; `docType` lists every page of one kind. |
 | `get_doc(path, section?)` | You want a docs page as markdown, or one section of it. A long page returned whole comes with a note that lists its sections, so the next call can ask for one. |
 | `list_skills()` / `get_skill(name)` | You want a Developer Skill, for example `tool-creation`. |
 | `list_examples(query?)` / `get_example(path)` | You want runnable code. With a query, `list_examples` returns at most 5 examples and only those that pass a relevance floor, so a query no example answers lists none. |

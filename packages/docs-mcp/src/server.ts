@@ -14,8 +14,8 @@ import {
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { headingText } from "./build/markdown.js";
-import type { ContentBundle, DocPage, ExampleEntry, Heading, SkillEntry } from "./content.js";
-import { buildSearchIndex, search, type ContentKind, type SearchHit, type SearchIndex } from "./search.js";
+import { DOC_TYPES, isDocType, type ContentBundle, type DocPage, type DocType, type ExampleEntry, type Heading, type SkillEntry } from "./content.js";
+import { buildSearchIndex, intentOf, search, type ContentKind, type SearchHit, type SearchIndex } from "./search.js";
 
 /** Server name advertised in the MCP handshake. */
 export const SERVER_NAME = "reactive-agents-docs";
@@ -24,8 +24,21 @@ export const SERVER_NAME = "reactive-agents-docs";
 export const RESOURCE_SCHEME = "reactive-agents-docs";
 
 /** Tool names, in the order `tools/list` returns them. */
-export const TOOL_NAMES = ["search_docs", "get_doc", "list_skills", "get_skill", "list_examples", "get_example", "version"] as const;
+export const TOOL_NAMES = ["search_docs", "get_doc", "list_docs", "list_skills", "get_skill", "list_examples", "get_example", "version"] as const;
 type ToolName = (typeof TOOL_NAMES)[number];
+
+/**
+ * Values of the `docType` argument of `search_docs` and `list_docs`: the four Diátaxis kinds, plus
+ * `release-notes` for the What's New pages (reference pages that search leaves out unless asked).
+ */
+export const DOC_TYPE_FILTERS = [...DOC_TYPES, "release-notes"] as const;
+type DocTypeFilter = (typeof DOC_TYPE_FILTERS)[number];
+const isDocTypeFilter = (v: unknown): v is DocTypeFilter => isDocType(v) || v === "release-notes";
+
+/** One sentence per kind, for the server instructions and the `docType` argument. */
+const DOC_TYPE_HELP =
+  "tutorial: a lesson to follow start to finish when learning. how-to: steps to reach one goal (add approval, connect an MCP server). " +
+  "reference: exact signatures, options, flags and defaults to look up while writing a call. explanation: how and why a part works.";
 
 const KIND_TOOL: Readonly<Record<ContentKind, ToolName>> = { docs: "get_doc", skills: "get_skill", examples: "get_example" };
 
@@ -81,7 +94,9 @@ export function normalizeExamplePath(input: string): string {
 /** The markdown of one section: from the heading matching `ref` (text or anchor) to the next heading of the same or higher level. */
 export function sectionOf(body: string, headings: readonly Heading[], ref: string): string | undefined {
   const want = ref.trim().replace(/^#/, "").toLowerCase();
-  const target = headings.find((h) => h.anchor === want || h.text.toLowerCase() === want);
+  // Heading text is indexed without code ticks or emphasis, so a ref copied from the page (`--agent <file>` in ticks) matches too.
+  const plain = headingText(want);
+  const target = headings.find((h) => h.anchor === want || h.text.toLowerCase() === want || h.text.toLowerCase() === plain);
   if (target === undefined) return undefined;
   const lines = body.split("\n");
   let fence: string | null = null;
@@ -121,12 +136,32 @@ function notFound(kind: ContentKind, rawId: string, suggestions: readonly Search
   return toolError("not_found", lines.join("\n"), { kind, id, suggestions: suggestions.map((s) => s.id) });
 }
 
+/** A docs page's kind as shown in results: `how-to`, `how-to, mixed`, `reference, release notes`; the group follows when known. */
+function kindLabel(p: { readonly docType?: DocType; readonly mixed?: boolean; readonly releaseNote?: boolean; readonly group?: string }): string {
+  return `${p.docType ?? ""}${p.mixed === true ? ", mixed" : ""}${p.releaseNote === true ? ", release notes" : ""}${
+    p.group !== undefined && p.group !== "" ? ` | ${p.group}` : ""
+  }`;
+}
+
+/** First sentence-sized piece of a description, for one-line listings. */
+const oneLine = (s: string): string => {
+  const flat = s.replace(/\s+/g, " ").trim();
+  return flat.length > 160 ? `${flat.slice(0, 157)}...` : flat;
+};
+
+/** Group names compare without case, punctuation or "and": `reasoning and harness` finds `Reasoning & Harness`. */
+const groupKey = (name: string): string =>
+  name
+    .toLowerCase()
+    .replace(/\band\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+
 function formatHits(query: string, hits: readonly SearchHit[], version: string): string {
   if (hits.length === 0)
-    return `No results for "${query}" in the Reactive Agents v${version} docs. Try fewer or different words, or browse with list_skills / list_examples.`;
+    return `No results for "${query}" in the Reactive Agents v${version} docs. Try fewer or different words, or browse with list_docs / list_skills / list_examples.`;
   const out = [`${hits.length} result(s) for "${query}" (Reactive Agents v${version}):`, ""];
   hits.forEach((h, i) => {
-    out.push(`${i + 1}. [${h.kind}] ${h.title} -> ${KIND_TOOL[h.kind]}("${h.id}")`);
+    out.push(`${i + 1}. [${h.kind}${h.docType !== undefined ? `: ${kindLabel(h)}` : ""}] ${h.title} -> ${KIND_TOOL[h.kind]}("${h.id}")`);
     if (h.url !== undefined) out.push(`   ${h.url}`);
     out.push(`   ${h.section !== undefined ? `${h.section}: ` : ""}${h.snippet}`);
   });
@@ -153,6 +188,7 @@ const docMarkdown = (d: DocPage, version: string, body: string = d.body): string
     "",
     ...(d.description !== "" ? [`> ${d.description}`, ""] : []),
     `Source: ${attributedUrl(d.url)} (Reactive Agents v${version})`,
+    `Kind: ${kindLabel({ ...d, group: d.subgroup !== "" ? `${d.group} > ${d.subgroup}` : d.group })}`,
     "",
     ...(body === d.body ? longPageNote(d) : []),
     body,
@@ -202,13 +238,20 @@ export const TOOLS: readonly Tool[] = [
     description:
       "Ranked keyword search over the Reactive Agents docs pages, consumer skills and examples for this framework version. " +
       "Returns titles, ids to pass to get_doc / get_skill / get_example, docs URLs and a short snippet. " +
-      'Use API names or plain words, e.g. "withMCP", "durable runs resume", "custom tool defineTool".',
+      "Each docs page states its kind (tutorial, how-to, reference, explanation) and sidebar group; the wording of the query " +
+      '("how do I ...", "what is ...", an API name) nudges the fitting kind up. Release notes appear only when the query names a version, ' +
+      'a release, breaking changes or an upgrade. Use API names or plain words, e.g. "withMCP", "durable runs resume", "custom tool defineTool".',
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string", minLength: 1, description: "Words or API names to search for" },
         limit: { type: "integer", minimum: 1, maximum: 20, description: "Max results (default 5)" },
-        kind: { type: "string", enum: ["all", "docs", "skills", "examples"], description: "Restrict to one kind (default all)" },
+        kind: { type: "string", enum: ["all", "docs", "skills", "examples"], description: "Restrict to one content kind (default all)" },
+        docType: {
+          type: "string",
+          enum: [...DOC_TYPE_FILTERS],
+          description: `Return only docs pages of this type (skills and examples are left out). ${DOC_TYPE_HELP} release-notes: only the What's New pages.`,
+        },
       },
       required: ["query"],
       additionalProperties: false,
@@ -228,6 +271,24 @@ export const TOOLS: readonly Tool[] = [
         section: { type: "string", description: "Optional heading text or #anchor to return one section" },
       },
       required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "list_docs",
+    title: "Browse the docs by group",
+    description:
+      "The docs as the site's sidebar arranges them. No argument: every group with its overview page and page counts per kind. " +
+      "`group`: that group's pages in reading order, each with its kind and a one-line description. " +
+      "`docType`: every page of one kind (for example all tutorials), across groups or inside `group`. Read a page with get_doc. " +
+      "Use it to see what exists on a topic; use search_docs when you have words to look for.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        group: { type: "string", description: 'Group name from the no-argument call, e.g. "Build" or "Safety & Control"' },
+        docType: { type: "string", enum: [...DOC_TYPE_FILTERS], description: "List only pages of this type" },
+      },
       additionalProperties: false,
     },
     annotations: READ_ONLY,
@@ -290,7 +351,9 @@ const isToolName = (name: string): name is ToolName => (TOOL_NAMES as readonly s
  * Create the Reactive Agents docs MCP server over a content bundle. Read-only, no network access.
  * Every docs-site URL it returns carries `utm_source=docs-mcp` (see {@link attributedUrl}).
  *
- * Tools: `search_docs`, `get_doc`, `list_skills`, `get_skill`, `list_examples`, `get_example`, `version`.
+ * Tools: `search_docs`, `get_doc`, `list_docs`, `list_skills`, `get_skill`, `list_examples`, `get_example`, `version`.
+ * Docs pages carry their Diátaxis kind (tutorial, how-to, reference, explanation) and sidebar group:
+ * `search_docs` and `get_doc` state them, `search_docs` filters by `docType`, `list_docs` browses by group.
  * Resources: every docs page (`reactive-agents-docs://docs/<path>`) and skill (`reactive-agents-docs://skills/<name>`).
  * A missing page, skill, example or section, or a bad argument, is an `isError` tool result whose
  * `structuredContent.error.code` is `not_found` or `invalid_params`; an unknown tool or resource URI is
@@ -325,8 +388,116 @@ export function createDocsServer(bundle: ContentBundle): Server {
       if (kind !== undefined && kind !== "all" && kind !== "docs" && kind !== "skills" && kind !== "examples")
         return toolError("invalid_params", "`kind` must be one of all, docs, skills, examples");
       const kinds: readonly ContentKind[] | undefined = kind === undefined || kind === "all" ? undefined : [kind];
-      const hits = attributedHits(search(idx(), query.value, { limit: limit ?? 5, ...(kinds !== undefined ? { kinds } : {}) }));
-      return { ...text(formatHits(query.value, hits, version)), structuredContent: { version, results: hits } };
+      const docType = args["docType"];
+      if (docType !== undefined && !isDocTypeFilter(docType)) return toolError("invalid_params", `\`docType\` must be one of ${DOC_TYPE_FILTERS.join(", ")}`);
+      if (docType !== undefined && (kind === "skills" || kind === "examples"))
+        return toolError("invalid_params", "`docType` applies to docs pages; drop `kind` or set it to docs");
+      const hits = attributedHits(
+        search(idx(), query.value, {
+          limit: limit ?? 5,
+          ...(kinds !== undefined ? { kinds } : {}),
+          ...(docType === "release-notes" ? { releaseNotes: "only" as const } : docType !== undefined ? { docTypes: [docType] } : {}),
+        }),
+      );
+      // `intent`: the kind the query's wording favoured in ranking, so a caller can see why an order came out as it did.
+      return {
+        ...text(formatHits(query.value, hits, version)),
+        structuredContent: { version, intent: intentOf(query.value)?.docType ?? null, results: hits },
+      };
+    },
+
+    list_docs: (args) => {
+      const group = optionalString(args, "group");
+      if (!group.ok) return group.error;
+      const docType = args["docType"];
+      if (docType !== undefined && !isDocTypeFilter(docType)) return toolError("invalid_params", `\`docType\` must be one of ${DOC_TYPE_FILTERS.join(", ")}`);
+      const wanted = group.value?.trim() ?? "";
+      const inSidebar = bundle.docs.filter((d) => d.group !== "");
+      const countKinds = (pages: readonly DocPage[]): Record<DocType, number> => {
+        const counts: Record<DocType, number> = { tutorial: 0, "how-to": 0, reference: 0, explanation: 0 };
+        for (const p of pages) counts[p.docType]++;
+        return counts;
+      };
+      const kindCounts = (counts: Readonly<Record<DocType, number>>): string =>
+        DOC_TYPES.filter((k) => counts[k] > 0)
+          .map((k) => `${counts[k]} ${k}`)
+          .join(", ");
+
+      if (wanted === "" && docType === undefined) {
+        const groups = bundle.groups.map((name) => {
+          const pages = inSidebar.filter((d) => d.group === name);
+          const releaseNotes = pages.filter((d) => d.releaseNote).length;
+          return {
+            group: name,
+            overview: pages.find((d) => d.overview)?.path ?? null,
+            pages: pages.length,
+            kinds: countKinds(pages),
+            ...(releaseNotes > 0 ? { releaseNotes } : {}),
+          };
+        });
+        const lines = groups.map(
+          (g) =>
+            `- ${g.group}: ${g.pages} pages (${kindCounts(g.kinds)}${g.releaseNotes !== undefined ? `; ${g.releaseNotes} are release notes` : ""})` +
+            (g.overview !== null ? `; overview get_doc("${g.overview}")` : ""),
+        );
+        return {
+          ...text(
+            [
+              `${inSidebar.length} docs pages in ${groups.length} groups (Reactive Agents v${version}): ${kindCounts(countKinds(inSidebar))}.`,
+              'Call list_docs with `group` for the pages of one group, or with `docType` for every page of one kind.',
+              "",
+              ...lines,
+            ].join("\n"),
+          ),
+          structuredContent: { version, groups },
+        };
+      }
+
+      let name: string | undefined;
+      if (wanted !== "") {
+        const key = groupKey(wanted);
+        name = bundle.groups.find((g) => groupKey(g) === key);
+        const partial = bundle.groups.filter((g) => key !== "" && groupKey(g).includes(key));
+        if (name === undefined && partial.length === 1) name = partial[0];
+        if (name === undefined)
+          return toolError("not_found", `no docs group "${echo(wanted)}". Groups: ${bundle.groups.join(" | ")}`, {
+            kind: "group",
+            id: echo(wanted),
+            suggestions: partial,
+          });
+      }
+      const order = new Map(bundle.groups.map((g, i) => [g, i]));
+      const pages = inSidebar
+        .filter((d) => name === undefined || d.group === name)
+        .filter((d) => docType === undefined || (docType === "release-notes" ? d.releaseNote : d.docType === docType && !d.releaseNote))
+        .sort((a, b) => (order.get(a.group) ?? 0) - (order.get(b.group) ?? 0) || a.position - b.position);
+      const rows = pages.map((d) => ({
+        path: d.path,
+        title: d.title,
+        docType: d.docType,
+        ...(d.mixed ? { mixed: true } : {}),
+        ...(d.releaseNote ? { releaseNote: true } : {}),
+        ...(d.overview ? { overview: true } : {}),
+        group: d.subgroup !== "" ? `${d.group} > ${d.subgroup}` : d.group,
+        description: oneLine(d.description),
+      }));
+      const lines: string[] = [];
+      let section = "";
+      rows.forEach((r, i) => {
+        if (r.group !== section) lines.push(`${r.group}:`);
+        section = r.group;
+        const tags = [r.docType, ...(r.mixed === true ? ["mixed"] : []), ...(r.releaseNote === true ? ["release notes"] : []), ...(r.overview === true ? ["overview"] : [])];
+        lines.push(`${i + 1}. [${tags.join(", ")}] ${r.title} -> get_doc("${r.path}")${r.description !== "" ? `\n   ${r.description}` : ""}`);
+      });
+      const what = `${docType !== undefined ? `${docType} ` : ""}page(s)${name !== undefined ? ` in ${name}` : ""}`;
+      return {
+        ...text(
+          rows.length === 0
+            ? `No ${what} (Reactive Agents v${version}).`
+            : [`${rows.length} ${what}, in sidebar order (Reactive Agents v${version}):`, "", ...lines].join("\n"),
+        ),
+        structuredContent: { version, ...(name !== undefined ? { group: name } : {}), ...(docType !== undefined ? { docType } : {}), pages: rows },
+      };
     },
 
     get_doc: (args) => {
@@ -424,7 +595,10 @@ export function createDocsServer(bundle: ContentBundle): Server {
       instructions:
         `Documentation for the Reactive Agents TypeScript framework, pinned to v${version}. ` +
         "Use it before writing or changing code that imports reactive-agents or @reactive-agents/*: search_docs to find a page, " +
-        "get_doc for a page or one section, get_skill for task recipes, get_example for runnable code. Prefer it over memory: the API changes between versions.",
+        "get_doc for a page or one section, get_skill for task recipes, get_example for runnable code. Prefer it over memory: the API changes between versions. " +
+        `Every docs page is one of four kinds. ${DOC_TYPE_HELP} ` +
+        "search_docs states the kind of each hit and takes `docType` to return one kind only. " +
+        "Use search_docs when you have words to look for; use list_docs to browse: with no argument it lists the docs groups, with `group` the pages of one group in reading order.",
     },
   );
 

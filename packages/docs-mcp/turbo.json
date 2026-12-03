@@ -6,6 +6,13 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/docs/src/content/docs/**",
+        "$TURBO_ROOT$/apps/docs/astro.config.mjs",
+        "$TURBO_ROOT$/apps/docs/src/content/doc-kinds.ts",
+        "$TURBO_ROOT$/apps/docs/src/content/docs-structure.ts",
+        "$TURBO_ROOT$/apps/docs/scripts/ia-inventory.ts",
+        "$TURBO_ROOT$/apps/docs/src/agent-docs/**",
+        "$TURBO_ROOT$/apps/docs/src/data/framework-facts.json",
+        "$TURBO_ROOT$/apps/docs/src/data/metrics-cache.json",
         "$TURBO_ROOT$/apps/docs/skills/**",
         "$TURBO_ROOT$/apps/examples/src/**"
       ],
