@@ -1,5 +1,5 @@
 import * as React from "react";
-import { DEFAULT_RECEIPT_LABELS, receiptViewOf, type ReceiptCardLabels, type ReceiptRow, type ReceiptSignatureState } from "@reactive-agents/ui-core";
+import { DEFAULT_RECEIPT_LABELS, countLabelParts, receiptViewOf, type CountLabelParts, type ReceiptCardLabels, type ReceiptRow, type ReceiptSignatureState } from "@reactive-agents/ui-core";
 import { RaButton } from "./RaButton.js";
 
 /** Props of {@link ReceiptCard}. */
@@ -34,6 +34,17 @@ function RowList({ rows }: { readonly rows: readonly ReceiptRow[] }): React.Reac
         </div>
       ))}
     </dl>
+  );
+}
+
+/** A count label with its number in the mono style (ui-core `countLabelParts`). */
+function CountLabel({ parts }: { parts: CountLabelParts }): React.ReactElement {
+  return (
+    <>
+      {parts.before}
+      <span className="ra-receipt-mono">{parts.count}</span>
+      {parts.after}
+    </>
   );
 }
 
@@ -120,7 +131,7 @@ export function ReceiptCard({ receipt, signature, redacted = false, noneReason, 
           {labels.tools}
           {view.tools.ok !== undefined && view.tools.failed !== undefined ? (
             <span className="ra-receipt-detail">
-              <span className="ra-receipt-mono">{view.tools.ok}</span> {labels.callsOk}, <span className="ra-receipt-mono">{view.tools.failed}</span> {labels.callsFailed}
+              <CountLabel parts={countLabelParts(labels.callsOk, view.tools.ok)} />, <CountLabel parts={countLabelParts(labels.callsFailed, view.tools.failed)} />
             </span>
           ) : null}
         </p>

@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import {
   CONTEXT_SERIES_VAR,
   DEFAULT_CONTEXT_LABELS,
+  DEFAULT_RECEIPT_LABELS,
   MARKDOWN_ALLOWED_ATTR,
   MARKDOWN_ALLOWED_TAGS,
   RA_DEFAULT_ICONS,
   contextSeriesColor,
+  countLabelParts,
   fillLabel,
   iconMarkup,
   installMarkdownHooks,
@@ -33,6 +35,25 @@ describe("labels and series", () => {
     expect(fillLabel("Iteration {i} of {max}", { i: 3, max: 10 })).toBe("Iteration 3 of 10");
     expect(fillLabel("{a}-{b}", { a: "x" })).toBe("x-");
     expect(fillLabel(DEFAULT_CONTEXT_LABELS.showAll, { n: 7 })).toBe("Show all 7 findings");
+  });
+  test("the receipt's call counts read right for one call, none and many", () => {
+    const text = (template: string, n: number): string => {
+      const p = countLabelParts(template, n);
+      return `${p.before}${p.count}${p.after}`;
+    };
+    expect(text(DEFAULT_RECEIPT_LABELS.callsOk, 1)).toBe("calls ok: 1");
+    expect(text(DEFAULT_RECEIPT_LABELS.callsOk, 0)).toBe("calls ok: 0");
+    expect(text(DEFAULT_RECEIPT_LABELS.callsFailed, 3)).toBe("calls failed: 3");
+    // The default wording puts no count next to a noun, so no count reads "1 calls".
+    for (const template of [DEFAULT_RECEIPT_LABELS.callsOk, DEFAULT_RECEIPT_LABELS.callsFailed]) {
+      expect(template).toContain("{n}");
+      expect(text(template, 1)).not.toMatch(/\b1 calls\b/);
+    }
+  });
+  test("countLabelParts cuts around {n} so the number can be styled; a label with no {n} follows the number", () => {
+    expect(countLabelParts("{n} Aufrufe ok", 2)).toEqual({ before: "", count: "2", after: " Aufrufe ok" });
+    expect(countLabelParts("ok: {n} (of {n})", 2)).toEqual({ before: "ok: ", count: "2", after: " (of 2)" });
+    expect(countLabelParts("calls ok", 2)).toEqual({ before: "", count: "2", after: " calls ok" });
   });
   test("every context section has a documented colour variable", () => {
     expect(contextSeriesColor("toolResults")).toBe("var(--ra-ctx-tool-results)");

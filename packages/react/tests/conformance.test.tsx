@@ -221,6 +221,8 @@ describe("ReceiptCard", () => {
     ["signed, not checked", { receipt: signed }],
     ["unsigned", { receipt }],
     ["unsigned, a caller's valid is ignored", { receipt, signature: "valid" }],
+    ["one call", { receipt: { ...receipt, toolCallStats: { ok: 1, failed: 0 } } }],
+    ["call counts reworded", { receipt, labels: { callsOk: "{n} gelungen", callsFailed: "calls failed" } }],
     ["redacted signed copy", { receipt: signed, signature: "invalid", redacted: true }],
     ["redacted unsigned copy", { receipt, redacted: true }],
     ["every section, reworded", { receipt: full, signature: "invalid", labels: { heading: "Quittung", copy: "Kopieren" } }],

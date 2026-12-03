@@ -221,9 +221,9 @@
 {#snippet receiptSection()}
   <!-- The turn's receipt, after the trace: the same card the run view's Receipt tab shows. -->
   <h4 class="m-0 pt-2 text-[11px] font-medium text-[var(--cortex-text-2)]">Receipt</h4>
-  {#key turn?.id}
-    <ChatTurnReceipt {turn} />
-  {/key}
+  <!-- Not keyed by turn id: the section follows the run, so the card stays when the stored row replaces the live turn. -->
+  <ChatTurnReceipt {turn} />
+
 {/snippet}
 
 {#snippet runBlock(run: RunTraceView)}

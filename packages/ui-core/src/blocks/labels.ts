@@ -307,7 +307,13 @@ export interface ReceiptCardLabels {
   tools: string;
   /** Shown when no tool had a successful call. */
   noTools: string;
+  /**
+   * The count of tool calls that succeeded: `{n}` is replaced by the number. Word it so it reads
+   * right for any count, one included (the default is "calls ok: {n}"). A label with no `{n}`
+   * is drawn after the number, as in 0.20.0.
+   */
   callsOk: string;
+  /** The count of tool calls that failed: `{n}` is replaced, same rules as `callsOk`. */
   callsFailed: string;
   deliverables: string;
   produced: string;
@@ -332,8 +338,8 @@ export const DEFAULT_RECEIPT_LABELS: ReceiptCardLabels = {
   confidenceOf: "in the verdict, not in the answer",
   tools: "Tools used",
   noTools: "No tool had a successful call",
-  callsOk: "calls ok",
-  callsFailed: "calls failed",
+  callsOk: "calls ok: {n}",
+  callsFailed: "calls failed: {n}",
   deliverables: "Declared deliverables",
   produced: "Produced",
   missing: "Missing",
@@ -347,3 +353,23 @@ export const DEFAULT_RECEIPT_LABELS: ReceiptCardLabels = {
   copied: "Copied",
   showRaw: "Raw receipt JSON",
 };
+
+/** A count label cut around its number, so a binding can draw the number in its own element. */
+export interface CountLabelParts {
+  readonly before: string;
+  /** The number as text. */
+  readonly count: string;
+  readonly after: string;
+}
+
+/**
+ * Cut a count label (`callsOk`, `callsFailed` of {@link ReceiptCardLabels}) around its `{n}` slot.
+ * `fillLabel` fills any other slot. A label with no `{n}` puts the number first and the label
+ * after it. The three parts joined are the whole text.
+ */
+export function countLabelParts(template: string, count: number): CountLabelParts {
+  const at = template.indexOf("{n}");
+  if (at < 0) return { before: "", count: String(count), after: ` ${template}` };
+  const fill = (part: string): string => fillLabel(part, { n: count });
+  return { before: fill(template.slice(0, at)), count: String(count), after: fill(template.slice(at + 3)) };
+}

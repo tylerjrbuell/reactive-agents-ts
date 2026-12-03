@@ -82,7 +82,7 @@ describe("desk run resumed after a gate keeps its receipt under the Cortex run i
     await waitFor(async () => (pending = await Effect.runPromise(d.runner.listPendingApprovals())).length > 0);
     expect(pending).toHaveLength(1);
     expect(d.receiptRows(runId)).toEqual([]);
-    expect((await d.get(runId)).status).toBe(404);
+    expect(await d.get(runId)).toMatchObject({ status: 200, body: { receipt: null, reason: "no-receipt" } });
 
     await Effect.runPromise(d.runner.approveApproval(pending[0]!.runId as never));
     await waitFor(() => d.receiptRows(runId).length > 0);

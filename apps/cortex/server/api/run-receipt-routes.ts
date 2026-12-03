@@ -8,8 +8,10 @@
  *    it stored (ingest scrubs every event). A signed receipt then reads `invalid` because of that
  *    replacement, not because someone changed it; the stored copy cannot show which, so the
  *    signature state stays `invalid` and `reason` says why.
- *  - 404 `{ error, code }`: `run-not-found`, or `no-receipt` for a run that has none (still going,
- *    paused, broke before it finished, or recorded before receipts were kept).
+ *  - 200 `{ receipt: null, reason: "no-receipt" }`: the run exists and has no receipt (still going,
+ *    paused, broke before it finished, or recorded before receipts were kept). That is an answer,
+ *    not an error, so a view that reads every run's receipt logs no failed request in the browser.
+ *  - 404 `{ error, code: "run-not-found" }`: no run has this id.
  */
 import { Elysia } from "elysia";
 import { Effect, Layer, Option } from "effect";
@@ -27,10 +29,9 @@ export const runReceiptRouter = (storeLayer: Layer.Layer<CortexStoreService>) =>
       }).pipe(Effect.provide(storeLayer)),
     );
     if ("missing" in found) {
+      if (found.missing === "no-receipt") return { receipt: null, reason: found.missing };
       set.status = 404;
-      return found.missing === "run-not-found"
-        ? { error: "Run not found", code: found.missing }
-        : { error: "No receipt is stored for this run", code: found.missing };
+      return { error: "Run not found", code: found.missing };
     }
     const signature = await signatureStateOf(found.receipt);
     return { receipt: found.receipt, signature, ...(found.redacted ? { reason: "redacted" as const } : {}) };

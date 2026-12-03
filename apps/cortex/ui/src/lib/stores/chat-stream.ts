@@ -579,7 +579,9 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
             ...(trace.structured !== undefined ? { structured: trace.structured } : {}),
             ...(ended.runFailed ? { runFailed: ended.runFailed } : {}),
             ...(ended.deliverables ? { deliverables: ended.deliverables } : {}),
-            ...(ended.receipt ? { receipt: ended.receipt } : {}),
+            // With the receipt goes the run it is for (`taskId` is the run id the stored row will carry),
+            // so the Receipt section reads the stored copy now and keeps its card across the row swap.
+            ...(ended.receipt ? { receipt: ended.receipt, ...(typeof event.taskId === "string" && event.taskId !== "" ? { liveRunId: event.taskId } : {}) } : {}),
             ...(runNotes ? { runNotes } : {}),
           })),
         );

@@ -183,6 +183,8 @@ const CASES: readonly Case[] = [
   { name: "ReceiptCard signed and valid", block: "ReceiptCard", props: { receipt: signedReceipt, signature: "valid" } },
   { name: "ReceiptCard signed, not checked", block: "ReceiptCard", props: { receipt: signedReceipt } },
   { name: "ReceiptCard unsigned", block: "ReceiptCard", props: { receipt: receipt } },
+  { name: "ReceiptCard one call", block: "ReceiptCard", props: { receipt: { ...receipt, toolCallStats: { ok: 1, failed: 0 } } } },
+  { name: "ReceiptCard call counts reworded", block: "ReceiptCard", props: { receipt: receipt, labels: { callsOk: "{n} gelungen", callsFailed: "calls failed" } } },
   { name: "ReceiptCard redacted signed copy", block: "ReceiptCard", props: { receipt: signedReceipt, signature: "invalid", redacted: true } },
   { name: "ReceiptCard every section, reworded", block: "ReceiptCard", props: { receipt: fullReceipt, signature: "invalid", labels: { heading: "Quittung", copy: "Kopieren" } } },
   { name: "ReceiptCard no receipt", block: "ReceiptCard", props: { receipt: null } },

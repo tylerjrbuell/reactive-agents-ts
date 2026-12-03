@@ -21,8 +21,9 @@ describe("fetchRunReceipt", () => {
     expect(await fetchRunReceipt("R1", json({ receipt, signature: "invalid", reason: "redacted" }))).toEqual({ receipt, signature: "invalid", redacted: true });
   });
 
-  test("a 404 is 'no receipt stored', not an error", async () => {
-    expect(await fetchRunReceipt("R1", json({ error: "No receipt is stored for this run", code: "no-receipt" }, 404))).toEqual({ receipt: null });
+  test("a run with no receipt (200, receipt null) and an unknown run (404) both read 'no receipt', not an error", async () => {
+    expect(await fetchRunReceipt("R1", json({ receipt: null, reason: "no-receipt" }))).toEqual({ receipt: null });
+    expect(await fetchRunReceipt("R1", json({ error: "Run not found", code: "run-not-found" }, 404))).toEqual({ receipt: null });
   });
 
   test("a signature state the server did not name is never shown as valid", async () => {

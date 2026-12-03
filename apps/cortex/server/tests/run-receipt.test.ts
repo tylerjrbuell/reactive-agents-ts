@@ -93,10 +93,10 @@ describe("storeRunReceipt + GET /api/runs/:runId/receipt", () => {
     expect(await d.get("run-1")).toEqual({ status: 200, body: { receipt, signature: "unsigned" } });
   });
 
-  it("404 with a clear body: a run with no receipt, and a run that does not exist", async () => {
+  it("a run with no receipt answers 200 with no receipt and the reason (no failed request for a view to log); a run that does not exist is 404", async () => {
     const d = desk();
     upsertRun(d.db, "agent-1", "run-none", null);
-    expect(await d.get("run-none")).toEqual({ status: 404, body: { error: "No receipt is stored for this run", code: "no-receipt" } });
+    expect(await d.get("run-none")).toEqual({ status: 200, body: { receipt: null, reason: "no-receipt" } });
     expect(await d.get("no-such-run")).toEqual({ status: 404, body: { error: "Run not found", code: "run-not-found" } });
   });
 
@@ -108,7 +108,7 @@ describe("storeRunReceipt + GET /api/runs/:runId/receipt", () => {
     expect(storeRunReceipt(d.ingest, { agentId: "agent-1", runId: "run-paused" }, undefined)).toBe(false);
     await flush();
     expect(d.rows("run-paused")).toEqual([]);
-    expect((await d.get("run-paused")).status).toBe(404);
+    expect(await d.get("run-paused")).toEqual({ status: 200, body: { receipt: null, reason: "no-receipt" } });
   });
 
   it("a signed receipt reads valid; a copy changed in the database reads invalid", async () => {

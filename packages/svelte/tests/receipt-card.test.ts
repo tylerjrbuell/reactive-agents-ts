@@ -38,6 +38,18 @@ describe("ReceiptCard", () => {
     expect(sections(html)).toEqual(["tools", "provenance", "signature"]);
   });
 
+  test("the tools line reads right for one call, and a host can reword the counts", () => {
+    const one = { ...clean, toolCallStats: { ok: 1, failed: 0 } };
+    const line = (props: Record<string, unknown>): string => text(/<section[^>]*data-section="tools"[^>]*>([^]*?)<\/p>/.exec(card(props))?.[1] ?? "").trim();
+    expect(line({ receipt: one })).toBe("Tools used calls ok: 1 , calls failed: 0");
+    expect(line({ receipt: one })).not.toContain("1 calls");
+    expect(card({ receipt: one })).toMatch(/calls ok: <span class="mono[^"]*">1<\/span>/);
+    expect(line({ receipt: clean })).toBe("Tools used calls ok: 2 , calls failed: 0");
+    expect(line({ receipt: one, labels: { callsOk: "{n} gelungen", callsFailed: "{n} fehlgeschlagen" } })).toBe("Tools used 1 gelungen, 0 fehlgeschlagen");
+    // A label written for 0.20.0 (no {n}) still follows its number.
+    expect(line({ receipt: clean, labels: { callsOk: "calls ok", callsFailed: "calls failed" } })).toBe("Tools used 2 calls ok, 0 calls failed");
+  });
+
   test("the raw JSON is on the card with a copy action", () => {
     const html = card({ receipt: clean });
     expect(html).toContain('data-action="copy"');

@@ -95,6 +95,14 @@ describe("ReceiptCard", () => {
     });
   });
 
+  test("the tools line reads right for one call", async () => {
+    await withDom(async (mount) => {
+      const m = mount(ReceiptCard, { receipt });
+      expect(q(m, '[data-section="tools"] .ra-receipt-detail').textContent).toBe("calls ok: 1, calls failed: 0");
+      expect(all(m, '[data-section="tools"] .ra-receipt-detail .ra-receipt-mono').map((n) => n.textContent)).toEqual(["1", "0"]);
+    });
+  });
+
   test("the empty state has no copy action", async () => {
     await withDom(async (mount) => {
       const m = mount(ReceiptCard, { receipt: null });

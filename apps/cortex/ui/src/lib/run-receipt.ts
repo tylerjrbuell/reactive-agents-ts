@@ -22,8 +22,10 @@ export type RunReceiptResult =
 const SIGNATURES: readonly ReceiptSignatureState[] = ["valid", "invalid", "unsigned"];
 
 /**
- * Fetch a run's receipt. A 404 is the answer "no receipt stored" (an older run, a run still
- * going or paused, a run that broke before it finished), not an error; any other failure throws.
+ * Fetch a run's receipt. A run with none (an older run, a run still going or paused, a run that
+ * broke before it finished) answers 200 `{ receipt: null, reason: "no-receipt" }`, so the browser
+ * logs no failed request for it. A 404 means the server knows no run by this id; it also reads as
+ * "no receipt", not an error. Any other failure throws.
  * A signature state the server did not name reads `unchecked`, never `valid`.
  */
 export async function fetchRunReceipt(runId: string, fetchImpl: (url: string) => Promise<Response> = (u) => fetch(u)): Promise<RunReceiptResult> {

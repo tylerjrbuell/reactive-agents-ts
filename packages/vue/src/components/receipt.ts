@@ -4,7 +4,7 @@
  * verified it, the result.
  */
 import { defineComponent, h, onBeforeUnmount, ref, type PropType, type VNode } from "vue";
-import { DEFAULT_RECEIPT_LABELS, receiptViewOf, type ReceiptCardLabels, type ReceiptRow, type ReceiptSignatureState } from "@reactive-agents/ui-core";
+import { DEFAULT_RECEIPT_LABELS, countLabelParts, receiptViewOf, type ReceiptCardLabels, type ReceiptRow, type ReceiptSignatureState } from "@reactive-agents/ui-core";
 import { RaButton } from "./primitives.js";
 import { listenerPresence } from "./utils.js";
 
@@ -44,6 +44,12 @@ const rowList = (rows: readonly ReceiptRow[]): VNode =>
  * `data-ra-receipt`, `data-state`, `data-verdict`, `data-signature`, `data-tone` on graded lines,
  * `data-action="copy"`, `data-testid`.
  */
+/** A count label with its number in the mono style (ui-core `countLabelParts`). */
+function countLabel(template: string, count: number): (string | VNode)[] {
+  const parts = countLabelParts(template, count);
+  return [parts.before, h("span", { class: "ra-receipt-mono" }, parts.count), parts.after];
+}
+
 export const ReceiptCard = defineComponent({
   name: "RaReceiptCard",
   props: {
@@ -137,10 +143,9 @@ export const ReceiptCard = defineComponent({
               labels.tools,
               tools.ok !== undefined && tools.failed !== undefined
                 ? h("span", { class: "ra-receipt-detail" }, [
-                    h("span", { class: "ra-receipt-mono" }, String(tools.ok)),
-                    ` ${labels.callsOk}, `,
-                    h("span", { class: "ra-receipt-mono" }, String(tools.failed)),
-                    ` ${labels.callsFailed}`,
+                    ...countLabel(labels.callsOk, tools.ok),
+                    ", ",
+                    ...countLabel(labels.callsFailed, tools.failed),
                   ])
                 : null,
             ]),

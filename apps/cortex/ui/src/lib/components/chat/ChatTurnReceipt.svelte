@@ -7,42 +7,57 @@
    * stream carried, whose signature nobody checked here (a signed one reads "Signed, not
    * checked"). A turn with no receipt shows the empty state with the reason. Rules:
    * `lib/chat-receipt.ts`.
+   *
+   * The section follows the run, not the turn id: when the chat store swaps the live turn for the
+   * server's row (same run, another turn id, no live receipt) the card it showed stays until the
+   * stored copy answers. The host must not remount it per turn id.
    */
   import { ReceiptCard } from "@reactive-agents/svelte/components";
-  import { chatReceiptKey, chatReceiptState, type ReceiptTurn } from "$lib/chat-receipt.js";
+  import { chatReceiptKey, chatReceiptRunId, chatReceiptState, holdLiveReceipt, type HeldReceipt, type ReceiptTurn } from "$lib/chat-receipt.js";
   import { fetchRunReceipt, type RunReceiptResult } from "$lib/run-receipt.js";
   import { runViewHref } from "$lib/chat-export.js";
 
   interface Props {
     /** The assistant turn being inspected. */
-    turn: (ReceiptTurn & { readonly id?: number }) | undefined;
+    turn: ReceiptTurn | undefined;
     /** The route's answer when the host already has it (tests); otherwise the section fetches it. */
     stored?: RunReceiptResult | undefined;
   }
   const { turn, stored }: Props = $props();
 
-  let fetched = $state<{ readonly key: string; readonly result: RunReceiptResult } | null>(null);
-  let failedKey = $state("");
+  // Answers and failures are kept by run id, so the one for this run outlives the turn swap.
+  let fetched = $state<{ readonly runId: string; readonly result: RunReceiptResult } | null>(null);
+  let failedRunId = $state("");
+  const runId = $derived(chatReceiptRunId(turn));
   const key = $derived(chatReceiptKey(turn));
   $effect(() => {
-    const k = key;
-    const runId = turn?.runId;
-    if (stored !== undefined || k === "" || !runId) return;
+    // Reads `key` and `runId` only (both strings): a new turn object for the same run starts no request.
+    if (stored !== undefined || key === "") return;
+    const id = runId;
     let stale = false;
-    fetchRunReceipt(runId)
+    fetchRunReceipt(id)
       .then((result) => {
-        if (!stale) fetched = { key: k, result };
+        if (stale) return;
+        // A later read with no receipt never takes back a stored copy already shown for this run.
+        if (result.receipt === null && fetched?.runId === id && fetched.result.receipt !== null) return;
+        fetched = { runId: id, result };
+        failedRunId = "";
       })
       .catch(() => {
-        if (!stale) failedKey = k;
+        if (!stale) failedRunId = id;
       });
     return () => {
       stale = true;
     };
   });
 
-  const answer = $derived(stored ?? (fetched !== null && fetched.key === key ? fetched.result : undefined));
-  const view = $derived(chatReceiptState(turn, answer, failedKey !== "" && failedKey === key));
+  const answer = $derived(stored ?? (fetched !== null && fetched.runId === runId ? fetched.result : undefined));
+  // Not reactive state: the last live receipt seen, read only while computing `view`.
+  let held: HeldReceipt | undefined;
+  const view = $derived.by(() => {
+    held = holdLiveReceipt(held, turn);
+    return chatReceiptState(turn, answer, failedRunId !== "" && failedRunId === runId, held);
+  });
 </script>
 
 <section class="grid min-w-0 gap-2 rounded-lg border border-[color:var(--cortex-line)] bg-[var(--cortex-surface-1)] px-3 py-3" aria-label="Receipt" data-testid="chat-turn-receipt" data-kind={view.kind} data-source={view.kind === "receipt" ? view.source : undefined}>
@@ -56,9 +71,9 @@
     {#if view.source === "live"}
       <p class="m-0 text-[11px] text-[var(--cortex-text-3)]" data-testid="chat-receipt-live-note">From this turn's stream. The stored copy and its signature check appear once the run is saved.</p>
     {/if}
-    {#if turn?.runId}
+    {#if runId !== ""}
       <p class="m-0 text-[11px] text-[var(--cortex-text-3)]">
-        Run <a class="font-mono text-[var(--cortex-accent)] underline underline-offset-2" href={runViewHref(turn.runId)}>{turn.runId}</a>
+        Run <a class="font-mono text-[var(--cortex-accent)] underline underline-offset-2" href={runViewHref(runId)}>{runId}</a>
       </p>
     {/if}
   {/if}

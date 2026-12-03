@@ -15,7 +15,7 @@
    * and `class`. Hooks: `data-ra-receipt`, `data-state`, `data-verdict`, `data-signature`,
    * `data-tone` on graded lines, `data-action="copy"`, `data-testid`.
    */
-  import { DEFAULT_RECEIPT_LABELS, receiptViewOf, type ReceiptCardLabels, type ReceiptRow, type ReceiptSignatureState } from "@reactive-agents/ui-core";
+  import { DEFAULT_RECEIPT_LABELS, countLabelParts, receiptViewOf, type ReceiptCardLabels, type ReceiptRow, type ReceiptSignatureState } from "@reactive-agents/ui-core";
   import RaButton from "./RaButton.svelte";
 
   interface Props {
@@ -107,7 +107,9 @@
     <section data-section="tools">
       <p class="legend">
         {labels.tools}{#if view.tools.ok !== undefined && view.tools.failed !== undefined}
-          <span class="detail"><span class="mono">{view.tools.ok}</span> {labels.callsOk}, <span class="mono">{view.tools.failed}</span> {labels.callsFailed}</span>
+          {@const ok = countLabelParts(labels.callsOk, view.tools.ok)}
+          {@const failed = countLabelParts(labels.callsFailed, view.tools.failed)}
+          <span class="detail">{ok.before}<span class="mono">{ok.count}</span>{ok.after}, {failed.before}<span class="mono">{failed.count}</span>{failed.after}</span>
         {/if}
       </p>
       {#if view.tools.used.length > 0}

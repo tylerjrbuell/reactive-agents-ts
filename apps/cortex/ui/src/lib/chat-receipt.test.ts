@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { NO_RECEIPT_REASON, chatReceiptKey, chatReceiptState } from "./chat-receipt.js";
+import { NO_RECEIPT_REASON, chatReceiptKey, chatReceiptRunId, chatReceiptState, holdLiveReceipt, type HeldReceipt, type ReceiptTurn } from "./chat-receipt.js";
+import type { RunReceiptResult } from "./run-receipt.js";
 import { completionEnding } from "./turn-ending.js";
 
 const receipt = { verdict: "tool-grounded", confidence: 0.8, signature: { alg: "ed25519", publicKey: "{}", sig: "s" } };
@@ -56,12 +57,69 @@ describe("chatReceiptState", () => {
   });
 });
 
-describe("chatReceiptKey", () => {
-  test("names the turn and run once the run ended; empty while streaming or without a run", () => {
-    expect(chatReceiptKey({ id: 4, runId: "R1" })).toBe("4:R1");
-    expect(chatReceiptKey({ id: 4, runId: "R1", streaming: true })).toBe("");
-    expect(chatReceiptKey({ id: 4 })).toBe("");
+describe("chatReceiptRunId + chatReceiptKey", () => {
+  test("the run is the stored turn's, else the one the live stream named; none while streaming or without a run", () => {
+    expect(chatReceiptRunId({ runId: "R1" })).toBe("R1");
+    expect(chatReceiptRunId({ liveRunId: "R1", receipt })).toBe("R1");
+    expect(chatReceiptRunId({ runId: "R1", streaming: true })).toBe("");
+    expect(chatReceiptRunId({})).toBe("");
+    expect(chatReceiptRunId(undefined)).toBe("");
+  });
+
+  test("the key does not follow the turn id: it names the run, and changes once when the stored row arrives", () => {
+    const live = { id: 1_800_000_000_001, liveRunId: "R1", receipt };
+    const storedRow = { id: 7, runId: "R1" };
+    expect(chatReceiptKey(live)).toBe("R1:live");
+    expect(chatReceiptKey(storedRow)).toBe("R1:stored");
+    const sameRunOtherRow = { ...storedRow, id: 8 };
+    expect(chatReceiptKey(sameRunOtherRow)).toBe(chatReceiptKey(storedRow));
+    expect(chatReceiptKey({ runId: "R1", streaming: true })).toBe("");
+    expect(chatReceiptKey({})).toBe("");
     expect(chatReceiptKey(undefined)).toBe("");
+  });
+});
+
+describe("a turn that just ended: live card, then stored card, never 'loading' after a card", () => {
+  const storedAnswer = { receipt: { ...receipt, verdict: "partially-grounded" }, signature: "valid" as const, redacted: false };
+  /** What the section draws at each step, holding the live receipt the way the component does. */
+  const sequence = (steps: readonly { turn: ReceiptTurn; fetched?: RunReceiptResult; failed?: boolean }[]): string[] => {
+    let held: HeldReceipt | undefined;
+    return steps.map(({ turn, fetched, failed }) => {
+      held = holdLiveReceipt(held, turn);
+      const s = chatReceiptState(turn, fetched, failed === true, held);
+      return s.kind === "receipt" ? s.source : s.kind;
+    });
+  };
+  const streaming = { streaming: true };
+  const ended = { liveRunId: "R1", receipt }; // StreamCompleted: the live turn names its run and carries the receipt
+  const storedRow = { runId: "R1" }; // the server's row replaced it: another turn id, no live receipt
+
+  test("the stored row arrives before the route answered: the live card stays until the stored copy is in", () => {
+    expect(sequence([{ turn: streaming }, { turn: ended }, { turn: storedRow }, { turn: storedRow, fetched: storedAnswer }])).toEqual(["none", "live", "live", "stored"]);
+  });
+
+  test("the route answered before the stored row arrived: stored card straight after the live one", () => {
+    expect(sequence([{ turn: ended }, { turn: ended, fetched: storedAnswer }, { turn: storedRow, fetched: storedAnswer }])).toEqual(["live", "stored", "stored"]);
+  });
+
+  test("the route has no copy or broke: the live card stays, still never valid", () => {
+    expect(sequence([{ turn: ended }, { turn: storedRow, fetched: { receipt: null } }, { turn: storedRow, failed: true }])).toEqual(["live", "live", "live"]);
+    const held = holdLiveReceipt(undefined, ended);
+    const s = chatReceiptState(storedRow, undefined, false, held);
+    expect(s.kind === "receipt" ? s.signature : "x").toBeUndefined();
+  });
+
+  test("a held receipt belongs to its run: another turn's stored row loads, it does not borrow the card", () => {
+    const held = holdLiveReceipt(undefined, ended);
+    expect(held).toEqual({ runId: "R1", receipt });
+    expect(chatReceiptState({ runId: "R2" }, undefined, false, held)).toEqual({ kind: "loading" });
+    // A turn with no receipt of its own leaves the held one as it is.
+    expect(holdLiveReceipt(held, { runId: "R2" })).toBe(held);
+    expect(holdLiveReceipt(held, ended)).toBe(held);
+  });
+
+  test("a reloaded turn nobody showed a card for still loads first", () => {
+    expect(sequence([{ turn: storedRow }, { turn: storedRow, fetched: storedAnswer }])).toEqual(["loading", "stored"]);
   });
 });
 

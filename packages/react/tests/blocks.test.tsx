@@ -258,6 +258,12 @@ describe("ReceiptCard", () => {
       else Reflect.deleteProperty(navigator, "clipboard");
     }
   });
+  test("the tools line reads right for one call", () => {
+    const { container } = render(<ReceiptCard receipt={receipt} />);
+    const line = container.querySelector('[data-section="tools"] .ra-receipt-detail')!;
+    expect(line.textContent).toBe("calls ok: 1, calls failed: 0");
+    expect([...line.querySelectorAll(".ra-receipt-mono")].map((n) => n.textContent)).toEqual(["1", "0"]);
+  });
   test("the empty state has no copy action", () => {
     const { container } = render(<ReceiptCard receipt={null} />);
     expect(container.querySelector("[data-ra-receipt]")?.getAttribute("data-state")).toBe("none");
