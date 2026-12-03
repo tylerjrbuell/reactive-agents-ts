@@ -357,7 +357,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `.withRetryPolicy({ maxRetries, backoffMs })` | `maxRetries: 0` | Transient LLM retries |
 | `.withErrorHandler(fn)` | none | Observe-only callback when `run()` fails |
 
-From 0.20.1 a `.withProvider()` name outside this list is reported at `build()` with the nearest known name: a warning by default, a `BuildValidationError` under `.withStrictValidation()`. `"custom"` (a user-defined `LLMService`) is also accepted. See [Troubleshooting](/guides/troubleshooting/#unknown-provider-name).
+From 0.20.1 a `.withProvider()` name outside this list fails the build: a warning with the nearest known name and then `UnknownProviderError` by default, a `BuildValidationError` under `.withStrictValidation()`. See [Troubleshooting](/guides/troubleshooting/#unknown-provider-name).
 
 ### Reasoning
 

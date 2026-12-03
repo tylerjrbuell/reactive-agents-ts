@@ -59,16 +59,18 @@ Use an explicit model in builder config:
 
 **Symptom**
 - On 0.20.0 and earlier: you asked for a cloud provider, but the agent runs on a local Ollama model, or fails with an Ollama connection error when no Ollama server is running. Nothing names the cause.
-- From 0.20.1: `build()` prints one `⚠` line on stderr that starts `Unknown provider "antropic". Did you mean "anthropic"?`, then lists the known providers and the fix.
+- From 0.20.1: `build()` prints one `⚠` line on stderr that starts `Unknown provider "antropic". Did you mean "anthropic"?`, then fails with `Unknown LLM provider "antropic". Valid providers: anthropic, openai, ollama, gemini, litellm, groq, xai, test.` No agent is built and nothing runs on Ollama.
 
 **Root cause**
-- The string given to `.withProvider()` is not a known provider name. `.withProvider()` is typed, so this comes from untyped JavaScript, a cast, or a name read from an environment variable or config file. An unknown name selects no provider, so the agent runs on the local (Ollama) provider instead.
+- The string given to `.withProvider()` is not a known provider name. `.withProvider()` is typed, so this comes from untyped JavaScript, a cast, or a name read from an environment variable or config file. An unknown name selects no provider. On 0.20.0 and earlier the agent then ran on the local (Ollama) provider. From 0.20.1 the provider layer refuses the name.
 
 **Fix**
-- Pass a known name: `anthropic`, `openai`, `ollama`, `gemini`, `litellm`, `groq`, `xai`, `custom` or `test`.
-- The suggestion is the nearest known name, compared without case and within two single-character edits. A name further away gets the list with no suggestion.
-- The build still **succeeds** with the warning by default. Under `.withStrictValidation()` it throws `BuildValidationError`, with the message in `error.failures`. `.withLazyValidation()` keeps it a warning even under strict validation.
-- An agent whose LLM service is replaced with `.withReplayLLM(layer)` is not checked, because the provider name selects nothing there.
+- Pass a name with a built-in provider: `anthropic`, `openai`, `ollama`, `gemini`, `litellm`, `groq`, `xai` or `test`.
+- The suggestion in the warning is the nearest known name, compared without case and within two single-character edits. A name further away gets the list with no suggestion.
+- There are two checks. The build check prints the warning, or under `.withStrictValidation()` throws `BuildValidationError` with the message in `error.failures`. The provider layer then fails for any name the build check let through as a warning, including under `.withLazyValidation()`.
+- The provider layer's failure is `UnknownProviderError` (exported from `@reactive-agents/llm-provider`): `provider` holds the name you passed and `validProviders` lists the accepted names. `buildEffect()`, and `createLLMProviderLayer` used directly, fail with that typed error. `await build()` rejects with an `Error` carrying the same message.
+- The build check prints nothing for `"custom"`, but the provider layer has no `custom` provider, so `.withProvider("custom")` fails the same way, without the warning. `.withProvider()` does not accept `"custom"` in TypeScript; this only reaches untyped callers.
+- An agent whose LLM service is replaced with `.withReplayLLM(layer)` is checked by neither, because the provider name selects nothing there.
 
 ### Capability-source fallback warning at build time
 

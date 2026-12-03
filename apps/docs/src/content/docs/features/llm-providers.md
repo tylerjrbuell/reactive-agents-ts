@@ -85,7 +85,7 @@ const agent = await ReactiveAgents.create()
   .build();
 ```
 
-From 0.20.1 `build()` [names an unknown provider](/guides/troubleshooting/#unknown-provider-name), such as the typo `"antropic"`, and the nearest known name.
+From 0.20.1 an [unknown provider name](/guides/troubleshooting/#unknown-provider-name) such as `"antropic"` fails the build (the provider layer's `UnknownProviderError`) instead of running on Ollama.
 
 ### Dynamic Provider Configuration (any OpenAI-compatible endpoint)
 
