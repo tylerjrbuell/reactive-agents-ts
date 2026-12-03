@@ -200,8 +200,16 @@ describe("the conformance cases cover every block the Svelte binding exports as 
     // Primitives and parts with their own tests in blocks.test.ts; the rest must appear above.
     const exempt = new Set(["RaButton", "RaIcon", "RaStatus", "Tooltip", "ApprovalParams", "QuestionReply"]);
     const svelteComponents = Object.keys(svelteBlocks).filter((k) => /^[A-Z]/.test(k) && typeof Reflect.get(svelteBlocks, k) === "function");
+    // Blocks that ship in the Svelte binding first. Each entry is a debt with a release: remove it when the Vue block lands.
+    // ReceiptCard: Svelte-only in 0.20.0 (Cortex needed it for the release); the Vue block is planned for 0.20.1.
+    const svelteFirst = new Set(["ReceiptCard"]);
     expect(svelteComponents.length).toBeGreaterThan(15);
-    expect(svelteComponents.filter((k) => !covered.has(k) && !exempt.has(k))).toEqual([]);
-    expect(svelteComponents.filter((k) => !(k in vueBlocks))).toEqual([]);
+    expect(svelteComponents.filter((k) => !covered.has(k) && !exempt.has(k) && !svelteFirst.has(k))).toEqual([]);
+    expect(svelteComponents.filter((k) => !(k in vueBlocks) && !svelteFirst.has(k))).toEqual([]);
+    // A Svelte-first entry must be real debt: exported by Svelte and still absent from Vue.
+    for (const k of svelteFirst) {
+      expect(svelteComponents.includes(k), k).toBe(true);
+      expect(k in vueBlocks, `${k} now has a Vue block: remove it from svelteFirst`).toBe(false);
+    }
   });
 });

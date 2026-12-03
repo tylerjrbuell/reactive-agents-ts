@@ -28,5 +28,7 @@ export { VirtualList, Toaster, createToaster, provideToaster, useToaster, type T
 export { ComposerNotice } from "./composer-notice.js";
 export { ContextAttribution, ContextChart, ContextFindings, ContextGauge } from "./context.js";
 export { CONTEXT_SERIES_VAR, contextSeriesColor, DEFAULT_CONTEXT_LABELS, fillLabel, type ContextLabels } from "@reactive-agents/ui-core";
+// The receipt card itself is Svelte-only in 0.20.0; its label defaults are shared now so the React and Vue cards can reuse them.
+export { DEFAULT_RECEIPT_LABELS, type ReceiptCardLabels, type ReceiptSignatureState } from "@reactive-agents/ui-core";
 export { provideIconRegistry, useIconRegistry } from "./icons.js";
 export { RA_DEFAULT_ICONS, iconMarkup, type IconRegistry } from "@reactive-agents/ui-core";

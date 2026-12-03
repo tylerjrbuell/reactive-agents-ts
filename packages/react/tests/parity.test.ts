@@ -28,10 +28,20 @@ describe("export parity with @reactive-agents/svelte/components", () => {
     setToaster: "ToasterProvider",
     getToaster: "useToaster",
   };
+  // Blocks that ship in the Svelte binding first. Each entry is a debt with a release: remove it when the React block lands.
+  // ReceiptCard: Svelte-only in 0.20.0 (Cortex needed it for the release); the React block is planned for 0.20.1.
+  const SVELTE_FIRST: ReadonlySet<string> = new Set(["ReceiptCard"]);
   const exportsOf = (m: object): string[] => Object.keys(m).filter((k) => !k.startsWith("__"));
   test("every Svelte block, constant and helper has a React export of the same name (or a documented counterpart)", () => {
-    const missing = exportsOf(S).filter((name) => !(name in R) && !(COUNTERPART[name] !== undefined && COUNTERPART[name] in R));
+    const missing = exportsOf(S).filter(
+      (name) => !(name in R) && !(COUNTERPART[name] !== undefined && COUNTERPART[name] in R) && !SVELTE_FIRST.has(name),
+    );
     expect(missing).toEqual([]);
+    // A Svelte-first entry must be real debt: exported by Svelte and still absent from React.
+    for (const name of SVELTE_FIRST) {
+      expect(name in S, name).toBe(true);
+      expect(name in R, `${name} now has a React export: remove it from SVELTE_FIRST`).toBe(false);
+    }
     for (const [svelteName, reactName] of Object.entries(COUNTERPART)) {
       expect(svelteName in S, svelteName).toBe(true);
       expect(typeof (R as Record<string, unknown>)[reactName], reactName).toBe("function");
