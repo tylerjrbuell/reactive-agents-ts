@@ -123,6 +123,11 @@ export async function withDom(body: (mount: (component: Component, props?: Recor
         flush: async () => {
           await Promise.resolve();
           await new Promise((r) => setTimeout(r, 0));
+          // A `Transition`/`TransitionGroup` leave removes its node only after two animation
+          // frames (Vue's `nextFrame`), which happy-dom runs as two chained `setImmediate`s. The
+          // timer above can fire before the second one on a slow host (CI), leaving a dismissed
+          // node in the DOM. Two chained frames queued now run after Vue's: immediates are FIFO.
+          await new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
         },
         unmount: () => app.unmount(),
       };

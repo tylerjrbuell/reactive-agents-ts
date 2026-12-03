@@ -387,6 +387,28 @@ describe("Toaster", () => {
       expect(all(m, "[data-ra-toast]").length).toBe(0);
     });
   });
+
+  test("a dismissed toast is gone after one flush even when animation frames are slow (CI host)", async () => {
+    await withDom(async (mount) => {
+      // The leave transition removes the card two animation frames later; a slow frame used to
+      // let `flush` return first, so the dismissed card was still counted (CI only).
+      const spin = (ms: number): void => {
+        const end = performance.now() + ms;
+        while (performance.now() < end);
+      };
+      const raf = globalThis.requestAnimationFrame;
+      globalThis.requestAnimationFrame = (cb) => raf((t) => { spin(5); cb(t); });
+      const toaster = createToaster({ setTimer: () => 0, clearTimer: () => {} });
+      const m = mount(Toaster, { toaster });
+      toaster.info("One");
+      toaster.info("Two");
+      await m.flush();
+      expect(all(m, "[data-ra-toast]").length).toBe(2);
+      click(must(m.root.querySelector(".ra-toast-x"), "dismiss"));
+      await m.flush();
+      expect(all(m, "[data-ra-toast]").length).toBe(1);
+    });
+  });
 });
 
 describe("Toaster pause", () => {
