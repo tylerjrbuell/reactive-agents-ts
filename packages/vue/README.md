@@ -95,7 +95,7 @@ Full guide: [Agentic UI Vue blocks](https://docs.reactiveagents.dev/features/age
 
 ## Runtime
 
-Vue 3 (`vue >= 3.0.0`) in the browser. Server code that builds the agent needs Bun >= 1.1.0 (recommended) or Node.js 22.5+.
+Vue 3.2 or later (`vue >= 3.2.0`) in the browser. Server code that builds the agent needs Bun >= 1.1.0 (recommended) or Node.js 22.5+.
 
 ## License
 
