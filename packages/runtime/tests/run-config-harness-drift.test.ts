@@ -100,10 +100,29 @@ describe("run-started.config harness drift", () => {
       prior[k] = process.env[k];
       delete process.env[k];
     }
-    const off = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
-    expect(off.mechanisms.finalTurnThinking).toBe("off");
-    expect(off.mechanisms.inputPrefetch).toBe(false);
-    expect(off.mechanisms.recallFromStart).toBe(false);
+    // No config, no env: final-turn thinking and input prefetch are on by
+    // default (adaptive gate 2026-12-02); recall-from-start stays opt-in.
+    const byDefault = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
+    expect(byDefault.mechanisms.finalTurnThinking).toBe("adaptive");
+    expect(byDefault.mechanisms.inputPrefetch).toBe(true);
+    expect(byDefault.mechanisms.recallFromStart).toBe(false);
+    // The env switches turn both off.
+    process.env.RA_FINAL_TURN_THINKING = "off";
+    process.env.RA_INPUT_PREFETCH = "0";
+    const envOff = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
+    expect(envOff.mechanisms.finalTurnThinking).toBe("off");
+    expect(envOff.mechanisms.inputPrefetch).toBe(false);
+    delete process.env.RA_FINAL_TURN_THINKING;
+    delete process.env.RA_INPUT_PREFETCH;
+    // Explicit config turns both off without env.
+    const configOff = buildRunConfigSnapshot({
+      config: makeRuntimeConfig({
+        reasoningOptions: { harness: { finalTurnThinking: "off", inputPrefetch: false } },
+      } as Partial<ReactiveAgentsConfig>),
+      provider: "test", model: "m", lean: false, env: {},
+    });
+    expect(configOff.mechanisms.finalTurnThinking).toBe("off");
+    expect(configOff.mechanisms.inputPrefetch).toBe(false);
     const config: ReactiveAgentsConfig = makeRuntimeConfig({
       reasoningOptions: {
         harness: { actOrAnswer: "adaptive", finalTurnThinking: "adaptive", inputPrefetch: true, recallFromStart: true },

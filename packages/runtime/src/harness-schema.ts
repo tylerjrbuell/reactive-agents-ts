@@ -160,15 +160,17 @@ export const HarnessConfigSchema = Schema.Struct({
   /**
    * Final-turn thinking. `"adaptive"`: on a thinking-capable Ollama model, the
    * answer-only final iteration is requested with thinking off; tools and the
-   * output budget stay. `"off"` (the default, pending the adaptive gate) never
-   * changes a request. Env: `RA_FINAL_TURN_THINKING=adaptive`.
+   * output budget stay. Default `"adaptive"` (adaptive gate 2026-12-02,
+   * wiki/Research/Ablations/2026-12-02-adaptive-mechanisms.md). `"off"` never
+   * changes a request: set it here or `RA_FINAL_TURN_THINKING=off` to turn it off.
    */
   finalTurnThinking: Schema.optional(Schema.Literal("adaptive", "off")),
   /**
    * Input prefetch. Before the run's first model call, the harness reads the
    * input files the task names through the one tool execution boundary, as if
-   * the model had called `file-read`. Opt-in, default OFF pending the adaptive
-   * gate. Env: `RA_INPUT_PREFETCH=1`.
+   * the model had called `file-read`. Default ON (adaptive gate 2026-12-02,
+   * wiki/Research/Ablations/2026-12-02-adaptive-mechanisms.md). Set `false`
+   * here or `RA_INPUT_PREFETCH=0` to turn it off.
    */
   inputPrefetch: Schema.optional(Schema.Boolean),
   /**
