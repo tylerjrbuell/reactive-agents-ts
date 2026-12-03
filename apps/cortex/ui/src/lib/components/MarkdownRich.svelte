@@ -3,8 +3,11 @@
    * Cortex's markdown view: the package `Markdown` (sanitised, callouts, code labels, heading ids,
    * copy buttons) plus the two Cortex-owned pieces, KaTeX for `$$` display math and toasts for the
    * copy results. The prose tokens are `--ra-md-*`, aliased to `--cortex-md-*` in app.css.
+   * Fenced code blocks are syntax-highlighted after each render (`$lib/code-highlight.ts`: Shiki,
+   * loaded on the first block that needs it; token colours switch with the theme in app.css).
    */
   import { Markdown } from "@reactive-agents/svelte/markdown";
+  import { highlightCodeBlocks } from "$lib/code-highlight.js";
   import { toast } from "$lib/stores/toast-store.js";
   import { ICON_PATHS } from "$lib/icons.js";
   import "katex/dist/katex.min.css";
@@ -29,4 +32,4 @@
   }
 </script>
 
-<Markdown {markdown} class={className} {showCopy} {math} {onCopy} icons={ICON_PATHS} />
+<Markdown {markdown} class={className} {showCopy} {math} {onCopy} icons={ICON_PATHS} onrendered={(root) => highlightCodeBlocks(root, markdown)} />

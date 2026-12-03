@@ -186,6 +186,12 @@ html.dark {
   --cortex-md-katex:               var(--cortex-text);
 }
 
+/* Syntax-highlighted code (`lib/code-highlight.ts`): each token carries both theme colours as
+   variables, so the theme switch needs no re-highlight. Colours are checked for AA on
+   --cortex-md-pre-bg in code-highlight.test.ts. */
+[data-ra-markdown-body] pre > code[data-highlighted] span { color: var(--shiki-light, inherit); }
+html.dark [data-ra-markdown-body] pre > code[data-highlighted] span { color: var(--shiki-dark, inherit); }
+
 /* Apply theme tokens to structural elements */
 body {
   background-color: var(--cortex-canvas);
