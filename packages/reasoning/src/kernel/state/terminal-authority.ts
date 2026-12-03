@@ -54,7 +54,7 @@ declare module "./kernel-state.js" {
 /**
  * Authority label. Open string by design (new guards add `guard:<name>`), with
  * the documented vocabulary: `model-final | gate-verdict | abstention |
- * stall-deliverable | loop-resolution | harness-deliverable | budget |
+ * stall-deliverable | loop-resolution | harness-deliverable | budget | timeout |
  * strategy-exhausted | strategy-accepted | pause | user-stop | error | strategy-error | give-up-gate |
  * contract-coverage | delegation-cap | guard:<name> | none-recorded |
  * unclassified:<terminatedBy>`.
@@ -121,8 +121,14 @@ export function deriveTerminalAuthority(meta: {
     case "stop_requested":
     case "terminate_requested": return "user-stop";
     default:
+      // Compose killswitch families (`killswitchTerminatedBy`): each maps to
+      // the category of the limit it enforces, never `unclassified:`.
       return t.startsWith("loop_detected") ? "loop-resolution"
         : t.startsWith("budget-limit") ? "budget"
+        : t.startsWith("max-iterations:") ? "strategy-exhausted"
+        : t.startsWith("timeout-after:") ? "timeout"
+        : t.startsWith("watchdog:") ? "guard:watchdog"
+        : t.startsWith("require-approval-for:") ? "guard:approval_denied"
         : t.startsWith("controller_early_stop") ? "guard:dispatcher_early_stop"
         : `unclassified:${t}`;
   }

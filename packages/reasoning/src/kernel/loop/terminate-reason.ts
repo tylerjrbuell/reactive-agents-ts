@@ -190,6 +190,21 @@ export function isKillswitchGuardReason(raw: string | undefined): boolean {
   return raw !== undefined && KILLSWITCH_GUARD_PREFIXES.some((p) => raw.startsWith(p));
 }
 
+/**
+ * Every compose killswitch reason family: the cap and budget exits
+ * (`max-iterations:`, `budget-limit:`) plus the guard families above. A run a
+ * killswitch stopped hit a limit; it never finished its work, so it ends
+ * failed (the `killswitch-stop` terminal step). The reason-less
+ * `killswitch:<verb>` sentinel is not on this list: a custom hook with no
+ * reason may be a deliberate "enough, ship it" stop, so its cause is unknown.
+ */
+const KILLSWITCH_LIMIT_PREFIXES: readonly string[] = ["budget-limit:", "max-iterations:", ...KILLSWITCH_GUARD_PREFIXES];
+
+/** True for a stop by a compose killswitch (a cap, budget, timeout, watchdog or denied approval). */
+export function isKillswitchLimitReason(raw: unknown): boolean {
+  return typeof raw === "string" && KILLSWITCH_LIMIT_PREFIXES.some((p) => raw.startsWith(p));
+}
+
 /** True when a raw kernel reason names a harness guard stop (whitelist above). */
 export function isGuardStopReason(raw: string | undefined): boolean {
   if (raw === undefined) return false;

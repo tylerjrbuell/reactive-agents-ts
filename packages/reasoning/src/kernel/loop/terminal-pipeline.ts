@@ -55,6 +55,7 @@ import { emitTerminalDecision } from "./runner-helpers/terminal-decision.js";
 import { publishBudgetExhaustedAtTerminal } from "./budget-exhausted-terminal.js";
 import { runPlanChecklistStep } from "./plan-checklist-step.js";
 import { runLoopStopStep } from "./loop-stop.js";
+import { applyKillswitchStop } from "./killswitch-stop.js";
 import { isUserStopReason } from "./terminate-reason.js";
 
 /**
@@ -105,6 +106,7 @@ export interface TerminalPipelineContext {
 
 /** The ordered step names — the pipeline's public shape (pinned). */
 export const KERNEL_TERMINAL_STEPS = [
+  "killswitch-stop",
   "complete-hooks",
   "cap-exit-proposal",
   "required-tools",
@@ -127,6 +129,8 @@ type TerminalStep = (
 
 /** Step implementations, keyed by name; run in {@link KERNEL_TERMINAL_STEPS} order. */
 const STEPS: { readonly [K in KernelTerminalStepName]: TerminalStep } = {
+  // A compose killswitch stop hit a limit before the work was done: it ends failed (killswitch-stop.ts).
+  "killswitch-stop": (state) => Effect.succeed(applyKillswitchStop(state)),
   // `complete` phase hooks fire once after the loop exits normally.
   "complete-hooks": (state, ctx) =>
     Effect.promise(() =>

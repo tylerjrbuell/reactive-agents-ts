@@ -70,6 +70,7 @@ describe("terminal pipeline — one entry", () => {
 
   it("(b) steps run in the documented order", () => {
     expect([...KERNEL_TERMINAL_STEPS]).toEqual([
+      "killswitch-stop",
       "complete-hooks",
       "cap-exit-proposal",
       "required-tools",

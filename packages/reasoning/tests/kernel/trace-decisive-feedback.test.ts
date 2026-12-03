@@ -143,6 +143,12 @@ describe("item 2: terminal authority", () => {
     expect(a({ terminatedBy: "dispatcher-early-stop" })).toBe("guard:dispatcher_early_stop");
     expect(a({ terminatedBy: "budget_terminal" })).toBe("budget");
     expect(a({ terminatedBy: "max_iterations" })).toBe("strategy-exhausted");
+    // Compose killswitch families: a typed category, never `unclassified:`.
+    expect(a({ terminatedBy: "budget-limit:tokens:122/1" })).toBe("budget");
+    expect(a({ terminatedBy: "max-iterations:5" })).toBe("strategy-exhausted");
+    expect(a({ terminatedBy: "timeout-after:50ms" })).toBe("timeout");
+    expect(a({ terminatedBy: "watchdog:no-progress-for:900ms" })).toBe("guard:watchdog");
+    expect(a({ terminatedBy: "require-approval-for:denied:shell" })).toBe("guard:approval_denied");
     expect(a({ terminatedBy: "loop_graceful" })).toBe("loop-resolution");
     expect(a({ terminatedBy: "harness_deliverable", terminalSite: "stall-deliverable" })).toBe("stall-deliverable");
     expect(a({ terminatedBy: "harness_deliverable" })).toBe("harness-deliverable");
