@@ -297,9 +297,9 @@ buildEffect(): Effect.Effect<ReactiveAgent, Error>
 
 Creates the agent as an Effect for composition in Effect programs.
 
-### `runOnce(input: string): Promise<AgentResult>`
+### `runOnce(input: TaskInput): Promise<AgentResult>`
 
-Builds the agent, runs a single task, disposes all resources, and returns the result — in one call. Use this for one-shot scripts where you don't need to hold a reference to the agent.
+Builds the agent, runs a single task, disposes all resources, and returns the result — in one call. Use this for one-shot scripts where you don't need to hold a reference to the agent. From 0.20.1 it takes the same input as `agent.run()` (a string or a multimodal `TaskInput`) and returns the same result, including the typed `object` when an output schema is set.
 
 ```typescript
 const result = await ReactiveAgents.create()

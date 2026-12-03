@@ -281,7 +281,7 @@ console.log("Steps:", result.metadata.stepsCount);
 </Tabs>
 
 :::tip[Resource cleanup]
-Always dispose agents that use MCP servers or other subprocess-based tools — otherwise the process will hang on open pipes. Use `await using` for automatic cleanup, or [`runOnce()`](../../reference/builder-api/#runonceinput-string-promiseagentresult) for one-shot scripts. See [Resource Management](/reference/builder-api/agent-runtime/#resource-management) for all three patterns.
+Always dispose agents that use MCP servers or other subprocess-based tools — otherwise the process will hang on open pipes. Use `await using` for automatic cleanup, or [`runOnce()`](../../reference/builder-api/#runonceinput-taskinput-promiseagentresult) for one-shot scripts. See [Resource Management](/reference/builder-api/agent-runtime/#resource-management) for all three patterns.
 :::
 
 ## 4. Run It
