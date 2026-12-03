@@ -66,6 +66,16 @@ import demoGif from '../../assets/local-vs-frontier.gif'
   refreshed by CI). Never hardcode a literal here — edit the script.
 */}
 
+{/*
+  The docs map and the task finder sit directly under the hero: this page has
+  no sidebar and no mobile menu, so they are the way into the docs. On a
+  390 x 844 phone both start within two screens of the top (the map's groups
+  are collapsed rows there, so it goes first; the task list is the taller one).
+*/}
+<DocsMap />
+
+<TaskFinder />
+
 <div class="ra-section-card ra-panel" id="what-you-get">
   <div class="ra-panel-inner">
 
@@ -112,10 +122,6 @@ import demoGif from '../../assets/local-vs-frontier.gif'
         </div>
     </div>
 </div>
-
-<TaskFinder />
-
-<DocsMap />
 
 <div id="see-it-run" class="ra-section-card ra-panel ra-story" data-stack="1" style="scroll-margin-top:1.5rem">
   <div class="ra-panel-inner">
@@ -599,103 +605,35 @@ Pick the path that matches where you are.
 <div class="ra-section-card ra-panel">
   <div class="ra-panel-inner">
 
-## Compose API
+## More to explore
 
-Shape any agent signal — system prompts, tool results, nudges, lifecycle events — with the declarative `.compose()` API. One line enables full OpenTelemetry export. Six prebuilt killswitches ship in the box.
-
-→ [Compose API Reference](/reference/compose-api/) · [Tag Catalog](/reference/harness-tags/) · [9 Recipes](/cookbook/composition-recipes/)
-
-  </div>
+{/*
+  Four former home sections (Compose API, Flight Recorder, Scaffold a Project,
+  Architecture at a Glance) folded into cards on 2026-12-02: each repeated a
+  docs page, so each card is one sentence and a link to that page.
+*/}
+<div class="ra-fold-row">
+    <LinkCard
+        title="Compose API"
+        description="Shape system prompts, tool results, nudges and lifecycle events with .compose(), and stop runs with prebuilt killswitches."
+        href="/reference/compose-api/"
+    />
+    <LinkCard
+        title="Snapshot, replay and diagnose"
+        description="Re-run a recorded run with prompt or model overrides while tool results stay fixed, and let rax diagnose name why a run failed."
+        href="/features/snapshot-replay/"
+    />
+    <LinkCard
+        title="Scaffold a project"
+        description="npm create reactive-agent my-agent sets up a project from a template with your provider and package manager."
+        href="/features/create-reactive-agent/"
+    />
+    <LinkCard
+        title="The run lifecycle"
+        description={`Every run goes through ${metrics.phases} lifecycle phases, from bootstrap to complete; think, act and observe repeat once per kernel iteration.`}
+        href="/concepts/agent-lifecycle/"
+    />
 </div>
-
-<div class="ra-section-card ra-panel">
-  <div class="ra-panel-inner">
-
-## Flight Recorder — Snapshot, Replay & Diagnose
-
-Every run is a recording. Re-run any recorded trace **deterministically** with prompt or model overrides — tool results held constant — so you can prove *what* your agent did and *why*, then bisect a regression against the exact same inputs. `rax diagnose` reads the structured trace and root-causes failures from data, not log-spelunking. Local-first and Reactive-Agents-native: the receipts live with you, not in a vendor's funnel.
-
-→ [Snapshot & Replay](/features/snapshot-replay/) · [rax CLI](/reference/cli/)
-
-  </div>
-</div>
-
-<div class="ra-section-card ra-panel">
-  <div class="ra-panel-inner">
-
-## Scaffold a Project in Seconds
-
-```bash
-npm create reactive-agent my-agent
-# or bun create reactive-agent my-agent
-```
-
-Interactive prompts guide you through template (`minimal`, `with-tools`, `streaming`, `with-structured-output`, `with-approval-gates`, `with-memory`, `cloudflare-worker`), provider (`anthropic`, `openai`, `google`, `groq`, `xai`, `ollama`), and package manager. Pass `--yes` for zero-prompt CI scaffolding.
-
-→ [create-reactive-agent](/features/create-reactive-agent/)
-
-  </div>
-</div>
-
-<div class="ra-section-card ra-panel">
-  <div class="ra-panel-inner">
-
-## Architecture at a Glance
-
-<p class="ra-flow-legend">Run lifecycle (12 lifecycle phases) · phases marked <span>↻ </span>run inside the loop body</p>
-
-<div class="ra-flow-grid">
-  <div class="ra-phase">
-    <span class="ra-phase-num">01</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">bootstrap</p><p class="ra-phase-desc">Load context, semantic + episodic memory</p></div>
-  </div>
-  <div class="ra-phase">
-    <span class="ra-phase-num">02</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">guardrail</p><p class="ra-phase-desc">Block injection, PII, toxicity pre-LLM</p></div>
-  </div>
-  <div class="ra-phase">
-    <span class="ra-phase-num">03</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">cost-route</p><p class="ra-phase-desc">Pick cheapest capable model tier</p></div>
-  </div>
-  <div class="ra-phase">
-    <span class="ra-phase-num">04</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">strategy-select</p><p class="ra-phase-desc">ReAct · Reflexion · Plan-Execute · ToT</p></div>
-  </div>
-  <div class="ra-phase" data-loop="1">
-    <span class="ra-phase-num">05</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">think</p><p class="ra-phase-desc">Model turn (once per kernel iteration)</p></div>
-  </div>
-  <div class="ra-phase" data-loop="1">
-    <span class="ra-phase-num">06</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">act</p><p class="ra-phase-desc">Tool execution + healing pipeline</p></div>
-  </div>
-  <div class="ra-phase" data-loop="1">
-    <span class="ra-phase-num">07</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">observe</p><p class="ra-phase-desc">Append tool results, curate context</p></div>
-  </div>
-  <div class="ra-phase">
-    <span class="ra-phase-num">08</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">verify</p><p class="ra-phase-desc">Entropy, fact decomposition, NLI check</p></div>
-  </div>
-  <div class="ra-phase">
-    <span class="ra-phase-num">09</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">memory-flush</p><p class="ra-phase-desc">Persist session, episodic, procedural</p></div>
-  </div>
-  <div class="ra-phase">
-    <span class="ra-phase-num">10</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">cost-track</p><p class="ra-phase-desc">Record spend, enforce budget</p></div>
-  </div>
-  <div class="ra-phase">
-    <span class="ra-phase-num">11</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">audit</p><p class="ra-phase-desc">Emit audit events for compliance</p></div>
-  </div>
-  <div class="ra-phase">
-    <span class="ra-phase-num">12</span>
-    <div class="ra-phase-body"><p class="ra-phase-name">complete</p><p class="ra-phase-desc">Build AgentResult with full metadata</p></div>
-  </div>
-</div>
-
-Inside the loop body, the [harness](/concepts/how-it-fits/#harness) runs the [kernel](/concepts/how-it-fits/#kernel) one iteration at a time until the exit gate ends the run. [How Reactive Agents fits together &rarr;](/concepts/how-it-fits/)
 
 [See full installation guide &rarr;](guides/installation/)
 

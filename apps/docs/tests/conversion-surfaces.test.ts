@@ -15,7 +15,10 @@ const EVENTS = [
   "subscribe_view",
   "subscribe_submit",
   "subscribe_success",
+  "subscribe_already",
   "subscribe_error",
+  "docs_map_click",
+  "docs_entry_click",
   "feedback_open",
   "feedback_submit",
   "copy_page",
@@ -62,8 +65,33 @@ describe("conversion surfaces", () => {
   it("never sends the email address to analytics", () => {
     const sub = read("src/components/EmailSubscribe.astro");
     const calls = sub.match(/track\("subscribe_[a-z]+",[^)]*\)/g) ?? [];
-    expect(calls.length).toBeGreaterThanOrEqual(4);
+    expect(calls.length).toBeGreaterThanOrEqual(5);
     for (const c of calls) expect(c).not.toMatch(/email/i);
+  });
+
+  it("an already-subscribed reply (HTTP 409) is its own outcome, not subscribe_error", () => {
+    const sub = read("src/components/EmailSubscribe.astro");
+    const outcome = sub.slice(sub.indexOf('track("subscribe_success"'), sub.indexOf('showMsg(msg, "Check your inbox'));
+    // success, then 409, then everything else: the error branch can no longer see a 409
+    expect(outcome).toMatch(
+      /\} else if \(res\.status === 409\) \{\s*track\("subscribe_already", \{ placement, path: location\.pathname \}\);\s*\} else \{\s*track\("subscribe_error"/,
+    );
+  });
+
+  it("subscribe forms say what a subscriber gets", () => {
+    const sub = read("src/components/EmailSubscribe.astro");
+    expect(sub.match(/Release notes, about once a month/g)?.length).toBe(3);
+  });
+
+  it("the docs map and the header Docs link fire their events", () => {
+    const deep = read("public/umami-deep.js");
+    expect(deep).toContain('ev.target?.closest?.(".ra-docsmap a[href]")');
+    expect(deep).toContain('group: map.getAttribute("data-ra-map-group")');
+    expect(deep).toContain('ev.target?.closest?.("a.ra-docs-link")');
+    const map = read("src/components/DocsMap.astro");
+    // both renderings (wide grid, phone rows) label each link with its group
+    expect(map.match(/data-ra-map-group=\{g\.name\}/g)?.length).toBe(2);
+    expect(read("src/components/Header.astro")).toMatch(/<a class="ra-docs-link" href=\{DOCS_ENTRY_URL\}/);
   });
 
   it("Try it placement rule: allowlist shows, reference/release pages never do", () => {

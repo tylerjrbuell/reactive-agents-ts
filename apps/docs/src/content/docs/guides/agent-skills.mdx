@@ -68,14 +68,14 @@ The server has 7 read-only tools:
 | Tool | Use it when |
 |---|---|
 | `search_docs(query, limit?, kind?)` | You need the right page, skill or example. Keyword search with snippets and the id to fetch. |
-| `get_doc(path, section?)` | You want a docs page as markdown, or one section of it. |
+| `get_doc(path, section?)` | You want a docs page as markdown, or one section of it. A long page returned whole comes with a note that lists its sections, so the next call can ask for one. |
 | `list_skills()` / `get_skill(name)` | You want a Developer Skill, for example `tool-creation`. |
-| `list_examples(query?)` / `get_example(path)` | You want runnable code. |
+| `list_examples(query?)` / `get_example(path)` | You want runnable code. With a query, `list_examples` returns at most 5 examples and only those that pass a relevance floor, so a query no example answers lists none. |
 | `version()` | You want the framework version the content is pinned to. |
 
 **Pin the version.** The docs, skills and examples are bundled into the package when it is built, so each release serves the content of that framework version. Match your `reactive-agents` dependency: `npx -y @reactive-agents/docs-mcp@<version>`. Scaffolded projects pin it to the project's `reactive-agents` range.
 
-**Offline.** The server makes no network calls. `npx` downloads the package once; after that it answers from the bundled content. Search is keyword search (BM25), not semantic search, so API names and specific words work best.
+**Offline.** The server makes no network calls. `npx` downloads the package once; after that it answers from the bundled content. Every docs-site link a tool returns carries `utm_source=docs-mcp`, so a visit that comes from opening one can be counted on the docs site; the server itself still sends nothing. Search is keyword search (BM25), not semantic search, so API names and specific words work best.
 
 The package is unstable: tool names and output formats can change between minor versions. Full reference, including embedding the server in your own process: the [package README on npm](https://www.npmjs.com/package/@reactive-agents/docs-mcp).
 

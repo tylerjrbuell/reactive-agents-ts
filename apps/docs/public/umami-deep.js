@@ -13,8 +13,11 @@
  *   search_no_results   Pagefind rendered "No results for ..." (content-gap signal)
  *   feedback            "Was this helpful?" widget (yes/no)
  *   star_cta_click, quickstart_click, install_copy, subscribe_view,
- *   subscribe_submit/_success/_error, feedback_open, feedback_submit
+ *   subscribe_submit/_success/_already/_error, feedback_open, feedback_submit
  *                       Conversion CTAs; catalog in wiki/Reference/Umami-Events.md.
+ *   docs_map_click, docs_entry_click
+ *                       "Browse the docs" map links (home, 404) and the header
+ *                       "Docs" link.
  *                       subscribe_* and feedback_* fire from EmailSubscribe.astro
  *                       and FeedbackModal.astro through window.__raTrack.
  *   copy_page, agent_prompt_open, agent_prompt_copy
@@ -144,7 +147,7 @@
     { capture: true, passive: true },
   );
 
-  /* ---------- Related block + home task finder ---------- */
+  /* ---------- Related block + home task finder + docs map + Docs link ---------- */
   document.addEventListener(
     "click",
     (ev) => {
@@ -162,7 +165,22 @@
         track("home_task_" + task.getAttribute("data-ra-task"), {
           target: task.getAttribute("href") || "",
         });
+        return;
       }
+      // "Browse the docs" map (DocsMap.astro, home and 404): one event, the
+      // sidebar group and the target page as properties.
+      const map = ev.target?.closest?.(".ra-docsmap a[href]");
+      if (map) {
+        track("docs_map_click", {
+          group: map.getAttribute("data-ra-map-group") || "",
+          target: map.getAttribute("href") || "",
+          from: location.pathname,
+        });
+        return;
+      }
+      // Header "Docs" link (Header.astro): the way into the docs at every width.
+      const docs = ev.target?.closest?.("a.ra-docs-link");
+      if (docs) track("docs_entry_click", { from: location.pathname });
     },
     { capture: true, passive: true },
   );

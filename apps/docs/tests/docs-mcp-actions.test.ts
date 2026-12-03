@@ -58,8 +58,10 @@ describe("docs MCP install payloads", () => {
     for (const tool of DOCS_MCP_PROMPT_TOOLS) expect(server).toContain(`"${tool}"`);
     const prompt = docsMcpAgentPrompt("https://docs.reactiveagents.dev/guides/x/", "https://docs.reactiveagents.dev/guides/x.md");
     expect(prompt).toContain("search_docs, get_doc, get_skill, get_example");
-    expect(prompt).toContain("Start from this page: https://docs.reactiveagents.dev/guides/x/");
-    expect(prompt).toContain("read https://docs.reactiveagents.dev/guides/x.md");
+    expect(prompt).toContain("Start from this page: https://docs.reactiveagents.dev/guides/x/?utm_source=docs-copy-page\n");
+    expect(prompt).toContain("read https://docs.reactiveagents.dev/guides/x.md (page index: https://docs.reactiveagents.dev/llms.txt)");
+    // one labelled link: the markdown twin and llms.txt stay bare (agents fetch those per link)
+    expect(prompt.match(/utm_source=/g)).toHaveLength(1);
     expect(prompt).toContain(DOCS_MCP_CLAUDE_CODE_COMMAND);
   });
 

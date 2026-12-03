@@ -52,7 +52,7 @@ Reactive Agents solves each of these with a layered, composable architecture:
     Every one of the 12 lifecycle phases emits typed events with `before` / `after` / `on-error` hooks. System prompts are readable templates, not buried strings. Raw provider clients ship standalone — skip the harness entirely if you want.
   </Card>
   <Card title="Same code on local models" icon="setting">
-    A 4-stage healing pipeline repairs malformed tool calls on the fly — deterministic string/type fixes instead of an LLM reprompt — so local Ollama models can run the same tool-calling loop as frontier APIs.
+    A Healing Pipeline runs before every tool execution: tool-name fuzzy match → parameter-name and argument-structure repair → path resolution → type coercion. Malformed tool calls get repaired deterministically instead of failing or burning an LLM reprompt, so local Ollama models can run the same tool-calling loop as frontier APIs.
   </Card>
   <Card title="Typed structured output" icon="seti:typescript">
     Attach a Zod / Valibot / ArkType / Effect schema and read a fully-typed `result.object` — streaming field-by-field if you want. No prompt engineering, no manual parsing. *(New in v0.12)*

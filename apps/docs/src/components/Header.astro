@@ -22,6 +22,10 @@ const shouldRenderSearch =
 // full-viewport StackBlitz editor with our own chrome, not a link out to
 // stackblitz.com and not the embedded article at /guides/playground/.
 const PLAYGROUND_URL = '/playground/'
+
+// First page of the sidebar: a docs page, so it carries the full sidebar and,
+// on phones, Starlight's menu button.
+const DOCS_ENTRY_URL = '/guides/introduction/'
 ---
 
 <div class="header">
@@ -40,6 +44,11 @@ const PLAYGROUND_URL = '/playground/'
 		{shouldRenderSearch && <Search />}
 	</div>
 	<div class="sl-flex print:hidden right-group">
+		{/* Visible at every width: the way into the docs. The home page and
+		    the 404 page use the splash template (no sidebar, no menu button),
+		    so on a phone this link and the "Browse the docs" map are their
+		    navigation. Fires `docs_entry_click` (umami-deep.js). */}
+		<a class="ra-docs-link" href={DOCS_ENTRY_URL} data-ra-placement="header">Docs</a>
 		{/* Visible at every width: live star count. */}
 		<a
 			class="ra-star-cta ra-header-star"
@@ -144,10 +153,42 @@ const PLAYGROUND_URL = '/playground/'
 		color: var(--sl-color-white);
 		border-color: var(--sl-color-gray-3);
 	}
-	/* Keep the primary CTAs visible on phones (rule: Quickstart + Star at 390px). */
-	@media (max-width: 40rem) {
+	/* Keep the primary CTAs visible on phones (rule: Quickstart + Star at 390px).
+	   Below 72rem the chip gives its room to the Docs link: with both, the
+	   wordmark was clipped by 54 px at 913 px (measured 2026-12-02). */
+	@media (max-width: 71.99rem) {
 		.ra-version-chip {
 			display: none;
+		}
+	}
+
+	.ra-docs-link {
+		flex: none;
+		padding: 0.35rem 0.4rem;
+		border-radius: 0.4rem;
+		color: var(--sl-color-white);
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		line-height: 1.4;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.ra-docs-link:hover,
+	.ra-docs-link:focus-visible {
+		color: var(--sl-color-text-accent);
+		text-decoration: underline;
+	}
+	/* Phones: the wordmark gives its room to the Docs link (the logo stays and
+	   keeps the link's accessible name; the text is hidden visually only). On
+	   docs pages the header also reserves 64 px for Starlight's menu button. */
+	@media (max-width: 35rem) {
+		.title-wrapper :global(.site-title span) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 	}
 

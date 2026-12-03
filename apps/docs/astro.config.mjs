@@ -214,8 +214,9 @@ export default defineConfig({
             // Curated, progressive information architecture. The onboarding path
             // ("Get Started") is ordered, not alphabetical, so a new reader is never
             // dropped into a flat A–Z dump. After it come the capability domains a
-            // reader scans for (Build, Reasoning & Harness, Observe & Verify,
-            // Safety & Control, Connect & Extend, Ship to Production), then
+            // reader scans for (Build, Frontend & UI, Reasoning & Harness, Observe &
+            // Verify, Cortex Studio, Safety & Control, Connect & Extend, Ship to
+            // Production), then
             // concepts, recipes, help, and Reference last. Every page has exactly
             // one entry; the domain groups start collapsed so the whole map fits
             // on one screen (Starlight expands the group holding the current page).
@@ -323,7 +324,7 @@ export default defineConfig({
                 {
                     // Everything for building a frontend on an agent. Placed right after Build so
                     // a developer who just built an agent finds the UI path next. Cortex Studio
-                    // (the reference app) stays under Observe & Verify; the landing page links it.
+                    // (the reference app) has its own group after Observe & Verify; the landing page links it.
                     label: 'Frontend & UI',
                     collapsed: true,
                     items: [
@@ -457,39 +458,67 @@ export default defineConfig({
                             link: 'features/verification/',
                         },
                         { label: 'Evaluation', link: 'features/eval/' },
+                    ],
+                },
+                {
+                    // The local studio, a top-level group since 2026-12-02 (it was a
+                    // sub-group of Observe & Verify with 19 direct items). Overview
+                    // and Tour stay at the top; the rest sits in five sub-groups so
+                    // no level lists more than seven entries. URLs are unchanged.
+                    label: 'Cortex Studio',
+                    collapsed: true,
+                    items: [
+                        { label: 'Overview', link: 'features/cortex/' },
+                        { label: 'Tour', link: 'features/cortex/tour/' },
                         {
-                            label: 'Cortex Studio',
+                            label: 'Chat and composer',
                             collapsed: true,
                             items: [
-                                { label: 'Overview', link: 'features/cortex/' },
-                                { label: 'Tour', link: 'features/cortex/tour/' },
-                                {
-                                    label: 'Chat and composer',
-                                    collapsed: true,
-                                    items: [
-                                        { label: 'Overview', link: 'features/cortex/chat-and-composer/' },
-                                        { label: 'Sessions and turns', link: 'features/cortex/chat-and-composer/sessions-and-turns/' },
-                                        { label: 'Composer, Config and attachments', link: 'features/cortex/chat-and-composer/composer-and-config/' },
-                                        { label: 'Plan and Execute', link: 'features/cortex/chat-and-composer/plan-and-execute/' },
-                                        { label: 'Stop, compact and control', link: 'features/cortex/chat-and-composer/stop-compact-and-control/' },
-                                    ],
-                                },
-                                { label: 'Goals, plans and loops', link: 'features/cortex/goals-plans-loops/' },
+                                { label: 'Overview', link: 'features/cortex/chat-and-composer/' },
+                                { label: 'Sessions and turns', link: 'features/cortex/chat-and-composer/sessions-and-turns/' },
+                                { label: 'Composer, Config and attachments', link: 'features/cortex/chat-and-composer/composer-and-config/' },
+                                { label: 'Plan and Execute', link: 'features/cortex/chat-and-composer/plan-and-execute/' },
+                                { label: 'Stop, compact and control', link: 'features/cortex/chat-and-composer/stop-compact-and-control/' },
+                            ],
+                        },
+                        {
+                            label: 'Runs and control',
+                            collapsed: true,
+                            items: [
                                 { label: 'Run view and traces', link: 'features/cortex/run-view-and-traces/' },
-                                { label: 'Spend budgets and alerts', link: 'features/cortex/budgets/' },
                                 { label: 'Rerun and fork a run', link: 'features/cortex/rerun-and-fork/' },
+                                { label: 'Goals, plans and loops', link: 'features/cortex/goals-plans-loops/' },
+                                { label: 'Spend budgets and alerts', link: 'features/cortex/budgets/' },
+                                { label: 'Approvals and questions', link: 'features/cortex/approvals-and-questions/' },
+                            ],
+                        },
+                        {
+                            label: 'Build and test',
+                            collapsed: true,
+                            items: [
                                 { label: 'Lab builder', link: 'features/cortex/lab-builder/' },
                                 { label: 'Tools, shell and workspace', link: 'features/cortex/tools-and-workspace/' },
                                 { label: 'Toolsets', link: 'features/cortex/toolsets/' },
                                 { label: 'Variables', link: 'features/cortex/variables/' },
-                                { label: 'Gateway and channels', link: 'features/cortex/gateway-and-channels/' },
                                 { label: 'Memory and skills', link: 'features/cortex/memory-and-skills/' },
                                 { label: 'Judgments and evals', link: 'features/cortex/judgments-and-evals/' },
-                                { label: 'Approvals and questions', link: 'features/cortex/approvals-and-questions/' },
+                            ],
+                        },
+                        {
+                            label: 'Connect',
+                            collapsed: true,
+                            items: [
+                                { label: 'Gateway and channels', link: 'features/cortex/gateway-and-channels/' },
                                 { label: 'Voice', link: 'features/cortex/voice/' },
+                                { label: 'Connect your app', link: 'features/cortex/connect-your-app/' },
+                            ],
+                        },
+                        {
+                            label: 'Setup',
+                            collapsed: true,
+                            items: [
                                 { label: 'Settings and keys', link: 'features/cortex/settings-and-keys/' },
                                 { label: 'Local setup recipes', link: 'features/cortex/local-setup-recipes/' },
-                                { label: 'Connect your app', link: 'features/cortex/connect-your-app/' },
                             ],
                         },
                     ],

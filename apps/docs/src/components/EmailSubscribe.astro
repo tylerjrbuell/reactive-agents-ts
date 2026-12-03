@@ -36,7 +36,7 @@ const placement = sidebar ? "sidebar" : compact ? "endcap" : "panel";
             <button type="submit" class="ra-sub-btn ra-sub-btn--side">Subscribe</button>
         </form>
         <p class="ra-sub-msg" aria-live="polite"></p>
-        <p class="ra-sub-side-fine">No spam. One-click unsubscribe.</p>
+        <p class="ra-sub-side-fine">Release notes, about once a month. No spam. One-click unsubscribe.</p>
     </div>
 ) : compact ? (
     <div class="ra-sub-strip">
@@ -53,6 +53,7 @@ const placement = sidebar ? "sidebar" : compact ? "endcap" : "panel";
             />
             <button type="submit" class="ra-sub-btn">Subscribe</button>
         </form>
+        <p class="ra-sub-fine">Release notes, about once a month.</p>
         <p class="ra-sub-msg" aria-live="polite"></p>
     </div>
 ) : (
@@ -81,6 +82,7 @@ const placement = sidebar ? "sidebar" : compact ? "endcap" : "panel";
                     <span class="ra-sub-btn-spinner" aria-hidden="true"></span>
                 </button>
             </form>
+            <p class="ra-sub-fine">Release notes, about once a month.</p>
             <p class="ra-sub-msg" aria-live="polite"></p>
         </div>
     </div>
@@ -118,8 +120,13 @@ const placement = sidebar ? "sidebar" : compact ? "endcap" : "panel";
                     body: JSON.stringify({ email }),
                 });
 
+                // Exactly one outcome event per submit. HTTP 409 means the address
+                // is already on the list (or was unsubscribed): the form and the
+                // API both work, so it is its own outcome, not an error.
                 if (res.ok) {
                     track("subscribe_success", { placement, path: location.pathname });
+                } else if (res.status === 409) {
+                    track("subscribe_already", { placement, path: location.pathname });
                 } else {
                     track("subscribe_error", { placement, path: location.pathname, status: res.status });
                 }

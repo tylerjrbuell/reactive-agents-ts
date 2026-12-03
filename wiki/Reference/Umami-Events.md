@@ -2,7 +2,7 @@
 type: reference
 tags: [analytics, umami, docs-site]
 created: 2026-05-06
-updated: 2026-11-17
+updated: 2026-12-02
 ---
 
 # Umami Events — Docs Site Tracking Catalog
@@ -187,9 +187,11 @@ Fires once per page load when a subscribe form first scrolls into view (Intersec
 | `path` | string | Page path |
 | `placement` | string | `sidebar`, `endcap`, `panel` (home page panel) |
 
-### `subscribe_submit` / `subscribe_success` / `subscribe_error`
+### `subscribe_submit` / `subscribe_success` / `subscribe_already` / `subscribe_error`
 
-Fired from the `EmailSubscribe` submit handler: `subscribe_submit` when a non-empty address is submitted, then exactly one of `subscribe_success` (HTTP 2xx, confirmation email sent) or `subscribe_error` (any other status, or network failure `status: 0`; a 409 "already subscribed" counts as an error here).
+Fired from the `EmailSubscribe` submit handler: `subscribe_submit` when a non-empty address is submitted, then exactly one outcome: `subscribe_success` (HTTP 2xx, confirmation email sent), `subscribe_already` (HTTP 409: the address is already on the list, or was unsubscribed earlier) or `subscribe_error` (any other status, or network failure `status: 0`).
+
+Changed 2026-12-02: until then a 409 was counted as `subscribe_error` with `status: 409`. For periods before that date, read `subscribe_error` rows with `status = 409` as `subscribe_already`. A 409 means the form and the API work, so it must not inflate the error rate.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -271,6 +273,44 @@ Fires when a visitor clicks "Copy prompt" in the same box.
 | `path` | string | Page path |
 
 **Funnel query:** per placement, `subscribe_view` -> `subscribe_submit` -> `subscribe_success`; `feedback_open` -> `feedback_submit`; `star_cta_click` and `quickstart_click` per `placement` against pageviews of the same page. Use `get_event_stats`/`get_event_properties` in the Umami MCP.
+
+## Docs navigation and agent-link labels (added 2026-12-02)
+
+### `docs_map_click`
+
+Fires when a link in the "Browse the docs" map is clicked (`DocsMap.astro`; the map is on the home page and the 404 page, as an open grid on wide screens and as collapsed rows on phones). One event name for every link; the group and the page are properties. A map link to the Quickstart also fires `quickstart_click`, as every Quickstart link does.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `group` | string | Sidebar group the link sits under, for example `Build` or `Cortex Studio` (names in `apps/docs/src/data/docs-map.ts`) |
+| `target` | string | Destination path |
+| `from` | string | Page path the map sits on (`/` or the missing path that rendered the 404 page) |
+
+**Use it for:** which sidebar groups the home page sends people to, next to `home_task_*` (task finder) and `hero_cta`.
+
+### `docs_entry_click`
+
+Fires when the header "Docs" link is clicked (`Header.astro`, every page, every width). The home page and the 404 page have no sidebar and no menu button, so on a phone this link and the map are their navigation.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `from` | string | Page path |
+
+### `copy_page` fire test (2026-12-02)
+
+The event is defined under "Agent-ready events" above. On a local build served as `docs.reactiveagents.dev`, with requests to the Umami `/api/send` endpoint intercepted, the main button and all 10 menu actions each sent one `copy_page` event with the right `action`; `agent_prompt_open` and `agent_prompt_copy` fired too. Production recorded no `copy_page` in the two weeks before. The code path works, so read a zero as "nobody clicked" (or a blocked analytics script), not as a broken event. The `agent_prompt` and `mcp_*` actions ship with v0.20.0; before it the live site had only `copy`, `view`, `claude` and `chatgpt`.
+
+### Link labels for agent-driven visits
+
+Not events: `utm_source` values on docs links that an agent or a copied prompt hands to a person. Umami records `utm_source` on the pageview, so filter pageviews by it.
+
+| `utm_source` | Where the link is | Set in |
+|---|---|---|
+| `docs-mcp` | Every docs-site link the docs MCP server returns in a tool result | `packages/docs-mcp/src/server.ts` (`DOCS_ATTRIBUTION`) |
+| `docs-copy-page` | The page link in the "Copy prompt for your coding agent" text (`copy_page` action `agent_prompt`) | `apps/docs/src/agent-docs/docs-mcp.ts` (`DOCS_COPY_PAGE_ATTRIBUTION`) |
+| `agent-skills` | The "full definitions" docs link in the `reactive-agents` discovery skill | `apps/docs/skills/reactive-agents/SKILL.md` |
+
+Links inside `llms.txt`, `llms-full.txt` and the `.md` page twins carry no label on purpose: agents fetch those per link, and a parameter costs tokens and adds noise to the URLs they cite. An agent that fetches a labelled page without running JavaScript sends no pageview; these labels count the people who open the link.
 
 ---
 

@@ -22,7 +22,7 @@ Eight LLM providers are supported: `anthropic`, `openai`, `gemini`, `groq`, `xai
 
 ## Terms
 
-One name per concept (full definitions: https://docs.reactiveagents.dev/concepts/how-it-fits/, one-liners: https://docs.reactiveagents.dev/reference/glossary/).
+One name per concept (full definitions: https://docs.reactiveagents.dev/concepts/how-it-fits/?utm_source=agent-skills, one-liners: https://docs.reactiveagents.dev/reference/glossary/).
 
 - **Builder**: the typed, chainable API (`ReactiveAgents.create().with*()`) that produces an agent.
 - **Run**: one execution of a task, with exactly one outcome (success, partial, failed, aborted).

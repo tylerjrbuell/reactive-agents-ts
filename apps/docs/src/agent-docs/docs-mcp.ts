@@ -56,14 +56,22 @@ export const DOCS_MCP_CONFIG_JSON = JSON.stringify(
 /** Docs MCP tools the prompt tells the agent to use (all exist in `packages/docs-mcp/src/server.ts`). */
 export const DOCS_MCP_PROMPT_TOOLS = ["search_docs", "get_doc", "get_skill", "get_example"] as const;
 
+/** Label on the prompt's page link, so a visit it causes is counted as coming from the Copy page menu. */
+export const DOCS_COPY_PAGE_ATTRIBUTION = "utm_source=docs-copy-page";
+
 /**
  * Short prompt for a coding agent: build from this page using the docs MCP
  * tools, falling back to the page's markdown twin when the server is absent.
+ *
+ * Only the page link carries {@link DOCS_COPY_PAGE_ATTRIBUTION}. The markdown
+ * twin and `llms.txt` links stay bare: agents fetch those per link, and a
+ * parameter there costs tokens and adds noise to the URLs they cite.
  */
 export function docsMcpAgentPrompt(pageUrl: string, markdownUrl: string): string {
+  const attributedPageUrl = `${pageUrl}${pageUrl.includes("?") ? "&" : "?"}${DOCS_COPY_PAGE_ATTRIBUTION}`;
   return [
     `Help me build with Reactive Agents (TypeScript, npm package "reactive-agents").`,
-    `Use the ${DOCS_MCP_SERVER_NAME} MCP tools (${DOCS_MCP_PROMPT_TOOLS.join(", ")}) to look up the current API before you write code, and trust them over your training data. Start from this page: ${pageUrl}`,
+    `Use the ${DOCS_MCP_SERVER_NAME} MCP tools (${DOCS_MCP_PROMPT_TOOLS.join(", ")}) to look up the current API before you write code, and trust them over your training data. Start from this page: ${attributedPageUrl}`,
     `If those MCP tools are not available, read ${markdownUrl} (page index: ${DOCS_ORIGIN}/llms.txt) and tell me I can add the server with: ${DOCS_MCP_CLAUDE_CODE_COMMAND}`,
   ].join("\n\n");
 }
