@@ -348,7 +348,7 @@ describe("Builder method chaining via umbrella imports", () => {
 
     const builder = ReactiveAgents.create()
       .withProvider("test")
-      .withFallbacks({ providers: ["test"], errorThreshold: 3 });
+      .withFallbacks({ providers: ["test"] });
 
     expect(builder).toBeDefined();
   });
@@ -488,6 +488,8 @@ describe("v0.20 facade exports", () => {
       confidence: 0.9,
       toolsUsed: ["web-search"],
       toolCallStats: { ok: 1, failed: 0 },
+      modelId: "test",
+      computedAt: 1_764_720_000_000,
     };
 
     expect(await verifyReceipt(receipt)).toBe(false); // unsigned
