@@ -49,7 +49,7 @@ import { diffClassifierAccuracy } from "../../classifier-accuracy.js";
 import { isSubagentCall } from "../../subagent-telemetry.js";
 import { computeArgValidityRate } from "../../arg-validity.js";
 import { extractTaskText, toRiWireOutcome, type ObservedDialect, type RunOutcomeClass } from "../util.js";
-import type { ToolCallEntry } from "../execute-event-collectors.js";
+import { modelToolCalls, type ToolCallEntry } from "../execute-event-collectors.js";
 import { readActOrAnswerCounts } from "./act-or-answer-read.js";
 
 // ─── Narrow service types (mirrors execution-engine.ts) ───
@@ -133,10 +133,14 @@ export const emitTelemetryRunReport = (
     runOutcome,
     executionDurationMs,
     entropyLog,
-    toolCallLog,
     effectiveRequiredTools,
     dialectObserved,
   } = deps;
+  // The RunReport and the local observation measure the MODEL, so they read
+  // only the calls a model reply asked for. Harness-made calls (input
+  // prefetch's file reads) carry no reply and would count as one batched
+  // reply; the debrief and receipts still see them via deps.toolCallLog.
+  const toolCallLog = modelToolCalls(deps.toolCallLog);
 
   return Effect.gen(function* () {
     // ── Record entropy metrics for dashboard ──

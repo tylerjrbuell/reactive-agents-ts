@@ -6,7 +6,7 @@ import { describe, it, expect } from "bun:test";
 import { Effect } from "effect";
 import { EventBus, EventBusLive } from "@reactive-agents/core";
 import type { Task } from "@reactive-agents/core";
-import { registerExecutionEventCollectors } from "../src/engine/execute-event-collectors.js";
+import { modelToolCalls, registerExecutionEventCollectors } from "../src/engine/execute-event-collectors.js";
 import { defaultReactiveAgentsConfig } from "../src/types.js";
 import { makeTask } from "../src/testing/index.js";
 
@@ -70,6 +70,22 @@ describe("registerExecutionEventCollectors", () => {
       }),
     );
     expect(log).toEqual(["llm:llm-1", "llm:llm-1", "iter:p:1", "iter:p:1", "iter:q:1"]);
+  });
+
+  it("marks harness-made calls (initiator 'harness') and modelToolCalls drops only those", async () => {
+    const log = await withCollectors((eb, c) =>
+      Effect.gen(function* () {
+        const call = (callId: string, extra: Record<string, unknown>) =>
+          eb.publish({ _tag: "ToolCallCompleted", taskId: "t1", toolName: "file-read", callId, durationMs: 1, success: true, ...extra });
+        // Two prefetch reads: no reply behind them.
+        yield* call("p1", { initiator: "harness" });
+        yield* call("p2", { initiator: "harness" });
+        yield* call("m1", { llmCallId: "llm-1", iteration: 0 });
+        return c.toolCallLog;
+      }),
+    );
+    expect(log.map((e) => e.byHarness)).toEqual([true, true, undefined]);
+    expect(modelToolCalls(log).map((e) => e.reply)).toEqual(["llm:llm-1"]);
   });
 
   it("records a tool-selection rationale only when ToolCallStarted carries one", async () => {

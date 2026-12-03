@@ -47,7 +47,24 @@ export type ToolCallEntry = {
   readonly reply?: string;
   /** Tool arguments when the emitter carried them (`ToolCallCompleted.args`); absent otherwise. */
   readonly arguments?: Record<string, unknown>;
+  /**
+   * `true` when the harness made the call with no model reply behind it
+   * (`ToolCallCompleted.initiator === "harness"`, e.g. input prefetch's file
+   * reads). Debrief, receipts and success checks keep such calls; stats that
+   * measure the model (calibration, RunReport) skip them via
+   * {@link modelToolCalls}. Absent on model-requested calls.
+   */
+  readonly byHarness?: true;
 };
+
+/**
+ * The calls the model asked for: the log minus harness-made calls. Every
+ * model-measuring stat (parallel replies, argument validity, classifier
+ * accuracy, tool count) reads this, so harness work never counts as model
+ * behavior.
+ */
+export const modelToolCalls = (log: readonly ToolCallEntry[]): readonly ToolCallEntry[] =>
+  log.filter((e) => e.byHarness !== true);
 
 /** Grouping key for "same model reply" (see {@link ToolCallEntry.reply}). */
 export const replyKeyOf = (
@@ -130,6 +147,7 @@ export const registerExecutionEventCollectors = (
             success: event.success,
             iteration: _currentKernelIteration,
             reply: replyKeyOf(event, _currentKernelIteration),
+            ...(event.initiator === "harness" ? { byHarness: true as const } : {}),
             ...(args !== null && typeof args === "object" && !Array.isArray(args)
               ? { arguments: args as Record<string, unknown> }
               : {}),

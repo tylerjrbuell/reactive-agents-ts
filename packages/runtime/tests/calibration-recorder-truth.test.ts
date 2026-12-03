@@ -23,6 +23,7 @@ import {
 } from "@reactive-agents/reactive-intelligence";
 import { withFileRoot } from "@reactive-agents/tools";
 import type { TestTurn } from "@reactive-agents/llm-provider";
+import type { AgentEvent } from "@reactive-agents/core";
 import { ReactiveAgents } from "../src/index.js";
 
 const ENV_KEYS = ["REACTIVE_AGENTS_OBSERVATIONS_DIR", "DO_NOT_TRACK", "REACTIVE_AGENTS_TELEMETRY"] as const;
@@ -52,7 +53,11 @@ afterEach(() => {
 /** Run a scripted agent; return the persisted observation and the RunReport sent. */
 async function record(
   turns: (a: string, b: string) => TestTurn[],
-): Promise<{ observation: RunObservation | undefined; report: RunReport | undefined }> {
+): Promise<{
+  observation: RunObservation | undefined;
+  report: RunReport | undefined;
+  harnessCalls: string[];
+}> {
   const A = join(root, "a.txt");
   const B = join(root, "b.txt");
   const sent: RunReport[] = [];
@@ -67,14 +72,18 @@ async function record(
     .withTestScenario(turns(A, B))
     .withMaxIterations(3)
     .build();
+  const harnessCalls: string[] = [];
   try {
+    await agent.subscribe((e: AgentEvent) => {
+      if (e._tag === "ToolCallCompleted" && e.initiator === "harness") harnessCalls.push(e.toolName);
+    });
     await withFileRoot(root, () => agent.run(`Read ${A} and ${B} and report both.`));
   } finally {
     await agent.dispose();
     spy.mockRestore();
   }
   const runs = loadObservations("test-model", { baseDir: obsDir }).runs;
-  return { observation: runs[runs.length - 1], report: sent[0] };
+  return { observation: runs[runs.length - 1], report: sent[0], harnessCalls };
 }
 
 describe("run observation recorder tells the truth", () => {
@@ -119,5 +128,18 @@ describe("run observation recorder tells the truth", () => {
     expect(observation?.classifierActuallyCalled).toEqual(["file-read"]);
     expect(observation?.parallelTurnCount).toBe(0);
     expect(report?.parallelTurnCount).toBe(0);
+  }, 20000);
+
+  // Input prefetch reads the task's two file paths before the first model
+  // call. Those reads carry `initiator: "harness"` and no model reply, so
+  // they are not a batched model reply and not tools the model chose.
+  it("does not count the harness's prefetch reads as model tool calls", async () => {
+    const { observation, report, harnessCalls } = await record(() => [{ text: "ALPHA and BETA." }]);
+    // Positive control: prefetch ran and made two harness reads.
+    expect(harnessCalls).toEqual(["file-read", "file-read"]);
+    expect(observation?.parallelTurnCount).toBe(0);
+    expect(observation?.classifierActuallyCalled).toEqual([]);
+    expect(report?.parallelTurnCount).toBe(0);
+    expect(report?.toolCount).toBe(0);
   }, 20000);
 });
