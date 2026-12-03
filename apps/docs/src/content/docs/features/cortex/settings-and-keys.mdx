@@ -11,7 +11,7 @@ sidebar:
 import { Aside } from "@astrojs/starlight/components";
 import CortexShot from "../../../../components/CortexShot.astro";
 
-<CortexShot id="settings-voice" />
+<CortexShot id="settings-providers" />
 
 Settings has a section nav on the left and one row per setting. **Save settings** writes Defaults, Providers, Notifications, Storage and Developer; Appearance applies at once.
 
@@ -104,6 +104,10 @@ The server log names the folder and the key store on every start (`data: ... · 
 ## Budgets
 
 **Settings > Budgets** lists the same spend budgets as the Costs page: USD limits per run, day or month, with a warning threshold. The per-run cap is checked before each model call and a run can end up to one call over it; day and month budgets are the firm control. See [Spend budgets and alerts](/features/cortex/budgets/).
+
+<CortexShot id="budgets" />
+
+The budgets and spend in this screenshot come from a seeded demo, not from real usage.
 
 ## Model pages
 

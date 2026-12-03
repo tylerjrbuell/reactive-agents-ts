@@ -17,7 +17,8 @@
 
   function makeIcon(kind: "new" | "updated", label: string): HTMLElement {
     const el = document.createElement("span");
-    el.className = "ra-marker-icon ra-ind ra-ind-marker";
+    // `ra-marker-lead`: the dot leads the link text (custom.css).
+    el.className = "ra-marker-icon ra-marker-lead ra-ind ra-ind-marker";
     el.setAttribute("role", "img");
     el.setAttribute("data-ra-marker", kind);
     el.setAttribute("aria-label", label);
@@ -38,6 +39,15 @@
       location.pathname.endsWith("/") ? location.pathname : `${location.pathname}/`,
       makeIcon,
       location.origin,
+      // The dot goes before the link, outside its underline. A link card's
+      // link sits in a column with the description, so there the dot goes
+      // inside the title (card titles have no underline).
+      (link, icon) => {
+        const a = link as HTMLAnchorElement;
+        const node = icon as HTMLElement;
+        if (a.closest(".sl-link-card")) (a.querySelector(".title") ?? a).prepend(node);
+        else a.before(node);
+      },
     );
 
     for (const badge of document.querySelectorAll<HTMLElement>(".sl-badge.ra-rollup")) {

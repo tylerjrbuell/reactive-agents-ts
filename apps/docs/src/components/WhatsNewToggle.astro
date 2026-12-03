@@ -2,11 +2,20 @@
 // Accessible switch that shows/hides New/Updated markers site-wide. Stability
 // badges are never affected. State lives in localStorage + a data attribute on
 // <html> (see src/scripts/whats-new-toggle.ts).
+//
+// The switch carries the legend for the dots (green = new, blue = updated),
+// since it sits under every page title. The legend is decorative for
+// assistive tech (each dot already has its own "New in ..." name), and it is
+// hidden with the dots when the switch is off.
 ---
 
 <button type="button" role="switch" aria-checked="true" class="ra-whatsnew-toggle" data-ra-whatsnew-toggle>
   <span class="ra-whatsnew-track" aria-hidden="true"><span class="ra-whatsnew-thumb"></span></span>
   <span class="ra-whatsnew-label">Highlight what's new</span>
+  <span class="ra-whatsnew-legend" aria-hidden="true">
+    <span class="ra-whatsnew-key"><span class="ra-marker-icon" data-ra-marker="new"></span>new</span>
+    <span class="ra-whatsnew-key"><span class="ra-marker-icon" data-ra-marker="updated"></span>updated</span>
+  </span>
 </button>
 
 <script>
@@ -64,6 +73,24 @@
     outline: 2px solid var(--sl-color-accent);
     outline-offset: 3px;
     border-radius: 4px;
+  }
+  .ra-whatsnew-legend {
+    display: inline-flex;
+    gap: 0.6rem;
+    color: var(--sl-color-gray-3);
+    white-space: nowrap;
+  }
+  .ra-whatsnew-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .ra-whatsnew-legend .ra-marker-icon {
+    margin: 0;
+    cursor: inherit;
+  }
+  :global(html[data-ra-whats-new="off"]) .ra-whatsnew-legend {
+    display: none;
   }
   .ra-whatsnew-track {
     position: relative;

@@ -7,7 +7,11 @@ sidebar:
   order: 8
 ---
 
+import CortexShot from "../../../../components/CortexShot.astro";
+
 A variable is a named value you define once and use as a `{{name}}` token. Global variables live under **Lab > Variables**, so you do not declare them again in each agent's **Variables** section. This page is part of the [Lab builder](/features/cortex/lab-builder/).
+
+<CortexShot id="lab-variables" />
 
 ## Where a token gets its value
 
@@ -28,6 +32,8 @@ Saved agents that already define their own variables behave as before. An agent'
 - **Name**: letters, numbers and underscores. A built-in name such as `date` is refused.
 - **Type**: text, long text, number, or one of a list. The value is checked against the type.
 - **Value** and an optional **Description**.
+
+<CortexShot id="lab-variable-editor" />
 
 Deleting a variable warns you when saved agents or prompts still use it. They stay unresolved until you define it again.
 

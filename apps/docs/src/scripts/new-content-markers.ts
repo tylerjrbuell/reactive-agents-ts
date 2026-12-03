@@ -65,7 +65,7 @@ export function docsPathOf(href: string | null, origin = ""): string | null {
 export type HubLink = {
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
-  after(node: unknown): void;
+  before(node: unknown): void;
 };
 
 /** Selector for the primary link of a hub row: list items, first table column, link cards. */
@@ -77,9 +77,12 @@ export const HUB_LINK_SELECTOR = [
 ].join(", ");
 
 /**
- * Append a marker icon after each marked child link. `makeIcon` builds the
- * element (kept injectable so this stays DOM-free in tests). Returns how many
- * were decorated. Skips the current page and links already decorated.
+ * Put a marker icon before each marked child link, as its previous sibling:
+ * the dot leads the link text and stays outside the link's underline.
+ * `makeIcon` builds the element (kept injectable so this stays DOM-free in
+ * tests). `place` overrides where the icon goes for one link (link cards put
+ * it inside the title, see NewContentMarkers.astro). Returns how many were
+ * decorated. Skips the current page and links already decorated.
  */
 export function applyHubMarkers(
   links: Iterable<HubLink>,
@@ -87,6 +90,7 @@ export function applyHubMarkers(
   currentPath: string,
   makeIcon: (kind: "new" | "updated", label: string) => unknown,
   origin = "",
+  place?: (link: HubLink, icon: unknown) => void,
 ): number {
   let n = 0;
   for (const link of links) {
@@ -95,7 +99,9 @@ export function applyHubMarkers(
     const mark = path && path !== currentPath ? index[path] : undefined;
     if (!mark) continue;
     link.setAttribute("data-ra-hub-marked", "1");
-    link.after(makeIcon(mark.kind, mark.label));
+    const icon = makeIcon(mark.kind, mark.label);
+    if (place) place(link, icon);
+    else link.before(icon);
     n++;
   }
   return n;

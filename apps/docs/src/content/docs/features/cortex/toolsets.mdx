@@ -7,11 +7,15 @@ sidebar:
   order: 7
 ---
 
+import CortexShot from "../../../../components/CortexShot.astro";
+
 A toolset is a named bundle of tools. You create it once under **Lab > Tools > Toolsets** and pick it by name wherever an agent's tools are chosen. This page is part of the [Lab builder](/features/cortex/lab-builder/); the other Tools sub-tabs (Servers, Custom tools, Catalog and test) are described in [Tools, shell and workspace](/features/cortex/tools-and-workspace/).
 
 ## Create and use a toolset
 
 **Tools > Toolsets** holds your own named toolsets: a kebab-case name plus tools, built-in toolsets (`git`, `research`) and MCP servers, created, edited and deleted there. A toolset appears beside the built-in ones in the chat `/tools` menu, the Builder's **Tools** section and a saved prompt's **Tools this prompt brings**.
+
+<CortexShot id="tools-toolsets" />
 
 Picking one stores its name. Cortex expands it to its tools and servers once, when a run or chat is built, so editing a toolset updates everything that uses it. Agent export writes the real tool names, not the toolset name.
 
@@ -25,7 +29,11 @@ Picking one stores its name. Cortex expands it to its tools and servers once, wh
 
 Attaching an MCP server makes all of its tools available. Each server in the attach list opens to a searchable tool checklist with **Select all in view** and **Clear in view** and a count such as "3 of 77", so a large server (Notion lists 77 tools) can be cut down to the few a small model needs.
 
+<CortexShot id="lab-tools-section" />
+
 The same picker is in the toolset and saved-prompt editors: a toolset can hold a whole server, individual tools (`server/tool`), or both. Choosing tools connects the server but exposes only those. The hiding is done by the framework's MCP allow-list: naming a tool of a server makes the list authoritative for that server, and naming none means all. Cortex has no tool filter of its own.
+
+<CortexShot id="tools-toolset-editor" />
 
 ## Unavailable and missing tools
 

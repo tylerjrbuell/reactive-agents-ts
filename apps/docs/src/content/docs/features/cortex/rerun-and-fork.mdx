@@ -8,6 +8,8 @@ sidebar:
   order: 5.5
 ---
 
+import CortexShot from "../../../../components/CortexShot.astro";
+
 Two actions in the [run view](/features/cortex/run-view-and-traces/) start a new run from a finished one, so you can ask "what happens if only this changes?". Both leave the original run untouched. Use [Compare runs](/features/cortex/run-view-and-traces/#compare-runs) afterwards to see the difference.
 
 | Action | Starts from | Use it to |
@@ -28,11 +30,15 @@ The drawer offers four settings, each starting at the original run's value:
 
 A **What will change** summary lists each setting against the original ("Model llama3 to qwen3"), or says "Nothing. Rerun repeats the original exactly." Nothing starts until you press **Rerun** in the drawer. Rerun is offered once the run has stopped and only for a run that recorded its launch config; a run recorded as a trace only has no config to start from.
 
+<CortexShot id="run-rerun-drawer" variant="crop" />
+
 ## Fork from here
 
 Each iteration row of a finished run has **Fork from here**. It opens the same drawer, titled "Fork from iteration N", and starts a new run from the run's saved state after iteration N. Iterations are numbered from 1, as in the trace, so a fork at iteration 3 continues from the state after iteration 3.
 
 Every model call after the fork point is made again, live. Nothing after that point is replayed from the original run. The drawer adds an **Instruction** field, filled with the original task; edit it to send the model a different instruction from that point on.
+
+<CortexShot id="run-fork-drawer" />
 
 In a fork the cap is **Iterations after the fork point**, not the cap from the start: the fork may run that many more iterations past the fork point (blank keeps the original run's cap, now counted from the fork point). In the lineage header it reads "(2 iterations after the fork point)".
 
@@ -46,7 +52,11 @@ A run started this way names its origin in the header:
 - What changed, for example "(model qwen3, iteration cap 4)" for a rerun, or "instruction edited" and "(2 iterations after the fork point)" for a fork
 - A **Compare** link that opens the origin and the new run side by side
 
+<CortexShot id="run-lineage" />
+
 The origin lists what came from it under **Reruns (n)**, **Forks (n)** or **Reruns and forks (n)**: each entry shows the new run, its kind, status, model, changes and a Compare link.
+
+<CortexShot id="runs-compare" />
 
 ## Safety
 

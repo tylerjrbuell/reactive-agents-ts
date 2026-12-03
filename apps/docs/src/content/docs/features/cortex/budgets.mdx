@@ -8,6 +8,8 @@ sidebar:
   order: 6
 ---
 
+import CortexShot from "../../../../components/CortexShot.astro";
+
 A **budget** caps the money your runs spend. You set it on **Costs** (`/runs/costs`, see [Where the spend goes](/features/cortex/run-view-and-traces/#where-the-spend-goes)) or in **Settings > Budgets**; both show the same list. Everything stays on your machine.
 
 ## Set a budget
@@ -25,9 +27,15 @@ There is one budget per scope, scope target and period (edit the existing one in
 
 A day or month budget lists its spend, state (ok, warn, exceeded), reset time and pace: when the pace so far would cross the limit before the window ends, the budget says so.
 
+<CortexShot id="budgets" variant="crop" />
+
+The budgets and spend in the screenshots on this page come from a seeded demo, not from real usage.
+
 ## Alerts
 
 When a day or month budget reaches its warning percent or its limit, Cortex tells you in four places: a toast, a banner on the Costs page, a badge in the top bar, and the alert history under the budget list. Each budget raises one **warn** and one **exceeded** alert per window, so a busy day does not repeat them. History also records blocked starts, overrides and runs stopped by a per-run cap, and keeps the newest 500 rows.
+
+<CortexShot id="costs-budget-banner" />
 
 ## What a budget does
 

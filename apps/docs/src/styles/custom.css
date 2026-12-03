@@ -988,6 +988,34 @@ body {
     background: rgba(109, 40, 217, 0.07) !important;
     color: #5b21b6 !important;
 }
+/* Code in a section heading (method signatures such as
+   `run(input, options?): Promise<AgentResult>`, and names inside a prose
+   heading) reads as a heading, not a chip: the heading's own ink (so the same
+   contrast as every other heading, in both themes), the mono face one step
+   down the heading scale (mono runs wider than the prose face), no tinted
+   background. Lines break at the spaces after `,` and `:`; a part longer than
+   the line may break anywhere instead of overflowing. The table of contents
+   entry is plain text already. Entry-list names (`.api-entry-name`) keep
+   their own rule below. */
+.sl-markdown-content :is(h2, h3, h4):not(.api-entry-name) code {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none !important;
+    color: inherit !important;
+    font-weight: inherit;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+}
+.sl-markdown-content h2:not(.api-entry-name) code {
+    font-size: var(--sl-text-h3);
+}
+.sl-markdown-content h3:not(.api-entry-name) code {
+    font-size: var(--sl-text-h4);
+}
+.sl-markdown-content h4:not(.api-entry-name) code {
+    font-size: var(--sl-text-h5);
+}
 /* Inline code inside asides (note, tip, caution, danger; both themes): the
    violet-on-violet chip drops below WCAG AA on the tinted aside backgrounds.
    Inherit the aside's own text colour (already AA against its background) and
@@ -2010,6 +2038,13 @@ mobile-starlight-toc a[data-ra-new-content]::before {
     margin-inline-start: 0.45rem;
     vertical-align: middle;
     cursor: help;
+}
+/* On a link (hub lists, router tables, link cards) the dot leads the text:
+   before the link, outside its underline, centred on the x-height
+   (`vertical-align: middle`), with a 0.4rem gap. NewContentMarkers.astro
+   inserts it as the link's previous sibling. */
+.ra-marker-icon.ra-marker-lead {
+    margin-inline: 0 0.4rem;
 }
 a[data-ra-new-content='new']::before,
 .ra-marker-icon[data-ra-marker='new'],

@@ -12,6 +12,10 @@ related:
   - features/cortex/goals-plans-loops
 ---
 
+import CortexShot from "../../../../../components/CortexShot.astro";
+
+<CortexShot id="chat-session" />
+
 Chat shows what each turn did and what it cost:
 
 - **Turn inspector** — a resizable panel (overlay on narrow windows) with Overview, Steps and **Run trace** tabs. The Run trace tab renders the framework's real JSONL trace (Frames and Timeline views, with the timeline's category filters), with Copy and Download actions. Each run's header, main run and sub-agents alike, links to that run's page in the run view.

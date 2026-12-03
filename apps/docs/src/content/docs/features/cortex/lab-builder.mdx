@@ -75,6 +75,10 @@ Cortex’s Lab **Builder** tab tracks the framework, but two options deserve a c
 
 **Tools, shell and workspace** have their own page: [Tools, shell and workspace](/features/cortex/tools-and-workspace/). It covers allowed tools, **Tools > Servers** (test, refresh, credentials), [MCP sign-in (OAuth)](/features/cortex/tools-and-workspace/#mcp-sign-in-oauth), custom tools, the host shell (off by default), the workspace and extra directories, and web search providers.
 
+<CortexShot id="lab-tools-section" />
+
+<CortexShot id="lab-shell-workspace" />
+
 
 **Output schema** (its own Lab section) is the typed object the agent returns (`.withOutputSchema`). Add fields with a name, type, description and required flag, or edit the JSON Schema directly (a schema with nested objects or other keywords opens as JSON only). The same field editor lists **Variables**. Once a schema is set, **If the answer does not fit the schema** picks what happens: keep the text answer and report the parse error (`degrade`, the framework default), or fail the run (`throw`). The schema is plain JSON Schema in the agent's config, so it is in the exported code, and the framework refuses a schema it cannot validate when the agent is built.
 

@@ -46,16 +46,16 @@ describe("hub child markers", () => {
   } as const;
   const hubLink = (href: string) => {
     const attrs = new Map<string, string>([["href", href]]);
-    const after: unknown[] = [];
+    const placed: unknown[] = [];
     return {
-      after,
+      placed,
       getAttribute: (n: string) => attrs.get(n) ?? null,
       setAttribute: (n: string, v: string) => void attrs.set(n, v),
-      // The decorator calls `after(node)`.
-      afterFn: (node: unknown) => void after.push(node),
+      // The decorator calls `before(node)`: the dot leads the link text.
+      before: (node: unknown) => void placed.push(node),
     };
   };
-  const wrap = (l: ReturnType<typeof hubLink>) => ({ ...l, after: l.afterFn });
+  const wrap = (l: ReturnType<typeof hubLink>) => l;
 
   it("normalises hrefs to docs paths and rejects external and hash-only links", () => {
     expect(docsPathOf("/guides/memory#x")).toBe("/guides/memory/");
@@ -80,7 +80,17 @@ describe("hub child markers", () => {
       ["updated", "Updated in 0.19: Inspecting and Editing Memory"],
       ["new", "New in 0.19"],
     ]);
+    // Placed before the link (previous sibling), never after it.
+    expect(a.placed).toEqual([{ kind: "updated" }]);
+    expect(b.placed).toEqual([{ kind: "new" }]);
+    expect(c.placed).toEqual([]);
     expect(applyHubMarkers(links, index, "/guides/hub/", mk)).toBe(0); // idempotent
+    // A `place` override decides where the icon goes for that link.
+    const d = hubLink("/guides/multimodal/");
+    const custom: unknown[] = [];
+    expect(applyHubMarkers([wrap(d)], index, "/guides/hub/", mk, "", (_l, icon) => void custom.push(icon))).toBe(1);
+    expect(d.placed).toEqual([]);
+    expect(custom).toEqual([{ kind: "new" }]);
     expect(applyHubMarkers([wrap(self)], index, "/guides/memory/", mk)).toBe(0);
   });
 

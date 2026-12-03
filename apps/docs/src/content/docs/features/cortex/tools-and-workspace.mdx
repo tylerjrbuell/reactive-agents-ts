@@ -22,6 +22,8 @@ This page is part of the [Lab builder](/features/cortex/lab-builder/). It covers
 - **Credentials** tab: environment variables and headers as write-only rows. A stored key shows **Set**; type a new value to replace it, or remove the row to delete the key. Values are never shown again.
 - A failed server shows its last error (credentials removed) with **Retry** and **Edit config**.
 
+<CortexShot id="tools-lab" />
+
 **Tools > Custom tools** lists the Lab's own tools. **New tool** and **Edit** share one editor: a kebab-case name, a description and parameter rows, with a preview of the stored JSON. A custom tool can be switched off, deleted or tried in place. **Tools > Toolsets** holds your own named tool bundles; see [Toolsets](/features/cortex/toolsets/). **Tools > Catalog and test** keeps the full catalog; a tool of a disabled server shows **Disabled** but can still be tested.
 
 In the Builder's **Tools** section (and the chat panel's), saved servers appear as one attach list. Beside it, a strip says what the current selection allows: read-only MCP tools, tools that ask before running, and the shell. It links to **Tools > Servers**.
@@ -73,6 +75,8 @@ Lifts the workspace confinement for `cwd` (`allowUnsafeCwd`).
 **Workspace** (top of **Tools**) sets `.withTools({ workspace })`: file tools read and write inside that directory and the shell runs in it. Type a path or press **Browse** to pick one from suggestions or a folder browser (directory names only; hidden folders behind a toggle). Leave it empty and file tools use the server's directory while the shell gets a fresh `/tmp` sandbox.
 
 **Extra directories** (under **Workspace**) sets `.withTools({ additionalRoots })`: folders the agent may use besides its workspace, each **Read only** (the default) or **Read and write**. The workspace itself is always read and write. Type a path (`/data`, or `~/Downloads`, which expands to your home folder) or press **Browse**, then choose the access and press **Add**. A writable folder shows a **Can change files** badge, and nothing outside the workspace and this list is reachable, so wider access is an explicit choice made per agent. An empty, repeated, relative or `~user` path is flagged under its row. The list applies to desk runs, gateway agents (such as a Telegram agent) and a chat bound to a saved agent, and it round-trips through Save, Export as code and agent files. A path the framework rejects when the agent is built shows as the build error. The run view's vitals line shows the directories the run actually had (**2 extra directories (1 writable)**; hover for the paths), read from the run's recorded configuration. See [Extra directories](/guides/tools/scoping-and-policy/#extra-directories-additionalroots) for the rules the harness applies. A plain chat can set the list too: use `/directories` in the chat's Config list, or the quick-bar chip once one is set (see [Composer, Config and attachments](/features/cortex/chat-and-composer/composer-and-config/)). A chat bound to a saved agent shows that agent's directories read only; detach the chat to change them.
+
+<CortexShot id="lab-shell-workspace" />
 
 A chat with tools turned off gets none of these: no shell, no workspace, no shell options, whatever its saved config holds.
 
