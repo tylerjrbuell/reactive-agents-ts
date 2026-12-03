@@ -27,7 +27,8 @@ body:
     id: version
     attributes:
       label: Package + version
-      placeholder: "reactive-agents@0.10.6 (or specific subpackage)"
+      description: "Run `npm ls reactive-agents` (or `bun pm ls`) and paste the version it prints."
+      placeholder: "reactive-agents@<version> (or the specific @reactive-agents/* package)"
     validations:
       required: true
   - type: dropdown
@@ -46,7 +47,8 @@ body:
     id: runtime
     attributes:
       label: Runtime
-      placeholder: "Bun 1.1.x / Node 22 / OS"
+      description: "Output of `bun --version` or `node --version`, plus your OS."
+      placeholder: "Bun 1.3.x or Node 22.5+ / macOS, Linux or Windows"
     validations:
       required: true
   - type: textarea
