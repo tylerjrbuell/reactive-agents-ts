@@ -8,7 +8,7 @@ import { allowedReason } from "../lib/allow-paths.ts"
 import { isHookExempt, loadPlacement, placeFile, renderPlacementText } from "../lib/placement.ts"
 import { resolveRoot } from "../lib/root.ts"
 import { bashTimeoutFor, rewritePipedTest, type TestRewrite } from "../lib/test-rewrite.ts"
-import { prepPrefixFor } from "../lib/worktree.ts"
+import { PREP_ENV, prepOffNote, prepPrefixFor } from "../lib/worktree.ts"
 
 export { classifyBash } from "../lib/hook-rules.ts"
 export type { HookDecision, HookRule } from "../lib/hook-rules.ts"
@@ -137,8 +137,15 @@ export function preBash(root: string, stdin: string, env: Readonly<Record<string
     if (verdict.decision === "allow") {
       for (const o of verdict.overrides ?? [])
         log(root, "overrides.jsonl", { ruleId: o.ruleId, reason: o.reason, command: command.slice(0, COMMAND_LOG_CAP) })
-      const prepped = prepPrefixFor(command, cwdOf(stdin))
+      // `REPO_WORKTREE_PREP=off <cmd>` counts like the session env; the `.repo-logs/no-prep` marker is read from the worktree.
+      const prepEnv = { [PREP_ENV]: leadingAssignments(command).env[PREP_ENV] ?? env[PREP_ENV] }
+      const prepped = prepPrefixFor(command, cwdOf(stdin), prepEnv)
       if (prepped !== undefined) return prepRewriteJson(root, stdin, command, prepped)
+      const note = prepOffNote(command, cwdOf(stdin), prepEnv)
+      if (note !== undefined) {
+        log(root, "overrides.jsonl", { hook: "pre-bash", reason: "worktree-prep off", command: command.slice(0, COMMAND_LOG_CAP) })
+        return JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: note } })
+      }
       return undefined
     }
     if (verdict.decision === "deny" && verdict.ruleId === PIPED_TEST_RULE) {

@@ -9,7 +9,7 @@ import { resolveRoot } from "../lib/root.ts"
 import { acquireSlot, SLOT_HELD_ENV, slotCount } from "../lib/test-slots.ts"
 import { testHomeEnv } from "../lib/test-home.ts"
 import { makeTestRoot, TEST_ROOT_ENV } from "../lib/tmp-janitor.ts"
-import { prepWorktree, type PrepRunner } from "../lib/worktree.ts"
+import { NO_PREP_MARKER, PREP_ENV, prepWorktree, type PrepOptions, type PrepRunner } from "../lib/worktree.ts"
 import { preflightHeavy, PRESSURE_HINT, pressureStop } from "./janitor.ts"
 
 /** Failure names printed before `... N more`. */
@@ -100,12 +100,37 @@ export function logRunner(root: string, maxSeconds: number = DEFAULT_MAX_SECONDS
 /**
  * In a linked worktree, install from the lockfile and build every package's dist before a run
  * (see `lib/worktree.ts`). Returns an exit code on failure, undefined to continue. No-op elsewhere.
+ * Prep off (`REPO_WORKTREE_PREP=off` or the `.repo-logs/no-prep` marker): never installs or builds; an
+ * unprepared worktree is refused. A build that failed on the same tree state is reported from its record,
+ * not re-run, unless `force`.
  */
-export async function prepForRun(root: string, io: Io, maxSeconds: number = DEFAULT_MAX_SECONDS): Promise<number | undefined> {
-  const r = await prepWorktree(root, true, logRunner(root, maxSeconds))
+export async function prepForRun(
+  root: string,
+  io: Io,
+  maxSeconds: number = DEFAULT_MAX_SECONDS,
+  opts: PrepOptions = {},
+  run: PrepRunner = logRunner(root, maxSeconds),
+): Promise<number | undefined> {
+  const r = await prepWorktree(root, true, run, opts)
   for (const l of r.lines) io.out(l)
-  if (r.failed !== undefined) return io.fail(`✗ worktree-prep: ${r.failed.step}\nlog: ${r.failed.log}`, `open ${r.failed.log}`)
-  return undefined
+  if (r.off !== undefined)
+    return io.fail(
+      `✗ worktree-prep is off (${r.off.by}) and this needs a prepared worktree: ${r.off.gaps.join("; ")}\n` +
+        "nothing was installed or built; a run now would miss a dist or resolve modules from the main checkout (wrong hoisted versions, its dist)\n" +
+        "still works: repo find, outline, scope, status, place, check",
+      `when builds are allowed: remove ${NO_PREP_MARKER} (and unset ${PREP_ENV}), then \`bun run repo worktree-prep\``,
+    )
+  const f = r.failed
+  if (f === undefined) return undefined
+  const head = f.packages !== undefined ? `packages/* build failed in ${f.packages.join(", ")}` : f.step
+  const detail = [...(f.errors ?? []), ...(f.packages !== undefined ? [`step: ${f.step}`] : []), `log: ${f.log}`]
+  if (f.cached === true) detail.push("not re-run: HEAD and the packages/* diff are unchanged since this build failed")
+  return io.fail(
+    `✗ worktree-prep: ${head}\n${detail.join("\n")}`,
+    f.packages !== undefined
+      ? `fix the build of ${f.packages[0]} (any packages/* edit or new commit rebuilds; \`bun run repo worktree-prep\` retries as is)`
+      : `open ${f.log}`,
+  )
 }
 
 /** Temp roots of in-flight runs, removed on process exit (one `exit` hook for any number of chunks). */
@@ -377,6 +402,7 @@ export const testCommand: Command = {
     "never pipe this or `bun test`: the log file holds the full output (Read it with offset/limit)",
     "concurrency: runs share max(2, cores/3) machine-wide slots (REPO_TEST_SLOTS overrides); extra runs print a waiting line and queue",
     "in a linked worktree: first runs `repo worktree-prep` (own lockfile install, packages/* dist; 0.35 s once cached)",
+    "prep off (`REPO_WORKTREE_PREP=off` or a `.repo-logs/no-prep` file): no install, no build; exits 1 when the worktree is not already prepared",
   ],
   async run(args, io) {
     const valueFlags = ["--timeout", "--root", "--max-seconds", "-t"]
