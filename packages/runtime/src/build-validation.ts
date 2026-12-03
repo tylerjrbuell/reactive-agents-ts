@@ -1,4 +1,9 @@
-import { checkOllamaConnection, resolveCanonical } from "@reactive-agents/llm-provider";
+import {
+  checkOllamaConnection,
+  LLMProviderType,
+  resolveCanonical,
+  type LLMProvider,
+} from "@reactive-agents/llm-provider";
 import { capabilitySourcePreflight } from "@reactive-agents/core";
 import { resolveVerbosity, stdoutIsTTY, type VerbosityLevel } from "@reactive-agents/observability";
 import type {
@@ -6,7 +11,64 @@ import type {
   TaskContract,
 } from "@reactive-agents/core";
 
-type ProviderName = "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test" | "custom";
+// Derived from the canonical LLMProviderType union (the source
+// `ProviderNameSchema` in agent-config.ts also reads), plus the runtime-side
+// "test" provider. A provider added there is known here automatically.
+type ProviderName = LLMProvider | "test";
+
+/**
+ * Every provider name build validation accepts: the canonical
+ * `LLMProviderType` literals (which include `"custom"`, a user-defined
+ * `LLMService`) plus the in-repo `"test"` provider.
+ */
+export const KNOWN_PROVIDER_NAMES: readonly string[] = [...LLMProviderType.literals, "test"];
+
+/** Levenshtein distance between two short strings (two-row, deterministic). */
+const editDistance = (a: string, b: string): number => {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = row;
+  }
+  return prev[b.length]!;
+};
+
+/** A typo is at most this many single-character edits from a known name. */
+const MAX_SUGGESTION_DISTANCE = 2;
+
+/**
+ * The build-validation message for a provider name the framework does not
+ * know, or `undefined` when the name is known. The message names the value,
+ * the nearest known name (case-insensitive, within two single-character
+ * edits; the first in `KNOWN_PROVIDER_NAMES` order wins a tie), the full list
+ * and the `.withProvider()` fix.
+ *
+ * @param provider - The name as given to `.withProvider()`; may be any string
+ *   from an untyped caller.
+ */
+export function unknownProviderMessage(provider: string): string | undefined {
+  if (KNOWN_PROVIDER_NAMES.includes(provider)) return undefined;
+  const given = provider.toLowerCase();
+  let nearest: string | undefined;
+  let nearestDistance = MAX_SUGGESTION_DISTANCE + 1;
+  for (const known of KNOWN_PROVIDER_NAMES) {
+    const distance = editDistance(given, known);
+    if (distance < nearestDistance) {
+      nearest = known;
+      nearestDistance = distance;
+    }
+  }
+  return (
+    `Unknown provider "${provider}".${nearest ? ` Did you mean "${nearest}"?` : ""} ` +
+    `Known providers: ${KNOWN_PROVIDER_NAMES.join(", ")}. ` +
+    `The name selects no provider, so the agent would run on the local (Ollama) provider instead.\n` +
+    `    Fix: pass a known name to .withProvider(...)${nearest ? `, e.g. .withProvider("${nearest}")` : ""}. ` +
+    `(.withStrictValidation() makes this a hard build error.)`
+  );
+}
 
 const PROVIDER_API_KEY_MAP: Record<string, string> = {
   anthropic: "ANTHROPIC_API_KEY",
@@ -230,11 +292,26 @@ export function validateBuild(
    * process-wide registry row), so a declared window satisfies the gate.
    */
   userNumCtx?: number,
+  /**
+   * True when the agent's base `LLMService` was replaced with
+   * `.withReplayLLM(layer)`. The provider name then selects nothing, so the
+   * unknown-provider check does not apply.
+   */
+  llmServiceReplaced?: boolean,
 ): BuildValidationResult {
   const warnings: string[] = [];
   const errors: string[] = [];
   const resolvedModel = model ?? defaultModel;
   let resolvedCapability: Capability | undefined;
+
+  // Unknown provider name (a typo such as "antropic", from an untyped caller
+  // or a cast). Same shape as the two checks below: warning by default, hard
+  // error under strict, always a warning under lazy validation.
+  const unknownProvider = llmServiceReplaced ? undefined : unknownProviderMessage(provider);
+  if (unknownProvider) {
+    if (strict && !lazy) errors.push(unknownProvider);
+    else warnings.push(unknownProvider);
+  }
 
   // Missing API key and unknown-for-provider model are WARNINGS by default
   // (build succeeds; the run() error boundary surfaces a clean typed failure if

@@ -224,7 +224,8 @@ export const buildAgent = async <TOut>(
             state._lazyValidation,
             taskContractInput,
             state._providerConfig?.apiKey,
-            userNumCtx
+            userNumCtx,
+            state._llmOverrideLayer !== undefined
         )
         // Each requested removed CLI name is a build warning, never an error.
         validation.warnings.push(...builtinDeprecationWarnings(toolSelection))
