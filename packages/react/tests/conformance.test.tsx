@@ -29,6 +29,7 @@ import {
   QuestionCard,
   QuestionForm,
   QuestionReply,
+  ReceiptCard,
   SlashMenu,
   Toaster,
   VirtualList,
@@ -180,6 +181,59 @@ describe("ApprovalCard", () => {
     test(name, () => {
       const props = { approval, onApprove: noop, onDeny: noop, ...extra };
       expect(react(<ApprovalCard {...props} />)).toEqual(svelte(S.ApprovalCard, props));
+    });
+  }
+});
+
+describe("ReceiptCard", () => {
+  const receipt = {
+    verdict: "tool-grounded",
+    method: "heuristic",
+    confidence: 0.8,
+    toolsUsed: ["file-read", "web-search"],
+    toolCallStats: { ok: 2, failed: 1 },
+    terminatedBy: "final-answer",
+    modelId: "test-model",
+    configHash: "abc123",
+    computedAt: Date.UTC(2026, 11, 2, 10, 0, 0),
+  };
+  const signed = { ...receipt, signature: { alg: "ed25519", publicKey: "{}", sig: "s" } };
+  const full = {
+    ...signed,
+    verdict: "partially-grounded",
+    verifierVerdict: "reject",
+    toolsUsed: [],
+    replayed: true,
+    forkedFrom: "run-0",
+    deliverables: [{ spec: "./a.md", produced: true }, { spec: "./b.md", produced: false }],
+    interventions: [
+      { actor: "exit-gate", authorityClass: "deterministic", evidence: "tool missing", whatChanged: "redirected", iter: 3 },
+      { actor: "loop-guard" },
+    ],
+    effects: [
+      { toolName: "file-write", argsJson: "{}", status: "recovered", effectId: "e1", iteration: 2 },
+      { toolName: "send-mail", argsJson: "{}", status: "other" },
+    ],
+  };
+  const cases: readonly (readonly [string, Record<string, unknown>])[] = [
+    ["signed and valid", { receipt: signed, signature: "valid" }],
+    ["signed and invalid", { receipt: signed, signature: "invalid" }],
+    ["signed, not checked", { receipt: signed }],
+    ["unsigned", { receipt }],
+    ["unsigned, a caller's valid is ignored", { receipt, signature: "valid" }],
+    ["redacted signed copy", { receipt: signed, signature: "invalid", redacted: true }],
+    ["redacted unsigned copy", { receipt, redacted: true }],
+    ["every section, reworded", { receipt: full, signature: "invalid", labels: { heading: "Quittung", copy: "Kopieren" } }],
+    ["a verdict only", { receipt: { verdict: "ungrounded" } }],
+    ["no receipt", { receipt: null }],
+    ["no receipt, the host's reason", { receipt: undefined, noneReason: "This turn is paused on an approval." }],
+    ["unreadable", { receipt: "nope" }],
+  ];
+  for (const [name, props] of cases) {
+    test(name, () => {
+      const rc = react(<ReceiptCard receipt={props.receipt} {...props} />);
+      expect(rc).toEqual(svelte(S.ReceiptCard, props));
+      expect(rc[0]).toContain("data-ra-receipt=");
     });
   }
 });

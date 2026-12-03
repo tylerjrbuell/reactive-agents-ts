@@ -107,6 +107,36 @@ const slash = [
   { key: "/model", icon: "bolt", label: "/model", badge: "check", disabled: "no key", run: noop },
 ];
 
+const receipt = {
+  verdict: "tool-grounded",
+  method: "heuristic",
+  confidence: 0.8,
+  toolsUsed: ["file-read", "web-search"],
+  toolCallStats: { ok: 2, failed: 1 },
+  terminatedBy: "final-answer",
+  modelId: "test-model",
+  configHash: "abc123",
+  computedAt: Date.UTC(2026, 11, 2, 10, 0, 0),
+};
+const signedReceipt = { ...receipt, signature: { alg: "ed25519", publicKey: "{}", sig: "s" } };
+const fullReceipt = {
+  ...signedReceipt,
+  verdict: "partially-grounded",
+  verifierVerdict: "reject",
+  toolsUsed: [],
+  replayed: true,
+  forkedFrom: "run-0",
+  deliverables: [{ spec: "./a.md", produced: true }, { spec: "./b.md", produced: false }],
+  interventions: [
+    { actor: "exit-gate", authorityClass: "deterministic", evidence: "tool missing", whatChanged: "redirected", iter: 3 },
+    { actor: "loop-guard" },
+  ],
+  effects: [
+    { toolName: "file-write", argsJson: "{}", status: "recovered", effectId: "e1", iteration: 2 },
+    { toolName: "send-mail", argsJson: "{}", status: "other" },
+  ],
+};
+
 const composerNotice = (withAction: boolean): ReturnType<typeof createComposerNotice> => {
   const n = createComposerNotice({ newId: () => "n1", setTimer: () => 0, clearTimer: noop });
   n.show({ message: "Draft replaced", ...(withAction ? { action: { label: "Restore", onClick: noop } } : {}) });
@@ -150,6 +180,14 @@ const CASES: readonly Case[] = [
   { name: "ContextAttribution ranked", block: "ContextAttribution", props: { attribution: attributeContext(calls[1]!, 4000), ranked: true } },
   { name: "ContextFindings", block: "ContextFindings", props: { findings: contextFindings([call(1, { systemPrompt: text(900) })], 1000) }, svelte: { onInspect: noop }, vue: { onInspect: noop } },
   { name: "VirtualList", block: "VirtualList", props: { items: [{ key: "a" }, { key: "b" }], label: "Rows" }, slots: itemSlot },
+  { name: "ReceiptCard signed and valid", block: "ReceiptCard", props: { receipt: signedReceipt, signature: "valid" } },
+  { name: "ReceiptCard signed, not checked", block: "ReceiptCard", props: { receipt: signedReceipt } },
+  { name: "ReceiptCard unsigned", block: "ReceiptCard", props: { receipt: receipt } },
+  { name: "ReceiptCard redacted signed copy", block: "ReceiptCard", props: { receipt: signedReceipt, signature: "invalid", redacted: true } },
+  { name: "ReceiptCard every section, reworded", block: "ReceiptCard", props: { receipt: fullReceipt, signature: "invalid", labels: { heading: "Quittung", copy: "Kopieren" } } },
+  { name: "ReceiptCard no receipt", block: "ReceiptCard", props: { receipt: null } },
+  { name: "ReceiptCard no receipt, host reason", block: "ReceiptCard", props: { receipt: undefined, noneReason: "This turn is paused on an approval." } },
+  { name: "ReceiptCard unreadable", block: "ReceiptCard", props: { receipt: "nope" } },
 ];
 
 /** A block looked up by export name in either package (both barrels export components as values of differing types). */
@@ -201,8 +239,8 @@ describe("the conformance cases cover every block the Svelte binding exports as 
     const exempt = new Set(["RaButton", "RaIcon", "RaStatus", "Tooltip", "ApprovalParams", "QuestionReply"]);
     const svelteComponents = Object.keys(svelteBlocks).filter((k) => /^[A-Z]/.test(k) && typeof Reflect.get(svelteBlocks, k) === "function");
     // Blocks that ship in the Svelte binding first. Each entry is a debt with a release: remove it when the Vue block lands.
-    // ReceiptCard: Svelte-only in 0.20.0 (Cortex needed it for the release); the Vue block is planned for 0.20.1.
-    const svelteFirst = new Set(["ReceiptCard"]);
+    // Empty since 0.20.1 (ReceiptCard was Svelte-only in 0.20.0; the Vue block landed in 0.20.1).
+    const svelteFirst = new Set<string>([]);
     expect(svelteComponents.length).toBeGreaterThan(15);
     expect(svelteComponents.filter((k) => !covered.has(k) && !exempt.has(k) && !svelteFirst.has(k))).toEqual([]);
     expect(svelteComponents.filter((k) => !(k in vueBlocks) && !svelteFirst.has(k))).toEqual([]);

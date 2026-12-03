@@ -29,8 +29,8 @@ describe("export parity with @reactive-agents/svelte/components", () => {
     getToaster: "useToaster",
   };
   // Blocks that ship in the Svelte binding first. Each entry is a debt with a release: remove it when the React block lands.
-  // ReceiptCard: Svelte-only in 0.20.0 (Cortex needed it for the release); the React block is planned for 0.20.1.
-  const SVELTE_FIRST: ReadonlySet<string> = new Set(["ReceiptCard"]);
+  // Empty since 0.20.1 (ReceiptCard was Svelte-only in 0.20.0; the React block landed in 0.20.1).
+  const SVELTE_FIRST: ReadonlySet<string> = new Set<string>([]);
   const exportsOf = (m: object): string[] => Object.keys(m).filter((k) => !k.startsWith("__"));
   test("every Svelte block, constant and helper has a React export of the same name (or a documented counterpart)", () => {
     const missing = exportsOf(S).filter(
@@ -54,7 +54,7 @@ describe("export parity with @reactive-agents/svelte/components", () => {
 
 describe("shared strings, icons and colour ids have one source (ui-core)", () => {
   test("the Svelte and React label defaults are the ui-core objects (identity, not copies)", () => {
-    for (const name of ["DEFAULT_APPROVAL_LABELS", "DEFAULT_QUESTION_LABELS", "DEFAULT_LIST_FIELD_LABELS", "DEFAULT_COMPOSER_LABELS", "DEFAULT_CONTEXT_LABELS"] as const) {
+    for (const name of ["DEFAULT_APPROVAL_LABELS", "DEFAULT_QUESTION_LABELS", "DEFAULT_LIST_FIELD_LABELS", "DEFAULT_COMPOSER_LABELS", "DEFAULT_CONTEXT_LABELS", "DEFAULT_RECEIPT_LABELS"] as const) {
       expect(S[name], name).toBe(ui[name]);
       expect(R[name], name).toBe(ui[name]);
     }

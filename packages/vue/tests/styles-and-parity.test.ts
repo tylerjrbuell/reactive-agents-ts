@@ -63,6 +63,7 @@ describe("shared block data is the ui-core value, not a copy", () => {
     expect(vue.DEFAULT_LIST_FIELD_LABELS).toBe(ui.DEFAULT_LIST_FIELD_LABELS);
     expect(vue.DEFAULT_COMPOSER_LABELS).toBe(ui.DEFAULT_COMPOSER_LABELS);
     expect(vue.DEFAULT_CONTEXT_LABELS).toBe(ui.DEFAULT_CONTEXT_LABELS);
+    expect(vue.DEFAULT_RECEIPT_LABELS).toBe(ui.DEFAULT_RECEIPT_LABELS);
   });
   test("context series colours and the label filler", () => {
     expect(vue.CONTEXT_SERIES_VAR).toBe(ui.CONTEXT_SERIES_VAR);

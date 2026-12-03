@@ -19,6 +19,7 @@ import {
   ListField,
   QuestionCard,
   RaIcon,
+  ReceiptCard,
   Toaster,
   VirtualList,
   createToaster,
@@ -211,6 +212,56 @@ describe("Composer (drop-in, ui-core controller)", () => {
     });
     expect(sent).toEqual(["next thing"]);
     expect(container.querySelector("[data-ra-queued]")).toBeNull();
+  });
+});
+
+describe("ReceiptCard", () => {
+  const receipt = { verdict: "tool-grounded", toolsUsed: ["file-read"], toolCallStats: { ok: 1, failed: 0 } };
+  test("the copy action hands the raw JSON to onCopy and the button says Copied", async () => {
+    const copies: string[] = [];
+    const { container } = render(<ReceiptCard receipt={receipt} onCopy={(json) => copies.push(json)} className="mine" />);
+    const button = container.querySelector('[data-action="copy"]')!;
+    expect(button.textContent).toBe("Copy raw JSON");
+    await actAsync(async () => {
+      fireEvent.click(button);
+    });
+    expect(copies.map((c) => JSON.parse(c))).toEqual([receipt]);
+    expect(button.textContent).toBe("Copied");
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe("Copied");
+    expect(container.querySelector("[data-ra-receipt]")?.className).toBe("ra-receipt mine");
+  });
+  test("with no onCopy the card writes the clipboard; a refused write leaves the card as it was (the raw JSON is on it to select)", async () => {
+    const written: string[] = [];
+    let refuse = false;
+    const saved = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (t: string) => (refuse ? Promise.reject(new Error("denied")) : void written.push(t)) },
+    });
+    try {
+      const { container } = render(<ReceiptCard receipt={receipt} />);
+      const button = container.querySelector('[data-action="copy"]')!;
+      refuse = true;
+      await actAsync(async () => {
+        fireEvent.click(button);
+      });
+      expect(button.textContent).toBe("Copy raw JSON");
+      expect(JSON.parse(container.querySelector('[data-testid="receipt-raw"]')?.textContent ?? "")).toEqual(receipt);
+      refuse = false;
+      await actAsync(async () => {
+        fireEvent.click(button);
+      });
+      expect(written.map((c) => JSON.parse(c))).toEqual([receipt]);
+      expect(button.textContent).toBe("Copied");
+    } finally {
+      if (saved) Object.defineProperty(navigator, "clipboard", saved);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+  test("the empty state has no copy action", () => {
+    const { container } = render(<ReceiptCard receipt={null} />);
+    expect(container.querySelector("[data-ra-receipt]")?.getAttribute("data-state")).toBe("none");
+    expect(container.querySelector("[data-action]")).toBeNull();
   });
 });
 

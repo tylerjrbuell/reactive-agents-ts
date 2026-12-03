@@ -467,3 +467,44 @@
 .ra-md-body .ra-md-math .katex * { color: inherit; }
 .ra-md-body .ra-md-math .katex svg { fill: currentColor; stroke: currentColor; }
 .ra-md-body .ra-md-math-error { font-family: var(--ra-font-mono); font-size: var(--ra-text-xs); color: var(--ra-bad); white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--ra-border); border-radius: var(--ra-radius); padding: 8px; margin: 0.5rem 0; }
+
+/* ReceiptCard: the Svelte card's scoped rules, one for one, under `ra-receipt-` names. The element reset is in :where() so every class rule below wins over it. */
+.ra-receipt { display: grid; gap: 12px; max-width: var(--ra-measure); font-family: var(--ra-font); font-size: var(--ra-text-sm); color: var(--ra-fg); }
+.ra-receipt :where(p, dl, dd, ul) { margin: 0; padding: 0; }
+.ra-receipt :where(ul) { list-style: none; }
+.ra-receipt :where(section) { display: grid; gap: 6px; }
+.ra-receipt-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ra-receipt-h { font-weight: 600; }
+.ra-receipt-sub, .ra-receipt-detail, .ra-receipt-legend { color: var(--ra-fg-subtle); font-size: var(--ra-text-xs); }
+.ra-receipt-legend { font-weight: 500; color: var(--ra-fg-muted); display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.ra-receipt-empty-title { color: var(--ra-fg); }
+.ra-receipt-mono { font-family: var(--ra-font-mono); font-size: var(--ra-text-xs); overflow-wrap: anywhere; }
+.ra-receipt-verdict, .ra-receipt-sig { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.ra-receipt-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; }
+.ra-receipt [data-tone="ok"] { color: var(--ra-ok); }
+.ra-receipt [data-tone="warn"] { color: var(--ra-warn); }
+.ra-receipt [data-tone="bad"] { color: var(--ra-bad); }
+.ra-receipt [data-tone="neutral"] { color: var(--ra-fg-muted); }
+.ra-receipt-meaning { color: var(--ra-fg); }
+.ra-receipt-conf { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.ra-receipt-rows { display: grid; gap: 6px; }
+.ra-receipt-row { display: grid; grid-template-columns: minmax(7rem, 10rem) 1fr; gap: 8px; }
+.ra-receipt-row dt { color: var(--ra-fg-subtle); font-size: var(--ra-text-xs); }
+.ra-receipt-row dd { display: grid; gap: 2px; }
+.ra-receipt-row .ra-receipt-detail, .ra-receipt-stack .ra-receipt-detail, .ra-receipt section > .ra-receipt-detail, .ra-receipt-items span:not(.ra-receipt-mark):not(.ra-receipt-tag) { color: var(--ra-fg-muted); }
+.ra-receipt-row[data-tone="ok"] dd > :first-child { color: var(--ra-ok); }
+.ra-receipt-row[data-tone="warn"] dd > :first-child { color: var(--ra-warn); }
+.ra-receipt-row[data-tone="bad"] dd > :first-child { color: var(--ra-bad); }
+.ra-receipt-row[data-tone] dt { color: var(--ra-fg-subtle); }
+.ra-receipt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ra-receipt-chips li, .ra-receipt-tag { border: 1px solid var(--ra-border-strong); border-radius: var(--ra-radius); padding: 1px 6px; color: var(--ra-fg-muted); font-size: var(--ra-text-xs); }
+.ra-receipt-items { display: grid; gap: 6px; }
+.ra-receipt-items li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.ra-receipt-items li.ra-receipt-stack { display: grid; gap: 2px; }
+.ra-receipt-stack > span:first-child { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.ra-receipt-mark { font-weight: 600; font-size: var(--ra-text-xs); }
+.ra-receipt-foot { border-top: 1px solid var(--ra-border); padding-top: 10px; color: var(--ra-fg-muted); font-size: var(--ra-text-xs); }
+.ra-receipt-acts { display: flex; align-items: center; gap: 8px; }
+.ra-receipt-raw summary { cursor: pointer; color: var(--ra-fg-muted); font-size: var(--ra-text-xs); }
+.ra-receipt-raw summary:focus-visible { outline: 2px solid var(--ra-focus); outline-offset: 2px; }
+.ra-receipt-raw pre { margin: 8px 0 0; padding: 10px; max-height: 22rem; overflow: auto; border: 1px solid var(--ra-border); border-radius: var(--ra-radius); background: var(--ra-surface-raised); color: var(--ra-fg); white-space: pre-wrap; }

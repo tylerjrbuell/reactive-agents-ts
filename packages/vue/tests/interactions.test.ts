@@ -17,6 +17,7 @@ import {
   ListField,
   QuestionCard,
   QuestionForm,
+  ReceiptCard,
   SlashMenu,
   Toaster,
   Tooltip,
@@ -51,6 +52,54 @@ describe("ControlButton", () => {
       const pending = mount(ControlButton, { kind: "stop", pending: "stop", onClick: () => calls.push("stop") });
       expect(q(pending, "[data-ra-control]").hasAttribute("disabled")).toBe(true);
       expect(pending.root.textContent).toContain("Stopping…");
+    });
+  });
+});
+
+describe("ReceiptCard", () => {
+  const receipt = { verdict: "tool-grounded", toolsUsed: ["file-read"], toolCallStats: { ok: 1, failed: 0 } };
+
+  test("a host that listens for copy gets the raw JSON, and the button says Copied", async () => {
+    await withDom(async (mount) => {
+      const copies: string[] = [];
+      const m = mount(ReceiptCard, { receipt, class: "mine", onCopy: (json: string) => copies.push(json) });
+      expect(action(m, "copy").textContent).toBe("Copy raw JSON");
+      click(action(m, "copy"));
+      await m.flush();
+      expect(copies.map((c): unknown => JSON.parse(c))).toEqual([receipt]);
+      expect(action(m, "copy").textContent).toBe("Copied");
+      expect(q(m, '[aria-live="polite"]').textContent).toBe("Copied");
+      expect(q(m, "[data-ra-receipt]").getAttribute("class")).toBe("ra-receipt mine");
+    });
+  });
+
+  test("with no listener the card writes the clipboard; a refused write leaves the card as it was (the raw JSON is on it to select)", async () => {
+    await withDom(async (mount) => {
+      const written: string[] = [];
+      let refuse = true;
+      // `navigator` is this test's own happy-dom one (see `withDom`), so the stub goes away with it.
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (t: string) => (refuse ? Promise.reject(new Error("denied")) : void written.push(t)) },
+      });
+      const m = mount(ReceiptCard, { receipt });
+      click(action(m, "copy"));
+      await m.flush();
+      expect(action(m, "copy").textContent).toBe("Copy raw JSON");
+      expect(JSON.parse(q(m, '[data-testid="receipt-raw"]').textContent ?? "")).toEqual(receipt);
+      refuse = false;
+      click(action(m, "copy"));
+      await m.flush();
+      expect(written.map((c): unknown => JSON.parse(c))).toEqual([receipt]);
+      expect(action(m, "copy").textContent).toBe("Copied");
+    });
+  });
+
+  test("the empty state has no copy action", async () => {
+    await withDom(async (mount) => {
+      const m = mount(ReceiptCard, { receipt: null });
+      expect(q(m, "[data-ra-receipt]").getAttribute("data-state")).toBe("none");
+      expect(m.root.querySelector("[data-action]")).toBeNull();
     });
   });
 });

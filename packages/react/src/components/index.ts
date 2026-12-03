@@ -32,6 +32,7 @@ export { ContextGauge, type ContextGaugeProps } from "./ContextGauge.js";
 export { ContextChart, type ContextChartProps } from "./ContextChart.js";
 export { ContextAttribution, type ContextAttributionProps } from "./ContextAttribution.js";
 export { ContextFindings, type ContextFindingsProps } from "./ContextFindings.js";
+export { ReceiptCard, type ReceiptCardProps } from "./ReceiptCard.js";
 // Shared with the other bindings: the label defaults, the icon registry and the context colours live in ui-core.
 export {
   CONTEXT_SERIES_VAR,
@@ -51,4 +52,6 @@ export {
   type IconRegistry,
   type ListFieldLabels,
   type QuestionCardLabels,
+  type ReceiptCardLabels,
+  type ReceiptSignatureState,
 } from "@reactive-agents/ui-core";
