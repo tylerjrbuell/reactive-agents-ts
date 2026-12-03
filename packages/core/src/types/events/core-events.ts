@@ -287,6 +287,14 @@ export type CoreAgentEvent =
        * calls and on emitters that do not track the producing LLM call.
        */
       readonly llmCallId?: string;
+      /**
+       * Who started the call. `"harness"`: the harness made the call on its
+       * own, with no model reply behind it (for example input prefetch reading
+       * files before the first model call of the run). Absent: the model
+       * requested the call, or the emitter does not say. A missing `llmCallId`
+       * does not mean harness-initiated; read this field instead.
+       */
+      readonly initiator?: "harness";
     }
   | {
       /**
@@ -335,6 +343,12 @@ export type CoreAgentEvent =
        * a kind. Absent on success and on emitters that do not carry it.
        */
       readonly failureKind?: ToolCallFailureKind;
+      /**
+       * Who started the call; same meaning as `ToolCallStarted.initiator`.
+       * `"harness"`: no model reply behind it (for example input prefetch).
+       * Absent: the model requested the call, or the emitter does not say.
+       */
+      readonly initiator?: "harness";
     }
   // ─── Phase completion events (from @reactive-agents/runtime) ───
   | {
