@@ -878,7 +878,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     }
 
     /**
-     * Set the LLM provider for the agent.
+     * Set the LLM provider: `"anthropic"`, `"openai"`, `"ollama"`, `"gemini"`, `"litellm"`, `"groq"`, `"xai"` or `"test"`.
      * Delegates to `applyWithProvider` in `builder/withers/identity-surface.ts` (#218 decomp) —
      * full public-contract JSDoc moved verbatim there.
      */
@@ -890,12 +890,12 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     // ─── Memory ───
 
     /**
-     * Set the memory tier for the agent.
+     * Enable memory for the agent; pass {@link MemoryOptions} to choose the retrieval tier and storage.
      *
-     * - `"1"` — Lightweight memory (working memory only, minimal episodic storage)
-     * - `"2"` — Full memory system (working, episodic, procedural, semantic with embeddings)
+     * - no argument or `{ tier: "standard" }` — FTS5 keyword search
+     * - `{ tier: "enhanced" }` — FTS5 plus vector search
      *
-     * @param tier - Memory tier (`"1"` or `"2"`)
+     * @param tierOrOptions - A {@link MemoryOptions} object; the strings `"1"` / `"2"` are deprecated (they warn)
      * @returns `this` for chaining
      */
     withMemory(tierOrOptions?: '1' | '2' | MemoryOptions): this {
@@ -1740,7 +1740,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     // ─── Build Options ───
 
     /**
-     * Enable strict build-time validation. Missing API keys and model/provider.
+     * Enable strict build-time validation: a missing API key or a model/provider mismatch makes `build()` throw `BuildValidationError` instead of warning.
      * Delegates to `applyWithStrictValidation` in `builder/withers/validation-testing.ts` (#218 decomp) —
      * full public-contract JSDoc moved verbatim there.
      */
@@ -1750,7 +1750,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     }
 
     /**
-     * Force the missing-API-key and unknown-for-provider-model checks to stay.
+     * Keep the missing-API-key and unknown-for-provider-model checks as warnings, even under `.withStrictValidation()`.
      * Delegates to `applyWithLazyValidation` in `builder/withers/validation-testing.ts` (#218 decomp) —
      * full public-contract JSDoc moved verbatim there.
      */
@@ -1770,7 +1770,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     }
 
     /**
-     * Set a timeout for agent execution. If the agent doesn't complete within.
+     * Set a timeout in milliseconds for agent execution; a run that does not complete in time is aborted with an error.
      * Delegates to `applyWithTimeout` in `builder/withers/horizon-contract.ts` (#218 decomp) —
      * full public-contract JSDoc moved verbatim there.
      */
@@ -2041,7 +2041,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
      * ReactiveAgent.
      *
      * @returns Promise resolving to a ReactiveAgent instance
-     * @throws Error if configuration is invalid or API keys are missing
+     * @throws BuildValidationError under `.withStrictValidation()`; by default a missing API key is a warning and `run()` rejects with `AgentRunError`
      */
     async build(): Promise<ReactiveAgent<TOut>> {
         return buildAgent({

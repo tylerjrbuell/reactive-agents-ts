@@ -182,8 +182,9 @@ export const applyWithGrounding = (state: BuilderState, options: import('../type
  *
  * @example
  * ```typescript
+ * import { ReactiveAgents, generateReceiptKeyPair } from "reactive-agents";
  * const { privateKeyJwk } = await generateReceiptKeyPair();
- * agent.withReceiptSigning({ privateKeyJwk });
+ * const agent = await ReactiveAgents.create().withReceiptSigning({ privateKeyJwk }).build();
  * ```
  * @returns `this` for chaining
  */

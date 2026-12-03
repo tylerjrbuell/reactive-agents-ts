@@ -813,6 +813,7 @@ export const agentConfigFromAgentSpec = (
  * `process.env`. In both formats, telemetry and a Cortex URL set by the file
  * are left out unless `options.allowTelemetry` is set (`droppedTelemetry`
  * lists them).
+ * To write a file, save `JSON.stringify(agentConfigToAgentSpec(config), null, 2)` yourself; there is no save helper.
  *
  * @param path - Path of the `.json` agent file.
  * @param options - Environment for secret references; see {@link AgentFileLoadOptions}.

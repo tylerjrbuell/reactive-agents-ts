@@ -177,16 +177,20 @@ export const applyWithChannels = (state: BuilderState, config: ChannelsConfig) =
  *
  * @example
  * ```typescript
- * agent.withProvider("litellm", {
- *   baseUrl: "http://localhost:8080/v1", // llama.cpp server
- *   apiKey: process.env.MY_KEY,
- *   headers: { "X-Custom": "value" },
- * })
+ * import { ReactiveAgents } from "reactive-agents";
+ * const agent = await ReactiveAgents.create()
+ *   .withProvider("litellm", {
+ *     baseUrl: "http://localhost:8080/v1", // llama.cpp server
+ *     apiKey: process.env.MY_KEY,
+ *     headers: { "X-Custom": "value" },
+ *   })
+ *   .build();
  * ```
  * @example
  * ```typescript
+ * import { ReactiveAgents } from "reactive-agents";
  * // Use the key saved with `rax keys set anthropic` (or in Cortex) when ANTHROPIC_API_KEY is unset.
- * agent.withProvider("anthropic", { useStoredKey: true })
+ * const agent = await ReactiveAgents.create().withProvider("anthropic", { useStoredKey: true }).build();
  * ```
  */
 export const applyWithProvider = (state: BuilderState, provider: ProviderName, config?: WithProviderOptions) => {

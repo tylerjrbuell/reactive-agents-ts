@@ -41,13 +41,13 @@ export type DeepPartial<T> = T extends object
 // ─── Provider Types ──────────────────────────────────────────────────────────
 
 /**
- * Name of the LLM provider to use.
- *
+ * Name of the LLM provider to use:
  * - `"anthropic"` — Claude models via Anthropic API (requires `ANTHROPIC_API_KEY`)
  * - `"openai"` — GPT models via OpenAI API (requires `OPENAI_API_KEY`)
  * - `"ollama"` — Local models via Ollama (no API key needed)
  * - `"gemini"` — Google Gemini models (requires `GOOGLE_API_KEY`)
  * - `"litellm"` — LiteLLM proxy for 40+ provider models
+ * - `"groq"` / `"xai"` — Groq-hosted models (requires `GROQ_API_KEY`) / xAI Grok models (requires `XAI_API_KEY`)
  * - `"test"` — Mock LLM for testing (uses `withTestScenario()`)
  */
 export type ProviderName =
@@ -471,14 +471,14 @@ export interface GroundingOptions {
  * untampered" — it never certifies the correctness of the agent's answer.
  * See `TrustReceipt.signature`'s JSDoc in `@reactive-agents/core`.
  *
- * Also settable via the `RA_RECEIPT_KEY` env var (JWK JSON) — this option
- * wins when both are present. Generate a key pair with
- * `generateReceiptKeyPair()` from `@reactive-agents/runtime`.
+ * Also settable via the `RA_RECEIPT_KEY` env var (JWK JSON) — this option wins when both
+ * are present. Generate a key pair with `generateReceiptKeyPair()` from `reactive-agents`.
  *
  * @example
  * ```typescript
+ * import { ReactiveAgents, generateReceiptKeyPair } from "reactive-agents";
  * const { privateKeyJwk } = await generateReceiptKeyPair();
- * agent.withReceiptSigning({ privateKeyJwk });
+ * const agent = await ReactiveAgents.create().withReceiptSigning({ privateKeyJwk }).build();
  * ```
  */
 export interface ReceiptSigningOptions {
