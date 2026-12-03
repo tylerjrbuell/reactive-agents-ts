@@ -74,10 +74,10 @@
     "@reactive-agents/tools": "0.19.1",
     "@reactive-agents/trace": "0.19.1",
     "@reactive-agents/replay": "0.19.1",
-    "@reactive-agents/reactive-intelligence": "0.19.1"
+    "@reactive-agents/reactive-intelligence": "0.19.1",
+    "@reactive-agents/reasoning": "0.19.1"
   },
   "devDependencies": {
-    "@reactive-agents/reasoning": "0.19.1",
     "playwright-core": "1.61.1",
     "typescript": "^6.0.3",
     "tsup": "^8.5.1",

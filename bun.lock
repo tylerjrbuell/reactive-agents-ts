@@ -77,6 +77,7 @@
         "@reactive-agents/memory": "0.19.1",
         "@reactive-agents/observability": "0.19.1",
         "@reactive-agents/reactive-intelligence": "0.19.1",
+        "@reactive-agents/reasoning": "0.19.1",
         "@reactive-agents/replay": "0.19.1",
         "@reactive-agents/runtime": "0.19.1",
         "@reactive-agents/tools": "0.19.1",
@@ -86,7 +87,6 @@
         "elysia": "^1.4.29",
       },
       "devDependencies": {
-        "@reactive-agents/reasoning": "0.19.1",
         "@types/bun": "1.4.4",
         "playwright-core": "1.61.1",
         "tsup": "^8.5.1",
