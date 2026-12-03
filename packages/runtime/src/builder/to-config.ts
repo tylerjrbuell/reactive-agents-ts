@@ -111,7 +111,7 @@ export interface BuilderStateForSerialization {
   _approvalPolicy?: import("@reactive-agents/reasoning").AuthoredApprovalPolicy;
   _userInteraction?: false | { readonly timeoutMs?: number };
   _ollamaTimeoutMs?: number;
-  _skillsConfig?: { paths?: readonly string[]; activate?: readonly string[]; global?: boolean };
+  _skillsConfig?: { paths?: readonly string[]; activate?: readonly string[]; global?: boolean; workspace?: boolean };
   _metaTools?: import("../types.js").MetaToolsConfig | false;
   _agentTools: readonly import("./types.js").AgentToolOptions[];
   _allowDynamicSubAgents: boolean;
@@ -489,6 +489,7 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
       paths: s.paths ? [...s.paths] : undefined,
       activate: s.activate ? [...s.activate] : undefined,
       global: s.global,
+      workspace: s.workspace === false ? false : undefined,
     });
   }
   if (state._metaTools !== undefined) {

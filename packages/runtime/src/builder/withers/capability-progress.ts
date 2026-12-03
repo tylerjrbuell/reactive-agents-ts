@@ -247,6 +247,12 @@ export const applyWithDebrief = (state: BuilderState, enabled: boolean = true) =
  *   discoverable. Task-relevant skills are also auto-activated; this is the
  *   deterministic override. Per run: `agent.run(task, { skills: { activate } })`.
  * @param config.global - Also scan the user-global skill dirs (default `false`).
+ * @param config.workspace - Scan the default workspace dirs
+ *   `<root>/.<agentId>/skills`, `<root>/.agents/skills` and
+ *   `<root>/.claude/skills` (default `true`). `false` keeps a crowded skill
+ *   folder out of the catalog; `paths`, global dirs and learned skills still
+ *   load, and `{ workspace: false }` with no `paths` is valid.
+ *   Example: `.withSkills({ workspace: false, paths: ["./team-skills"] })`.
  * @see {@link HarnessProfile.intelligent} — composable preset where
  *   skills graduate as part of the compounding-intelligence stack.
  */
@@ -255,7 +261,7 @@ export const applyWithSkills = (state: BuilderState, config?: SkillsOptions) => 
     for (const removed of ['packages', 'evolution', 'overrides']) {
         if (removed in cfg) {
             throw new Error(
-                `.withSkills({ ${removed} }) was a no-op (the key was accepted but never read) and was removed in v0.14; see DEBT-REGISTER P0-10. Pass { paths, activate, global } only.`
+                `.withSkills({ ${removed} }) was a no-op (the key was accepted but never read) and was removed in v0.14; see DEBT-REGISTER P0-10. Pass { paths, activate, global, workspace } only.`
             )
         }
     }
@@ -263,5 +269,6 @@ export const applyWithSkills = (state: BuilderState, config?: SkillsOptions) => 
         ...(cfg.paths?.length ? { paths: [...cfg.paths] } : {}),
         ...(cfg.activate?.length ? { activate: [...cfg.activate] } : {}),
         ...(cfg.global === true ? { global: true } : {}),
+        ...(cfg.workspace === false ? { workspace: false } : {}),
     }
 }

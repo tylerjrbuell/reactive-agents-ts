@@ -30,7 +30,8 @@ import type { RuntimeOptions } from "./runtime-types.js";
  * Scan order, earlier wins on a name collision:
  * `<root>/.<agentId>/skills`, `<root>/.agents/skills`, `paths`,
  * `<root>/.claude/skills`, then (only with `global: true`)
- * `~/.agents/skills` and `~/.reactive-agents/skills`.
+ * `~/.agents/skills` and `~/.reactive-agents/skills`. `workspace: false`
+ * drops the three `<root>/...` default dirs.
  */
 export interface SkillsOptions {
   /**
@@ -51,6 +52,21 @@ export interface SkillsOptions {
    * `~/.reactive-agents/skills` (lowest precedence). Default `false`.
    */
   readonly global?: boolean;
+  /**
+   * Scan the default workspace dirs `<root>/.<agentId>/skills`,
+   * `<root>/.agents/skills` and `<root>/.claude/skills`. Default `true`.
+   * Set `false` when those dirs hold many skills that would crowd the
+   * `<available_skills>` catalog in the context window: then only `paths`
+   * (and, with `global: true`, the user-global dirs) are scanned. Learned
+   * skills still load. `{ workspace: false }` with no `paths` is valid.
+   *
+   * @example
+   * ```ts
+   * // Only the skills in ./team-skills, none from .agents/skills or .claude/skills
+   * .withSkills({ workspace: false, paths: ["./team-skills"] })
+   * ```
+   */
+  readonly workspace?: boolean;
 }
 
 /** Options-bag mixin for run entries that accept per-run skill pins. */
@@ -90,6 +106,8 @@ export interface AgentSkillsSettings {
   readonly activate: readonly string[];
   /** Whether user-global skill dirs are scanned. */
   readonly global: boolean;
+  /** Whether the default workspace skill dirs are scanned. Absent = `true`; `false` via `workspace: false`. */
+  readonly workspace?: boolean;
   /** Discovery root when no file root is bound: `skillDiscoveryRoot`, else `process.cwd()`. */
   readonly fallbackRoot: string;
 }
@@ -115,6 +133,7 @@ export const agentSkillsSettings = (options: RuntimeOptions): AgentSkillsSetting
         .map((p) => p.trim()) ?? [],
     activate: skills.activate !== undefined ? [...skills.activate] : [],
     global: skills.global === true,
+    ...(skills.workspace === false ? { workspace: false } : {}),
     fallbackRoot: options.skillDiscoveryRoot ?? process.cwd(),
   };
 };
@@ -144,6 +163,7 @@ export function buildReactiveIntelSkillsLayer<E = never, R = never>(
           agentId: options.agentId,
           projectRoot: settings.fallbackRoot,
           includeGlobal: settings.global,
+          ...(settings.workspace === false ? { includeWorkspace: false } : {}),
           ...(settings.activate.length > 0 ? { activate: [...settings.activate] } : {}),
         },
       }

@@ -156,6 +156,45 @@ describe("skills: per-run workspace discovery", () => {
   }, 30000);
 });
 
+// `.withSkills({ workspace: false })`: a crowded workspace skill folder can be
+// kept out of the `<available_skills>` catalog. The default dirs
+// (`.<agentId>/skills`, `.agents/skills`, `.claude/skills`) are skipped;
+// explicit `paths` and `global: true` dirs still scan.
+describe("skills: workspace: false skips the default workspace dirs", () => {
+  const WS2 = join(BASE, "workspace-crowded");
+  beforeAll(() => {
+    writeSkill(join(WS2, ".agents", "skills"), "agents-proc", "# Agents procedure");
+    writeSkill(join(WS2, ".claude", "skills"), "claude-proc", "# Claude procedure");
+    writeSkill(join(WS2, "extra", "skills"), "extra-proc", "# Extra procedure");
+  });
+  const ws2 = { workspace: WS2 };
+
+  it("default .withSkills() lists .agents/skills and .claude/skills; no workspace key in the record", async () => {
+    const { config } = await runOnce((b) => b.withSkills(), ws2);
+    expect(names(config.skills)).toEqual(["agents-proc", "claude-proc"]);
+    expect("workspace" in config.skills!).toBe(false);
+  }, 30000);
+
+  it("workspace: false with no paths is valid and lists no workspace skill", async () => {
+    const { config } = await runOnce((b) => b.withSkills({ workspace: false }), ws2);
+    expect(names(config.skills)).toEqual([]);
+    expect(config.skills!.roots).not.toContain(join(WS2, ".agents", "skills"));
+    expect(config.skills!.roots).not.toContain(join(WS2, ".claude", "skills"));
+    expect((config.skills as SkillsRecord & { workspace?: boolean }).workspace).toBe(false);
+  }, 30000);
+
+  it("workspace: false still scans explicit paths", async () => {
+    const { config } = await runOnce((b) => b.withSkills({ workspace: false, paths: ["extra/skills"] }), ws2);
+    expect(names(config.skills)).toEqual(["extra-proc"]);
+    expect(config.skills!.roots).toEqual([join(WS2, "extra", "skills")]);
+  }, 30000);
+
+  it("workspace: false still scans global dirs with global: true", async () => {
+    const { config } = await runOnce((b) => b.withSkills({ workspace: false, global: true }), ws2);
+    expect(names(config.skills)).toEqual(["home-proc"]);
+  }, 30000);
+});
+
 const rec = (name: string, instructions = name): SkillRecord => ({
   id: name,
   name,

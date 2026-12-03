@@ -127,6 +127,11 @@ export const SkillsConfigSchema = Schema.Struct({
   activate: Schema.optional(Schema.Array(Schema.String)),
   /** Also scan `~/.agents/skills` and `~/.reactive-agents/skills`. Default: false. */
   global: Schema.optional(Schema.Boolean),
+  /**
+   * Scan the default workspace dirs (`.<agentId>/skills`, `.agents/skills`,
+   * `.claude/skills`). Default: true. `false` keeps them out of the catalog.
+   */
+  workspace: Schema.optional(Schema.Boolean),
 });
 
 const HarnessSkillValueSchema = Schema.Union(Schema.Boolean, Schema.String);

@@ -625,6 +625,7 @@ export const buildBaseRuntimeAndEngine = (
                 ? { activate: [...state._skillsConfig.activate] }
                 : {}),
               ...(state._skillsConfig.global === true ? { global: true } : {}),
+              ...(state._skillsConfig.workspace === false ? { workspace: false } : {}),
             },
           }
         : {}),

@@ -306,6 +306,16 @@ describe("dual-API schema-completeness round-trip pins", () => {
     expect(out.thinking).toBe(true);
   });
 
+  it("withSkills({ workspace: false }) round-trips; the default omits the key", async () => {
+    const { ReactiveAgents } = await import("../src/builder.js");
+    const off = ReactiveAgents.create().withName("ws").withProvider("anthropic").withSkills({ workspace: false });
+    const cfg = agentConfigFromJSON(agentConfigToJSON(off.toConfig()));
+    expect(cfg.skills).toEqual({ workspace: false });
+    expect((await agentConfigToBuilder(cfg)).toConfig().skills).toEqual({ workspace: false });
+    const dflt = ReactiveAgents.create().withName("ws").withProvider("anthropic").withSkills().toConfig();
+    expect(dflt.skills).toEqual({});
+  });
+
   it("data-like builder options round-trip through toConfig() and agentConfigToBuilder", async () => {
     const { ReactiveAgents } = await import("../src/builder.js");
     const src = ReactiveAgents.create()

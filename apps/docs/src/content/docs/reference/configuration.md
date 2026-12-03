@@ -302,6 +302,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `skills.activate` | `array` | no |  |
 | `skills.global` | `boolean` | no |  |
 | `skills.paths` | `array` | no |  |
+| `skills.workspace` | `boolean` | no |  |
 | `stallPolicy.escalateNudgeContent` | `boolean` | no |  |
 | `stallPolicy.ignoredNudgeTolerance` | `number` | no |  |
 | `stallPolicy.stallThreshold` | `number` | no |  |

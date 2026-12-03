@@ -439,7 +439,7 @@ export function agentConfigToBuilderCalls(config: AgentConfig): readonly Builder
 
   if (config.skills) {
     const s = config.skills;
-    push(optionsCall("withSkills", defined({ paths: s.paths, activate: s.activate, global: s.global })));
+    push(optionsCall("withSkills", defined({ paths: s.paths, activate: s.activate, global: s.global, workspace: s.workspace })));
   }
   // `{}` and no argument differ here: no argument enables the default suite.
   if (config.metaTools !== undefined) push(call("withMetaTools", config.metaTools));

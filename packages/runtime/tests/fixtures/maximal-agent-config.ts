@@ -328,7 +328,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
   approvalPolicy: { mode: "detach", tools: ["file-write"], commands: ["git push"], timeoutMs: 60_000 },
   userInteraction: { timeoutMs: 120_000 },
   thinking: { enabled: true, effort: "high", budgetTokens: 8_000 },
-  skills: { paths: ["./skills"], activate: ["code-review"], global: true },
+  skills: { paths: ["./skills"], activate: ["code-review"], global: true, workspace: false },
   metaTools: {
     brief: true,
     find: true,

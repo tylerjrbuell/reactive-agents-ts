@@ -10,6 +10,8 @@
  *   > ambient `withFileRoot()`), else the agent's fallback root
  *   (`skillDiscoveryRoot`, else `process.cwd()`).
  * - Globals: only with `.withSkills({ global: true })`.
+ * - Workspace dirs: skipped with `.withSkills({ workspace: false })` (the
+ *   resolver's `includeWorkspace: false`, set at layer construction).
  * - Pins: builder `activate` plus the run's `run(task, { skills: { activate } })`.
  *
  * Without {@link AgentSkills} (a resolver supplied some other way) the
@@ -39,6 +41,8 @@ export interface RunSkillsRecord {
   readonly catalog: readonly { readonly name: string; readonly sha256: string }[];
   /** Pinned skill names: builder `activate` then the run's `skills.activate`, deduped. */
   readonly pinned: readonly string[];
+  /** Present (`false`) only with `.withSkills({ workspace: false })`: the default workspace dirs were skipped. */
+  readonly workspace?: false;
 }
 
 /** One run's resolved skills. */
@@ -112,12 +116,14 @@ export const buildRunSkillsRecord = (args: {
   readonly roots: readonly string[];
   readonly catalog: readonly SkillRecord[];
   readonly pinned: readonly string[];
+  readonly workspace?: boolean;
 }): RunSkillsRecord => ({
   roots: [...args.roots],
   catalog: args.catalog
     .map((s) => ({ name: s.name, sha256: sha256(s.instructions ?? "") }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
   pinned: Array.from(new Set(args.pinned)),
+  ...(args.workspace === false ? { workspace: false as const } : {}),
 });
 
 /** Resolve this run's skills; `undefined` when no `SkillResolverService` is registered. */
@@ -151,12 +157,17 @@ export const resolveRunSkills = (args: {
 
     const catalogXml = resolved.all.length > 0 ? resolver.generateCatalogXml(resolved.catalog) : "";
     const scanRoot = root ?? process.cwd();
-    const scanOptions = { agentId: config.agentId, global: settings?.global === true };
+    const scanOptions = {
+      agentId: config.agentId,
+      global: settings?.global === true,
+      workspace: settings?.workspace !== false,
+    };
     const record = settings
       ? buildRunSkillsRecord({
           roots: skillScanPaths(scanRoot, settings.paths, scanOptions),
           catalog: resolved.catalog,
           pinned: [...settings.activate, ...runPins],
+          workspace: settings.workspace,
         })
       : undefined;
     // The resolver pairs every catalog skill with what activate-skill needs,
