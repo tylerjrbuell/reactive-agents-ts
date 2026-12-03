@@ -5,6 +5,7 @@ import type { ContentPartSummary } from "../content.js";
 import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest, ToolSurfaceAllocation } from "../context-attribution.js";
 import type { PlanFinding, PlanSource, PlanStep, PlanStepStatus } from "../plan.js";
 import type { StructuredAttemptReport } from "../structured-attempt.js";
+import type { ProviderTimingsReport } from "../provider-timings.js";
 import type { StructuredOutputReport } from "../structured-output-report.js";
 import type { PromptFragmentId, PromptFragmentSlot, PromptFragmentStatus } from "../prompt-fragment.js";
 
@@ -506,6 +507,13 @@ export type HarnessAgentEvent =
          * Absent when the provider reported no attempt detail.
          */
         readonly attempts?: readonly StructuredAttemptReport[];
+        /**
+         * Server-measured load / prefill / decode / total split of this call's
+         * wall time (see {@link ProviderTimingsReport}). Absent when the
+         * provider reports no timings (most hosted APIs) and on exchanges
+         * recorded before the field existed.
+         */
+        readonly timings?: ProviderTimingsReport;
       };
       readonly timestamp: number;
     }

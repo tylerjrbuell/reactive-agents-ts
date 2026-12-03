@@ -135,6 +135,7 @@ export type {
   ToolSurfaceAllocation,
 } from "./types/context-attribution.js";
 export type { StructuredAttemptReport } from "./types/structured-attempt.js";
+export type { ProviderTimingsReport } from "./types/provider-timings.js";
 export type {
   StructuredOutputReport,
   StructuredOutputLayer,
