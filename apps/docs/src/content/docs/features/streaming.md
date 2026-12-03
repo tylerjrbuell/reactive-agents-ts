@@ -73,17 +73,63 @@ interface ToolSummaryEntry {
 
 These events are emitted regardless of density mode:
 
-| Event | Shape | Description |
-|-------|-------|-------------|
-| `TextDelta` | `{ text: string }` | A text token from the LLM. High-frequency during inference. |
-| `StreamCompleted` | `{ output, metadata, taskId?, agentId?, toolSummary?, object?, objectError?, objectReport? }` | Execution succeeded. Always the last event on a successful stream. `toolSummary` contains per-tool call counts and success rates. The `object*` fields are set when the turn ran with `runStream(task, { outputSchema })`; see [Typed Structured Output](/guides/structured-output/#a-schema-for-one-turn). |
-| `StreamError` | `{ cause: string }` | Execution failed. Always the last event on a failed stream. |
-| `StreamCancelled` | `{ reason: string }` | Stream was aborted via `AbortSignal` or `terminate()`. Always the last event on a cancelled stream. After `terminate()` it waits (at most 1 s) until the run's in-flight work is interrupted. |
-| `RunControlRequested` | `{ kind, requestedAt }` | `pause()`, `stop()` or `terminate()` changed the run. `kind` is `"pause" \| "stop" \| "terminate"`. |
-| `RunControlApplied` | `{ kind, requestedAt, appliedAt, latencyMs }` | The run honored the request. Comes before the terminal event. See [How fast control takes effect](/guides/durable-execution/#how-fast-control-takes-effect). |
-| `IterationProgress` | `{ iteration, maxIterations, tokensUsed }` | Emitted at the start of each reasoning iteration. Useful for progress bars and loop monitoring. |
-| `ApprovalRequested` | `{ runId, gateId, toolName, args }` | The run is waiting in process for a person to approve or deny a gated tool call (`.withApprovalPolicy({ mode: "detach" })` without durable runs). Answer with `agent.approveRun(runId)` / `agent.denyRun(runId, reason)`; the stream stays open and continues. See [Human-in-the-Loop Approval](/guides/durable-hitl/). |
-| `InteractionRequested` | `{ runId, interactionId, kind, prompt, schema }` | The run is waiting in process for the user to answer a `request_user_input` question (`.withUserInteraction()` without durable runs). Answer with `agent.respondToInteraction(runId, interactionId, value)`; the stream stays open and the run continues with the answer. With `.withDurableRuns()` the run pauses instead and the question arrives as `StreamCompleted.pendingInteraction`. See [Human-in-the-Loop Approval](/guides/durable-hitl/#asking-the-user-a-question-live). |
+<div class="api-entries">
+
+#### `TextDelta`
+
+*Shape:* `{ text: string }`
+
+A text token from the LLM. High-frequency during inference.
+
+#### `StreamCompleted`
+
+*Shape:* `{ output, metadata, taskId?, agentId?, toolSummary?, object?, objectError?, objectReport? }`
+
+Execution succeeded. Always the last event on a successful stream. `toolSummary` contains per-tool call counts and success rates. The `object*` fields are set when the turn ran with `runStream(task, { outputSchema })`; see [Typed Structured Output](/guides/structured-output/#a-schema-for-one-turn).
+
+#### `StreamError`
+
+*Shape:* `{ cause: string }`
+
+Execution failed. Always the last event on a failed stream.
+
+#### `StreamCancelled`
+
+*Shape:* `{ reason: string }`
+
+Stream was aborted via `AbortSignal` or `terminate()`. Always the last event on a cancelled stream. After `terminate()` it waits (at most 1 s) until the run's in-flight work is interrupted.
+
+#### `RunControlRequested`
+
+*Shape:* `{ kind, requestedAt }`
+
+`pause()`, `stop()` or `terminate()` changed the run. `kind` is `"pause" | "stop" | "terminate"`.
+
+#### `RunControlApplied`
+
+*Shape:* `{ kind, requestedAt, appliedAt, latencyMs }`
+
+The run honored the request. Comes before the terminal event. See [How fast control takes effect](/guides/durable-execution/#how-fast-control-takes-effect).
+
+#### `IterationProgress`
+
+*Shape:* `{ iteration, maxIterations, tokensUsed }`
+
+Emitted at the start of each reasoning iteration. Useful for progress bars and loop monitoring.
+
+#### `ApprovalRequested`
+
+*Shape:* `{ runId, gateId, toolName, args }`
+
+The run is waiting in process for a person to approve or deny a gated tool call (`.withApprovalPolicy({ mode: "detach" })` without durable runs). Answer with `agent.approveRun(runId)` / `agent.denyRun(runId, reason)`; the stream stays open and continues. See [Human-in-the-Loop Approval](/guides/durable-hitl/).
+
+#### `InteractionRequested`
+
+*Shape:* `{ runId, interactionId, kind, prompt, schema }`
+
+The run is waiting in process for the user to answer a `request_user_input` question (`.withUserInteraction()` without durable runs). Answer with `agent.respondToInteraction(runId, interactionId, value)`; the stream stays open and the run continues with the answer. With `.withDurableRuns()` the run pauses instead and the question arrives as `StreamCompleted.pendingInteraction`. See [Human-in-the-Loop Approval](/guides/durable-hitl/#asking-the-user-a-question-live).
+
+</div>
 
 ### Full Density Only
 

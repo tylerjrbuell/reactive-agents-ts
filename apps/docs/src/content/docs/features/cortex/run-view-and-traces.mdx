@@ -72,16 +72,41 @@ Step between calls with **J** and **K** or the left and right arrow keys; **Esc*
 
 Beside the trace on wide windows (under it below 1360px), a tab list:
 
-| Tab           | Content                                                                                                                |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Summary**   | The run's configuration, its entropy line, the tools it called, the debrief (outcome, findings, lessons, rationale, metrics, markdown) and the launch config. The framework writes a debrief only when the agent has memory on (Memory · **Debrief after each run** turns working memory on); without one the panel says why and links the run's config in the Lab |
-| **Safety**    | Every time something stepped in, in plain words and in order: a guardrail blocked or flagged input or the answer, the verifier or the result check passed or rejected the answer, the run neared or went over its budget (or the budget stopped it), the context window filled up, the model drifted from its calibration, or the controller adapted the run. Each entry names its iteration (a link that opens that iteration's trace row), "before the first iteration" or "after the last iteration". When anything fired, the header shows the count (a passed check is listed but not counted) and each affected iteration row in the trace carries a badge |
-| **Decisions** | Controller decision log — each Reactive Intelligence intervention: early-stop, strategy-switch, context-compress, etc. |
-| **Signal**    | A D3 chart of entropy η per step (the signal gradient), tokens per iteration and model latency, plus the tool calls; click a point to select its iteration |
-| **Context**   | The latest context-window reading                                                                                      |
-| **Memory**    | The memory tiers the run loaded and flushed, then the memories this run wrote (facts, workflows, log), with links to edit them in the Lab **Memory** studio |
-| **Messages**  | The full thread sent to the model, per pass, with copy and JSON download                                        |
-| **Events**    | All persisted `AgentEvent` objects with a readable preview each, type chips and a filter: the ground truth log        |
+<div class="api-entries">
+
+#### Summary tab
+
+The run's configuration, its entropy line, the tools it called, the debrief (outcome, findings, lessons, rationale, metrics, markdown) and the launch config. The framework writes a debrief only when the agent has memory on (Memory · **Debrief after each run** turns working memory on); without one the panel says why and links the run's config in the Lab
+
+#### Safety tab
+
+Every time something stepped in, in plain words and in order: a guardrail blocked or flagged input or the answer, the verifier or the result check passed or rejected the answer, the run neared or went over its budget (or the budget stopped it), the context window filled up, the model drifted from its calibration, or the controller adapted the run. Each entry names its iteration (a link that opens that iteration's trace row), "before the first iteration" or "after the last iteration". When anything fired, the header shows the count (a passed check is listed but not counted) and each affected iteration row in the trace carries a badge
+
+#### Decisions tab
+
+Controller decision log — each Reactive Intelligence intervention: early-stop, strategy-switch, context-compress, etc.
+
+#### Signal tab
+
+A D3 chart of entropy η per step (the signal gradient), tokens per iteration and model latency, plus the tool calls; click a point to select its iteration
+
+#### Context tab
+
+The latest context-window reading
+
+#### Memory tab
+
+The memory tiers the run loaded and flushed, then the memories this run wrote (facts, workflows, log), with links to edit them in the Lab **Memory** studio
+
+#### Messages tab
+
+The full thread sent to the model, per pass, with copy and JSON download
+
+#### Events tab
+
+All persisted `AgentEvent` objects with a readable preview each, type chips and a filter: the ground truth log
+
+</div>
 
 ## Continue in chat
 

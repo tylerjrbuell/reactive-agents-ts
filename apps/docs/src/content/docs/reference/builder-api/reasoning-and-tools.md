@@ -27,21 +27,61 @@ Methods that shape how the agent thinks and acts: the reasoning strategy and its
 
 ### ToolsOptions
 
-| Field               | Description                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `tools`             | `{ definition: ToolDefinition, handler: (args) => Effect.Effect<unknown> }[]` — custom tools (handlers return **Effect**). Each `definition` is validated against the `ToolDefinition` schema when the tool is registered (lazily, on first `run()`/`runStream()` — not at `.build()`); a malformed definition (missing `description`, a parameter with no `name`, etc.) throws a `ToolDefinitionError` naming the tool and the offending field, rather than being silently accepted and failing later during execution. |
-| `resultCompression` | `ResultCompressionConfig` — previews, overflow keys, transforms                                                           |
-| `allowedTools`      | If set, only these tool names are exposed to the model (others filtered) — and the allowlist is enforced at execution on every strategy: a call outside it is blocked, never run. A toolset name grants only that toolset: `["git"]` without `"shell-execute"` limits the shell to `git` and `gh`, even with `terminal` on. Name `"shell-execute"` to allow the full terminal |
-| `focusedTools`      | `string[]` — soft focus: these tools are shown in the prompt, others stay callable. Under `disclosure: "auto"` they always ship with their full schema |
-| `disclosure`        | `"auto" \| "all" \| "discover"` — how permitted tools are shown, never which are permitted. The default is `"auto"` on `local` and `mid` tiers and `"discover"` on `large` and `frontier` (no tier: `local` on Ollama, else `mid`). `"auto"` ships needed tools in full, relevant tools compact within `schemaBudget`, and the rest as tool-index lines; `"all"` ships every tool in full and ignores the budget; `"discover"` ships no domain schemas until the model calls `discover-tools`. `"index"` is a deprecated alias of `"auto"`. Recorded on `run-started.config.disclosure` as `{ mode, source, schemaBudget }`. See [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown) |
-| `schemaBudget`      | `number` — tokens for the `tools` array per turn under `"auto"`. Default 4,000; an integer of at least 500, else `ToolsOptionError`. Round-trips as `tools.schemaBudget` |
-| `adaptive`          | Adaptive tool listing from task text (heuristic), reduces noise for small models                                          |
-| `terminal`          | `true \| ShellExecuteConfig` — opt in to the sandboxed `shell-execute` tool (command allowlist, blocklist, locked cwd). Its working directory is the `workspace` when one is set, else a fresh /tmp sandbox dir |
-| `workspace`         | `string` — the agent's working directory. File tools resolve relative paths against it and refuse paths outside it and the `additionalRoots`; `shell-execute` runs in it. The workspace is always read-write. A `terminal.cwd` resolves inside it and is refused if it escapes, unless `terminal.allowUnsafeCwd` is set. Stored absolute; must be an existing directory, or `.withTools()` throws `ToolsOptionError`. Sub-agents inherit it. Override per run with `run(task, { workspace })`. Precedence: run option, then this, then an ambient `withFileRoot()`, then none (`process.cwd()` for file tools). Round-trips as `tools.workspace` in `toConfig()`. |
-| `additionalRoots`   | `{ path: string, access?: "read" \| "read-write" }[]` — directories the agent may use besides its workspace. Opt-in per agent; default none (the workspace only). `access` defaults to `"read"`. File tools and `shell-execute` allow a path only inside the workspace or one of these roots; when roots nest, the deepest root decides. A write needs read-write access on both the path as written and the path its symlinks really lead to. `~` and `~/dir` expand to the user's home; `~user` is refused; a relative path resolves against `process.cwd()`. Stored absolute, so `toConfig()` and exported configs hold absolute paths. A later `.withTools()` call's list replaces an earlier one. A bad entry (empty `path`, other `access`) throws `ToolsOptionError`. To check a value without building, call `validateAdditionalRoots(value)` from `@reactive-agents/runtime`: it returns one `AdditionalRootIssue` (`reason`, `index`, `path`, `message`) per bad entry, or `[]`. Refusals list the allowed roots and name this option. Sub-agents inherit the roots. Each run records them on `run-started.config.builder.tools.additionalRoots`. Round-trips as `tools.additionalRoots`. See [Extra directories](/guides/tools/scoping-and-policy/#extra-directories-additionalroots) |
-| `webSearch`         | `{ apiKeys?, providers? }` — configure the `web-search` built-in for this agent. `apiKeys` maps `tavily`, `brave`, `serper`, `keenable` to a string or `Redacted` key and wins over the provider's env var (per agent: no process env, so shell and code-execute children never see it). `providers` is the ordered subset to try (`"duckduckgo"` is the keyless fallback; leave it out to disable). Applies only when `web-search` is a permitted built-in. Round-trips only `providers` as `tools.webSearch` in `toConfig()`; `apiKeys` are runtime-only and never serialized. |
-| `riskLevels`        | `Record<string, "low" \| "medium" \| "high" \| "critical">` — override any tool's declared risk level by name, built-ins and MCP tools included (e.g. `{ "file-read": "low" }`). A tool call embedded in prose or code (`const x = fileRead("/abs")`) is bound only for `"low"` tools. Maps merge across `.withTools()` calls; unknown names log a build warning and are ignored. |
-| `maxCallsPerTool`   | `Record<string, number>` — cap how many times each named tool may run in one agent run (e.g. `{ "web-search": 3 }`). A call past the cap is not run; the model gets a tool result saying so and keeps working. The cap counts the whole run, including several calls in one turn. Unnamed tools have no cap; names that match no tool have no effect. Each cap must be a positive integer, or `.withTools()` throws `ToolsOptionError`. Maps merge across `.withTools()` calls (later call wins per name). Every strategy enforces it. Sub-agents run under the parent's caps; a `.withAgentTool()` sub-agent's own `maxCallsPerTool` is merged over them (its cap wins per name). |
+<div class="api-entries">
+
+#### `tools`
+
+`{ definition: ToolDefinition, handler: (args) => Effect.Effect<unknown> }[]` — custom tools (handlers return **Effect**). Each `definition` is validated against the `ToolDefinition` schema when the tool is registered (lazily, on first `run()`/`runStream()` — not at `.build()`); a malformed definition (missing `description`, a parameter with no `name`, etc.) throws a `ToolDefinitionError` naming the tool and the offending field, rather than being silently accepted and failing later during execution.
+
+#### `resultCompression`
+
+`ResultCompressionConfig` — previews, overflow keys, transforms
+
+#### `allowedTools`
+
+If set, only these tool names are exposed to the model (others filtered) — and the allowlist is enforced at execution on every strategy: a call outside it is blocked, never run. A toolset name grants only that toolset: `["git"]` without `"shell-execute"` limits the shell to `git` and `gh`, even with `terminal` on. Name `"shell-execute"` to allow the full terminal
+
+#### `focusedTools`
+
+`string[]` — soft focus: these tools are shown in the prompt, others stay callable. Under `disclosure: "auto"` they always ship with their full schema
+
+#### `disclosure`
+
+`"auto" | "all" | "discover"` — how permitted tools are shown, never which are permitted. The default is `"auto"` on `local` and `mid` tiers and `"discover"` on `large` and `frontier` (no tier: `local` on Ollama, else `mid`). `"auto"` ships needed tools in full, relevant tools compact within `schemaBudget`, and the rest as tool-index lines; `"all"` ships every tool in full and ignores the budget; `"discover"` ships no domain schemas until the model calls `discover-tools`. `"index"` is a deprecated alias of `"auto"`. Recorded on `run-started.config.disclosure` as `{ mode, source, schemaBudget }`. See [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown)
+
+#### `schemaBudget`
+
+`number` — tokens for the `tools` array per turn under `"auto"`. Default 4,000; an integer of at least 500, else `ToolsOptionError`. Round-trips as `tools.schemaBudget`
+
+#### `adaptive`
+
+Adaptive tool listing from task text (heuristic), reduces noise for small models
+
+#### `terminal`
+
+`true | ShellExecuteConfig` — opt in to the sandboxed `shell-execute` tool (command allowlist, blocklist, locked cwd). Its working directory is the `workspace` when one is set, else a fresh /tmp sandbox dir
+
+#### `workspace`
+
+`string` — the agent's working directory. File tools resolve relative paths against it and refuse paths outside it and the `additionalRoots`; `shell-execute` runs in it. The workspace is always read-write. A `terminal.cwd` resolves inside it and is refused if it escapes, unless `terminal.allowUnsafeCwd` is set. Stored absolute; must be an existing directory, or `.withTools()` throws `ToolsOptionError`. Sub-agents inherit it. Override per run with `run(task, { workspace })`. Precedence: run option, then this, then an ambient `withFileRoot()`, then none (`process.cwd()` for file tools). Round-trips as `tools.workspace` in `toConfig()`.
+
+#### `additionalRoots`
+
+`{ path: string, access?: "read" | "read-write" }[]` — directories the agent may use besides its workspace. Opt-in per agent; default none (the workspace only). `access` defaults to `"read"`. File tools and `shell-execute` allow a path only inside the workspace or one of these roots; when roots nest, the deepest root decides. A write needs read-write access on both the path as written and the path its symlinks really lead to. `~` and `~/dir` expand to the user's home; `~user` is refused; a relative path resolves against `process.cwd()`. Stored absolute, so `toConfig()` and exported configs hold absolute paths. A later `.withTools()` call's list replaces an earlier one. A bad entry (empty `path`, other `access`) throws `ToolsOptionError`. To check a value without building, call `validateAdditionalRoots(value)` from `@reactive-agents/runtime`: it returns one `AdditionalRootIssue` (`reason`, `index`, `path`, `message`) per bad entry, or `[]`. Refusals list the allowed roots and name this option. Sub-agents inherit the roots. Each run records them on `run-started.config.builder.tools.additionalRoots`. Round-trips as `tools.additionalRoots`. See [Extra directories](/guides/tools/scoping-and-policy/#extra-directories-additionalroots)
+
+#### `webSearch`
+
+`{ apiKeys?, providers? }` — configure the `web-search` built-in for this agent. `apiKeys` maps `tavily`, `brave`, `serper`, `keenable` to a string or `Redacted` key and wins over the provider's env var (per agent: no process env, so shell and code-execute children never see it). `providers` is the ordered subset to try (`"duckduckgo"` is the keyless fallback; leave it out to disable). Applies only when `web-search` is a permitted built-in. Round-trips only `providers` as `tools.webSearch` in `toConfig()`; `apiKeys` are runtime-only and never serialized.
+
+#### `riskLevels`
+
+`Record<string, "low" | "medium" | "high" | "critical">` — override any tool's declared risk level by name, built-ins and MCP tools included (e.g. `{ "file-read": "low" }`). A tool call embedded in prose or code (`const x = fileRead("/abs")`) is bound only for `"low"` tools. Maps merge across `.withTools()` calls; unknown names log a build warning and are ignored.
+
+#### `maxCallsPerTool`
+
+`Record<string, number>` — cap how many times each named tool may run in one agent run (e.g. `{ "web-search": 3 }`). A call past the cap is not run; the model gets a tool result saying so and keeps working. The cap counts the whole run, including several calls in one turn. Unnamed tools have no cap; names that match no tool have no effect. Each cap must be a positive integer, or `.withTools()` throws `ToolsOptionError`. Maps merge across `.withTools()` calls (later call wins per name). Every strategy enforces it. Sub-agents run under the parent's caps; a `.withAgentTool()` sub-agent's own `maxCallsPerTool` is merged over them (its cap wins per name).
+
+</div>
 
 ### MetaToolsConfig
 

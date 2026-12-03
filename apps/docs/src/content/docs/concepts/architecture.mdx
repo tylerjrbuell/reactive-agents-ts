@@ -55,14 +55,35 @@ Internally the [harness](/concepts/how-it-fits/#harness) makes its decisions in 
 Contract → Ledger → Assessment → Control → Effects → Context assembly
 ```
 
-| Stage | Role |
-| --- | --- |
-| **Contract** | The typed goal — "what does DONE mean for this run?" Compiled once at run start from the task (plus any declared [`.withContract()`](/reference/builder-api/)) and then **frozen**: requirements, deliverables, constraints, horizon, acceptance policy. |
-| **Ledger** | The append-only event store everything else projects from — tool invocations, artifacts (path + content digest), verifier verdicts, evidence claims (twelve fact families). It is the single source of run history and rides crash-resume. Full entry taxonomy + honest-compaction rules: [The evidence ledger](/features/process-model/#the-evidence-ledger). |
-| **Assessment** | A **pure, per-iteration read** of where the run stands, derived from contract × ledger: requirements satisfied/outstanding, deliverables produced/missing, evidence delta, run phase (orient / gather / execute / synthesize / verify), pace band, health. Emitted as an `AssessmentEmitted` trace event every iteration. Default-on; opt-in levers (`.withLongHorizon()` / `.withAdaptiveHarness()`) only *react* to it. Field-by-field: [Run assessment](/features/process-model/#run-assessment). |
-| **Control** | One proposal → resolver that picks a **single action per iteration** from a documented total order (continue, nudge, switch strategy, redirect, escalate, terminate). No two subsystems race to steer the loop. |
-| **Effects** | What carries out the chosen action: [guards](/concepts/how-it-fits/#guard), a strategy switch, the [exit gate](/concepts/how-it-fits/#exit-gate) (which checks the contract's requirements against the ledger). |
-| **Context assembly** | The single authority that builds the prompt for each iteration, deciding what context, references and outstanding requirements the model sees. Context assembly, the `recall` tool and step references share one reference grammar, so every reference rendered into the prompt is resolvable via `recall(...)`. |
+Each stage and its role:
+
+<div class="api-entries">
+
+#### Contract
+
+The typed goal — "what does DONE mean for this run?" Compiled once at run start from the task (plus any declared [`.withContract()`](/reference/builder-api/)) and then **frozen**: requirements, deliverables, constraints, horizon, acceptance policy.
+
+#### Ledger
+
+The append-only event store everything else projects from — tool invocations, artifacts (path + content digest), verifier verdicts, evidence claims (twelve fact families). It is the single source of run history and rides crash-resume. Full entry taxonomy + honest-compaction rules: [The evidence ledger](/features/process-model/#the-evidence-ledger).
+
+#### Assessment
+
+A **pure, per-iteration read** of where the run stands, derived from contract × ledger: requirements satisfied/outstanding, deliverables produced/missing, evidence delta, run phase (orient / gather / execute / synthesize / verify), pace band, health. Emitted as an `AssessmentEmitted` trace event every iteration. Default-on; opt-in levers (`.withLongHorizon()` / `.withAdaptiveHarness()`) only *react* to it. Field-by-field: [Run assessment](/features/process-model/#run-assessment).
+
+#### Control
+
+One proposal → resolver that picks a **single action per iteration** from a documented total order (continue, nudge, switch strategy, redirect, escalate, terminate). No two subsystems race to steer the loop.
+
+#### Effects
+
+What carries out the chosen action: [guards](/concepts/how-it-fits/#guard), a strategy switch, the [exit gate](/concepts/how-it-fits/#exit-gate) (which checks the contract's requirements against the ledger).
+
+#### Context assembly
+
+The single authority that builds the prompt for each iteration, deciding what context, references and outstanding requirements the model sees. Context assembly, the `recall` tool and step references share one reference grammar, so every reference rendered into the prompt is resolvable via `recall(...)`.
+
+</div>
 
 Each subsystem is fenced by a grep-able enforcement script in `scripts/`, so a change that reintroduces a back-edge (e.g. Assessment reading loop state directly, or a second termination owner) fails CI rather than drifting silently. The receipt's [`deliverables[]`](/features/process-model/) and the `rax diagnose replay` view are both projections of this same ledger.
 

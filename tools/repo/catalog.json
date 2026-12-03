@@ -569,6 +569,13 @@
       "invoke": "bun apps/docs/scripts/ia-inventory.ts"
     },
     {
+      "id": "apps/docs/scripts/table-cells.ts",
+      "path": "apps/docs/scripts/table-cells.ts",
+      "kind": "docs",
+      "summary": "Measures docs table cells and lists those over the length limit",
+      "invoke": "bun apps/docs/scripts/table-cells.ts"
+    },
+    {
       "id": "apps/docs/scripts/indicators-suggest.ts",
       "path": "apps/docs/scripts/indicators-suggest.ts",
       "kind": "research",

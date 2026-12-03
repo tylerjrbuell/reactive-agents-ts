@@ -213,6 +213,10 @@ function convertProse(text: string, opts: ConvertOptions): string {
     title ? `**${capitalize(kind)}: ${title}**` : `**${capitalize(kind)}:**`,
   );
   out = out.replace(/^:::[ \t]*$/gm, "");
+  // Entry lists (`<div class="api-entries">`, see src/readable-tables.mjs)
+  // are headings and prose inside a layout wrapper; only the wrapper goes. This
+  // also runs for `.md` pages, where no other HTML is touched.
+  out = out.replace(/^<div class="api-entries">[ \t]*\n([\s\S]*?)\n<\/div>[ \t]*$/gm, "$1");
   // Lines left holding only indentation by removed tags.
   out = out.replace(/^[ \t]+$/gm, "");
   return rewriteLinks(out, opts);

@@ -61,15 +61,46 @@ See [Context Engineering](/guides/context-engineering/) for full tier defaults.
 
 ## Cost, budgets and resilience
 
-| Method                               | Description                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `withCostTracking(options?)`         | Budgets in USD: `{ perRequest?, perSession?, daily?, monthly? }` plus cost estimation / analytics                                                                                                                                                                                                                                                                                                            |
-| `withBudget(limits)`                 | In-loop killswitch: `{ tokenLimit?, costLimit? }`. Cumulative tokens / USD limit, checked before each model call, so a tool-calling run stops at most one model call past the limit (not a hard cap; model calls made after the run stops, such as no-tool calls outside the kernel, can add cost). A stopped run has `success: false` and an error carrying the `budget_exceeded` reason, with one `BudgetExhausted` event; the public `terminatedBy` stays `max_iterations`. Distinct from `withCostTracking()` accounting, whose `perRequest` is not enforced per model call. Also set by `HarnessProfile` budget composition.                                                                                                                                                                                            |
-| `withModelRouting(options?)`         | **Opt-in cost-aware model routing (off by default).** Routes each run to the cheapest *capable* model of the configured provider, picked by task complexity, on both the inline and reasoning paths. Stays within the provider's tiers (`haiku`/`sonnet`/`opus` cost ladder → the provider's models); capability-gated (never routes a large-input task below a model whose context window fits); advisory (degrades to the configured model on any error). `{ tierModels?: Partial<Record<"haiku"\|"sonnet"\|"opus", string>>, minTier? }`. |
-| `withModelPricing(registry)`         | Per-model $/1M tokens: `{ "model-id": { input, output, cacheRead?, cacheWrite5m?, cacheWrite1h? } }`. An omitted cache rate bills at `input`. Always wins over remote and bundled prices; calls report `priceSource: "user"`. Models you do not list are priced from the bundled PriceBook snapshot, or reported as price unknown. See [How calls are priced](/features/cost-tracking/#how-calls-are-priced). |
-| `withDynamicPricing(provider)`       | Remote pricing (`openRouterPricingProvider`, `urlPricingProvider(url)` or your own `PricingProvider`) fetched at build time. Fetched rows never override `withModelPricing`. A failed fetch does not fail `build()`: it logs `LoadBearingFailure:dynamic-pricing` and prices from your rows plus the bundled snapshot (with `withStrictValidation()` the build fails instead). |
-| `withCircuitBreaker(config?)`        | LLM call circuit breaker (`@reactive-agents/llm-provider` `CircuitBreakerConfig`)                                                                                                                                                                                                                                                                                                                            |
-| `withRateLimiting(config?)`          | Throttle LLM requests (`requestsPerMinute`, `tokensPerMinute`, concurrency, …)                                                                                                                                                                                                                                                                                                                               |
-| `withFallbacks(config)`              | `{ providers }` — an ordered provider cascade. The primary provider runs first; on **any** error the next provider in the list is tried, in order (no error threshold, no 429/cost-specific logic).                                                                                                                                                                                                          |
-| `withStallPolicy(policy)`            | Tune the stall / no-progress policy — how the harness reacts when the model ignores required-tool nudges. Sensible defaults apply when unset: tolerate **2** consecutive ignored nudges before fast-escalating (deliver accumulated artifacts, else fail) instead of looping to the full nudge cap, and **escalate** nudge wording on repeats. Bounds wasted iterations/tokens on stuck runs; legitimately-progressing runs are untouched (progress resets the ignored streak). `{ ignoredNudgeTolerance?, escalateNudgeContent?, stallThreshold? }`. `stallThreshold` (a whole number >= 1) sets how many consecutive iterations without new output the kernel tolerates before its stall handling acts (a required-tool nudge, or delivering the artifacts gathered so far), and is used as is whether or not a reactive controller runs. Unset, the default is unchanged: **4** with a reactive controller, **2** without, scaled to `maxIterations` under `.withLongHorizon()`. `run-started.config` records the value in force as `mechanisms.stallThreshold`. |
-| `withLongHorizon()`                  | **Opt-in, off by default.** Mode toggle (no arguments). Scales the reasoning kernel's guard thresholds (stall, consecutive-thoughts, redirect/nudge budgets) *proportionally* to `maxIterations` instead of using absolute counts, so a run configured for 40+ iterations of tool work isn't tripped by guards tuned for short runs. Verified to let a long-horizon task run to completion; **not yet lift-gated for default-on**. When not called, `horizonProfile` stays unset and behavior is byte-identical to the default. |
+<div class="api-entries">
+
+#### `withCostTracking(options?)`
+
+Budgets in USD: `{ perRequest?, perSession?, daily?, monthly? }` plus cost estimation / analytics
+
+#### `withBudget(limits)`
+
+In-loop killswitch: `{ tokenLimit?, costLimit? }`. Cumulative tokens / USD limit, checked before each model call, so a tool-calling run stops at most one model call past the limit (not a hard cap; model calls made after the run stops, such as no-tool calls outside the kernel, can add cost). A stopped run has `success: false` and an error carrying the `budget_exceeded` reason, with one `BudgetExhausted` event; the public `terminatedBy` stays `max_iterations`. Distinct from `withCostTracking()` accounting, whose `perRequest` is not enforced per model call. Also set by `HarnessProfile` budget composition.
+
+#### `withModelRouting(options?)`
+
+**Opt-in cost-aware model routing (off by default).** Routes each run to the cheapest *capable* model of the configured provider, picked by task complexity, on both the inline and reasoning paths. Stays within the provider's tiers (`haiku`/`sonnet`/`opus` cost ladder → the provider's models); capability-gated (never routes a large-input task below a model whose context window fits); advisory (degrades to the configured model on any error). `{ tierModels?: Partial<Record<"haiku"|"sonnet"|"opus", string>>, minTier? }`.
+
+#### `withModelPricing(registry)`
+
+Per-model $/1M tokens: `{ "model-id": { input, output, cacheRead?, cacheWrite5m?, cacheWrite1h? } }`. An omitted cache rate bills at `input`. Always wins over remote and bundled prices; calls report `priceSource: "user"`. Models you do not list are priced from the bundled PriceBook snapshot, or reported as price unknown. See [How calls are priced](/features/cost-tracking/#how-calls-are-priced).
+
+#### `withDynamicPricing(provider)`
+
+Remote pricing (`openRouterPricingProvider`, `urlPricingProvider(url)` or your own `PricingProvider`) fetched at build time. Fetched rows never override `withModelPricing`. A failed fetch does not fail `build()`: it logs `LoadBearingFailure:dynamic-pricing` and prices from your rows plus the bundled snapshot (with `withStrictValidation()` the build fails instead).
+
+#### `withCircuitBreaker(config?)`
+
+LLM call circuit breaker (`@reactive-agents/llm-provider` `CircuitBreakerConfig`)
+
+#### `withRateLimiting(config?)`
+
+Throttle LLM requests (`requestsPerMinute`, `tokensPerMinute`, concurrency, …)
+
+#### `withFallbacks(config)`
+
+`{ providers }` — an ordered provider cascade. The primary provider runs first; on **any** error the next provider in the list is tried, in order (no error threshold, no 429/cost-specific logic).
+
+#### `withStallPolicy(policy)`
+
+Tune the stall / no-progress policy — how the harness reacts when the model ignores required-tool nudges. Sensible defaults apply when unset: tolerate **2** consecutive ignored nudges before fast-escalating (deliver accumulated artifacts, else fail) instead of looping to the full nudge cap, and **escalate** nudge wording on repeats. Bounds wasted iterations/tokens on stuck runs; legitimately-progressing runs are untouched (progress resets the ignored streak). `{ ignoredNudgeTolerance?, escalateNudgeContent?, stallThreshold? }`. `stallThreshold` (a whole number >= 1) sets how many consecutive iterations without new output the kernel tolerates before its stall handling acts (a required-tool nudge, or delivering the artifacts gathered so far), and is used as is whether or not a reactive controller runs. Unset, the default is unchanged: **4** with a reactive controller, **2** without, scaled to `maxIterations` under `.withLongHorizon()`. `run-started.config` records the value in force as `mechanisms.stallThreshold`.
+
+#### `withLongHorizon()`
+
+**Opt-in, off by default.** Mode toggle (no arguments). Scales the reasoning kernel's guard thresholds (stall, consecutive-thoughts, redirect/nudge budgets) *proportionally* to `maxIterations` instead of using absolute counts, so a run configured for 40+ iterations of tool work isn't tripped by guards tuned for short runs. Verified to let a long-horizon task run to completion; **not yet lift-gated for default-on**. When not called, `horizonProfile` stays unset and behavior is byte-identical to the default.
+
+</div>

@@ -24,21 +24,87 @@ rax serve [--agent <file> [--trust-file] [--allow-file-endpoint]]
 
 ## Options
 
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--agent <file>` | none | Serve an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file, with the same rules as [`rax run --agent`](/reference/agent-file/#run-a-file-from-the-cli); `--with-*` flags add to it. An agent file problem exits with code `2`. |
-| `--trust-file` | off | Serve an agent file that starts local commands (stdio MCP servers), calls remote agents (`agentTools[].remoteUrl`), gives the model a shell (`tools.terminal`) or reads values from your environment. Without it, `rax` asks on a terminal and exits `2` elsewhere, including when an MCP host starts it over stdio. It also keeps the file's telemetry and Cortex URL, which are dropped otherwise. See [Files that run commands](/reference/agent-file/#files-that-run-commands) |
-| `--allow-file-endpoint` | off | Let the agent file's `llm_config.url` receive your API key. Without it, `rax` exits `2` when a key would be sent there. See [The file's model endpoint](/reference/agent-file/#the-files-model-endpoint) |
-| `--protocol` | `a2a` | `a2a` or `mcp` |
-| `--transport` | `http` | `http` or `stdio`. `stdio` needs `--protocol mcp`: the MCP host starts `rax` itself and talks to it over stdin and stdout |
-| `--port` | `3000` for A2A, `3001` for MCP | HTTP port. Not accepted with `--transport stdio` |
-| `--name` | `"agent"` | Agent name: the A2A Agent Card name, or the MCP server name and the key in the printed host config |
-| `--provider` | `"test"` | LLM provider: any built-in provider, including `groq` and `xai`, or `test`. Without `--provider` or an agent file, the served agent answers with the test provider |
-| `--model` | none | Model name |
-| `--with-tools` | off | Enable the built-in tools (files, web, code), equivalent to `.withTools({ builtins: true })` |
-| `--with-reasoning` | off | Enable reasoning strategies |
-| `--with-memory` | off | Enable memory. With no extra token: default tier (`.withMemory()`). Pass `enhanced` or `2` immediately after the flag for full four-layer memory with embeddings (`.withMemory({ tier: "enhanced" })`). `basic` or `1` after the flag keeps the default tier. |
-| `--expose-tools` | off | Silence the [tools warning](#tools-on-a-non-loopback-bind) for a non-loopback bind |
+<div class="api-entries">
+
+#### `--agent <file>`
+
+*Default:* none
+
+Serve an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file, with the same rules as [`rax run --agent`](/reference/agent-file/#run-a-file-from-the-cli); `--with-*` flags add to it. An agent file problem exits with code `2`.
+
+#### `--trust-file`
+
+*Default:* off
+
+Serve an agent file that starts local commands (stdio MCP servers), calls remote agents (`agentTools[].remoteUrl`), gives the model a shell (`tools.terminal`) or reads values from your environment. Without it, `rax` asks on a terminal and exits `2` elsewhere, including when an MCP host starts it over stdio. It also keeps the file's telemetry and Cortex URL, which are dropped otherwise. See [Files that run commands](/reference/agent-file/#files-that-run-commands)
+
+#### `--allow-file-endpoint`
+
+*Default:* off
+
+Let the agent file's `llm_config.url` receive your API key. Without it, `rax` exits `2` when a key would be sent there. See [The file's model endpoint](/reference/agent-file/#the-files-model-endpoint)
+
+#### `--protocol`
+
+*Default:* `a2a`
+
+`a2a` or `mcp`
+
+#### `--transport`
+
+*Default:* `http`
+
+`http` or `stdio`. `stdio` needs `--protocol mcp`: the MCP host starts `rax` itself and talks to it over stdin and stdout
+
+#### `--port`
+
+*Default:* `3000` for A2A, `3001` for MCP
+
+HTTP port. Not accepted with `--transport stdio`
+
+#### `--name`
+
+*Default:* `"agent"`
+
+Agent name: the A2A Agent Card name, or the MCP server name and the key in the printed host config
+
+#### `--provider`
+
+*Default:* `"test"`
+
+LLM provider: any built-in provider, including `groq` and `xai`, or `test`. Without `--provider` or an agent file, the served agent answers with the test provider
+
+#### `--model`
+
+*Default:* none
+
+Model name
+
+#### `--with-tools`
+
+*Default:* off
+
+Enable the built-in tools (files, web, code), equivalent to `.withTools({ builtins: true })`
+
+#### `--with-reasoning`
+
+*Default:* off
+
+Enable reasoning strategies
+
+#### `--with-memory`
+
+*Default:* off
+
+Enable memory. With no extra token: default tier (`.withMemory()`). Pass `enhanced` or `2` immediately after the flag for full four-layer memory with embeddings (`.withMemory({ tier: "enhanced" })`). `basic` or `1` after the flag keeps the default tier.
+
+#### `--expose-tools`
+
+*Default:* off
+
+Silence the [tools warning](#tools-on-a-non-loopback-bind) for a non-loopback bind
+
+</div>
 
 ## Tools on a non-loopback bind
 
@@ -116,10 +182,20 @@ The host starts `rax` without a terminal, so an agent file that starts local com
 
 ## Exit codes
 
-| Code | When |
-|------|------|
-| `0` | Stopped by `SIGINT` or `SIGTERM`. With `--transport stdio`, also when the host closes stdin |
-| `1` | The agent failed to build or the server could not start (for example the port is in use, or a non-loopback `RA_MCP_HOST` without `RA_MCP_TOKEN`) |
-| `2` | Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, `--port` with `--transport stdio`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, an `RA_MCP_ALLOWED_HOSTS` entry with a port, or an agent file problem (including a file that needs `--trust-file` off a terminal, or a file endpoint that would receive your key without `--allow-file-endpoint`) |
+<div class="api-entries">
+
+#### Code `0`
+
+Stopped by `SIGINT` or `SIGTERM`. With `--transport stdio`, also when the host closes stdin
+
+#### Code `1`
+
+The agent failed to build or the server could not start (for example the port is in use, or a non-loopback `RA_MCP_HOST` without `RA_MCP_TOKEN`)
+
+#### Code `2`
+
+Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, `--port` with `--transport stdio`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, an `RA_MCP_ALLOWED_HOSTS` entry with a port, or an agent file problem (including a file that needs `--trust-file` off a terminal, or a file endpoint that would receive your key without `--allow-file-endpoint`)
+
+</div>
 
 The rest of the [`rax run` process contract](/reference/cli/run/) (pause, inspect, outcome exit codes) does not apply to `rax serve`.

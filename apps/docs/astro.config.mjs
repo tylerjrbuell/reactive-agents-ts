@@ -13,6 +13,7 @@ import {
     llmsDetails,
 } from './src/agent-docs/llms-entry.ts'
 import { CURRENT_VERSION } from './src/content/indicators.ts'
+import { readableTablesIntegration } from './src/readable-tables.mjs'
 
 // llms.txt is the agent entry point: description, agent guidance and a page
 // index of markdown twins (src/agent-docs/llms-entry.ts). Counts come from
@@ -39,6 +40,12 @@ export default defineConfig({
     scopedStyleStrategy: 'where',
     integrations: [
         skills(),
+        // Build-time classes for tables (scroll wrapper, stacked rows on
+        // phones, sticky header on long tables) and for entry lists; the CSS
+        // is in src/styles/custom.css. Adds a HAST plugin to the Markdown
+        // processor (Sätteri), so it applies to .md and .mdx pages. Listed
+        // before starlight() so it runs before Starlight's heading links.
+        readableTablesIntegration(),
         starlight({
             title: 'Reactive Agents',
             description:
@@ -228,21 +235,27 @@ export default defineConfig({
             // groups nest at most 2 deep (3 under Cortex Studio); a group has 2
             // to 9 direct items; every top-level group opens on an "Overview"
             // link ("Introduction" in Get Started); the links of a group run
-            // tutorial, how-to, explanation by each page's `type` frontmatter;
+            // tutorial, how-to, explanation by each page's `type` frontmatter
+            // (the direct links of Get Started are exempt: they follow the
+            // order a newcomer needs);
             // reference pages are listed only under Reference; every page has
             // exactly one entry.
             sidebar: [
                 {
                     label: 'Get Started',
                     items: [
-                        // Overview first, then tutorials, how-to guides, explanation.
+                        // Reading order for a newcomer, not kind order: the
+                        // install how-to comes before the two tutorials that
+                        // need it (KIND_ORDER_EXEMPT_GROUPS in
+                        // src/content/docs-structure.ts). The Compare
+                        // sub-group keeps kind order.
                         { label: 'Introduction', link: 'guides/introduction/' },
+                        { label: 'Installation', link: 'guides/installation/' },
                         { label: 'Quickstart', link: 'guides/quickstart/' },
                         {
                             label: 'Your First Agent',
                             link: 'guides/your-first-agent/',
                         },
-                        { label: 'Installation', link: 'guides/installation/' },
                         {
                             label: 'Scaffold a Project',
                             link: 'features/create-reactive-agent/',

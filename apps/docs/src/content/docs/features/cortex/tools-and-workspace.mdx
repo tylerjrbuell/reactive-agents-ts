@@ -46,13 +46,29 @@ An enabled HTTP server (`streamable-http` or `sse`) with an endpoint can sign in
 
 **Host shell (`shell-execute`)** is **off by default**. When you enable it in **Tools**, Cortex registers the framework terminal tool with the default allowlist/blocklist. The shell options below all map to one `ShellExecuteConfig`:
 
-| Option | What it does |
-| ------ | ------------ |
-| **Allowed commands** | The exact commands the agent may run, as removable chips, starting from the framework defaults. Add a command by name, or use a quick-add button (JavaScript, Python, Web, Archives, Environment) to add an opt-in group's commands. Opt-in commands are marked with a risk note. Commands added to the defaults are saved as `additionalCommands`; removing a default saves the whole list as `allowedCommands`. Configs saved with the old command groups (`commandAccess`) load into the same list. |
-| **Runs on** | This machine, or a Docker sandbox with no host files (`sandbox`). |
-| **Shell directory** | Directory commands start in, relative to the workspace (`cwd`). |
-| **Timeout** / **Output cap** | Per-command time limit and output size; 0 keeps the framework default (30 s, 4,000 chars). |
-| **Allow a shell directory outside the workspace** | Lifts the workspace confinement for `cwd` (`allowUnsafeCwd`). |
+<div class="api-entries">
+
+#### Allowed commands
+
+The exact commands the agent may run, as removable chips, starting from the framework defaults. Add a command by name, or use a quick-add button (JavaScript, Python, Web, Archives, Environment) to add an opt-in group's commands. Opt-in commands are marked with a risk note. Commands added to the defaults are saved as `additionalCommands`; removing a default saves the whole list as `allowedCommands`. Configs saved with the old command groups (`commandAccess`) load into the same list.
+
+#### Runs on
+
+This machine, or a Docker sandbox with no host files (`sandbox`).
+
+#### Shell directory
+
+Directory commands start in, relative to the workspace (`cwd`).
+
+#### Timeout / Output cap
+
+Per-command time limit and output size; 0 keeps the framework default (30 s, 4,000 chars).
+
+#### Allow a shell directory outside the workspace
+
+Lifts the workspace confinement for `cwd` (`allowUnsafeCwd`).
+
+</div>
 
 **Workspace** (top of **Tools**) sets `.withTools({ workspace })`: file tools read and write inside that directory and the shell runs in it. Type a path or press **Browse** to pick one from suggestions or a folder browser (directory names only; hidden folders behind a toggle). Leave it empty and file tools use the server's directory while the shell gets a fresh `/tmp` sandbox.
 

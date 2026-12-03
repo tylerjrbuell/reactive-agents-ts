@@ -1012,12 +1012,18 @@ body {
 }
 
 /* ── Tables — readable columns ─────────────────────────────────
-   Starlight wraps tables in a scrolling container; we tune column
-   widths, header behavior, and word-breaking so:
-   1. Header labels never break mid-word ("Description" stays intact)
-   2. Body text wraps gracefully on long descriptions
-   3. Inline `code` cells don't force ultra-narrow columns
-   4. Long URLs and identifiers can break to avoid horizontal scroll
+   src/readable-tables.mjs wraps every markdown table in
+   `.ra-table-wrap` (the scroll box) and classes it by content at build
+   time; no client script. The rules below give:
+   1. Header labels that never break mid-word ("Description" stays intact)
+   2. Cells aligned to the top, with prose line height and room to breathe
+   3. A first column that keeps identifiers whole
+   4. A minimum width for columns that hold sentences (`.ra-col-prose`)
+   5. A sticky header row on long tables (`.ra-table-sticky`)
+   6. Under 640 px, one card per row for tables that hold sentences
+      (`.ra-table-prose`); short-fact tables keep horizontal scroll
+   Members with paragraph-long descriptions do not belong in a table at
+   all: see "Entry lists" below and tests/docs-tables.test.ts.
    ─────────────────────────────────────────────────────────────── */
 .sl-markdown-content table:not(:where(.not-content *)) {
     border-collapse: collapse;
@@ -1028,10 +1034,19 @@ body {
     table-layout: auto;
 }
 
+/* The wrapper scrolls, so the table itself is a real table again (Starlight
+   makes it a scrolling block, which stops its cells filling the width). */
+.sl-markdown-content .ra-table-wrap > table {
+    display: table;
+    overflow: visible;
+    margin: 0;
+}
+
 .sl-markdown-content :is(th, td):not(:where(.not-content *)) {
     vertical-align: top;
     padding: 0.7rem 1rem;
     text-align: left;
+    line-height: 1.55;
 }
 
 /* Body cells: wrap long prose at word boundaries, NOT mid-letter.
@@ -1074,9 +1089,9 @@ body {
     white-space: nowrap;
 }
 
-/* Make sure the Starlight scroll wrapper actually scrolls when needed */
-.sl-markdown-content
-    :where(.sl-table-wrapper, .table-wrapper, figure.starlight-table) {
+/* The scroll box: a table wider than the reading column scrolls here, never
+   the page. */
+.sl-markdown-content .ra-table-wrap {
     overflow-x: auto;
     max-width: 100%;
     -webkit-overflow-scrolling: touch;
@@ -1086,7 +1101,7 @@ body {
 /* Row contrast makes wide reference tables easier to scan without adding
    heavy borders or competing with Starlight's accent color. */
 .sl-markdown-content tbody tr:nth-child(even) td:not(:where(.not-content *)) {
-    background: rgba(139, 92, 246, 0.025);
+    background: rgba(139, 92, 246, 0.055);
 }
 
 .sl-markdown-content tbody tr:hover td:not(:where(.not-content *)) {
@@ -1111,12 +1126,202 @@ body {
 
 [data-theme='light']
     .sl-markdown-content tbody tr:nth-child(even) td:not(:where(.not-content *)) {
-    background: rgba(109, 40, 217, 0.025);
+    background: rgba(109, 40, 217, 0.04);
 }
 
 [data-theme='light']
     .sl-markdown-content tbody tr:hover td:not(:where(.not-content *)) {
     background: rgba(8, 145, 178, 0.045);
+}
+
+/* First column: the name a reader looks up. Words and identifiers stay
+   whole (no hyphenation, no break inside a word). */
+.sl-markdown-content :is(th, td):first-child:not(:where(.not-content *)) {
+    hyphens: none;
+    overflow-wrap: normal;
+}
+
+/* Columns that hold sentences keep a readable line (about 22 characters in
+   the 593 px tablet column, about 27 on wide screens); a table that cannot
+   fit them scrolls inside its wrapper instead of squeezing the text. Measured
+   over all 328 tables: 12rem makes 46 of them scroll at 913 px (28 scroll
+   with no minimum), 17rem made 93. */
+.sl-markdown-content .ra-table-wrap :is(th, td).ra-col-prose {
+    min-width: 12rem;
+}
+
+@media (min-width: 72rem) {
+    .sl-markdown-content .ra-table-wrap :is(th, td).ra-col-prose {
+        min-width: 14rem;
+    }
+}
+
+/* Long tables: the wrapper becomes a box no taller than the space under the
+   site header, and the header row stays at its top while the rows scroll.
+   The box, not the page, is the scroll container: a header pinned to the
+   viewport cannot sit in a box that also scrolls sideways, and six long
+   tables do not fit the 593 px tablet column. A table shorter than the box
+   never scrolls. Phones keep the plain or stacked layout. */
+@media (min-width: 50rem) {
+    .sl-markdown-content .ra-table-wrap:has(> .ra-table-sticky) {
+        max-height: calc(100vh - var(--sl-nav-height) - 5rem);
+        overflow: auto;
+        border-block: 1px solid var(--ra-hair);
+    }
+
+    .sl-markdown-content .ra-table-wrap > .ra-table-sticky thead th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        /* Opaque: rows pass underneath. Same tint as other headers, laid on
+           the page background. Collapsed borders do not travel with a sticky
+           cell, so the lower edge is drawn as a shadow. */
+        background:
+            linear-gradient(rgba(139, 92, 246, 0.08), rgba(139, 92, 246, 0.08)),
+            var(--sl-color-bg);
+        box-shadow: inset 0 -1px 0 rgba(139, 92, 246, 0.3);
+    }
+
+    [data-theme='light']
+        .sl-markdown-content
+        .ra-table-wrap
+        > .ra-table-sticky
+        thead
+        th {
+        background:
+            linear-gradient(rgba(109, 40, 217, 0.05), rgba(109, 40, 217, 0.05)),
+            var(--sl-color-bg);
+        box-shadow: inset 0 -1px 0 rgba(109, 40, 217, 0.22);
+    }
+}
+
+/* Phones: a table that holds sentences becomes one card per row. The first
+   cell is the card's title; in tables with three or more columns the other
+   cells carry their column header as a small label (`data-label`, set at
+   build time). The header row stays available to screen readers. */
+@media (max-width: 40rem) {
+    .sl-markdown-content .ra-table-wrap:has(> .ra-table-prose) {
+        overflow: visible;
+    }
+
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose,
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose :is(tbody, tr, td) {
+        display: block;
+        width: auto;
+        min-width: 0;
+    }
+
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose tbody tr {
+        border: 1px solid var(--ra-hair);
+        border-radius: 10px;
+        padding: 0.8rem 0.9rem;
+    }
+
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose tbody tr + tr {
+        margin-top: 0.7rem;
+    }
+
+    [data-theme] .sl-markdown-content .ra-table-wrap > table.ra-table-prose tbody tr td {
+        border: 0;
+        padding: 0;
+        background: none;
+        hyphens: manual;
+    }
+
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose tbody tr td + td {
+        margin-top: 0.5rem;
+    }
+
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose td:first-child {
+        font-weight: 600;
+        color: var(--sl-color-white);
+    }
+
+    /* A card title may wrap; a 390 px card cannot hold every signature on one line. */
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose td:first-child code {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--sl-text-xs);
+        font-weight: 600;
+        color: var(--sl-color-gray-3);
+    }
+
+    .sl-markdown-content .ra-table-wrap > table.ra-table-prose td[data-empty] {
+        display: none;
+    }
+}
+
+/* ── Entry lists — reference members as headings and prose ─────
+   A method, option or flag whose description runs to a paragraph is not
+   table material. Inside `<div class="api-entries">` each member is a
+   heading (its name, with a stable anchor), an optional label line
+   (signature, default, type) and then normal prose at a reading width.
+   Markup and authoring rules: src/readable-tables.mjs.
+   Entry headings are h4, so the page's table of contents keeps listing
+   sections, not every member.
+   ─────────────────────────────────────────────────────────────── */
+/* Reading width: about 79 characters a line in the body face (measured). */
+.sl-markdown-content .api-entries > :is(p, ul, ol, blockquote) {
+    max-width: 37.5rem;
+}
+
+/* One ruled line above each entry: on Starlight's anchor wrapper around the
+   heading, or on the heading itself where heading links are off. */
+.sl-markdown-content
+    .api-entries
+    :is(.sl-heading-wrapper:has(> .api-entry-name), .api-entry-name:not(.sl-heading-wrapper *)) {
+    margin-top: 1.5rem;
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--ra-hair);
+}
+
+.sl-markdown-content .api-entries .api-entry-name {
+    font-size: var(--sl-text-base);
+    line-height: 1.45;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+/* The name reads as a signature line, not a chip: no pill, accent ink. */
+.sl-markdown-content .api-entries .api-entry-name code {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 0.95em;
+    color: var(--sl-color-text-accent);
+    overflow-wrap: anywhere;
+}
+
+.sl-markdown-content .api-entries .api-entry-meta {
+    margin-top: 0.4rem;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+}
+
+.sl-markdown-content .api-entries .api-entry-label {
+    font-style: normal;
+    color: var(--sl-color-gray-3);
+}
+
+/* A deep link to one member (`#withguardrailsoptions`) marks where it landed. */
+.sl-markdown-content .api-entries .api-entry-name:target code {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.3em;
 }
 
 /* ── Links ──────────────────────────────────────────────────── */
@@ -1253,8 +1458,7 @@ starlight-file-tree .comment {
 /* Dense reference tables remain usable on phones without shrinking code and
    method names to unreadable sizes. Only the table wrapper scrolls. */
 @media (max-width: 640px) {
-    .sl-markdown-content
-        :where(.sl-table-wrapper, .table-wrapper, figure.starlight-table) {
+    .sl-markdown-content .ra-table-wrap {
         margin-inline: 0;
         padding-bottom: 0.2rem;
     }

@@ -171,13 +171,31 @@ Cost tracking, observability, self-improvement, evaluation.
 
 Standalone showcase apps under `apps/examples/src/demos/` are not part of the numbered `index.ts` catalog above (they have no `run()` export). Each has its own usage notes and focused tests where provided.
 
-| Example | What it shows |
-|---------|---------------|
-| [halopedia-agent](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/halopedia-agent.ts) | Full-featured interactive research agent: 7 custom domain tools (search, page/section/table fetch, cross-entity compare, link-graph explore), persistent cross-session memory (`.withMemory()` + `find`/`recall`/`relate` meta-tools), `.withToolIntent()` for domain-tuned chat routing, `agent.session({ onOverflow })` for summarize-on-overflow history compaction, and `verifyCitations: true` to catch uncited/fabricated sources — run `bun run apps/examples/src/demos/halopedia-agent.ts` for a live Halo-lore REPL (requires Ollama) |
-| [local-vs-frontier](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/local-vs-frontier.ts) | Same builder chain run twice — a local 4B model and a frontier model complete the same tool-using task, only the provider/model line changes (see [demos/README.md](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/README.md) for GIF recording) |
-| [canonical-chat-session](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/canonical-chat-session.ts) | Reference `agent.session()` conversational loop |
-| [durable-resume](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/durable-resume.ts) | Crash-resume via `.withDurableRuns()` outside the eval-scoped `22-durable-hitl` example |
-| [island-survival](https://github.com/tylerjrbuell/reactive-agents-ts/tree/main/apps/examples/src/demos/island-sim) | Deterministic survival simulation with optional local world generation and camp-batched System One decisions; provider failures fall back to scripted moves |
+Each example and what it shows:
+
+<div class="api-entries">
+
+#### [halopedia-agent](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/halopedia-agent.ts)
+
+Full-featured interactive research agent: 7 custom domain tools (search, page/section/table fetch, cross-entity compare, link-graph explore), persistent cross-session memory (`.withMemory()` + `find`/`recall`/`relate` meta-tools), `.withToolIntent()` for domain-tuned chat routing, `agent.session({ onOverflow })` for summarize-on-overflow history compaction, and `verifyCitations: true` to catch uncited/fabricated sources — run `bun run apps/examples/src/demos/halopedia-agent.ts` for a live Halo-lore REPL (requires Ollama)
+
+#### [local-vs-frontier](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/local-vs-frontier.ts)
+
+Same builder chain run twice — a local 4B model and a frontier model complete the same tool-using task, only the provider/model line changes (see [demos/README.md](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/README.md) for GIF recording)
+
+#### [canonical-chat-session](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/canonical-chat-session.ts)
+
+Reference `agent.session()` conversational loop
+
+#### [durable-resume](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/durable-resume.ts)
+
+Crash-resume via `.withDurableRuns()` outside the eval-scoped `22-durable-hitl` example
+
+#### [island-survival](https://github.com/tylerjrbuell/reactive-agents-ts/tree/main/apps/examples/src/demos/island-sim)
+
+Deterministic survival simulation with optional local world generation and camp-batched System One decisions; provider failures fall back to scripted moves
+
+</div>
 
 ---
 

@@ -270,7 +270,6 @@ yield * eventBus.on('ReasoningStepCompleted', onStepComplete)
 | `AgentResumed`               | `agentId`, `taskId`                                                                |
 | `AgentStopped`               | `agentId`, `taskId`, `reason`                                                      |
 | `TaskCompleted`              | `taskId`, `success`                                                                |
-| `GatewayStarted`             | `agentId`, `timestamp`                                                             |
 | `GatewayEventReceived`       | `agentId`, `source`, `eventId`, `timestamp`                                        |
 | `ProactiveActionInitiated`   | `agentId`, `source`, `taskDescription`, `timestamp`                                |
 | `ProactiveActionCompleted`   | `agentId`, `source`, `success`, `tokensUsed`, `durationMs`, `timestamp`            |
@@ -286,6 +285,3 @@ yield * eventBus.on('ReasoningStepCompleted', onStepComplete)
 | `MemorySnapshot`             | `taskId`, `iteration`, `working`, `episodicCount`, `semanticCount`, `skillsActive` |
 | `ContextPressure`            | `taskId`, `utilizationPct`, `tokensUsed`, `tokensAvailable`, `level`               |
 | `TokenUsage`                 | `callId`, `tokensTotal`, `tokensIn?`, `tokensOut?`, `estimated`, `cacheReadTokensIn?`, `cacheCreationTokensIn?`, `model`, `provider`, `durationMs`, `costUsd?` (absent = price unknown, not free), `priceSource?`, `iteration?` |
-| `AgentHealthReport`          | `agentId`, `status`, `checks[]`, `uptimeMs`                                        |
-| `AgentConnected`             | `agentId`, `runId`, `cortexUrl`                                                    |
-| `AgentDisconnected`          | `agentId`, `runId`, `reason`                                                       |
