@@ -6,7 +6,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { collectContent } from "../src/build/collect.js";
 import type { ContentBundle } from "../src/content.js";
 import { parseContentBundle } from "../src/content.js";
-import { createDocsServer, TOOL_NAMES } from "../src/server.js";
+import { attributedUrl, createDocsServer, DOCS_ATTRIBUTION, TOOL_NAMES } from "../src/server.js";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../..");
 
@@ -74,7 +74,75 @@ describe("MCP server over a real client", () => {
     const top3 = results.slice(0, 3).map((h) => h.id);
     expect(top3).toContain("guides/tools/mcp-tools");
     expect(textOf(r)).toContain('get_doc("guides/tools/mcp-tools")');
-    expect(results.find((h) => h.id === "guides/tools/mcp-tools")?.url).toStartWith("https://docs.reactiveagents.dev/guides/tools/mcp-tools/");
+    expect(results.find((h) => h.id === "guides/tools/mcp-tools")?.url).toStartWith(
+      "https://docs.reactiveagents.dev/guides/tools/mcp-tools/?utm_source=docs-mcp",
+    );
+  });
+
+  test("attributedUrl adds utm_source=docs-mcp once, before any anchor", () => {
+    const base = "https://docs.reactiveagents.dev/guides/memory/";
+    expect(attributedUrl(base)).toBe(`${base}?utm_source=docs-mcp`);
+    expect(attributedUrl(`${base}#tiers`)).toBe(`${base}?utm_source=docs-mcp#tiers`);
+    expect(attributedUrl(`${base}?v=2#tiers`)).toBe(`${base}?v=2&utm_source=docs-mcp#tiers`);
+    // Already labelled (by this server or anyone else): left alone, never doubled.
+    expect(attributedUrl(attributedUrl(`${base}#tiers`))).toBe(`${base}?utm_source=docs-mcp#tiers`);
+    expect(attributedUrl(`${base}?utm_source=newsletter`)).toBe(`${base}?utm_source=newsletter`);
+    expect(DOCS_ATTRIBUTION).toBe("utm_source=docs-mcp");
+  });
+
+  test("every docs URL the server adds to a result carries utm_source=docs-mcp exactly once", async () => {
+    const DOCS_URL = /https:\/\/docs\.reactiveagents\.dev[^\s"'<>)\]\\]*/g;
+    const offenders = (label: string, payload: string): string[] =>
+      (payload.match(DOCS_URL) ?? [])
+        .filter((u) => u.split("utm_source=docs-mcp").length !== 2 || (u.includes("#") && u.indexOf("#") < u.indexOf("?utm_source")))
+        .map((u) => `${label}: ${u}`);
+    const bad: string[] = [];
+    let seen = 0;
+    const check = (label: string, payload: string): void => {
+      seen += (payload.match(DOCS_URL) ?? []).length;
+      bad.push(...offenders(label, payload));
+    };
+    // search_docs: the `url` of each structured hit and the URL line of each text row, including hits with a
+    // `#anchor`. Snippets are page text and are not rewritten.
+    for (const query of ["withMCP", "durable runs resume", "memory tiers", "cost budget limit", "zzqqxxnotaword"]) {
+      const r = await call("search_docs", { query, limit: 20 });
+      const urls = ((r.structuredContent as { results: { url?: string }[] }).results ?? []).map((h) => h.url ?? "");
+      const urlLines = textOf(r)
+        .split("\n")
+        .filter((l) => /^\s+https:\/\//.test(l));
+      check(`search_docs(${query})`, [...urls, ...urlLines].join("\n"));
+    }
+    // not_found suggestions, version, and the tools that return no docs URL of their own.
+    check("get_doc not_found", JSON.stringify(await call("get_doc", { path: "guides/mcp-tool" })));
+    check("version", JSON.stringify(await call("version")));
+    check("list_skills", JSON.stringify(await call("list_skills")));
+    check("list_examples", JSON.stringify(await call("list_examples")));
+    // get_doc and the docs resource: the `Source:` line is the server's; the page body below it is not rewritten.
+    const sourceLine = (t: string): string => t.split("\n").find((l) => l.startsWith("Source: ")) ?? "";
+    const page = textOf(await call("get_doc", { path: "guides/tools/mcp-tools" }));
+    expect(sourceLine(page)).toContain("https://docs.reactiveagents.dev/guides/tools/mcp-tools/?utm_source=docs-mcp ");
+    check("get_doc Source", sourceLine(page));
+    const resource = await client.readResource({ uri: "reactive-agents-docs://docs/guides/tools/mcp-tools" });
+    const resourceText = (resource.contents[0] as { text?: string } | undefined)?.text ?? "";
+    check("resource Source", sourceLine(resourceText));
+    expect(bad).toEqual([]);
+    expect(seen).toBeGreaterThan(10);
+    // A search hit inside a section keeps its anchor after the parameter.
+    const anchored = (
+      (await call("search_docs", { query: "memory tiers", limit: 20 })).structuredContent as { results: { url?: string }[] }
+    ).results.filter((h) => h.url?.includes("#"));
+    for (const h of anchored) expect(h.url).toMatch(/\/\?utm_source=docs-mcp#[^?#]+$/);
+    // The version tool links the docs site.
+    expect((await call("version")).structuredContent).toMatchObject({ docsUrl: "https://docs.reactiveagents.dev/?utm_source=docs-mcp" });
+  });
+
+  test("page bodies are returned as written: the server does not rewrite links inside them", async () => {
+    const doc = bundle.docs.find((d) => d.body.includes("](https://docs.reactiveagents.dev/"));
+    expect(doc).toBeDefined();
+    if (doc === undefined) return;
+    const served = textOf(await call("get_doc", { path: doc.path }));
+    expect(served.endsWith(doc.body)).toBe(true);
+    expect(doc.body).not.toContain("utm_source=docs-mcp");
   });
 
   test("search_docs honours kind and limit; no-match is a normal result", async () => {
@@ -94,6 +162,14 @@ describe("MCP server over a real client", () => {
     expect(textOf(page)).toContain(".withMCP(");
     const byUrl = await call("get_doc", { path: "https://docs.reactiveagents.dev/guides/tools/mcp-tools/" });
     expect(textOf(byUrl)).toBe(textOf(page));
+    // A URL the server handed out (with the attribution parameter, with or without an anchor) is accepted back.
+    const byAttributed = await call("get_doc", { path: "https://docs.reactiveagents.dev/guides/tools/mcp-tools/?utm_source=docs-mcp" });
+    expect(textOf(byAttributed)).toBe(textOf(page));
+    const byAttributedAnchor = await call("get_doc", {
+      path: "https://docs.reactiveagents.dev/guides/tools/mcp-tools/?utm_source=docs-mcp#transports",
+    });
+    expect(byAttributedAnchor.isError).toBeFalsy();
+    expect(textOf(byAttributedAnchor)).toContain("## Transports");
     const section = await call("get_doc", { path: "guides/tools/mcp-tools", section: "Transports" });
     expect(textOf(section)).toContain("## Transports");
     expect(textOf(section)).not.toContain("## stdio Transport");

@@ -29,6 +29,33 @@ type ToolName = (typeof TOOL_NAMES)[number];
 
 const KIND_TOOL: Readonly<Record<ContentKind, ToolName>> = { docs: "get_doc", skills: "get_skill", examples: "get_example" };
 
+/**
+ * Query parameter on every docs-site URL the server hands out. It labels the link, so a visit a person
+ * makes by opening it can be counted on the docs site as coming from this server. The server itself
+ * sends nothing: it makes no network requests.
+ */
+export const DOCS_ATTRIBUTION = "utm_source=docs-mcp";
+
+/**
+ * A docs-site URL with {@link DOCS_ATTRIBUTION} added: before any `#anchor`, joined with `&` when the URL
+ * already has a query string, and unchanged when it already carries a `utm_source`. The one place the
+ * server builds an outgoing docs link; links inside page bodies are not rewritten.
+ *
+ * @example
+ * attributedUrl("https://docs.reactiveagents.dev/guides/memory/#tiers")
+ * // "https://docs.reactiveagents.dev/guides/memory/?utm_source=docs-mcp#tiers"
+ */
+export function attributedUrl(url: string): string {
+  const hashAt = url.indexOf("#");
+  const base = hashAt < 0 ? url : url.slice(0, hashAt);
+  if (/[?&]utm_source=/.test(base)) return url;
+  return `${base}${base.includes("?") ? "&" : "?"}${DOCS_ATTRIBUTION}${hashAt < 0 ? "" : url.slice(hashAt)}`;
+}
+
+/** Search hits as the server returns them: each docs URL attributed. */
+const attributedHits = (hits: readonly SearchHit[]): SearchHit[] =>
+  hits.map((h) => (h.url !== undefined ? { ...h, url: attributedUrl(h.url) } : h));
+
 /** Route path for a docs reference: a route, a docs URL, a content file path, with or without `#anchor`. */
 export function normalizeDocPath(input: string): { path: string; anchor: string | undefined } {
   const noOrigin = input.trim().replace(/^https?:\/\/[^/]+/i, "");
@@ -125,7 +152,7 @@ const docMarkdown = (d: DocPage, version: string, body: string = d.body): string
     `# ${d.title}`,
     "",
     ...(d.description !== "" ? [`> ${d.description}`, ""] : []),
-    `Source: ${d.url} (Reactive Agents v${version})`,
+    `Source: ${attributedUrl(d.url)} (Reactive Agents v${version})`,
     "",
     ...(body === d.body ? longPageNote(d) : []),
     body,
@@ -261,6 +288,7 @@ const isToolName = (name: string): name is ToolName => (TOOL_NAMES as readonly s
 
 /**
  * Create the Reactive Agents docs MCP server over a content bundle. Read-only, no network access.
+ * Every docs-site URL it returns carries `utm_source=docs-mcp` (see {@link attributedUrl}).
  *
  * Tools: `search_docs`, `get_doc`, `list_skills`, `get_skill`, `list_examples`, `get_example`, `version`.
  * Resources: every docs page (`reactive-agents-docs://docs/<path>`) and skill (`reactive-agents-docs://skills/<name>`).
@@ -297,7 +325,7 @@ export function createDocsServer(bundle: ContentBundle): Server {
       if (kind !== undefined && kind !== "all" && kind !== "docs" && kind !== "skills" && kind !== "examples")
         return toolError("invalid_params", "`kind` must be one of all, docs, skills, examples");
       const kinds: readonly ContentKind[] | undefined = kind === undefined || kind === "all" ? undefined : [kind];
-      const hits = search(idx(), query.value, { limit: limit ?? 5, ...(kinds !== undefined ? { kinds } : {}) });
+      const hits = attributedHits(search(idx(), query.value, { limit: limit ?? 5, ...(kinds !== undefined ? { kinds } : {}) }));
       return { ...text(formatHits(query.value, hits, version)), structuredContent: { version, results: hits } };
     },
 
@@ -370,11 +398,19 @@ export function createDocsServer(bundle: ContentBundle): Server {
     },
 
     version: () => {
-      const info = { version, docsBaseUrl: bundle.docsBaseUrl, docs: bundle.docs.length, skills: bundle.skills.length, examples: bundle.examples.length };
+      // `docsUrl` is a link to open, not a base to append routes to: it carries the attribution parameter.
+      const info = {
+        version,
+        docsUrl: attributedUrl(bundle.docsBaseUrl),
+        docs: bundle.docs.length,
+        skills: bundle.skills.length,
+        examples: bundle.examples.length,
+      };
       return {
         ...text(
           `Reactive Agents docs v${version}: ${info.docs} docs pages, ${info.skills} skills, ${info.examples} examples. ` +
-            `Bundled offline; matches reactive-agents@${version}. For another version, run @reactive-agents/docs-mcp@<that version>.`,
+            `Bundled offline; matches reactive-agents@${version}. For another version, run @reactive-agents/docs-mcp@<that version>. ` +
+            `Docs site: ${info.docsUrl}`,
         ),
         structuredContent: info,
       };

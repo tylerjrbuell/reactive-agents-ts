@@ -59,17 +59,23 @@ MCP tools (all read-only):
 | `get_doc(path, section?)` | You want a docs page as markdown, or one section of it. `path` is a route (`guides/tools/mcp-tools`) or a docs URL. |
 | `list_skills()` / `get_skill(name)` | You want a task recipe (for example `tool-creation`, `mcp-tool-integration`). |
 | `list_examples(query?)` / `get_example(path)` | You want runnable code. |
-| `version()` | You check which framework version the content is pinned to. |
+| `version()` | You check which framework version the content is pinned to. Also returns content counts and a link to the docs site (`docsUrl`). |
 
 Docs pages and skills are also MCP resources: `reactive-agents-docs://docs/<path>` and `reactive-agents-docs://skills/<name>`. A missing page, skill or example returns an `isError` result with `structuredContent.error.code` `not_found` and the closest matches.
 
-Exports: `createDocsServer(bundle)`, `loadBundledContent()`, `loadContentFile(path)`, `search(index, query)`, `buildSearchIndex(bundle)`.
+Exports: `createDocsServer(bundle)`, `loadBundledContent()`, `loadContentFile(path)`, `search(index, query)`, `buildSearchIndex(bundle)`, `attributedUrl(url)`.
+
+## Privacy
+
+The server makes no network requests. It reads the content bundled in the package and answers over stdio; it has no telemetry, no beacon and no update check.
+
+Every `docs.reactiveagents.dev` URL the server itself returns (the `url` of a `search_docs` hit, the `Source:` line of `get_doc`, the `docsUrl` of `version`) ends with `?utm_source=docs-mcp`. The parameter only labels the link. If a person later opens that link in a browser, the docs site can count the visit as coming from this server. Nothing is sent unless someone opens the link, and the link carries no query text, no project data and no identifier. Links inside a page's markdown body are returned as written. `get_doc` accepts a URL with or without the parameter.
 
 ## Limitations
 
 - Keyword search (BM25), not semantic search. API names and specific words work best. A misspelled word of five or more letters falls back to the closest indexed word.
 - Results have a relevance floor: a query the content cannot answer returns few or no results instead of a padded list.
-- The example index holds runnable entry files from `apps/examples/src` only. Tests, READMEs, the inner modules of multi-file demos, examples that document a missing feature (expected to fail) and maintainer probes are left out.
+- The example index holds runnable entry files from `apps/examples/src` only. Tests, READMEs and the inner modules of multi-file demos are left out. Files that document a missing feature (expected to fail) and maintainer probes live in `apps/examples/internal`, which is not indexed.
 - `get_doc` returns a page whole. A page over 20,000 characters starts with a note that lists its sections; pass `section` to read one.
 - Content is fixed at build time. Install the version that matches your `reactive-agents` dependency.
 

@@ -21,4 +21,14 @@ export {
   type SkillEntry,
 } from "./content.js";
 export { buildSearchIndex, search, tokenize, type ContentKind, type SearchHit, type SearchIndex, type SearchOptions } from "./search.js";
-export { createDocsServer, normalizeDocPath, normalizeExamplePath, RESOURCE_SCHEME, SERVER_NAME, TOOL_NAMES, TOOLS } from "./server.js";
+export {
+  attributedUrl,
+  createDocsServer,
+  DOCS_ATTRIBUTION,
+  normalizeDocPath,
+  normalizeExamplePath,
+  RESOURCE_SCHEME,
+  SERVER_NAME,
+  TOOL_NAMES,
+  TOOLS,
+} from "./server.js";

@@ -152,6 +152,9 @@ const INTERNAL_PROBE = /^live (\w+ )?probe\b/i;
  *
  * Markers are read from the header comment only: a working example that mentions `xfail` in its body stays.
  *
+ * Expected-failure files and maintainer probes live in `apps/examples/internal/`, outside the indexed
+ * folder, so rules 4 and 5 normally match nothing. They stay as a guard for a file put in the wrong place.
+ *
  * @param path Path relative to `apps/examples/src`, with `/` separators.
  * @param source File contents.
  * @param demoDirs Directories (relative, `/` separators) that contain an `index.ts`.

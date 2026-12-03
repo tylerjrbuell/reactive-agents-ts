@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -118,13 +118,23 @@ describe("example index holds only runnable, user-facing entry files", () => {
     expect(bundle.examples.filter((e) => e.summary.trim() === "").map((e) => e.path)).toEqual([]);
   });
 
-  test("every example the runner registry marks expectsFail is excluded", () => {
-    // apps/examples/index.ts is the runner; `expectsFail: true` marks an example that documents a gap.
+  test("every example the runner registry marks expectsFail lives outside the indexed folder", () => {
+    // apps/examples/index.ts is the runner; `expectsFail: true` marks a file that documents a missing feature.
+    // Those files live in apps/examples/internal/, which the index never reads (it reads apps/examples/src).
     const registry = readFileSync(resolve(REPO_ROOT, "apps/examples/index.ts"), "utf8");
-    const expectsFail = [...registry.matchAll(/path:\s*'\.\/src\/([^']+)',\s*\n\s*expectsFail:\s*true/g)].map((m) => m[1] ?? "");
+    const expectsFail = [...registry.matchAll(/path:\s*'\.\/([^']+)',\s*\n\s*expectsFail:\s*true/g)].map((m) => m[1] ?? "");
     expect(expectsFail.length).toBeGreaterThan(0);
-    const indexed = new Set(bundle.examples.map((e) => e.path));
-    expect(expectsFail.filter((p) => indexed.has(p))).toEqual([]);
+    expect(expectsFail.filter((p) => !p.startsWith("internal/expected-failure/"))).toEqual([]);
+    expect(expectsFail.filter((p) => !existsSync(resolve(REPO_ROOT, "apps/examples", p)))).toEqual([]);
+    const indexedNames = new Set(bundle.examples.map((e) => e.path.slice(e.path.lastIndexOf("/") + 1)));
+    expect(expectsFail.filter((p) => indexedNames.has(p.slice(p.lastIndexOf("/") + 1)))).toEqual([]);
+  });
+
+  test("apps/examples/src holds no expected-failure or maintainer-probe file", () => {
+    // The header-marker rules stay as a guard: a file that carries a marker is excluded and fails this test,
+    // which says to move it to apps/examples/internal/.
+    const misplaced = collectExamples(EXAMPLES_DIR).excluded.filter((x) => x.reason === "expected-failure" || x.reason === "internal-probe");
+    expect(misplaced).toEqual([]);
   });
 
   test("collectExamples reports each excluded file with one reason", () => {
@@ -134,8 +144,10 @@ describe("example index holds only runnable, user-facing entry files", () => {
     expect(reasonOf.get("demos/island-sim/engine/tick.ts")).toBe("demo-module");
     expect(reasonOf.get("demos/island-sim/engine/tick.test.ts")).toBe("test-file");
     expect(reasonOf.get("tools/README.md")).toBe("readme");
-    expect(reasonOf.get("interaction/hitl-approval-gate.ts")).toBe("expected-failure");
-    expect(reasonOf.get("reasoning/finalize-probe.ts")).toBe("internal-probe");
+    // Both now have a header comment that says what they show.
+    expect(examples.map((e) => e.path)).toContain("demos/halopedia-agent.ts");
+    expect(examples.map((e) => e.path)).toContain("demos/island-sim/index.ts");
+    expect(excluded.filter((x) => x.reason === "no-summary")).toEqual([]);
     expect(reasonOf.size).toBe(excluded.length);
     expect(examples.filter((e) => reasonOf.has(e.path))).toEqual([]);
     // Most of apps/examples/src is not an entry file: the index stays the smaller part.
@@ -182,7 +194,14 @@ describe("results never carry an excluded-class file and never pad", () => {
   });
 
   test("an excluded file is not served by get_example", async () => {
-    for (const path of ["interaction/hitl-approval-gate.ts", "demos/island-sim/engine/tick.test.ts", "tools/README.md"])
+    const paths = [
+      "interaction/hitl-approval-gate.ts",
+      "internal/expected-failure/hitl-approval-gate.ts",
+      "apps/examples/internal/probes/critique-probe.ts",
+      "demos/island-sim/engine/tick.test.ts",
+      "tools/README.md",
+    ];
+    for (const path of paths)
       expect((await call("get_example", { path })).isError).toBe(true);
   });
 
