@@ -1,9 +1,0 @@
----
-"@reactive-agents/reasoning": patch
----
-
-Tool disclosure has a default per model tier again, and the tool schema allocator (disclosure `"auto"`) bills its whole tools array.
-
-- **Default per tier.** `local` and `mid` default to `"auto"`, the allocator. It replaces their removed `index` and `hybrid` defaults, and in the A/B it showed no regression and fewer tokens. `large` and `frontier` default to `"discover"`. On those tiers `"auto"` stays an explicit choice, because its ablation gate returned OPT-IN (wiki/Research/Harness-Reports/2026-12-01-tool-schema-allocator-ablation-rerun.md). The table is `CONTEXT_PROFILES[tier].toolDisclosureMode`, read through the new `defaultToolDisclosureMode(profile, providerName)`. With no tier, it uses the kernel's own fallback: `local` on Ollama, else `mid`. `contextProfile.toolDisclosureMode`, `.withTools({ disclosure })`, the harness switches and the `RA_*` flags still override it. When no tier default applies, the built-in fallback is `"discover"`: `RA_TOOL_INDEX` now defaults off and `RA_TOOL_DISCOVERY` on.
-- **Index stubs count toward the budget.** On native function calling, the allocator's index tools ship as parameterless stubs. Their tokens are now part of `spent`. Stubs are kept in relevance order while they fit. The first stub that does not fit is dropped, and so is every stub after it. A dropped tool is not on the wire and not in the prompt, but a call by its name still resolves. `tool-surface-resolved` gives the reason: "past the tool-schema budget".
-- **A successful call keeps its size.** A tool that succeeded at compact (or as a stub) is now pinned at compact. Before, it was pinned at its full schema. A tool that needed promotion to full after an argument error stays full once it succeeds. Other pin signals still ship full: required, focused, discovered and the agent's own tools.

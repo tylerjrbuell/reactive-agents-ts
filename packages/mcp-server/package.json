@@ -1,6 +1,6 @@
 {
   "name": "@reactive-agents/mcp-server",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "description": "Expose a Reactive Agents agent as an MCP server, callable from Claude Desktop, Cursor, Codex and any MCP host",
   "keywords": [
     "ai",
@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@reactive-agents/runtime-shim": "0.19.1",
+    "@reactive-agents/runtime-shim": "0.20.0",
     "jose": "^6.2.2"
   },
   "devDependencies": {
