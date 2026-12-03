@@ -22,6 +22,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Layer, ManagedRuntime } from "effect";
+import { budgetLimit, timeoutAfter } from "@reactive-agents/compose";
 import { ReactiveAgents } from "../src/builder.js";
 import type { ReactiveAgent } from "../src/reactive-agent.js";
 import { RunController } from "../src/run-controller.js";
@@ -263,6 +264,65 @@ describe("a run that ended failed is resumable", () => {
     });
   });
 
+  // The public `terminatedBy` narrows a budget stop to `max_iterations` and a
+  // timeout to `guard_stop`; the stop record must name the real cause (read
+  // from the kernel's raw terminal reason), so a host never tells the user a
+  // spent token budget was the iteration limit. The tool returns nothing, so
+  // no tool result can ship as the answer and the stop leaves the run failed.
+  const stopOfLoopingRun = async (dir: string, configure: (b: ReturnType<typeof ReactiveAgents.create>) => ReturnType<typeof ReactiveAgents.create>, sleepMs = 0) => {
+    const agent = await configure(
+      ReactiveAgents.create()
+        .withName("stop-cause-subject")
+        .withTestScenario([{ toolCall: { name: "read-tool", args: { q: "a" } } }] as never)
+        .withTools({
+          tools: [{
+            definition: toolDef("read-tool"),
+            handler: () => sleepMs > 0
+              ? Effect.map(Effect.promise(() => new Promise((resolve) => setTimeout(resolve, sleepMs))), () => "")
+              : Effect.succeed(""),
+          }],
+        })
+        .withReasoning({ defaultStrategy: "reactive" })
+        .withMaxIterations(8)
+        .withDurableRuns({ dir, checkpointEvery: 1 }),
+    ).build();
+    try {
+      const result = await agent.run(TASK);
+      return { result, row: await rowOf(agent, result.runId!) };
+    } finally {
+      await agent.dispose();
+    }
+  };
+
+  it("a spent token budget (.withBudget): kind budget, reason budget_exceeded, not max_iterations", async () => {
+    await withTempDir(async (dir) => {
+      const { result, row } = await stopOfLoopingRun(dir, (b) => b.withBudget({ tokenLimit: 1 }));
+      expect(result.success).toBe(false);
+      expect(result.terminatedBy).toBe("max_iterations");
+      expect(result.stop).toMatchObject({ kind: "budget", reason: "budget_exceeded" });
+      expect(row?.stop).toMatchObject({ kind: "budget", reason: "budget_exceeded" });
+      expect(row?.status).toBe("failed");
+    });
+  }, 20000);
+
+  it("a budgetLimit() killswitch stop: kind budget, reason names the budget", async () => {
+    await withTempDir(async (dir) => {
+      const { result } = await stopOfLoopingRun(dir, (b) => b.compose(budgetLimit({ maxTokens: 1 }) as never));
+      expect(result.success).toBe(false);
+      expect(result.stop?.kind).toBe("budget");
+      expect(result.stop?.reason).toStartWith("budget-limit:tokens:");
+    });
+  }, 20000);
+
+  it("a timeoutAfter() killswitch stop: kind timeout, not error", async () => {
+    await withTempDir(async (dir) => {
+      const { result, row } = await stopOfLoopingRun(dir, (b) => b.compose(timeoutAfter({ wallClock: "50ms" }) as never), 120);
+      expect(result.success).toBe(false);
+      expect(result.stop).toMatchObject({ kind: "timeout", reason: "timeout-after:50ms" });
+      expect(row?.status).toBe("failed");
+    });
+  }, 20000);
+
   it("resumeRun with options refuses a run that already completed", async () => {
     await withTempDir(async (dir) => {
       const agent = await agentOf(dir, { read: 0, write: 0 }, FIRST_RUN);
@@ -435,6 +495,27 @@ describe("the pure rules", () => {
     const outcome = { extensions: { terminalOutcome: { terminatedBy: "stop_requested" } } } as never;
     expect(classifyEnd({ success: false, terminatedBy: "end_turn", metadata: outcome }, "user-stopped")).toEqual({ kind: "user-stopped", reason: "user-stopped" });
     expect(classifyEnd({ success: false, terminatedBy: "end_turn", metadata: outcome }, undefined)?.kind).toBe("error");
+  });
+
+  it("classifyEnd: a failed run's kind and reason come from the kernel's raw terminal reason, the public enum is the fallback", () => {
+    const raw = (terminatedBy: string) => ({ extensions: { terminalOutcome: { terminatedBy } } }) as never;
+    const budgetError = "budget_exceeded: tokens 12 ≥ tokenLimit 1";
+    expect(classifyEnd({ success: false, terminatedBy: "max_iterations", error: budgetError, metadata: raw("budget_exceeded") }, undefined))
+      .toEqual({ kind: "budget", reason: "budget_exceeded" });
+    expect(classifyEnd({ success: false, terminatedBy: "max_iterations", metadata: raw("budget-limit:cost:0.0900/0.08") }, undefined))
+      .toEqual({ kind: "budget", reason: "budget-limit:cost:0.0900/0.08" });
+    expect(classifyEnd({ success: false, terminatedBy: "max_iterations", metadata: raw("max_iterations") }, undefined))
+      .toEqual({ kind: "budget", reason: "max_iterations" });
+    expect(classifyEnd({ success: false, terminatedBy: "max_iterations", metadata: raw("max-iterations:5") }, undefined))
+      .toEqual({ kind: "budget", reason: "max_iterations" });
+    expect(classifyEnd({ success: false, terminatedBy: "guard_stop", metadata: raw("timeout-after:50ms") }, undefined))
+      .toEqual({ kind: "timeout", reason: "timeout-after:50ms" });
+    // No raw reason: the public enum decides, as before.
+    expect(classifyEnd({ success: false, terminatedBy: "max_iterations", error: budgetError }, undefined))
+      .toEqual({ kind: "budget", reason: "max_iterations" });
+    // A failure cause written only in prose is never classified from that prose.
+    expect(classifyEnd({ success: false, terminatedBy: "end_turn", error: "request timeout after a budget check" }, undefined))
+      .toEqual({ kind: "error", reason: "request timeout after a budget check" });
   });
 
   it("prepareResume: user stop adds a plain continue; error adds nothing; the note and cap pass through", () => {

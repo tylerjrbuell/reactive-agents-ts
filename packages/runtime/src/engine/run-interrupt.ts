@@ -84,12 +84,27 @@ const kernelTerminalReason = (result: EndedRun): string | undefined => {
   return typeof reason === "string" ? reason : undefined;
 };
 
-/** The kind a failed result ended as: a spent budget, a timeout, or an error. */
-const failureKind = (terminatedBy: string | undefined): RunStopKind => {
-  const reason = terminatedBy ?? "";
-  if (/max_iterations|budget/.test(reason)) return "budget";
-  if (/timeout|timed_out/.test(reason)) return "timeout";
-  return "error";
+/**
+ * What a failed result ended as: a spent iteration cap, a spent token or cost
+ * budget, a timeout, or an error. Read from the kernel's raw terminal reason
+ * when the result carries one, else from the public `terminatedBy`. The public
+ * value is a closed set that narrows a budget stop to `max_iterations` and a
+ * killswitch timeout to `guard_stop` (or `end_turn` once the run's last answer
+ * is discarded), so only the raw reason tells them apart.
+ *
+ * Reasons are stable codes a host can word: `max_iterations` for the cap (also
+ * the `maxIterations()` killswitch's `max-iterations:N`), the raw budget code
+ * (`budget_exceeded`, or the `budgetLimit()` killswitch's
+ * `budget-limit:tokens:used/max` / `budget-limit:cost:...`), the raw timeout
+ * code (`timeout-after:50ms`). An error keeps the result's error text. The
+ * prose in `error` is never classified.
+ */
+const failureOf = (result: EndedRun): Interruption => {
+  const ended = kernelTerminalReason(result) ?? result.terminatedBy ?? "";
+  if (ended === "max_iterations" || ended.startsWith("max-iterations:")) return { kind: "budget", reason: "max_iterations" };
+  if (/budget/.test(ended)) return { kind: "budget", reason: ended };
+  if (/timeout|timed_out/.test(ended)) return { kind: "timeout", reason: ended };
+  return { kind: "error", reason: result.error ?? result.terminatedBy ?? "the run failed" };
 };
 
 /**
@@ -110,12 +125,8 @@ export const classifyEnd = (
   const loop = result.loopStop ?? summaryOfRelayedLoopStop(result);
   // A controller early stop can still ship a good answer (`success: true`): that run completed, the record only says why the loop ended.
   if (loop !== undefined && result.success !== true) return { kind: "loop", reason: loop.reason, stop: { ...loop, kind: "loop" } };
-  if (result.success === false) {
-    const kind = failureKind(result.terminatedBy);
-    // A spent iteration cap keeps its stable code, so a host can word it apart from a token/cost budget (`kind` stays "budget" for both).
-    const reason = kind === "budget" && result.terminatedBy === "max_iterations" ? "max_iterations" : (result.error ?? result.terminatedBy ?? "the run failed");
-    return { kind, reason };
-  }
+  // A spent iteration cap and a spent token/cost budget are both kind "budget"; the reason code tells a host which one.
+  if (result.success === false) return failureOf(result);
   return undefined;
 };
 
