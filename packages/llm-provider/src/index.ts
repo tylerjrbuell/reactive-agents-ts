@@ -353,6 +353,12 @@ export {
   createLLMProviderLayer,
   createLLMProviderLayerWithConfig,
 } from "./runtime.js";
+export {
+  LLM_PROVIDER_LAYER_NAMES,
+  LLM_PROVIDER_NAMES,
+  type ProviderLayerName,
+  type LLMProviderName,
+} from "./provider-layer-select.js";
 
 // ─── Thinking / Reasoning Budget ───
 export {

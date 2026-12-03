@@ -35,7 +35,25 @@ export const LLM_PROVIDER_LAYER_NAMES: ReadonlyArray<ProviderLayerName> = [
   "xai",
 ];
 
-const isProviderLayerName = (name: string): name is ProviderLayerName =>
+/**
+ * A provider name `createLLMProviderLayer` accepts: a built-in provider layer
+ * name or `"test"` (the deterministic test provider).
+ */
+export type LLMProviderName = ProviderLayerName | "test";
+
+/**
+ * Every provider name `createLLMProviderLayer` accepts: the provider layer
+ * names in documented order, then `"test"`. This is exactly the
+ * `validProviders` list its `UnknownProviderError` carries, so callers that
+ * validate a provider name up front (e.g. a build check) agree with the
+ * provider layer. Names outside this list (such as `"custom"`) fail.
+ */
+export const LLM_PROVIDER_NAMES: ReadonlyArray<LLMProviderName> = [
+  ...LLM_PROVIDER_LAYER_NAMES,
+  "test",
+];
+
+const isProviderLayerName =(name: string): name is ProviderLayerName =>
   Object.prototype.hasOwnProperty.call(PROVIDER_LAYERS, name);
 
 /**

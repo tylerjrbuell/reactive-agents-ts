@@ -71,6 +71,25 @@ describe("unknown provider name fails with a typed error (no fallthrough to loca
     expect([...err.validProviders]).toEqual([...LLM_PROVIDER_LAYER_NAMES]);
   });
 
+  it("the public LLM_PROVIDER_NAMES export equals the validProviders createLLMProviderLayer's error carries", async () => {
+    const pub = await import("../src/index.js");
+    const result = await Effect.runPromise(
+      Effect.either(
+        reportedProvider.pipe(
+          Effect.provide(createLLMProviderLayer("custom" as FactoryName)),
+        ),
+      ),
+    );
+    expect(Either.isLeft(result)).toBe(true);
+    if (Either.isRight(result)) return;
+    const err = result.left;
+    if (err._tag !== "UnknownProviderError") throw err;
+    expect([...pub.LLM_PROVIDER_NAMES]).toEqual([...err.validProviders]);
+    expect([...pub.LLM_PROVIDER_LAYER_NAMES]).toEqual([...LLM_PROVIDER_LAYER_NAMES]);
+    expect(pub.LLM_PROVIDER_NAMES).toContain("test");
+    expect(pub.LLM_PROVIDER_NAMES).not.toContain("custom");
+  });
+
   it("an inherited object key (e.g. \"toString\") is not a provider", async () => {
     const result = await Effect.runPromise(
       Effect.either(

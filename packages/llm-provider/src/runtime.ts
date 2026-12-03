@@ -1,7 +1,8 @@
 import { Effect, Layer } from "effect";
 import { LLMConfig, LLMConfigFromEnv, readLLMConfigFromEnv } from "./llm-config.js";
 import { LLMService } from "./llm-service.js";
-import { LLM_PROVIDER_LAYER_NAMES, selectProviderLayer } from "./provider-layer-select.js";
+import { LLM_PROVIDER_NAMES, selectProviderLayer } from "./provider-layer-select.js";
+import type { LLMProviderName, ProviderLayerName } from "./provider-layer-select.js";
 import { PromptManagerLive } from "./prompt-manager.js";
 import { TestLLMServiceLayer } from "./testing.js";
 import type { TestTurn } from "./testing.js";
@@ -62,7 +63,7 @@ const makeCircuitBreakerLayer = (config?: Partial<CircuitBreakerConfig>) =>
  * falls back to another provider.
  */
 export const createLLMProviderLayer = (
-  provider: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test" = "anthropic",
+  provider: LLMProviderName = "anthropic",
   testScenario?: TestTurn[],
   model?: string,
   modelParams?: { thinking?: boolean; thinkingOptions?: import("./thinking/index.js").ThinkingOptions; temperature?: number; maxTokens?: number; numCtx?: number; seed?: number; ollamaTimeoutMs?: number; ollamaKeepAlive?: string | number; baseUrl?: string; apiKey?: string; headers?: Record<string, string> },
@@ -108,7 +109,7 @@ export const createLLMProviderLayer = (
     : LLMConfigFromEnv;
 
   // Unknown name → a layer failing with UnknownProviderError, never a fallback.
-  const providerLayer = selectProviderLayer(provider, [...LLM_PROVIDER_LAYER_NAMES, "test"]);
+  const providerLayer = selectProviderLayer(provider, LLM_PROVIDER_NAMES);
 
   const baseProviderLayer = providerLayer.pipe(Layer.provide(configLayer));
 
@@ -137,7 +138,7 @@ export const createLLMProviderLayer = (
  */
 export const createLLMProviderLayerWithConfig = (
   config: typeof LLMConfig.Service,
-  provider: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" = "anthropic",
+  provider: ProviderLayerName = "anthropic",
 ) => {
   const configLayer = Layer.succeed(LLMConfig, config);
 
