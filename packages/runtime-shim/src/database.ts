@@ -97,6 +97,49 @@ function createStubDatabase(): DatabaseConstructor {
   return StubDatabase as unknown as DatabaseConstructor;
 }
 
+/** True for the one warning Node emits when `node:sqlite` is first loaded. */
+function isSqliteExperimentalWarning(warning: unknown, typeOrOptions: unknown): boolean {
+  const message =
+    typeof warning === "string" ? warning : warning instanceof Error ? warning.message : "";
+  if (!message.startsWith("SQLite is an experimental feature")) return false;
+  const type =
+    warning instanceof Error
+      ? warning.name
+      : typeof typeOrOptions === "string"
+        ? typeOrOptions
+        : typeof typeOrOptions === "object" && typeOrOptions !== null && "type" in typeOrOptions
+          ? typeOrOptions.type
+          : undefined;
+  return type === "ExperimentalWarning";
+}
+
+/**
+ * Requires `node:sqlite` without Node's `ExperimentalWarning: SQLite is an
+ * experimental feature` reaching stderr.
+ *
+ * Node raises that warning through `process.emitWarning`, synchronously, the
+ * first time the module loads. For the duration of that one `require` call
+ * `process.emitWarning` is replaced by a filter that drops exactly that
+ * warning and forwards every other one unchanged; the original function is
+ * put back in `finally`, so nothing stays patched. Warnings raised before or
+ * after the load (deprecations, other experimental features) are not touched.
+ */
+function requireNodeSqliteQuietly(): unknown {
+  const original = process.emitWarning;
+  const filtered = function (this: unknown, ...args: unknown[]): void {
+    if (isSqliteExperimentalWarning(args[0], args[1])) return;
+    Reflect.apply(original, this, args);
+  };
+  process.emitWarning = filtered as typeof process.emitWarning;
+  try {
+    return nodeRequire()("node:sqlite");
+  } finally {
+    // Restore only our own filter: if something else replaced it meanwhile,
+    // leave that replacement in place.
+    if (process.emitWarning === filtered) process.emitWarning = original;
+  }
+}
+
 function loadDatabase(): DatabaseConstructor {
   if (isBun) {
     try {
@@ -112,7 +155,7 @@ function loadDatabase(): DatabaseConstructor {
     // non-functional DatabaseSync (no working .exec) — that surfaced as
     // "this.db.exec is not a function" at runtime. Probe an in-memory
     // instance and fall back to the no-op stub if it isn't usable.
-    const mod = nodeRequire()("node:sqlite") as {
+    const mod = requireNodeSqliteQuietly() as {
       DatabaseSync: new (path: string, opts?: unknown) => NodeSqliteDatabase;
     };
     const probe = new mod.DatabaseSync(":memory:");
@@ -137,10 +180,11 @@ function resolveDatabase(): DatabaseConstructor {
  * 22.5+, an in-memory no-op stub where neither works).
  *
  * The backend loads lazily on the first `new Database(...)`, not at import.
- * Node prints `ExperimentalWarning: SQLite is an experimental feature` the
+ * Node raises `ExperimentalWarning: SQLite is an experimental feature` the
  * moment `node:sqlite` is loaded, so an eager load made every importer of the
- * package (agents with no memory, `rax-diagnose`) print it. The warning now
- * appears only when a database is actually opened.
+ * package (agents with no memory, `rax-diagnose`) print it. That one warning
+ * is also filtered out while the module loads (see `requireNodeSqliteQuietly`),
+ * so opening a database prints nothing. No other process warning is affected.
  *
  * The constructor returns the backend's own instance, so prototype checks
  * against `Database` do not hold; type against `DatabaseLike` instead.

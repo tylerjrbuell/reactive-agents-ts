@@ -79,3 +79,30 @@ test.skipIf(!hasNodeSqlite)(
     expect(r.stdout).toContain(`[{"id":7}]`);
   },
 );
+
+// Opening a database must not print Node's SQLite ExperimentalWarning: it was
+// the first line every Node user saw. The suppression has to be narrow: only
+// that one warning, only while `node:sqlite` loads. Any other process warning
+// (a deprecation, another experimental feature in user code) still prints, and
+// `process.emitWarning` is the original function again afterwards.
+test.skipIf(!hasNodeSqlite)(
+  "opening a Database under Node prints no SQLite ExperimentalWarning and keeps every other warning",
+  () => {
+    const r = runNode(
+      `const { Database } = await import(${JSON.stringify(bundle)});\n` +
+        `const original = process.emitWarning;\n` +
+        `const db = new Database(":memory:");\n` +
+        `db.exec("CREATE TABLE t (id INTEGER)");\n` +
+        `db.close();\n` +
+        `if (process.emitWarning !== original) throw new Error("process.emitWarning was not restored");\n` +
+        `process.emitWarning("unrelated-deprecation-marker", "DeprecationWarning");\n` +
+        `process.emitWarning("unrelated-experimental-marker", "ExperimentalWarning");\n` +
+        `console.log("opened");\n`,
+    );
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("opened");
+    expect(r.stderr).not.toContain("SQLite is an experimental feature");
+    expect(r.stderr).toContain("DeprecationWarning: unrelated-deprecation-marker");
+    expect(r.stderr).toContain("ExperimentalWarning: unrelated-experimental-marker");
+  },
+);
