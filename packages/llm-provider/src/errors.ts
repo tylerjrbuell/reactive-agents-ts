@@ -166,6 +166,22 @@ export class OllamaAuthError extends Data.TaggedError("OllamaAuthError")<{
 }> {}
 
 /**
+ * A provider name that no built-in provider layer answers to (for example the
+ * typo `"anthroipc"`). Raised when the layer from `createLLMProviderLayer` /
+ * `createLLMProviderLayerWithConfig` is built, so an unknown name can never
+ * fall through to another provider and run against the wrong target. Like
+ * {@link ModelDiscoveryError} it is deliberately NOT part of {@link LLMErrors}:
+ * it is a configuration fault, not a provider call failure.
+ */
+export class UnknownProviderError extends Data.TaggedError("UnknownProviderError")<{
+  readonly message: string;
+  /** The provider name as given. */
+  readonly provider: string;
+  /** Every name the factory accepts, in its documented order. */
+  readonly validProviders: ReadonlyArray<string>;
+}> {}
+
+/**
  * Union of all LLM error types.
  */
 export type LLMErrors =

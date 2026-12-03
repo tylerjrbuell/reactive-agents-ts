@@ -346,7 +346,7 @@ export {
   type ListProviderModelsOptions,
   type ResolvedProviderModels,
 } from "./model-discovery.js";
-export { ModelDiscoveryError, OllamaAuthError } from "./errors.js";
+export { ModelDiscoveryError, OllamaAuthError, UnknownProviderError } from "./errors.js";
 
 // ─── Runtime ───
 export {

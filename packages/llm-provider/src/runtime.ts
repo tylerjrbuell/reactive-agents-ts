@@ -1,11 +1,7 @@
 import { Effect, Layer } from "effect";
 import { LLMConfig, LLMConfigFromEnv, readLLMConfigFromEnv } from "./llm-config.js";
 import { LLMService } from "./llm-service.js";
-import { AnthropicProviderLive } from "./providers/anthropic.js";
-import { OpenAIProviderLive, GroqProviderLive, XAIProviderLive } from "./providers/openai.js";
-import { LocalProviderLive } from "./providers/local.js";
-import { GeminiProviderLive } from "./providers/gemini.js";
-import { LiteLLMProviderLive } from "./providers/litellm.js";
+import { LLM_PROVIDER_LAYER_NAMES, selectProviderLayer } from "./provider-layer-select.js";
 import { PromptManagerLive } from "./prompt-manager.js";
 import { TestLLMServiceLayer } from "./testing.js";
 import type { TestTurn } from "./testing.js";
@@ -60,6 +56,10 @@ const makeCircuitBreakerLayer = (config?: Partial<CircuitBreakerConfig>) =>
  *
  * Test provider (`provider === "test"`) never reaches the circuit-breaker
  * wrapper — it short-circuits earlier in this function.
+ *
+ * An unknown provider name (e.g. a typo) yields a layer that fails with
+ * `UnknownProviderError` (bad value + valid names) when built; it never
+ * falls back to another provider.
  */
 export const createLLMProviderLayer = (
   provider: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test" = "anthropic",
@@ -107,20 +107,8 @@ export const createLLMProviderLayer = (
     ? Layer.sync(LLMConfig, () => LLMConfig.of({ ...readLLMConfigFromEnv(), ...configOverrides }))
     : LLMConfigFromEnv;
 
-  const providerLayer =
-    provider === "anthropic"
-      ? AnthropicProviderLive
-      : provider === "openai"
-        ? OpenAIProviderLive
-        : provider === "gemini"
-          ? GeminiProviderLive
-          : provider === "litellm"
-            ? LiteLLMProviderLive
-            : provider === "groq"
-              ? GroqProviderLive
-              : provider === "xai"
-                ? XAIProviderLive
-                : LocalProviderLive;
+  // Unknown name → a layer failing with UnknownProviderError, never a fallback.
+  const providerLayer = selectProviderLayer(provider, [...LLM_PROVIDER_LAYER_NAMES, "test"]);
 
   const baseProviderLayer = providerLayer.pipe(Layer.provide(configLayer));
 
@@ -153,20 +141,8 @@ export const createLLMProviderLayerWithConfig = (
 ) => {
   const configLayer = Layer.succeed(LLMConfig, config);
 
-  const providerLayer =
-    provider === "anthropic"
-      ? AnthropicProviderLive
-      : provider === "openai"
-        ? OpenAIProviderLive
-        : provider === "gemini"
-          ? GeminiProviderLive
-          : provider === "litellm"
-            ? LiteLLMProviderLive
-            : provider === "groq"
-              ? GroqProviderLive
-              : provider === "xai"
-                ? XAIProviderLive
-                : LocalProviderLive;
+  // Unknown name → a layer failing with UnknownProviderError, never a fallback.
+  const providerLayer = selectProviderLayer(provider);
 
   const baseProviderLayer = providerLayer.pipe(Layer.provide(configLayer));
 

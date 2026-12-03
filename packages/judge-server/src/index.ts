@@ -7,6 +7,7 @@ import {
   type JudgmentAnswers,
   type QuestionSpecs,
 } from "@reactive-agents/judgment";
+import type { UnknownProviderError } from "@reactive-agents/llm-provider";
 import { secureServe, isMain } from "@reactive-agents/runtime-shim";
 import { JudgeRequest, type ReproducibilityMetadata } from "./contract.js";
 import { handleJudgeRequest } from "./handler.js";
@@ -124,7 +125,7 @@ export const startServer = async (config: ServerConfig): Promise<ServerHandle> =
 
   const judgeEngine = config.judgeEngine ?? "llm";
 
-  const llmLayer: Layer.Layer<JudgeLLMService> =
+  const llmLayer: Layer.Layer<JudgeLLMService, UnknownProviderError> =
     config.judgeLayer === "live" ? buildJudgeLayer(resolveLiveLayerConfig()) : StubJudgeLayer;
   const judgmentLayer: Layer.Layer<JudgmentService> =
     config.judgeLayer === "live" ? buildJudgmentLayer() : StubJudgmentLayer;

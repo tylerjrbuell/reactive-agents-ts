@@ -19,7 +19,7 @@
 import { Layer, Effect } from "effect";
 import { JudgeLLMService } from "@reactive-agents/eval";
 import { LLMService } from "@reactive-agents/llm-provider";
-import { createLLMProviderLayer } from "@reactive-agents/llm-provider";
+import { createLLMProviderLayer, type UnknownProviderError } from "@reactive-agents/llm-provider";
 import { JudgmentService, makeJevBackend, makeJudgmentServiceLive, withEvents } from "@reactive-agents/judgment";
 import { EventBusLive } from "@reactive-agents/core";
 
@@ -65,8 +65,14 @@ export const resolveLiveLayerConfig = (): LiveLayerConfig => {
  * signature today. The Tag separation is the load-bearing piece (Rule 4); the
  * code path is naturally distinct because the SUT and the judge live in
  * different processes.
+ *
+ * The error channel carries `UnknownProviderError`: the provider stack fails
+ * with it at layer build when `config.provider` names no provider layer, and
+ * the error stays typed so callers see it instead of a silent fallback.
  */
-export const buildJudgeLayer = (config: LiveLayerConfig): Layer.Layer<JudgeLLMService> => {
+export const buildJudgeLayer = (
+  config: LiveLayerConfig,
+): Layer.Layer<JudgeLLMService, UnknownProviderError> => {
   const providerLayer = createLLMProviderLayer(config.provider, undefined, config.model);
   const adapter = Layer.effect(
     JudgeLLMService,
@@ -97,7 +103,7 @@ export const buildJudgeLayer = (config: LiveLayerConfig): Layer.Layer<JudgeLLMSe
  * no other composition root in the codebase wires `.withJudgment()` yet).
  * judge-server is a standalone process, so it gets its own self-contained
  * `EventBusLive` instance here — the returned Layer requires nothing
- * external, matching `buildJudgeLayer`'s `Layer.Layer<JudgeLLMService>`
+ * external, matching `buildJudgeLayer`'s `Layer.Layer<JudgeLLMService, UnknownProviderError>`
  * (no leaked requirements) above.
  */
 export const buildJudgmentLayer = (): Layer.Layer<JudgmentService> =>
