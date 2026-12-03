@@ -31,7 +31,7 @@ bun add @reactive-agents/vue
 # or: npm install @reactive-agents/vue
 ```
 
-Vue 3. Import the stylesheet once, at the app root, then import blocks from the `./components` subpath:
+Vue 3.2 or later. Import the stylesheet once, at the app root, then import blocks from the `./components` subpath:
 
 <!-- docs-skip-typecheck -->
 ```ts
@@ -41,7 +41,7 @@ import { ApprovalCard, Composer, Toaster, createToaster } from "@reactive-agents
 
 | Subpath | Holds |
 |---|---|
-| `@reactive-agents/vue` | The composables (`useAgentStream`, `useAgent`, `useStructuredObject`) |
+| `@reactive-agents/vue` | The streaming composables (`useAgentStream`, `useAgent`, `useStructuredObject`) and, from 0.20.1, the [durable-run composables](#durable-run-composables) (`useRun`, `useResumableRun` and four more) |
 | `@reactive-agents/vue/components` | The drop-in blocks on this page |
 | `@reactive-agents/vue/markdown` | `Markdown`, `renderMarkdown`, `sanitizeMarkdownHtml`, `decorateRendered` (optional peers, below) |
 | `@reactive-agents/vue/styles.css` | The `--ra-*` token sheet plus the block rules |
@@ -208,6 +208,89 @@ import { Markdown } from "@reactive-agents/vue/markdown";
 ```
 
 Props: `markdown`, `showCopy`, `codeCopy`, `headingIds`, `math`, `render`, `icons`, `labels`. Events: `rendered` (with the container, after each render) and `copy` (with `{ kind, ok }`). Sanitising is always on, with the same allow-lists and link policy as the Svelte binding: scripts, images, frames, forms, `class`, `style` and `on*` attributes never reach the page, and links keep `href` only for http(s), mailto and in-page anchors. Display math renders only through a `math` function you pass (its output is trusted, not re-sanitised). `render` replaces the whole pipeline and must sanitise. Rendering needs a DOM; the server and the first paint show the raw text.
+
+## Durable-run composables
+
+From 0.20.1 the package root exports composables for durable runs: a run that pauses on an approval gate or a question, survives a page reload and can be picked up again. They need Vue 3.2 or later (the package's `vue` peer range is `>=3.2.0`). Each is a thin reactive wrapper over `@reactive-agents/ui-core` and takes the same option names as the React hook of the same name.
+
+| Composable | Options | Returns |
+|---|---|---|
+| `useRun` | `endpoint`, `fetchImpl?`, `objectMode?`, `auto?: { prompt, body? }`, `attach?: { runId, cursor? }` | `state` (a read-only ref of the ui-core `RunState`), `run(prompt, body?)`, `cancel()`, `reattach(runId, cursor?)` |
+| `useResumableRun` | `endpoint`, `runId`, `cursor?`, `fetchImpl?`, `objectMode?` | The same as `useRun`; it reattaches to `runId` once mounted |
+| `useInteractions` | `interactionEndpoint`, `fetchImpl?` | `respond(runId, interactionId, value)`, plus the read-only refs `pending` and `error` |
+| `useTaskInbox` | `endpoint`, `fetchImpl?`, `pollMs?` | Read-only refs `runs`, `loading` and `error`, plus `refresh()` |
+| `useRunCost(state)` | The `state` ref, a getter or a plain `RunState` | A computed `{ tokens, usd }` |
+| `useRunSteps(state)` | The same | A computed list of `StepEntry` rows |
+
+The root also re-exports the two ui-core requests that resume a waiting run: `respondToInteraction` answers a question (`state.pendingInteraction`) and `decideApproval` approves or denies an approval gate (`state.pendingApproval`). Both resolve to `{ success, output, error? }` and do not reject on a failed request.
+
+How they behave:
+
+- `state` is replaced whole on every stream event. The fields you will read most are `status` (`"idle"`, `"streaming"`, `"awaiting-interaction"`, `"awaiting-approval"`, `"completed"`, `"error"` or `"cancelled"`), `text`, `output`, `runId`, `lastSeq`, `pendingApproval`, `pendingInteraction`, `cost` and `error`. [Agentic UI Core](/features/agentic-ui-core/) documents the state and the stream it is built from.
+- `auto` and `attach` start after the component mounts, so a server render opens no stream. `attach` wins when both are set.
+- The stream is aborted when the component (or the effect scope that called the composable) is disposed. `cancel()` aborts the stream and sets the status to `"cancelled"`; it does not stop the run on the server.
+- `useTaskInbox` fetches once after mount, then every `pollMs` milliseconds when you set it. A failed refresh keeps the last list and sets `error`.
+
+### Example: approve a tool call, and reattach after a reload
+
+This is the body of a `<script setup lang="ts">` block. It starts a run, shows a pending approval, sends the decision with `decideApproval` and reattaches to the run so the rest of the stream arrives. The run id is kept in `localStorage`, so a reload in the middle of the run (or while it waits on the approval) reattaches with `useResumableRun`.
+
+```ts
+import { ref, watch } from "vue";
+import { decideApproval, useResumableRun, useRun, useRunCost } from "@reactive-agents/vue";
+
+const endpoint = "/api/agent";
+const saved = localStorage.getItem("runId");
+
+// After a reload, reattach to the saved run. Otherwise wait for run().
+const { state, run, reattach } = saved ? useResumableRun({ endpoint, runId: saved }) : useRun({ endpoint });
+const cost = useRunCost(state);
+const failure = ref<string | null>(null);
+
+watch(
+  () => [state.value.runId, state.value.status] as const,
+  ([runId, status]) => {
+    if (status === "completed") localStorage.removeItem("runId");
+    else if (runId) localStorage.setItem("runId", runId);
+  },
+);
+
+const decide = async (decision: "approve" | "deny", reason?: string) => {
+  const gate = state.value.pendingApproval;
+  if (!gate) return;
+  const result = await decideApproval({
+    endpoint: "/api/approval",
+    runId: gate.runId,
+    gateId: gate.gateId,
+    decision,
+    reason,
+  });
+  if (!result.success) {
+    failure.value = result.error ?? "The decision was not sent.";
+    return;
+  }
+  // The stream ended when the run paused. Reattach to follow the resumed run.
+  reattach(gate.runId, state.value.lastSeq);
+};
+```
+
+```vue
+<template>
+  <button :disabled="state.status === 'streaming'" @click="run('Write the summary to notes.md')">Run</button>
+  <p style="white-space: pre-wrap">{{ state.text }}</p>
+
+  <div v-if="state.status === 'awaiting-approval' && state.pendingApproval">
+    <p>Allow {{ state.pendingApproval.toolName }}?</p>
+    <button @click="decide('approve')">Approve</button>
+    <button @click="decide('deny', 'Not now')">Deny</button>
+  </div>
+
+  <p v-if="failure">{{ failure }}</p>
+  <small>{{ cost.tokens }} tokens</small>
+</template>
+```
+
+`/api/agent` and `/api/approval` are your own routes. `/api/agent` must serve a durable run: `POST` starts one and `GET /api/agent/<runId>?cursor=N` replays the events after `N`. [Durable Human-in-the-Loop](/guides/durable-hitl/) covers the server side: the approval policy, the durable store and approving or denying from any process. To draw the approval with the drop-in block in place of the two buttons, pass the pending approval to `ApprovalCard` ([above](#approval-and-question-cards)). For a question, call `respond` from `useInteractions` with `state.pendingInteraction`.
 
 ## Stability
 

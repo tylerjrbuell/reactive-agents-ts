@@ -46,7 +46,7 @@ The shape is the same everywhere. Each step links to the page that holds the ful
    - Vue: `useAgentStream` or `useAgent` from `@reactive-agents/vue`
    - Svelte: `createAgentStream` or `createAgent` from `@reactive-agents/svelte`
 
-   Each exposes the streamed text, a status and a `run` function. Examples per framework are in [Web Integration](/guides/web-integration/).
+   Each exposes the streamed text, a status and a `run` function. For a run that pauses on an approval or survives a reload, use `useRun` (React, and Vue from 0.20.1) or `createRun` (Svelte). Examples per framework are in [Web Integration](/guides/web-integration/).
 3. **Components.** Import the stylesheet once (`@reactive-agents/<framework>/styles.css`), map the `--ra-*` variables to your theme, and import blocks from `@reactive-agents/<framework>/components`. The components own no store and make no request: you pass state down and handle events. Start with the [Composer](/features/agentic-ui-composer/).
 
 ## Package map
@@ -57,10 +57,10 @@ All names below were checked against each package's `src/index.ts` and subpath e
 |---|---|---|
 | `@reactive-agents/ui-core` | Headless, Effect-free, browser-safe core | Wire protocol types, `connectRunStream`, `initialRunState` and `reduceRunState`, turn-trace and status helpers, cost and time formatters, `uiTreeSchema`, `fetchInbox`, a `./testing` subpath |
 | `@reactive-agents/react` | React 18+ binding | Hooks `useAgentStream`, `useAgent`, `useRun`, `useResumableRun`, `useInteractions`, `useTaskInbox`, `useRunCost`, `useRunSteps`; blocks `AgentPrompt`, `ChoiceCard`, `ApprovalGate`, `TaskInbox`, `CostMeter`, `StepTimeline`, `AgentSurface`, `AgentDevtools`; subpaths `./components`, `./markdown`, `./styles.css`, `./testing` |
-| `@reactive-agents/vue` | Vue 3 binding | Composables `useAgentStream`, `useAgent`, `useStructuredObject`; subpaths `./components` (Composer, SlashMenu, cards, config shell, toasts, context views, a `vTooltip` directive), `./markdown`, `./styles.css` |
+| `@reactive-agents/vue` | Vue 3.2+ binding | Composables `useAgentStream`, `useAgent`, `useStructuredObject`; from 0.20.1 `useRun`, `useResumableRun`, `useInteractions`, `useTaskInbox`, `useRunCost`, `useRunSteps`; subpaths `./components`, `./markdown`, `./styles.css` |
 | `@reactive-agents/svelte` | Svelte binding (stores work on Svelte 4+; the components are Svelte 5) | Stores `createAgentStream`, `createAgent`, `createStructuredStream`, `createRun`, `createResumableRun`, `createInteractions`, `runCost`, `runSteps`; subpaths `./components`, `./markdown`, `./styles.css`, `./testing` |
 
-The binding roots differ. The run, resumable-run and interaction rails (durable human-in-the-loop) are exported from the React and Svelte roots today. The Vue root exports `useAgentStream`, `useAgent` and `useStructuredObject`, plus the shared formatters. If you need the durable rails in Vue, build on `ui-core` directly.
+All three binding roots export the run, resumable-run and interaction rails (durable human-in-the-loop). The Vue root has them from 0.20.1, which also raised its peer floor to Vue 3.2; the reference and an approval example are in [Durable-run composables](/features/agentic-ui-vue-blocks/#durable-run-composables). The Svelte root has no inbox store; call `fetchInbox` from `ui-core` there.
 
 Markdown rendering lives on its own `./markdown` subpath because it needs optional peer dependencies.
 

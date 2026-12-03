@@ -104,6 +104,49 @@ const { output, loading, error: err, run: fetch } = useAgent("/api/agent");
 </template>
 ```
 
+Durable runs (from 0.20.1; needs Vue 3.2 or later). Same option names as the React hooks; state comes back as read-only refs:
+
+```ts
+import {
+  useRun, useResumableRun, useInteractions, useTaskInbox, useRunCost, useRunSteps,
+  decideApproval, respondToInteraction,
+} from "@reactive-agents/vue";
+
+// A resumable run. Options: endpoint, fetchImpl?, objectMode?, auto?: { prompt, body? }, attach?: { runId, cursor? }
+const {
+  state,     // Readonly<Ref<RunState>>: status, runId, text, output, lastSeq, pendingApproval, pendingInteraction, cost, error
+  run,       // (prompt: string, body?: Record<string, unknown>) => void
+  cancel,    // () => void: aborts the stream; the server-side run is not stopped
+  reattach,  // (runId: string, cursor?: number) => void
+} = useRun({ endpoint: "/api/agent" });
+// state.value.status: "idle" | "streaming" | "awaiting-interaction" | "awaiting-approval" | "completed" | "error" | "cancelled"
+
+// After a reload: reattach once mounted. Same return as useRun.
+const resumed = useResumableRun({ endpoint: "/api/agent", runId: "run_123", cursor: 0 });
+
+// Approval gate: send the decision, then reattach (the stream ended when the run paused).
+const decide = async (decision: "approve" | "deny") => {
+  const gate = state.value.pendingApproval; // { runId, gateId, toolName, args, subAgent? }
+  if (!gate) return;
+  const result = await decideApproval({ endpoint: "/api/approval", runId: gate.runId, gateId: gate.gateId, decision });
+  if (result.success) reattach(gate.runId, state.value.lastSeq); // result: { success, output, error? }, never rejects
+};
+
+// Pending question (state.value.pendingInteraction): respond never rejects; pending and error are refs.
+const { respond, pending, error } = useInteractions({ interactionEndpoint: "/api/interaction" });
+// respond(runId, interactionId, value) => Promise<{ success: boolean; output: string }>
+// Without the composable: respondToInteraction({ endpoint, runId, interactionId, value })
+
+// The user's durable runs: refs runs (InboxRun[]: runId, task, status, updatedAt), loading, error; refresh().
+const inbox = useTaskInbox({ endpoint: "/api/inbox", pollMs: 5000 });
+
+// Read-only views; each takes the state ref, a getter or a plain RunState and returns a computed ref.
+const cost = useRunCost(state);   // { tokens, usd }
+const steps = useRunSteps(state); // StepEntry[]
+```
+
+`auto` and `attach` start after mount (a server render opens no stream); the stream is aborted when the component is unmounted. Full page: `/features/agentic-ui-vue-blocks/#durable-run-composables`.
+
 ### Svelte stores
 
 ```svelte
@@ -310,7 +353,7 @@ The server route can pass content parts to `agent.runStream()` or `session.chat(
 | Package | Exports |
 |---------|---------|
 | `@reactive-agents/react` | `useAgent`, `useAgentStream`; drop-in blocks at `/components`, Markdown at `/markdown`, `styles.css` |
-| `@reactive-agents/vue` | `useAgent`, `useAgentStream`; drop-in blocks at `/components`, Markdown at `/markdown`, `styles.css` |
+| `@reactive-agents/vue` | `useAgent`, `useAgentStream`; from 0.20.1 `useRun`, `useResumableRun`, `useInteractions`, `useTaskInbox`, `useRunCost`, `useRunSteps`, `decideApproval`, `respondToInteraction` (Vue 3.2+); drop-in blocks at `/components`, Markdown at `/markdown`, `styles.css` |
 | `@reactive-agents/svelte` | `createAgent`, `createAgentStream` |
 | `@reactive-agents/runtime` | `AgentStream` (server-side SSE adapter) |
 

@@ -23,7 +23,7 @@ Reactive Agents includes first-class support for streaming agent output into Rea
 2. **Client** — A hook/composable/store consumes the SSE stream and exposes reactive state
 
 :::tip[Beyond streaming]
-The examples below cover token streaming. All three bindings sit on the headless [`@reactive-agents/ui-core`](/features/agentic-ui-core/) engine, which also powers **resumable** streams (survive a reload via cursor reattach), **durable** [human-in-the-loop](/guides/durable-hitl/) (`useRun`/`createRun` expose `pendingInteraction`/`pendingApproval`; answer with `respondToInteraction`/`decideApproval`), **safe generative UI** (`uiTreeSchema`/`AgentSurface`), and **zero-token testing** (`recordRunFixture`/`mockAgentEndpoint`). See the [Agentic UI Core reference](/features/agentic-ui-core/) for the full surface.
+The examples below cover token streaming. All three bindings sit on the headless [`@reactive-agents/ui-core`](/features/agentic-ui-core/) engine, which also powers **resumable** streams (survive a reload via cursor reattach), **durable** [human-in-the-loop](/guides/durable-hitl/) (`useRun` in React, `useRun` in Vue from 0.20.1 and `createRun` in Svelte expose `pendingInteraction`/`pendingApproval`; answer with `respondToInteraction`/`decideApproval`), **safe generative UI** (`uiTreeSchema`/`AgentSurface`), and **zero-token testing** (`recordRunFixture`/`mockAgentEndpoint`). See the [Agentic UI Core reference](/features/agentic-ui-core/) for the full surface.
 :::
 
 ## Server Setup
@@ -300,6 +300,10 @@ const { output, loading, error, run } = useAgent("/api/agent");
   <p v-if="output">{{ output }}</p>
 </template>
 ```
+
+### Durable runs
+
+From 0.20.1 (Vue 3.2 or later) the package also exports `useRun`, `useResumableRun`, `useInteractions`, `useTaskInbox`, `useRunCost` and `useRunSteps` for runs that pause on an approval or a question and survive a reload. The reference and a worked approval example are in [Durable-run composables](/features/agentic-ui-vue-blocks/#durable-run-composables).
 
 ## Svelte
 
