@@ -1,7 +1,8 @@
 import { describe, it, expect } from "bun:test";
 import { Effect } from "effect";
-import type { JudgmentAnswer, JudgmentAnswers, JudgmentService } from "@reactive-agents/judgment";
-import { hasExactJudgmentAnswerKeys } from "./judgment-answers.js";
+import { JudgmentTimeout } from "@reactive-agents/judgment";
+import type { JudgmentAnswer, JudgmentService } from "@reactive-agents/judgment";
+import { hasExactJudgmentAnswerKeys, listModelsUnsupported } from "./judgment-answers.js";
 import { scoreDimensionsViaJudgment, JUDGMENT_SCORED_DIMENSIONS } from "../src/services/judgment-dimensions.js";
 
 const PARAMS = { input: "What is 2+2?", actualOutput: "4", expectedOutput: "4" };
@@ -11,6 +12,7 @@ describe("scoreDimensionsViaJudgment", () => {
     let callCount = 0;
     let lastQuestionIds: string[] = [];
     const judgment: JudgmentService["Type"] = {
+      listModels: listModelsUnsupported,
       ask: (input) => {
         callCount += 1;
         lastQuestionIds = Object.keys(input.questions);
@@ -38,6 +40,7 @@ describe("scoreDimensionsViaJudgment", () => {
   it("skips non-jev-capable dimensions (e.g. cost-efficiency) — never asked, never in the result map", async () => {
     let lastQuestionIds: string[] = [];
     const judgment: JudgmentService["Type"] = {
+      listModels: listModelsUnsupported,
       ask: (input) => {
         lastQuestionIds = Object.keys(input.questions);
         const answers: Record<string, JudgmentAnswer> = {};
@@ -61,7 +64,8 @@ describe("scoreDimensionsViaJudgment", () => {
 
   it("returns an empty map (never a fabricated score) when the batch fails", async () => {
     const judgment: JudgmentService["Type"] = {
-      ask: () => Effect.fail({ _tag: "JudgmentTimeout", message: "slow", timeoutMs: 1 } as never),
+      listModels: listModelsUnsupported,
+      ask: () => Effect.fail(new JudgmentTimeout({ message: "slow", timeoutMs: 1 })),
     };
 
     const result = await Effect.runPromise(
@@ -73,6 +77,7 @@ describe("scoreDimensionsViaJudgment", () => {
 
   it("drops a dimension whose answer isn't score-shaped, without dropping the others", async () => {
     const judgment: JudgmentService["Type"] = {
+      listModels: listModelsUnsupported,
       ask: (input) => {
         const answers = {
           accuracy: { kind: "score", value: 2, probabilities: {}, confidence: 0.9, calibrated: true },
@@ -95,9 +100,10 @@ describe("scoreDimensionsViaJudgment", () => {
   it("no jev-capable dimensions requested short-circuits without calling ask()", async () => {
     let called = false;
     const judgment: JudgmentService["Type"] = {
+      listModels: listModelsUnsupported,
       ask: () => {
         called = true;
-        return Effect.succeed({} as JudgmentAnswers);
+        return Effect.die(new Error("ask() must not run when no dimension is judgment-scored"));
       },
     };
 
