@@ -137,7 +137,7 @@ describe("plan events", () => {
     expect(planFromChecklist(snap, { ...meta, findings: f }).findings).toEqual(f);
     expect(planFromChecklist(snap, meta)).not.toHaveProperty("findings");
     expect(planFromChecklist(snap, { ...meta, findings: [] })).not.toHaveProperty("findings");
-    expect(isPlanEmpty({ steps: [], findings: f })).toBe(true);
+    expect(isPlanEmpty(planFromChecklist(snap, { ...meta, findings: f }))).toBe(true);
   });
 
   it("carry an optional sessionId", async () => {

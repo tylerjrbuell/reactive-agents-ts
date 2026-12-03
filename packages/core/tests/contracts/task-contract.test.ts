@@ -94,7 +94,7 @@ describe("toolsToExpose — bridge to bench runner withTools()", () => {
       ],
       success: { type: "regex", pattern: "x" },
     };
-    expect(toolsToExpose(c).sort()).toEqual(["file-read", "find"]);
+    expect([...toolsToExpose(c)].sort()).toEqual(["file-read", "find"]);
   });
 
   it("auto-adds file-read when fixtures are declared and no explicit file-read", () => {

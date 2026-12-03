@@ -40,6 +40,6 @@ describe("ToolCallStarted / ToolCallCompleted initiator", () => {
   it("rejects any other initiator at the type level", () => {
     // @ts-expect-error "model" is not a valid initiator (absent means model-requested)
     const bad: ToolStarted = { ...started, initiator: "model" };
-    expect(bad.initiator).toBe("model");
+    expect<string | undefined>(bad.initiator).toBe("model");
   });
 });

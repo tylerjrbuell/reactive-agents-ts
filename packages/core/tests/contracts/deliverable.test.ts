@@ -86,7 +86,7 @@ describe("Deliverable — typed channel into state.output", () => {
     );
     expect(d.source).toBe("harness_synthesis");
     if (d.source === "harness_synthesis") {
-      expect(d.synthesisCall.callId).toBe("synth-1");
+      expect(d.synthesisCall?.callId).toBe("synth-1");
       expect(d.assembled).toHaveLength(2);
     }
     expect(deliverableToContent(d)).toBe("chunk 1\n\nchunk 2");

@@ -59,6 +59,6 @@ describe("channel router event contract pins", () => {
   test("LlmCallPurpose has no 'ack': the retired model-ack side call left no producer", () => {
     // @ts-expect-error "ack" was the retired model-ack side call's purpose (never released).
     const purpose: LlmCallPurpose = "ack";
-    expect(purpose).toBe("ack");
+    expect<string>(purpose).toBe("ack");
   });
 });

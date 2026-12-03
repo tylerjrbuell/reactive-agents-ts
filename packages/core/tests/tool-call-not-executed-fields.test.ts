@@ -41,6 +41,6 @@ describe("ToolCallCompleted notExecuted / failureKind", () => {
   it("rejects an unknown failure kind at the type level", () => {
     // @ts-expect-error "crashed" is not a ToolCallFailureKind
     const bad: ToolCompleted = { ...base, failureKind: "crashed" };
-    expect(bad.failureKind).toBe("crashed");
+    expect<string | undefined>(bad.failureKind).toBe("crashed");
   });
 });

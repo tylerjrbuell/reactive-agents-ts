@@ -145,7 +145,7 @@ function sourceSlotDeclarations(): { file: string; names: string[] }[] {
 }
 
 /** Names declared more than once across `decls` (each repeated name listed once). */
-function duplicateDeclaredSlotNames(decls: readonly { names: readonly string[] }[]): string[] {
+function duplicateDeclaredSlotNames(decls: readonly { file: string; names: readonly string[] }[]): string[] {
   const seen = new Set<string>();
   const dup = new Set<string>();
   for (const name of decls.flatMap((d) => d.names)) (seen.has(name) ? dup : seen).add(name);

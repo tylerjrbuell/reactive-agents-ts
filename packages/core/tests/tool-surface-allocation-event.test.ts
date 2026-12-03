@@ -58,6 +58,6 @@ describe("tool surface allocation event fields", () => {
     // @ts-expect-error not a reason
     const badReason: ToolAllocationReason = "relevant";
     expect([presentations.length, reasons.length, modes.length]).toEqual([3, 8, 3]);
-    expect([badPresentation, badReason]).toEqual(["hidden", "relevant"]);
+    expect<readonly string[]>([badPresentation, badReason]).toEqual(["hidden", "relevant"]);
   });
 });

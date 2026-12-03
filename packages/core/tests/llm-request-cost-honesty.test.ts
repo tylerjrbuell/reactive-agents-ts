@@ -36,7 +36,7 @@ describe("LLMRequestCompleted cost honesty", () => {
     expect(all).toHaveLength(4);
     // @ts-expect-error — not a PriceSource member
     const bad: PriceSource = "guessed";
-    expect(bad).toBe("guessed");
+    expect<string>(bad).toBe("guessed");
   });
 });
 

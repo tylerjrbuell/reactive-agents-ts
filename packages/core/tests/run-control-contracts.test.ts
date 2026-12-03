@@ -47,7 +47,7 @@ describe("run control contracts", () => {
       effectId: "fx-t-2-0",
     };
     expect(outcome.status).toBe("interrupted");
-    expect(bare.status).toBe(record.status);
+    expect(record.status).toBe(bare.status);
   });
 
   it("RunControlRequested and RunControlApplied are AgentEvent members", async () => {
