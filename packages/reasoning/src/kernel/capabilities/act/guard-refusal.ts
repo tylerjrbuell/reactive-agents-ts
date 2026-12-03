@@ -26,6 +26,8 @@ export interface GuardRefusal {
   readonly guard?: string;
   /** A cached replay of an earlier successful result (`duplicateGuard`), not a denial. */
   readonly replay?: true;
+  /** Trace data the refusing guard saw (e.g. `repetition_guard`'s counts and threshold); merged into the event's metadata. */
+  readonly detail?: Readonly<Record<string, unknown>>;
 }
 
 /** A missing tool is a hard failure; every other refusal answers the call successfully. */
@@ -66,7 +68,7 @@ export function refuseGuardedCall(
       guard: refusal.guard ?? UNNAMED_GUARD,
       outcome: replay ? "redirect" : "block",
       reason: refusal.observation,
-      metadata: { toolName: call.name, toolCallId: call.id },
+      metadata: { ...refusal.detail, toolName: call.name, toolCallId: call.id },
     });
     return pair;
   });

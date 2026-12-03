@@ -37,6 +37,8 @@ export type GuardOutcome =
        * as a success and the guard event as a `redirect`, not a `block`.
        */
       readonly replay?: true;
+      /** Trace data the refusing guard saw (counts, threshold, target); merged into the `guard-fired` event's metadata. */
+      readonly detail?: Readonly<Record<string, unknown>>;
     };
 
 export type Guard = (
@@ -692,14 +694,64 @@ export const repetitionGuard: Guard = (tc, state, input) => {
     ? ` The harness has shown you everything it has on requirement "${stalledRequirement[0]}"; this line of evidence is exhausted.`
     : "";
   const yieldNote = noNewInformation ? ` Its last ${NO_YIELD_STREAK} results added no new information.` : "";
-  const nudge = `⚠️ You have already called ${tc.name} ${priorCallsOfSameTool} times. Stop repeating this tool.${yieldNote}${missingHint}${stallSuffix}`;
+  // The refusal names what was repeated (guard no-harm audit 2026-12-02 / F5,
+  // c8 run 01M8V79VPYMZQFK1YSK1282VHX): "called file-write 6 times. Stop
+  // repeating this tool" counted six writes to six files and told the model to
+  // stop a tool whose other targets still run. A targeted call names its
+  // target, how many of the tool's calls hit it, and the step where these
+  // exact arguments ran; the leading count sentence keeps its shape (trace
+  // attribution parses it).
+  const repeat = repeatedTarget(tc, state);
+  const repeatNote = repeat === undefined
+    ? " Stop repeating this tool."
+    : ` ${repeat.targetCalls} of them were on ${repeat.label}${repeat.identicalStep === undefined ? "" : `, with these exact arguments at step ${repeat.identicalStep}`}. Stop repeating this call; a ${tc.name} call on a target it has not used yet still runs.`;
+  const nudge = `⚠️ You have already called ${tc.name} ${priorCallsOfSameTool} times.${repeatNote}${yieldNote}${missingHint}${stallSuffix}`;
 
   return {
     pass: false,
     guard: "repetition_guard",
     observation: nudge,
+    // Trace data for the `guard-fired` event: what the count rule saw.
+    detail: {
+      priorCalls: priorCallsOfSameTool,
+      threshold,
+      backstop,
+      noNewInformation,
+      ...(repeat === undefined ? {} : { target: repeat.label, targetCalls: repeat.targetCalls }),
+      ...(repeat?.identicalStep === undefined ? {} : { identicalStep: repeat.identicalStep }),
+    },
   };
 };
+
+/** Longest target label a repetition refusal quotes. */
+const TARGET_LABEL_MAX = 80;
+
+/**
+ * The target a refused repeat hit: its label (the `path` for `file-edit`, else
+ * the target signature), how many ran calls of the tool hit it, and the
+ * 1-based step of the latest ran call with identical canonical arguments.
+ * Undefined for a call with no recognised target.
+ */
+function repeatedTarget(
+  tc: ToolCallSpec,
+  state: KernelState,
+): { readonly label: string; readonly targetCalls: number; readonly identicalStep?: number } | undefined {
+  const args = tc.arguments as Record<string, unknown> | undefined;
+  const target = targetSignature(tc.name, args);
+  if (target === undefined) return undefined;
+  const sig = callSignature(tc.name, tc.arguments);
+  let targetCalls = 0;
+  let identicalStep: number | undefined;
+  for (const { step, index } of ranActions(state.steps)) {
+    const stepTc = step.metadata?.toolCall as { name?: string; arguments?: Record<string, unknown> } | undefined;
+    if (stepTc?.name !== tc.name || targetSignature(tc.name, stepTc.arguments) !== target) continue;
+    targetCalls++;
+    if (callSignature(stepTc.name, stepTc.arguments) === sig) identicalStep = index + 1;
+  }
+  const raw = tc.name === "file-edit" && typeof args?.path === "string" ? args.path : target;
+  const label = raw.length > TARGET_LABEL_MAX ? `${raw.slice(0, TARGET_LABEL_MAX)}…` : raw;
+  return identicalStep === undefined ? { label, targetCalls } : { label, targetCalls, identicalStep };
+}
 
 // ─── Default Pipeline ─────────────────────────────────────────────────────────
 

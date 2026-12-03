@@ -109,7 +109,12 @@ describe("act-phase guard refusals emit guard-fired", () => {
     );
     const blocks = fired.filter((f) => f.guard === "repetition_guard");
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]).toMatchObject({ outcome: "block", metadata: { toolName: METRICS, toolCallId: tc.id } });
+    // F5: the event carries what the count rule saw, so a refused repeat is explainable from the trace.
+    expect(blocks[0]).toMatchObject({
+      outcome: "block",
+      metadata: { toolName: METRICS, toolCallId: tc.id, priorCalls: 4, threshold: 4, noNewInformation: true },
+    });
+    expect(typeof blocks[0]!.metadata?.backstop).toBe("number");
     expect(blocks[0]!.reason).toContain("Stop repeating this tool.");
     // The refusal still answers the call with the guard's text.
     const obs = state.steps.find((s) => s.type === "observation" && s.metadata?.toolCallId === tc.id);

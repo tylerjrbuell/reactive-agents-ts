@@ -402,3 +402,36 @@ describe("projectResults — a refused call never takes the latest-result slot",
     expect(read.content).not.toContain(lastRow);
   });
 });
+
+// The latest-result slot is matched by event identity, not by a running count
+// of rendered results. A tool_result whose ref has no stored value is skipped
+// (its call stays unpaired), and the count-based match then lagged by one: the
+// slot went to the event after the newest executed result, here a refusal that
+// carries no data, and the result the model is acting on got the older-result
+// budget.
+describe("projectResults — the latest-result slot survives a skipped result", () => {
+  it("an unstored result before the newest executed one does not shift the slot onto a later refusal", () => {
+    const cap = resolveCapability({ window: 8000, outputBudget: 100, dialect: "native-fc", tier: "local" });
+    expect(cap.recencyBudgetChars).toBeGreaterThan(cap.toolResultPreserveBudget + 200);
+    const rows: string[] = ["sku,price"];
+    for (let i = 0; rows.join("\n").length < cap.toolResultPreserveBudget + 100; i++) rows.push(`sku-${i},${i}.00`);
+    const csv = rows.join("\n");
+    const lastRow = rows.at(-1)!;
+    const store = new ResultStore();
+    const csvRef = store.put("file-read", csv);
+    const refusedRef = store.put("file-write", "file-write was refused by a guard");
+    const log = new EventLog()
+      .append({ kind: "tool_called", tool: "web-search", callId: "x0", args: {} })
+      .append({ kind: "tool_result", callId: "x0", ref: "_missing_ref", shape: "String" })
+      .append({ kind: "tool_called", tool: "file-read", callId: "r1", args: { path: "data.csv" } })
+      .append({ kind: "tool_result", callId: "r1", ref: csvRef, shape: "String" })
+      .append({ kind: "tool_called", tool: "file-write", callId: "w1", args: { path: "report.md" } })
+      .append({ kind: "tool_result", callId: "w1", ref: refusedRef, shape: "String", notRun: true });
+    const input = { log, capability: cap, store, persona: { system: "" }, tools: { schemas: [] } };
+    const ctx = projectResultsStage({ ...input, systemPrompt: "", messages: [], toolSchemas: [], trace: emptyTrace(cap) });
+    const read = ctx.messages.find((m) => m.role === "tool_result" && m.toolCallId === "r1")!;
+    expect(read.content).toContain(lastRow);
+    const budgets = ctx.trace.messages.filter((m) => m.role === "tool_result").map((m) => m.budget);
+    expect(budgets).toEqual([cap.recencyBudgetChars, cap.toolResultPreserveBudget]);
+  });
+});

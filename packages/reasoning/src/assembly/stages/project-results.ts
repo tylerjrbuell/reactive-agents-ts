@@ -1,4 +1,5 @@
 import type { AssemblyCtx } from "../assembly-ctx.js";
+import type { AgentEvent } from "../event-log.js";
 import { pushStage, recordMessage, recordPairing } from "../trace.js";
 import { resolveHarnessConfig } from "../../harness-config.js";
 import { offersRecall, offersWriteByRef } from "../result-store.js";
@@ -106,9 +107,13 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
   // data and never takes the slot: in 5 of 5 traced runs a refused file-write
   // displaced the file-read it followed, and the CSV the model needed got the
   // older-result budget (root-cause taxonomy 2026-12-02, row 3).
-  const toolResultEvents = c.log.events.filter((e) => e.kind === "tool_result");
-  const lastResultIdx = toolResultEvents.reduce((last, e, i) => (e.kind === "tool_result" && e.notRun !== true ? i : last), -1);
-  let resultSeen = 0;
+  // The slot is matched by event identity, not by a count of rendered results:
+  // a result with no stored value is skipped below, and a count then lagged by
+  // one and handed the slot to the event after the newest executed result.
+  const latestResult = c.log.events.reduce<AgentEvent | undefined>(
+    (last, e) => (e.kind === "tool_result" && e.notRun !== true && c.store.get(e.ref) !== undefined ? e : last),
+    undefined,
+  );
   // Tool-result pairing invariant: every tool_use is answered by a result.
   const answered = new Set<string>();
   const recoveredRefs: string[] = [];
@@ -129,7 +134,7 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
       answered.add(e.callId);
       const call = c.log.byKind("tool_called").find((x) => x.callId === e.callId);
       const fullText = c.store.materialize(e.ref, "bullets");
-      const isLatest = resultSeen === lastResultIdx;
+      const isLatest = e === latestResult;
       // Latest result keeps the generous attention budget so verbatim-style
       // tasks (transcribe / recall a specific sentinel) don't have their
       // content stripped by preview+ref. Older results compress aggressively
@@ -196,7 +201,6 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
         budget,
         ref: e.ref,
       });
-      resultSeen++;
     }
   }
   flush(); // trailing unanswered calls (defensive; mirrors legacy faithfulness)

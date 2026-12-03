@@ -67,6 +67,45 @@ describe("repetitionGuard — distinct-target carve-out (2026-08-15 rw-7 finding
   });
 });
 
+// F5 (mechanism audit 2026-12-02, item 3; c8 run 01M8V79VPYMZQFK1YSK1282VHX):
+// identical rewrites of out-1..out-5 were refused with "You have already called
+// file-write 6 times. Stop repeating this tool." The count was six writes to six
+// files; the refusal named no target and told the model to stop a tool whose
+// unused targets still run. The refusal names the repeated target, its own
+// count and the step where these exact arguments ran, and carries the count
+// rule's inputs as trace data.
+describe("repetitionGuard — a refused repeat names what was repeated (F5)", () => {
+  const fwInput = { requiredToolQuantities: {}, nextMovesPlanning: { maxBatchSize: 4 } } as KernelInput;
+  const writes = (n: number) =>
+    Array.from({ length: n }, (_, i) => [
+      { type: "action", metadata: { toolCall: { name: "file-write", arguments: { path: `out-${i + 1}.txt`, content: `${i}` } } } },
+      { type: "observation", content: "written", metadata: { observationResult: { success: true } } },
+    ]).flat();
+
+  it("an identical rewrite of out-1.txt after six writes names out-1.txt, its count and the step", () => {
+    const rewrite = { name: "file-write", arguments: { path: "out-1.txt", content: "0" } } as any;
+    const outcome = repetitionGuard(rewrite, makeState({ steps: writes(6) as any }), fwInput);
+    expect(outcome.pass).toBe(false);
+    if (outcome.pass) return;
+    // The leading count sentence keeps its shape: trace attribution parses it.
+    expect(outcome.observation).toStartWith("⚠️ You have already called file-write 6 times.");
+    expect(outcome.observation).toContain("1 of them were on out-1.txt, with these exact arguments at step 1.");
+    expect(outcome.observation).toContain("a file-write call on a target it has not used yet still runs");
+    expect(outcome.observation).not.toContain("Stop repeating this tool");
+    expect(outcome.detail).toMatchObject({ priorCalls: 6, threshold: 2, target: "out-1.txt", targetCalls: 1, identicalStep: 1 });
+  });
+
+  it("a changed rewrite names the target and its count, with no identical step", () => {
+    const rewrite = { name: "file-write", arguments: { path: "out-2.txt", content: "new" } } as any;
+    const outcome = repetitionGuard(rewrite, makeState({ steps: writes(6) as any }), fwInput);
+    expect(outcome.pass).toBe(false);
+    if (outcome.pass) return;
+    expect(outcome.observation).toContain("1 of them were on out-2.txt. Stop repeating this call;");
+    expect(outcome.detail).toMatchObject({ target: "out-2.txt", targetCalls: 1 });
+    expect(outcome.detail).not.toHaveProperty("identicalStep");
+  });
+});
+
 describe("repetitionGuard — file-edit distinct-target keys on path+oldText (final-review I-1)", () => {
   function stateWithFileEdits(edits: Array<{ path: string; oldText: string }>): KernelState {
     const steps = edits.map(({ path, oldText }) => ({
