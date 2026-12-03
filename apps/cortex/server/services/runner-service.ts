@@ -29,7 +29,8 @@ import { runCostSettled } from "./run-cost-settled.js";
 import type { CrashedRun } from "./crashed-runs.js";
 import { decideApproval, settledWithin, type InterruptOutcome } from "./run-interrupt.js";
 import { deskRunControl } from "./desk-run-control.js";
-import { structuredOutputExtractedEvent } from "./structured-output-event.js";
+import { storeStructuredOutput } from "./structured-output-event.js";
+import { storeRunReceipt } from "./run-receipt.js";
 import { ingestRunFailure, makeDeskContinue, makeDeskDerived, STOP_EVENT_TAGS, type StopControl } from "./desk-continue.js";
 import type { RunLineage } from "./run-lineage.js";
 import { launchGate } from "./budget-gate.js";
@@ -583,6 +584,9 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
           // A `detach` gate without durable runs waits live while this run runs:
           // list and answer its waits through the shared registry until it ends.
           const unwatchLive = waitsLive(buildParams) ? durableApprovals.watchLive({ agentId, agent }) : undefined;
+          // The receipt is on the result and on no bus event: keep it (run-receipt.ts; a paused result has
+          // none). The same writer is registered with a paused run, so the resumed run's receipt is kept too.
+          const onResult = (res: unknown) => storeRunReceipt(ingest, { agentId, runId }, res);
 
           void agent
             .run(params.prompt, { taskId: runId })
@@ -602,7 +606,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
                 // it differs from the cortex taskId — runDurable mints its own).
                 const durableRunId = r.pendingApproval.runId;
                 cortexLog("info", "runner", "durable run paused — awaiting approval", { agentId, runId, durableRunId });
-                durableApprovals.register({ agentId, durableRunId, agent, startedAt });
+                durableApprovals.register({ agentId, durableRunId, agent, startedAt, onResult });
                 void durableApprovals.supersedeForAgent(agentId, durableRunId).then((dropped) => {
                   if (dropped.length > 0) {
                     cortexLog("info", "runner", "superseded earlier paused runs of the same agent", { agentId, dropped });
@@ -615,29 +619,18 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
                 // reuses the exact agent-handle mechanism the approval rail uses.
                 const durableRunId = r.pendingInteraction.runId;
                 cortexLog("info", "runner", "durable run paused — awaiting interaction", { agentId, runId, durableRunId });
-                durableApprovals.register({ agentId, durableRunId, agent, startedAt });
+                durableApprovals.register({ agentId, durableRunId, agent, startedAt, onResult });
               }
               // No DebriefCompleted from `result.debrief` here: the framework
               // publishes it on the agent's bus (runtime `debrief-synthesis.ts`)
               // and `forwardToIngest` already stores it; a second copy doubled
               // every desk run's debrief (pinned in runner-service.test.ts).
+              onResult(result);
               // Typed structured output (v0.12): surface result.object / objectError
               // so the desk can render the extracted typed value. Emitted as a
               // synthetic event (the framework has no StructuredOutput event yet);
               // the live message carries the _tag string + payload verbatim.
-              const ro = result as { object?: unknown; objectError?: string; objectReport?: unknown };
-              if (ro.object !== undefined || ro.objectError !== undefined) {
-                Effect.runFork(
-                  ingest
-                    .handleEvent(agentId, runId, {
-                      v: 1,
-                      agentId,
-                      runId,
-                      event: structuredOutputExtractedEvent(runId, agentId, ro),
-                    })
-                    .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/runner-service.ts:structured-output", tag: errorTag(err) }))),
-                );
-              }
+              storeStructuredOutput(ingest, { agentId, runId }, result);
             })
             .catch((err) => {
               cortexLogRunnerExecution("agent.run rejected or threw", {
@@ -769,7 +762,8 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
 
       respondToInteraction: (runId, interactionId, value) =>
         Effect.gen(function* () {
-          const agent = durableApprovals.get(String(runId))?.agent;
+          const entry = durableApprovals.get(String(runId));
+          const agent = entry?.agent;
           if (!agent) {
             // A live question (no durable runs): the waiting run takes the answer and goes on.
             const live = yield* Effect.promise(() => durableApprovals.answerLiveInteraction(String(runId), interactionId, value));
@@ -787,6 +781,7 @@ export const makeCortexRunnerServiceLive = (options: CortexRunnerOptions = {}) =
             cortexLog("info", "runner", "durable run re-paused after interaction response", { runId });
             return { success: result.success, output: result.output };
           }
+          entry?.onResult?.(result); // the resumed run's receipt, under the Cortex run id its events are filed under
           yield* Effect.promise(() => durableApprovals.finalize(String(runId)));
           return { success: result.success, output: result.output };
         }),

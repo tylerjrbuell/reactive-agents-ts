@@ -58,6 +58,13 @@ interface PendingApprovalBase {
   /** The DURABLE runId (runDurable mints it) — the key approve/deny use. */
   readonly durableRunId: string;
   readonly startedAt: number;
+  /**
+   * Told every result a resume of an agent-owned run returns (approve, deny, an answered
+   * question). The path that started the run passes it, because only that path knows the Cortex
+   * run id the run's events are filed under (it differs from `durableRunId`): `run-receipt.ts`
+   * keeps the resumed run's receipt through it. A chat-owned run lands its own result.
+   */
+  readonly onResult?: (result: unknown) => void;
 }
 
 /** A registered paused run: agent-owned (runner/gateway) or owner-managed (chat). */
@@ -338,11 +345,12 @@ export const durableApprovals = {
           ...(gateId !== undefined ? { gateId } : {}),
         });
         if (result.status === "awaiting-approval") return { ok: true };
+        entry.onResult?.(result);
         costSettled = runCostSettled(result);
       } else {
-        costSettled = runCostSettled(
-          await agent.denyRun(durableRunId, reason ?? "Denied in Cortex", gateId !== undefined ? { gateId } : undefined),
-        );
+        const result = await agent.denyRun(durableRunId, reason ?? "Denied in Cortex", gateId !== undefined ? { gateId } : undefined);
+        entry.onResult?.(result);
+        costSettled = runCostSettled(result);
       }
     } catch (e) {
       return { ok: false, code: "failed", message: e instanceof Error ? e.message : String(e) };

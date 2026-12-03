@@ -18,6 +18,7 @@ import type { Database } from "bun:sqlite";
 import { getGatewayAgents, getGatewayAgent, upsertRun, updateRunStats } from "../db/queries.js";
 import { getEnabledMcpConfigsByIds } from "../db/mcp-queries.js";
 import { structuredOutputExtractedEvent } from "./structured-output-event.js";
+import { storeRunReceipt } from "./run-receipt.js";
 import { runCostSettled } from "./run-cost-settled.js";
 import { parseCortexAdditionalRoots } from "./cortex-additional-roots.js";
 import {
@@ -448,6 +449,9 @@ export class GatewayProcessManager {
       let costSettled: Promise<void> = Promise.resolve();
       // A `detach` gate without durable runs waits live: listed and answered via the registry while it runs.
       const unwatchLive = waitsLive(buildParams) ? durableApprovals.watchLive({ agentId: agentId_, agent }) : undefined;
+      // The receipt is on the result and on no bus event: keep it (run-receipt.ts; a paused result has
+      // none). Registered with a paused run too, so the resumed run's receipt is kept.
+      const onResult = (res: unknown) => storeRunReceipt(ingest, { agentId: agentId_, runId }, res);
 
       void agent.run(prompt, { taskId: runId })
         .then((result) => {
@@ -456,10 +460,11 @@ export class GatewayProcessManager {
           if (r.status === "awaiting-approval" && r.pendingApproval) {
             paused = true;
             cortexLog("info", "gateway", `Agent "${name}" paused — awaiting approval`, { agentId, runId, durableRunId: r.pendingApproval.runId });
-            durableApprovals.register({ agentId: agentId_, durableRunId: r.pendingApproval.runId, agent, startedAt: Date.now() });
+            durableApprovals.register({ agentId: agentId_, durableRunId: r.pendingApproval.runId, agent, startedAt: Date.now(), onResult });
           }
           // No DebriefCompleted from `result.debrief`: the framework publishes
           // it on the bus and the subscription above already stores it.
+          onResult(result);
           // Typed structured output (.withOutputSchema) — same synthetic event as the runner.
           if (r.object !== undefined || r.objectError !== undefined) {
             Effect.runFork(

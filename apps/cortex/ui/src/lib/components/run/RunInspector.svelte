@@ -2,8 +2,8 @@
   /**
    * The run inspector (Bench spec section 8): a 420px tab list beside the
    * trace at ≥1360px, stacked under it below that. Tabs come from
-   * `inspectorTabsOf` (Summary, Safety, Decisions, Signal, Context, Memory,
-   * Messages, Events; no Chat tab). It replaces the old resizable bottom panel.
+   * `inspectorTabsOf` (Summary, Receipt, Safety, Judgments, Decisions, Signal,
+   * Context, Memory, Messages, Events; no Chat tab). It replaces the old resizable bottom panel.
    */
   import Tabs from "$lib/components/kit/Tabs.svelte";
   import RunOverview from "$lib/components/RunOverview.svelte";
@@ -25,6 +25,8 @@
   import RawEventLog from "$lib/components/RawEventLog.svelte";
   import RunSafety from "./RunSafety.svelte";
   import RunJudgments from "./RunJudgments.svelte";
+  import RunReceipt from "./RunReceipt.svelte";
+  import { receiptReloadKey } from "$lib/run-receipt.js";
   import type { JudgmentLedger, SafetyEntry } from "@reactive-agents/ui-core";
   import { tabPanelId, tabId } from "$lib/tablist.js";
   import { inspectorTabsOf, type InspectorTabId } from "$lib/run-view.js";
@@ -114,6 +116,8 @@
       {/if}
       <DebriefPanel {debrief} {status} {runId} {launchParams} />
       <RunConfigSnapshot {launchParams} />
+    {:else if tab === "receipt"}
+      <RunReceipt {runId} reloadKey={receiptReloadKey(status, events)} />
     {:else if tab === "safety"}
       <RunSafety entries={safety} loops={traceLoops} {onSelectLoop} />
     {:else if tab === "judgments"}

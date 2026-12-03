@@ -99,6 +99,7 @@ describe("inspectorTabsOf", () => {
   it("lists the inspector tabs in spec order, with no Chat tab", () => {
     expect(inspectorTabsOf({ messages: 0, events: 0 }).map((t) => t.id)).toEqual([
       "summary",
+      "receipt",
       "safety",
       "judgments",
       "decisions",

@@ -579,6 +579,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
             ...(trace.structured !== undefined ? { structured: trace.structured } : {}),
             ...(ended.runFailed ? { runFailed: ended.runFailed } : {}),
             ...(ended.deliverables ? { deliverables: ended.deliverables } : {}),
+            ...(ended.receipt ? { receipt: ended.receipt } : {}),
             ...(runNotes ? { runNotes } : {}),
           })),
         );

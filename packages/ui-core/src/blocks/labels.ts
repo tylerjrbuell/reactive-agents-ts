@@ -293,3 +293,57 @@ export const DEFAULT_MARKDOWN_LABELS: MarkdownLabels = {
   copySourceLabel: "Copy markdown source",
   copySourceTip: "Copy as Markdown",
 };
+
+/** The headings and button text of the `ReceiptCard`, so a host can translate or reword them. Pass any subset as `labels`. */
+export interface ReceiptCardLabels {
+  /** The card's name. */
+  heading: string;
+  /** The line under the name: what a receipt is. */
+  sub: string;
+  /** Before the confidence percentage. */
+  confidence: string;
+  /** After the confidence percentage: what the number is confidence in. */
+  confidenceOf: string;
+  tools: string;
+  /** Shown when no tool had a successful call. */
+  noTools: string;
+  callsOk: string;
+  callsFailed: string;
+  deliverables: string;
+  produced: string;
+  missing: string;
+  interventions: string;
+  /** Before an intervention's iteration number. */
+  iteration: string;
+  evidence: string;
+  effects: string;
+  provenance: string;
+  signature: string;
+  copy: string;
+  copied: string;
+  showRaw: string;
+}
+
+/** English defaults for {@link ReceiptCardLabels}. */
+export const DEFAULT_RECEIPT_LABELS: ReceiptCardLabels = {
+  heading: "Receipt",
+  sub: "Evidence about how the answer was produced",
+  confidence: "Confidence",
+  confidenceOf: "in the verdict, not in the answer",
+  tools: "Tools used",
+  noTools: "No tool had a successful call",
+  callsOk: "calls ok",
+  callsFailed: "calls failed",
+  deliverables: "Declared deliverables",
+  produced: "Produced",
+  missing: "Missing",
+  interventions: "Harness interventions",
+  iteration: "Iteration",
+  evidence: "Evidence",
+  effects: "Recovered tool effects",
+  provenance: "Provenance",
+  signature: "Signature",
+  copy: "Copy raw JSON",
+  copied: "Copied",
+  showRaw: "Raw receipt JSON",
+};

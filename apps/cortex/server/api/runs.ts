@@ -25,6 +25,7 @@ import { effectiveApprovalPolicy } from "../services/approval-policy.js";
 import { effectiveDurableRuns } from "../services/durable-default.js";
 import { runControlAck } from "../services/run-control-ack.js";
 import { runLineageRouter } from "./run-lineage-routes.js";
+import { runReceiptRouter } from "./run-receipt-routes.js";
 import { BUDGET_OVERRIDE_HEADER, blockedAsValue } from "../services/budget-gate.js";
 
 /**
@@ -161,6 +162,8 @@ export const runsRouter = (
   new Elysia({ prefix: "/api/runs" })
     // Rerun, Fork and lineage (`run-lineage-routes.ts`).
     .use(runLineageRouter(storeLayer, runnerLayer))
+    // The receipt kept for a run (`run-receipt-routes.ts`).
+    .use(runReceiptRouter(storeLayer))
     .post(
       "/",
       async ({ body, set, headers }) => {

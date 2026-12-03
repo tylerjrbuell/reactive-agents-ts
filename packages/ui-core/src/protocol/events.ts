@@ -42,6 +42,32 @@ export interface TrustReceiptWire {
   readonly modelId: string;
   readonly computedAt: number;
   readonly [key: string]: unknown;
+  /** Declared deliverables and whether each was produced. Present only when the run declared at least one. */
+  readonly deliverables?: ReadonlyArray<{ readonly spec: string; readonly produced: boolean }>;
+  /** Harness interventions on the run, in the order they fired. Present only when there was at least one. */
+  readonly interventions?: ReadonlyArray<{
+    readonly actor: string;
+    /** `deterministic`, `model-grade` or `lexical`. */
+    readonly authorityClass: string;
+    readonly evidence: string;
+    readonly whatChanged: string;
+    /** The iteration it fired in. */
+    readonly iter: number;
+  }>;
+  /** How the run ended (mirrors `AgentResult.terminatedBy`). */
+  readonly terminatedBy?: string;
+  /** The terminal verifier's verdict. Absent means the verifier did not run, which is not a pass. */
+  readonly verifierVerdict?: string;
+  /** `true` when the answer was replayed from the semantic cache, not produced by this run. */
+  readonly replayed?: boolean;
+  /** The run this run was forked from. */
+  readonly forkedFrom?: string;
+  readonly configHash?: string;
+  /**
+   * Ed25519 signature over the receipt, present only when signing is configured
+   * (`.withReceiptSigning()` or `RA_RECEIPT_KEY`). It covers the receipt, never the answer.
+   */
+  readonly signature?: { readonly alg: string; readonly publicKey: string; readonly sig: string };
   /**
    * Durable tool-effect recovery ledger (GH #262), passed through by the
    * server from the runtime receipt. Typed here for IntelliSense although the

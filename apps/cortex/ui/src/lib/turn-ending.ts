@@ -58,16 +58,27 @@ export function cancelledEnding(reason: string): TurnRunEnding {
 export interface CompletionEnding {
   readonly runFailed?: TurnRunEnding;
   readonly deliverables?: readonly TurnDeliverable[];
+  /** The run's receipt as the event carried it; absent on a paused completion and when the event has none. */
+  readonly receipt?: Record<string, unknown>;
 }
 
 const NOT_SUCCESS = new Set(["failed", "partial", "abstained", "interrupted"]);
 
+/** The receipt of a terminal completion: a paused run (`status` `awaiting-*`) has none. */
+function receiptOf(event: { readonly status?: unknown; readonly receipt?: unknown }): Record<string, unknown> | undefined {
+  if (event.status === "awaiting-approval" || event.status === "awaiting-interaction") return undefined;
+  const r = event.receipt;
+  return typeof r === "object" && r !== null && !Array.isArray(r) && typeof (r as { verdict?: unknown }).verdict === "string" ? (r as Record<string, unknown>) : undefined;
+}
+
 /** Ending of a `StreamCompleted` event (or any result-shaped object). Paused and successful runs set no `runFailed`. */
 export function completionEnding(event: object): CompletionEnding {
   const o = turnOutcomeOf(event);
+  const receipt = receiptOf(event);
   return {
     ...(NOT_SUCCESS.has(o.ending) ? { runFailed: runEndingOf(o) } : {}),
     ...(o.deliverables ? { deliverables: o.deliverables } : {}),
+    ...(receipt ? { receipt } : {}),
   };
 }
 

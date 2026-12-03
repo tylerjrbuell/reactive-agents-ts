@@ -27,6 +27,7 @@ import { continueOptions } from "./chat-resume.js";
 import { errorText } from "./loop-stop-resume.js";
 import { cortexLog, cortexLogRunnerExecution, formatErrorDetails } from "../cortex-log.js";
 import type { ActiveEntry } from "./runner-service.js";
+import { storeRunReceipt } from "./run-receipt.js";
 
 /** A desk run's stop request: set by stop()/terminate(), read when the run settles. */
 export type StopControl = {
@@ -198,6 +199,8 @@ export const makeDeskDerived =
           // A run that ended without any event we could key: the result still names it.
           if (childId === undefined && typeof result.runId === "string") attach(result.runId);
           if (childId === undefined) markReady({ ok: false, error: new CortexError({ message: "The continued run reported no run id" }) });
+          // The receipt is on the result and on no bus event: keep it under the new run (run-receipt.ts).
+          else storeRunReceipt(deps.ingest, { agentId, runId: childId }, result);
         })
         .catch((err) => {
           cortexLogRunnerExecution(kind.suffix === "fork" ? "agent.fork rejected" : "agent.resumeRun rejected", { agentId, runId: parentRunId, durableRunId, ...formatErrorDetails(err) });

@@ -1,0 +1,381 @@
+/**
+ * The receipt of a run as a view: what a card shows for a `TrustReceipt` (core
+ * `types/receipt.ts`, mirrored here as `TrustReceiptWire`). Pure and
+ * framework-free: any run or chat UI can render the result.
+ *
+ * A receipt is graded evidence about HOW an answer was produced. Its `verdict`
+ * grades the run's evidence trail (tool calls, deliverables, the verifier, how
+ * the run ended); it never says the answer is true. Every string this module
+ * writes keeps to that.
+ *
+ * Reading rules:
+ * - A row exists only for a field the receipt carries. A missing optional field
+ *   gives no row, with one exception: an absent `verifierVerdict` is shown as
+ *   "did not run", because absent is not a pass and a reader must see that.
+ * - The receipt has no list of claims, so the view has none.
+ * - A signature cannot be checked here (ui-core has no crypto dependency). The
+ *   caller passes the result of a check (`valid` or `invalid`, for example from
+ *   the runtime's `verifyReceipt`); without one, a signed receipt reads
+ *   `unchecked`, never `valid`.
+ */
+
+/** What is known about a receipt's signature. `unchecked` = signed, and nobody verified it for this view. */
+export type ReceiptSignatureState = "valid" | "invalid" | "unsigned" | "unchecked";
+
+/** How a line reads: `ok` = a check held, `warn` = a hole in the evidence, `bad` = failed or rejected, `neutral` = a plain fact. */
+export type ReceiptTone = "ok" | "warn" | "bad" | "neutral";
+
+/** One label and value of the receipt. */
+export interface ReceiptRow {
+  /** Stable key (the receipt field it reads). */
+  readonly id: string;
+  readonly label: string;
+  readonly value: string;
+  readonly tone: ReceiptTone;
+  /** Optional second line: what the value means. */
+  readonly detail?: string;
+  /** The value is a machine value (an id, a hash, a reason code): draw it in a mono face. */
+  readonly mono: boolean;
+}
+
+/** The verdict line. */
+export interface ReceiptVerdictView {
+  /** The receipt's own `verdict` value. */
+  readonly value: string;
+  /** The same in words. */
+  readonly label: string;
+  readonly tone: ReceiptTone;
+  /** What this grade says about the evidence trail. */
+  readonly meaning: string;
+  /** `confidence` as a whole percentage, when the receipt carries a number. */
+  readonly confidencePct?: number;
+  /** How the verdict was computed (`heuristic`), when the receipt says. */
+  readonly method?: string;
+}
+
+/** Tool use, from `toolsUsed` and `toolCallStats`. */
+export interface ReceiptToolsView {
+  /** Distinct tools with at least one successful substantive call, in first-use order. */
+  readonly used: readonly string[];
+  /** Successful tool calls; absent when the receipt has no call counts. */
+  readonly ok?: number;
+  /** Failed tool calls; absent when the receipt has no call counts. */
+  readonly failed?: number;
+}
+
+/** One declared deliverable and whether the run produced it. */
+export interface ReceiptDeliverableView {
+  readonly spec: string;
+  readonly produced: boolean;
+}
+
+/** One harness intervention: who stepped in, on what authority, what it changed, on what evidence, in which iteration. */
+export interface ReceiptInterventionView {
+  readonly id: string;
+  readonly actor: string;
+  /** `deterministic`, `model-grade` or `lexical`. */
+  readonly authorityClass: string;
+  readonly whatChanged: string;
+  readonly evidence: string;
+  /** The iteration it fired in, when the receipt carries a number. */
+  readonly iteration?: number;
+}
+
+/** One recovered tool effect of a durable run that crashed and resumed. */
+export interface ReceiptEffectView {
+  readonly id: string;
+  readonly toolName: string;
+  /** `recovered` or `ambiguous-then-replayed`. */
+  readonly status: string;
+  /** The status in words. */
+  readonly meaning: string;
+  readonly iteration?: number;
+}
+
+/** The signature line. */
+export interface ReceiptSignatureView {
+  readonly state: ReceiptSignatureState;
+  readonly label: string;
+  readonly tone: ReceiptTone;
+  /** What the state means, and for `unsigned` how to sign and verify. */
+  readonly detail: string;
+  /** The algorithm, when the receipt is signed. */
+  readonly alg?: string;
+}
+
+/** A receipt that could be read. */
+export interface ReceiptPresentView {
+  readonly state: "present";
+  readonly verdict: ReceiptVerdictView;
+  /** Verifier, how the run ended, replay and fork lineage (the last two only when present). */
+  readonly rows: readonly ReceiptRow[];
+  readonly tools: ReceiptToolsView;
+  /** Declared deliverables; empty when the run declared none. */
+  readonly deliverables: readonly ReceiptDeliverableView[];
+  /** Harness interventions in the order they fired; empty for a clean run. */
+  readonly interventions: readonly ReceiptInterventionView[];
+  /** Recovered tool effects; empty for a run that did not crash and resume. */
+  readonly effects: readonly ReceiptEffectView[];
+  /** Model id, config hash and computed time (each only when present). */
+  readonly provenance: readonly ReceiptRow[];
+  readonly signature: ReceiptSignatureView;
+  /** The scope note every receipt carries: what the verdict does and does not say. */
+  readonly footnote: string;
+  /** The receipt as indented JSON, for a copy action. */
+  readonly rawJson: string;
+}
+
+/** No receipt: `none` = nothing stored for the run, `unreadable` = the value is not a receipt. */
+export interface ReceiptAbsentView {
+  readonly state: "none" | "unreadable";
+  readonly title: string;
+  readonly detail: string;
+}
+
+/** What {@link receiptViewOf} returns. */
+export type ReceiptView = ReceiptPresentView | ReceiptAbsentView;
+
+/** Options of {@link receiptViewOf}. */
+export interface ReceiptViewOptions {
+  /**
+   * The result of checking the receipt's signature (for example the runtime's `verifyReceipt`,
+   * or the `signature` field of a server route). Without it a signed receipt reads `unchecked`.
+   */
+  readonly signature?: ReceiptSignatureState;
+  /**
+   * The copy at hand was changed by its keeper on purpose (a store that replaces secret values
+   * before it writes). A signed copy then cannot match its signature, and that mismatch says
+   * nothing about tampering: the signature line says so instead of reading as plain `invalid`.
+   */
+  readonly redacted?: boolean;
+  /** Why there is no receipt, in the caller's words; replaces the general sentence of the `none` state. */
+  readonly noneReason?: string;
+}
+
+/** The scope note of every receipt. */
+export const RECEIPT_FOOTNOTE = "The verdict grades the evidence trail of this run, not whether the answer is true.";
+
+const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const record = (v: unknown): Record<string, unknown> | undefined =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+const list = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : []);
+
+const VERDICTS: Readonly<Record<string, { readonly label: string; readonly tone: ReceiptTone; readonly meaning: string }>> = {
+  "tool-grounded": {
+    label: "Tool-grounded",
+    tone: "ok",
+    meaning: "At least one tool call succeeded and no check on the evidence trail lowered the grade.",
+  },
+  "partially-grounded": {
+    label: "Partially grounded",
+    tone: "warn",
+    meaning:
+      "The evidence trail has a hole: a declared deliverable is missing, the verifier rejected the answer, a tool failure was left unresolved, or no tool call succeeded.",
+  },
+  ungrounded: {
+    label: "Ungrounded",
+    tone: "neutral",
+    meaning: "The run made no tool calls: the model answered from itself. That is expected for a question that needs no tools.",
+  },
+  abstained: { label: "Abstained", tone: "neutral", meaning: "The agent declined to answer." },
+  failed: { label: "Failed", tone: "bad", meaning: "The run did not succeed." },
+};
+
+/** Words for a replayed answer: no model or tool ran, so the plain `ungrounded` sentence would mislead. */
+const REPLAYED_MEANING = "The answer was replayed from the semantic cache: no model call and no tool call happened in this run.";
+
+function verdictOf(r: Record<string, unknown>, value: string): ReceiptVerdictView {
+  const known = VERDICTS[value];
+  const confidence = num(r["confidence"]);
+  const method = str(r["method"]);
+  return {
+    value,
+    label: known?.label ?? value,
+    tone: known?.tone ?? "neutral",
+    meaning: r["replayed"] === true ? REPLAYED_MEANING : (known?.meaning ?? "This view does not know this verdict value."),
+    ...(confidence !== undefined ? { confidencePct: Math.round(Math.min(1, Math.max(0, confidence)) * 100) } : {}),
+    ...(method !== undefined ? { method } : {}),
+  };
+}
+
+function verifierRow(r: Record<string, unknown>): ReceiptRow {
+  const v = str(r["verifierVerdict"]);
+  if (v === undefined) {
+    return {
+      id: "verifierVerdict",
+      label: "Verifier",
+      value: "Verifier did not run",
+      tone: "neutral",
+      detail: "Not the same as a pass: the answer is unverified.",
+      mono: false,
+    };
+  }
+  const tone: ReceiptTone = v === "pass" ? "ok" : v === "reject" ? "bad" : v === "escalate" ? "warn" : "neutral";
+  return { id: "verifierVerdict", label: "Verifier", value: v, tone, mono: true };
+}
+
+function runRows(r: Record<string, unknown>): readonly ReceiptRow[] {
+  const rows: ReceiptRow[] = [verifierRow(r)];
+  const ended = str(r["terminatedBy"]);
+  if (ended !== undefined) rows.push({ id: "terminatedBy", label: "Run ended by", value: ended, tone: "neutral", mono: true });
+  if (r["replayed"] === true) {
+    rows.push({ id: "replayed", label: "Replayed", value: "Yes", tone: "warn", detail: REPLAYED_MEANING, mono: false });
+  }
+  const forkedFrom = str(r["forkedFrom"]);
+  if (forkedFrom !== undefined) rows.push({ id: "forkedFrom", label: "Forked from", value: forkedFrom, tone: "neutral", mono: true });
+  return rows;
+}
+
+function toolsOf(r: Record<string, unknown>): ReceiptToolsView {
+  const stats = record(r["toolCallStats"]);
+  const ok = num(stats?.["ok"]);
+  const failed = num(stats?.["failed"]);
+  return {
+    used: list(r["toolsUsed"]).filter((t): t is string => typeof t === "string"),
+    ...(ok !== undefined ? { ok } : {}),
+    ...(failed !== undefined ? { failed } : {}),
+  };
+}
+
+function deliverablesOf(r: Record<string, unknown>): readonly ReceiptDeliverableView[] {
+  return list(r["deliverables"]).flatMap((d) => {
+    const o = record(d);
+    const spec = str(o?.["spec"]);
+    return spec !== undefined && typeof o?.["produced"] === "boolean" ? [{ spec, produced: o["produced"] }] : [];
+  });
+}
+
+function interventionsOf(r: Record<string, unknown>): readonly ReceiptInterventionView[] {
+  return list(r["interventions"]).flatMap((entry, index) => {
+    const o = record(entry);
+    const actor = str(o?.["actor"]);
+    if (o === undefined || actor === undefined) return [];
+    const iteration = num(o["iter"]);
+    return [
+      {
+        id: `intervention-${index}`,
+        actor,
+        authorityClass: str(o["authorityClass"]) ?? "",
+        whatChanged: str(o["whatChanged"]) ?? "",
+        evidence: str(o["evidence"]) ?? "",
+        ...(iteration !== undefined ? { iteration } : {}),
+      },
+    ];
+  });
+}
+
+const EFFECT_MEANING: Readonly<Record<string, string>> = {
+  recovered: "Recorded as done before the crash: the stored result was used on resume and the tool did not run again.",
+  "ambiguous-then-replayed": "It is not known whether it happened before the crash: the resumed run ran it again.",
+};
+
+function effectsOf(r: Record<string, unknown>): readonly ReceiptEffectView[] {
+  return list(r["effects"]).flatMap((entry, index) => {
+    const o = record(entry);
+    const toolName = str(o?.["toolName"]);
+    const status = str(o?.["status"]);
+    if (o === undefined || toolName === undefined || status === undefined) return [];
+    const iteration = num(o["iteration"]);
+    return [
+      {
+        id: str(o["effectId"]) ?? `effect-${index}`,
+        toolName,
+        status,
+        meaning: EFFECT_MEANING[status] ?? "",
+        ...(iteration !== undefined ? { iteration } : {}),
+      },
+    ];
+  });
+}
+
+function provenanceOf(r: Record<string, unknown>): readonly ReceiptRow[] {
+  const rows: ReceiptRow[] = [];
+  const model = str(r["modelId"]);
+  if (model !== undefined) rows.push({ id: "modelId", label: "Model", value: model, tone: "neutral", mono: true });
+  const hash = str(r["configHash"]);
+  if (hash !== undefined) rows.push({ id: "configHash", label: "Config hash", value: hash, tone: "neutral", mono: true });
+  const at = num(r["computedAt"]);
+  const date = at !== undefined ? new Date(at) : undefined;
+  if (date !== undefined && !Number.isNaN(date.getTime())) {
+    rows.push({ id: "computedAt", label: "Computed", value: date.toISOString(), tone: "neutral", mono: true });
+  }
+  return rows;
+}
+
+const HOW_TO_SIGN =
+  "Sign receipts with .withReceiptSigning() on the builder or the RA_RECEIPT_KEY environment variable, then check one with verifyReceipt(receipt).";
+const SIGNATURE_SCOPE = "A signature covers the receipt itself. It never says the answer is correct.";
+
+const REDACTED_NOTE = "A secret value was removed from this stored copy, so it is not byte-for-byte the receipt the run produced.";
+
+function signatureOf(r: Record<string, unknown>, checked: ReceiptSignatureState | undefined, redacted: boolean): ReceiptSignatureView {
+  const sig = record(r["signature"]);
+  const alg = str(sig?.["alg"]);
+  // A receipt with no signature is unsigned whatever a caller says; a signed one is only as good as its check.
+  const state: ReceiptSignatureState = sig === undefined ? "unsigned" : checked === "valid" || checked === "invalid" ? checked : "unchecked";
+  const withAlg = alg !== undefined ? { alg } : {};
+  if (redacted && state === "invalid") {
+    return {
+      state,
+      label: "Signature cannot be checked: redacted copy",
+      tone: "warn",
+      detail: `${REDACTED_NOTE} The run signed its receipt, and this copy no longer matches that signature for that reason. It cannot show whether anything else changed.`,
+      ...withAlg,
+    };
+  }
+  switch (state) {
+    case "unsigned":
+      return { state, label: "Unsigned", tone: "neutral", detail: `${redacted ? `${REDACTED_NOTE} ` : ""}This receipt is unsigned, so nothing shows it was not changed after the run. ${HOW_TO_SIGN}` };
+    case "valid":
+      return { state, label: "Signature valid", tone: "ok", detail: `The receipt matches its signature and embedded public key: it was not changed after it was signed. ${SIGNATURE_SCOPE}`, ...withAlg };
+    case "invalid":
+      return { state, label: "Signature invalid", tone: "bad", detail: "The receipt does not match its signature: it was changed after it was signed, or the signature is damaged. Do not rely on it.", ...withAlg };
+    case "unchecked":
+      return { state, label: "Signed, not checked", tone: "warn", detail: `The receipt carries a signature that was not checked here. Check it with verifyReceipt(receipt). ${SIGNATURE_SCOPE}`, ...withAlg };
+  }
+}
+
+function rawJsonOf(receipt: unknown): string {
+  try {
+    return JSON.stringify(receipt, null, 2) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The view of a receipt. `receipt` is whatever the caller has: a `TrustReceipt` from
+ * `AgentResult.receipt` or `StreamCompleted.receipt`, a stored copy, or nothing.
+ *
+ * - `null` / `undefined` gives `state: "none"` (no receipt stored for the run).
+ * - A value that is not an object with a string `verdict` gives `state: "unreadable"`.
+ * - Anything else gives `state: "present"`; a damaged optional field is left out, never guessed.
+ */
+export function receiptViewOf(receipt: unknown, options: ReceiptViewOptions = {}): ReceiptView {
+  if (receipt === null || receipt === undefined) {
+    return {
+      state: "none",
+      title: "No receipt for this run",
+      detail: str(options.noneReason) ?? "A receipt is kept when a run reaches its end. A run that is still going, is paused, broke before it finished, or was recorded before receipts were kept has none.",
+    };
+  }
+  const r = record(receipt);
+  const verdict = str(r?.["verdict"]);
+  if (r === undefined || verdict === undefined) {
+    return { state: "unreadable", title: "This receipt cannot be read", detail: "The stored value is not a receipt (it has no verdict)." };
+  }
+  return {
+    state: "present",
+    verdict: verdictOf(r, verdict),
+    rows: runRows(r),
+    tools: toolsOf(r),
+    deliverables: deliverablesOf(r),
+    interventions: interventionsOf(r),
+    effects: effectsOf(r),
+    provenance: provenanceOf(r),
+    signature: signatureOf(r, options.signature, options.redacted === true),
+    footnote: RECEIPT_FOOTNOTE,
+    rawJson: rawJsonOf(receipt),
+  };
+}

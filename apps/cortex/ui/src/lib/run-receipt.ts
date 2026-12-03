@@ -1,0 +1,46 @@
+/**
+ * Client of `GET /api/runs/:runId/receipt`: the receipt Cortex kept for a run (graded evidence
+ * about how the answer was produced) and what the server's signature check found. Rendering rules
+ * are ui-core's (`receiptViewOf`); this file only fetches and says when to fetch again.
+ */
+import type { ReceiptSignatureState } from "@reactive-agents/ui-core";
+import { CORTEX_SERVER_URL } from "$lib/constants.js";
+
+/** The tag of the run event Cortex writes when it stores a run's receipt (server `run-receipt.ts`). */
+export const RUN_RECEIPT_EVENT = "RunReceiptRecorded";
+
+/** A run's stored receipt, or `receipt: null` when the run has none. */
+export type RunReceiptResult =
+  | {
+      readonly receipt: Record<string, unknown>;
+      readonly signature: ReceiptSignatureState;
+      /** Cortex replaced a secret value in the copy it stored (the route's `reason: "redacted"`). */
+      readonly redacted: boolean;
+    }
+  | { readonly receipt: null };
+
+const SIGNATURES: readonly ReceiptSignatureState[] = ["valid", "invalid", "unsigned"];
+
+/**
+ * Fetch a run's receipt. A 404 is the answer "no receipt stored" (an older run, a run still
+ * going or paused, a run that broke before it finished), not an error; any other failure throws.
+ * A signature state the server did not name reads `unchecked`, never `valid`.
+ */
+export async function fetchRunReceipt(runId: string, fetchImpl: (url: string) => Promise<Response> = (u) => fetch(u)): Promise<RunReceiptResult> {
+  const res = await fetchImpl(`${CORTEX_SERVER_URL}/api/runs/${encodeURIComponent(runId)}/receipt`);
+  if (res.status === 404) return { receipt: null };
+  if (!res.ok) throw new Error(`Server returned ${res.status}`);
+  const body = (await res.json()) as { readonly receipt?: unknown; readonly signature?: unknown; readonly reason?: unknown };
+  if (typeof body.receipt !== "object" || body.receipt === null) return { receipt: null };
+  const signature = SIGNATURES.find((s) => s === body.signature) ?? "unchecked";
+  return { receipt: body.receipt as Record<string, unknown>, signature, redacted: body.reason === "redacted" };
+}
+
+/**
+ * When to fetch again: the run's status changed, or another receipt event arrived (the receipt
+ * is stored just after the run's last framework event, so a view that fetched on "completed"
+ * alone can be a moment early).
+ */
+export function receiptReloadKey(status: string, events: readonly { readonly type: string }[]): string {
+  return `${status}:${events.reduce((n, e) => (e.type === RUN_RECEIPT_EVENT ? n + 1 : n), 0)}`;
+}

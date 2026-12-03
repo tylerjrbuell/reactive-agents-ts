@@ -320,6 +320,23 @@ export {
   type Throughput,
 } from "./state/throughput.js";
 export {
+  RECEIPT_FOOTNOTE,
+  receiptViewOf,
+  type ReceiptSignatureState,
+  type ReceiptTone,
+  type ReceiptRow,
+  type ReceiptVerdictView,
+  type ReceiptToolsView,
+  type ReceiptDeliverableView,
+  type ReceiptInterventionView,
+  type ReceiptEffectView,
+  type ReceiptSignatureView,
+  type ReceiptPresentView,
+  type ReceiptAbsentView,
+  type ReceiptView,
+  type ReceiptViewOptions,
+} from "./state/receipt-view.js";
+export {
   JUDGMENT_EVENT_TAGS,
   LOW_JUDGMENT_CONFIDENCE,
   foldJudgments,

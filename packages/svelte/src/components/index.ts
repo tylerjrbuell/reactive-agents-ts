@@ -25,6 +25,8 @@ export { default as ApprovalParams } from "./ApprovalParams.svelte";
 export { default as QuestionCard } from "./QuestionCard.svelte";
 export { default as QuestionReply } from "./QuestionReply.svelte";
 export { default as QuestionForm } from "./QuestionForm.svelte";
+export { default as ReceiptCard } from "./ReceiptCard.svelte";
+export { DEFAULT_RECEIPT_LABELS, type ReceiptCardLabels, type ReceiptSignatureState } from "@reactive-agents/ui-core";
 export { default as ConfigSection } from "./ConfigSection.svelte";
 export { default as FieldRow } from "./FieldRow.svelte";
 export { default as ListField } from "./ListField.svelte";

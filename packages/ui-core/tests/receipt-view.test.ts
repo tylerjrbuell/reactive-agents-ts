@@ -1,0 +1,249 @@
+import { describe, expect, it } from "bun:test";
+import { RECEIPT_FOOTNOTE, receiptViewOf, type ReceiptPresentView } from "../src/state/receipt-view.js";
+import type { TrustReceiptWire } from "../src/protocol/events.js";
+
+/** A clean run: the fields `computeTrustReceipt` always writes, nothing optional. */
+const clean: TrustReceiptWire = {
+  verdict: "tool-grounded",
+  method: "heuristic",
+  confidence: 0.8,
+  toolsUsed: ["file-read", "web-search"],
+  toolCallStats: { ok: 3, failed: 1 },
+  modelId: "test-model",
+  computedAt: Date.UTC(2026, 11, 2, 10, 0, 0),
+};
+
+const present = (receipt: unknown, signature?: "valid" | "invalid" | "unsigned" | "unchecked"): ReceiptPresentView => {
+  const view = receiptViewOf(receipt, signature ? { signature } : {});
+  if (view.state !== "present") throw new Error(`expected a present view, got ${view.state}`);
+  return view;
+};
+const row = (view: ReceiptPresentView, id: string) => [...view.rows, ...view.provenance].find((r) => r.id === id);
+
+describe("receiptViewOf: verdict", () => {
+  it("names every verdict value with a tone, and says what it grades", () => {
+    const tones = {
+      "tool-grounded": "ok",
+      "partially-grounded": "warn",
+      ungrounded: "neutral",
+      abstained: "neutral",
+      failed: "bad",
+    } as const;
+    for (const [verdict, tone] of Object.entries(tones)) {
+      const view = present({ ...clean, verdict });
+      expect(view.verdict.value).toBe(verdict);
+      expect(view.verdict.tone).toBe(tone);
+      expect(view.verdict.label.length).toBeGreaterThan(0);
+      expect(view.verdict.label).not.toBe(verdict);
+      expect(view.verdict.meaning.length).toBeGreaterThan(0);
+      expect(view.footnote).toBe(RECEIPT_FOOTNOTE);
+    }
+    expect(RECEIPT_FOOTNOTE).toContain("not whether the answer is true");
+  });
+
+  it("no verdict wording claims the answer is true, correct or verified", () => {
+    for (const verdict of ["tool-grounded", "partially-grounded", "ungrounded", "abstained", "failed"]) {
+      const { verdict: v } = present({ ...clean, verdict });
+      expect(`${v.label} ${v.meaning}`).not.toMatch(/\b(true|correct|accurate|verified|proven)\b/i);
+    }
+  });
+
+  it("an unknown verdict is shown as written, neutral", () => {
+    const view = present({ ...clean, verdict: "some-new-grade" });
+    expect(view.verdict.label).toBe("some-new-grade");
+    expect(view.verdict.tone).toBe("neutral");
+  });
+
+  it("confidence is a whole percentage, and is absent when the receipt has no number", () => {
+    expect(present(clean).verdict.confidencePct).toBe(80);
+    expect(present({ ...clean, confidence: 0.955 }).verdict.confidencePct).toBe(96);
+    expect("confidencePct" in present({ ...clean, confidence: "high" }).verdict).toBe(false);
+    expect(present(clean).verdict.method).toBe("heuristic");
+  });
+});
+
+describe("receiptViewOf: clean run", () => {
+  it("shows only what the receipt carries: no deliverables, interventions, effects, replay, fork, hash or end reason", () => {
+    const view = present(clean);
+    expect(view.rows.map((r) => r.id)).toEqual(["verifierVerdict"]);
+    expect(view.deliverables).toEqual([]);
+    expect(view.interventions).toEqual([]);
+    expect(view.effects).toEqual([]);
+    expect(view.provenance.map((r) => r.id)).toEqual(["modelId", "computedAt"]);
+    expect(row(view, "modelId")?.value).toBe("test-model");
+    expect(row(view, "computedAt")?.value).toBe("2026-12-02T10:00:00.000Z");
+    expect(view.tools).toEqual({ used: ["file-read", "web-search"], ok: 3, failed: 1 });
+  });
+
+  it("the view has no claims: the receipt has no such field", () => {
+    const view = present({ ...clean, claims: [{ text: "x", supported: true }] });
+    expect(JSON.stringify({ ...view, rawJson: "" })).not.toContain("claim");
+    expect(Object.keys(view).sort()).toEqual(
+      ["deliverables", "effects", "footnote", "interventions", "provenance", "rawJson", "rows", "signature", "state", "tools", "verdict"].sort(),
+    );
+  });
+
+  it("raw JSON is the receipt itself", () => {
+    expect(JSON.parse(present(clean).rawJson)).toEqual(clean);
+  });
+});
+
+describe("receiptViewOf: verifier", () => {
+  it("an absent verifier verdict reads 'did not run', never a pass", () => {
+    const v = row(present(clean), "verifierVerdict");
+    expect(v?.value).toBe("Verifier did not run");
+    expect(v?.tone).toBe("neutral");
+    expect(v?.detail).toContain("Not the same as a pass");
+  });
+
+  it("pass, reject and escalate each read with their own tone", () => {
+    expect(row(present({ ...clean, verifierVerdict: "pass" }), "verifierVerdict")).toMatchObject({ value: "pass", tone: "ok" });
+    expect(row(present({ ...clean, verifierVerdict: "reject" }), "verifierVerdict")).toMatchObject({ value: "reject", tone: "bad" });
+    expect(row(present({ ...clean, verifierVerdict: "escalate" }), "verifierVerdict")).toMatchObject({ value: "escalate", tone: "warn" });
+  });
+});
+
+describe("receiptViewOf: optional sections", () => {
+  const full = {
+    ...clean,
+    verdict: "partially-grounded",
+    terminatedBy: "final_answer",
+    configHash: "abc123",
+    forkedFrom: "run-0",
+    deliverables: [
+      { spec: "produce the file ./report.md", produced: true },
+      { spec: "produce the file ./data.csv", produced: false },
+    ],
+    interventions: [
+      { actor: "exit-gate", authorityClass: "deterministic", evidence: "required tool not called", whatChanged: "redirected to call file-write", iter: 4 },
+    ],
+    effects: [
+      { toolName: "file-write", argsJson: "{}", status: "recovered", effectId: "e1", iteration: 2 },
+      { toolName: "http-post", argsJson: "{}", status: "ambiguous-then-replayed", effectId: "e2", iteration: 3 },
+    ],
+  };
+
+  it("deliverables say produced or missing", () => {
+    expect(present(full).deliverables).toEqual([
+      { spec: "produce the file ./report.md", produced: true },
+      { spec: "produce the file ./data.csv", produced: false },
+    ]);
+  });
+
+  it("an intervention carries actor, authority class, what changed, evidence and iteration", () => {
+    expect(present(full).interventions).toEqual([
+      {
+        id: "intervention-0",
+        actor: "exit-gate",
+        authorityClass: "deterministic",
+        whatChanged: "redirected to call file-write",
+        evidence: "required tool not called",
+        iteration: 4,
+      },
+    ]);
+  });
+
+  it("recovered effects say whether the tool ran again", () => {
+    const [a, b] = present(full).effects;
+    expect(a).toMatchObject({ id: "e1", toolName: "file-write", status: "recovered", iteration: 2 });
+    expect(a?.meaning).toContain("did not run again");
+    expect(b?.meaning).toContain("ran it again");
+  });
+
+  it("end reason, fork lineage and config hash appear when present", () => {
+    const view = present(full);
+    expect(row(view, "terminatedBy")?.value).toBe("final_answer");
+    expect(row(view, "forkedFrom")?.value).toBe("run-0");
+    expect(row(view, "configHash")?.value).toBe("abc123");
+  });
+
+  it("a replayed answer says no model or tool ran", () => {
+    const view = present({ ...clean, verdict: "ungrounded", toolsUsed: [], toolCallStats: { ok: 0, failed: 0 }, replayed: true });
+    expect(view.verdict.meaning).toContain("replayed from the semantic cache");
+    expect(row(view, "replayed")?.tone).toBe("warn");
+    expect(row(present(clean), "replayed")).toBeUndefined();
+  });
+});
+
+describe("receiptViewOf: signature", () => {
+  const signed = { ...clean, signature: { alg: "ed25519", publicKey: "{}", sig: "abc" } };
+
+  it("an unsigned receipt says unsigned and how to sign and verify", () => {
+    const s = present(clean).signature;
+    expect(s.state).toBe("unsigned");
+    expect(s.label).toBe("Unsigned");
+    expect(s.detail).toContain(".withReceiptSigning()");
+    expect(s.detail).toContain("RA_RECEIPT_KEY");
+    expect(s.detail).toContain("verifyReceipt");
+  });
+
+  it("a checked signature reads valid or invalid", () => {
+    expect(present(signed, "valid").signature).toMatchObject({ state: "valid", tone: "ok", alg: "ed25519" });
+    expect(present(signed, "invalid").signature).toMatchObject({ state: "invalid", tone: "bad", alg: "ed25519" });
+    expect(present(signed, "valid").signature.detail).toContain("never says the answer is correct");
+  });
+
+  it("a signed receipt nobody checked is never shown as valid", () => {
+    expect(present(signed).signature.state).toBe("unchecked");
+    expect(present(signed, "unsigned").signature.state).toBe("unchecked");
+  });
+
+  it("a receipt without a signature is unsigned even when a caller says valid", () => {
+    expect(present(clean, "valid").signature.state).toBe("unsigned");
+  });
+});
+
+describe("receiptViewOf: no receipt and malformed input", () => {
+  it("nothing stored gives the empty state", () => {
+    for (const nothing of [undefined, null]) {
+      const view = receiptViewOf(nothing);
+      expect(view.state).toBe("none");
+      if (view.state === "none") expect(view.title).toBe("No receipt for this run");
+    }
+  });
+
+  it("the caller's reason replaces the general sentence of the empty state", () => {
+    const view = receiptViewOf(null, { noneReason: "This turn is paused on an approval." });
+    expect(view).toMatchObject({ state: "none", detail: "This turn is paused on an approval." });
+    const general = receiptViewOf(null);
+    expect(general.state === "none" && general.detail).toContain("A receipt is kept when a run reaches its end");
+  });
+
+  it("a redacted stored copy says why a signed receipt no longer matches, and never reads valid", () => {
+    const signed = { verdict: "tool-grounded", signature: { alg: "ed25519", publicKey: "{}", sig: "s" } };
+    const view = receiptViewOf(signed, { signature: "invalid", redacted: true });
+    if (view.state !== "present") throw new Error("expected present");
+    expect(view.signature).toMatchObject({ state: "invalid", tone: "warn", label: "Signature cannot be checked: redacted copy" });
+    expect(view.signature.detail).toContain("secret value was removed");
+    const plain = receiptViewOf(signed, { signature: "invalid" });
+    expect(plain.state === "present" && plain.signature.label).toBe("Signature invalid");
+    const unsigned = receiptViewOf({ verdict: "failed" }, { redacted: true });
+    expect(unsigned.state === "present" && unsigned.signature).toMatchObject({ state: "unsigned" });
+    expect(unsigned.state === "present" && unsigned.signature.detail).toContain("secret value was removed");
+  });
+
+  it("a value that is not a receipt is unreadable, not a guess", () => {
+    for (const bad of ["tool-grounded", 3, [], {}, { verdict: 1 }, { confidence: 0.9 }]) {
+      expect(receiptViewOf(bad).state).toBe("unreadable");
+    }
+  });
+
+  it("damaged optional fields are left out", () => {
+    const view = present({
+      verdict: "failed",
+      toolsUsed: "file-read",
+      toolCallStats: null,
+      deliverables: [{ spec: 1, produced: true }, "x", { spec: "a", produced: "yes" }],
+      interventions: [{ authorityClass: "lexical" }, null],
+      effects: [{ toolName: "t" }],
+      computedAt: "yesterday",
+      signature: "sig",
+    });
+    expect(view.tools).toEqual({ used: [] });
+    expect(view.deliverables).toEqual([]);
+    expect(view.interventions).toEqual([]);
+    expect(view.effects).toEqual([]);
+    expect(view.provenance).toEqual([]);
+    expect(view.signature.state).toBe("unsigned");
+  });
+});

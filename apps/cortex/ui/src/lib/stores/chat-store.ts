@@ -173,6 +173,8 @@ export type ChatTurn = StrategyRunHolder & {
   runFailed?: TurnRunEnding;
   /** Declared deliverables from the run's receipt (its answer when `content` is empty). */
   deliverables?: readonly TurnDeliverable[];
+  /** The run's receipt as the live turn's `StreamCompleted` carried it (signature unchecked); a reloaded turn reads the stored copy by `runId` (`chat-receipt.ts`). */
+  receipt?: Record<string, unknown>;
   /** Turn was cancelled or errored before completion; its spend is still counted. */
   incomplete?: boolean;
   /**

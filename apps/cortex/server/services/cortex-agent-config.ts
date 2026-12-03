@@ -685,3 +685,9 @@ export function mergeCortexAllowedTools(
   }
   return [...names];
 }
+
+/** The provider/model a turn ran on, from the session config the agent was built with. */
+export const producedBy = (cfg: Record<string, unknown>): { provider: string; model: string } | undefined =>
+  typeof cfg.provider === "string" && cfg.provider !== "" && typeof cfg.model === "string" && cfg.model !== ""
+    ? { provider: cfg.provider, model: cfg.model }
+    : undefined;

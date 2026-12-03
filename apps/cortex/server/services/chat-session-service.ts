@@ -43,6 +43,7 @@ import {
   normalizeCortexAgentConfig,
   parseCortexSkillsConfig,
   parseDocumentSpecs,
+  producedBy,
 } from "./cortex-agent-config.js";
 import { chatToolLayerParams } from "./chat-tool-layer.js";
 import { parseCortexJudgmentConfig } from "./cortex-judgment.js";
@@ -200,12 +201,6 @@ export async function disposeCachedSession(entry: CachedChatSession): Promise<vo
 }
 
 /** Thrown when a turn is submitted while another turn on the same session is still running. */
-/** The provider/model a turn ran on, from the session config the agent was built with. */
-const producedBy = (cfg: Record<string, unknown>): { provider: string; model: string } | undefined =>
-  typeof cfg.provider === "string" && cfg.provider !== "" && typeof cfg.model === "string" && cfg.model !== ""
-    ? { provider: cfg.provider, model: cfg.model }
-    : undefined;
-
 export class ChatSessionBusyError extends Error {
   constructor(sessionId: string, message = `Chat session ${sessionId} is busy: a turn is already in flight`) {
     super(message);
@@ -279,6 +274,7 @@ export class ChatSessionService {
       const row = getChatSession(this.db, id);
       const by = row ? producedBy(normalizeCortexAgentConfig(row.agentConfig)) : undefined;
       const split = result ? { inputTokens: result.metadata.inputTokens, outputTokens: result.metadata.outputTokens } : undefined;
+      this.sessions.get(id)?.ingest?.storeReceipt(result); // a resumed run's receipt (run-receipt.ts)
       this.persistTurn(id, userMessage, reply, result?.metadata.tokensUsed ?? 0, toolsUsed, trace, by, result ? completedTurnCostOf(result.metadata, undefined) : undefined, result?.taskId, undefined, split);
     };
     // What every durable rail takes the same way: the turn guard, the session's agent, the exchange writer, eviction.
@@ -850,6 +846,7 @@ let tokensUsed = 0;
             streamOutputTokens = event.metadata?.outputTokens;
             streamRunId = event.taskId;
             outcome = turnOutcomeOf(event, entry.runErrors?.errorOf(event.taskId));
+            entry.ingest?.storeReceipt(event); // the receipt is on no bus event: keep it with the run (run-receipt.ts)
             if (event.toolSummary && event.toolSummary.length > 0) {
               toolsUsed = event.toolSummary.map((t) => t.name);
             }

@@ -19,6 +19,7 @@ import { emitErrorSwallowed, errorTag, type AgentEvent } from "@reactive-agents/
 import { JUDGMENT_EVENT_TAGS } from "@reactive-agents/ui-core";
 import { CortexError } from "../errors.js";
 import type { CortexIngestMessage } from "../types.js";
+import { receiptOfResult, runReceiptEvent } from "./run-receipt.js";
 
 /** The slice of `CortexIngestService` chat needs. */
 export interface ChatIngestSink {
@@ -55,6 +56,13 @@ export interface ChatIngestHandle {
    * bus event had none or the call is unknown.
    */
   readonly startedArgsOf: (callId: string) => unknown;
+  /**
+   * Keep the receipt of a finished run (`run-receipt.ts`): pass the turn's `StreamCompleted`, or
+   * the `AgentResult` of a resumed run. Stores nothing for a paused run, a value with no receipt,
+   * or a run this agent's bus never reported (a direct-llm turn starts no run, and a receipt must
+   * not file one).
+   */
+  readonly storeReceipt: (result: unknown) => void;
 }
 
 /**
@@ -171,6 +179,13 @@ export async function attachChatIngest(
       startedArgs = new Map();
     },
     startedArgsOf: (callId) => startedArgs.get(callId),
+    storeReceipt: (result) => {
+      const taskId = typeof result === "object" && result !== null ? str((result as { readonly taskId?: unknown }).taskId) : undefined;
+      const receipt = receiptOfResult(result);
+      const agentId = taskId !== undefined ? agentIds.get(taskId) : undefined;
+      if (taskId === undefined || receipt === undefined || agentId === undefined) return;
+      send(taskId, agentId, runReceiptEvent(taskId, agentId, receipt));
+    },
     closeOpenRuns: (end) => {
       for (const taskId of [...open]) {
         open.delete(taskId);
