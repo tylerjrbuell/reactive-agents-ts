@@ -108,6 +108,8 @@ The shipped pair holds the bundle verdicts. On cogito:8b the gate reports "LEAK"
 
 **Caveat on wall time.** Worktree package builds ran on the host during part of the qwen3:14b arm (about 04:30 to 05:10 UTC), so its wall-time figures for that stretch are inflated. Calls and tokens do not depend on host load and carry the verdict.
 
+**Frontier smoke (gemini-2.5-flash, k=1, same SHA, no flags):** 8/12 solved, no harness errors, 39 s for the suite (`results/release-frontier-gemini-2.5-flash.json`). The four misses were: `rw-2`, where the verifier rejected a made-up figure; `rw-6`, a wrong tool argument; and `rw-3` and `h3-plan-only`, wrong answers. Every miss was the model's own output, and none was a harness fault.
+
 This is also the final H3 at the release candidate (goal item 14). The comparison is with these `off` arms at `1f5a74a5e`, not with v0.19-final.
 
 ## Files
