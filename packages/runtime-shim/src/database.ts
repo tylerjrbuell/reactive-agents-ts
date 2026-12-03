@@ -97,19 +97,24 @@ function createStubDatabase(): DatabaseConstructor {
   return StubDatabase as unknown as DatabaseConstructor;
 }
 
-/** True for the one warning Node emits when `node:sqlite` is first loaded. */
+/**
+ * True for the one warning Node emits when `node:sqlite` is first loaded.
+ *
+ * Node 22 and 24 call `process.emitWarning` with a string message and the
+ * type either as a string or as `options.type`; only that shape matches. A
+ * warning passed as an Error object is never matched, so it is forwarded: if
+ * a later Node changes shape the warning comes back rather than a wrong one
+ * being dropped.
+ */
 function isSqliteExperimentalWarning(warning: unknown, typeOrOptions: unknown): boolean {
-  const message =
-    typeof warning === "string" ? warning : warning instanceof Error ? warning.message : "";
-  if (!message.startsWith("SQLite is an experimental feature")) return false;
+  if (typeof warning !== "string") return false;
+  if (!warning.startsWith("SQLite is an experimental feature")) return false;
   const type =
-    warning instanceof Error
-      ? warning.name
-      : typeof typeOrOptions === "string"
-        ? typeOrOptions
-        : typeof typeOrOptions === "object" && typeOrOptions !== null && "type" in typeOrOptions
-          ? typeOrOptions.type
-          : undefined;
+    typeof typeOrOptions === "string"
+      ? typeOrOptions
+      : typeof typeOrOptions === "object" && typeOrOptions !== null && "type" in typeOrOptions
+        ? typeOrOptions.type
+        : undefined;
   return type === "ExperimentalWarning";
 }
 
