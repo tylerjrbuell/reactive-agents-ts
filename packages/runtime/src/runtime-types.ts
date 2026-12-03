@@ -157,7 +157,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    * protocol). Points the active provider at a LiteLLM proxy, a llama.cpp
    * server's `/v1` API, Deepseek, or any other OpenAI-compatible endpoint at
    * runtime. Set via `.withProvider(provider, { baseUrl, apiKey, headers })`.
-   * Silently ignored for `"anthropic"`, `"gemini"`, `"ollama"`.
+   * Silently ignored for `"anthropic"`, `"gemini"`, `"ollama"`; `keepAlive` (Ollama `keep_alive`) applies only to `"ollama"`.
    *
    * NOT propagated to `fallbackConfig` providers (`runtime.ts`'s fallback-
    * layer construction) — a fallback is a different provider/endpoint by
@@ -166,7 +166,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    * Default: undefined (falls back to each provider's own named field/env
    * var — e.g. `LITELLM_BASE_URL`/`LITELLM_API_KEY`, `GROQ_BASE_URL`, etc.)
    */
-  providerConfig?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string> };
+  providerConfig?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string>; keepAlive?: string | number };
 
   /**
    * LLM model identifier (provider-specific).
@@ -969,8 +969,8 @@ export interface LightRuntimeOptions extends Pick<ToolsOptions, "maxCallsPerTool
   /** `persona.name`. With `agentDisplayName` it names the agent itself to memory (`MemoryConfig.selfNames`). */
   personaName?: string;
   provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test";
-  /** OpenAI-compatible endpoint override (openai/groq/xai/litellm). See `RuntimeOptions.providerConfig`. */
-  providerConfig?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string> };
+  /** OpenAI-compatible endpoint override (openai/groq/xai/litellm) plus Ollama `keepAlive`. See `RuntimeOptions.providerConfig`. */
+  providerConfig?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string>; keepAlive?: string | number };
   model?: string;
   thinking?: boolean;
   /** Rich thinking configuration (effort level, explicit budget). Authoritative over `thinking` when present. */

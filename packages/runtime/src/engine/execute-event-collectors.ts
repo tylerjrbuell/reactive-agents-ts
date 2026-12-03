@@ -28,6 +28,7 @@ import {
 } from "@reactive-agents/core";
 import { classifyTaskCategory as classifyTaskCategoryFn } from "@reactive-agents/reactive-intelligence";
 import type { ReactiveAgentsConfig } from "../types.js";
+import { DEFAULT_MAX_ITERATIONS } from "../run-defaults.js";
 import { extractTaskText } from "./util.js";
 import type { EbLike } from "./runtime-context.js";
 
@@ -322,7 +323,7 @@ export const registerExecutionEventCollectors = (
 
             const score = yield* sensor.score({
               thought: event.thought, taskDescription: extractTaskText(task.input), strategy: event.strategy,
-              iteration: event.step, maxIterations: config.maxIterations ?? 10,
+              iteration: event.step, maxIterations: config.maxIterations ?? DEFAULT_MAX_ITERATIONS,
               modelId: String(config.defaultModel ?? "unknown"), temperature: 0, priorThought, kernelState,
               taskCategory: classifyTaskCategoryFn(extractTaskText(task.input)),
             });

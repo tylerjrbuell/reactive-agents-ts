@@ -273,6 +273,8 @@ export function buildRunConfigSnapshot(args: {
     temperature: config.temperature,
     maxTokens: config.maxTokens,
     numCtx: config.numCtx,
+    // Ollama model residency (`.withProvider("ollama", { keepAlive })`); absent = provider default.
+    ollamaKeepAlive: config.ollamaKeepAlive,
     thinking: config.thinking,
     calibration:
       config.calibration === undefined

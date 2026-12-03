@@ -10,8 +10,8 @@ import { buildGatewayLayer } from "./runtime-gateway-layer.js";
 import { LifecycleHookRegistryLive } from "./hooks.js";
 import { ExecutionEngineLive } from "./execution-engine.js";
 import { CapabilityRegistryLive } from "./capabilities/registry.js";
-import type { ReactiveAgentsConfig } from "./types.js";
-import { defaultReactiveAgentsConfig } from "./types.js";
+import { defaultReactiveAgentsConfig, type ReactiveAgentsConfig, type ReasoningOptions } from "./types.js";
+import { DEFAULT_MAX_ITERATIONS } from "./run-defaults.js";
 import { CoreServicesLive, EventBusLive, EventBus } from "@reactive-agents/core";
 import {
   createLLMProviderLayer,
@@ -20,8 +20,7 @@ import {
   makeRateLimitedProvider,
 } from "@reactive-agents/llm-provider";
 import type { TestTurn } from "@reactive-agents/llm-provider";
-import { createMemoryLayer, ExperienceStoreLive, MemoryConsolidatorServiceLive, SessionStoreLive, SkillStoreServiceLive } from "@reactive-agents/memory";
-import type { MemoryLLM } from "@reactive-agents/memory";
+import { createMemoryLayer, ExperienceStoreLive, MemoryConsolidatorServiceLive, SessionStoreLive, SkillStoreServiceLive, type MemoryLLM } from "@reactive-agents/memory";
 import { withMemoryGuardrails } from "./memory-guardrails.js";
 
 // Optional package imports
@@ -39,11 +38,9 @@ import {
   makeObservableLLM,
 } from "@reactive-agents/reasoning";
 import type { ReasoningConfig, KernelMetaToolsConfig } from "@reactive-agents/reasoning";
-import { ToolResultCacheLive, ToolService, builtinTools } from "@reactive-agents/tools";
-import type { ResultCompressionConfig } from "@reactive-agents/tools";
+import { ToolResultCacheLive, ToolService, builtinTools, type ResultCompressionConfig } from "@reactive-agents/tools";
 import { configureApprovalPolicy } from "./builder/build-effect/approval-autofeed.js";
 import type { ObservabilityOptions } from "./builder.js";
-import type { ReasoningOptions } from "./types.js";
 import { withoutStrategyIcsOverrides } from "./synthesis-resolve.js";
 import type { TelemetryConfig } from "@reactive-agents/observability";
 import type { ContextProfile } from "@reactive-agents/reasoning";
@@ -232,7 +229,6 @@ export type {
 import type { RuntimeOptions, LightRuntimeOptions } from "./runtime-types.js";
 import { leanModeVerifier } from "./lean-verifier.js";
 
-
 /**
  * Create the full Reactive Agents runtime layer.
  *
@@ -290,8 +286,9 @@ export const createRuntime = (options: RuntimeOptions) => {
     temperature: options.temperature,
     maxTokens: options.maxTokens,
     numCtx: options.numCtx,
+    ollamaKeepAlive: options.providerConfig?.keepAlive,
     memoryTier: options.memoryTier ?? "1",
-    maxIterations: options.maxIterations ?? 10,
+    maxIterations: options.maxIterations ?? DEFAULT_MAX_ITERATIONS,
     enableGuardrails: options.enableGuardrails ?? false,
     enableVerification: options.enableVerification ?? false,
     verificationOnReject: options.verificationOnReject,
@@ -401,6 +398,7 @@ export const createRuntime = (options: RuntimeOptions) => {
       maxTokens: options.maxTokens,
       numCtx: options.numCtx,
       ollamaTimeoutMs: options.ollamaTimeoutMs,
+      ollamaKeepAlive: options.providerConfig?.keepAlive,
       baseUrl: options.providerConfig?.baseUrl,
       apiKey: options.providerConfig?.apiKey,
       headers: options.providerConfig?.headers,
@@ -847,6 +845,7 @@ export const buildLightRuntimeConfig = (options: LightRuntimeOptions): ReactiveA
     temperature: options.temperature,
     maxTokens: options.maxTokens,
     numCtx: options.numCtx,
+    ollamaKeepAlive: options.providerConfig?.keepAlive,
     memoryTier: "1",
     maxIterations: options.maxIterations ?? 4,
     enableGuardrails: options.enableGuardrails ?? false,
@@ -932,6 +931,7 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
       temperature: options.temperature,
       maxTokens: options.maxTokens,
       numCtx: options.numCtx,
+      ollamaKeepAlive: options.providerConfig?.keepAlive,
       baseUrl: options.providerConfig?.baseUrl,
       apiKey: options.providerConfig?.apiKey,
       headers: options.providerConfig?.headers,

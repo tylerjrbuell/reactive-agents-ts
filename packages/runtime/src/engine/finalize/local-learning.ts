@@ -11,6 +11,7 @@
  */
 import { Effect } from "effect";
 import type { ExecutionContext, ReactiveAgentsConfig } from "../../types.js";
+import { DEFAULT_MAX_ITERATIONS } from "../../run-defaults.js";
 import type { Task } from "@reactive-agents/core";
 import type { LearningResult } from "@reactive-agents/reactive-intelligence";
 import { ProceduralMemoryService, MemoryIdSchema } from "@reactive-agents/memory";
@@ -97,7 +98,7 @@ export const runLocalLearning = (
               totalTokens: ctx.tokensUsed,
               durationMs: executionDurationMs,
               temperature: (config as { temperature?: number }).temperature ?? 0.7,
-              maxIterations: config.maxIterations ?? 10,
+              maxIterations: config.maxIterations ?? DEFAULT_MAX_ITERATIONS,
               provider: String(ctx.provider ?? config.provider ?? "unknown"),
               skillsActivated: (ctx.metadata.resolvedSkills as ReadonlyArray<{ name?: string; confidence?: string }> | undefined)?.filter((s) => s.confidence === "expert").flatMap((s) => (s.name === undefined ? [] : [s.name])) ?? [],
               convergenceIteration: entropyLog.length > 0

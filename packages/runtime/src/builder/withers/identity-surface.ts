@@ -165,7 +165,7 @@ export const applyWithChannels = (state: BuilderState, config: ChannelsConfig) =
  * `/v1` API, Deepseek, or any other OpenAI-compatible endpoint at
  * runtime, without predefining `LITELLM_BASE_URL`/`OPENAI_API_KEY`/etc.
  * Silently ignored for `"anthropic"`, `"gemini"`, and `"ollama"` — those
- * speak a different wire protocol.
+ * speak a different wire protocol. `keepAlive` is the one Ollama-only option.
  *
  * @param provider - One of: `"anthropic"`, `"openai"`, `"ollama"`, `"gemini"`, `"litellm"`, `"groq"`, `"xai"`, or `"test"`
  * @param config - Optional OpenAI-compatible endpoint override
@@ -173,6 +173,7 @@ export const applyWithChannels = (state: BuilderState, config: ChannelsConfig) =
  * @param config.apiKey - API key for the endpoint
  * @param config.headers - Additional HTTP headers to send with requests
  * @param config.useStoredKey - Read the provider's key from the per-user key store (see {@link WithProviderOptions.useStoredKey})
+ * @param config.keepAlive - Ollama only: how long the model stays loaded after each call (`"30m"`, seconds, `0`, `-1`); default `"5m"` (see {@link WithProviderOptions.keepAlive})
  * @returns `this` for chaining
  *
  * @example
@@ -191,6 +192,12 @@ export const applyWithChannels = (state: BuilderState, config: ChannelsConfig) =
  * import { ReactiveAgents } from "reactive-agents";
  * // Use the key saved with `rax keys set anthropic` (or in Cortex) when ANTHROPIC_API_KEY is unset.
  * const agent = await ReactiveAgents.create().withProvider("anthropic", { useStoredKey: true }).build();
+ * ```
+ * @example
+ * ```typescript
+ * import { ReactiveAgents } from "reactive-agents";
+ * // Keep the local model loaded for 30 minutes between calls (Ollama's default is 5).
+ * const agent = await ReactiveAgents.create().withProvider("ollama", { keepAlive: "30m" }).build();
  * ```
  */
 export const applyWithProvider = (state: BuilderState, provider: ProviderName, config?: WithProviderOptions) => {
@@ -213,6 +220,17 @@ export interface WithProviderOptions {
     apiKey?: string
     /** Additional HTTP headers to send with requests. */
     headers?: Record<string, string>
+    /**
+     * Ollama only: how long the server keeps the model loaded after each call
+     * (Ollama's `keep_alive`). A duration string (`"30m"`, `"1h"`), seconds as a
+     * number, `0` to unload right after each call, or a negative number to keep
+     * it loaded until the server stops. A model unloaded between calls pays its
+     * load time again on the next call. Ignored by every other provider.
+     * Recorded in the run's `run-started` config as `builder.ollamaKeepAlive`.
+     *
+     * @default "5m" (the Ollama provider's default)
+     */
+    keepAlive?: string | number
     /**
      * Opt in to the per-user key store (`~/.reactive-agents/keys`, shared with
      * `rax keys` and Cortex). Default off: without it the builder never reads the

@@ -402,7 +402,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
      * canned output reporting success without ever calling a model).
      */
     private _providerExplicit: boolean = false
-    private _providerConfig?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string> }
+    private _providerConfig?: Omit<WithProviderOptions, 'useStoredKey'>
     private _model?: string
     private _thinking?: boolean
     private _thinkingOptions?: import('@reactive-agents/llm-provider').ThinkingOptions

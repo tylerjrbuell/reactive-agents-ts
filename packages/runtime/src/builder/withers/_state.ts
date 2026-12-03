@@ -240,6 +240,7 @@ export interface BuilderState {
     baseUrl?: string;
     apiKey?: string;
     headers?: Record<string, string>;
+    keepAlive?: string | number;
   };
   _mcpToolkitRequests: import("@reactive-agents/tools").MCPToolkitRequest[];
   _lazyValidation: boolean;

@@ -13,7 +13,7 @@
 import { Effect, Layer } from 'effect'
 import { defaultDurableRunsDir, durableConfigHash } from '../../services/run-store.js'
 import { makeActiveRuns } from '../../engine/active-runs.js'
-import { defaultReactiveAgentsConfig } from '../../types.js'
+import { DEFAULT_MAX_ITERATIONS } from '../../run-defaults.js'
 import { buildSubAgentSystemPrompt } from '../helpers.js'
 import {
     buildBaseRuntimeAndEngine,
@@ -368,8 +368,8 @@ export const runBuilderBuildEffect = <TOut>(
                           provider: state._provider,
                       }),
                       activeRuns: makeActiveRuns(),
-                      // Same resolution as the engine config (runtime.ts: `maxIterations ?? 10`).
-                      maxIterations: state._maxIterations ?? defaultReactiveAgentsConfig(agentId).maxIterations,
+                      // Same resolution as the engine config (runtime.ts): one shared default.
+                      maxIterations: state._maxIterations ?? DEFAULT_MAX_ITERATIONS,
                   }
                 : undefined,
             outputSchemaConfig: state._outputSchemaConfig,

@@ -1,12 +1,9 @@
 import { Schema } from "effect";
 import { DurableRetentionSchema } from "./services/run-store-retention.js";
 import { StallPolicySchema } from "./harness-schema.js";
-import {
-  ContextProfileSchema,
-  SynthesisConfigJsonSchema,
-  KernelMetaToolsSchema,
-} from "@reactive-agents/reasoning";
+import { ContextProfileSchema, SynthesisConfigJsonSchema, KernelMetaToolsSchema } from "@reactive-agents/reasoning";
 import type { SynthesisConfigJson, SynthesisStrategy } from "@reactive-agents/reasoning";
+import { DEFAULT_MAX_ITERATIONS } from "./run-defaults.js";
 import {
   ReasoningOptionsJsonSchema,
   type ReasoningOptionsEncoded,
@@ -564,6 +561,9 @@ export const ReactiveAgentsConfigSchema = Schema.Struct({
   maxTokens: Schema.optional(Schema.Number),
   /** Context window size for local providers (Ollama `options.num_ctx`); ignored by hosted providers */
   numCtx: Schema.optional(Schema.Number),
+  /** How long Ollama keeps the model loaded between calls, from `.withProvider("ollama", { keepAlive })`.
+   *  Duration string ("30m") or seconds; `0` unloads after each call, `-1` keeps it loaded. Absent = provider default "5m". */
+  ollamaKeepAlive: Schema.optional(Schema.Union(Schema.String, Schema.Number)),
   /** Tool result compression config — controls preview size, overflow storage keys, and pipe transforms */
   resultCompression: Schema.optional(
     Schema.Struct({
@@ -953,7 +953,7 @@ export const defaultReactiveAgentsConfig = (
   agentId: string,
   overrides?: Partial<ReactiveAgentsConfig>,
 ): ReactiveAgentsConfig => ({
-  maxIterations: 10,
+  maxIterations: DEFAULT_MAX_ITERATIONS,
   memoryTier: "1",
   enableGuardrails: false,
   enableVerification: false,
