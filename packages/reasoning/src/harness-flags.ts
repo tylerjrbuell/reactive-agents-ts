@@ -372,12 +372,15 @@ export function leanFinalTurnEnabled(): boolean {
 /**
  * Final-turn thinking: on a thinking-capable model, the answer-only final
  * iteration is requested with thinking off and its tools kept
- * (`kernel/capabilities/reason/final-turn-thinking.ts`). Default OFF pending
- * the adaptive gate. `RA_FINAL_TURN_THINKING=adaptive` enables it; any other
- * value is off.
+ * (`kernel/capabilities/reason/final-turn-thinking.ts`). Default `"adaptive"`
+ * since the adaptive gate of 2026-12-02 (four local tiers, no tier lost a
+ * solved task; model wall per solved task -32..-66% on the thinking tiers;
+ * wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/).
+ * `RA_FINAL_TURN_THINKING=off` (or `0`) disables it; any other value keeps it on.
  */
 export function finalTurnThinkingMode(): "adaptive" | "off" {
-  return readFlag("RA_FINAL_TURN_THINKING") === "adaptive" ? "adaptive" : "off";
+  const raw = readFlag("RA_FINAL_TURN_THINKING");
+  return raw === "off" || raw === "0" ? "off" : "adaptive";
 }
 
 /**
@@ -385,10 +388,14 @@ export function finalTurnThinkingMode(): "adaptive" | "off" {
  * files the task names (existing, inside the run's file roots, readable by the
  * run's own `file-read` without approval, under a size budget) through the
  * one tool execution boundary (`kernel/capabilities/act/input-prefetch.ts`).
- * Default OFF pending the adaptive gate. `RA_INPUT_PREFETCH=1` enables it.
+ * Default ON since the adaptive gate of 2026-12-02 (four local tiers, no tier
+ * lost a solved task; model calls per solved task -30..-45%;
+ * wiki/Research/Ablations/2026-12-02-adaptive-mechanisms/).
+ * `RA_INPUT_PREFETCH=0` (or `off`) disables it; any other value keeps it on.
  */
 export function inputPrefetchEnabled(): boolean {
-  return readFlag("RA_INPUT_PREFETCH") === "1";
+  const raw = readFlag("RA_INPUT_PREFETCH");
+  return !(isOff(raw) || raw === "off");
 }
 
 /**

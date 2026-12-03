@@ -1,9 +1,12 @@
 // Run: bun test packages/reasoning/src/kernel/capabilities/act/input-prefetch.test.ts --timeout 15000
 //
-// Input prefetch (harness.inputPrefetch, opt-in, 2026-12-02; census lever L1,
+// Input prefetch (harness.inputPrefetch, default on since the 2026-12-02
+// adaptive gate; census lever L1,
 // wiki/Research/Harness-Reports/2026-12-02-efficiency-waste-census.md).
 //
 // Pins:
+//   0. RESOLUTION: on with no config and no env; `inputPrefetch: false` or
+//      RA_INPUT_PREFETCH=0 (or off) turns it off; config beats env.
 //   1. PURE: the size budget, the candidate list (never a file the task
 //      writes), and the read-tool blocker (tool list, policy, approval).
 //   2. WIRING (full pass through the turn list): on, the first model request
@@ -16,7 +19,7 @@
 //      skipped, none is read (first request equals the off arm's) and one
 //      pass event with cause "partial" lists the skipped inputs.
 
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -56,7 +59,7 @@ afterAll(() => {
 });
 
 const ON = resolveHarnessConfig({ inputPrefetch: true });
-const OFF = resolveHarnessConfig({});
+const OFF = resolveHarnessConfig({ inputPrefetch: false });
 const READ_TOOL = {
   name: "file-read",
   description: "Read a file.",
@@ -71,6 +74,35 @@ const WRITE_TOOL = {
   ],
 };
 const TASK = "Compute the mean of the values in readings.csv and write it to mean.txt.";
+
+// ─── 0. Resolution ───────────────────────────────────────────────────────────
+
+describe("RESOLUTION: default on; config false or RA_INPUT_PREFETCH=0 turns it off", () => {
+  const saved = process.env.RA_INPUT_PREFETCH;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.RA_INPUT_PREFETCH;
+    else process.env.RA_INPUT_PREFETCH = saved;
+  });
+
+  it("on with no config and no env; config false turns it off", () => {
+    delete process.env.RA_INPUT_PREFETCH;
+    expect(resolveHarnessConfig().inputPrefetch).toBe(true);
+    expect("inputPrefetch" in resolveHarnessConfig({ inputPrefetch: false })).toBe(false);
+  });
+
+  it("RA_INPUT_PREFETCH=0 (or off) turns it off; 1 or adaptive keeps it on; config beats env both ways", () => {
+    for (const off of ["0", "off"]) {
+      process.env.RA_INPUT_PREFETCH = off;
+      expect("inputPrefetch" in resolveHarnessConfig()).toBe(false);
+      expect(resolveHarnessConfig({ inputPrefetch: true }).inputPrefetch).toBe(true);
+    }
+    for (const on of ["1", "adaptive"]) {
+      process.env.RA_INPUT_PREFETCH = on;
+      expect(resolveHarnessConfig().inputPrefetch).toBe(true);
+      expect("inputPrefetch" in resolveHarnessConfig({ inputPrefetch: false })).toBe(false);
+    }
+  });
+});
 
 // ─── 1. Pure pieces ──────────────────────────────────────────────────────────
 

@@ -1,6 +1,6 @@
 /**
  * Think phase — final-turn thinking (harness switch `finalTurnThinking`,
- * `"adaptive"` | `"off"`, default `"off"`).
+ * `"adaptive"` | `"off"`, default `"adaptive"` since 2026-12-02).
  *
  * Efficiency census 2026-12-02 (wiki/Research/Harness-Reports/2026-12-02-
  * efficiency-waste-census.md, lever L8): on thinking tiers the answer-only

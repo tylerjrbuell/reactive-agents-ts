@@ -1,7 +1,7 @@
 // Run: bun test packages/reasoning/tests/kernel/seam-final-turn-thinking.test.ts --timeout 20000
 //
 // Seam pin for kernel/capabilities/reason/final-turn-thinking.ts (harness
-// switch `finalTurnThinking`, `"adaptive"` | `"off"`, default off). Efficiency
+// switch `finalTurnThinking`, `"adaptive"` | `"off"`, default adaptive). Efficiency
 // census 2026-12-02 lever L8: on thinking tiers the answer-only final
 // iteration is the biggest single cost. Adaptive mode requests thinking OFF on
 // that one call and KEEPS its tools and output budget (the part of the
@@ -106,20 +106,31 @@ describe("final-turn thinking: the observed thinking-off outcome (pure)", () => 
   });
 });
 
-describe("final-turn thinking: resolution (default off)", () => {
+describe("final-turn thinking: resolution (default adaptive since the 2026-12-02 adaptive gate)", () => {
   const saved = process.env.RA_FINAL_TURN_THINKING;
   afterEach(() => {
     if (saved === undefined) delete process.env.RA_FINAL_TURN_THINKING;
     else process.env.RA_FINAL_TURN_THINKING = saved;
   });
 
-  it("absent by default; adaptive from config or RA_FINAL_TURN_THINKING=adaptive; config off beats env", () => {
+  it("adaptive by default (no config, no env); config off turns it off", () => {
     delete process.env.RA_FINAL_TURN_THINKING;
-    expect("finalTurnThinking" in resolveHarnessConfig()).toBe(false);
-    expect(resolveHarnessConfig({ finalTurnThinking: "adaptive" }).finalTurnThinking).toBe("adaptive");
-    process.env.RA_FINAL_TURN_THINKING = "adaptive";
     expect(resolveHarnessConfig().finalTurnThinking).toBe("adaptive");
+    expect(finalTurnThinkingOn(resolveHarnessConfig())).toBe(true);
     expect("finalTurnThinking" in resolveHarnessConfig({ finalTurnThinking: "off" })).toBe(false);
+  });
+
+  it("RA_FINAL_TURN_THINKING=off (or 0) turns it off; any other value keeps it on; config beats env both ways", () => {
+    for (const off of ["off", "0"]) {
+      process.env.RA_FINAL_TURN_THINKING = off;
+      expect("finalTurnThinking" in resolveHarnessConfig()).toBe(false);
+      expect(resolveHarnessConfig({ finalTurnThinking: "adaptive" }).finalTurnThinking).toBe("adaptive");
+    }
+    for (const on of ["adaptive", "1"]) {
+      process.env.RA_FINAL_TURN_THINKING = on;
+      expect(resolveHarnessConfig().finalTurnThinking).toBe("adaptive");
+      expect("finalTurnThinking" in resolveHarnessConfig({ finalTurnThinking: "off" })).toBe(false);
+    }
   });
 
   it("disabledGuards final_turn_thinking switches adaptive off", () => {
@@ -229,8 +240,21 @@ describe("end to end: the answer-only call runs with thinking off, tools kept", 
     expect(String(result.output ?? "")).toContain(ANSWER);
   }, 20000);
 
-  it("off (default): the answer call is unchanged", async () => {
-    const off = await run({}, GATHER_THEN_ANSWER);
+  it("default (no config): the answer call has thinking off, as adaptive", async () => {
+    const saved = process.env.RA_FINAL_TURN_THINKING;
+    delete process.env.RA_FINAL_TURN_THINKING;
+    try {
+      const dflt = await run({}, GATHER_THEN_ANSWER);
+      expect(dflt.requests.length).toBe(2);
+      expect(dflt.requests[1]!.thinking).toBe(false);
+      expect(dflt.fired).toHaveLength(1);
+    } finally {
+      if (saved !== undefined) process.env.RA_FINAL_TURN_THINKING = saved;
+    }
+  }, 20000);
+
+  it("off: the answer call is unchanged", async () => {
+    const off = await run({ finalTurnThinking: "off" }, GATHER_THEN_ANSWER);
     expect(off.requests.length).toBe(2);
     expect("thinking" in off.requests[1]!).toBe(false);
     expect(off.fired).toHaveLength(0);

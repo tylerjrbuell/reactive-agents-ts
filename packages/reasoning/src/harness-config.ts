@@ -288,8 +288,8 @@ export interface HarnessConfig {
    * Unlike `leanFinalTurn` it KEEPS the tool surface and the output budget:
    * only that one call's thinking changes. Once per tool call, like the lean
    * final turn. Where the rule does not hold, the run is untouched.
-   * `"off"` (the default, pending the adaptive gate) never changes a request.
-   * (`RA_FINAL_TURN_THINKING=adaptive`)
+   * `"off"` never changes a request. Default `"adaptive"` (adaptive gate
+   * 2026-12-02); set `"off"` here or `RA_FINAL_TURN_THINKING=off` to disable.
    */
   readonly finalTurnThinking?: "adaptive" | "off";
   /**
@@ -302,7 +302,8 @@ export interface HarnessConfig {
    * tool list, allowed by policy, not approval-gated), it is not a file the
    * task writes, and it fits a size budget scaled to the context window. A
    * task that names no such file is untouched.
-   * Default OFF pending the adaptive gate. (`RA_INPUT_PREFETCH=1`)
+   * Default ON (adaptive gate 2026-12-02); set `false` here or
+   * `RA_INPUT_PREFETCH=0` to disable.
    */
   readonly inputPrefetch?: boolean;
   /**

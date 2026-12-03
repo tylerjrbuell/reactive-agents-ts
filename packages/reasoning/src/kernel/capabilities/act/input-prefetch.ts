@@ -1,5 +1,5 @@
 /**
- * Act capability — input prefetch (harness switch `inputPrefetch`, default OFF).
+ * Act capability — input prefetch (harness switch `inputPrefetch`, default ON).
  *
  * Efficiency census 2026-12-02 (wiki/Research/Harness-Reports/2026-12-02-efficiency-waste-census.md,
  * lever L1): in 43-56% of qwen3 and gemma runs the first iteration only reads

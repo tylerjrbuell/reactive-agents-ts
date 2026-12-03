@@ -347,7 +347,7 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       return NEXT;
     }),
 
-  // Input prefetch (harness switch `inputPrefetch`, default off): before the
+  // Input prefetch (harness switch `inputPrefetch`, default on): before the
   // pass's first think call, the harness reads the existing input files the
   // task names through the one tool execution boundary
   // (act/input-prefetch.ts). Off, or nothing qualifies: state unchanged.
