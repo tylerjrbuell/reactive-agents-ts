@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { CONFIG_PATH, DOCS_ROOT, loadPages } from "../scripts/ia-inventory";
 import { DOC_KINDS, DOC_KIND_LABEL, KIND_EXEMPT_PREFIXES, missingKindError } from "../src/content/doc-kinds";
 import {
+  KIND_ORDER_EXEMPT_GROUPS,
+  RELEASE_NOTES_GROUP,
   kindMap,
   maxGroupDepth,
   pagesMissingKind,
@@ -92,7 +94,7 @@ describe("docs structure rules", () => {
     expect(structureBreaches(okTree(), kinds({ ...Object.fromEntries(OK_KINDS) as Record<string, DocKind>, "": "explanation", "404": "reference" }))).toEqual([]);
   });
 
-  it("reports a page without `type`, except the listed exemptions", () => {
+  it("reports a page without `type`, release notes included", () => {
     const fm = (kind: string | null) => ({ title: "T", description: "", order: null, topic: null, related: null, audience: null, kind, mixed: false, raw: "" });
     const pages = [
       { slug: "guides/a", frontmatter: fm("how-to") },
@@ -100,11 +102,32 @@ describe("docs structure rules", () => {
       { slug: "guides/c", frontmatter: fm("guide") },
       { slug: "guides/whats-new/v0-1", frontmatter: fm(null) },
     ];
-    expect(pagesMissingKind(pages)).toEqual(["guides/b", "guides/c"]);
+    expect(pagesMissingKind(pages)).toEqual(["guides/b", "guides/c", "guides/whats-new/v0-1"]);
     // The build fails on the same pages (docs-loader-with-meta.ts).
     expect(missingKindError("guides/b", undefined)).toContain("missing `type`");
     expect(missingKindError("guides/a", "how-to")).toBeUndefined();
-    expect(missingKindError("guides/whats-new", undefined)).toBeUndefined();
+    expect(missingKindError("guides/whats-new", undefined)).toContain("missing `type`");
+  });
+
+  it("lets the exempt group (Get Started) order its direct links for a newcomer; its sub-groups keep kind order", () => {
+    const k = kinds({ o: "explanation", i: "how-to", t: "tutorial" });
+    const direct = [group(KIND_ORDER_EXEMPT_GROUPS[0] ?? "", link("Introduction", "o"), link("Install", "i"), link("Lesson", "t"))];
+    expect(structureBreaches(direct, k)).toEqual([]);
+    // The same links in any other group breach the order rule.
+    expect(structureBreaches([group("Build", link("Overview", "o"), link("Install", "i"), link("Lesson", "t"))], k)[0]).toStartWith("order:");
+    const nested = [group(KIND_ORDER_EXEMPT_GROUPS[0] ?? "", link("Introduction", "o"), group("Sub", link("Why", "e"), link("Task", "h")))];
+    expect(structureBreaches(nested, kinds({ o: "explanation", e: "explanation", h: "how-to" })).filter((b) => b.startsWith("order:"))).toHaveLength(1);
+  });
+
+  it("allows release notes (reference pages) under Help & More only", () => {
+    const k = kinds({ o: "explanation", h: "how-to", "guides/whats-new": "reference", "guides/whats-new/v0-1": "reference" });
+    const notes = [link("Latest", "guides/whats-new"), link("v0.1", "guides/whats-new/v0-1")];
+    expect(structureBreaches([group(RELEASE_NOTES_GROUP, link("Overview", "o"), link("Task", "h"), group("What's New", ...notes))], k)).toEqual([]);
+    const elsewhere = structureBreaches([group("Build", link("Overview", "o"), link("Task", "h"), group("What's New", ...notes))], k);
+    expect(elsewhere.filter((b) => b.startsWith("release-notes:"))).toHaveLength(2);
+    // Any other reference page under Help & More still breaches.
+    const other = structureBreaches([group(RELEASE_NOTES_GROUP, link("Overview", "o"), link("API", "r"), link("Task", "h"))], kinds({ o: "explanation", r: "reference", h: "how-to" }));
+    expect(other[0]).toStartWith("reference:");
   });
 });
 
@@ -120,8 +143,9 @@ describe("the docs follow the structure rules", () => {
     expect(structureBreaches(tree, kindMap(pages))).toEqual([]);
   });
 
-  it("only the release notes are exempt from `type`", () => {
-    expect([...KIND_EXEMPT_PREFIXES]).toEqual(["guides/whats-new"]);
+  it("no page is exempt from `type`, and only Get Started is exempt from kind order", () => {
+    expect([...KIND_EXEMPT_PREFIXES]).toEqual([]);
+    expect([...KIND_ORDER_EXEMPT_GROUPS]).toEqual(["Get Started"]);
   });
 
   it("the content schema, the loader and the title badge use the one kind list", () => {

@@ -40,7 +40,7 @@ the stable call identity to close it fully). Ordinary receipts are unchanged.
 
 ## Enabling durable runs
 
-Opt in with `durableRuns` (declarative) or `.withDurableRuns()` (builder). Absent this call there is zero overhead: no
+Opt in with `durableRuns` (declarative) or `.withDurableRuns()` (builder). Without this call nothing durable is set up: no
 store, no database file, no checkpoint writes.
 
 <Tabs syncKey="syntax">
@@ -308,7 +308,7 @@ An unknown run id (or a run with no checkpoint) fails with
 
 ## Kill it, resume it
 
-The guarantee end to end: a run captured in one OS process is reconstructed and
+End to end: a run captured in one OS process is reconstructed and
 finished in a **different** process, purely from the on-disk checkpoint.
 
 {/* docs-skip-typecheck */}

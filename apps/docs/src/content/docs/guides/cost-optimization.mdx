@@ -238,9 +238,9 @@ Optimize prompt verbosity for model size:
 
 **Impact:** ~20–30% token reduction by avoiding verbose prompts on small models.
 
-## Local Models: Zero Cost Option
+## Local Models: No Per-Token Bill
 
-Ollama lets you run models locally (on your machine or private servers) with **zero API costs**.
+Ollama lets you run models locally (on your machine or private servers) with **no per-token API charge**. You pay for the hardware and the electricity.
 
 ### Setup
 
@@ -269,7 +269,7 @@ curl -fsSL https://ollama.com/install.sh | sh
 | Latency | 1–5s/response | 0.5–2s/response |
 | Quality | Good for most tasks | Excellent, especially complex reasoning |
 | Setup | One-time download | API key only |
-| Privacy | 100% local | Data sent to provider |
+| Privacy | Model calls stay on your machine or server | Prompts are sent to the provider |
 | Model control | Change anytime | Pinned to provider's release cycle |
 
 ### Builder Example

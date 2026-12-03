@@ -339,17 +339,16 @@ Two events are emitted around strategy switches. Subscribe to them via `agent.su
 
 | Event | When emitted | Key fields |
 |-------|-------------|------------|
-| `StrategySwitchEvaluated` | After the evaluator runs, before switching | `taskId`, `fromStrategy`, `recommendedStrategy`, `rationale`, `willSwitch` |
-| `StrategySwitched` | After the switch completes | `taskId`, `fromStrategy`, `toStrategy`, `switchNumber`, `stepsCarriedOver` |
+| `StrategySwitchEvaluated` | After the evaluator runs, whether or not it decides to switch | `taskId`, `shouldSwitch`, `recommendedStrategy`, `reasoning`, `timestamp` |
+| `StrategySwitched` | After the switch completes | `taskId`, `from`, `to`, `reason`, `timestamp`, `iteration?` |
 
 ```typescript
 await agent.subscribe("StrategySwitchEvaluated", (event) => {
-  console.log(`[eval] ${event.fromStrategy} → ${event.recommendedStrategy}: ${event.rationale}`);
+  console.log(`[eval] switch=${event.shouldSwitch} → ${event.recommendedStrategy}: ${event.reasoning}`);
 });
 
 await agent.subscribe("StrategySwitched", (event) => {
-  console.log(`[switch ${event.switchNumber}] ${event.fromStrategy} → ${event.toStrategy}`);
-  console.log(`  ${event.stepsCarriedOver} steps carried over`);
+  console.log(`[switch] ${event.from} → ${event.to}: ${event.reason}`);
 });
 ```
 

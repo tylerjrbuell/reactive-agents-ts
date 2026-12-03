@@ -31,14 +31,25 @@ export const DOC_KIND_PURPOSE: Readonly<Record<DocKind, string>> = {
 export const DOC_KIND_HELP_HREF = "/guides/introduction/#how-these-docs-are-organized";
 
 /**
- * Slug prefixes that need no `type` yet. The release notes were being edited
- * by the release session when the kinds were added (2026-12-02). To close
- * this: give them `type: reference` and empty this list. Release notes are
- * listed under Help & More, and the sidebar rule keeps reference pages under
- * Reference (docs-structure.ts), so in the same change either move the two
- * release groups under Reference or add a release-notes exception to the rule.
+ * Slug prefixes that need no `type`. Empty: every page declares a kind. Kept
+ * so a future exemption is one visible entry here, pinned by
+ * tests/docs-structure.test.ts.
  */
-export const KIND_EXEMPT_PREFIXES: readonly string[] = ["guides/whats-new"];
+export const KIND_EXEMPT_PREFIXES: readonly string[] = [];
+
+/**
+ * Release notes: the What's New page and the per-release pages under it. They
+ * are `type: reference` (dated facts to look up), and they are the one set of
+ * reference pages listed outside the Reference group: a reader looks for
+ * "what changed" under Help & More. The sidebar rule that allows this is in
+ * docs-structure.ts (RELEASE_NOTES_GROUP).
+ */
+export const RELEASE_NOTES_PREFIX = "guides/whats-new";
+
+/** True when `slug` is the What's New page or a release-notes page under it. */
+export function isReleaseNotes(slug: string): boolean {
+  return slug === RELEASE_NOTES_PREFIX || slug.startsWith(`${RELEASE_NOTES_PREFIX}/`);
+}
 
 /** True when the page at `slug` needs no `type` (see KIND_EXEMPT_PREFIXES). */
 export function isKindExempt(slug: string): boolean {

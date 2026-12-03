@@ -17,11 +17,21 @@
  *     only reference pages apart from "Overview" links;
  *   - every page has exactly one sidebar entry (home and 404 have none).
  *
+ * Two documented exceptions:
+ *   - KIND_ORDER_EXEMPT_GROUPS: the direct links of "Get Started" follow the
+ *     order a newcomer needs (Introduction, Installation, Quickstart, Your
+ *     First Agent, then the rest), not kind order. Kind order put the install
+ *     how-to after the two tutorials that need it. Sub-groups of an exempt
+ *     group keep kind order.
+ *   - RELEASE_NOTES_GROUP: release notes (doc-kinds.ts `isReleaseNotes`) are
+ *     reference pages listed under "Help & More", and only there. They are
+ *     outside kind ordering.
+ *
  * Rationale and the per-group layout: wiki/Reference/Docs-IA-Proposal.md,
  * section "Diátaxis structure".
  */
 import { extractSidebarText, type PageSource } from "../../scripts/ia-inventory";
-import { isDocKind, isKindExempt, type DocKind } from "./doc-kinds";
+import { isDocKind, isKindExempt, isReleaseNotes, type DocKind } from "./doc-kinds";
 
 export const MAX_GROUP_DEPTH = 2;
 /** Top-level groups allowed one more level, by label. */
@@ -29,6 +39,10 @@ export const DEEPER_GROUPS: Readonly<Record<string, number>> = { "Cortex Studio"
 export const MAX_DIRECT_ITEMS = 9;
 export const OVERVIEW_LABELS: readonly string[] = ["Overview", "Introduction"];
 export const REFERENCE_GROUP = "Reference";
+/** Groups (full path, " > " joined) whose direct links are in reading order, not kind order. */
+export const KIND_ORDER_EXEMPT_GROUPS: readonly string[] = ["Get Started"];
+/** The one top-level group outside Reference that lists release notes (reference pages). */
+export const RELEASE_NOTES_GROUP = "Help & More";
 
 /** Pages that are never in the sidebar: the home page and the 404 page (splash template). */
 const NO_SIDEBAR_SLUGS: ReadonlySet<string> = new Set(["", "404"]);
@@ -127,6 +141,10 @@ export function structureBreaches(
       const kind = kindOf.get(item.slug);
       if (kind === undefined) return; // untyped: reported by pagesMissingKind unless exempt
       const isOverview = i === 0 && opensOnOverview;
+      if (isReleaseNotes(item.slug) && kind === "reference") {
+        if (top !== RELEASE_NOTES_GROUP) out.push(`release-notes: /${item.slug}/ is listed under "${name}"; release notes belong under ${RELEASE_NOTES_GROUP}`);
+        return;
+      }
       if (top === REFERENCE_GROUP) {
         if (kind !== "reference" && !isOverview) out.push(`reference: "${name}" lists /${item.slug}/ (${kind}); only reference pages and Overview links belong there`);
         return;
@@ -135,7 +153,7 @@ export function structureBreaches(
         out.push(`reference: /${item.slug}/ is a reference page under "${name}"; list it in the ${REFERENCE_GROUP} group and link it from the pages it supports`);
         return;
       }
-      if (isOverview) return;
+      if (isOverview || KIND_ORDER_EXEMPT_GROUPS.includes(name)) return;
       if (RANK[kind] < highest) out.push(`order: in "${name}", "${item.label}" (${kind}) comes after "${highestLabel}"; order is tutorial, how-to, explanation`);
       else {
         highest = RANK[kind];

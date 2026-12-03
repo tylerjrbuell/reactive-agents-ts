@@ -51,10 +51,10 @@ The router classifies each task onto a three-step **cost ladder** — cheap → 
 | **mid** (`sonnet`)  | Medium — code OR analysis | `claude-sonnet` | `gpt-4o` |
 | **expensive** (`opus`) | High — code + multi-step + analysis | `claude-opus` | provider's top tier |
 
-Routing stays **within your provider's tiers** (only the model name varies per request; cross-provider routing is a separate concern). Two guarantees make cheap-first safe:
+Routing stays **within your provider's tiers** (only the model name varies per request; cross-provider routing is a separate concern). Two rules keep cheap-first from picking a model that cannot do the run:
 
-- **Capability-gated.** The router never drops to a model whose context window can't fit the run's prompt — it escalates the tier until a capable model is found. This matters most for local/Ollama models, where windows vary widely.
-- **Advisory, never fails.** Any routing/complexity error degrades gracefully to the model you configured — routing can only make a run cheaper, never break it.
+- **Capability-gated.** The router skips a tier whose model has a context window smaller than the estimated prompt and moves up the tiers until one fits. If no tier fits, it uses the top tier. This matters most for local/Ollama models, where windows vary widely.
+- **Advisory.** An error in the complexity estimate or the capability check falls back to the model you configured; the routing step does not fail the run.
 
 Applies on **both** the inline and reasoning (`.withReasoning()`) paths — the routed model reaches the actual LLM call, not just telemetry.
 

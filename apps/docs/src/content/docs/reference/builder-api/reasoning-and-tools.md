@@ -177,8 +177,8 @@ At runtime, `ReasoningOptions` may also include a non-JSON `synthesisStrategy` f
 
 When `enableStrategySwitching` is active, two EventBus events are emitted around each switch:
 
--   `StrategySwitchEvaluated` — after the evaluator runs, before the switch (includes `willSwitch`, `rationale`, `recommendedStrategy`)
--   `StrategySwitched` — after the new strategy takes over (includes `fromStrategy`, `toStrategy`, `switchNumber`, `stepsCarriedOver`)
+-   `StrategySwitchEvaluated` — after the evaluator runs, before the switch (includes `shouldSwitch`, `reasoning`, `recommendedStrategy`)
+-   `StrategySwitched` — after the new strategy takes over (includes `from`, `to`, `reason`)
 
 See [Automatic Strategy Switching](/guides/choosing-strategies/#automatic-strategy-switching) for full details on loop detection triggers, handoff context, and EventBus subscription examples.
 

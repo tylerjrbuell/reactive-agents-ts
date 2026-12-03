@@ -89,8 +89,9 @@ describe("conversion surfaces", () => {
     expect(deep).toContain('group: map.getAttribute("data-ra-map-group")');
     expect(deep).toContain('ev.target?.closest?.("a.ra-docs-link")');
     const map = read("src/components/DocsMap.astro");
-    // both renderings (wide grid, phone rows) label each link with its group
-    expect(map.match(/data-ra-map-group=\{g\.name\}/g)?.length).toBe(2);
+    // both renderings (wide grid, phone rows) label each page link and each
+    // overview link (grid heading, first phone row) with its group
+    expect(map.match(/data-ra-map-group=\{g\.name\}/g)?.length).toBe(4);
     expect(read("src/components/Header.astro")).toMatch(/<a class="ra-docs-link" href=\{DOCS_ENTRY_URL\}/);
   });
 

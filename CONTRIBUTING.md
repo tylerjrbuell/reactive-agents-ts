@@ -21,13 +21,14 @@ bun install
 ## Project Structure
 
 ```
-packages/                  # 34 packages (32 published, 2 private: benchmarks, judge-server)
+packages/                  # 37 packages (35 published, 2 private: benchmarks, judge-server)
   core/                    # EventBus, AgentService, TaskService, shared types
   runtime/                 # ExecutionEngine, ReactiveAgentBuilder, createRuntime()
   llm-provider/            # 8 providers: Anthropic, OpenAI, Gemini, Groq, xAI, Ollama, LiteLLM, Test
   memory/                  # 4-layer memory (Working/Semantic/Episodic/Procedural) via bun:sqlite + FTS5 + sqlite-vec
   reasoning/               # 8 strategies + composable ThoughtKernel + KernelRunner
-  tools/                   # ToolService, 9 capability tools, 9 meta-tools, MCP client, sandbox
+  judgment/                # Typed judgment (choice, score, rank) over Jev, LLM emulation and local Ollama
+  tools/                   # ToolService, 9 built-in tools, 9 meta tools, MCP client, sandbox
   guardrails/              # Injection/PII/toxicity, KillSwitch, behavioral contracts
   verification/            # Semantic entropy, fact decomposition, NLI, hallucination detection
   cost/                    # Complexity router, budget enforcer, semantic cache
@@ -37,10 +38,12 @@ packages/                  # 34 packages (32 published, 2 private: benchmarks, j
   prompts/                 # Template engine, version control, tier-adaptive variants
   eval/                    # LLM-as-judge, EvalStore, 5 scoring dimensions
   a2a/                     # Agent Cards, JSON-RPC 2.0, SSE streaming
-  gateway/                 # Persistent harness: heartbeats, crons, webhooks, policy engine
+  gateway/                 # Persistent agents: heartbeats, crons, webhooks, policy engine
   channels/                # External channel triggers: webhook adapter, FIFO session bridge
   compose/                 # Harness composition + killswitches (maxIterations, budgetLimit, watchdog, ...)
   health/                  # Health checks, readiness probes
+  mcp-server/              # Serve an agent as an MCP server (stdio or HTTP)
+  docs-mcp/                # MCP server that gives coding agents these docs, skills and examples
   testing/                 # Mock LLMService, mock ToolService, assertion helpers
   reactive-intelligence/   # Entropy sensor, reactive controller, learning engine, telemetry
   trace/                   # Structured execution traces: TraceEvent schema, recorders, span helpers
@@ -68,7 +71,7 @@ apps/
 ## Development Workflow
 
 ```bash
-bun test              # Run the full test suite (turbo-cached; count is derived, not hand-edited — see AGENTS.md §Drift-Prone Stats)
+bun test              # Run the full test suite (turbo-cached; the test count is generated, never typed by hand)
 bun run build         # Build + typecheck all packages (turbo-cached)
 bun run docs:dev      # Start docs dev server
 bun run rax --help    # Test the CLI
@@ -102,7 +105,7 @@ const agent = await ReactiveAgents.create()
 - **Strict TypeScript** — `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`
 - **No external test framework** — use `bun:test` (`describe`, `it`, `expect`)
 
-See the `effect-ts-patterns` skill in `.claude/skills/` for the full coding conventions.
+See the `effect-ts-patterns` skill in `.agents/skills/` for the full coding conventions.
 
 ## Adding a Feature
 
@@ -119,7 +122,12 @@ See the `effect-ts-patterns` skill in `.claude/skills/` for the full coding conv
 1. Fork the repo and create a branch: `git checkout -b feat/my-feature`
 2. Make your changes with tests
 3. Ensure `bun test` and `bun run build` both pass clean
-4. Open a PR against `main` with a clear description of what and why
+4. Open a PR against `dev` (the staging branch; `main` moves only at release time) with a clear description of what and why
+
+## Community
+
+- **GitHub Discussions** — [ask questions and share what you build](https://github.com/tylerjrbuell/reactive-agents-ts/discussions)
+- **Discord** — [community chat](https://discord.gg/Mp99vQam3Q)
 
 ## Reporting Issues
 

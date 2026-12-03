@@ -5,8 +5,9 @@
  *
  * Each group is one top-level sidebar group: same name, same order as the
  * `sidebar` array in `astro.config.mjs`. `tests/docs-map-sync.test.ts` fails
- * when the names or the order drift, or when a link points at a page that does
- * not exist or is filed under another sidebar group. Reference pages (rax
+ * when the names or the order drift, when a link points at a page that does
+ * not exist or is filed under another sidebar group, or when a group's
+ * `overview` is not the first sidebar link of that group. Reference pages (rax
  * diagnose, the examples catalog) are filed under Reference, like in the
  * sidebar. Every href is a route
  * with a trailing slash (links in components are not covered by
@@ -22,6 +23,11 @@ export interface DocsMapLink {
 export interface DocsMapGroup {
   /** Top-level sidebar group label, verbatim. */
   readonly name: string;
+  /**
+   * The group's overview page: the first sidebar link of the group. The map
+   * heading links to it. Site-absolute route with a trailing slash.
+   */
+  readonly overview: string;
   /** Most-used pages of the group. */
   readonly links: readonly DocsMapLink[];
 }
@@ -29,6 +35,7 @@ export interface DocsMapGroup {
 export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   {
     name: "Get Started",
+    overview: "/guides/introduction/",
     links: [
       { text: "Introduction", href: "/guides/introduction/" },
       { text: "Installation", href: "/guides/installation/" },
@@ -39,6 +46,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Build",
+    overview: "/guides/build/",
     links: [
       { text: "LLM Providers", href: "/features/llm-providers/" },
       { text: "Local Models", href: "/guides/local-models/" },
@@ -52,6 +60,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Frontend & UI",
+    overview: "/features/frontend-and-ui/",
     links: [
       { text: "Overview", href: "/features/frontend-and-ui/" },
       { text: "React, Vue and Svelte", href: "/guides/web-integration/" },
@@ -61,6 +70,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Reasoning & Harness",
+    overview: "/guides/reasoning-and-harness/",
     links: [
       { text: "Reasoning Strategies", href: "/guides/reasoning/" },
       { text: "Choosing a Strategy", href: "/guides/choosing-strategies/" },
@@ -70,6 +80,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Observe & Verify",
+    overview: "/guides/observe-and-verify/",
     links: [
       { text: "Observability", href: "/features/observability/" },
       { text: "OpenTelemetry Tracing", href: "/features/observe/" },
@@ -80,6 +91,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Cortex Studio",
+    overview: "/features/cortex/",
     links: [
       { text: "Overview", href: "/features/cortex/" },
       { text: "Tour", href: "/features/cortex/tour/" },
@@ -90,6 +102,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Safety & Control",
+    overview: "/guides/safety-and-control/",
     links: [
       { text: "Guardrails", href: "/guides/guardrails/" },
       { text: "Human Approval", href: "/guides/durable-hitl/" },
@@ -99,6 +112,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Connect & Extend",
+    overview: "/guides/connect-and-extend/",
     links: [
       { text: "Agent Skills", href: "/guides/agent-skills/" },
       { text: "Sub-Agents", href: "/guides/sub-agents/" },
@@ -109,6 +123,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Ship to Production",
+    overview: "/guides/ship-to-production/",
     links: [
       { text: "Production Checklist", href: "/guides/production-checklist/" },
       { text: "Deploying Agents", href: "/guides/deploying-agents/" },
@@ -118,6 +133,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "How It Works",
+    overview: "/concepts/how-it-fits/",
     links: [
       { text: "How It Fits Together", href: "/concepts/how-it-fits/" },
       { text: "Architecture", href: "/concepts/architecture/" },
@@ -126,6 +142,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Cookbook",
+    overview: "/cookbook/",
     links: [
       { text: "Builder Stacks", href: "/cookbook/builder-stacks/" },
       { text: "Testing Agents", href: "/cookbook/testing-agents/" },
@@ -135,6 +152,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Help & More",
+    overview: "/guides/help/",
     links: [
       { text: "Troubleshooting", href: "/guides/troubleshooting/" },
       { text: "FAQ", href: "/guides/faq/" },
@@ -143,6 +161,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
   },
   {
     name: "Reference",
+    overview: "/reference/",
     links: [
       { text: "Builder API", href: "/reference/builder-api/" },
       { text: "Configuration", href: "/reference/configuration/" },

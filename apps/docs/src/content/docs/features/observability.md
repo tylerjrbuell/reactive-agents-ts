@@ -217,100 +217,38 @@ When observability is enabled, the execution engine automatically:
 4. Logs audit entries at Phase 9 with full task summary
 5. Includes task metadata (iterations, tokens, cost, strategy, duration) in audit logs
 
-No manual instrumentation needed — observability is active by default, and everything is traced.
+These five need no manual instrumentation.
 
-## Telemetry System
+## Local run statistics (telemetry collector)
 
-Reactive Agents includes a **privacy-first telemetry system** that collects performance and behavior data locally. All data remains on your machine by default — nothing is sent to external servers without explicit opt-in.
+Passing a `telemetry` option to `.withObservability()` builds an in-process collector that keeps one anonymized record per run. It is separate from the anonymous run report Reactive Intelligence can send (see [Telemetry](/telemetry/); opt-in, off by default). `.withObservability()` alone does not create the collector.
 
-### What Gets Collected
+### What it records
 
-The telemetry system automatically aggregates:
+The collector listens on the EventBus (`LLMRequestCompleted`, `ToolCallCompleted`, `ReasoningIterationProgress`, `FinalAnswerProduced`, `AgentCompleted`) and, when a run completes, builds one `TelemetryRecord`: `runId`, `strategy`, `modelTier`, `tokensIn`, `tokensOut`, `latencyMs`, `success`, `toolNames`, `iterationCount`, `costUsd` and `costComplete`. The record holds counts and names, not the task text or the answer. Differential-privacy noise is applied to the numbers before the record is stored.
 
-- **Execution metrics**: phase durations, token usage, cost per run
-- **Tool execution data**: which tools were called, success/error rates, latency
-- **Strategy selection**: which reasoning strategy was chosen and why
-- **Error tracking**: error types, frequencies, and recovery outcomes
-- **Context metrics**: context window usage, compaction effectiveness
+| Aspect | What the code does |
+|--------|--------------------|
+| **Storage** | Records are kept in memory for the life of the agent's runtime. The collector writes nothing to disk |
+| **Network** | The collector makes no network call. `mode` (`"isolated"` by default, or `"contribute"`, `"consume"`, `"both"`) is stored on the collector; no mode uploads anything today |
+| **Reading it** | The aggregator is the `TelemetryAggregatorTag` Effect service exported by `@reactive-agents/observability`: `getRecords()`, `getAggregate()`, `getTotalRuns()` and `reset()`. The builder and `rax` have no method that reads it yet |
 
-### Privacy Guarantees
+`getAggregate()` returns `totalRuns`, `successfulRuns`, `successRate`, `meanLatencyMs`, `meanCostUsd`, `totalCostUsd`, `meanIterations`, `meanCacheHitRate` and `strategyDistribution` over the records collected so far.
 
-| Aspect | Guarantee |
-|--------|-----------|
-| **Local-first** | All data stored in your SQLite database (`memory-db` by default) |
-| **No PII** | Agent inputs are never logged; only metadata (token counts, durations) |
-| **Opt-in export** | Telemetry only leaves your machine if you explicitly call `exportTelemetry()` |
-| **Data ownership** | You control what's collected and when it's cleared |
-
-### Aggregation Strategy
-
-Telemetry data is aggregated by:
-- **Time windows** (per hour, per day, per week)
-- **Task type** (inferred from tool usage patterns)
-- **Strategy** (which reasoning mode was used)
-- **Model** (which LLM provider and model)
-- **Custom labels** (agent name, environment, etc.)
-
-<!-- docs-skip-typecheck -->
-```typescript
-const agent = await ReactiveAgents.create()
-  .withProvider("anthropic")
-  .withReasoning()
-  .withObservability({ verbosity: "normal", telemetry: true })
-  .build();
-
-// With `telemetry` set on withObservability (above), data is collected locally
-const result = await agent.run("Fetch and summarize top 5 HN posts");
-
-// Later: Query aggregated telemetry
-const telemetry = yield* obs.getTelemetry({
-  timeRange: { start: new Date("2026-03-01"), end: new Date("2026-03-10") },
-  groupBy: ["strategy", "model"],
-});
-
-console.log(telemetry);
-// {
-//   "react:claude-sonnet": { avgDuration: 4500, totalTokens: 125000, cost: 0.25, runCount: 42 },
-//   "tree-of-thought:claude-opus": { avgDuration: 8200, totalTokens: 245000, cost: 0.85, runCount: 18 }
-// }
-```
-
-### Configuring Telemetry
-
-This local telemetry collector is separate from the anonymous run report Reactive Intelligence can send (see [Telemetry](/telemetry/); opt-in, off by default). The collector is built only when you pass a `telemetry` option to `.withObservability()`; `.withObservability()` alone does not create it. To configure it:
+### Configuring it
 
 <!-- docs-skip-typecheck -->
 ```typescript
 .withObservability({
   verbosity: "normal",
-  // Differential-privacy telemetry. `mode` selects whether this agent
-  // contributes anonymized metrics, consumes aggregate benchmarks, both, or
-  // stays isolated. `privacy` tunes the DP noise (epsilon/sensitivity/minClamp).
+  // `true` is the same as { mode: "isolated" }.
+  // `privacy` tunes the differential-privacy noise (epsilon, sensitivity, minClamp).
   telemetry: {
     mode: "isolated",
     privacy: { epsilon: 1.0 },
   },
 })
 ```
-
-### Exporting Telemetry
-
-To export aggregated telemetry for analysis:
-
-<!-- docs-skip-typecheck -->
-```typescript
-const exported = yield* obs.exportTelemetry({
-  format: "json",  // or "csv"
-  aggregation: "daily",  // or "hourly", "weekly"
-  metrics: ["duration", "tokens", "cost"],
-});
-
-// Save to file
-import { writeFileSync } from "fs";
-writeFileSync("telemetry-export.json", JSON.stringify(exported, null, 2));
-```
-
-The export contains **aggregated statistics only** — no raw request data, no inputs, no conversation history.
 
 ## Standalone Structured Logging
 
@@ -328,8 +266,8 @@ const agent = await ReactiveAgents.create()
     format: "json",         // "json" | "text"
     output: "file",         // "console" | "file"
     filePath: "./logs/agent.log",
-    maxFileSizeMb: 10,      // Rotate after 10 MB
-    maxFiles: 5,            // Keep 5 rotated files
+    maxFileSizeBytes: 10 * 1024 * 1024, // Rotate after 10 MB (the default)
+    maxFiles: 5,            // Cycle through 5 numbered files (the default)
   })
   .build();
 ```
@@ -362,9 +300,9 @@ const program = Effect.gen(function* () {
 ### Log Rotation
 
 When `output: "file"` is configured:
-- The current log file is written to `filePath`
-- When the file exceeds `maxFileSizeMb`, it is renamed to `{filePath}.1` and a new file is started
-- Up to `maxFiles` rotated files are kept; older ones are deleted automatically
+- Logging starts in `filePath`
+- When the logger has written more than `maxFileSizeBytes` (default 10 MB) to the current file, it moves on to a numbered sibling: `agent.1.log`, then `agent.2.log`, and so on. The number goes before the extension
+- The number wraps after `maxFiles` (default 5) files, so at most `maxFiles` numbered files exist beside `filePath`. A file is appended to when its number comes round again; the logger does not rename or delete files
 
 ## ThoughtTracer
 

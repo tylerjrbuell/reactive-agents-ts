@@ -56,8 +56,9 @@ export const collections = {
         // pages that share the topic.
         // Diátaxis kind, one per page; PageTitle.astro shows it as a badge.
         // Required: the loader (docs-loader-with-meta.ts) fails the build on a
-        // page without it. It is optional here only because the release notes
-        // are exempt for now (KIND_EXEMPT_PREFIXES in content/doc-kinds.ts).
+        // page without it. It stays optional here so an exemption can be
+        // listed in one place (KIND_EXEMPT_PREFIXES in content/doc-kinds.ts,
+        // empty today).
         // `mixed: true` marks a page that clearly mixes kinds; `type` is then
         // the dominant one.
         type: z.enum(DOC_KINDS).optional(),

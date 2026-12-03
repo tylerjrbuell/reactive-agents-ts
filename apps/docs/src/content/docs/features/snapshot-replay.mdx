@@ -20,7 +20,7 @@ Every Reactive Agents run produces a JSONL trace at `~/.reactive-agents/traces/<
 
 ## Why this matters
 
-No other agent framework lets you replay a recorded decision. The traceable-by-demo guarantee is one of the load-bearing claims in the Vision Pillar of **Observability** — "every decision an agent makes should be controllable, observable, and auditable."
+A recorded run can be run again with its tool results held constant, so you can see what a change to the prompt, the model or the temperature does to the decisions the model made. This is the working form of the observability goal: "every decision an agent makes should be controllable, observable, and auditable."
 
 Three primary use cases:
 
@@ -113,7 +113,7 @@ rax diagnose replay-run r-abc123
 
 Full re-execution from the CLI requires a builder factory and is API-only in v0.11. Use `rax diagnose replay-run --json` to pipe metadata into a script.
 
-## Determinism guarantee
+## When a replay is deterministic
 
 With no overrides AND `temperature: 0` AND a deterministic provider (e.g. the `test` provider with a scripted scenario), a replay produces an identical output to the recorded run — proven end to end by `packages/replay/src/e2e.test.ts`, which asserts `result.diff.identical === true` after a no-override replay through a full builder integration test.
 

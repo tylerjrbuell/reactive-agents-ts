@@ -38,16 +38,16 @@ Every `AgentEvent` emitted on the internal EventBus is forwarded to Cortex over 
 | Event                            | What It Represents                                    |
 | -------------------------------- | ----------------------------------------------------- |
 | `AgentStarted`                   | Run begins — registers the agent in Beacon            |
-| `AgentCompleted` / `AgentFailed` | Run ends — final status + cost                        |
+| `AgentCompleted` / `TaskFailed`  | Run ends — final status + cost                        |
 | `ReasoningStepCompleted`         | One thought/action/observation triplet                |
 | `ToolCallCompleted`              | Individual tool result with success/failure           |
 | `FinalAnswerProduced`            | The agent's answer                                    |
 | `LLMRequestCompleted`            | Token usage + cost per LLM call                       |
 | `DebriefCompleted`               | Post-run structured summary                           |
 | `EntropyScored`                  | Reactive Intelligence entropy measurement             |
-| `ControllerDecision`             | Reactive Intelligence intervention (early-stop, etc.) |
+| `ReactiveDecision`               | Reactive Intelligence intervention (early-stop, etc.) |
 | `ChatTurn`                       | Chat session message                                  |
-| `MemoryRead` / `MemoryWrite`     | Memory layer activity                                 |
+| `MemoryBootstrapped` / `MemoryRecalled` / `MemoryFlushed` | Memory layer activity        |
 | `ProviderFallbackActivated`      | Provider fallback triggered                           |
 
 ## From the CLI

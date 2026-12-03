@@ -215,13 +215,13 @@ const agent = await ReactiveAgents.create()
     format: "json",
     output: "file",
     filePath: "./logs/agent.log",
-    maxFileSizeMb: 50,
+    maxFileSizeBytes: 50 * 1024 * 1024,
     maxFiles: 7,
   })
   .build();
 
-// All agent events are written as JSON lines to ./logs/agent.log
-// Automatically rotates at 50 MB, keeps 7 rotated files
+// Log lines are written as JSON to ./logs/agent.log
+// After 50 MB the logger moves on to agent.1.log, agent.2.log, ... and cycles through 7 numbered files
 ```
 
 Each JSON log entry includes `timestamp`, `level`, `message`, `agentId`, `sessionId`, `traceId`, and any custom metadata.

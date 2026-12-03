@@ -4,7 +4,9 @@
  * splash template, so they have no sidebar and no mobile menu: this map and
  * the header "Docs" link are the ways into the docs from them. Each group is
  * one top-level sidebar group with its most-used pages, so a reader reaches a
- * main topic in one click and any sibling in two.
+ * main topic in one click and any sibling in two. The group heading links to
+ * the group's overview page (the first sidebar link of the group); in the
+ * phone rows the overview is the first link of the opened group.
  *
  * The groups live in src/data/docs-map.ts; tests/docs-map-sync.test.ts keeps
  * their names and order in step with the sidebar in astro.config.mjs.
@@ -22,7 +24,7 @@ import { DOCS_MAP_GROUPS as groups } from "../data/docs-map";
   <ul class="ra-docsmap-grid">
     {groups.map((g) => (
       <li class="ra-docsmap-group">
-        <h3 class="ra-docsmap-name">{g.name}</h3>
+        <h3 class="ra-docsmap-name"><a href={g.overview} data-ra-map-group={g.name} data-ra-hub-marked="skip">{g.name}</a></h3>
         <ul class="ra-docsmap-links">
           {g.links.map((l) => (
             <li><a href={l.href} data-ra-map-group={g.name} data-ra-hub-marked="skip">{l.text}</a></li>
@@ -41,6 +43,10 @@ import { DOCS_MAP_GROUPS as groups } from "../data/docs-map";
       <details class="ra-docsmap-group">
         <summary class="ra-docsmap-name">{g.name}</summary>
         <ul class="ra-docsmap-links">
+          {/* A summary cannot be a link: the group's overview page is the first row, unless the list already has it. */}
+          {!g.links.some((l) => l.href === g.overview) && (
+            <li><a href={g.overview} data-ra-map-group={g.name} data-ra-hub-marked="skip">Overview</a></li>
+          )}
           {g.links.map((l) => (
             <li><a href={l.href} data-ra-map-group={g.name} data-ra-hub-marked="skip">{l.text}</a></li>
           ))}
@@ -123,6 +129,15 @@ import { DOCS_MAP_GROUPS as groups } from "../data/docs-map";
     font-weight: 600;
     line-height: 1.35;
     color: var(--sl-color-white);
+  }
+  /* The heading link keeps the heading's look; underline on hover and focus says it is a link. */
+  .ra-docsmap-name a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .ra-docsmap-name a:hover,
+  .ra-docsmap-name a:focus-visible {
+    text-decoration: underline;
   }
   .ra-docsmap-links {
     display: flex;

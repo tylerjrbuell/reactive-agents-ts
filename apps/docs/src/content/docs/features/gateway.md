@@ -365,7 +365,6 @@ Every autonomous action is logged to the EventBus. Nothing happens in the dark.
 | `ProactiveActionCompleted` | An autonomous task finishes |
 | `ProactiveActionSuppressed` | A policy blocked an event from reaching the LLM |
 | `HeartbeatSkipped` | A heartbeat tick was skipped (with reason and skip count) |
-| `EventsMerged` | Multiple events were batched into one |
 | `BudgetExhausted` | A single run crossed its own `.withBudget()` or `budgetLimit()` cap (not the gateway daily budget) |
 
 The gateway's daily token budget does not publish `BudgetExhausted`. When it is used up, the cost budget policy queues or skips the event and the gateway publishes `ProactiveActionSuppressed` with a `reason` of `Daily token budget exhausted (used/budget)`. With `onExhausted: "escalate"` no suppression event is published.

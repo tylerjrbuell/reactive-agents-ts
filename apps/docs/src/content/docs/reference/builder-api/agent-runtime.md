@@ -271,16 +271,14 @@ yield * eventBus.on('ReasoningStepCompleted', onStepComplete)
 | `AgentStopped`               | `agentId`, `taskId`, `reason`                                                      |
 | `TaskCompleted`              | `taskId`, `success`                                                                |
 | `GatewayStarted`             | `agentId`, `timestamp`                                                             |
-| `GatewayStopped`             | `agentId`, `reason`                                                                |
-| `GatewayEventReceived`       | `agentId`, `eventId`, `source`, `category`                                         |
-| `ProactiveActionInitiated`   | `agentId`, `eventId`, `action`                                                     |
-| `ProactiveActionCompleted`   | `agentId`, `eventId`, `success`, `durationMs`                                      |
-| `ProactiveActionSuppressed`  | `agentId`, `eventId`, `reason`                                                     |
-| `HeartbeatSkipped`           | `agentId`, `consecutiveSkips`, `reason`                                            |
-| `EventsMerged`               | `agentId`, `mergedCount`, `mergeKey`                                               |
+| `GatewayEventReceived`       | `agentId`, `source`, `eventId`, `timestamp`                                        |
+| `ProactiveActionInitiated`   | `agentId`, `source`, `taskDescription`, `timestamp`                                |
+| `ProactiveActionCompleted`   | `agentId`, `source`, `success`, `tokensUsed`, `durationMs`, `timestamp`            |
+| `ProactiveActionSuppressed`  | `agentId`, `source`, `reason`, `policy`, `eventId`, `timestamp`                    |
+| `HeartbeatSkipped`           | `agentId`, `consecutiveSkips`, `reason`, `timestamp`                               |
 | `BudgetExhausted`            | `agentId`, `budgetType` (`"tokens"` or `"cost"`), `limit`, `used`, `timestamp` — a run's `.withBudget()` or `budgetLimit()` cap was crossed; one event per exhausted dimension (see [Cost Tracking](/features/cost-tracking/)) |
-| `StrategySwitchEvaluated`    | `taskId`, `fromStrategy`, `recommendedStrategy`, `rationale`, `willSwitch`         |
-| `StrategySwitched`           | `taskId`, `fromStrategy`, `toStrategy`, `switchNumber`, `stepsCarriedOver`         |
+| `StrategySwitchEvaluated`    | `taskId`, `shouldSwitch`, `recommendedStrategy`, `reasoning`, `timestamp`          |
+| `StrategySwitched`           | `taskId`, `from`, `to`, `reason`, `timestamp`, `iteration?`                        |
 | `ProviderFallbackActivated`  | `taskId`, `fromProvider`, `toProvider`, `reason`, `attemptNumber`                  |
 | `DebriefCompleted`           | `taskId`, `agentId`, `debrief`                                                     |
 | `RunCostFinalized`           | `taskId`, `agentId`, `runId?`, `totalCostUsd`, `costComplete` — the run's billed total, debrief included; published once per run (see [Cost Tracking](/features/cost-tracking/#token-tracking)) |

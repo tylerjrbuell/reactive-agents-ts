@@ -27,6 +27,20 @@ describe("docs map stays in step with the sidebar", () => {
     expect(DOCS_MAP_GROUPS.map((g) => g.name)).toEqual(sidebarGroupLabels());
   });
 
+  it("every group heading links to the group's overview: the first sidebar link of the group", () => {
+    const firstLinkOf = new Map<string, string>();
+    for (const e of parseSidebar(config, pages)) {
+      const top = e.group.split(" > ")[0] ?? "";
+      if (!firstLinkOf.has(top)) firstLinkOf.set(top, e.slug);
+    }
+    for (const g of DOCS_MAP_GROUPS) {
+      expect(g.overview).toMatch(/^\/[a-z0-9/-]+\/$/);
+      expect({ group: g.name, overview: slugOfHref(g.overview) }).toEqual({ group: g.name, overview: firstLinkOf.get(g.name) ?? "" });
+    }
+    const src = readFileSync(resolve(import.meta.dir, "../src/components/DocsMap.astro"), "utf8");
+    expect(src).toContain('<h3 class="ra-docsmap-name"><a href={g.overview}');
+  });
+
   it("DocsMap.astro renders the shared groups, not a private list", () => {
     const src = readFileSync(resolve(import.meta.dir, "../src/components/DocsMap.astro"), "utf8");
     expect(src).toContain('import { DOCS_MAP_GROUPS as groups } from "../data/docs-map";');

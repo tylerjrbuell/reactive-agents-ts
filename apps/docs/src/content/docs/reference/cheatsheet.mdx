@@ -96,7 +96,7 @@ const agent = await ReactiveAgents.create()
 | Method | What it does |
 |--------|--------------|
 | `.withObservability({ verbosity: "normal", live: true })` | Metrics dashboard + live phase logs + tracing |
-| `.withLogging({ level, format, filePath })` | Structured logs (rotates at `maxFileSizeMb`) |
+| `.withLogging({ level, format, filePath })` | Structured logs (rotates at `maxFileSizeBytes`) |
 | `.withCortex()` | Stream telemetry to Cortex Studio over WebSocket |
 | `.withHealthCheck()` | Adds `agent.health()` probe |
 
