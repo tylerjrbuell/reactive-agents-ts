@@ -268,6 +268,20 @@ export class UnsupportedModalityError extends Data.TaggedError("UnsupportedModal
 }> {}
 
 /**
+ * Raised in the bootstrap lifecycle phase, before any model call, when a run
+ * starts on a hosted provider with no API key (none in the environment and
+ * none passed to `.withProvider()`). The message carries the whole fix.
+ */
+export class ProviderKeyMissingError extends Data.TaggedError("ProviderKeyMissingError")<{
+  /** Human-readable description with the fix. */
+  readonly message: string;
+  /** The provider that has no key. */
+  readonly provider: string;
+  /** The environment variable that supplies its key. */
+  readonly envVar: string;
+}> {}
+
+/**
  * Union of all runtime error types that can be thrown by `agent.run()`.
  *
  * Use this as the error type in Effect pipelines or when calling `agent.run()`
@@ -282,7 +296,8 @@ export type RuntimeErrors =
   | BehavioralContractViolationError
   | BudgetExceededError
   | ApprovalStateError
-  | InteractionStateError;
+  | InteractionStateError
+  | ProviderKeyMissingError;
 
 /** Context and remediation suggestion for a runtime error. */
 export interface ErrorContext {
@@ -409,6 +424,10 @@ export function errorContext(error: unknown): ErrorContext {
           details: { partType: e.partType, model: e.model },
         };
       }
+      case "ProviderKeyMissingError": {
+        // The message already carries the fix; nothing is appended to it.
+        return { suggestion: "", details: { provider: e.provider, envVar: e.envVar } };
+      }
       case "ExecutionError": {
         const rootCause = e.cause instanceof Error ? e.cause.message : String(e.cause ?? "");
         return {
@@ -440,6 +459,7 @@ const KNOWN_TAGS = new Set([
   "ModelOptionError",
   "PersonaOptionError",
   "UnsupportedModalityError",
+  "ProviderKeyMissingError",
   "StructuredOutputError",
 ]);
 

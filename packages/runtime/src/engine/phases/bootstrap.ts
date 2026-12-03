@@ -17,6 +17,7 @@
 import { Effect } from "effect";
 import { MemoryService } from "@reactive-agents/memory";
 import type { Phase } from "../phase.js";
+import { requireProviderKey } from "../provider-key-preflight.js";
 
 const MemoryServiceTag = MemoryService;
 
@@ -25,6 +26,9 @@ export const bootstrap: Phase = {
 
   run: (ctx, _deps) =>
     Effect.gen(function* () {
+      // A hosted provider with no key fails here, before any model call.
+      yield* requireProviderKey;
+
       const memoryContext = yield* Effect.serviceOption(MemoryServiceTag).pipe(
         Effect.flatMap((opt) =>
           opt._tag === "Some"

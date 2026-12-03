@@ -25,6 +25,7 @@ import { buildToolMcpRegistrations } from '../build-effect/tool-mcp-registration
 import { hasCapabilityTools, mergeContractRequiredTools } from '../contract-tool-set.js'
 import { documentStoreLayer, ingestRagDocuments } from '../build-effect/rag-ingestion.js'
 import { agentWorkspaceLayer } from '../../engine/start-run.js'
+import { providerKeyCheckFor, providerKeyCheckLayer } from '../../engine/provider-key-preflight.js'
 import { agentAdditionalRootsLayer } from '../withers/additional-roots.js'
 import { normalizeRoots } from '@reactive-agents/tools'
 import { agentWorkspaceContextLayer } from '../../engine/workspace-context.js'
@@ -281,6 +282,9 @@ export const runBuilderBuildEffect = <TOut>(
         // The agent's working directory (`.withTools({ workspace })`), bound as each run's file root.
         const workspace = state._toolsOptions?.workspace
         if (workspace !== undefined) fullRuntime = Layer.merge(fullRuntime, agentWorkspaceLayer(workspace))
+        // A hosted provider with no key in its config: the bootstrap phase checks the environment at run start (engine/provider-key-preflight.ts).
+        const keyCheck = providerKeyCheckFor(state)
+        if (keyCheck !== undefined) fullRuntime = Layer.merge(fullRuntime, providerKeyCheckLayer(keyCheck))
         // `.withTools({ additionalRoots })` (resolved by the wither), bound into the tools path policy per run.
         const additionalRoots = state._toolsOptions?.additionalRoots
         if (additionalRoots !== undefined) {

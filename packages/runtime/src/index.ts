@@ -66,6 +66,7 @@ export {
   ModelOptionError,
   PersonaOptionError,
   UnsupportedModalityError,
+  ProviderKeyMissingError,
   unwrapError,
   unwrapErrorWithSuggestion,
   errorContext,
