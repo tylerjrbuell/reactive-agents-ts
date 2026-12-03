@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { renderBanner } from "../src/banner.js";
 import { DIAGNOSE_SUBCOMMANDS } from "../src/commands/diagnose.js";
 import { detectOllama } from "../src/commands/demo.js";
+import { SERVE_HELP } from "../src/commands/serve.js";
 
 const ENTRY = path.resolve(import.meta.dir, "../src/index.ts");
 const ESC = "\x1b[";
@@ -54,8 +55,31 @@ describe("rax --help", () => {
 describe("renderBanner", () => {
   test("plain when color is off, colored when on", () => {
     expect(renderBanner(false)).not.toContain(ESC);
-    expect(renderBanner(false)).toContain("Type-safe AI agents on Effect-TS");
+    expect(renderBanner(false)).toContain("Agents you can control, audit and improve.");
     expect(renderBanner(true)).toContain(ESC);
+  });
+
+  test("every row of the box is the same width, so the right border lines up", () => {
+    const rows = renderBanner(false).split("\n").filter((row) => row.trim() !== "");
+    expect(rows.length).toBe(10);
+    expect(new Set(rows.map((row) => [...row].length)).size).toBe(1);
+    for (const row of rows) expect(row).toMatch(/[╗║╝]$/);
+  });
+});
+
+describe("rax serve --help", () => {
+  // The help prints inside a box (2 border + 2 padding columns). A longer
+  // line wrapped on an 80-column terminal and left "JSON);" alone on a row.
+  test("every line fits an 80-column terminal inside the box", () => {
+    const tooLong = SERVE_HELP.split("\n").filter((line) => line.length > 76);
+    expect(tooLong).toEqual([]);
+  });
+
+  test("prints the help unwrapped off a TTY", () => {
+    const r = rax(["serve", "--help"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("JSON); the flags below override the file");
+    for (const line of r.stdout.split("\n")) expect([...line].length).toBeLessThanOrEqual(80);
   });
 });
 

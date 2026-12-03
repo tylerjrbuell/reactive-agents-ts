@@ -16,6 +16,8 @@
 import * as path from "node:path";
 import { scaffold } from "./lib/scaffold.js";
 import { ownPackageVersion } from "./lib/own-version.js";
+import { validateProjectName } from "./lib/project-name.js";
+import { isProvider as isValidProvider, listProviders } from "./lib/provider-config.js";
 import { listTemplates } from "./templates/index.js";
 import { AGENTS_MD_HINT, DOCS_URL } from "./templates/agents-md.js";
 import {
@@ -84,8 +86,8 @@ Usage:
   npm create reactive-agent [dir] -- [options]
 
 Options:
-  --template=<name>     minimal | with-tools | streaming | with-structured-output | with-approval-gates | with-memory | cloudflare-worker
-  --provider=<name>     anthropic | openai | google | groq | xai | ollama
+  --template=<name>     One of the templates below (default: minimal)
+  --provider=<name>     ${listProviders().join(" | ")}
   --pm=<manager>        bun | npm | pnpm | yarn
   --yes                 Accept all defaults, skip prompts
   --version             Print version
@@ -113,15 +115,10 @@ function isValidTemplate(s: string): s is TemplateName {
   return listTemplates().some((t) => t.name === s);
 }
 
-function isValidProvider(s: string): s is Provider {
-  return s === "anthropic" || s === "openai" || s === "google" || s === "ollama" || s === "groq" || s === "xai";
-}
-
 function isValidPM(s: string): s is PackageManager {
   return s === "bun" || s === "npm" || s === "pnpm" || s === "yarn";
 }
 
-const PROVIDERS: readonly Provider[] = ["anthropic", "openai", "google", "groq", "xai", "ollama"];
 const PACKAGE_MANAGERS: readonly PackageManager[] = ["bun", "npm", "pnpm", "yarn"];
 
 /**
@@ -132,7 +129,7 @@ const PACKAGE_MANAGERS: readonly PackageManager[] = ["bun", "npm", "pnpm", "yarn
 function invalidFlagError(flags: ReadonlyMap<string, string | boolean>): string | undefined {
   const checks: ReadonlyArray<readonly [string, (s: string) => boolean, readonly string[]]> = [
     ["template", isValidTemplate, listTemplates().map((t) => t.name)],
-    ["provider", isValidProvider, PROVIDERS],
+    ["provider", isValidProvider, listProviders()],
     ["pm", isValidPM, PACKAGE_MANAGERS],
   ];
   for (const [key, isValid, valid] of checks) {
@@ -171,6 +168,14 @@ async function main(): Promise<void> {
   const projectName = cliName ?? (skipPrompts
     ? defaultName
     : await promptText("Project name?", defaultName));
+
+  // Before any prompt or write: `My Agent` or `apps/agent` would create a
+  // directory whose generated package.json npm refuses to install.
+  const nameError = validateProjectName(projectName);
+  if (nameError) {
+    console.error(`Error: ${nameError}`);
+    process.exit(1);
+  }
 
   const templateFlag = getStr(flags, "template");
   const template: TemplateName = templateFlag && isValidTemplate(templateFlag)

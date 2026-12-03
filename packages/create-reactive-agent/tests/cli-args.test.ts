@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { validateProjectName } from "../src/lib/project-name.js";
 
 /**
  * An unknown --template / --provider / --pm used to fall back to the default
@@ -52,6 +53,28 @@ describe("create-reactive-agent flag validation", () => {
     const r = runCli(["bad-pm", "--pm=pip", "--yes"]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("Invalid pm: pip");
+  });
+
+  // `My Agent` or `apps/agent` used to scaffold a project whose package.json
+  // name npm refuses to install.
+  test("an invalid project name exits 1 with the rule and an example, and writes nothing", () => {
+    for (const bad of ["My-Agent", "my agent", "apps/agent", "../escape", ".", "_private"]) {
+      const r = runCli([bad, "--yes"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain(`Invalid project name: "${bad}"`);
+      expect(r.stderr).toContain("lowercase letters, digits");
+      expect(r.stderr).toContain("Example: my-agent");
+    }
+    expect(readdirSync(cwd)).toEqual([]);
+    expect(existsSync(path.join(cwd, "..", "escape"))).toBe(false);
+  });
+
+  test("validateProjectName accepts npm-style names", () => {
+    for (const ok of ["my-agent", "agent2", "my.agent_v2", "a"]) {
+      expect(validateProjectName(ok)).toBeUndefined();
+    }
+    expect(validateProjectName("a".repeat(215))).toContain("Invalid project name");
+    expect(validateProjectName("node_modules")).toContain("Invalid project name");
   });
 
   // The Templates list padded names to 14 columns; longer names

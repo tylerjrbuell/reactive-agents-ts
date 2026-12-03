@@ -10,19 +10,58 @@ import {
 } from "@reactive-agents/eval";
 import {
   TestLLMServiceLayer,
-  AnthropicProviderLive,
-  OpenAIProviderLive,
+  createLLMProviderLayer,
   LLMService,
 } from "@reactive-agents/llm-provider";
-import { section, info, success, fail, kv, spinner, muted, formatCost } from "../ui.js";
+import { section, success, fail, kv, spinner, muted, formatCost } from "../ui.js";
+import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
 import { runEvalGate } from "./eval-gate.js";
 import { runEvalLedger } from "./eval-ledger.js";
 
 const USAGE =
   "Usage:\n" +
-  "  rax eval run --suite <path> [--provider anthropic|openai|test] [--agent <name>]\n" +
+  `  rax eval run --suite <path> [--provider ${providerList("|")}] [--agent <name>]\n` +
   "  rax eval gate --report <SessionReport.json> --baseline <variantId> --candidate <variantId> [--metric|--min-lift|--max-tok|--min-tiers|--token-leg]\n" +
   "  rax eval ledger [--path <improvement-ledger.json>]";
+
+/** What `rax eval run` was asked to do. */
+export interface EvalRunRequest {
+  readonly suitePath: string;
+  readonly provider: Provider;
+  readonly agentConfig: string;
+}
+
+/**
+ * Pure argument validation for `rax eval run` (`args[0]` is `run`). Throws
+ * with a message for the command wrapper to print. An unknown `--provider`
+ * is an error: it used to be cast unchecked and ran on the test provider
+ * while the summary printed the name the user typed.
+ */
+export function parseEvalRunArgs(args: readonly string[]): EvalRunRequest {
+  let suitePath: string | undefined;
+  let provider: Provider = "test";
+  let agentConfig = "default";
+
+  for (let i = 1; i < args.length; i++) {
+    const value = args[i + 1];
+    if (args[i] === "--suite" && value) {
+      suitePath = value;
+      i++;
+    } else if (args[i] === "--provider" && value) {
+      if (!isValidProvider(value)) {
+        throw new Error(`Invalid provider: ${value}. Valid options: ${VALID_PROVIDERS.join(", ")}`);
+      }
+      provider = value;
+      i++;
+    } else if (args[i] === "--agent" && value) {
+      agentConfig = value;
+      i++;
+    }
+  }
+
+  if (!suitePath) throw new Error(USAGE);
+  return { suitePath, provider, agentConfig };
+}
 
 export async function runEval(args: string[]): Promise<void> {
   // Help prints the usage to stdout and returns before any subcommand runs;
@@ -44,21 +83,14 @@ export async function runEval(args: string[]): Promise<void> {
     process.exit(1);
   }
 
-  let suitePath: string | undefined;
-  let provider: "anthropic" | "openai" | "test" = "test";
-  let agentConfig = "default";
-
-  for (let i = 1; i < args.length; i++) {
-    if (args[i] === "--suite" && args[i + 1]) suitePath = args[++i];
-    else if (args[i] === "--provider" && args[i + 1])
-      provider = args[++i] as typeof provider;
-    else if (args[i] === "--agent" && args[i + 1]) agentConfig = args[++i];
-  }
-
-  if (!suitePath) {
-    console.error(fail(USAGE));
+  let request: EvalRunRequest;
+  try {
+    request = parseEvalRunArgs(args);
+  } catch (error) {
+    console.error(fail(error instanceof Error ? error.message : String(error)));
     process.exit(1);
   }
+  const { suitePath, provider, agentConfig } = request;
 
   // SUT layer — runs the agent under test.
   const llmLayer = buildLLMLayer(provider);
@@ -163,16 +195,16 @@ export async function runEval(args: string[]): Promise<void> {
   }
 }
 
-function buildLLMLayer(provider: "anthropic" | "openai" | "test") {
-  switch (provider) {
-    case "anthropic":
-      return AnthropicProviderLive;
-    case "openai":
-      return OpenAIProviderLive;
-    case "test":
-    default:
-      return TestLLMServiceLayer([{ text: "0.8" }]);
-  }
+/**
+ * The LLM layer for a provider. `test` answers every call with "0.8" (a
+ * score the judge can parse); every other provider is the framework's own
+ * layer, configured from the environment. The old switch knew only anthropic
+ * and openai and sent every other name to the test layer.
+ */
+export function buildLLMLayer(provider: Provider) {
+  return provider === "test"
+    ? TestLLMServiceLayer([{ text: "0.8" }])
+    : createLLMProviderLayer(provider);
 }
 
 /**
@@ -182,7 +214,7 @@ function buildLLMLayer(provider: "anthropic" | "openai" | "test") {
  * isolation. Runtime guard in `runSuite` still rejects identical
  * `judge.model === sutModel` pairings declared in `config.judge`.
  */
-function buildJudgeLayer(provider: "anthropic" | "openai" | "test") {
+function buildJudgeLayer(provider: Provider) {
   // Re-use the same provider implementation by binding it through the judge
   // Tag. Effect resolves Tags by identity, so even though the underlying
   // service is the same instance, judge calls go through `JudgeLLMService`

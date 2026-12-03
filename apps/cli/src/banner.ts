@@ -20,16 +20,16 @@ function palette(color: boolean) {
 export function renderBanner(color: boolean = colorEnabled()): string {
   const { PURPLE, INDIGO, VIOLET, LAVENDER, DIM, RESET, BOLD } = palette(color);
   return `
-${PURPLE}  ╔══════════════════════════════════════════╗${RESET}
-${PURPLE}  ║${RESET}                                          ${PURPLE}║${RESET}
-${PURPLE}  ║${RESET}       ${INDIGO}┏━┓  ${VIOLET}┏━┓${RESET}   ${LAVENDER}┏━┓  ╻${RESET}                  ${PURPLE}║${RESET}
-${PURPLE}  ║${RESET}       ${INDIGO}┣┳┛  ${VIOLET}┣━┫${RESET}   ${LAVENDER}┏╋┛┏╋┛${RESET}                  ${PURPLE}║${RESET}
-${PURPLE}  ║${RESET}       ${INDIGO}╹┗╸  ${VIOLET}╹ ╹${RESET}   ${LAVENDER}╹   ╹ ${RESET}                  ${PURPLE}║${RESET}
-${PURPLE}  ║${RESET}                                          ${PURPLE}║${RESET}
-${PURPLE}  ║${RESET}   ${BOLD}${INDIGO}R${VIOLET}eactive ${INDIGO}A${VIOLET}gents e${INDIGO}X${VIOLET}ecutable${RESET}             ${PURPLE}║${RESET}
-${PURPLE}  ║${RESET}   ${DIM}Type-safe AI agents on Effect-TS${RESET}       ${PURPLE}║${RESET}
-${PURPLE}  ║${RESET}                                          ${PURPLE}║${RESET}
-${PURPLE}  ╚══════════════════════════════════════════╝${RESET}
+${PURPLE}  ╔════════════════════════════════════════════════╗${RESET}
+${PURPLE}  ║${RESET}                                                ${PURPLE}║${RESET}
+${PURPLE}  ║${RESET}       ${INDIGO}┏━┓  ${VIOLET}┏━┓${RESET}   ${LAVENDER}┏━┓  ╻${RESET}                        ${PURPLE}║${RESET}
+${PURPLE}  ║${RESET}       ${INDIGO}┣┳┛  ${VIOLET}┣━┫${RESET}   ${LAVENDER}┏╋┛┏╋┛${RESET}                        ${PURPLE}║${RESET}
+${PURPLE}  ║${RESET}       ${INDIGO}╹┗╸  ${VIOLET}╹ ╹${RESET}   ${LAVENDER}╹   ╹ ${RESET}                        ${PURPLE}║${RESET}
+${PURPLE}  ║${RESET}                                                ${PURPLE}║${RESET}
+${PURPLE}  ║${RESET}   ${BOLD}${INDIGO}R${VIOLET}eactive ${INDIGO}A${VIOLET}gents e${INDIGO}X${VIOLET}ecutable${RESET}                   ${PURPLE}║${RESET}
+${PURPLE}  ║${RESET}   ${DIM}Agents you can control, audit and improve.${RESET}   ${PURPLE}║${RESET}
+${PURPLE}  ║${RESET}                                                ${PURPLE}║${RESET}
+${PURPLE}  ╚════════════════════════════════════════════════╝${RESET}
 `;
 }
 

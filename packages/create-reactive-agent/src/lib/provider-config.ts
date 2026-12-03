@@ -7,6 +7,23 @@ import type { Provider } from "../types.js";
  */
 export const KEY_PLACEHOLDER = "your-key-here";
 
+/**
+ * Every provider a template can be scaffolded for, in prompt order. The one
+ * list: the `create-reactive-agent` CLI and `rax init` both validate
+ * `--provider` against it.
+ */
+const PROVIDERS: readonly Provider[] = ["anthropic", "openai", "google", "groq", "xai", "ollama"];
+
+/** The providers a project can be scaffolded for. */
+export function listProviders(): readonly Provider[] {
+  return PROVIDERS;
+}
+
+/** Narrow a user-supplied string to a scaffoldable {@link Provider}. */
+export function isProvider(value: string): value is Provider {
+  return (PROVIDERS as readonly string[]).includes(value);
+}
+
 export function providerEnvVar(p: Provider): string | null {
   switch (p) {
     case "anthropic":

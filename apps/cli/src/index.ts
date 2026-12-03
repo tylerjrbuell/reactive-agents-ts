@@ -35,7 +35,7 @@ export const HELP = `
   Usage: rax <command> [options]
 
   Commands:
-    init <name> [--template <template>]               Scaffold a new project (default template: ${DEFAULT_TEMPLATE})
+    init <name> [--template <t>] [--provider <p>]     Scaffold a new project (default template: ${DEFAULT_TEMPLATE})
                                                       templates: ${listTemplates().map((t) => t.name).join(", ")}
     create agent <name> [--recipe basic|...]          Generate an agent file
     run <prompt> [--agent <file>] [options]           Run an agent as a process (signals, exit codes; see rax run --help)
@@ -43,7 +43,7 @@ export const HELP = `
     serve [--agent <file>] [--protocol a2a|mcp]       Serve an agent over A2A or MCP (http|stdio)
     discover <url>                                    Fetch and display remote agent card
     dev [--entry <path>] [--no-watch]                 Run agent entrypoint in dev mode
-    eval run --suite <name>                           Run evaluation suite
+    eval run --suite <path> [--provider <name>]       Run evaluation suite
     playground [--provider ...] [--stream] [--memory] [--memory-tier 1|2]
                                                       Launch interactive agent REPL
     inspect <agent-id> [--logs-tail <n>]              Inspect local deployment signals/logs

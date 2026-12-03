@@ -6,7 +6,7 @@ import {
   type ReactiveAgentBuilder,
 } from "@reactive-agents/runtime";
 import { banner, kv, success, fail, info, muted, box, warn } from "../ui.js";
-import { VALID_PROVIDERS, isValidProvider, providerList, type Provider } from "../providers.js";
+import { VALID_PROVIDERS, isValidProvider, type Provider } from "../providers.js";
 import { admitCliAgentFile } from "../agent-file.js";
 import { exitUsageError } from "../process-contract.js";
 import {
@@ -17,46 +17,77 @@ import {
 } from "../provider-keys.js";
 import { reserveStdoutForProtocol, serveMcpHttp, serveMcpStdio } from "./serve-mcp.js";
 
-const HELP = `
+/** `items` joined by " | " into rows of at most `width` columns. */
+function wrapList(items: readonly string[], width: number): readonly string[] {
+  const rows: string[] = [];
+  for (const item of items) {
+    const last = rows[rows.length - 1];
+    if (last !== undefined && `${last} | ${item}`.length <= width) {
+      rows[rows.length - 1] = `${last} | ${item}`;
+    } else {
+      rows.push(item);
+    }
+  }
+  return rows;
+}
+
+/**
+ * `rax serve --help`. It prints inside a box (2 border + 2 padding columns),
+ * so every line stays within 76 columns to fit an 80-column terminal
+ * (pinned by tests/help-and-color.test.ts).
+ */
+export const SERVE_HELP = `
   Usage: rax serve [options]
 
   Serve an agent over A2A (default) or MCP
 
   Options:
-    --agent <file>      Serve an agent file (Open Agent Spec or AgentConfig JSON);
-                        the flags below override the file
-    --protocol <name>   a2a | mcp (default: a2a). mcp serves the agent as one
-                        run_agent tool to MCP hosts (Claude Code, Cursor, Codex)
-    --transport <name>  http | stdio (default: http). stdio needs --protocol mcp;
-                        the host spawns rax and stdout carries only MCP messages
+    --agent <file>      Serve an agent file (Open Agent Spec or AgentConfig
+                        JSON); the flags below override the file
+    --protocol <name>   a2a | mcp (default: a2a). mcp serves the agent as
+                        one run_agent tool to MCP hosts (Claude Code,
+                        Cursor, Codex)
+    --transport <name>  http | stdio (default: http). stdio needs
+                        --protocol mcp; the host spawns rax and stdout
+                        carries only MCP messages
     --port <number>     HTTP port (default: 3000 for a2a, 3001 for mcp)
     --name <string>     Agent name (default: "agent")
-    --provider <name>   LLM provider: ${providerList("|")} (default: test)
+    --provider <name>   LLM provider (default: test):
+                        ${wrapList(VALID_PROVIDERS, 52).join(`\n${" ".repeat(24)}`)}
     --model <string>    Model name
     --with-tools        Enable the built-in tools (files, web, code)
     --with-reasoning    Enable reasoning strategies
-    --with-memory [enhanced]   Enable memory (basic by default; pass "enhanced" for tier 2)
-    --trust-file        Serve an agent file that starts local commands (stdio MCP
-                        servers), calls remote agents, enables the shell or reads
-                        env values; without it rax asks on a terminal and refuses
-                        (exit 2) elsewhere. Also keeps the file's telemetry and
-                        Cortex URL (dropped by default, one line each)
-    --allow-file-endpoint  Let the file's llm_config.url receive your API key
-    --expose-tools      Silence the warning for tools on a non-loopback bind
-                        (every caller with the token can use them)
+    --with-memory [enhanced]
+                        Enable memory (basic by default; pass "enhanced"
+                        for tier 2)
+    --trust-file        Serve an agent file that starts local commands
+                        (stdio MCP servers), calls remote agents, enables
+                        the shell or reads env values; without it rax asks
+                        on a terminal and refuses (exit 2) elsewhere. Also
+                        keeps the file's telemetry and Cortex URL (dropped
+                        by default, one line each)
+    --allow-file-endpoint
+                        Let the file's llm_config.url receive your API key
+    --expose-tools      Silence the warning for tools on a non-loopback
+                        bind (every caller with the token can use them)
     --help              Show this help
 
   Environment:
-    <PROVIDER>_API_KEY          Provider key (e.g. ANTHROPIC_API_KEY); without it, the
-                                key saved with \`rax keys set <provider>\` is used
-    RA_A2A_HOST, RA_A2A_TOKEN   A2A bind address and static bearer token
-    RA_MCP_HOST, RA_MCP_TOKEN   MCP over HTTP bind address and static bearer token
-                                (a non-loopback host requires the token)
-    RA_MCP_ALLOWED_HOSTS        Comma-separated hostnames accepted in the Host header;
-                                required when RA_MCP_HOST is 0.0.0.0 or ::
-                                rax serve has no OAuth flags: for remote access, use
-                                RA_MCP_TOKEN behind a TLS-terminating proxy, or
-                                OAuth from code via agent.serveMCP({ oauth })
+    <PROVIDER>_API_KEY
+        Provider key (e.g. ANTHROPIC_API_KEY); without it, the key saved
+        with \`rax keys set <provider>\` is used
+    RA_A2A_HOST, RA_A2A_TOKEN
+        A2A bind address and static bearer token
+    RA_MCP_HOST, RA_MCP_TOKEN
+        MCP over HTTP bind address and static bearer token (a
+        non-loopback host requires the token)
+    RA_MCP_ALLOWED_HOSTS
+        Comma-separated hostnames accepted in the Host header; required
+        when RA_MCP_HOST is 0.0.0.0 or ::
+
+    rax serve has no OAuth flags: for remote access, use RA_MCP_TOKEN
+    behind a TLS-terminating proxy, or OAuth from code via
+    agent.serveMCP({ oauth })
 
   Exit codes:
     0 stopped by SIGINT/SIGTERM (stdio: or the host closed stdin)
@@ -65,7 +96,8 @@ const HELP = `
   Examples:
     rax serve --agent helper.agent.json --port 4000
     rax serve --agent helper.agent.json --protocol mcp --transport stdio
-    RA_MCP_HOST=0.0.0.0 RA_MCP_TOKEN=... RA_MCP_ALLOWED_HOSTS=agents.example.com \\
+    RA_MCP_HOST=0.0.0.0 RA_MCP_TOKEN=... \\
+      RA_MCP_ALLOWED_HOSTS=agents.example.com \\
       rax serve --agent helper.agent.json --protocol mcp
 `.trimEnd();
 
@@ -301,7 +333,7 @@ export async function serveAgentBuilder(
 
 export async function runServe(argv: string[]) {
   if (argv.includes("--help") || argv.includes("-h")) {
-    box(HELP, { title: " rax serve " });
+    box(SERVE_HELP, { title: " rax serve " });
     return;
   }
 

@@ -2,7 +2,10 @@ import { join } from "node:path";
 import {
   AGENTS_MD_HINT,
   scaffold,
+  isProvider,
+  listProviders,
   listTemplates,
+  validateProjectName,
   type PackageManager,
   type Provider,
   type ScaffoldResult,
@@ -10,6 +13,7 @@ import {
 } from "create-reactive-agent";
 import { banner, fail, info, kv, section, success } from "../ui.js";
 import { detectPackageManager } from "../runtime.js";
+import { isValidProvider } from "../providers.js";
 
 /**
  * The engine's non-interactive default template (mirrors
@@ -24,46 +28,99 @@ function validTemplateNames(): readonly string[] {
   return listTemplates().map((t) => t.name);
 }
 
+function isTemplateName(value: string): value is TemplateName {
+  return validTemplateNames().includes(value);
+}
+
+function usage(): string {
+  return (
+    `Usage: rax init <project-name> [--template ${validTemplateNames().join("|")}] ` +
+    `[--provider ${listProviders().join("|")}]`
+  );
+}
+
 export interface InitRequest {
   readonly projectName: string;
   readonly template: TemplateName;
+  /** Set by `--provider`; absent means "detect from the environment". */
+  readonly provider?: Provider;
+}
+
+/** The flags of `rax init` that take a value, as `--flag value` or `--flag=value`. */
+const VALUE_FLAGS = ["template", "provider"] as const;
+type ValueFlag = (typeof VALUE_FLAGS)[number];
+
+/**
+ * Resolve `--provider` to an engine `Provider`. The engine's list is the
+ * truth for what a template can be written for; the framework's own name for
+ * Gemini (`gemini`, what every other rax command takes) maps to the engine's
+ * `google`. A provider rax can run but no template is written for (`test`,
+ * `litellm`) is an error that says so.
+ */
+function parseProvider(value: string): Provider {
+  const name = value === "gemini" ? "google" : value;
+  if (isProvider(name)) return name;
+  const reason = isValidProvider(value)
+    ? ` (other rax commands accept "${value}", but no project template is written for it)`
+    : "";
+  throw new Error(
+    `Invalid provider: ${value}. Valid options: ${listProviders().join(", ")}${reason}`,
+  );
 }
 
 /**
  * Pure argument validation for `rax init` (house pattern from sibling
  * commands: exported parser that throws with a usage message; the command
- * wrapper turns throws into `fail()` + exit). Validated against the engine's
- * `listTemplates()` - the single template-name truth.
+ * wrapper turns throws into `fail()` + exit). Templates, providers and the
+ * project-name rule all come from the engine (`listTemplates()`,
+ * `listProviders()`, `validateProjectName()`): one source each.
+ *
+ * Flags may come before or after the name, as `--flag value` or
+ * `--flag=value`. Any other token that starts with `-` is an unknown option,
+ * never the name: `rax init --template minimal my-agent` used to create a
+ * project directory called "--template".
  */
 export function parseInitArgs(args: readonly string[]): InitRequest {
-  const name = args[0];
-  if (!name) {
-    throw new Error(
-      `Usage: rax init <project-name> [--template ${validTemplateNames().join("|")}]`,
-    );
-  }
-  // The name comes first: `rax init --template minimal my-agent` used to
-  // create a project directory called "--template".
-  if (name.startsWith("-")) {
-    throw new Error(
-      `Invalid project name: ${name}. The project name comes first.\n` +
-        `Usage: rax init <project-name> [--template ${validTemplateNames().join("|")}]`,
-    );
-  }
+  const values = new Map<ValueFlag, string>();
+  const positional: string[] = [];
 
-  let template = DEFAULT_TEMPLATE;
-  const templateIdx = args.indexOf("--template");
-  if (templateIdx !== -1 && args[templateIdx + 1]) {
-    const candidate = args[templateIdx + 1]!;
-    if (!validTemplateNames().includes(candidate)) {
-      throw new Error(
-        `Invalid template: ${candidate}. Valid options: ${validTemplateNames().join(", ")}`,
-      );
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i]!;
+    const flag = VALUE_FLAGS.find((f) => token === `--${f}` || token.startsWith(`--${f}=`));
+    if (flag) {
+      const value = token.includes("=") ? token.slice(`--${flag}=`.length) : args[++i];
+      if (!value || value.startsWith("-")) {
+        throw new Error(`--${flag} needs a value.\n${usage()}`);
+      }
+      values.set(flag, value);
+    } else if (token.startsWith("-")) {
+      throw new Error(`Unknown option: ${token}\n${usage()}`);
+    } else {
+      positional.push(token);
     }
-    template = candidate as TemplateName;
   }
 
-  return { projectName: name, template };
+  const [name, extra] = positional;
+  if (!name) throw new Error(usage());
+  if (extra !== undefined) {
+    throw new Error(`Unexpected argument: ${extra}. rax init takes one project name.\n${usage()}`);
+  }
+  const nameError = validateProjectName(name);
+  if (nameError) throw new Error(nameError);
+
+  const templateValue = values.get("template");
+  if (templateValue !== undefined && !isTemplateName(templateValue)) {
+    throw new Error(
+      `Invalid template: ${templateValue}. Valid options: ${validTemplateNames().join(", ")}`,
+    );
+  }
+  const providerValue = values.get("provider");
+
+  return {
+    projectName: name,
+    template: templateValue ?? DEFAULT_TEMPLATE,
+    ...(providerValue !== undefined ? { provider: parseProvider(providerValue) } : {}),
+  };
 }
 
 /**
@@ -126,7 +183,8 @@ export async function createProject(input: CreateProjectInput): Promise<Scaffold
 }
 
 function helpText(): string {
-  const names = validTemplateNames().join(" | ");
+  // One template per row: on one row the list ran to 133 columns.
+  const names = validTemplateNames().join(`\n${" ".repeat(23)}`);
   return `
   Usage: rax init <name> [options]
 
@@ -134,15 +192,21 @@ function helpText(): string {
   Delegates to the create-reactive-agent template engine.
 
   Arguments:
-    <name>             Project directory name to create
+    <name>             Project directory and package name to create:
+                       lowercase, no spaces (e.g. my-agent)
 
-  Options:
-    --template <type>  Template: ${names} (default: ${DEFAULT_TEMPLATE})
+  Options (--flag value or --flag=value, before or after <name>):
+    --template <type>  Template (default: ${DEFAULT_TEMPLATE}):
+                       ${names}
+    --provider <name>  LLM provider (default: detected from your API
+                       key env vars, else ollama):
+                       ${listProviders().join(" | ")}
     --help, -h         Show this help
 
   Examples:
     rax init my-agent
     rax init my-agent --template with-tools
+    rax init my-agent --template=streaming --provider=openai
 `.trimEnd();
 }
 
@@ -160,8 +224,13 @@ export function runInit(args: string[]): void {
     process.exit(1);
   }
 
-  const detectedProvider = detectProviderFromEnv(process.env);
+  // An explicit --provider wins; otherwise the API keys in the environment decide.
+  const detectedProvider = request.provider ?? detectProviderFromEnv(process.env);
   const packageManager = detectPackageManager();
+
+  if (request.template === "cloudflare-worker" && request.provider && request.provider !== "openai") {
+    console.log(info("cloudflare-worker pins the provider to OpenAI (edge-compatible)."));
+  }
 
   banner("rax init", `Creating "${request.projectName}" with template "${request.template}"`);
   console.log(

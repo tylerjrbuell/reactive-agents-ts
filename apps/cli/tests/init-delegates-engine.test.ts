@@ -8,7 +8,7 @@
 import { describe, it, expect, afterEach } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { AGENTS_MD_HINT, LLMS_TXT_URL, listTemplates } from "create-reactive-agent";
+import { AGENTS_MD_HINT, LLMS_TXT_URL, listProviders, listTemplates } from "create-reactive-agent";
 import {
   createProject,
   detectPackageManager,
@@ -71,20 +71,91 @@ describe("rax init parseInitArgs (engine template names)", () => {
     expect(message).not.toContain("full,");
   });
 
+  // `rax init my-agent --template=with-tools` used to ignore the flag and
+  // scaffold "minimal".
+  it("accepts --template=<name> as well as --template <name>", () => {
+    expect(parseInitArgs(["my-agent", "--template=with-tools"]).template).toBe("with-tools");
+    expect(parseInitArgs(["my-agent", "--template", "with-tools"]).template).toBe("with-tools");
+    expect(() => parseInitArgs(["p", "--template=bogus"])).toThrow(/Invalid template: bogus/);
+  });
+
+  it("accepts flags before or after the project name", () => {
+    for (const args of [
+      ["--template=streaming", "my-agent"],
+      ["--template", "streaming", "my-agent"],
+      ["my-agent", "--template", "streaming"],
+      ["--provider", "openai", "my-agent", "--template=streaming"],
+    ]) {
+      const parsed = parseInitArgs(args);
+      expect(parsed.projectName).toBe("my-agent");
+      expect(parsed.template).toBe("streaming");
+    }
+  });
+
+  it("accepts --provider in both forms; leaves it unset when absent", () => {
+    expect(parseInitArgs(["p"]).provider).toBeUndefined();
+    for (const name of listProviders()) {
+      expect(parseInitArgs(["p", "--provider", name]).provider).toBe(name);
+      expect(parseInitArgs(["p", `--provider=${name}`]).provider).toBe(name);
+    }
+  });
+
+  it("maps the framework's provider name `gemini` to the engine's `google`", () => {
+    expect(parseInitArgs(["p", "--provider=gemini"]).provider).toBe("google");
+  });
+
+  it("rejects an unknown provider, and one no template is written for, with the valid list", () => {
+    for (const bad of ["nope", "test", "litellm"]) {
+      let message = "";
+      try {
+        parseInitArgs(["p", "--provider", bad]);
+      } catch (err) {
+        message = err instanceof Error ? err.message : String(err);
+      }
+      expect(message).toContain(`Invalid provider: ${bad}. Valid options: ${listProviders().join(", ")}`);
+    }
+  });
+
+  it("a flag without a value is an error, not the default", () => {
+    expect(() => parseInitArgs(["p", "--template"])).toThrow(/--template needs a value/);
+    expect(() => parseInitArgs(["p", "--provider", "--template", "minimal"])).toThrow(
+      /--provider needs a value/,
+    );
+    expect(() => parseInitArgs(["p", "--template="])).toThrow(/--template needs a value/);
+  });
+
   // `rax init --template minimal my-agent` used to create a project
-  // directory named "--template".
-  it("rejects a project name that starts with `-` and shows the usage", () => {
-    for (const args of [["--template", "minimal", "my-agent"], ["-t"], ["--provider=test", "p"]]) {
+  // directory named "--template"; a token that starts with `-` is never the name.
+  it("never takes a token that starts with `-` as the project name", () => {
+    for (const args of [["-t"], ["--force", "p"], ["p", "--yes"]]) {
       let message = "";
       try {
         parseInitArgs(args);
       } catch (err) {
         message = err instanceof Error ? err.message : String(err);
       }
-      expect(message).toContain(`Invalid project name: ${args[0]}`);
+      const flag = args.find((a) => a.startsWith("-"));
+      expect(message).toContain(`Unknown option: ${flag}`);
       expect(message).toContain("Usage: rax init <project-name> [--template ");
     }
-    expect(parseInitArgs(["my-agent", "--template", "minimal"]).projectName).toBe("my-agent");
+    expect(() => parseInitArgs(["--template", "minimal"])).toThrow(/Usage: rax init/);
+  });
+
+  it("rejects a second positional argument", () => {
+    expect(() => parseInitArgs(["my", "agent"])).toThrow(/Unexpected argument: agent/);
+  });
+
+  it("rejects a name npm would refuse, stating the rule and an example", () => {
+    for (const bad of ["My-Agent", "apps/agent", ".", "my agent"]) {
+      let message = "";
+      try {
+        parseInitArgs([bad]);
+      } catch (err) {
+        message = err instanceof Error ? err.message : String(err);
+      }
+      expect(message).toContain(`Invalid project name: "${bad}"`);
+      expect(message).toContain("Example: my-agent");
+    }
   });
 
   it("requires a project name", () => {
