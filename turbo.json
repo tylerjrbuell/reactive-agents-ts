@@ -22,7 +22,7 @@
     },
     "typecheck": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "tsconfig.json", "package.json"],
+      "inputs": ["src/**", "tests/**", "tsconfig.json", "tsconfig.*.json", "package.json"],
       "outputs": []
     },
     "test": {
