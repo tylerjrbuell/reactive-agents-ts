@@ -235,7 +235,8 @@ const CODE_BLOCK_RE = /```[\s\S]*?```/g;
  * stop IS the deliverable — post-w1 S2 shipped 525-1,915-char branch-4
  * reasoning tails over the model's correct terse '3052' (5/5 runs, commit
  * 909a1b98). With this flag false/absent, the unlabeled prose fallback (branch
- * 4) may only fire when visible content is EMPTY (the starved shape). With it
+ * 4) never fires, even when visible content is EMPTY: unlabelled thinking at a
+ * natural stop is not an answer (run 01M8WDC8TYVHB07XSREC5WT7ZP). With it
  * true, the cut-off exchange's conclusion may still be rescued from prose.
  * @returns Rescued content, or null if thinking doesn't contain usable output
  */
@@ -281,12 +282,14 @@ export function rescueFromThinking(
 
   // 4. Last substantive paragraph (> 80 chars) — likely the conclusion.
   // W1.5-defect gate: this is the only branch that returns UNLABELED prose.
-  // When the exchange stopped naturally and the visible content is non-empty
-  // (even terse, even < 50 chars), that content IS the model's answer — do
-  // not overwrite it with reasoning prose. Prose fallback stays reachable
-  // for its design shapes: empty visible content (starved), or a truncated
+  // When the exchange stopped naturally, the visible content (even terse,
+  // even < 50 chars) IS the model's answer — do not overwrite it with
+  // reasoning prose. When the visible content is EMPTY at a natural stop,
+  // the model gave no answer: unlabelled thinking is evidence, never the
+  // deliverable (run 01M8WDC8TYVHB07XSREC5WT7ZP shipped gemma4 thinking as
+  // result.output). Prose fallback stays reachable only for a truncated
   // exchange whose conclusion never made it to the visible channel.
-  const proseFallbackAllowed = content.trim().length === 0 || options?.exchangeTruncated === true;
+  const proseFallbackAllowed = options?.exchangeTruncated === true;
   const paragraphs = proseFallbackAllowed
     ? thinking.split(/\n\n/).filter(p => p.trim().length > 80)
     : [];

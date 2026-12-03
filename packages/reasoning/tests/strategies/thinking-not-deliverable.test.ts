@@ -22,10 +22,11 @@
 // make tree-of-thought return its best candidate when Phase 2 has no output
 // → (d) fails (output === the thinking-derived candidate).
 import { describe, it, expect } from "bun:test";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stream } from "effect";
 import { EventBus, EventBusLive } from "@reactive-agents/core";
-import { LLMService, TestLLMService } from "@reactive-agents/llm-provider";
+import { LLMService, TestLLMService, type CompletionRequest, type StreamEvent } from "@reactive-agents/llm-provider";
 import { executePlanExecute } from "../../src/strategies/plan-execute.js";
+import { executeReactive } from "../../src/strategies/reactive.js";
 import { executeTreeOfThought } from "../../src/strategies/tree-of-thought.js";
 import { defaultReasoningConfig } from "../../src/types/config.js";
 import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
@@ -144,5 +145,75 @@ describe("model thinking never becomes the deliverable", () => {
     expect(output).not.toContain("Let me check the workspace");
     expect(output).not.toContain("The user wants me");
     expect(result.status).not.toBe("completed");
+  }, 20000);
+
+  // Run 01M8WDC8TYVHB07XSREC5WT7ZP (gemma4:e4b on Ollama, reactive, streamed):
+  // iterations 3-6 returned 0 content chars and 1.5-3K chars of provider
+  // thinking at end_turn with no tool call. The kernel took the thinking as the
+  // thought, the no-tool-call exit proposed it, the exit gate let it through
+  // after two denials, and the thinking shipped as result.output.
+  //
+  // RED-ON-CUT (shown during the mission, then restored): in
+  // normalize-think-response.ts restore `cleanContent || providerThinking ||
+  // rawThought` as the thought fallback → (e) fails (output === the thinking).
+  it("(e) reactive kernel: a model that only ever returns thinking at end_turn ships no answer and does not succeed", async () => {
+    const thinkingOnly =
+      "The user wants me to read notes.txt in the workspace and reply with the launch code only. " +
+      "I should check the workspace before answering anything.\n\n" +
+      "Let me check the workspace. I am not sure the file exists, so I will look for it first and then read it carefully.";
+    const base = TestLLMService([{ text: "unused" }]);
+    const requests: CompletionRequest[] = [];
+    const events: StreamEvent[] = [
+      { type: "thinking_delta", thinking: thinkingOnly },
+      { type: "content_complete", content: "", stopReason: "end_turn", thinking: thinkingOnly },
+      { type: "usage", usage: { inputTokens: 10, outputTokens: 400, totalTokens: 410, estimatedCost: 0 } },
+    ];
+    const llm: typeof LLMService.Service = {
+      ...base,
+      complete: ((req: CompletionRequest) =>
+        Effect.map(base.complete(req), (r) => ({ ...r, content: "", stopReason: "end_turn" as const, thinking: thinkingOnly }))) as typeof base.complete,
+      stream: (req: CompletionRequest) => {
+        requests.push(req);
+        return Effect.succeed(Stream.fromIterable(events));
+      },
+    };
+    const answers: string[] = [];
+    const recordingBus: EventBus["Type"] = {
+      publish: (event) =>
+        Effect.sync(() => {
+          if (event._tag === "FinalAnswerProduced") answers.push(event.answer);
+        }),
+      subscribe: () => Effect.succeed(() => {}),
+      on: () => Effect.succeed(() => {}),
+    };
+    const result = await Effect.runPromise(
+      provideTestEnvelope(
+        executeReactive({
+          taskDescription: "Read notes.txt in the workspace and reply with the launch code only.",
+          taskType: "query",
+          memoryContext: "",
+          availableTools: [] as string[],
+          config: {
+            ...defaultReasoningConfig,
+            strategies: { ...defaultReasoningConfig.strategies, reactive: { maxIterations: 6, temperature: 0.7 } },
+          },
+        }).pipe(
+          Effect.provide(Layer.mergeAll(Layer.succeed(LLMService, LLMService.of(llm)), Layer.succeed(EventBus, recordingBus))),
+        ),
+      ),
+    );
+    const output = typeof result.output === "string" ? result.output : JSON.stringify(result.output ?? "");
+    expect(output).not.toContain("Let me check the workspace");
+    expect(output).not.toContain("The user wants me");
+    for (const answer of answers) {
+      expect(answer).not.toContain("Let me check the workspace");
+      expect(answer).not.toContain("The user wants me");
+    }
+    expect(result.status).not.toBe("completed");
+    const outcome = (result.metadata as { extensions?: { terminalOutcome?: { success?: boolean } } }).extensions?.terminalOutcome;
+    expect(outcome?.success).not.toBe(true);
+    // Bounded recovery: one retry with thinking off, then the run ends.
+    expect(requests.length).toBeLessThanOrEqual(3);
+    expect(requests.some((r) => r.thinking === false)).toBe(true);
   }, 20000);
 });

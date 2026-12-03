@@ -4,6 +4,13 @@
  * is a runaway, not a truncated answer: escalating the budget (Stage 1) buys a
  * longer runaway. It gets one retry at the SAME budget with a recovery turn,
  * then an honest failure; each decision is a `thinking-runaway` trace signal.
+ *
+ * The same shape at a natural stop (`end_turn`, cause `thinking-only`: no
+ * visible content, no tool call, nothing labelled to rescue from the
+ * thinking) has no answer either. Thinking is evidence, never the deliverable
+ * (run 01M8WDC8TYVHB07XSREC5WT7ZP shipped gemma4 thinking as the answer), so
+ * it takes the same bounded recovery: one retry with thinking off, then an
+ * honest failure.
  */
 import { Effect } from "effect";
 import { extractThinking } from "../../utils/stream-parser.js";
@@ -17,7 +24,19 @@ export const THINKING_RUNAWAY_RETRIES = 1;
 export const THINKING_RUNAWAY_MESSAGE =
   "[Harness] Your reasoning used the whole output budget and produced no answer. Reply now with your next tool call or your final answer. Keep reasoning short.";
 
-/** True when a `max_tokens` turn produced only thinking: no content, no tool call. */
+/** The recovery turn for a thinking-only reply at a natural stop (no budget was hit). */
+export const THINKING_ONLY_MESSAGE =
+  "[Harness] Your reply held only reasoning and no answer. Reply now with your next tool call or your final answer. Keep reasoning short.";
+
+/** Why a turn produced only thinking: the output budget ran out, or the model stopped without answering. */
+export type ThinkingRunawayCause = "max-tokens" | "thinking-only";
+
+const RECOVERY_MESSAGE: Readonly<Record<ThinkingRunawayCause, string>> = {
+  "max-tokens": THINKING_RUNAWAY_MESSAGE,
+  "thinking-only": THINKING_ONLY_MESSAGE,
+};
+
+/** True when a turn produced only thinking: no content, no tool call. */
 export function isThinkingRunaway(content: string, providerThinking: string, toolCallCount: number): boolean {
   if (toolCallCount > 0) return false;
   const { thinking, content: visible } = extractThinking(content);
@@ -32,31 +51,44 @@ export function isThinkingRunaway(content: string, providerThinking: string, too
  */
 export function isThinkingRunawayRetry(state: KernelState): boolean {
   const last = state.messages[state.messages.length - 1];
-  return last !== undefined && last.role === "user" && last.content === THINKING_RUNAWAY_MESSAGE;
+  return (
+    last !== undefined &&
+    last.role === "user" &&
+    (last.content === THINKING_RUNAWAY_MESSAGE || last.content === THINKING_ONLY_MESSAGE)
+  );
 }
 
 /** Retry once at the existing budget with thinking off, then fail honestly. Never escalates the budget. */
-export function recoverThinkingRunaway(state: KernelState, thinkingChars: number, outputTokens: number | undefined) {
+export function recoverThinkingRunaway(
+  state: KernelState,
+  thinkingChars: number,
+  outputTokens: number | undefined,
+  cause: ThinkingRunawayCause = "max-tokens",
+) {
   return Effect.gen(function* () {
     const attempt = (state.maxOutputTokensRecoveryCount ?? 0) + 1;
     const exhausted = attempt > THINKING_RUNAWAY_RETRIES;
+    const label = cause === "max-tokens" ? "thinking runaway" : "thinking-only reply";
     yield* emitHarnessSignalInjected({
       taskId: state.taskId,
       iteration: state.iteration,
       signalKind: exhausted ? "block" : "redirect",
       origin: "thinking-runaway",
       content: exhausted
-        ? "thinking runaway repeated after a retry: run failed"
-        : "thinking runaway: retry at the same output budget with a recovery turn and thinking off",
-      metadata: { thinkingChars, ...(outputTokens !== undefined ? { outputTokens } : {}), attempt, exhausted, ...(exhausted ? {} : { retryThinking: false }) },
+        ? `${label} repeated after a retry: run failed`
+        : `${label}: retry at the same output budget with a recovery turn and thinking off`,
+      metadata: { cause, thinkingChars, ...(outputTokens !== undefined ? { outputTokens } : {}), attempt, exhausted, ...(exhausted ? {} : { retryThinking: false }) },
     });
     if (exhausted) {
       return transitionState(state, {
         status: "failed",
-        error: "thinking runaway: the model spent its output budget reasoning and produced no answer",
+        error:
+          cause === "max-tokens"
+            ? "thinking runaway: the model spent its output budget reasoning and produced no answer"
+            : "thinking-only reply: the model returned reasoning with no answer and no tool call, again after a retry with thinking off",
       });
     }
-    const recovery: KernelMessage = { role: "user", content: THINKING_RUNAWAY_MESSAGE };
+    const recovery: KernelMessage = { role: "user", content: RECOVERY_MESSAGE[cause] };
     return transitionState(state, {
       messages: [...state.messages, recovery],
       maxOutputTokensRecoveryCount: attempt,

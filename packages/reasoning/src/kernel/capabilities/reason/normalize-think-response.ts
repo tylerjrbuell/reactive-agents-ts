@@ -206,17 +206,6 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
       }
     }
 
-    // Clear recovery state after a successful (non-max_tokens) response so that
-    // maxOutputTokensOverride does not persist and silently inflate billing for
-    // all remaining iterations. Also reset the count so a later max_tokens event
-    // in the same run re-enters Stage 1 cleanly.
-    if (state.maxOutputTokensOverride !== undefined || state.maxOutputTokensRecoveryCount !== undefined) {
-      state = transitionState(state, {
-        maxOutputTokensOverride: undefined,
-        maxOutputTokensRecoveryCount: undefined,
-      });
-    }
-
     const rawThought = thoughtResponse.content;
     const newTokens = state.tokens + thoughtResponse.usage.totalTokens;
     const newInputTokens = addKnown(state.inputTokens, contributedHalf(thoughtResponse.usage.inputTokens, thoughtResponse.usage.totalTokens));
@@ -229,22 +218,45 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
     const { thinking: extractedThinking, content: cleanContent } = extractThinking(rawThought);
     const providerThinking = thoughtResponse.thinking;
     const thinking = extractedThinking || providerThinking || null;
-    let thought = cleanContent || providerThinking || rawThought;
+    // Thinking is evidence, never the deliverable: with no visible content the
+    // thought is empty (the thinking rides `metadata.thinking` below), so it
+    // can never be proposed as a draft or final answer (run
+    // 01M8WDC8TYVHB07XSREC5WT7ZP shipped gemma4 thinking as result.output).
+    let thought = cleanContent || (thinking ? "" : rawThought);
     // Thinking models (e.g. cogito) may put the full answer in the thinking field
     // with only a tiny fragment in content. When content is deficient, extract
     // structured value (final answer, code, tool calls) from thinking.
     // W1.5-defect gate: the UNLABELED-PROSE fallback inside rescueFromThinking
-    // may only overwrite a non-empty visible answer when generation was CUT
-    // before the model finished. Computed deterministically from the exchange
-    // stop reason (Golden Rule 5 — the provider reported it; no LLM judgment).
-    // Natural-stop exchanges (end_turn) keep their terse visible answer — the
-    // post-w1 S2 capture (909a1b98) proved the un-gated guard shipped a
-    // reasoning tail over the correct '3052' on 5/5 terse-answer runs.
+    // fires only when generation was CUT before the model finished. Computed
+    // deterministically from the exchange stop reason (Golden Rule 5 — the
+    // provider reported it; no LLM judgment). Natural-stop exchanges (end_turn)
+    // keep their terse visible answer — the post-w1 S2 capture (909a1b98)
+    // proved the un-gated guard shipped a reasoning tail over the correct
+    // '3052' on 5/5 terse-answer runs.
     if (thought.trim().length < 50 && thinking && thinking.length > 100) {
       const rescued = rescueFromThinking(thinking, thought.trim(), {
         exchangeTruncated: isTruncatingStopReason(thoughtResponse.stopReason),
       });
       if (rescued) thought = rescued;
+    }
+
+    // A turn that is only thinking (no visible content, no tool call, nothing
+    // labelled to rescue) has no answer: the same bounded recovery as a
+    // max_tokens runaway (one retry with thinking off, then an honest failure).
+    // Runs before the recovery-state reset below so the retry count carries.
+    if (thought.trim().length === 0 && isThinkingRunaway(accumulatedContent, accumulatedThinking, accumulatedToolCalls.length)) {
+      return { _tag: "handled" as const, state: yield* recoverThinkingRunaway(state, (thinking ?? "").length, accumulatedUsage.outputTokens, "thinking-only") };
+    }
+
+    // Clear recovery state after a successful (non-max_tokens) response so that
+    // maxOutputTokensOverride does not persist and silently inflate billing for
+    // all remaining iterations. Also reset the count so a later max_tokens event
+    // in the same run re-enters Stage 1 cleanly.
+    if (state.maxOutputTokensOverride !== undefined || state.maxOutputTokensRecoveryCount !== undefined) {
+      state = transitionState(state, {
+        maxOutputTokensOverride: undefined,
+        maxOutputTokensRecoveryCount: undefined,
+      });
     }
 
     // HS-cleanup-1 root fix: parse rationale blocks ONCE from the raw text,

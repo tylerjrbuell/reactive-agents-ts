@@ -15,9 +15,10 @@
  * already on the exchange, no LLM judgment): branch 4 may only override a
  * NON-EMPTY visible answer when the exchange was TRUNCATED (max_tokens /
  * stop_sequence). Structured rescues (branches 1-3: the model's own explicit
- * markers) and the empty-visible-content starved path are unaffected —
- * pinned by the W1.3 consumption arms in thinking-channel-consumption.
- * test.ts next door.
+ * markers) are unaffected — pinned by the W1.3 consumption arms in
+ * thinking-channel-consumption.test.ts next door. Since 2026-12-02 the
+ * empty-visible-content shape at a natural stop gets no prose rescue either
+ * (thinking is not an answer; run 01M8WDC8TYVHB07XSREC5WT7ZP).
  */
 import { describe, it, expect } from "bun:test";
 import { Effect, Layer, Stream } from "effect";
@@ -219,8 +220,17 @@ describe("W1.5 defect — rescueFromThinking branch-4 gate (unit)", () => {
     expect(rescued).toContain("3052");
   }, 15000);
 
-  it("EMPTY content → prose branch remains reachable (starved shape, unchanged)", () => {
-    const rescued = rescueFromThinking(S2_LIKE_THINKING, "");
+  // Updated 2026-12-02 (thinking-only turn is not an answer): this arm used to
+  // pin the unlabelled prose fallback firing for EMPTY content at a natural
+  // stop — the shape that shipped gemma4 thinking as result.output in run
+  // 01M8WDC8TYVHB07XSREC5WT7ZP. Unlabelled thinking is evidence, not a
+  // deliverable; only a truncated exchange may rescue prose.
+  it("EMPTY content + NOT truncated → prose branch yields null (thinking is not an answer)", () => {
+    expect(rescueFromThinking(S2_LIKE_THINKING, "")).toBeNull();
+  }, 15000);
+
+  it("EMPTY content + truncated → prose branch still returns the conclusion tail", () => {
+    const rescued = rescueFromThinking(S2_LIKE_THINKING, "", { exchangeTruncated: true });
     expect(rescued).not.toBeNull();
     expect(rescued).toContain("3052");
   }, 15000);

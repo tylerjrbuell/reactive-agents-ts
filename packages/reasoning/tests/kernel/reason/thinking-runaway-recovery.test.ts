@@ -20,6 +20,7 @@ import { noopHooks, type KernelContext, type KernelState } from "../../../src/ke
 import { CONTEXT_PROFILES } from "../../../src/context/context-profile.js";
 import { NO_TOOL_EVIDENCE } from "../../../src/kernel/capabilities/verify/requirement-state.js";
 import {
+  THINKING_ONLY_MESSAGE,
   THINKING_RUNAWAY_MESSAGE,
   isThinkingRunaway,
   isThinkingRunawayRetry,
@@ -169,6 +170,56 @@ describe("thinking runaway retry turns thinking off", () => {
     expect(isThinkingRunawayRetry(state)).toBe(false);
     const { requests } = await thinkRecording(state);
     expect(requests[0]!.thinking).toBeUndefined();
+  });
+});
+
+// Thinking-only reply at a natural stop (run 01M8WDC8TYVHB07XSREC5WT7ZP,
+// gemma4:e4b): empty content, unlabelled thinking, end_turn, no tool call. The
+// thinking is not the thought and the turn takes the runaway's bounded
+// recovery: one retry with thinking off, then an honest failure.
+// RED-ON-CUT: delete the thinking-only early return in
+// normalize-think-response.ts and the first case fails (no recovery turn).
+describe("thinking-only reply at end_turn", () => {
+  async function thinkEndTurn(state: KernelState, thinking: string) {
+    const requests: CompletionRequest[] = [];
+    const base = TestLLMService([{ text: "" }]);
+    const events: StreamEvent[] = [
+      { type: "thinking_delta", thinking },
+      { type: "content_complete", content: "", stopReason: "end_turn", thinking },
+      { type: "usage", usage: { inputTokens: 10, outputTokens: 400, totalTokens: 410, estimatedCost: 0 } },
+    ];
+    const layer = Layer.succeed(
+      LLMService,
+      LLMService.of({
+        ...base,
+        stream: (req: CompletionRequest) => {
+          requests.push(req);
+          return Effect.succeed(Stream.fromIterable(events));
+        },
+      }),
+    );
+    const result = await Effect.runPromise(
+      handleThinking(state, context).pipe(Effect.provide(Layer.mergeAll(layer, EventBusLive))),
+    );
+    return { result, requests };
+  }
+
+  it("first thinking-only reply: no thought step, one recovery turn, retry sends thinking off", async () => {
+    const first = await thinkEndTurn(makeState(), LONG_THINKING);
+    expect(first.result.status).not.toBe("failed");
+    expect(first.result.steps.some((s) => s.content.includes("Let me think"))).toBe(false);
+    expect(first.result.messages[first.result.messages.length - 1]).toMatchObject({ role: "user", content: THINKING_ONLY_MESSAGE });
+    expect(first.result.maxOutputTokensRecoveryCount).toBe(1);
+    const retry = await thinkEndTurn(first.result, LONG_THINKING);
+    expect(retry.requests[0]!.thinking).toBe(false);
+    expect(retry.result.status).toBe("failed");
+    expect(retry.result.error).toContain("thinking-only reply");
+  });
+
+  it("CONTROL: a labelled FINAL ANSWER inside the thinking is still rescued, no recovery", async () => {
+    const { result } = await thinkEndTurn(makeState(), `${LONG_THINKING}FINAL ANSWER: 42`);
+    expect(result.messages.some((m) => m.content === THINKING_ONLY_MESSAGE)).toBe(false);
+    expect(result.steps.find((s) => s.type === "thought")?.content).toBe("FINAL ANSWER: 42");
   });
 });
 
