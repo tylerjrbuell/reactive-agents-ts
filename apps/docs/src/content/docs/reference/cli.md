@@ -40,7 +40,19 @@ Create a new Reactive Agents project.
 
 ```bash
 rax init <name> [--template minimal|with-tools|streaming|with-structured-output|with-approval-gates|with-memory|cloudflare-worker]
+                [--provider anthropic|openai|google|groq|xai|ollama]
 ```
+
+Both flags take their value as `--flag value` or `--flag=value`, and may come before or after the name:
+
+```bash
+rax init my-agent --template with-tools
+rax init --template=streaming --provider=openai my-agent
+```
+
+**Project name:** the name becomes the project directory and the `name` in the generated `package.json`, so it follows the npm package-name rules: lowercase letters, digits, `-`, `_` and `.`; it starts with a letter or digit; no spaces and no path separators. An invalid name exits with code 1 and a message that states the rule.
+
+**Provider:** `--provider` picks the provider the project is written for. Without it, `rax init` reads your API-key environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY` or `GEMINI_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`, in that order) and falls back to `ollama`. `gemini` is accepted as another name for `google`. `test` and `litellm` are rejected: other `rax` commands run them, but no project template is written for them. The `cloudflare-worker` template always uses `openai`.
 
 **Templates:**
 
@@ -56,7 +68,7 @@ rax init <name> [--template minimal|with-tools|streaming|with-structured-output|
 | `with-memory`             | Cross-session memory (SQLite) - the agent remembers across runs             |
 | `cloudflare-worker`       | Deployable Cloudflare Worker (edge) agent on OpenAI, with wrangler config   |
 
-The project name comes first. A name that starts with `-` is rejected with the usage line, so `rax init --template minimal my-agent` fails instead of creating a directory named `--template`.
+Any other token that starts with `-` is an unknown option, never the project name: `rax init --typo my-agent` exits with code 1, prints `Unknown option: --typo` and the usage line, and creates nothing. An unknown template or provider value, a flag with no value, and a second project name are rejected the same way.
 
 Generated `src/index.ts` imports from `"reactive-agents"` and is runnable after you install dependencies (`bun install` or `npm install`) and copy `.env.example` to `.env`.
 
@@ -260,13 +272,13 @@ Default entrypoint is `src/index.ts`. Use `--entry` if your project uses a diffe
 Run an evaluation suite from a YAML/JSON dataset file. Uses `@reactive-agents/eval` with frozen-judge isolation (Rule 4) — the judge LLM is wired through a separate `JudgeLLMService` Tag so its code path is isolated from the SUT.
 
 ```bash
-rax eval run --suite <path-to-suite> [--provider anthropic|openai|test] [--agent <name>]
+rax eval run --suite <path-to-suite> [--provider anthropic|openai|ollama|gemini|litellm|groq|xai|test] [--agent <name>]
 ```
 
 Options:
 
 - `--suite <path>` — required. Path to the suite definition file.
-- `--provider <name>` — `anthropic`, `openai`, or `test` (default: `test`)
+- `--provider <name>` — `anthropic`, `openai`, `ollama`, `gemini`, `litellm`, `groq`, `xai` or `test` (default: `test`). The suite runs on the provider you name; `test` is the mock provider and makes no model calls. An unknown provider exits with code 1 and lists the valid names.
 - `--agent <name>` — agent config name to load from your project (default: `default`)
 
 The runtime guard rejects identical `judge.model === sutModel` pairings to prevent self-judging bias.

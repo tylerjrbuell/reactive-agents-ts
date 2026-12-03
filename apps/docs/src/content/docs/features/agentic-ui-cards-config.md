@@ -4,7 +4,7 @@ type: how-to
 mixed: true
 stability: unstable
 description: >-
-  ApprovalCard, QuestionCard, ConfigSection, FieldRow and ListField Svelte 5 components over the headless card and config rules in @reactive-agents/ui-core, with the two kinds of Dismiss, labels and tokens.
+  ApprovalCard, QuestionCard, ReceiptCard, ConfigSection, FieldRow and ListField Svelte 5 components over the headless card and config rules in @reactive-agents/ui-core, with the two kinds of Dismiss, labels and tokens.
 sidebar:
   order: 19
 topic: web-ui
@@ -184,9 +184,38 @@ The `ui-core` default shows parameter values as they are. It does not mask anyth
 - `FieldRow`: label and help on the left, the control on the right (stacked under 720px). Props `label`, `for` (the control's id; the help text gets the id `${for}-hint` for `aria-describedby`), `description`, `wide`, `class`; snippets `help` (rich help text in place of `description`) and `control`. Hook: `data-ra-field-row`.
 - `ListField`: props `id`, `items`, `text` (an entry's label; default `String`), `onAdd(text)` (return `false` to reject the entry and keep the text in the box), `onRemove(index)`, `issues`, `draft` (bindable), `variant` (`"chips"` default, or `"rows"`), `suggestions`, `labels`, `icons`, `class`. Snippets: `item({ item, index, text, remove, issues })` replaces an entry (it then draws its own remove button), `draftExtras` adds controls between the box and Add, `below` goes under the add row, `empty` shows when there are no entries. Hooks: `data-ra-list-field`, `data-variant`, `data-ra-list-item`.
 
+### `ReceiptCard`
+
+`ReceiptCard` draws the [trust receipt](/features/process-model/#the-trust-receipt) of a finished run: the verdict, the verifier's verdict or that it did not run, how the run ended, the tools used, declared deliverables, each harness intervention, recovered tool effects, provenance, the signature state, and a copy action for the raw JSON. The verdict grades the run's evidence trail, never whether the answer is true. The same card ships for Svelte, [React](/features/agentic-ui-react-blocks/#receipt-card) and [Vue](/features/agentic-ui-vue-blocks/#receipt-card), over one `ui-core` view model (`receiptViewOf`), so the three show the same lines and labels.
+
+```svelte
+<script lang="ts">
+  import { ReceiptCard } from "@reactive-agents/svelte/components";
+  import "@reactive-agents/svelte/styles.css";
+
+  let { receipt, verified }: { receipt: unknown; verified?: boolean } = $props();
+</script>
+
+<ReceiptCard {receipt} signature={verified === undefined ? undefined : verified ? "valid" : "invalid"} />
+```
+
+The card makes no request and checks no signature. Pass the receipt you have (`AgentResult.receipt`, the `StreamCompleted` event's `receipt`, or a stored copy) and, when you checked it with [`verifyReceipt`](/features/process-model/#the-trust-receipt), the result as `signature`. A signed receipt with no `signature` prop is shown as signed but not checked.
+
+| Prop | Type | What it does |
+|---|---|---|
+| `receipt` | `unknown` | The receipt. `null` or `undefined` shows the empty state |
+| `signature` | `"valid" \| "invalid" \| "unsigned" \| "unchecked"` | The result of your signature check |
+| `redacted` | `boolean` (default `false`) | Says the copy at hand had a secret value removed by its keeper. A signed copy then cannot match its signature, and the card says so instead of calling it invalid |
+| `noneReason` | `string` | Why there is no receipt, in your words, shown in the empty state |
+| `labels` | `Partial<ReceiptCardLabels>` | Reword or translate headings and button text. Defaults: `DEFAULT_RECEIPT_LABELS` |
+| `onCopy` | `(json: string) => void` | Replaces the clipboard write of the copy action. In Vue this is the `copy` event |
+| `class` | `string` | Extra class on the card (`className` in React) |
+
+Styling and test hooks: `data-ra-receipt`, `data-state`, `data-verdict`, `data-signature`, `data-tone` on graded lines, `data-action="copy"` and `data-testid="receipt-card"`.
+
 ### Labels and tokens
 
-Pass any subset of `ApprovalCardLabels`, `QuestionCardLabels` or `ListFieldLabels` as `labels` to reword or translate. Defaults: `DEFAULT_APPROVAL_LABELS`, `DEFAULT_QUESTION_LABELS`, `DEFAULT_LIST_FIELD_LABELS`.
+Pass any subset of `ApprovalCardLabels`, `QuestionCardLabels`, `ReceiptCardLabels` or `ListFieldLabels` as `labels` to reword or translate. Defaults: `DEFAULT_APPROVAL_LABELS`, `DEFAULT_QUESTION_LABELS`, `DEFAULT_RECEIPT_LABELS`, `DEFAULT_LIST_FIELD_LABELS`.
 
 New tokens: `--ra-card-rail` (the 2px rail down the left of a card; default `--ra-warn`), `--ra-card-tool` (the tool name in an approval card; default `--ra-fg-muted`), `--ra-field-control-width` (default 280px) and `--ra-field-control-width-wide` (default 340px), the control column of a `FieldRow`. They carry `var()` fallbacks and take their colours from tokens that already have light and dark values, so they have no dark set of their own.
 

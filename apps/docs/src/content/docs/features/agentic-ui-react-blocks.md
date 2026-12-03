@@ -53,6 +53,7 @@ The existing headless `ApprovalGate` and `AgentPrompt` stay exported but are mar
 | Run control | `ControlButton`, `ContinueStopped` |
 | Chat input | `Composer`, `SlashMenu`, `useComposerState` |
 | Human in the loop | `ApprovalCard`, `ApprovalParams`, `QuestionCard`, `QuestionReply`, `QuestionForm` |
+| Run evidence | `ReceiptCard` |
 | Settings form | `ConfigSection`, `FieldRow`, `ListField` |
 | Overlays and lists | `VirtualList`, `Tooltip`, `useTooltip`, `Toaster`, `ToasterProvider`, `createToaster`, `useToaster`, `useToasts` |
 | Context views | `ContextGauge`, `ContextChart`, `ContextAttribution`, `ContextFindings` |
@@ -122,6 +123,16 @@ Dismiss means one of two things, and the callback you pass picks which:
 - `onDismiss` is a decision the host sends. The card shows `busy="dismiss"` while it is on its way.
 
 With neither, the card shows no Dismiss button. With both, `onDismiss` wins. The rule is `cardDismissKind` in `ui-core`, the same in all three bindings.
+
+## Receipt card
+
+`ReceiptCard` draws the [trust receipt](/features/process-model/#the-trust-receipt) of a finished run. It takes `receipt`, `signature`, `redacted`, `noneReason`, `labels`, `onCopy(json)` and `className` (`ReceiptCardProps`). It makes no request and checks no signature: pass the receipt and, when you checked it with `verifyReceipt`, the result as `signature`.
+
+```tsx
+<ReceiptCard receipt={result.receipt} signature={verified ? "valid" : "invalid"} />
+```
+
+Leave `signature` out when you have not checked: a signed receipt is then shown as signed but not checked. What the card shows, each prop and the `data-*` hooks are on [`ReceiptCard`](/features/agentic-ui-cards-config/#receiptcard).
 
 ## Run control
 

@@ -28,6 +28,7 @@ Looking for the whole frontend picture (bindings, components, core, status)? Sta
 | A chat input with send, queue and stop, file drop and paste, and slash commands (`Composer`, `SlashMenu`, `createComposer`) | [Composer and Slash Menu](/features/agentic-ui-composer/) |
 | Windowed long lists, tooltips and toasts (`VirtualList`, `Tooltip`, `use:tooltip`, `Toaster`, `createToaster`) | [Lists, Tooltips and Toasts](/features/agentic-ui-lists-toasts/) |
 | Tool-approval and question cards, and a settings form shell (`ApprovalCard`, `QuestionCard`, `ConfigSection`, `FieldRow`, `ListField`) | [Approval and Question Cards, Config Shell](/features/agentic-ui-cards-config/) |
+| A card for the trust receipt of a finished run: verdict, tools, interventions, signature state (`ReceiptCard`) | [`ReceiptCard`](/features/agentic-ui-cards-config/#receiptcard) |
 | Run state, run controls, the protocol the blocks sit on | [Agentic UI Core](/features/agentic-ui-core/) |
 | The context gauge, chart and findings, and the optional `Markdown` component | [Context Window Views and Markdown](/features/agentic-ui-context-and-markdown/) |
 
