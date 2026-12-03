@@ -2057,10 +2057,10 @@ export class ReactiveAgentBuilder<TOut = unknown> {
      * The agent is created, the task is executed, and resources are cleaned up
      * regardless of success or failure. Perfect for one-shot scripts.
      *
-     * @param input - The task prompt or question
-     * @returns Promise resolving to an AgentResult
+     * @param input - The task prompt: plain text, or typed content parts (text, image, audio, file), the same input `agent.run()` accepts.
+     * @returns Promise resolving to the same result `agent.run()` returns, with the typed `object` when an output schema is set.
      */
-    async runOnce(input: string): Promise<AgentResult> {
+    async runOnce(input: import('./agent/task-input.js').TaskInput): Promise<AgentResult & { object?: TOut }> {
         const agent = await this.build()
         try {
             return await agent.run(input)
