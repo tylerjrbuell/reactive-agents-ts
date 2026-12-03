@@ -228,7 +228,8 @@ describe("checkout provenance and the bench worktree", () => {
   it("prints the command prefix that runs H3, an arm and the gate from the worktree", () => {
     const text = formatBenchCommands("/r/.claude/worktrees/bench-abc123456", "abc1234567890", "/r")
     expect(text).toContain("timeout 590 bun run /r/.claude/worktrees/bench-abc123456/packages/benchmarks/src/h3/run-h3.ts")
-    expect(text).toContain("RA_FINAL_TURN_THINKING=adaptive")
+    // Final-turn thinking is on by default (adaptive gate 2026-12-02), so the env-switched arm is the off one.
+    expect(text).toContain("RA_FINAL_TURN_THINKING=off")
     expect(text).toContain("/r/.claude/worktrees/bench-abc123456/packages/benchmarks/src/gate/adaptive-cli.ts")
     expect(text).toContain("cd /r")
   })

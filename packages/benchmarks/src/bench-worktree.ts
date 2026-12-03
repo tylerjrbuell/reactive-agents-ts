@@ -93,7 +93,7 @@ export function formatBenchCommands(path: string, sha: string, mainRoot: string)
     "",
     "  prefix:   timeout 590 bun run " + h3,
     `  H3:       timeout 590 bun run ${h3} --out <abs results.json> --trace-root <abs dir> --tier qwen3:4b --k 5 --budget-sec 585`,
-    `  arm:      RA_FINAL_TURN_THINKING=adaptive timeout 590 bun run ${h3} --out <abs arm.json> --trace-root <abs dir> --tier qwen3:4b --seed 8000 ...`,
+    `  off arm:  RA_FINAL_TURN_THINKING=off timeout 590 bun run ${h3} --out <abs off.json> --trace-root <abs dir> --tier qwen3:4b --seed 8000 ...`,
     `  gate:     bun run ${path}/packages/benchmarks/src/gate/adaptive-cli.ts --baseline <off.json> --candidate <on.json> --mechanism <key>`,
     `  verdict:  bun run ${path}/packages/benchmarks/src/h3/verdict.ts --before <a.json> --after <b.json> --reason harness:<r>`,
     "",

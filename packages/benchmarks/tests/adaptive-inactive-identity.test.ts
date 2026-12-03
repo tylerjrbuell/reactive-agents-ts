@@ -15,7 +15,11 @@
 // reads each request, so both arms get the same model behavior. Every request
 // the run sends is serialized canonically; the only fields dropped are the
 // per-run ULIDs (`taskId`, `traceContext.callId`). The mechanism is switched on
-// with the public `.withHarness(...)` wither. Activity comes from the cell's
+// with the public `.withHarness(...)` wither. Final-turn thinking and input
+// prefetch are on by default (adaptive gate 2026-12-02), so the off arm sets
+// their off switches explicitly (`MECHANISMS_OFF`) and every on arm spreads
+// over that base: each arm differs from off by exactly the mechanism(s) under
+// test, whatever the shipped defaults are. Activity comes from the cell's
 // trace through `mechanismActivity`, the instrument the gate itself reads.
 //
 // Each mechanism also has an ACTIVE control: a cell where its predicate fires.
@@ -135,7 +139,13 @@ interface Arm {
   readonly status: string
 }
 
-/** Run one bench cell with the scripted policy, optionally with harness settings on. */
+/**
+ * The off arm: every default-on adaptive mechanism switched off explicitly, so
+ * "no harness" never means "the shipped defaults". On arms spread over it.
+ */
+const MECHANISMS_OFF: HarnessConfig = { finalTurnThinking: "off", inputPrefetch: false }
+
+/** Run one bench cell with the scripted policy: the mechanisms off, plus `harness` on top. */
 async function runArm(task: BenchmarkTask, model: ModelVariant, policy: PolicyModel, harness?: HarnessConfig): Promise<Arm> {
   rmSync(WORK, { recursive: true, force: true })
   mkdirSync(WORK, { recursive: true })
@@ -146,7 +156,7 @@ async function runArm(task: BenchmarkTask, model: ModelVariant, policy: PolicyMo
   const r = await dispatch(task, model, H3_VARIANT, WORK, 30_000, traceDir, {
     configure: (b) => {
       b.withReplayLLM(recorder.layer)
-      if (harness) b.withHarness(harness)
+      b.withHarness({ ...MECHANISMS_OFF, ...(harness ?? {}) })
     },
   })
   const file = readdirSync(traceDir).find((f) => f.endsWith(".jsonl"))
