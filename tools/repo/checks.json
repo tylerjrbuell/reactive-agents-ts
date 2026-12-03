@@ -469,6 +469,25 @@
       "reviewBy": "2027-02-03"
     },
     {
+      "id": "check-package-metadata",
+      "script": "scripts/check-package-metadata.sh",
+      "scope": [
+        "packages/*/package.json",
+        "packages/*/README.md",
+        "packages/*/LICENSE",
+        "apps/cli/**",
+        "apps/cortex/**",
+        "scripts/check-package-metadata.sh",
+        "scripts/check-package-metadata.ts",
+        "tools/repo/checks.json"
+      ],
+      "stages": [
+        "ci"
+      ],
+      "owner": "tooling-warden",
+      "reviewBy": "2027-03-03"
+    },
+    {
       "id": "check-volatile-placement",
       "script": "scripts/check-volatile-placement.sh",
       "scope": [

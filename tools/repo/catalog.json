@@ -527,6 +527,13 @@
       "invoke": "bun scripts/check-capabilities.ts"
     },
     {
+      "id": "scripts/check-package-metadata.ts",
+      "path": "scripts/check-package-metadata.ts",
+      "kind": "check",
+      "summary": "Check public packages carry npm metadata, README and LICENSE",
+      "invoke": "bun run repo check --only check-package-metadata"
+    },
+    {
       "id": "scripts/check-doc-examples.ts",
       "path": "scripts/check-doc-examples.ts",
       "kind": "check",
