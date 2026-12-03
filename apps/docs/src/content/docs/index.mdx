@@ -40,6 +40,7 @@ import RunDebrief from '../../components/RunDebrief.astro'
 import FeatureCarousel from '../../components/FeatureCarousel.astro'
 import ScrollReveal from '../../components/ScrollReveal.astro'
 import TaskFinder from '../../components/TaskFinder.astro'
+import DocsMap from '../../components/DocsMap.astro'
 import CortexGallery from '../../components/CortexGallery.astro'
 import metrics from '../../data/metrics.json'
 import demoGif from '../../assets/local-vs-frontier.gif'
@@ -113,6 +114,8 @@ import demoGif from '../../assets/local-vs-frontier.gif'
 </div>
 
 <TaskFinder />
+
+<DocsMap />
 
 <div id="see-it-run" class="ra-section-card ra-panel ra-story" data-stack="1" style="scroll-margin-top:1.5rem">
   <div class="ra-panel-inner">
@@ -600,7 +603,7 @@ Pick the path that matches where you are.
 
 Shape any agent signal — system prompts, tool results, nudges, lifecycle events — with the declarative `.compose()` API. One line enables full OpenTelemetry export. Six prebuilt killswitches ship in the box.
 
-→ [Compose API Reference](/reference/compose-api) · [Tag Catalog](/reference/harness-tags) · [9 Recipes](/cookbook/composition-recipes)
+→ [Compose API Reference](/reference/compose-api/) · [Tag Catalog](/reference/harness-tags/) · [9 Recipes](/cookbook/composition-recipes/)
 
   </div>
 </div>
@@ -612,7 +615,7 @@ Shape any agent signal — system prompts, tool results, nudges, lifecycle event
 
 Every run is a recording. Re-run any recorded trace **deterministically** with prompt or model overrides — tool results held constant — so you can prove *what* your agent did and *why*, then bisect a regression against the exact same inputs. `rax diagnose` reads the structured trace and root-causes failures from data, not log-spelunking. Local-first and Reactive-Agents-native: the receipts live with you, not in a vendor's funnel.
 
-→ [Snapshot & Replay](/features/snapshot-replay) · [rax CLI](/reference/cli)
+→ [Snapshot & Replay](/features/snapshot-replay/) · [rax CLI](/reference/cli/)
 
   </div>
 </div>
@@ -629,7 +632,7 @@ npm create reactive-agent my-agent
 
 Interactive prompts guide you through template (`minimal`, `with-tools`, `streaming`, `with-structured-output`, `with-approval-gates`, `with-memory`, `cloudflare-worker`), provider (`anthropic`, `openai`, `google`, `groq`, `xai`, `ollama`), and package manager. Pass `--yes` for zero-prompt CI scaffolding.
 
-→ [create-reactive-agent](/features/create-reactive-agent)
+→ [create-reactive-agent](/features/create-reactive-agent/)
 
   </div>
 </div>

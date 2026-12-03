@@ -21,6 +21,12 @@
     --ra-violet-dark: #4c1d95;
     --ra-cyan: #06b6d4;
     --ra-indigo-dark: #1e1b4b;
+    /* Text-only variants of the status colours. Fills, borders and gradients
+       keep the bright values; text uses these so the light theme can darken
+       them to at least 4.5:1 on white and on tinted panels. */
+    --ra-cyan-text: var(--ra-cyan);
+    --ra-ok-text: #4ade80;
+    --ra-warn-text: #f59e0b;
 
     /* Starlight gray scale — dark mode: 1 = lightest, 6 = darkest */
     --sl-color-white: #ffffff;
@@ -46,10 +52,17 @@
     --sl-color-accent: #6d28d9;
     --sl-color-accent-high: #4c1d95;
 
+    /* Bright status colours measured 1.7-2.4:1 as text on white. */
+    --ra-cyan-text: #155e75; /* cyan-800  */
+    --ra-ok-text: #166534; /* green-800 */
+    --ra-warn-text: #92400e; /* amber-800 */
+
     --sl-color-white: #0f172a; /* slate-900  — primary text   */
     --sl-color-gray-1: #1e293b; /* slate-800  — headings       */
     --sl-color-gray-2: #334155; /* slate-700  — secondary text */
-    --sl-color-gray-3: #64748b; /* slate-500  — muted text     */
+    /* Muted text. slate-500 (#64748b) measured 3.9-4.3:1 on the violet-tinted
+       panels; this step is 4.7:1 there and 5.9:1 on white. */
+    --sl-color-gray-3: #56657a;
     --sl-color-gray-4: #94a3b8; /* slate-400  — borders        */
     --sl-color-gray-5: #e2e8f0; /* slate-200  — subtle bg      */
     --sl-color-gray-6: #f1f5f9; /* slate-100  — sidebar bg     */
@@ -339,7 +352,7 @@ body {
     font-weight: 700;
     letter-spacing: 0.15em;
     text-transform: uppercase;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     opacity: 0.65;
     margin: 0 0 1.15rem !important;
 }
@@ -427,7 +440,7 @@ body {
     font-weight: 700;
     letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     margin: 0 0 0.65rem !important;
 }
 .ra-story .ra-panel-inner > p {
@@ -822,7 +835,7 @@ body {
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     opacity: 0.85;
 }
 
@@ -1108,14 +1121,22 @@ body {
 
 /* ── Links ──────────────────────────────────────────────────── */
 .sl-markdown-content a {
-    color: var(--sl-color-accent);
+    /* Text accent, not the fill accent: #7c3aed measured 3.1:1 on the dark
+       page background. Dark resolves to accent-high, light stays #6d28d9. */
+    color: var(--sl-color-text-accent);
     text-decoration-color: rgba(139, 92, 246, 0.25);
     text-underline-offset: 2px;
     transition: color 0.2s ease, text-decoration-color 0.2s ease;
 }
 .sl-markdown-content a:hover {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     text-decoration-color: var(--ra-cyan);
+}
+
+/* File-tree comments: Starlight's gray-3 on the tree's gray-6 panel measured
+   4.39:1 in the dark theme. One step lighter (darker in light) passes both. */
+starlight-file-tree .comment {
+    color: var(--sl-color-gray-2);
 }
 
 /* ── Blockquotes ────────────────────────────────────────────── */
@@ -1273,7 +1294,7 @@ body {
     font-variant-numeric: tabular-nums;
 }
 .ra-lab-meta b {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     font-weight: 600;
 }
 .ra-lab-meta code {
@@ -1318,7 +1339,7 @@ body {
     font-size: 0.62rem;
     font-weight: 500;
     letter-spacing: 0.04em;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     opacity: 0.85;
     text-transform: lowercase;
     font-variant: small-caps;
@@ -1399,7 +1420,7 @@ body {
     font-variant-numeric: tabular-nums;
 }
 .ra-readout-rows li.ok b {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
 }
 .ra-readout-rows li.warn b {
     color: #fbbf24;
@@ -1543,9 +1564,9 @@ body {
 }
 .ra-phase[data-loop='1'] .ra-phase-num::after {
     content: ' ↻';
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     margin-left: 0.1em;
-    -webkit-text-fill-color: var(--ra-cyan);
+    -webkit-text-fill-color: var(--ra-cyan-text);
 }
 .ra-flow-legend {
     font-size: 0.7rem;
@@ -1561,7 +1582,7 @@ body {
     max-width: none !important;
 }
 .ra-flow-legend span {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     font-weight: 600;
 }
 
@@ -1661,7 +1682,7 @@ body {
     transform: translateY(1px);
 }
 .ra-feedback-thanks {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     font-weight: 500;
     font-size: 0.85rem;
 }
@@ -1872,6 +1893,12 @@ summary:hover .sl-badge.ra-rollup {
     border-color: color-mix(in srgb, var(--ra-ind-c) 55%, transparent);
     background: color-mix(in srgb, var(--ra-ind-c) 12%, transparent);
 }
+/* Light theme: the tier colour as text on its own 12% tint measured 1.6:1
+   (orange). Mix the text toward the dark text colour; border and tint keep
+   the tier colour. */
+[data-theme='light'] .sl-badge.ra-ind-stability {
+    color: color-mix(in srgb, var(--ra-ind-c) 45%, var(--sl-color-white));
+}
 .sl-badge.ra-ind-stability.ra-ind-experimental {
     --ra-ind-c: var(--ra-ind-experimental);
 }
@@ -2017,10 +2044,10 @@ summary:hover .sl-badge.ra-rollup {
 }
 
 .ra-sub-msg--ok {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
 }
 .ra-sub-msg--warn {
-    color: #f59e0b;
+    color: var(--ra-warn-text);
 }
 .ra-sub-msg--err {
     color: #f87171;
@@ -2137,8 +2164,10 @@ summary:hover .sl-badge.ra-rollup {
     opacity: 0.85;
 }
 
+/* Light theme inverts the gray scale: gray-6 is near-white (measured 1.01:1
+   on this button), gray-1 is the dark heading colour. */
 [data-theme='light'] .ra-fb-trigger {
-    color: var(--sl-color-gray-6);
+    color: var(--sl-color-gray-1);
 }
 
 .ra-fb-overlay {
@@ -2326,7 +2355,7 @@ summary:hover .sl-badge.ra-rollup {
     color: var(--ra-cyan, #22d3ee);
 }
 .ra-fb-msg--warn {
-    color: #f59e0b;
+    color: var(--ra-warn-text);
 }
 .ra-fb-msg--err {
     color: #f87171;
@@ -2672,7 +2701,7 @@ ol.ra-steps > li:last-child {
     border: none;
     padding: 0;
     font-size: 0.82em;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
 }
 
 /* ── Demo call-to-action lines (run-it-yourself) ─────────────── */
@@ -2723,7 +2752,7 @@ ol.ra-steps > li:last-child {
     color: var(--ra-violet);
 }
 .ra-prefsrc:hover .ra-prefsrc-star {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
 }
 .ra-prefsrc--compact {
     padding: 0.35rem 0.7rem;
@@ -2800,7 +2829,7 @@ ol.ra-steps > li:last-child {
     white-space: nowrap;
 }
 .ra-verdict--tool-grounded {
-    color: #4ade80;
+    color: var(--ra-ok-text);
     background: rgba(34, 197, 94, 0.12);
     border: 1px solid rgba(34, 197, 94, 0.4);
 }
@@ -2887,7 +2916,7 @@ ol.ra-steps > li:last-child {
     color: var(--sl-color-white);
 }
 .rm-good {
-    color: #4ade80;
+    color: var(--ra-ok-text);
 }
 
 /* Sections */
@@ -2900,7 +2929,7 @@ ol.ra-steps > li:last-child {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     opacity: 0.85;
 }
 .ra-receipt-list,
@@ -2953,7 +2982,7 @@ ol.ra-steps > li:last-child {
     line-height: 1;
 }
 .ra-tick--ok {
-    color: #4ade80;
+    color: var(--ra-ok-text);
 }
 .ra-tick--miss {
     color: #f87171;
@@ -2983,11 +3012,11 @@ ol.ra-steps > li:last-child {
     cursor: pointer;
     font-size: 0.74rem;
     font-weight: 600;
-    color: var(--ra-violet);
+    color: var(--sl-color-text-accent);
     list-style: revert;
 }
 .ra-receipt-raw summary:hover {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
 }
 .ra-receipt-raw pre {
     margin: 0.6rem 0 0;
@@ -3026,7 +3055,7 @@ ol.ra-steps > li:last-child {
     background: none;
     border: none;
     padding: 0;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
 }
 
 @media (max-width: 560px) {
@@ -3461,7 +3490,7 @@ ol.ra-steps > li:last-child {
 .ra-hero-vtag {
     font-family: 'Geist Mono', ui-monospace, monospace;
     font-size: 0.66rem;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     background: rgba(6, 182, 212, 0.08);
     border: 1px solid rgba(6, 182, 212, 0.25);
     border-radius: 999px;
@@ -3502,7 +3531,7 @@ ol.ra-steps > li:last-child {
     color: var(--sl-color-gray-2);
 }
 .ra-hero-receipt-strip:hover .ra-hero-receipt-link {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
 }
 .ra-hero-receipt-dot {
     width: 5px;
@@ -3608,10 +3637,10 @@ ol.ra-steps > li:last-child {
     background: var(--sl-color-gray-4);
 }
 .ra-phase--fired .ra-phase-fired {
-    color: #4ade80;
+    color: var(--ra-ok-text);
 }
 .ra-phase--optin .ra-phase-fired {
-    color: var(--sl-color-gray-4);
+    color: var(--sl-color-gray-3);
 }
 .ra-phase--optin {
     opacity: 0.62;
@@ -3651,7 +3680,7 @@ ol.ra-steps > li:last-child {
 }
 .ra-trace-label {
     flex: 0 0 auto;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     font-size: 0.68rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -3675,12 +3704,12 @@ ol.ra-steps > li:last-child {
 }
 .ra-trace-idx {
     flex: 0 0 auto;
-    color: var(--sl-color-gray-4);
+    color: var(--sl-color-gray-3);
     font-size: 0.72rem;
 }
 .ra-trace-tool {
     flex: 0 0 auto;
-    color: #4ade80;
+    color: var(--ra-ok-text);
     font-weight: 700;
 }
 .ra-trace-args {
@@ -3756,7 +3785,7 @@ ol.ra-steps > li:last-child {
 .ra-replay-tab.is-active {
     background: rgba(6, 182, 212, 0.14);
     border-color: rgba(6, 182, 212, 0.4);
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
 }
 .ra-replay-code {
     min-height: 15rem;
@@ -3815,7 +3844,7 @@ ol.ra-steps > li:last-child {
     align-items: center;
     gap: 0.4rem;
     font-size: 0.66rem;
-    color: var(--sl-color-gray-4);
+    color: var(--sl-color-gray-3);
     letter-spacing: 0.03em;
 }
 .ra-replay-tick.ra-replay-has-detail {
@@ -3826,7 +3855,7 @@ ol.ra-steps > li:last-child {
 .ra-replay-tick.ra-replay-has-detail .ra-replay-toggle {
     align-items: center;
     gap: 0.4rem;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     text-decoration: underline dotted;
     text-underline-offset: 2px;
 }
@@ -3834,7 +3863,7 @@ ol.ra-steps > li:last-child {
     text-decoration-style: solid;
 }
 .ra-replay-tick.ra-replay-has-detail .ra-replay-chevron {
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     opacity: 0.75;
 }
 .ra-replay-tick.ra-replay-has-detail .ra-replay-detail {
@@ -3861,7 +3890,7 @@ ol.ra-steps > li:last-child {
 .ra-replay-chevron {
     margin-left: auto;
     flex: 0 0 auto;
-    color: var(--sl-color-gray-4);
+    color: var(--sl-color-gray-3);
     font-size: 0.68rem;
     transition: transform 0.15s ease;
 }
@@ -3904,7 +3933,7 @@ ol.ra-steps > li:last-child {
     font-size: 0.62rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--ra-cyan);
+    color: var(--ra-cyan-text);
     opacity: 0.85;
 }
 .ra-replay-obs-body {
@@ -3941,7 +3970,7 @@ ol.ra-steps > li:last-child {
     letter-spacing: 0.02em;
 }
 .ra-replay-gate-k {
-    color: #f59e0b;
+    color: var(--ra-warn-text);
     font-weight: 600;
     margin-right: 0.3rem;
 }
@@ -4040,7 +4069,7 @@ ol.ra-steps > li:last-child {
     flex: 0 0 auto;
     font-family: var(--sl-font-system, inherit);
     font-size: 0.68rem;
-    color: var(--sl-color-gray-3);
+    color: var(--sl-color-gray-2);
 }
 .ra-install-copy {
     flex: 0 0 auto;

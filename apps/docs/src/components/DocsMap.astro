@@ -1,0 +1,255 @@
+---
+/**
+ * Home page "Browse the docs" map. The home page uses the splash template, so
+ * it has no sidebar and no mobile menu: without this map the only way into the
+ * docs is the hero button, and every topic outside Get Started costs three or
+ * four clicks. Each group here is one sidebar group (same name, same order as
+ * the `sidebar` array in astro.config.mjs) with its most-used pages, so a
+ * reader reaches a main topic in one click and any sibling in two.
+ *
+ * Keep group names and order in step with the sidebar. Every href must be an
+ * existing route with a trailing slash (links in components are not covered by
+ * starlight-links-validator).
+ */
+const groups = [
+  {
+    name: "Get Started",
+    links: [
+      { text: "Introduction", href: "/guides/introduction/" },
+      { text: "Installation", href: "/guides/installation/" },
+      { text: "Quickstart", href: "/guides/quickstart/" },
+      { text: "Your First Agent", href: "/guides/your-first-agent/" },
+      { text: "Compare with LangGraph", href: "/guides/reactive-agents-vs-langgraph/" },
+    ],
+  },
+  {
+    name: "Build",
+    links: [
+      { text: "LLM Providers", href: "/features/llm-providers/" },
+      { text: "Local Models", href: "/guides/local-models/" },
+      { text: "Tools", href: "/guides/tools/" },
+      { text: "Custom Tools", href: "/guides/tools/custom-tools/" },
+      { text: "MCP Tools", href: "/guides/tools/mcp-tools/" },
+      { text: "Memory", href: "/guides/memory/" },
+      { text: "Structured Output", href: "/guides/structured-output/" },
+      { text: "Streaming", href: "/features/streaming/" },
+    ],
+  },
+  {
+    name: "Frontend & UI",
+    links: [
+      { text: "Overview", href: "/features/frontend-and-ui/" },
+      { text: "React, Vue and Svelte", href: "/guides/web-integration/" },
+      { text: "Drop-in UI Blocks", href: "/features/agentic-ui-blocks/" },
+      { text: "Next.js Agent", href: "/cookbook/nextjs-ai-agent/" },
+    ],
+  },
+  {
+    name: "Reasoning & Harness",
+    links: [
+      { text: "Reasoning Strategies", href: "/guides/reasoning/" },
+      { text: "Choosing a Strategy", href: "/guides/choosing-strategies/" },
+      { text: "Context Engineering", href: "/guides/context-engineering/" },
+      { text: "Harness Controls", href: "/features/harness-control/" },
+    ],
+  },
+  {
+    name: "Observe & Verify",
+    links: [
+      { text: "Observability", href: "/features/observability/" },
+      { text: "Diagnose a Run", href: "/reference/cli/diagnose/" },
+      { text: "Snapshot & Replay", href: "/features/snapshot-replay/" },
+      { text: "Verification", href: "/features/verification/" },
+      { text: "Evaluation", href: "/features/eval/" },
+      { text: "Cortex Studio", href: "/features/cortex/" },
+    ],
+  },
+  {
+    name: "Safety & Control",
+    links: [
+      { text: "Guardrails", href: "/guides/guardrails/" },
+      { text: "Human Approval", href: "/guides/durable-hitl/" },
+      { text: "Security Hardening", href: "/guides/security-hardening/" },
+      { text: "Cost Tracking", href: "/features/cost-tracking/" },
+    ],
+  },
+  {
+    name: "Connect & Extend",
+    links: [
+      { text: "Agent Skills", href: "/guides/agent-skills/" },
+      { text: "Sub-Agents", href: "/guides/sub-agents/" },
+      { text: "Serve over MCP", href: "/guides/serve-over-mcp/" },
+      { text: "Gateway", href: "/features/gateway/" },
+      { text: "Messaging Channels", href: "/guides/messaging-channels/" },
+    ],
+  },
+  {
+    name: "Ship to Production",
+    links: [
+      { text: "Production Checklist", href: "/guides/production-checklist/" },
+      { text: "Deploying Agents", href: "/guides/deploying-agents/" },
+      { text: "Durable Execution", href: "/guides/durable-execution/" },
+      { text: "Resilience & Caching", href: "/features/resilience/" },
+    ],
+  },
+  {
+    name: "How It Works",
+    links: [
+      { text: "How It Fits Together", href: "/concepts/how-it-fits/" },
+      { text: "Architecture", href: "/concepts/architecture/" },
+      { text: "Agent Lifecycle", href: "/concepts/agent-lifecycle/" },
+    ],
+  },
+  {
+    name: "Cookbook",
+    links: [
+      { text: "Builder Stacks", href: "/cookbook/builder-stacks/" },
+      { text: "Testing Agents", href: "/cookbook/testing-agents/" },
+      { text: "Multi-Agent Patterns", href: "/cookbook/multi-agent-patterns/" },
+      { text: "Local Agent with Ollama", href: "/cookbook/local-agent-ollama/" },
+    ],
+  },
+  {
+    name: "Help & More",
+    links: [
+      { text: "Troubleshooting", href: "/guides/troubleshooting/" },
+      { text: "FAQ", href: "/guides/faq/" },
+      { text: "Examples", href: "/guides/examples/" },
+      { text: "What's New", href: "/guides/whats-new/" },
+    ],
+  },
+  {
+    name: "Reference",
+    links: [
+      { text: "Builder API", href: "/reference/builder-api/" },
+      { text: "Configuration", href: "/reference/configuration/" },
+      { text: "CLI Commands", href: "/reference/cli/" },
+      { text: "rax run", href: "/reference/cli/run/" },
+      { text: "Cheatsheet", href: "/reference/cheatsheet/" },
+      { text: "Glossary", href: "/reference/glossary/" },
+    ],
+  },
+];
+---
+
+<nav class="ra-docsmap not-content" aria-labelledby="ra-docsmap-h">
+  <h2 id="ra-docsmap-h" class="ra-docsmap-h">Browse the docs</h2>
+  <ul class="ra-docsmap-grid">
+    {groups.map((g) => (
+      <li class="ra-docsmap-group">
+        <h3 class="ra-docsmap-name">{g.name}</h3>
+        <ul class="ra-docsmap-links">
+          {g.links.map((l) => (
+            <li><a href={l.href}>{l.text}</a></li>
+          ))}
+        </ul>
+      </li>
+    ))}
+  </ul>
+  {/* Phones: the open grid measured 1,509 px tall at 390 px, so the same
+      groups render as collapsed rows (tap a group, tap a page). CSS shows
+      exactly one of the two lists; the hidden one is display:none, so it is
+      out of the tab order and the accessibility tree. */}
+  <div class="ra-docsmap-acc">
+    {groups.map((g) => (
+      <details class="ra-docsmap-group">
+        <summary class="ra-docsmap-name">{g.name}</summary>
+        <ul class="ra-docsmap-links">
+          {g.links.map((l) => (
+            <li><a href={l.href}>{l.text}</a></li>
+          ))}
+        </ul>
+      </details>
+    ))}
+  </div>
+</nav>
+
+<style>
+  /* Same column and tile language as the task finder above it. */
+  .ra-docsmap {
+    margin: 1.5rem auto 1.75rem;
+  }
+  .ra-docsmap-h {
+    margin: 0 0 0.75rem;
+    font-size: var(--sl-text-xl);
+    color: var(--sl-color-white);
+    border: 0;
+  }
+  .ra-docsmap-grid,
+  .ra-docsmap-links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .ra-docsmap-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem 0.75rem;
+  }
+  @media (max-width: 900px) {
+    .ra-docsmap-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .ra-docsmap-acc {
+    display: none;
+  }
+  @media (max-width: 640px) {
+    .ra-docsmap-grid {
+      display: none;
+    }
+    .ra-docsmap-acc {
+      display: grid;
+      gap: 0.4rem;
+    }
+    .ra-docsmap-acc .ra-docsmap-group {
+      padding: 0;
+    }
+    .ra-docsmap-acc .ra-docsmap-name {
+      margin: 0;
+      /* 44 px row: comfortable thumb target. */
+      padding: 0.7rem 1rem;
+      cursor: pointer;
+    }
+    .ra-docsmap-acc .ra-docsmap-links {
+      padding: 0 1rem 0.75rem;
+    }
+    .ra-docsmap-acc .ra-docsmap-links a {
+      padding: 0.45rem 0;
+    }
+  }
+  .ra-docsmap-group {
+    margin: 0;
+    padding: 0.75rem 1rem 0.85rem;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 0.5rem;
+  }
+  .ra-docsmap-name {
+    margin: 0 0 0.35rem;
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--sl-color-white);
+  }
+  .ra-docsmap-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.9rem;
+  }
+  .ra-docsmap-links li {
+    margin: 0;
+  }
+  .ra-docsmap-links a {
+    display: inline-block;
+    /* 24 px tall tap target (WCAG 2.2 target size minimum). */
+    padding: 0.2rem 0;
+    font-size: var(--sl-text-sm);
+    line-height: 1.4;
+    color: var(--sl-color-text-accent);
+    text-decoration: none;
+  }
+  .ra-docsmap-links a:hover,
+  .ra-docsmap-links a:focus-visible {
+    text-decoration: underline;
+  }
+</style>

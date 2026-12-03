@@ -229,7 +229,7 @@ export default defineConfig({
                         { label: 'Installation', link: 'guides/installation/' },
                         { label: 'Quickstart', link: 'guides/quickstart/' },
                         {
-                            label: 'Create Reactive Agent',
+                            label: 'Scaffold a Project',
                             link: 'features/create-reactive-agent/',
                         },
                         {
@@ -328,15 +328,15 @@ export default defineConfig({
                     collapsed: true,
                     items: [
                         { label: 'Overview', link: 'features/frontend-and-ui/' },
+                        // Single pages sit at the top level of the group: a
+                        // sub-group holding one page only adds a click.
                         {
-                            label: 'Bindings',
-                            collapsed: true,
-                            items: [
-                                {
-                                    label: 'Web Integration (React, Vue, Svelte)',
-                                    link: 'guides/web-integration/',
-                                },
-                            ],
+                            label: 'Web Integration (React, Vue, Svelte)',
+                            link: 'guides/web-integration/',
+                        },
+                        {
+                            label: 'Agentic UI Core',
+                            link: 'features/agentic-ui-core/',
                         },
                         {
                             label: 'Components',
@@ -373,24 +373,8 @@ export default defineConfig({
                             ],
                         },
                         {
-                            label: 'Core',
-                            collapsed: true,
-                            items: [
-                                {
-                                    label: 'Agentic UI Core',
-                                    link: 'features/agentic-ui-core/',
-                                },
-                            ],
-                        },
-                        {
-                            label: 'Recipes',
-                            collapsed: true,
-                            items: [
-                                {
-                                    label: 'Next.js Agent',
-                                    link: 'cookbook/nextjs-ai-agent/',
-                                },
-                            ],
+                            label: 'Recipe: Next.js Agent',
+                            link: 'cookbook/nextjs-ai-agent/',
                         },
                     ],
                 },
@@ -408,7 +392,7 @@ export default defineConfig({
                             link: 'guides/choosing-strategies/',
                         },
                         {
-                            label: 'Plan Review',
+                            label: 'Plan Review (agent.plan)',
                             link: 'guides/plan-then-execute/',
                         },
                         { label: 'Code Action', link: 'features/code-action/' },
@@ -421,11 +405,11 @@ export default defineConfig({
                             link: 'features/intelligent-context-synthesis/',
                         },
                         {
-                            label: 'Harness Control Surface',
+                            label: 'Harness Controls (config)',
                             link: 'features/harness-control/',
                         },
                         {
-                            label: 'Harness Control Flow',
+                            label: 'Harness Control Flow (internals)',
                             link: 'features/harness-control-flow/',
                         },
                         {
@@ -456,14 +440,14 @@ export default defineConfig({
                             link: 'concepts/decision-tracing/',
                         },
                         {
-                            label: 'The Process Model',
+                            label: 'Process Model (inspect, pause, fork)',
                             link: 'features/process-model/',
                         },
                         {
                             label: 'Snapshot & Replay',
                             link: 'features/snapshot-replay/',
                         },
-                        { label: 'rax diagnose', link: 'reference/cli/diagnose/' },
+                        { label: 'Diagnose a Run (rax diagnose)', link: 'reference/cli/diagnose/' },
                         {
                             label: 'Debrief & Chat',
                             link: 'features/debrief-chat/',
@@ -693,7 +677,7 @@ export default defineConfig({
                             label: 'Rax CLI',
                             collapsed: true,
                             items: [
-                                { label: 'Meet Rax CLI', link: 'guides/cli-artisan/' },
+                                { label: 'Rax CLI Overview', link: 'guides/cli-artisan/' },
                                 { label: 'Command Reference', link: 'reference/cli/' },
                                 { label: 'rax run', link: 'reference/cli/run/' },
                                 { label: 'rax serve', link: 'reference/cli/serve/' },
