@@ -80,7 +80,7 @@ agent.withHarness({
 | `assemblyDebug` | `boolean` | `false` | `RA_ASSEMBLY_DEBUG` |
 | `promptDumpPathPrefix` | `string` (unset = disabled) | unset | `RA_PROMPT_DUMP` |
 | `numCtxPolicy` | `"fixed" \| "demand"` | `"fixed"` | none — config-only, no `RA_*` flag |
-| `actOrAnswer` | `boolean \| "proactive" \| "auto"` | `false` | `RA_ACT_OR_ANSWER` (`=1`, `=proactive` or `=auto`) |
+| `actOrAnswer` | `boolean \| "proactive" \| "auto" \| "adaptive"` | `false` | `RA_ACT_OR_ANSWER` (`=1`, `=proactive`, `=auto` or `=adaptive`) |
 | `inputCoverage` | `boolean` | `false` | `RA_INPUT_COVERAGE` (`=1`) |
 | `writeCoverage` | `boolean` | `false` | `RA_WRITE_COVERAGE` (`=1`) |
 | `actionGrounding` | `boolean` | `false` | `RA_ACTION_GROUNDING` (`=1`); see [Action grounding and verify command](#action-grounding-and-verify-command) |
@@ -88,6 +88,9 @@ agent.withHarness({
 | `parallelToolHint` | `boolean \| "always"` | `true` (calibration-gated) | `RA_PARALLEL_TOOL_HINT` (`=0` to disable, `=always` to force) |
 | `budgetAnswerTurn` | `boolean` | `true` | `RA_BUDGET_ANSWER_TURN` (`=0` to disable) |
 | `leanFinalTurn` | `boolean` | `false` | `RA_LEAN_FINAL_TURN` (`=1`) |
+| `finalTurnThinking` | `"adaptive" \| "off"` | `"adaptive"` (since 0.20) | `RA_FINAL_TURN_THINKING` (`=off` or `=0` to disable) |
+| `inputPrefetch` | `boolean` | `true` (since 0.20) | `RA_INPUT_PREFETCH` (`=0` or `=off` to disable) |
+| `recallFromStart` | `boolean` | `false` | `RA_RECALL_FROM_START` (`=1`) |
 | `planBudget` | `boolean` | `false` | `RA_PLAN_BUDGET` (`=1`); see [Plan then execute](/guides/plan-then-execute/) |
 | `autoTick` | `boolean` | `true` | `RA_AUTO_TICK` (`=0` to disable) |
 | `bookkeepingRefund` | `boolean` | `true` | `RA_BOOKKEEPING_REFUND` (`=0` to disable) |
@@ -103,6 +106,42 @@ that would end such a run without an answer also gets this one answer iteration.
 
 `leanFinalTurn` (opt-in): once the run's declared tool work is done and only
 the answer is left, the next call ships with no tools and thinking off.
+
+### On by default since 0.20: final-turn thinking and input prefetch
+
+Both switches went on by default in 0.20 after the same tasks were run with and
+without them on four local Ollama models of different sizes (an ablation): no
+model lost a task it solved without them, and on every model where a switch
+fired, solved tasks took fewer model calls.
+
+`finalTurnThinking: "adaptive"` saves model time on the answer-only final
+iteration: on an Ollama model that runs a thinking mode, once the run's declared
+tool work is done and every input it names has been read, that one call is
+requested with thinking off. Unlike `leanFinalTurn`, the call keeps its tools
+and its output budget, so a model that still needs a tool can call it; if the
+reply is not the final answer, the next call thinks again. Other providers,
+models without a thinking mode and runs where the rule does not hold are
+untouched. Turn it off with `.withHarness({ finalTurnThinking: "off" })` or
+`RA_FINAL_TURN_THINKING=off`.
+
+`inputPrefetch: true` saves the model calls that would only read the task's
+input files: before the first model call, the harness reads each input file the
+task names, as if the model had called `file-read`. The reads run through the
+same tool execution path as the model's own calls (tool policy, approval,
+traces), and the model sees ordinary tool results. A file qualifies only when it
+exists inside the run's file roots, is not a file the task writes, fits a size
+budget scaled to the context window, and the run's own `file-read` may read it
+without approval. When any named input does not qualify, none is read. Turn it
+off with `.withHarness({ inputPrefetch: false })` or `RA_INPUT_PREFETCH=0`.
+
+`actOrAnswer: "adaptive"` and `recallFromStart` went through the same
+measurement and stay opt-in. `actOrAnswer: "adaptive"` is the retry described
+below, standing down where forcing a call measured harm: when the stalled reply
+already is the content of a write the run owes, or declines after a tool result
+said the input is not found. `recallFromStart: true` lists `recall` from the
+first call, for models whose calibration keeps it on the tool list once a tool
+has run, so the tool list stays the same across calls and the provider can
+reuse its prompt cache.
 
 `autoTick` closes the model's open to-do rows that a successful tool call
 evidences (by the row's tool hint), and `bookkeepingRefund` stops a round that
@@ -151,8 +190,9 @@ The other ids:
   skipped; claimed completed actions are still checked.
 - `act-or-answer`: the forced tool-call retry described below. Off, it acts as
   `actOrAnswer: false` whatever its mode.
-- `final_turn_thinking`: the extra thinking on the final iteration. Off, it acts
-  as off whatever its mode.
+- `final_turn_thinking`: final-turn thinking, which requests the answer-only
+  final iteration with thinking off (see above). Off, it acts as
+  `finalTurnThinking: "off"` whatever its mode.
 
 The tool policy gate (allowed and forbidden tools) is not a guard and stays on.
 An id that names no guard is ignored, not an error. `run-started.config` records
