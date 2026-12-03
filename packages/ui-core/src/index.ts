@@ -11,6 +11,7 @@ export {
   type RunState,
   type ReduceOptions,
 } from "./state/run-machine.js";
+export { runCost, runSteps, type StepEntry } from "./state/run-observe.js";
 export {
   initialTurnTrace,
   foldTurnTrace,

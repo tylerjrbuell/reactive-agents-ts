@@ -42,7 +42,8 @@ describe("package surface", () => {
     expect(Object.keys(pkg.exports).sort()).toEqual([".", "./components", "./markdown", "./styles.css"]);
     expect(pkg.peerDependenciesMeta.marked?.optional).toBe(true);
     expect(pkg.peerDependenciesMeta.dompurify?.optional).toBe(true);
-    expect(pkg.peerDependencies.vue).toBe(">=3.0.0");
+    // 3.2 is the real floor: the run composables clean up with onScopeDispose (added in Vue 3.2).
+    expect(pkg.peerDependencies.vue).toBe(">=3.2.0");
   });
 
   test("the package root stays free of the component and markdown subpaths (no parser or sanitiser at import)", () => {

@@ -51,6 +51,12 @@ const { text, status, error, run } = useAgentStream("/api/agent");
 | `useAgentStream(endpoint, requestInit?)` | You stream text. Returns readonly refs `{ text, events, status, error, output }` plus `run(prompt, body?)` and `cancel()`. `status` is `"idle" \| "streaming" \| "completed" \| "error"`. |
 | `useAgent(endpoint, requestInit?)` | You want a one-shot call. Returns `{ output, loading, error }` plus `run(prompt, body?)`. |
 | `useStructuredObject(endpoint, requestInit?)` | You render a JSON object as it streams. Returns `{ object, text, status, error, run, cancel }`. |
+| `useRun({ endpoint, fetchImpl?, objectMode?, auto?, attach? })` | You drive a resumable run. Returns a read-only `state` ref (status, text, output, `pendingApproval`, `pendingInteraction`, cost, events) plus `run(prompt, body?)`, `cancel()` and `reattach(runId, cursor?)`. `auto` and `attach` start after mount; the stream is aborted on unmount. |
+| `useResumableRun({ endpoint, runId, cursor?, fetchImpl?, objectMode? })` | You reattach to a durable run after a reload. Same return as `useRun`. |
+| `useInteractions({ interactionEndpoint, fetchImpl? })` | You answer a pending question. Returns `respond(runId, interactionId, value)` plus `pending` and `error` refs. |
+| `respondToInteraction`, `decideApproval` | You answer a question or an approval gate yourself (re-exported from `@reactive-agents/ui-core`). |
+| `useTaskInbox({ endpoint, fetchImpl?, pollMs? })` | You list the user's durable runs. Returns `runs`, `loading` and `error` refs plus `refresh()`. |
+| `useRunCost(state)`, `useRunSteps(state)` | You show a cost meter or a step timeline. Each takes the `state` ref (or a getter) and returns a computed ref. |
 | `parsePartialObject(buf)` | You parse a streaming JSON prefix yourself. |
 | `formatCost`, `formatTokens`, `statusOfRun`, `statusOfTurn` | You show cost, tokens or run status with the shared display vocabulary (re-exported from `@reactive-agents/ui-core`). |
 | `AgentStreamEvent`, `AgentHookState` | You need the types. |

@@ -26,6 +26,24 @@ export { parsePartialObject } from "./parse-partial.js";
 export type { AgentStreamEvent, AgentHookState } from "./types.js";
 
 /**
+ * The durable rails, at parity with the React hooks: a resumable run (`useRun`, `useResumableRun`),
+ * answering a pending question (`useInteractions`), the durable-run inbox (`useTaskInbox`) and
+ * read-only views of a run (`useRunCost`, `useRunSteps`). Each is a thin reactive wrapper over
+ * `@reactive-agents/ui-core`.
+ */
+export { useRun, type UseRunOptions, type UseRunReturn } from "./use-run.js";
+export { useResumableRun, type UseResumableRunOptions } from "./use-resumable-run.js";
+export { useInteractions, type UseInteractionsOptions, type UseInteractionsReturn } from "./use-interactions.js";
+export { useTaskInbox, type UseTaskInboxOptions, type UseTaskInboxReturn, type InboxRun } from "./use-task-inbox.js";
+export { useRunCost, useRunSteps, type RunStateSource, type StepEntry } from "./use-run-observe.js";
+/**
+ * The two requests that resume a waiting run, from ui-core: `respondToInteraction` answers a
+ * question, `decideApproval` approves or denies an approval gate (`state.pendingApproval`).
+ */
+export { respondToInteraction, decideApproval, type InteractionResult } from "@reactive-agents/ui-core";
+export type { RunState, UiStreamEvent, UiRunStatus, PendingInteractionWire, FetchLike } from "@reactive-agents/ui-core";
+
+/**
  * Shared display helpers from `@reactive-agents/ui-core`: cost, token and time
  * formatters and the one status vocabulary (running / attention / done / failed /
  * stopped / idle), so an app's chat UI shows the same states the same way.
