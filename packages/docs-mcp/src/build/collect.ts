@@ -77,17 +77,18 @@ function collectSkills(dir: string): SkillEntry[] {
   return skills;
 }
 
+/** Lines of the header comment of a TypeScript file: the leading JSDoc block or `//` comment run. Empty when there is none. */
+function headerComment(source: string): string[] {
+  const text = source.replace(/\r\n/g, "\n").replace(/^#!.*\n/, "");
+  const jsdoc = /^\s*\/\*\*([\s\S]*?)\*\//.exec(text);
+  if (jsdoc) return (jsdoc[1] ?? "").split("\n").map((l) => l.replace(/^\s*\*\s?/, ""));
+  const lineComments = /^(?:\s*\/\/.*\n)+/.exec(text);
+  return lineComments ? lineComments[0].split("\n").map((l) => l.replace(/^\s*\/\/\s?/, "")) : [];
+}
+
 /** Title and summary from a leading JSDoc block or `//` comment run. */
 export function describeTypeScript(source: string, fallbackTitle: string): { title: string; summary: string } {
-  const text = source.replace(/\r\n/g, "\n").replace(/^#!.*\n/, "");
-  let comment: string[] = [];
-  const jsdoc = /^\s*\/\*\*([\s\S]*?)\*\//.exec(text);
-  if (jsdoc) comment = (jsdoc[1] ?? "").split("\n").map((l) => l.replace(/^\s*\*\s?/, ""));
-  else {
-    const lineComments = /^(?:\s*\/\/.*\n)+/.exec(text);
-    if (lineComments) comment = lineComments[0].split("\n").map((l) => l.replace(/^\s*\/\/\s?/, ""));
-  }
-  return titleAndSummary(comment, fallbackTitle);
+  return titleAndSummary(headerComment(source), fallbackTitle);
 }
 
 /** Title (first `#` heading or first line) and first paragraph of a markdown file. */
@@ -111,18 +112,92 @@ function titleAndSummary(lines: readonly string[], fallbackTitle: string): { tit
   return { title, summary: paragraph.length > 300 ? `${paragraph.slice(0, 297)}...` : paragraph };
 }
 
-function collectExamples(dir: string): ExampleEntry[] {
-  const out: ExampleEntry[] = [];
-  for (const file of walk(dir)) {
-    const ext = extname(file);
-    if (ext !== ".ts" && ext !== ".md") continue;
-    const path = toPosix(relative(dir, file));
-    const source = readFileSync(file, "utf8");
-    const language = ext === ".ts" ? "typescript" : "markdown";
-    const { title, summary } = language === "typescript" ? describeTypeScript(source, path) : describeMarkdown(source, path);
-    out.push({ path, title, summary, language, source });
+/** Why a `.ts` or `.md` file under `apps/examples/src` is left out of the example index. */
+export type ExampleExclusionReason =
+  /** `*.test.ts`: a test of an example, not an example. */
+  | "test-file"
+  /** `README.md`: a directory listing, not runnable code. */
+  | "readme"
+  /** A file beside or below an `index.ts`: part of a multi-file demo that only runs through that `index.ts`. */
+  | "demo-module"
+  /** Header comment says `xfail`, `Aspirational` or `GAP STATEMENT`: it documents a missing feature and is expected to fail. */
+  | "expected-failure"
+  /** Header comment title says `Live probe`: a maintainer's check of framework internals against a live model. */
+  | "internal-probe"
+  /** No header comment to summarize it, so a result row could not say what it shows. */
+  | "no-summary";
+
+/** One file left out of the example index, with the reason. */
+export interface ExcludedExample {
+  readonly path: string;
+  readonly reason: ExampleExclusionReason;
+}
+
+const EXPECTED_FAILURE = /\bxfail\b|\baspirational\b|GAP STATEMENT/i;
+const INTERNAL_PROBE = /^live (\w+ )?probe\b/i;
+
+/**
+ * The one rule for what the example index holds: a runnable, user-facing entry file that says what it shows.
+ * Returns why `path` is left out, or `undefined` when it is indexed. Whatever is indexed can be pasted into
+ * user code by a coding agent, so the rule runs when the bundle is built: an excluded file is in no search
+ * result, no listing and no `get_example` answer.
+ *
+ * Checked in order:
+ * 1. `test-file`: `*.test.ts`.
+ * 2. `readme`: `README.md`.
+ * 3. `demo-module`: any file in a directory tree that has an `index.ts`, except that `index.ts`.
+ * 4. `expected-failure`: the header comment contains `xfail`, `Aspirational` or `GAP STATEMENT`.
+ * 5. `internal-probe`: the header comment's title starts with `Live probe`.
+ * 6. `no-summary`: no summary can be derived from the header comment (or, for markdown, the first paragraph).
+ *
+ * Markers are read from the header comment only: a working example that mentions `xfail` in its body stays.
+ *
+ * @param path Path relative to `apps/examples/src`, with `/` separators.
+ * @param source File contents.
+ * @param demoDirs Directories (relative, `/` separators) that contain an `index.ts`.
+ */
+export function exampleExclusion(path: string, source: string, demoDirs: ReadonlySet<string>): ExampleExclusionReason | undefined {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  if (/\.test\.ts$/.test(name)) return "test-file";
+  if (/^readme\.md$/i.test(name)) return "readme";
+  const parts = path.split("/").slice(0, -1);
+  for (let i = 1; i <= parts.length; i++) {
+    const dir = parts.slice(0, i).join("/");
+    if (demoDirs.has(dir) && path !== `${dir}/index.ts`) return "demo-module";
   }
-  return out.sort((a, b) => a.path.localeCompare(b.path));
+  if (name.endsWith(".ts")) {
+    const header = headerComment(source);
+    if (EXPECTED_FAILURE.test(header.join("\n"))) return "expected-failure";
+    if (INTERNAL_PROBE.test(describeTypeScript(source, "").title)) return "internal-probe";
+    if (describeTypeScript(source, "").summary === "") return "no-summary";
+  } else if (describeMarkdown(source, "").summary === "") return "no-summary";
+  return undefined;
+}
+
+/**
+ * Collect the example index from `apps/examples/src`: every `.ts` and `.md` file that passes
+ * {@link exampleExclusion}, plus the list of files left out and why.
+ */
+export function collectExamples(dir: string): { examples: ExampleEntry[]; excluded: ExcludedExample[] } {
+  const files = walk(dir)
+    .filter((f) => extname(f) === ".ts" || extname(f) === ".md")
+    .map((file) => ({ file, path: toPosix(relative(dir, file)) }));
+  const demoDirs = new Set(files.filter((f) => f.path.endsWith("/index.ts")).map((f) => f.path.slice(0, -"/index.ts".length)));
+  const examples: ExampleEntry[] = [];
+  const excluded: ExcludedExample[] = [];
+  for (const { file, path } of files) {
+    const source = readFileSync(file, "utf8");
+    const reason = exampleExclusion(path, source, demoDirs);
+    if (reason !== undefined) {
+      excluded.push({ path, reason });
+      continue;
+    }
+    const language = extname(file) === ".ts" ? "typescript" : "markdown";
+    const { title, summary } = language === "typescript" ? describeTypeScript(source, path) : describeMarkdown(source, path);
+    examples.push({ path, title, summary, language, source });
+  }
+  const byPath = (a: { path: string }, b: { path: string }): number => a.path.localeCompare(b.path);
+  return { examples: examples.sort(byPath), excluded: excluded.sort(byPath) };
 }
 
 /**
@@ -139,7 +214,7 @@ export function collectContent(repoRoot: string, version: string): ContentBundle
     docsBaseUrl: DOCS_BASE_URL,
     docs: collectDocs(join(repoRoot, CONTENT_SOURCES.docs)),
     skills: collectSkills(join(repoRoot, CONTENT_SOURCES.skills)),
-    examples: collectExamples(join(repoRoot, CONTENT_SOURCES.examples)),
+    examples: collectExamples(join(repoRoot, CONTENT_SOURCES.examples)).examples,
   };
   if (bundle.docs.length === 0 || bundle.skills.length === 0 || bundle.examples.length === 0)
     return { _tag: "CollectError", message: "a content source produced no entries" };

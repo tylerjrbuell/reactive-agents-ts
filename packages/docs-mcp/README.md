@@ -67,7 +67,10 @@ Exports: `createDocsServer(bundle)`, `loadBundledContent()`, `loadContentFile(pa
 
 ## Limitations
 
-- Keyword search (BM25), not semantic search. API names and specific words work best.
+- Keyword search (BM25), not semantic search. API names and specific words work best. A misspelled word of five or more letters falls back to the closest indexed word.
+- Results have a relevance floor: a query the content cannot answer returns few or no results instead of a padded list.
+- The example index holds runnable entry files from `apps/examples/src` only. Tests, READMEs, the inner modules of multi-file demos, examples that document a missing feature (expected to fail) and maintainer probes are left out.
+- `get_doc` returns a page whole. A page over 20,000 characters starts with a note that lists its sections; pass `section` to read one.
 - Content is fixed at build time. Install the version that matches your `reactive-agents` dependency.
 
 ## Documentation

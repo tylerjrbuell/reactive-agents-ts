@@ -48,4 +48,32 @@ describe("built bin over stdio (Node)", () => {
     const v = (await client.callTool({ name: "version", arguments: {} })) as CallToolResult;
     expect((v.structuredContent as { version: string }).version).toBe(version);
   });
+
+  test("stdout carries only JSON-RPC messages, also after a junk line, a tool error and an unknown tool", () => {
+    const input = [
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "raw", version: "0" } },
+      }),
+      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      "this line is not JSON",
+      JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "get_doc", arguments: { path: "../../etc/passwd" } } }),
+      JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "no_such_tool", arguments: {} } }),
+      JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "search_docs", arguments: { query: "withMCP" } } }),
+      "",
+    ].join("\n");
+    const r = spawnSync("node", [resolve(PKG_DIR, "dist/cli.js")], { input, encoding: "utf8", timeout: 20_000 });
+    const lines = r.stdout.split("\n").filter((l) => l.trim() !== "");
+    const messages = lines.map((l): { jsonrpc?: string; id?: number } => {
+      try {
+        return JSON.parse(l) as { jsonrpc?: string; id?: number };
+      } catch {
+        return {};
+      }
+    });
+    expect(messages.filter((m) => m.jsonrpc !== "2.0")).toEqual([]);
+    expect(messages.map((m) => m.id).filter((id) => id !== undefined).sort()).toEqual([1, 2, 3, 4]);
+  });
 });

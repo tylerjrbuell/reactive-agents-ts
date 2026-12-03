@@ -24,6 +24,11 @@ export interface SearchOptions {
   readonly limit?: number;
   /** Restrict to some kinds (default all). */
   readonly kinds?: readonly ContentKind[];
+  /**
+   * Skip the relevance floor and return the best `limit` entries that match any query word.
+   * For "closest match" suggestions, where a weak match beats none. Default false.
+   */
+  readonly loose?: boolean;
 }
 
 interface Field {
@@ -186,18 +191,66 @@ function snippetOf(section: Section, terms: readonly string[]): string {
   return `${start > 0 ? "..." : ""}${text.slice(start, end).trim()}${end < text.length ? "..." : ""}`;
 }
 
-/** Rank entries for a free-text query with field-weighted BM25. Empty for a query with no searchable words. */
+/** Only the start of a query is searched: a pasted file as `query` must not cost a scan per word. */
+const MAX_QUERY_CHARS = 1000;
+/**
+ * Relevance floor, part 1 (coverage): a hit must match at least half of the query's words, or words
+ * that carry at least a third of the query's total idf weight (its rare words). A word the index has
+ * never seen weighs the most, so an entry that matches one word of an off-topic query is not a result.
+ */
+const MIN_WORD_COVERAGE = 1 / 2;
+const MIN_IDF_COVERAGE = 1 / 3;
+/** Relevance floor, part 2: a hit must score at least this share of the best hit's score. */
+const MIN_RELATIVE_SCORE = 0.6;
+
+/** True when `a` and `b` differ by at most one insertion, deletion, substitution or swap of two adjacent letters. */
+function withinOneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const rest = (x: number, y: number): boolean => a.slice(i + x) === b.slice(i + y);
+  return rest(1, 1) || rest(1, 0) || rest(0, 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && rest(2, 2));
+}
+
+/**
+ * Typo fallback: a query word of 5+ letters that the index has never seen becomes the most common
+ * indexed word one edit away (`strem` -> `stream`). A word with no such neighbour stays as it is.
+ * Shorter words are left alone: one edit turns `helm` into `help`.
+ */
+function resolveTerm(index: SearchIndex, term: string): string {
+  if (index.df.has(term) || term.length < 5) return term;
+  let best = term;
+  let bestDf = 0;
+  for (const [candidate, df] of index.df) {
+    if (df < bestDf || (df === bestDf && candidate >= best)) continue;
+    if (!withinOneEdit(term, candidate)) continue;
+    best = candidate;
+    bestDf = df;
+  }
+  return best;
+}
+
+/**
+ * Rank entries for a free-text query with field-weighted BM25. Empty for a query with no searchable words.
+ *
+ * A relevance floor applies unless `options.loose` is set: a hit must match at least half of the query's
+ * words (or its rare ones) and score at least 60% of the best hit. So a query the bundle cannot answer returns
+ * few or no hits instead of `limit` weak ones.
+ */
 export function search(index: SearchIndex, query: string, options: SearchOptions = {}): SearchHit[] {
   const limit = Math.max(1, Math.min(options.limit ?? 5, 50));
   const kinds = new Set(options.kinds ?? ["docs", "skills", "examples"]);
-  const terms = [...new Set(tokenize(query))];
+  const terms = [...new Set(tokenize(query.slice(0, MAX_QUERY_CHARS)).map((t) => resolveTerm(index, t)))];
   if (terms.length === 0) return [];
   const idf = new Map(terms.map((t) => [t, idfOf(index, t)]));
+  const totalIdf = terms.reduce((sum, t) => sum + (idf.get(t) ?? 0), 0);
 
-  const scored: { entry: Entry; score: number }[] = [];
+  let scored: { entry: Entry; score: number }[] = [];
   for (const entry of index.entries) {
     if (!kinds.has(entry.kind)) continue;
     let score = 0;
+    let matched = 0;
+    let covered = 0;
     for (const t of terms) {
       let tfw = 0;
       entry.fields.forEach((f, i) => {
@@ -207,14 +260,23 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
         tfw += (FIELD_WEIGHTS[i as 0 | 1 | 2] * tf) / norm;
       });
       if (tfw === 0) continue;
+      matched++;
+      covered += idf.get(t) ?? 0;
       // BM25F saturates the body quickly, so a title or heading hit adds a flat bonus on top:
       // a page named for the term beats a page that only mentions it often.
       const bonus = (entry.fields[0].tf.has(t) ? TITLE_BONUS : 0) + (entry.fields[1].tf.has(t) ? HEADING_BONUS : 0);
       score += (idf.get(t) ?? 0) * ((tfw * (K1 + 1)) / (tfw + K1) + bonus);
     }
-    if (score > 0) scored.push({ entry, score: score * KIND_WEIGHTS[entry.kind] });
+    if (score <= 0) continue;
+    const covers = matched >= MIN_WORD_COVERAGE * terms.length || covered >= MIN_IDF_COVERAGE * totalIdf;
+    if (options.loose !== true && !covers) continue;
+    scored.push({ entry, score: score * KIND_WEIGHTS[entry.kind] });
   }
   scored.sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
+  if (options.loose !== true) {
+    const floor = (scored[0]?.score ?? 0) * MIN_RELATIVE_SCORE;
+    scored = scored.filter((s) => s.score >= floor);
+  }
 
   const byIdf = [...terms].sort((a, b) => (idf.get(b) ?? 0) - (idf.get(a) ?? 0));
   return scored.slice(0, limit).map(({ entry, score }) => {

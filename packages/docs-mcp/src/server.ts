@@ -82,7 +82,11 @@ function toolError(code: "not_found" | "invalid_params", message: string, detail
   return { content: [{ type: "text", text: `${code}: ${message}` }], structuredContent: { error: { code, ...details } }, isError: true };
 }
 
-function notFound(kind: ContentKind, id: string, suggestions: readonly SearchHit[], hint: string): CallToolResult {
+/** A caller's argument as echoed in an error: cut, so an oversize argument does not come back whole. */
+const echo = (value: string): string => (value.length > 200 ? `${value.slice(0, 200)}...` : value);
+
+function notFound(kind: ContentKind, rawId: string, suggestions: readonly SearchHit[], hint: string): CallToolResult {
+  const id = echo(rawId);
   const label = kind === "docs" ? "docs page" : kind === "skills" ? "skill" : "example";
   const lines = [`no ${label} "${id}".`];
   if (suggestions.length > 0) lines.push("Closest matches:", ...suggestions.map((s) => `- ${KIND_TOOL[kind]}("${s.id}") ${s.title}`));
@@ -102,10 +106,30 @@ function formatHits(query: string, hits: readonly SearchHit[], version: string):
   return out.join("\n");
 }
 
+/** A whole page longer than this (about 5,000 tokens) is returned with a note that lists its sections. */
+const LONG_PAGE_CHARS = 20_000;
+/** Max examples `list_examples` returns for a query. */
+const EXAMPLE_QUERY_LIMIT = 5;
+
+/** For a long page returned whole: one line that tells the caller how to fetch a single section next time. */
+function longPageNote(d: DocPage): string[] {
+  if (d.body.length <= LONG_PAGE_CHARS) return [];
+  const top = Math.min(...d.headings.map((h) => h.depth));
+  const sections = d.headings.filter((h) => h.depth === top).map((h) => h.text);
+  if (sections.length < 2) return [];
+  return [`Long page (${d.body.length} characters). To read one part, call get_doc with \`section\`: ${sections.join(" | ")}`, ""];
+}
+
 const docMarkdown = (d: DocPage, version: string, body: string = d.body): string =>
-  [`# ${d.title}`, "", ...(d.description !== "" ? [`> ${d.description}`, ""] : []), `Source: ${d.url} (Reactive Agents v${version})`, "", body].join(
-    "\n",
-  );
+  [
+    `# ${d.title}`,
+    "",
+    ...(d.description !== "" ? [`> ${d.description}`, ""] : []),
+    `Source: ${d.url} (Reactive Agents v${version})`,
+    "",
+    ...(body === d.body ? longPageNote(d) : []),
+    body,
+  ].join("\n");
 
 const skillMarkdown = (s: SkillEntry, version: string): string =>
   [`<!-- skill: ${s.name} (Reactive Agents v${version}) -->`, `<!-- ${s.description} -->`, "", s.body].join("\n");
@@ -204,7 +228,7 @@ export const TOOLS: readonly Tool[] = [
     name: "list_examples",
     title: "List runnable examples",
     description:
-      "Runnable Reactive Agents examples (apps/examples/src). Without `query`: every path and title. With `query`: the best matches with summaries. Read one with get_example.",
+      "Runnable Reactive Agents examples (apps/examples/src). Without `query`: every path and title. With `query`: up to 5 best matches with summaries, none when no example fits. Read one with get_example.",
     inputSchema: {
       type: "object",
       properties: { query: { type: "string", description: "Optional words to rank examples by, e.g. streaming" } },
@@ -260,7 +284,7 @@ export function createDocsServer(bundle: ContentBundle): Server {
   const examples = new Map(bundle.examples.map((e) => [e.path, e]));
   let index: SearchIndex | undefined;
   const idx = (): SearchIndex => (index ??= buildSearchIndex(bundle));
-  const suggest = (q: string, kind: ContentKind): SearchHit[] => search(idx(), q.replace(/[/_.-]+/g, " "), { limit: 3, kinds: [kind] });
+  const suggest = (q: string, kind: ContentKind): SearchHit[] => search(idx(), q.replace(/[/_.-]+/g, " "), { limit: 3, kinds: [kind], loose: true });
 
   const handlers: Readonly<Record<ToolName, (args: Args) => CallToolResult>> = {
     search_docs: (args) => {
@@ -289,9 +313,9 @@ export function createDocsServer(bundle: ContentBundle): Server {
       if (wanted === undefined) return text(docMarkdown(doc, version));
       const body = sectionOf(doc.body, doc.headings, wanted);
       if (body !== undefined) return text(docMarkdown(doc, version, body));
-      return toolError("not_found", `no section "${wanted}" in ${doc.path}. Sections: ${doc.headings.map((h) => h.text).join(" | ")}`, {
+      return toolError("not_found", `no section "${echo(wanted)}" in ${doc.path}. Sections: ${doc.headings.map((h) => h.text).join(" | ")}`, {
         kind: "section",
-        id: wanted,
+        id: echo(wanted),
         page: doc.path,
       });
     },
@@ -317,7 +341,8 @@ export function createDocsServer(bundle: ContentBundle): Server {
       if (!query.ok) return query.error;
       const q = query.value?.trim() ?? "";
       if (q !== "") {
-        const rows = search(idx(), q, { limit: 10, kinds: ["examples"] }).map((h) => ({
+        // search() applies the relevance floor, so a query no example answers lists none.
+        const rows = search(idx(), q, { limit: EXAMPLE_QUERY_LIMIT, kinds: ["examples"] }).map((h) => ({
           path: h.id,
           title: h.title,
           summary: examples.get(h.id)?.summary ?? "",
@@ -394,11 +419,19 @@ export function createDocsServer(bundle: ContentBundle): Server {
     const { uri } = request.params;
     const docPrefix = `${RESOURCE_SCHEME}://docs/`;
     const skillPrefix = `${RESOURCE_SCHEME}://skills/`;
+    // A malformed percent-escape (`%E0%A4%A`) makes decodeURIComponent throw; it is an unknown URI, not a server fault.
+    const decoded = (part: string): string => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
+      }
+    };
     if (uri.startsWith(docPrefix)) {
-      const doc = docs.get(normalizeDocPath(decodeURI(uri.slice(docPrefix.length))).path);
+      const doc = docs.get(normalizeDocPath(decoded(uri.slice(docPrefix.length))).path);
       if (doc !== undefined) return { contents: [{ uri, mimeType: "text/markdown", text: docMarkdown(doc, version) }] };
     } else if (uri.startsWith(skillPrefix)) {
-      const skill = skills.get(decodeURIComponent(uri.slice(skillPrefix.length)));
+      const skill = skills.get(decoded(uri.slice(skillPrefix.length)));
       if (skill !== undefined) return { contents: [{ uri, mimeType: "text/markdown", text: skillMarkdown(skill, version) }] };
     }
     // Unknown URI: the MCP spec's resource-not-found is a protocol error, not a result.
