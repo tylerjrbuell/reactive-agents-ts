@@ -18,7 +18,7 @@
   ],
   "scripts": {
     "build": "tsup --config ../../tsup.config.base.ts && tsup src/cli.ts --format esm --out-dir dist",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json",
     "test": "bun test --reporter=dots"
   },
   "dependencies": {},

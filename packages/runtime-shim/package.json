@@ -27,7 +27,7 @@
   },
   "scripts": {
     "build": "tsup --config ../../tsup.config.base.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json",
     "test": "bun test --reporter=dots",
     "test:node": "node --experimental-strip-types --test tests/node.test.ts"
   },
