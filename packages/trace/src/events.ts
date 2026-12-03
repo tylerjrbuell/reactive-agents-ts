@@ -2,7 +2,7 @@
 
 import type { Rationale } from "./rationale.js"
 import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest, ToolSurfaceAllocation } from "./context-attribution.js"
-import type { RunContext, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, StructuredOutputReport, RunAbortReason } from "@reactive-agents/core"
+import type { RunContext, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, StructuredOutputReport, RunAbortReason, ProviderTimingsReport } from "@reactive-agents/core"
 
 // NOTE: LifecyclePhase lives in @reactive-agents/runtime, not @reactive-agents/core.
 // To avoid a circular dependency (runtime → trace → runtime), we use string here.
@@ -562,6 +562,15 @@ export interface LLMExchangeEvent extends TraceEventBase {
      * provider reported no attempt detail and on traces recorded before it.
      */
     readonly attempts?: readonly StructuredAttemptReport[]
+    /**
+     * Server-measured split of this call's wall time in milliseconds: model
+     * load, prompt prefill, output decode, server total (see
+     * {@link ProviderTimingsReport}). Copied verbatim from core's
+     * `LLMExchangeEmitted.response` by `toTraceEvent`. Additive optional:
+     * absent when the provider reports no timings (hosted APIs) and on traces
+     * recorded before the kernel emitted it.
+     */
+    readonly timings?: ProviderTimingsReport
   }
 }
 
