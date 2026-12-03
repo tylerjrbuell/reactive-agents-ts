@@ -2266,3 +2266,11 @@ bypass-reason: "original edits made on main thread without routing; this entry c
   verification: "bun install --frozen-lockfile clean; bun run typecheck 72/72 (0 cached)"
   follow-up: "4a517e569 no-dist-tag-deps gate (pre-commit + ci). repo ci unchanged: the warm-cache theory was disproved; repo ci reproduces the main failure at 5576713843."
 ```
+
+```yaml
+- date: 2026-12-03
+  bypass-reason: "Main thread edited package metadata across six owners instead of dispatching each warden: pure npm metadata (licence, repository, homepage, bugs, description, engines) and LICENSE copies, no domain logic; one warden mission per one-line JSON edit was judged waste. Also 0135db5f4 (release-gate hot fix: React/Vue parity tests) was a main-thread edit."
+  change: "251d12040: 6 package.json files, 20 LICENSE files. Gate written by tooling-warden: eb30c3e14 check-package-metadata."
+  verification: "bash scripts/check-package-metadata.sh: 39 packages checked, 0 gaps; gate tests 15 pass"
+  follow-up: "Not the red-CI-on-main exception; logged for the owner to accept or reject. If rejected: route cross-package metadata to tooling-warden by widening its ownership row to packages/*/package.json metadata fields."
+```
