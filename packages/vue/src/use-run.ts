@@ -1,13 +1,12 @@
 import { shallowReadonly, shallowRef, type Ref } from "vue";
 import {
-  connectRunStream,
+  createRunDriver,
   initialRunState,
-  reduceRunState,
   type ConnectOptions,
   type FetchLike,
   type RunState,
 } from "@reactive-agents/ui-core";
-import { messageOf, onClientStart, onDispose } from "./lifecycle.js";
+import { onClientStart, onDispose } from "./lifecycle.js";
 
 /** Options for {@link useRun}. Same names as the React hook's. */
 export interface UseRunOptions {
@@ -57,28 +56,13 @@ export interface UseRunReturn {
  */
 export function useRun(opts: UseRunOptions): UseRunReturn {
   const state = shallowRef<RunState>(initialRunState());
-  let controller: AbortController | null = null;
+  // ui-core's driver owns the stream loop: a replaced, cancelled or disposed stream's events are dropped.
+  const driver = createRunDriver((next) => {
+    state.value = next;
+  });
 
-  const drive = (connectOpts: Omit<ConnectOptions, "signal" | "fetchImpl">): void => {
-    controller?.abort();
-    const mine = new AbortController();
-    controller = mine;
-    state.value = initialRunState();
-    void (async () => {
-      let next = initialRunState();
-      try {
-        for await (const event of connectRunStream({ ...connectOpts, fetchImpl: opts.fetchImpl, signal: mine.signal })) {
-          // A newer run (or a disposed scope) owns the state now: drop this stream's events.
-          if (controller !== mine) return;
-          next = reduceRunState(next, event, { objectMode: opts.objectMode });
-          state.value = next;
-        }
-      } catch (err) {
-        if (mine.signal.aborted || controller !== mine) return;
-        state.value = { ...state.value, status: "error", error: messageOf(err) };
-      }
-    })();
-  };
+  const drive = (connectOpts: Omit<ConnectOptions, "signal" | "fetchImpl">): void =>
+    driver.start({ ...connectOpts, fetchImpl: opts.fetchImpl }, { objectMode: opts.objectMode });
 
   const run = (prompt: string, body?: Record<string, unknown>): void =>
     drive({ endpoint: opts.endpoint, body: { prompt, ...body } });
@@ -86,10 +70,7 @@ export function useRun(opts: UseRunOptions): UseRunReturn {
   const reattach = (runId: string, cursor?: number): void =>
     drive({ endpoint: opts.endpoint, attach: { runId, cursor } });
 
-  const cancel = (): void => {
-    controller?.abort();
-    state.value = { ...state.value, status: "cancelled" };
-  };
+  const cancel = (): void => driver.cancel();
 
   if (opts.attach || opts.auto) {
     onClientStart(() => {
@@ -97,10 +78,7 @@ export function useRun(opts: UseRunOptions): UseRunReturn {
       else if (opts.auto) run(opts.auto.prompt, opts.auto.body);
     });
   }
-  onDispose(() => {
-    controller?.abort();
-    controller = null;
-  });
+  onDispose(() => driver.dispose());
 
   return { state: shallowReadonly(state), run, cancel, reattach };
 }

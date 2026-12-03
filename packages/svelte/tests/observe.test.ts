@@ -16,4 +16,13 @@ describe("observe", () => {
     const tool = runSteps(state).find((e) => e.kind === "tool");
     expect(tool?.success).toBe(true);
   });
+  test("a finished tool call is one row, not a started row and a completed row", () => {
+    const steps = runSteps(
+      build([
+        { _tag: "ToolCallStarted", toolName: "web-search", callId: "c1", seq: 1 },
+        { _tag: "ToolCallCompleted", toolName: "web-search", callId: "c1", durationMs: 120, success: true, seq: 2 },
+      ]),
+    );
+    expect(steps).toEqual([{ kind: "tool", label: "✓ web-search", seq: 2, durationMs: 120, success: true }]);
+  });
 });

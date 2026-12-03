@@ -1,39 +1,30 @@
 // packages/svelte/src/observe.ts
-import type { RunState } from "@reactive-agents/ui-core";
+import { runCost as coreRunCost, runSteps as coreRunSteps, type RunState, type StepEntry } from "@reactive-agents/ui-core";
 
-export interface StepEntry {
-  readonly kind: "tool" | "thought" | "iteration";
-  readonly label: string;
-  readonly seq?: number;
-  readonly durationMs?: number;
-  readonly success?: boolean;
-}
+export type { StepEntry } from "@reactive-agents/ui-core";
 
+/**
+ * The run's cost so far (`{ tokens, usd }`, zero before the first cost event). The value is
+ * ui-core's `runCost`.
+ *
+ * @example
+ * ```svelte
+ * <span>{runCost($run).tokens} tokens</span>
+ * ```
+ */
 export function runCost(state: RunState): { tokens: number; usd: number } {
-  return state.cost ?? { tokens: 0, usd: 0 };
+  return coreRunCost(state);
 }
 
+/**
+ * The run's step timeline (tool calls, thoughts, iteration markers, in stream order). The rows are
+ * ui-core's `runSteps`: a finished tool call is one row, not a started row and a completed row.
+ *
+ * @example
+ * ```svelte
+ * {#each runSteps($run) as step}<li data-kind={step.kind}>{step.label}</li>{/each}
+ * ```
+ */
 export function runSteps(state: RunState): readonly StepEntry[] {
-  const out: StepEntry[] = [];
-  for (const e of state.events) {
-    switch (e._tag) {
-      case "ToolCallStarted":
-        out.push({ kind: "tool", label: `→ ${(e as { toolName: string }).toolName}`, seq: e.seq });
-        break;
-      case "ToolCallCompleted": {
-        const c = e as { toolName: string; durationMs: number; success: boolean };
-        out.push({ kind: "tool", label: `✓ ${c.toolName}`, seq: e.seq, durationMs: c.durationMs, success: c.success });
-        break;
-      }
-      case "ThoughtEmitted":
-        out.push({ kind: "thought", label: (e as { content: string }).content.slice(0, 80), seq: e.seq });
-        break;
-      case "IterationProgress":
-        out.push({ kind: "iteration", label: `iteration ${(e as { iteration: number }).iteration}`, seq: e.seq });
-        break;
-      default:
-        break;
-    }
-  }
-  return out;
+  return coreRunSteps(state);
 }

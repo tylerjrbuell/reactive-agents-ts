@@ -65,7 +65,7 @@ SCAN_DIR="${1:-$ROOT/packages}"
 # 2026-11-17 237->236: run() boundary rejects with RunBoundaryError (runtime errors.ts).
 # 2026-11-30 236->235: createToolCallResolver is total (dead throw branch deleted,
 # tools resolver.ts).
-STRING_ERRORS_BASELINE=235
+STRING_ERRORS_BASELINE=234
 
 # Task 3 twin ledger: `instanceof Error|*Error` OCCURRENCES (one line may carry
 # two matches; 129 occurrences / 128 lines at capture). These are the rejection-
@@ -90,7 +90,7 @@ STRING_ERRORS_BASELINE=235
 # by errorMessage from @reactive-agents/core.
 # 2026-11-12 109->84: 25 tools copies of the message-or-String idiom replaced by
 # errorMessage from @reactive-agents/core.
-INSTANCEOF_BASELINE=84
+INSTANCEOF_BASELINE=82
 
 # SCAN-EMPTY guard.
 COUNTED="$(find "$SCAN_DIR" -path '*/src/*' -name '*.ts' ! -name '*.test.ts' \

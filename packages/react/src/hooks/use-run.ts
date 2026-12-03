@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  connectRunStream,
+  createRunDriver,
   initialRunState,
-  reduceRunState,
+  type ConnectOptions,
   type FetchLike,
+  type RunDriver,
   type RunState,
 } from "@reactive-agents/ui-core";
 
@@ -22,31 +23,25 @@ export interface UseRunReturn {
   readonly reattach: (runId: string, cursor?: number) => void;
 }
 
+/**
+ * Drive one agent run over the resumable stream: start it, follow its state, cancel it, and
+ * reattach after a reload. The stream loop is ui-core's `createRunDriver`, so a stream that was
+ * replaced or cancelled cannot write into the state afterwards; this hook only holds the state.
+ *
+ * @example
+ * ```tsx
+ * const { state, run, cancel } = useRun({ endpoint: "/api/agent" });
+ * return <button onClick={() => run("Summarise the report")}>{state.status}</button>;
+ * ```
+ */
 export function useRun(opts: UseRunOptions): UseRunReturn {
   const [state, setState] = useState<RunState>(initialRunState);
-  const abortRef = useRef<AbortController | null>(null);
+  const driverRef = useRef<RunDriver | null>(null);
+  const driver = (driverRef.current ??= createRunDriver(setState));
 
   const drive = useCallback(
-    (connectOpts: Parameters<typeof connectRunStream>[0]) => {
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setState(initialRunState());
-      void (async () => {
-        let next = initialRunState();
-        try {
-          for await (const event of connectRunStream({ ...connectOpts, signal: controller.signal })) {
-            next = reduceRunState(next, event, { objectMode: opts.objectMode });
-            setState(next);
-          }
-        } catch (err) {
-          if (controller.signal.aborted) return;
-          const cause = err instanceof Error ? err.message : String(err);
-          setState((s) => ({ ...s, status: "error", error: cause }));
-        }
-      })();
-    },
-    [opts.objectMode],
+    (connectOpts: Omit<ConnectOptions, "signal">) => driver.start(connectOpts, { objectMode: opts.objectMode }),
+    [driver, opts.objectMode],
   );
 
   const run = useCallback(
@@ -61,16 +56,13 @@ export function useRun(opts: UseRunOptions): UseRunReturn {
     [drive, opts.endpoint, opts.fetchImpl],
   );
 
-  const cancel = useCallback(() => {
-    abortRef.current?.abort();
-    setState((s) => ({ ...s, status: "cancelled" }));
-  }, []);
+  const cancel = useCallback(() => driver.cancel(), [driver]);
 
   // auto-run / attach on mount
   useEffect(() => {
     if (opts.attach) reattach(opts.attach.runId, opts.attach.cursor);
     else if (opts.auto) run(opts.auto.prompt, opts.auto.body);
-    return () => abortRef.current?.abort();
+    return () => driver.dispose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

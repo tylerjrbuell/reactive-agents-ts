@@ -20,6 +20,19 @@ const collect = (store: { subscribe: (fn: (s: RunState) => void) => () => void }
   return { states, unsub };
 };
 const settle = () => new Promise((r) => setTimeout(r, 50));
+/** A stream the test feeds by hand; it ignores the abort signal, like a transport that has already buffered events. */
+const handFed = () => {
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+  const send = (seq: number, event: Record<string, unknown>) =>
+    controller?.enqueue(new TextEncoder().encode(`id: ${seq}\ndata: ${JSON.stringify(event)}\n\n`));
+  return { response: new Response(body, { status: 200 }), send };
+};
+/** The first request gets the hand-fed stream, later ones the fixture. */
+const firstThen = (first: Response, rest: FetchLike): FetchLike => {
+  let n = 0;
+  return (input, init) => (n++ === 0 ? Promise.resolve(first) : rest(input, init));
+};
 
 describe("createRun", () => {
   test("runs and reduces to completed", async () => {
@@ -32,5 +45,40 @@ describe("createRun", () => {
     expect(last.output).toBe("4");
     expect(last.runId).toBe("r1");
     expect(last.cost).toEqual({ tokens: 10, usd: 0.001 });
+  });
+
+  test("a superseded stream's late events never reach the new run's state", async () => {
+    const stale = handFed();
+    const store = createRun({ endpoint: "/api/agent", fetchImpl: firstThen(stale.response, fixtureFetch(FIXTURE)) });
+    const { states } = collect(store);
+    store.run("one");
+    await settle();
+    stale.send(1, { _tag: "TextDelta", text: "stale" });
+    await settle();
+    expect(states.at(-1)!.text).toBe("stale");
+    const from = states.length;
+    store.run("two");
+    await settle();
+    expect(states.at(-1)!.status).toBe("completed");
+    stale.send(2, { _tag: "TextDelta", text: " late" });
+    await settle();
+    const last = states.at(-1)!;
+    expect([last.status, last.output, last.runId]).toEqual(["completed", "4", "r1"]);
+    expect(states.slice(from).some((s) => s.text.includes("stale") || s.status === "cancelled")).toBe(false);
+  });
+
+  test("a cancelled stream's late events do not undo the cancel", async () => {
+    const stale = handFed();
+    const store = createRun({ endpoint: "/api/agent", fetchImpl: firstThen(stale.response, fixtureFetch(FIXTURE)) });
+    const { states } = collect(store);
+    store.run("one");
+    await settle();
+    stale.send(1, { _tag: "TextDelta", text: "partial" });
+    await settle();
+    store.cancel();
+    stale.send(2, { _tag: "StreamCompleted", output: "late", metadata: {}, runId: "r0" });
+    await settle();
+    const last = states.at(-1)!;
+    expect([last.status, last.text, last.output]).toEqual(["cancelled", "partial", undefined]);
   });
 });

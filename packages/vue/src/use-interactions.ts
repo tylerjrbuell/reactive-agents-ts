@@ -21,18 +21,25 @@ export interface UseInteractionsReturn {
 
 /**
  * Answer a run's pending question (`state.pendingInteraction` from `useRun`); the run resumes on
- * the server and its stream carries on. The request is ui-core's `respondToInteraction`. For an
- * approval gate (`state.pendingApproval`) call `decideApproval`, re-exported from this package.
+ * the server. The request is ui-core's `respondToInteraction`. For an approval gate
+ * (`state.pendingApproval`) call `decideApproval`, re-exported from this package.
+ *
+ * The stream that reported the pause has already ended: a pause arrives as the stream's last
+ * event. So after either answer succeeds, call `reattach(runId, state.value.lastSeq)` from
+ * `useRun` to follow the rest of the run; the state stays `awaiting-interaction` or
+ * `awaiting-approval` until you do.
  *
  * @example
  * ```vue
  * <script setup lang="ts">
  * import { useInteractions, useRun } from "@reactive-agents/vue";
- * const { state } = useRun({ endpoint: "/api/agent", auto: { prompt: "Plan my trip" } });
+ * const { state, reattach } = useRun({ endpoint: "/api/agent", auto: { prompt: "Plan my trip" } });
  * const { respond, pending, error } = useInteractions({ interactionEndpoint: "/api/interaction" });
- * const answer = (value: string) => {
+ * const answer = async (value: string) => {
  *   const ask = state.value.pendingInteraction;
- *   if (ask) void respond(ask.runId, ask.interactionId, value);
+ *   if (!ask) return;
+ *   const { success } = await respond(ask.runId, ask.interactionId, value);
+ *   if (success) reattach(ask.runId, state.value.lastSeq);
  * };
  * </script>
  * ```

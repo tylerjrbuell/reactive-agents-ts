@@ -1,6 +1,6 @@
 /**
  * Read-only views over a `RunState` for a cost meter and a step timeline. Pure: the bindings
- * (React `useRunCost`/`useRunSteps`, Vue `useRunCost`/`useRunSteps`) only memoise these.
+ * (React and Vue `useRunCost`/`useRunSteps`, Svelte `runCost`/`runSteps`) only wrap or memoise these.
  */
 import type { RunState } from "./run-machine.js";
 

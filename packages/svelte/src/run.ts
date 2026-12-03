@@ -1,8 +1,7 @@
 import { writable } from "svelte/store";
 import {
-  connectRunStream,
+  createRunDriver,
   initialRunState,
-  reduceRunState,
   type ConnectOptions,
   type FetchLike,
   type RunState,
@@ -21,37 +20,29 @@ export interface RunStore {
   cancel: () => void;
 }
 
+/**
+ * A store that drives one agent run over the resumable stream: start it, follow its state, cancel
+ * it, and reattach after a reload. The stream loop is ui-core's `createRunDriver`, so a stream
+ * that was replaced or cancelled cannot write into the store afterwards.
+ *
+ * @example
+ * ```ts
+ * const run = createRun({ endpoint: "/api/agent" });
+ * run.run("Summarise the report");
+ * // in a component: {$run.text}
+ * ```
+ */
 export function createRun(opts: CreateRunOptions): RunStore {
   const store = writable<RunState>(initialRunState());
-  let controller: AbortController | null = null;
+  const driver = createRunDriver(store.set);
 
-  const drive = (connectOpts: Omit<ConnectOptions, "signal" | "fetchImpl">) => {
-    controller?.abort();
-    controller = new AbortController();
-    const signal = controller.signal;
-    store.set(initialRunState());
-    void (async () => {
-      let next = initialRunState();
-      try {
-        for await (const event of connectRunStream({ ...connectOpts, fetchImpl: opts.fetchImpl, signal })) {
-          next = reduceRunState(next, event, { objectMode: opts.objectMode });
-          store.set(next);
-        }
-      } catch (err) {
-        if (signal.aborted) return;
-        const cause = err instanceof Error ? err.message : String(err);
-        store.update((s) => ({ ...s, status: "error", error: cause }));
-      }
-    })();
-  };
+  const drive = (connectOpts: Omit<ConnectOptions, "signal" | "fetchImpl">) =>
+    driver.start({ ...connectOpts, fetchImpl: opts.fetchImpl }, { objectMode: opts.objectMode });
 
   return {
     subscribe: store.subscribe,
     run: (prompt, body) => drive({ endpoint: opts.endpoint, body: { prompt, ...body } }),
     reattach: (runId, cursor) => drive({ endpoint: opts.endpoint, attach: { runId, cursor } }),
-    cancel: () => {
-      controller?.abort();
-      store.update((s) => ({ ...s, status: "cancelled" }));
-    },
+    cancel: driver.cancel,
   };
 }

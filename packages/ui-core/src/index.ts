@@ -12,6 +12,7 @@ export {
   type ReduceOptions,
 } from "./state/run-machine.js";
 export { runCost, runSteps, type StepEntry } from "./state/run-observe.js";
+export { createRunDriver, type RunDriver } from "./state/run-driver.js";
 export {
   initialTurnTrace,
   foldTurnTrace,

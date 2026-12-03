@@ -189,6 +189,23 @@ describe("useRun", () => {
     expect(state.value.text).toBe("partial");
   });
 
+  test("a cancelled stream's late completion does not undo the cancel", async () => {
+    // A transport that ignores the abort signal and delivers a buffered event after cancel().
+    let feed: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void (feed = c) });
+    const send = (seq: number, event: Record<string, unknown>) =>
+      feed?.enqueue(new TextEncoder().encode(`id: ${seq}\ndata: ${JSON.stringify(event)}\n\n`));
+    const { state, run, cancel } = useRun({ endpoint: "/api/agent", fetchImpl: async () => new Response(body, { status: 200 }) });
+    run("go");
+    await settle();
+    send(1, { _tag: "TextDelta", text: "partial" });
+    await settle();
+    cancel();
+    send(2, { _tag: "StreamCompleted", output: "late", metadata: {}, runId: "r0" });
+    await settle();
+    expect([state.value.status, state.value.text, state.value.output]).toEqual(["cancelled", "partial", undefined]);
+  });
+
   test("a second run aborts the first, and the first stream's late events never reach the state", async () => {
     const first = openStream();
     const second = transport(sse(ANSWER));
