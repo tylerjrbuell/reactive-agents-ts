@@ -1,0 +1,44 @@
+# Edge counter for agent fetches of docs.reactiveagents.dev. See README.md.
+# Deployed by the repo owner by hand (`npx wrangler deploy` from this folder).
+# Nothing in CI deploys it.
+
+name = "reactive-agents-docs-agent-fetch"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+
+# Narrow routes: only files that agents fetch and browsers do not. Every request
+# a route matches counts against the Workers free plan (100,000 requests a day),
+# and no page, script, style or image request should ever reach this Worker.
+#
+# Cloudflare route patterns allow `*` only at the end of the path (and at the
+# start of the hostname). `docs.reactiveagents.dev/*.md` is NOT a valid route.
+# A pattern also matches the query string, so each one ends with `*`.
+routes = [
+  { pattern = "docs.reactiveagents.dev/llms.txt*", zone_name = "reactiveagents.dev" },
+  { pattern = "docs.reactiveagents.dev/llms-full.txt*", zone_name = "reactiveagents.dev" },
+  { pattern = "docs.reactiveagents.dev/llms-small.txt*", zone_name = "reactiveagents.dev" },
+  { pattern = "docs.reactiveagents.dev/.well-known/agent-skills/*", zone_name = "reactiveagents.dev" },
+  { pattern = "docs.reactiveagents.dev/.well-known/skills/*", zone_name = "reactiveagents.dev" },
+  # Markdown twins at the site root (exact files).
+  { pattern = "docs.reactiveagents.dev/index.md*", zone_name = "reactiveagents.dev" },
+  { pattern = "docs.reactiveagents.dev/telemetry.md*", zone_name = "reactiveagents.dev" },
+
+  # OPT-IN, off by default: the markdown twins of every other page live under the
+  # five content sections, and a route cannot say "ends with .md". Counting them
+  # means routing the whole section, HTML pages included. The Worker still sends
+  # an event for `.md` paths only and passes every other request through, but each
+  # page view under these paths then uses one Worker request. Read "Markdown twins"
+  # in README.md before uncommenting.
+  # { pattern = "docs.reactiveagents.dev/guides/*", zone_name = "reactiveagents.dev" },
+  # { pattern = "docs.reactiveagents.dev/features/*", zone_name = "reactiveagents.dev" },
+  # { pattern = "docs.reactiveagents.dev/reference/*", zone_name = "reactiveagents.dev" },
+  # { pattern = "docs.reactiveagents.dev/cookbook/*", zone_name = "reactiveagents.dev" },
+  # { pattern = "docs.reactiveagents.dev/concepts/*", zone_name = "reactiveagents.dev" },
+]
+
+[vars]
+UMAMI_ENDPOINT = "https://analytics.reactiveagents.dev/api/send"
+UMAMI_WEBSITE_ID = "4d58acb5-d15f-428c-8e0d-9f992fc5ba91"
+UMAMI_TIMEOUT_MS = "2000"

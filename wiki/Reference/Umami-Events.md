@@ -272,6 +272,30 @@ Fires when a visitor clicks "Copy prompt" in the same box.
 |-------|------|-------|
 | `path` | string | Page path |
 
+## Edge events (added 2026-12-02, not deployed yet)
+
+Sent by a Cloudflare Worker, not by a page script: `apps/docs/edge-worker/` (code `src/index.ts`, deploy and rollback steps in its `README.md`). An agent that fetches `llms.txt`, a `.md` page twin or a skill file runs no JavaScript, so nothing above can see it. The Worker returns the origin response unchanged and then sends the event; a tracking fault cannot change or delay the response. The owner deploys it by hand. Until then, and for any earlier period, there is no `agent_fetch` data.
+
+### `agent_fetch`
+
+Fires once per `GET` of an agent file that the origin answered with 2xx or 304.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `surface` | string | `llms-txt`, `llms-full`, `llms-small`, `md-twin` (a `<page>.md` twin), `skills-index` (`/.well-known/agent-skills/index.json` or the legacy `/.well-known/skills/index.json`), `skill-file` (any other file under those two paths) |
+| `path` | string | Path of the file, no query string, cut at 200 chars |
+| `client` | string | Class of client from the user-agent: `claude`, `openai`, `perplexity`, `google`, `cursor`, `other-ai-crawler`, `other-bot`, `script` (curl, node, python, undici and similar), `browser`, `unknown`. Table: `CLIENT_TABLE` in `src/index.ts` |
+
+Not sent: visitor IP, raw user-agent, cookies, referer, query string. The Worker's request to Umami carries its own fixed user-agent, because Umami drops any event whose request user-agent matches its bot list (it answers `200 {"beep":"boop"}` and stores nothing; checked on the live endpoint 2026-12-02 with the event name `agent_fetch_selftest`, which left one stored test event).
+
+Read it with care:
+
+- Count events, not visitors. Every event shares one Umami session, so visitor and visit figures for `agent_fetch` mean nothing.
+- `md-twin` covers only `/index.md` and `/telemetry.md` unless the owner turns on the section routes (a Cloudflare route cannot match `*.md`; see the Worker README, "Markdown twins").
+- `client` is a guess from a header the client chooses. Many agent tools fetch with a generic HTTP library and land in `script`; `browser` includes agents that drive a real browser.
+
+**Use it for:** which agent surfaces are read at all, by which class of client, and which skills and pages agents pull most (`path`).
+
 **Funnel query:** per placement, `subscribe_view` -> `subscribe_submit` -> `subscribe_success`; `feedback_open` -> `feedback_submit`; `star_cta_click` and `quickstart_click` per `placement` against pageviews of the same page. Use `get_event_stats`/`get_event_properties` in the Umami MCP.
 
 ## Docs navigation and agent-link labels (added 2026-12-02)
