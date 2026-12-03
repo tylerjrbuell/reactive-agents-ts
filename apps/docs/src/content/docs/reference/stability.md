@@ -78,6 +78,7 @@ Use at your own risk. Will change.
 
 - **`code-action` strategy** — the LLM emits a TypeScript IIFE run in a Worker sandbox; sandbox contract and tool-binding shape may change
 - **`agent.plan()`** — plan-then-execute review (see [Plan then execute](/guides/plan-then-execute/)); new in 0.19
+- **Goal API** (`pursueGoal`, `evaluateGoal`, `goalRunOf`) — pursue one objective across several runs; plain functions, no builder or session method, nothing scheduled or persisted (see [Goals](/reference/builder-api/agent-sessions-and-control/#goals-one-objective-across-several-runs))
 - **`@reactive-agents/identity`** — dormant: no `.withIdentity()` builder method and nothing in the runtime reads it yet
 - **`@reactive-agents/judgment`** — opt-in via `.withJudgment()`, added in v0.17
 - **[Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence)** (`@reactive-agents/reactive-intelligence`) — on by default; experimental — its configuration and behavior may change between minor releases. Its last ablation (runs with and without it, compared) is from 2026-05-23; it stays experimental until it is re-verified

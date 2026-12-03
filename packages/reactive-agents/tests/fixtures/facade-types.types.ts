@@ -10,6 +10,20 @@ import type {
   CodeActionApprovalConflict,
   CodeActionApprovalConflictInput,
   CostSum,
+  EvaluateGoalOptions,
+  GoalBudget,
+  GoalCheckOutcome,
+  GoalCriterion,
+  GoalCriterionCheck,
+  GoalEvaluation,
+  GoalRunEventSlice,
+  GoalRunOutcome,
+  GoalRunResultSlice,
+  GoalSegmentResult,
+  GoalSpent,
+  GoalState,
+  GoalStatus,
+  GoalVerdict,
   JudgmentShadowOptions,
   McpOAuthOptions,
   OAuthTokenVerifier,
@@ -17,11 +31,66 @@ import type {
   PricedUsage,
   PriceSource,
   ProviderName,
+  PursueGoalOptions,
+  PursueGoalResult,
   RunSignalOption,
   ServeMcpRunOptions,
   WithProviderOptions,
 } from "../../src/index.js";
-import { addCost, EMPTY_COST_SUM, priceFor, priceUsage, sumCosts } from "../../src/index.js";
+import type {
+  AgentPersona,
+  AgentSession,
+  ChatOptions,
+  ChatReply,
+  GatewayHandle,
+  GuardrailsOptions,
+  MCPServerConfig,
+  MemoryOptions,
+  ReasoningOptions,
+  ReceiptSigningOptions,
+  RunHandle,
+  SessionOptions,
+  TaskContract,
+  ToolsOptions,
+  TrustReceipt,
+} from "../../src/index.js";
+import {
+  addCost,
+  AgentStreamCollectError,
+  BuildValidationError,
+  EMPTY_COST_SUM,
+  evaluateGoal,
+  generateReceiptKeyPair,
+  goalRunOf,
+  priceFor,
+  priceUsage,
+  pursueGoal,
+  signReceipt,
+  sumCosts,
+  verifyReceipt,
+} from "../../src/index.js";
+
+// v0.20 facade names: receipt signing, two error classes, and the option and
+// handle types a caller writes in their own signatures. A name the facade
+// stops exporting is a diagnostic on the import above.
+export type V020NamedTypes = [
+  ChatReply, ChatOptions, SessionOptions, AgentSession, RunHandle, ReasoningOptions, ToolsOptions,
+  MemoryOptions, GuardrailsOptions, AgentPersona, MCPServerConfig, GatewayHandle, TaskContract,
+  TrustReceipt, ReceiptSigningOptions,
+];
+export const signingOptions = async (): Promise<ReceiptSigningOptions> => {
+  const { privateKeyJwk } = await generateReceiptKeyPair();
+  return { privateKeyJwk };
+};
+export const signed = async (receipt: TrustReceipt, options: ReceiptSigningOptions): Promise<boolean> =>
+  verifyReceipt(await signReceipt(receipt, options.privateKeyJwk));
+export const buildFailures: readonly string[] = new BuildValidationError(["Missing ANTHROPIC_API_KEY"]).failures;
+export const collectCause: string | undefined = new AgentStreamCollectError("stream failed", "boom").streamCause;
+export const memoryOptions: MemoryOptions = { tier: "enhanced", capacity: 12 };
+export const guardrailsOptions: GuardrailsOptions = { injection: true, pii: false };
+export const persona: AgentPersona = { role: "Data Analyst" };
+export const stopRun = (handle: RunHandle): void => handle.stop({ reason: "user asked" });
+export const stopGateway = (handle: GatewayHandle): Promise<unknown> => handle.stop();
 
 // 0.19 cost migration works from the facade alone (no core / llm-provider import).
 export const total: CostSum = addCost(sumCosts([0.01, undefined]), 0.02);
@@ -67,3 +136,48 @@ export const oauth: McpOAuthOptions = { resource, authorizationServers: ["https:
 export const storedKey: WithProviderOptions = { useStoredKey: true };
 export const mcpRun: ServeMcpRunOptions = { maxConcurrentRuns: 2, onError: () => undefined };
 export const runSignal: RunSignalOption = { signal: new AbortController().signal };
+
+// Goal API: every type a caller names to call `pursueGoal` / `evaluateGoal` /
+// `goalRunOf` comes from the facade alone (no runtime or core import).
+const goalCheck: GoalCriterionCheck = { kind: "must-include", value: "STATUS: COMPLETE" };
+const goalCriterion: GoalCriterion = { id: "c1", text: "The report is marked complete", check: goalCheck };
+const goalBudget: GoalBudget = { maxSegments: 4, maxTokens: 50_000 };
+const goalSpent: GoalSpent = { costUsd: 0, tokens: 0, wallClockMs: 0 };
+const goalStatus: GoalStatus = "active";
+const goalVerdicts: readonly (GoalVerdict | null)[] = [];
+export const goal: GoalState = {
+  id: "goal-1",
+  objective: "Write the report",
+  criteria: [goalCriterion],
+  budget: goalBudget,
+  status: goalStatus,
+  segments: 0,
+  spent: goalSpent,
+  verdictHistory: goalVerdicts,
+  noDeltaStreak: 0,
+};
+
+const goalRunResult: GoalRunResultSlice = { goalAchieved: true, metadata: { outstandingCriteria: [] } };
+const goalRunEvents: readonly GoalRunEventSlice[] = [{ _tag: "AssessmentEmitted", evidenceDelta: 1 }];
+export const goalRun: GoalRunOutcome = goalRunOf(goalRunResult, goalRunEvents);
+export const goalSegment: GoalSegmentResult = { output: "Final report. STATUS: COMPLETE", run: goalRun };
+
+const goalEvaluateOptions: EvaluateGoalOptions = { stallAfter: 3, rubricVerdict: "achieved" };
+export const goalEvaluation: GoalEvaluation = evaluateGoal(goal, goalSegment, goalEvaluateOptions);
+
+const goalCheckOutcome: GoalCheckOutcome = { verdict: "progressing", tokens: 12 };
+export const goalOptions: PursueGoalOptions = {
+  state: goal,
+  runSegment: async (): Promise<GoalSegmentResult> => goalSegment,
+  check: async () => goalCheckOutcome,
+  onUpdate: (evaluation: GoalEvaluation) => void evaluation.reason,
+  isCancelled: () => false,
+  stallAfter: 2,
+};
+export const goalOutcome: Promise<PursueGoalResult> = pursueGoal(goalOptions);
+
+// @ts-expect-error `GoalStatus` is the closed union, not string
+export const notAGoalStatus: GoalStatus = "done";
+
+// @ts-expect-error a criterion check is one of regex / must-include / rubric
+export const notAGoalCheck: GoalCriterionCheck = { kind: "llm" };

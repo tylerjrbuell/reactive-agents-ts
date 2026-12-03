@@ -453,3 +453,187 @@ describe("Health check via umbrella imports", () => {
     await agent.dispose();
   });
 });
+
+// ─── 6b. v0.20 facade exports: receipt signing and two error classes ───
+
+describe("v0.20 facade exports", () => {
+  test("receipt functions and error classes are the runtime's own values", async () => {
+    const mod = await import("../src/index.js");
+    const runtime = await import("@reactive-agents/runtime");
+
+    for (const name of ["verifyReceipt", "signReceipt", "generateReceiptKeyPair"] as const) {
+      expect(typeof mod[name]).toBe("function");
+      expect(mod[name]).toBe(runtime[name]);
+    }
+    for (const name of ["BuildValidationError", "AgentStreamCollectError"] as const) {
+      expect(typeof mod[name]).toBe("function");
+      expect(mod[name]).toBe(runtime[name]);
+    }
+
+    const buildError = new mod.BuildValidationError(["Missing ANTHROPIC_API_KEY"]);
+    expect(buildError).toBeInstanceOf(Error);
+    expect(buildError.name).toBe("BuildValidationError");
+    expect(buildError.failures).toEqual(["Missing ANTHROPIC_API_KEY"]);
+
+    const collectError = new mod.AgentStreamCollectError("stream failed", "boom");
+    expect(collectError).toBeInstanceOf(Error);
+    expect(collectError.streamCause).toBe("boom");
+  });
+
+  test("a key pair from the facade signs a receipt that verifies, and a changed receipt does not", async () => {
+    const { generateReceiptKeyPair, signReceipt, verifyReceipt } = await import("../src/index.js");
+    const receipt = {
+      verdict: "tool-grounded" as const,
+      method: "heuristic" as const,
+      confidence: 0.9,
+      toolsUsed: ["web-search"],
+      toolCallStats: { ok: 1, failed: 0 },
+    };
+
+    expect(await verifyReceipt(receipt)).toBe(false); // unsigned
+
+    const { privateKeyJwk } = await generateReceiptKeyPair();
+    const signedReceipt = await signReceipt(receipt, privateKeyJwk);
+    expect(signedReceipt.signature?.alg).toBe("ed25519");
+    expect(await verifyReceipt(signedReceipt)).toBe(true);
+    expect(await verifyReceipt({ ...signedReceipt, confidence: 0.1 })).toBe(false);
+  });
+});
+
+// ─── 7. Goal API (pursue a goal across several runs) ───
+
+describe("Goal API via umbrella imports", () => {
+  /** A fresh goal with one deterministic criterion: the output must contain "STATUS: COMPLETE". */
+  const newGoal = (maxSegments: number) => ({
+    id: "goal-1",
+    objective: "Write the report and end it with STATUS: COMPLETE",
+    criteria: [
+      {
+        id: "c1",
+        text: "The report is marked complete",
+        check: { kind: "must-include" as const, value: "STATUS: COMPLETE" },
+      },
+    ],
+    budget: { maxSegments },
+    status: "active" as const,
+    segments: 0,
+    spent: { costUsd: 0, tokens: 0, wallClockMs: 0 },
+    verdictHistory: [],
+    noDeltaStreak: 0,
+  });
+
+  test("pursueGoal, evaluateGoal and goalRunOf are the runtime's own functions", async () => {
+    const mod = await import("../src/index.js");
+    const runtime = await import("@reactive-agents/runtime");
+    expect(typeof mod.pursueGoal).toBe("function");
+    expect(typeof mod.evaluateGoal).toBe("function");
+    expect(typeof mod.goalRunOf).toBe("function");
+    expect(mod.pursueGoal).toBe(runtime.pursueGoal);
+    expect(mod.evaluateGoal).toBe(runtime.evaluateGoal);
+    expect(mod.goalRunOf).toBe(runtime.goalRunOf);
+  });
+
+  test("a scripted pursuit is achieved when the second segment meets the criterion", async () => {
+    const { pursueGoal } = await import("../src/index.js");
+    const outputs = ["Draft: outline only.", "Final report. STATUS: COMPLETE"];
+    const seen: number[] = [];
+    const statuses: string[] = [];
+
+    const outcome = await pursueGoal({
+      state: newGoal(5),
+      runSegment: async (_state, index) => {
+        seen.push(index);
+        return { output: outputs[index] ?? "", progressed: true, tokens: 10 };
+      },
+      onUpdate: (evaluation) => statuses.push(evaluation.state.status),
+    });
+
+    expect(seen).toEqual([0, 1]);
+    expect(statuses).toEqual(["active", "achieved"]);
+    expect(outcome.goalAchieved).toBe(true);
+    expect(outcome.state.status).toBe("achieved");
+    expect(outcome.state.segments).toBe(2);
+    expect(outcome.state.spent.tokens).toBe(20);
+    expect(outcome.reason).toBe("all criteria satisfied");
+  });
+
+  test("a pursuit stalls after two segments that bring no new evidence", async () => {
+    const { pursueGoal } = await import("../src/index.js");
+    let segments = 0;
+
+    const outcome = await pursueGoal({
+      state: newGoal(5),
+      runSegment: async () => {
+        segments += 1;
+        return { output: "Still thinking about it." };
+      },
+    });
+
+    expect(segments).toBe(2);
+    expect(outcome.goalAchieved).toBe(false);
+    expect(outcome.state.status).toBe("stalled");
+    expect(outcome.reason).toBe("no new evidence for 2 segments");
+  });
+
+  test("the budget ends a pursuit that keeps progressing without meeting the criterion", async () => {
+    const { pursueGoal } = await import("../src/index.js");
+
+    const outcome = await pursueGoal({
+      state: newGoal(3),
+      runSegment: async () => ({ output: "More notes.", progressed: true }),
+    });
+
+    expect(outcome.state.segments).toBe(3);
+    expect(outcome.goalAchieved).toBe(false);
+    expect(outcome.state.status).toBe("budget-exhausted");
+    expect(outcome.reason).toBe("budget exhausted: maxSegments");
+  });
+
+  test("evaluateGoal folds one segment and goalRunOf lets a run's exit gate veto 'achieved'", async () => {
+    const { evaluateGoal, goalRunOf } = await import("../src/index.js");
+    const output = "Final report. STATUS: COMPLETE";
+
+    const accepted = evaluateGoal(newGoal(5), { output, run: goalRunOf({ goalAchieved: true, evidenceDelta: 1 }) });
+    expect(accepted.state.status).toBe("achieved");
+    expect(accepted.goalAchieved).toBe(true);
+
+    // The text meets the criterion, but the run's exit gate denied completion.
+    const denied = evaluateGoal(newGoal(5), { output, run: goalRunOf({ goalAchieved: false, evidenceDelta: 1 }) });
+    expect(denied.state.status).toBe("active");
+    expect(denied.goalAchieved).toBe(false);
+    expect(denied.reason).toBe("the run's exit gate did not accept completion");
+  });
+
+  test("segments can be ordinary agent runs on the test provider (the docs example)", async () => {
+    const { ReactiveAgents, pursueGoal, goalRunOf } = await import("../src/index.js");
+
+    const agent = await ReactiveAgents.create()
+      .withName("goal-test")
+      .withProvider("test")
+      .withTestScenario([{ text: "Draft: outline only." }, { text: "Final report. STATUS: COMPLETE" }])
+      .build();
+
+    try {
+      const outcome = await pursueGoal({
+        state: newGoal(4),
+        runSegment: async (state) => {
+          const result = await agent.run(`${state.objective} (segment ${state.segments + 1})`);
+          return {
+            output: result.output,
+            run: goalRunOf(result),
+            tokens: result.metadata.tokensUsed,
+            durationMs: result.metadata.duration,
+          };
+        },
+        // A reply with no tool work adds no evidence, so allow more quiet segments than the default 2.
+        stallAfter: 3,
+      });
+
+      expect(outcome.goalAchieved).toBe(true);
+      expect(outcome.state.status).toBe("achieved");
+      expect(outcome.state.segments).toBe(2);
+    } finally {
+      await agent.dispose();
+    }
+  });
+});

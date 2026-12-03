@@ -201,6 +201,10 @@ export { createSigtermHandler, registerShutdownHandlers } from "./sigterm.js";
 
 // ─── Trust receipt signing (Arc 1 Task 9, opt-in) ───
 export { generateReceiptKeyPair, signReceipt, verifyReceipt } from "./receipt-signing.js";
+/** Argument of `.withReceiptSigning()`. */
+export type { ReceiptSigningOptions } from "./builder/types.js";
+/** The receipt on `AgentResult.receipt` (what `signReceipt` / `verifyReceipt` take), and the argument of `.withContract()`. */
+export type { TrustReceipt, TaskContract } from "@reactive-agents/core";
 
 // ─── Agentic-UI kit: server endpoint helpers (Task 13) ───
 export {

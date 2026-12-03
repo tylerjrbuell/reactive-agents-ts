@@ -238,6 +238,82 @@ export { DEFAULT_JUDGE_RANK_CHUNK_CAP } from "@reactive-agents/runtime";
 export { codeActionApprovalConflict } from "@reactive-agents/runtime";
 export type { CodeActionApprovalConflict, CodeActionApprovalConflictInput } from "@reactive-agents/runtime";
 
+// ─── Trust receipt signing (`.withReceiptSigning()`, `result.receipt`) ───
+// A signature certifies "this receipt, this run, untampered"; it never
+// certifies that the answer is correct. `verifyReceipt` checks the receipt
+// against the public key embedded in it and never throws.
+export { generateReceiptKeyPair, signReceipt, verifyReceipt } from "@reactive-agents/runtime";
+export type { TrustReceipt, ReceiptSigningOptions } from "@reactive-agents/runtime";
+
+// ─── Errors a caller catches by class ───
+// `BuildValidationError`: `build()` under `.withStrictValidation()` (read `.failures`).
+// `AgentStreamCollectError`: `AgentStream.collect()` on a stream that ended in an error.
+export { BuildValidationError, AgentStreamCollectError } from "@reactive-agents/runtime";
+
+// ─── Option and handle types a caller names ───
+export type {
+  // Chat (`agent.chat()` / `agent.session()`)
+  ChatReply,
+  ChatOptions,
+  SessionOptions,
+  AgentSession,
+  // `agent.runStream()` handle
+  RunHandle,
+  // Builder options
+  ReasoningOptions,
+  ToolsOptions,
+  MemoryOptions,
+  GuardrailsOptions,
+  AgentPersona,
+  MCPServerConfig,
+  TaskContract,
+  // `agent.start()` handle
+  GatewayHandle,
+} from "@reactive-agents/runtime";
+
+// ─── Goals (pursue one objective across several runs) ───
+// A goal is a supervisor over ordinary runs. It works in segments: one segment
+// is one run or chat turn that you supply through `runSegment`. After each
+// segment the goal's criteria and budget are checked, and the pursuit ends as
+// `achieved`, `stalled` (no new evidence for `stallAfter` segments, default 2),
+// `blocked` (a segment threw, or the checker said so), `budget-exhausted` or
+// `cancelled`. Cancel and budget are checked between segments only: a running
+// segment is never interrupted. Nothing is scheduled or persisted for you.
+//
+// - `pursueGoal(options)` runs segments until the goal reaches a terminal status.
+// - `evaluateGoal(state, result, options?)` is the pure step it uses: fold one
+//   finished segment into the `GoalState` and decide the next status.
+// - `goalRunOf(result, events?)` maps an `AgentResult` (or chat reply) onto
+//   `GoalSegmentResult.run`, so a goal is never called achieved when the run's
+//   exit gate denied completion.
+//
+// Stability: experimental. The shape may change in any release.
+
+export { pursueGoal, evaluateGoal, goalRunOf } from "@reactive-agents/runtime";
+
+export type {
+  PursueGoalOptions,
+  PursueGoalResult,
+  GoalSegmentResult,
+  GoalEvaluation,
+  GoalCheckOutcome,
+  EvaluateGoalOptions,
+  GoalRunOutcome,
+  GoalRunResultSlice,
+  GoalRunEventSlice,
+} from "@reactive-agents/runtime";
+
+// Goal state: what a caller builds to start a pursuit and reads back after it.
+export type {
+  GoalState,
+  GoalCriterion,
+  GoalCriterionCheck,
+  GoalBudget,
+  GoalStatus,
+  GoalVerdict,
+  GoalSpent,
+} from "@reactive-agents/core";
+
 // ─── Judgment (calibrated Choice/Score/Noul typed judgments) ───
 
 export {

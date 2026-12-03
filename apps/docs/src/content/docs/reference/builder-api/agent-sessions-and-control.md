@@ -179,3 +179,59 @@ See [Judgment Layer](/features/judgment-layer/) and the [judgment cookbook](/coo
 | `judge(input: JudgeInput<Q>)`                 | Ask one or more typed Choice/Score/Noul questions over `state` (or `includeContext: true \| JudgeContextConfig` to fold in recent messages / tool results / reasoning steps)        |
 | `listJudgmentModels()`                        | List the configured judgment backend's available models (`jev`: live TypeSafe catalog; `llm`: rejects, message names the missing catalog — the rejection is a `FiberFailure` wrapper, not a bare `JudgmentUnsupported` you can `instanceof`-check) — scoped to the judgment backend, not the LLM provider models `.withModel()` selects from |
 | `judgeRank(candidates, question, opts?)`      | Batch-Score-rank candidates against one shared question; returns best-first results, **may be shorter than `candidates`** on backend-answer drops |
+
+## Goals: one objective across several runs
+
+**Stability: experimental.** The shape may change in any release (see [Stability](/reference/stability/#whats-experimental)).
+
+A goal is a supervisor over ordinary runs. It works in segments: one segment is one run or chat turn that you supply through `runSegment`. After each segment the goal's criteria and budget are checked, and the pursuit ends with `state.status` set to `achieved`, `stalled`, `blocked`, `budget-exhausted` or `cancelled`. The three functions are plain exports of `reactive-agents`; there is no builder or session method for goals.
+
+- `pursueGoal(options: PursueGoalOptions): Promise<PursueGoalResult>` runs segments until the goal reaches a terminal status. It returns `{ state, goalAchieved, reason }`, where `goalAchieved` is `true`, `false` or `null` (undecided).
+- `evaluateGoal(state: GoalState, result: GoalSegmentResult, options?: EvaluateGoalOptions): GoalEvaluation` is the pure step `pursueGoal` uses: it folds one finished segment into the `GoalState` and decides the next status. Call it yourself when you drive the segments (a queue, a cron job).
+- `goalRunOf(result: GoalRunResultSlice, events?: readonly GoalRunEventSlice[]): GoalRunOutcome` maps an `AgentResult` or a `ChatReply` onto `GoalSegmentResult.run`. With `run` set, a goal is never called achieved when the run's [exit gate](/concepts/how-it-fits/#exit-gate) denied completion or contract requirements stayed outstanding.
+
+```typescript
+import { ReactiveAgents, pursueGoal, goalRunOf, type GoalState } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withReasoning()
+  .withTools({ builtins: "read", workspace: "./project" })
+  .build();
+const session = agent.session(); // segments share one conversation history
+
+const goal: GoalState = {
+  id: "todo-audit",
+  objective: "List every TODO comment in this project with its file. End with the line STATUS: COMPLETE.",
+  criteria: [
+    { id: "marked-complete", text: "Ends with STATUS: COMPLETE", check: { kind: "must-include", value: "STATUS: COMPLETE" } },
+  ],
+  budget: { maxSegments: 5, maxCostUsd: 1 },
+  status: "active",
+  segments: 0,
+  spent: { costUsd: 0, tokens: 0, wallClockMs: 0 },
+  verdictHistory: [],
+  noDeltaStreak: 0,
+};
+
+const outcome = await pursueGoal({
+  state: goal,
+  runSegment: async (state, index) => {
+    const prompt = index === 0 ? state.objective : "Continue with what is still missing.";
+    const reply = await session.chat(prompt, { useTools: true });
+    return { output: reply.message, run: goalRunOf(reply), costUsd: reply.cost, tokens: reply.tokens };
+  },
+  onUpdate: (evaluation) => console.log(evaluation.state.status, evaluation.reason),
+});
+
+console.log(outcome.state.status, outcome.goalAchieved, outcome.reason);
+await agent.dispose();
+```
+
+What the code does and does not do:
+
+- **Criteria.** `check.kind` is `"regex"` (tested against the segment's `output`), `"must-include"` (a substring of `output` or of an entry in `deliverables`) or `"rubric"`. A rubric criterion needs a model: pass `check` to `pursueGoal` and return a verdict (`"achieved"`, `"progressing"`, `"stalled"`, `"blocked"`) or `null`. Without `check`, or when it throws, a rubric goal stays undecided (`goalAchieved: null`) and is never guessed. A goal with no criteria is never `achieved`.
+- **Progress.** A segment counts as progress when `run.evidenceDelta` is above `0`; without `run.evidenceDelta`, when you set `progressed: true`. After `stallAfter` segments in a row without progress (default `2`) the goal is `stalled`. Only a tool-path `ChatReply` carries `evidenceDelta`, and a run that calls no tools that do work adds none, so segments that only write text count as no progress unless you set `progressed`.
+- **Budget.** `budget.maxSegments` is required; `maxCostUsd`, `maxTokens` and `maxWallClockMs` are optional and count the `costUsd`, `tokens` and `durationMs` each segment reports. Budget and `isCancelled()` are checked between segments only: a running segment is never interrupted, so a segment can overshoot the budget.
+- **Failure.** A `runSegment` that throws ends the goal as `blocked`, with the error message in `reason`.
+- **Not included.** Nothing is scheduled or persisted. Store `outcome.state` yourself to continue later; `pursueGoal` sets a non-`active` state back to `active` when it starts.

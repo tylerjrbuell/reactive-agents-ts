@@ -140,7 +140,7 @@ Two honest footnotes:
 Configure a key and every receipt is signed:
 
 ```typescript
-import { generateReceiptKeyPair, verifyReceipt } from "@reactive-agents/runtime";
+import { generateReceiptKeyPair, verifyReceipt } from "reactive-agents";
 
 const { privateKeyJwk } = await generateReceiptKeyPair();
 
