@@ -21,7 +21,7 @@ const version =
     ? manifest.version
     : "0.0.0";
 
-const result = collectContent(repoRoot, version);
+const result = await collectContent(repoRoot, version);
 if ("_tag" in result) {
   process.stderr.write(`docs-mcp build-content: ${result.message}\n`);
   process.exit(1);
@@ -34,6 +34,18 @@ writeFileSync(out, json);
 process.stdout.write(
   `docs-mcp: ${result.docs.length} docs, ${result.skills.length} skills, ${result.examples.length} examples ` +
     `(v${version}, ${(json.length / 1024).toFixed(0)} KB) -> generated/content.json\n`,
+);
+
+// Pages per kind and per sidebar group, so a page that lost its kind or its sidebar entry is seen at build time.
+const tally = (keys: readonly string[]): string => {
+  const counts = new Map<string, number>();
+  for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
+  return [...counts].map(([k, n]) => `${n} ${k}`).join(", ");
+};
+process.stdout.write(
+  `docs-mcp: kinds: ${tally(result.docs.map((d) => d.docType))} (${result.docs.filter((d) => d.mixed).length} mixed, ` +
+    `${result.docs.filter((d) => d.releaseNote).length} release notes)\n` +
+    `docs-mcp: groups: ${tally([...result.groups, ""].flatMap((g) => result.docs.filter((d) => d.group === g).map(() => (g !== "" ? g : "(no sidebar entry)"))))}\n`,
 );
 
 // Say what the example index left out, so a new example that drops out is seen at build time.

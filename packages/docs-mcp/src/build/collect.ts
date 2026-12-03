@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
-import type { ContentBundle, DocPage, ExampleEntry, SkillEntry } from "../content.js";
-import { extractHeadings, mdxToMarkdown, splitFrontmatter } from "./markdown.js";
+import { DOC_TYPES, isDocType, type ContentBundle, type DocPage, type ExampleEntry, type SkillEntry } from "../content.js";
+import { loadDocsSite, type DocsSite } from "./docs-site.js";
+import { extractHeadings, splitFrontmatter } from "./markdown.js";
 
 /** Public docs site. Page URLs are `<base><path>/`. */
 export const DOCS_BASE_URL = "https://docs.reactiveagents.dev/";
@@ -41,8 +42,14 @@ export function docPathOf(relFile: string): string {
 /** Absolute docs URL for a route path. */
 export const docUrlOf = (path: string): string => (path === "index" ? DOCS_BASE_URL : `${DOCS_BASE_URL}${path}/`);
 
-function collectDocs(dir: string): DocPage[] {
+/**
+ * Collect the docs pages. Each page's body is converted by the docs site's own markdown-twin conversion
+ * (`site.toMarkdown`): component tags become text, links become absolute page URLs. Its kind comes from
+ * `type` frontmatter and its group and place from the sidebar. A page with no valid `type` fails the build.
+ */
+function collectDocs(dir: string, site: DocsSite): DocPage[] | CollectError {
   const pages: DocPage[] = [];
+  const untyped: string[] = [];
   for (const file of walk(dir)) {
     const ext = extname(file);
     if (ext !== ".md" && ext !== ".mdx") continue;
@@ -51,8 +58,14 @@ function collectDocs(dir: string): DocPage[] {
     if (data["draft"] === "true") continue;
     const path = data["slug"] !== undefined ? data["slug"].replace(/^\/+|\/+$/g, "") || "index" : docPathOf(rel);
     if (path === "404") continue;
-    // Site-relative links (`](/guides/x/)`) become absolute so they work outside the site.
-    const markdown = (ext === ".mdx" ? mdxToMarkdown(body) : body.trim()).replace(/\]\(\/(?!\/)/g, `](${DOCS_BASE_URL}`);
+    const slug = path === "index" ? "" : path;
+    const docType = data["type"];
+    if (!isDocType(docType)) {
+      untyped.push(`${toPosix(rel)} (type: ${docType ?? "none"})`);
+      continue;
+    }
+    const markdown = site.toMarkdown(body, { mdx: ext === ".mdx", slug });
+    const place = site.places.get(slug);
     pages.push({
       path,
       title: data["title"] ?? path,
@@ -60,8 +73,17 @@ function collectDocs(dir: string): DocPage[] {
       url: docUrlOf(path),
       headings: extractHeadings(markdown),
       body: markdown,
+      docType,
+      mixed: data["mixed"] === "true",
+      releaseNote: site.isReleaseNotes(slug),
+      group: place?.group ?? "",
+      subgroup: place?.subgroup ?? "",
+      position: place?.position ?? 0,
+      overview: place?.overview ?? false,
     });
   }
+  if (untyped.length > 0)
+    return { _tag: "CollectError", message: `docs pages without a \`type\` of ${DOC_TYPES.join(", ")}: ${untyped.join("; ")}` };
   return pages.sort((a, b) => a.path.localeCompare(b.path));
 }
 
@@ -206,16 +228,26 @@ export function collectExamples(dir: string): { examples: ExampleEntry[]; exclud
 /**
  * Build the content bundle from a repo checkout: docs pages, consumer skills and examples.
  * Deterministic for a given tree (sorted, no timestamps), so the bundle diffs cleanly.
+ *
+ * Async because it imports the docs site's sources for the page kinds, the sidebar and the markdown
+ * conversion (see `loadDocsSite`); run it under Bun.
  */
-export function collectContent(repoRoot: string, version: string): ContentBundle | CollectError {
+export async function collectContent(repoRoot: string, version: string): Promise<ContentBundle | CollectError> {
   for (const rel of Object.values(CONTENT_SOURCES)) {
     if (!existsSync(join(repoRoot, rel))) return { _tag: "CollectError", message: `content source missing: ${join(repoRoot, rel)}` };
   }
+  const site = await loadDocsSite(repoRoot);
+  if ("_tag" in site) return site;
+  const drift = [...DOC_TYPES].sort().join() !== [...site.kinds].sort().join();
+  if (drift) return { _tag: "CollectError", message: `docs site kinds (${site.kinds.join(", ")}) differ from DOC_TYPES (${DOC_TYPES.join(", ")})` };
+  const docs = collectDocs(join(repoRoot, CONTENT_SOURCES.docs), site);
+  if ("_tag" in docs) return docs;
   const bundle: ContentBundle = {
-    format: 1,
+    format: 2,
     version,
     docsBaseUrl: DOCS_BASE_URL,
-    docs: collectDocs(join(repoRoot, CONTENT_SOURCES.docs)),
+    groups: site.groups,
+    docs,
     skills: collectSkills(join(repoRoot, CONTENT_SOURCES.skills)),
     examples: collectExamples(join(repoRoot, CONTENT_SOURCES.examples)).examples,
   };
