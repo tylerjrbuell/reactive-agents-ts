@@ -583,6 +583,13 @@
       "invoke": "bun apps/docs/scripts/table-cells.ts"
     },
     {
+      "id": "apps/docs/scripts/metrics-cache.ts",
+      "path": "apps/docs/scripts/metrics-cache.ts",
+      "kind": "docs",
+      "summary": "Pure helpers that copy generated counts into the tracked metrics cache",
+      "invoke": "imported by apps/docs/scripts/sync-readme-metrics.ts"
+    },
+    {
       "id": "apps/docs/scripts/indicators-suggest.ts",
       "path": "apps/docs/scripts/indicators-suggest.ts",
       "kind": "research",

@@ -10,7 +10,9 @@
  * from a hardcoded literal that can drift. Test count is read from a
  * cached snapshot (refreshed by CI on PR merge to main).
  *
- * Output: apps/docs/src/data/metrics.json
+ * Output: apps/docs/src/data/metrics.json (gitignored). This script reads the
+ * tracked apps/docs/src/data/metrics-cache.json and never writes it; the
+ * release sync (scripts/sync-readme-metrics.ts) refreshes that snapshot.
  *
  * Run manually:   bun run apps/docs/scripts/generate-metrics.ts
  * Auto-run:       package.json "prebuild" hook

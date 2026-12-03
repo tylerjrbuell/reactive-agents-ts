@@ -20,6 +20,7 @@ import {
   type FrameworkFacts,
 } from "../scripts/derive-framework-facts";
 import { addedHeadings, frontmatterOf, parseNameStatus, suggest } from "../scripts/indicators-suggest";
+import { TRACKED_COUNT_KEYS, renderMetricsCache, withGeneratedCounts } from "../scripts/metrics-cache";
 
 const facts = deriveFacts();
 const corpus = readCorpus();
@@ -54,6 +55,63 @@ describe("generated facts file", () => {
     expect(() => parseProviders("nothing")).toThrow("PROVIDER_DEFAULT_MODELS");
     expect(() => parsePhases("nothing")).toThrow("LifecyclePhase");
     expect(() => parseCliCommands("nothing")).toThrow("switch");
+  });
+});
+
+// The tracked counts snapshot (src/data/metrics-cache.json) carries `tests`,
+// `testFiles` and `grandTotal`. Tools that may read only tracked files (the
+// docs MCP package build) depend on these three key names. It is refreshed
+// only by the release sync and may be a few files behind the tree, so nothing
+// here compares it with the gitignored metrics.json.
+describe("tracked counts snapshot (metrics-cache.json)", () => {
+  const CACHE_PATH = join(REPO_ROOT, "apps/docs/src/data/metrics-cache.json");
+  const readRecord = (path: string): Record<string, unknown> => JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+
+  it("holds the three count keys as positive integers", () => {
+    expect([...TRACKED_COUNT_KEYS]).toEqual(["tests", "testFiles", "grandTotal"]);
+    const cache = readRecord(CACHE_PATH);
+    for (const key of TRACKED_COUNT_KEYS) {
+      expect(Number.isInteger(cache[key])).toBe(true);
+      expect(cache[key] as number).toBeGreaterThan(0);
+    }
+  });
+
+  it("is in the form the release sync writes, so a sync with unchanged counts leaves the file alone", () => {
+    const cache = readRecord(CACHE_PATH);
+    const rewritten = withGeneratedCounts(cache, { testFiles: cache.testFiles as number, grandTotal: cache.grandTotal as number });
+    expect(renderMetricsCache(rewritten)).toBe(readFileSync(CACHE_PATH, "utf8"));
+  });
+
+  it("withGeneratedCounts adds the two counts after `tests`, replaces stale ones and keeps every other key", () => {
+    const added = withGeneratedCounts({ tests: 100, updated: "d", _note: "n" }, { testFiles: 7, grandTotal: 3 });
+    expect(added).toEqual({ tests: 100, testFiles: 7, grandTotal: 3, updated: "d", _note: "n" });
+    expect(Object.keys(added)).toEqual(["tests", "testFiles", "grandTotal", "updated", "_note"]);
+    expect(withGeneratedCounts({ tests: 100, testFiles: 1, grandTotal: 1 }, { testFiles: 9, grandTotal: 4 })).toEqual({ tests: 100, testFiles: 9, grandTotal: 4 });
+    expect(withGeneratedCounts({ updated: "d" }, { testFiles: 2, grandTotal: 5 })).toEqual({ updated: "d", testFiles: 2, grandTotal: 5 });
+  });
+
+  // Both scripts run on import (they write files), so the write paths are pinned in source, not by executing them.
+  const scriptSource = (name: string): string => readFileSync(join(REPO_ROOT, "apps/docs/scripts", name), "utf8");
+
+  it("generate-metrics.ts (metrics, predev, prebuild) never writes the tracked snapshot", () => {
+    const source = scriptSource("generate-metrics.ts");
+    expect(source).not.toContain("./metrics-cache");
+    expect(source).not.toContain("withGeneratedCounts");
+    // Its one write is metrics.json.
+    expect(source.match(/writeFileSync\(/g)).toHaveLength(1);
+    expect(source).toContain("writeFileSync(OUTPUT");
+  });
+
+  it("the release sync writes the snapshot, and only outside --check", () => {
+    const source = scriptSource("sync-readme-metrics.ts");
+    expect(source).toContain('from "./metrics-cache"');
+    expect(source).toContain("if (!checkMode && existsSync(CACHE_FILE)) {");
+    expect(source.match(/writeFileSync\(CACHE_FILE/g)).toHaveLength(1);
+    const guard = source.indexOf("if (!checkMode && existsSync(CACHE_FILE)) {");
+    const write = source.indexOf("writeFileSync(CACHE_FILE");
+    expect(write).toBeGreaterThan(guard);
+    expect(source.slice(guard, write)).toContain("testFiles: metrics.testFiles");
+    expect(source.slice(guard, write)).toContain("grandTotal: metrics.grandTotal");
   });
 });
 

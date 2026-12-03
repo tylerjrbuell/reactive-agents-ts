@@ -14,13 +14,18 @@
  *
  * --check mode exits non-zero if any file would change, so CI can fail
  * on drift instead of silently fixing it.
+ *
+ * The write mode (not --check) also refreshes `testFiles` and `grandTotal`
+ * in the tracked snapshot apps/docs/src/data/metrics-cache.json.
  */
 
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { renderMetricsCache, withGeneratedCounts } from "./metrics-cache";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const METRICS_FILE = resolve(REPO_ROOT, "apps/docs/src/data/metrics.json");
+const CACHE_FILE = resolve(REPO_ROOT, "apps/docs/src/data/metrics-cache.json");
 
 const checkMode = process.argv.includes("--check");
 
@@ -147,6 +152,27 @@ for (const rule of rules) {
     }
   } else {
     console.log(`[sync] ${rule.file}: in sync`);
+  }
+}
+
+// Refresh the tracked counts snapshot (see ./metrics-cache.ts) with the two
+// tree-counted values of metrics.json. Only this write path does it: `--check`
+// neither writes nor compares the snapshot, because exact counts would turn
+// the gate red after every commit that adds a test file. `tests` is left as it
+// is (a hand-maintained floor), and a missing snapshot is not created.
+if (!checkMode && existsSync(CACHE_FILE)) {
+  const original = readFileSync(CACHE_FILE, "utf-8");
+  const next = renderMetricsCache(
+    withGeneratedCounts(JSON.parse(original) as Record<string, unknown>, {
+      testFiles: metrics.testFiles,
+      grandTotal: metrics.grandTotal,
+    }),
+  );
+  if (next !== original) {
+    writeFileSync(CACHE_FILE, next);
+    console.log("[sync] apps/docs/src/data/metrics-cache.json: updated");
+  } else {
+    console.log("[sync] apps/docs/src/data/metrics-cache.json: in sync");
   }
 }
 
