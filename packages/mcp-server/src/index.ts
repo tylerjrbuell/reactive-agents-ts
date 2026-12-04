@@ -17,6 +17,7 @@ export {
   type AgentMcpServerHandle,
   type AgentMcpServerOptions,
   type AgentRunStructured,
+  type McpResponseFormat,
 } from "./agent-mcp-server.js";
 export { McpServerConfigError } from "./errors.js";
 export { serveAgentMcpHttp, type AgentMcpHttpServer, type ServeAgentMcpHttpOptions } from "./http.js";

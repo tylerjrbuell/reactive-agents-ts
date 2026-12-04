@@ -2,6 +2,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { secureServe } from "@reactive-agents/runtime-shim";
 import {
   buildAgentMcpServer,
+  checkResponseFormat,
   checkRunTimeoutMs,
   createRunSlots,
   DEFAULT_RUN_TIMEOUT_MS,
@@ -190,6 +191,7 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
   const slots = createRunSlots(options.maxConcurrentRuns);
   // Checked here, once, so a bad value fails at startup rather than inside a request handler.
   checkRunTimeoutMs(options.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS);
+  checkResponseFormat(options.responseFormat ?? "text");
 
   const handle = async (req: Request): Promise<Response> => {
     if (new URL(req.url).pathname !== path) return new Response("Not Found", { status: 404 });

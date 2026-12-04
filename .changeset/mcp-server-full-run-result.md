@@ -1,0 +1,5 @@
+---
+"@reactive-agents/mcp-server": minor
+---
+
+A `run_agent` result is minimal by default and the calling agent asks for more per call. `structuredContent` carries `answer` and, when the executor reports it, `runId`. Two new optional tool arguments (`input` is unchanged and still required): `include`, an array of `receipt`, `tool_calls`, `sources`, `unknowns` and `extra`, adds only the named fields the executor reported; `format` (`"text"` or `"json"`) overrides the server's `responseFormat` for that call, where `"json"` makes the text block the JSON of `structuredContent` so a host that reads only text can pipe it to `jq`. An executor may return `runId`, `receipt` and any `extra` JSON fields in its `structured` object, and the advertised `outputSchema` allows additional properties. A bad `include` or `format` is an `InvalidParams` error that never echoes the value. `responseFormat` is validated at startup and works for `serveAgentMcpHttp` too. Error results stay plain text. The server forwards the executor's `structured` fields as given and does not redact them; the executor decides what it reports.

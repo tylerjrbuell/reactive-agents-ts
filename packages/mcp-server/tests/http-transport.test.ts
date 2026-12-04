@@ -81,6 +81,18 @@ describe("serveAgentMcpHttp", () => {
     expect(card.contents[0]?.uri).toBe("agent://card");
   });
 
+  // RED-ON-CUT: responseFormat must reach the per-request MCP server and be checked at startup.
+  test("responseFormat json works over HTTP; an invalid value is refused at startup", async () => {
+    const server = await start({
+      responseFormat: "json",
+      executor: async () => ({ output: "hi", success: true, structured: { runId: "r9", receipt: { ok: true } } }),
+    });
+    const client = await connectClient(server.url);
+    const result = (await client.callTool({ name: "run_agent", arguments: { input: "x", include: ["receipt"] } })) as CallToolResult;
+    expect(JSON.parse(textOf(result))).toEqual({ answer: "hi", runId: "r9", receipt: { ok: true } });
+    await expect(start({ responseFormat: "yaml" as never })).rejects.toThrow(/responseFormat/);
+  });
+
   test("a non-loopback bind without a token is refused (secureServe)", async () => {
     await expect(start({ hostname: "192.0.2.10" })).rejects.toThrow(/refusing to bind non-loopback/);
   });

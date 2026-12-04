@@ -33,7 +33,19 @@ export interface AgentRunStructured {
   readonly tool_calls?: readonly string[];
   /** What the run could not establish. Empty or absent means nothing was reported as unknown. */
   readonly unknowns?: readonly string[];
+  /** Id of the run, so a host can look the run up in traces. */
+  readonly runId?: string;
+  /** The run's receipt (what ran and how it ended). Any JSON object; passed through unchanged. */
+  readonly receipt?: Readonly<Record<string, unknown>>;
+  /**
+   * Any further JSON-serializable fields to expose. Named fields above win on a key clash,
+   * so `extra` can never overwrite `answer`, `runId` or `receipt`.
+   */
+  readonly extra?: Readonly<Record<string, unknown>>;
 }
+
+/** How a successful run's text content block is rendered. See {@link AgentMcpServerOptions.responseFormat}. */
+export type McpResponseFormat = "text" | "json";
 
 /**
  * Runs the agent on one task. The package never imports the runtime: the host
@@ -89,6 +101,14 @@ export interface AgentMcpServerOptions {
    * {@link MAX_RUN_TIMEOUT_MS}; defaults to {@link DEFAULT_RUN_TIMEOUT_MS}.
    */
   readonly runTimeoutMs?: number;
+  /**
+   * How a successful run's text content block is rendered. `"text"` (default) is the
+   * plain answer. `"json"` is the JSON serialization of `structuredContent` (answer,
+   * runId, receipt and any other reported fields), so a host that reads only text can
+   * pipe it to `jq`. `structuredContent` itself is the same in both modes, and error
+   * results stay plain text.
+   */
+  readonly responseFormat?: McpResponseFormat;
   /**
    * The agent card served at the `agent://card` resource. Defaults to a card built
    * from `name`, `description`, `version`, the tool name and the limits. A host that
@@ -163,6 +183,14 @@ export function checkRunTimeoutMs(ms: number): number {
   return ms;
 }
 
+/** Throws {@link McpServerConfigError} unless `format` is `"text"` or `"json"`; returns it. */
+export function checkResponseFormat(format: string): McpResponseFormat {
+  if (format !== "text" && format !== "json") {
+    throw new McpServerConfigError(`responseFormat must be "text" or "json", got ${JSON.stringify(format)}`);
+  }
+  return format;
+}
+
 /** A counter of in-flight runs, shared by every server built from it. */
 export interface RunSlots {
   /** Takes a slot and returns its release function, or `undefined` when all are taken. */
@@ -197,11 +225,17 @@ function textResult(text: string, isError: boolean): CallToolResult {
   return isError ? { content: [{ type: "text", text }], isError: true } : { content: [{ type: "text", text }] };
 }
 
-/** Advertised `outputSchema`. `answer` is present on every successful run; the other fields only when the run reported them. */
+/**
+ * Advertised `outputSchema`. `answer` is present on every successful run; the other fields only
+ * when the run reported them. Extra fields are allowed (`additionalProperties`).
+ */
 const OUTPUT_SCHEMA: NonNullable<Tool["outputSchema"]> = {
   type: "object",
+  additionalProperties: true,
   properties: {
     answer: { type: "string", description: "The answer in plain language." },
+    runId: { type: "string", description: "Id of the run, when reported." },
+    receipt: { type: "object", additionalProperties: true, description: "The run's receipt, when reported." },
     sources: { type: "array", items: { type: "string" }, description: "Sources the answer relies on, when reported." },
     tool_calls: { type: "array", items: { type: "string" }, description: "Names of the tools the run called, in order." },
     unknowns: { type: "array", items: { type: "string" }, description: "What the run could not establish." },
@@ -209,15 +243,60 @@ const OUTPUT_SCHEMA: NonNullable<Tool["outputSchema"]> = {
   required: ["answer"],
 };
 
-/** `structuredContent` for a successful run. Optional fields are copied only when the executor set them. */
-function structuredOf(result: { readonly output: string; readonly structured?: AgentRunStructured }): Record<string, unknown> {
+/** Heavy result fields a caller may request per call through the `include` argument. */
+export const INCLUDE_FIELDS = ["receipt", "tool_calls", "sources", "unknowns", "extra"] as const;
+
+/** One value of the `include` argument. */
+export type IncludeField = (typeof INCLUDE_FIELDS)[number];
+
+/** Per-call options parsed from the tool arguments. */
+interface CallOptions {
+  readonly include: ReadonlySet<IncludeField>;
+  readonly format: McpResponseFormat;
+}
+
+/**
+ * `structuredContent` for a successful run: `answer` and `runId` (when reported) always; every
+ * other field only when the caller named it in `include`. Unreported fields are never invented.
+ */
+function structuredOf(
+  result: { readonly output: string; readonly structured?: AgentRunStructured },
+  include: ReadonlySet<IncludeField>,
+): Record<string, unknown> {
   const s = result.structured;
   return {
+    ...(include.has("extra") ? s?.extra : undefined),
     answer: s?.answer ?? result.output,
-    ...(s?.sources === undefined ? {} : { sources: [...s.sources] }),
-    ...(s?.tool_calls === undefined ? {} : { tool_calls: [...s.tool_calls] }),
-    ...(s?.unknowns === undefined ? {} : { unknowns: [...s.unknowns] }),
+    ...(s?.runId === undefined ? {} : { runId: s.runId }),
+    ...(!include.has("receipt") || s?.receipt === undefined ? {} : { receipt: s.receipt }),
+    ...(!include.has("sources") || s?.sources === undefined ? {} : { sources: [...s.sources] }),
+    ...(!include.has("tool_calls") || s?.tool_calls === undefined ? {} : { tool_calls: [...s.tool_calls] }),
+    ...(!include.has("unknowns") || s?.unknowns === undefined ? {} : { unknowns: [...s.unknowns] }),
   };
+}
+
+const invalidArguments = (what: string): McpError => new McpError(ErrorCode.InvalidParams, `Invalid arguments: ${what}`);
+
+/**
+ * The optional `include` and `format` arguments. A bad value is an `InvalidParams` protocol
+ * error that never echoes the value back. Absent means: no extra fields, the server's format.
+ */
+function callOptionsOf(args: Record<string, unknown> | undefined, serverFormat: McpResponseFormat): CallOptions {
+  const rawInclude = args?.["include"];
+  const include = new Set<IncludeField>();
+  if (rawInclude !== undefined) {
+    if (!Array.isArray(rawInclude)) throw invalidArguments("`include` must be an array");
+    for (const item of rawInclude) {
+      const field = INCLUDE_FIELDS.find((f) => f === item);
+      if (field === undefined) throw invalidArguments("`include` has an unsupported entry");
+      include.add(field);
+    }
+  }
+  const rawFormat = args?.["format"];
+  if (rawFormat !== undefined && rawFormat !== "text" && rawFormat !== "json") {
+    throw invalidArguments("`format` must be \"text\" or \"json\"");
+  }
+  return { include, format: rawFormat ?? serverFormat };
 }
 
 /** The card a server serves when the host supplies none: identity, the tool, and the limits. */
@@ -250,10 +329,11 @@ async function runWithBudget(args: {
   readonly input: string;
   readonly caller: AbortSignal;
   readonly runTimeoutMs: number;
+  readonly options: CallOptions;
   readonly onError: (error: unknown) => void;
   readonly release: () => void;
 }): Promise<CallToolResult> {
-  const { executor, input, caller, runTimeoutMs, onError, release } = args;
+  const { executor, input, caller, runTimeoutMs, options, onError, release } = args;
   const report = (error: unknown): void => {
     try {
       onError(error);
@@ -270,9 +350,10 @@ async function runWithBudget(args: {
   const run = (async (): Promise<CallToolResult> => {
     try {
       const result = await executor(input, { signal: controller.signal });
-      return result.success
-        ? { content: [{ type: "text", text: result.output }], structuredContent: structuredOf(result) }
-        : textResult(result.output, true);
+      if (!result.success) return textResult(result.output, true);
+      const structuredContent = structuredOf(result, options.include);
+      const text = options.format === "json" ? JSON.stringify(structuredContent) : result.output;
+      return { content: [{ type: "text", text }], structuredContent };
     } catch (error) {
       report(error);
       return textResult(RUN_FAILED_MESSAGE, true);
@@ -308,8 +389,11 @@ async function runWithBudget(args: {
  *   gets the "Server busy" tool error.
  * - A run past `runTimeoutMs` aborts its `signal` and gets the "Agent run timed out"
  *   tool error; its slot is freed.
- * - `success: true` also carries `structuredContent` (`{ answer, sources?, tool_calls?,
- *   unknowns? }`, matching the advertised `outputSchema`). The text `output` is unchanged.
+ * - `success: true` also carries `structuredContent`: `{ answer, runId? }` by default. The caller
+ *   adds `receipt`, `tool_calls`, `sources`, `unknowns` or `extra` fields by naming them in the
+ *   `include` argument (matching the advertised `outputSchema`). The text is the plain `output`,
+ *   or the JSON of `structuredContent` when the call's `format` argument (default: the
+ *   `responseFormat` option) is `"json"`. A bad `include` or `format` is an `InvalidParams` error.
  * - The server exposes an `agent://card` resource (`resources/read`): the `card` option
  *   when given, else name, description, version, tool and limits.
  * - Missing, empty or non-string `input`, or an unknown tool or resource name, is an MCP
@@ -339,12 +423,15 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
   const toolName = options.toolName ?? DEFAULT_TOOL_NAME;
   const version = options.version ?? PACKAGE_VERSION;
   const runTimeoutMs = checkRunTimeoutMs(options.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS);
+  const responseFormat = checkResponseFormat(options.responseFormat ?? "text");
   const maxRuns = options.maxConcurrentRuns ?? DEFAULT_MAX_CONCURRENT_RUNS;
   const card = options.card ?? defaultCard(options, toolName, version, maxRuns, runTimeoutMs);
   const tool: Tool = {
     name: toolName,
     title: options.name,
-    description: `${options.description}\n\n${limitsSentence(maxRuns, runTimeoutMs)}`,
+    description:
+      `${options.description}\n\n${limitsSentence(maxRuns, runTimeoutMs)}\n\n` +
+      `Returns answer and runId; ask for more with include (${INCLUDE_FIELDS.join(", ")}) and set format to json for a JSON text block.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -352,6 +439,16 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
           type: "string",
           minLength: INPUT_MIN_LENGTH,
           description: "The task or question for the agent, in plain language.",
+        },
+        include: {
+          type: "array",
+          items: { type: "string", enum: [...INCLUDE_FIELDS] },
+          description: "Extra result fields to return; default none (answer and runId only).",
+        },
+        format: {
+          type: "string",
+          enum: ["text", "json"],
+          description: "Text block as plain answer or as the result JSON.",
         },
       },
       required: ["input"],
@@ -382,9 +479,10 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
     // The requested name is caller input: never echo it back.
     if (request.params.name !== toolName) throw new McpError(ErrorCode.InvalidParams, "Unknown tool");
     const input = inputOf(request.params.arguments);
+    const callOptions = callOptionsOf(request.params.arguments, responseFormat);
     const release = slots.tryAcquire();
     if (release === undefined) return textResult(BUSY_MESSAGE, true);
-    return runWithBudget({ executor, input, caller: extra.signal, runTimeoutMs, onError, release });
+    return runWithBudget({ executor, input, caller: extra.signal, runTimeoutMs, options: callOptions, onError, release });
   });
 
   return {

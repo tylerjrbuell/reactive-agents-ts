@@ -372,7 +372,146 @@ describe("createAgentMcpServer", () => {
       const { client } = await connect({ executor: async () => ({ output: "", success: true }) });
       const schema = (await client.listTools()).tools[0]?.outputSchema;
       expect(schema?.required).toEqual(["answer"]);
-      expect(Object.keys(schema?.properties ?? {}).sort()).toEqual(["answer", "sources", "tool_calls", "unknowns"]);
+      expect(Object.keys(schema?.properties ?? {}).sort()).toEqual(["answer", "receipt", "runId", "sources", "tool_calls", "unknowns"]);
+      expect(schema?.additionalProperties).toBe(true);
+    });
+
+    const fullRun: AgentExecutor = async () => ({
+      output: "Paris",
+      success: true,
+      structured: {
+        runId: "run-1",
+        receipt: { verified: true, steps: 3, nested: { a: [1, 2] } },
+        extra: { cost: 0.002, answer: "must not win" },
+      },
+    });
+
+    const everything: AgentExecutor = async () => ({
+      output: "Paris",
+      success: true,
+      structured: {
+        runId: "run-1",
+        receipt: { verified: true },
+        sources: ["atlas.md"],
+        tool_calls: ["search"],
+        unknowns: ["population"],
+        extra: { cost: 0.002 },
+      },
+    });
+    const call = async (
+      client: Client,
+      args: Record<string, unknown>,
+    ): Promise<CallToolResult> => (await client.callTool({ name: "run_agent", arguments: { input: "x", ...args } })) as CallToolResult;
+
+    // RED-ON-CUT: making structuredOf ignore `include` (always full, or never full) turns these red.
+    // The real SDK Client validates structuredContent against the advertised outputSchema in callTool,
+    // so a schema/payload mismatch for any combination throws here.
+    test("default is minimal: answer and runId only, however much the executor reports", async () => {
+      const { client } = await connect({ executor: everything });
+      const result = await call(client, {});
+      expect(result.isError).toBeUndefined();
+      expect(result.structuredContent).toEqual({ answer: "Paris", runId: "run-1" });
+      expect(textOf(result)).toBe("Paris");
+    });
+
+    test.each([
+      ["receipt", { receipt: { verified: true } }],
+      ["tool_calls", { tool_calls: ["search"] }],
+      ["sources", { sources: ["atlas.md"] }],
+      ["unknowns", { unknowns: ["population"] }],
+      ["extra", { cost: 0.002 }],
+    ] as const)("include [%s] adds only that field", async (field, added) => {
+      const { client } = await connect({ executor: everything });
+      const result = await call(client, { include: [field] });
+      expect(result.structuredContent).toEqual({ answer: "Paris", runId: "run-1", ...added });
+    });
+
+    test("every include together, and an empty include, validate against outputSchema", async () => {
+      const { client } = await connect({ executor: everything });
+      const all = await call(client, { include: ["receipt", "tool_calls", "sources", "unknowns", "extra", "receipt"] });
+      expect(all.structuredContent).toEqual({
+        answer: "Paris",
+        runId: "run-1",
+        receipt: { verified: true },
+        sources: ["atlas.md"],
+        tool_calls: ["search"],
+        unknowns: ["population"],
+        cost: 0.002,
+      });
+      expect((await call(client, { include: [] })).structuredContent).toEqual({ answer: "Paris", runId: "run-1" });
+    });
+
+    test("include never invents a field the executor did not report; extra cannot overwrite answer", async () => {
+      const { client } = await connect({ executor: fullRun });
+      const result = await call(client, { include: ["sources", "extra"] });
+      expect(result.structuredContent).toEqual({ answer: "Paris", runId: "run-1", cost: 0.002 });
+    });
+
+    test.each([
+      ["include not an array", { include: "receipt" }],
+      ["include entry unknown", { include: ["receipt", "secret-probe"] }],
+      ["include entry not a string", { include: [1] }],
+      ["format unknown", { format: "yaml-probe" }],
+      ["format not a string", { format: 5 }],
+    ])("bad value (%s) is InvalidParams, never echoed, and the executor does not run", async (_name, args) => {
+      let runs = 0;
+      const { client } = await connect({ executor: async () => (runs++, { output: "x", success: true }) });
+      const error = await call(client, args).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(String(error)).toMatch(/Invalid arguments/);
+      expect(String(error)).not.toContain("probe");
+      expect(runs).toBe(0);
+    });
+
+    test("format json per call: the text block parses to the same object as structuredContent", async () => {
+      const { client } = await connect({ executor: everything });
+      const result = await call(client, { format: "json", include: ["receipt"] });
+      expect(JSON.parse(textOf(result))).toEqual(result.structuredContent);
+      expect(JSON.parse(textOf(result))).toHaveProperty("receipt", { verified: true });
+    });
+
+    test("per-call format text overrides a server responseFormat json, and the reverse", async () => {
+      const { client } = await connect({ executor: everything, responseFormat: "json" });
+      expect(textOf(await call(client, {}))).toBe(JSON.stringify({ answer: "Paris", runId: "run-1" }));
+      expect(textOf(await call(client, { format: "text" }))).toBe("Paris");
+    });
+
+    test("the tool advertises include and format in its inputSchema and description", async () => {
+      const { client } = await connect({ executor: everything });
+      const tool = (await client.listTools()).tools[0];
+      expect(tool?.inputSchema.required).toEqual(["input"]);
+      expect(Object.keys(tool?.inputSchema.properties ?? {}).sort()).toEqual(["format", "include", "input"]);
+      expect(tool?.description).toContain("include");
+    });
+
+    test("responseFormat json: the text block parses to the same object as structuredContent", async () => {
+      const { client } = await connect({ executor: fullRun, responseFormat: "json" });
+      const result = await call(client, {});
+      expect(JSON.parse(textOf(result))).toEqual(result.structuredContent);
+      expect(JSON.parse(textOf(result))).toHaveProperty("runId", "run-1");
+    });
+
+    test("responseFormat json leaves errors as plain text", async () => {
+      const { client } = await connect({
+        executor: async () => ({ output: "declined", success: false }),
+        responseFormat: "json",
+      });
+      const result = (await client.callTool({ name: "run_agent", arguments: { input: "x" } })) as CallToolResult;
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe("declined");
+    });
+
+    test("default responseFormat is text: the plain answer, even when run data is reported", async () => {
+      const { client } = await connect({ executor: fullRun });
+      const result = (await client.callTool({ name: "run_agent", arguments: { input: "x" } })) as CallToolResult;
+      expect(textOf(result)).toBe("Paris");
+    });
+
+    test("an invalid responseFormat fails at startup", () => {
+      const executor: AgentExecutor = async () => ({ output: "", success: true });
+      expect(() => createAgentMcpServer({ name: "n", description: "d", executor, responseFormat: "yaml" as never })).toThrow(/responseFormat/);
     });
 
     // The original {output, success} contract: text unchanged, structuredContent added.
@@ -384,7 +523,7 @@ describe("createAgentMcpServer", () => {
       expect(result.structuredContent).toEqual({ answer: "Paris" });
     });
 
-    test("reported fields pass through; unreported fields are not invented", async () => {
+    test("requested fields pass through; unreported fields are not invented", async () => {
       const { client } = await connect({
         executor: async () => ({
           output: "Paris, per the atlas.",
@@ -392,7 +531,10 @@ describe("createAgentMcpServer", () => {
           structured: { sources: ["atlas.md"], tool_calls: ["search"] },
         }),
       });
-      const result = (await client.callTool({ name: "run_agent", arguments: { input: "x" } })) as CallToolResult;
+      const result = (await client.callTool({
+        name: "run_agent",
+        arguments: { input: "x", include: ["sources", "tool_calls", "unknowns"] },
+      })) as CallToolResult;
       expect(result.structuredContent).toEqual({
         answer: "Paris, per the atlas.",
         sources: ["atlas.md"],
