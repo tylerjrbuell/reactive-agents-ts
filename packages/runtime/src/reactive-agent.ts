@@ -35,7 +35,7 @@ import { buildRunTaskEffect, type RunTaskDeps, type RunTaskEffectOptions } from 
 import { makeSessionHistoryStore } from './agent/session-store.js'
 import { startStreamPump, streamCancelledTail } from './agent/stream-pump.js'
 import { makeRunHandle } from './agent/run-handle.js'
-import { makeSteerableRuns } from './engine/steerable-runs.js'
+import { processSteerableRuns } from './engine/steerable-runs.js'
 import type { SteeringReceipt } from './engine/steering-queue.js'
 import { armAbortTerminal, bareBuilderFailure, driveApprovals, mapRunBoundaryError, publishAgentTerminated, runAbortSignal, type RunSignalOption } from './agent/run-contract.js'
 import { serveA2AFacade, serveMcpFacade, type ServeA2AHandle, type ServeA2AOptions, type ServeDeps, type ServeMcpHandle, type ServeMcpOptions, type ServeMcpStdioHandle, type ServeMcpStdioOptions } from './agent/serve-facade.js'
@@ -1009,7 +1009,7 @@ export class ReactiveAgent<TOut = unknown> {
         return runDurableRun({ durableResume: this._durableResume!, agentId: this.agentId, runtime: this.runtime, steerable: this._steerable, buildRunTaskEffect: (i, o) => this.buildRunTaskEffect(i, o) }, params)
     }
 
-    private readonly _steerable = makeSteerableRuns()
+    private readonly _steerable = processSteerableRuns()
     /** Queue a steering message onto the live run `runId` (its task id, or durable run id); the kernel applies it before its next model call. See `RunHandle.steer`; `{ accepted: false, reason: 'no-live-run' }` when no run is live under that id. Untrusted input (channels, A2A) must be authenticated first. */
     steer(runId: string, text: string): SteeringReceipt { return this._steerable.steer(runId, text) }
 
