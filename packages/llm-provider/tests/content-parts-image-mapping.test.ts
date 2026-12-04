@@ -339,6 +339,8 @@ describe("seam: Gemini image mapping", () => {
     const { contents, degraded } = toGeminiContents(
       [
         { role: "user", content: [urlJpeg] },
+        // The result follows its call (an orphan functionResponse is demoted to text).
+        { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "screenshot", input: {} }] },
         { role: "tool", toolCallId: "t1", toolName: "screenshot", content: [urlJpeg] },
       ],
       IMAGES_ALLOWED,
@@ -346,6 +348,10 @@ describe("seam: Gemini image mapping", () => {
     const urlStub = "[image omitted: image/jpeg, remote url; provider accepts inline base64 images only]";
     expect(contents).toEqual([
       { role: "user", parts: [{ text: urlStub }] },
+      {
+        role: "model",
+        parts: [{ functionCall: { name: "screenshot", args: {} }, thoughtSignature: "skip_thought_signature_validator" }],
+      },
       { role: "user", parts: [{ functionResponse: { name: "screenshot", response: { content: urlStub } } }] },
     ]);
     expect(degraded.map((d) => [d.role, d.reason])).toEqual([

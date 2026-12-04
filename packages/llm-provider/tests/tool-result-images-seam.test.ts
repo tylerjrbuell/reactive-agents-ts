@@ -119,9 +119,18 @@ describe("seam: LiteLLM tool-result images", () => {
 
 describe("seam: Gemini tool-result images", () => {
   it("a tool image reaches the model as inlineData in a follow-up user content", () => {
-    const { contents, degraded } = toGeminiContents([shot], IMAGES_ALLOWED);
+    // The result follows its call (an orphan functionResponse is demoted to text).
+    const callShot: LLMMessage = {
+      role: "assistant",
+      content: [{ type: "tool_use", id: "t1", name: "screenshot", input: {} }],
+    };
+    const { contents, degraded } = toGeminiContents([callShot, shot], IMAGES_ALLOWED);
     expect(degraded).toEqual([]);
     expect(contents).toEqual([
+      {
+        role: "model",
+        parts: [{ functionCall: { name: "screenshot", args: {} }, thoughtSignature: "skip_thought_signature_validator" }],
+      },
       { role: "user", parts: [{ functionResponse: { name: "screenshot", response: { content: `captured ${MOVED}` } } }] },
       { role: "user", parts: [{ text: LABEL }, { inlineData: { mimeType: "image/png", data: "iVBORw0KGgo=" } }] },
     ]);

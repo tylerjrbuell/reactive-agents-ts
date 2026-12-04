@@ -12,6 +12,7 @@ import {
   type ImageWireRules,
 } from "../content-parts.js";
 import { relocateToolImages } from "../tool-result-images.js";
+import { repairGeminiContents } from "./gemini-contents-repair.js";
 import { ensureFunctionCallSignature } from "./gemini-thought-signatures.js";
 
 // Gemini message conversion (moved out of gemini.ts, Plan 9 Phase 4 stage C).
@@ -94,6 +95,8 @@ export const toGeminiContents = (
   const relocated = relocateToolImages(input, policy, GEMINI_IMAGE_RULES);
   const messages = relocated.messages;
   const degraded: DegradedPart[] = [...relocated.degraded];
+  // Tool name by call id, for tool results that carry only `toolCallId`.
+  const callNameById = new Map<string, string>();
 
   for (const msg of messages) {
     if (msg.role === "system") continue; // handled via config.systemInstruction
@@ -111,7 +114,7 @@ export const toGeminiContents = (
         role: "user",
         parts: [{
           functionResponse: {
-            name: msg.toolName ?? "unknown_tool",
+            name: msg.toolName ?? callNameById.get(msg.toolCallId) ?? "unknown_tool",
             response: { content },
           },
         }],
@@ -129,6 +132,7 @@ export const toGeminiContents = (
         if (block.type === "text") {
           parts.push({ text: block.text });
         } else if (block.type === "tool_use") {
+          callNameById.set(block.id, block.name);
           const signature = signatureFor(block.id);
           parts.push({
             functionCall: { name: block.name, args: block.input },
@@ -159,5 +163,5 @@ export const toGeminiContents = (
     }
   }
 
-  return { contents: result, degraded };
+  return { contents: repairGeminiContents(result), degraded };
 };

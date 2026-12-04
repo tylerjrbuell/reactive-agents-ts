@@ -33,7 +33,13 @@ import { clampOutputBudget } from "../params/output-budget.js";
 import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
 import { mapStopReason, reportedStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations } from "../content-parts.js";
-import { GEMINI_INPUT_MODALITIES, geminiContentPolicy, toGeminiContents } from "./gemini-messages.js";
+import {
+  GEMINI_INPUT_MODALITIES,
+  geminiContentPolicy,
+  toGeminiContents,
+  type GeminiContent,
+} from "./gemini-messages.js";
+import { summarizeGeminiRequestShape } from "./gemini-contents-repair.js";
 import {
   makeThoughtSignatureStore,
   newGeminiToolCallId,
@@ -300,6 +306,28 @@ export const GeminiProviderLive = Layer.effect(
     const key = resolveProviderApiKey(config.providerConfig, config.googleApiKey);
     const toEffectError = (error: unknown, model?: string): LLMErrors =>
       mapProviderError(error, "gemini", model, key.source);
+    // A 400 carries a one-line request shape (roles, tool count, thinking) so
+    // an INVALID_ARGUMENT can be traced without the request body.
+    const toShapedError = (
+      error: unknown,
+      model: string,
+      contents: readonly GeminiContent[],
+      cfg: Record<string, unknown>,
+    ): LLMErrors => {
+      const mapped = toEffectError(error, model);
+      // The SDK error's `status` is not always numeric; the message names it too.
+      if (mapped._tag !== "LLMError") return mapped;
+      if (mapped.status !== 400 && !/INVALID_ARGUMENT|"code":\s*400/.test(mapped.message)) return mapped;
+      return new LLMError({
+        message: `${mapped.message} [request shape: ${summarizeGeminiRequestShape(model, contents, cfg)}]`,
+        provider: mapped.provider,
+        cause: mapped.cause,
+        errorClass: mapped.errorClass,
+        retryable: mapped.retryable,
+        status: mapped.status,
+        learnedLimit: mapped.learnedLimit,
+      });
+    };
     // Thought signatures Gemini returned, keyed by the tool-call ids this
     // instance generated; replayed on later requests (gemini-thought-signatures.ts).
     const signatures = makeThoughtSignatureStore();
@@ -377,22 +405,23 @@ export const GeminiProviderLive = Layer.effect(
           const systemPrompt =
             extractSystemPrompt(request.messages) ?? request.systemPrompt;
 
+          const requestCfg = buildGeminiConfig({
+            model,
+            maxTokens: request.maxTokens,
+            temperature: request.temperature,
+            systemPrompt,
+            stopSequences: request.stopSequences,
+            tools: request.tools,
+            toolChoice: request.toolChoice,
+            thinking: request.thinking,
+          });
           const response = yield* Effect.tryPromise({
             // `signal` fires when the fiber is interrupted; the SDK's
             // `abortSignal` config cancels the HTTP request.
             try: (signal) =>
               thinkingFallback.run(
                 model,
-                buildGeminiConfig({
-                  model,
-                  maxTokens: request.maxTokens,
-                  temperature: request.temperature,
-                  systemPrompt,
-                  stopSequences: request.stopSequences,
-                  tools: request.tools,
-                  toolChoice: request.toolChoice,
-                  thinking: request.thinking,
-                }),
+                requestCfg,
                 (cfg) =>
                   client.models.generateContent({
                     model,
@@ -400,7 +429,7 @@ export const GeminiProviderLive = Layer.effect(
                     config: { ...cfg, abortSignal: signal },
                   }),
               ),
-            catch: toEffectError,
+            catch: (error) => toShapedError(error, model, contents, requestCfg),
           });
 
           // Mirror the streaming path: don't paper over non-OK finishReasons.
@@ -738,7 +767,15 @@ export const GeminiProviderLive = Layer.effect(
                 // Our own cancellation, not a provider fault.
                 if (signal.aborted) return;
                 // Hotfix 0.5-5: normalize stream errors (parity with complete()).
-                emit.fail(toEffectError(error, model));
+                emit.fail(toShapedError(error, model, contents, buildGeminiConfig({
+                  model,
+                  maxTokens: request.maxTokens,
+                  temperature: request.temperature,
+                  systemPrompt,
+                  tools: request.tools,
+                  toolChoice: request.toolChoice,
+                  thinking: request.thinking,
+                })));
               }
             })();
           }));
