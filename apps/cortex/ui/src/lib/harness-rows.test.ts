@@ -74,6 +74,15 @@ describe("harnessRowOf (one rule per kind)", () => {
     expect(harnessRowOf(ev({ kind: "verifier-verdict", verified: true, summary: "final-answer: 12 checks passed", terminal: true, action: "final-answer", source: "kernel", checks: [] }), 4)).toMatchObject({ kind: "verifier", severity: "info" });
   });
 
+  test("verifier: a warn-only verdict is a warning row, never bad; reject and a missing severity stay bad", () => {
+    const base = { kind: "verifier-verdict", verified: false, summary: "1 check warned", terminal: true, action: "final-answer", source: "runtime" };
+    const warn = harnessRowOf(ev({ ...base, severity: "warn", checks: [{ name: "a", passed: false, severity: "warn" }] }), 4);
+    expect(warn).toMatchObject({ kind: "verifier", severity: "warn" });
+    expect(warn?.title).toContain("Verified with warnings");
+    expect(harnessRowOf(ev({ ...base, severity: "reject", checks: [] }), 4)).toMatchObject({ severity: "bad" });
+    expect(harnessRowOf(ev({ ...base, checks: [] }), 4)).toMatchObject({ severity: "bad" });
+  });
+
   test("unknown kinds, unknown decision types and partial payloads are ignored, never thrown", () => {
     expect(harnessRowOf(ev({ kind: "entropy-scored" }), 1)).toBeUndefined();
     expect(harnessRowOf(ev({ kind: "decision-evaluated", decisionType: "something-new", reason: "x" }), 1)).toBeUndefined();

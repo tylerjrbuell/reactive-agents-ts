@@ -290,6 +290,8 @@ export {
   safetySummaryOf,
   safetyPlaceLabel,
   safetyPlaceOfPhase,
+  verdictReadingOf,
+  type VerdictReading,
   type SafetyKind,
   type SafetyTone,
   type SafetyPhase,

@@ -187,8 +187,30 @@ function outputFlagOf(p: Record<string, unknown>): Body {
   };
 }
 
+/** How a verifier verdict reads: it `passed`, it `warned` (advisory checks only, never gated), or it `rejected`. */
+export type VerdictReading = "passed" | "warned" | "rejected";
+
+/**
+ * Read a `VerifierVerdictEmitted` payload (or a trace `verifier-verdict` event). `verified: false` with
+ * event severity `warn` means only advisory checks failed: the run was not gated, so it reads `warned`.
+ * With no event severity, the verdict is `warned` only when every failed check carries severity `warn`.
+ * `reject`, `escalate`, a mix, and old events without severity read `rejected`.
+ */
+export function verdictReadingOf(p: {
+  readonly verified?: unknown;
+  readonly severity?: unknown;
+  readonly checks?: unknown;
+}): VerdictReading {
+  if (p.verified === true) return "passed";
+  if (p.severity === "warn") return "warned";
+  if (p.severity !== undefined) return "rejected";
+  const failed = Array.isArray(p.checks) ? (p.checks as { passed?: unknown; severity?: unknown }[]).filter((c) => c.passed === false) : [];
+  return failed.length > 0 && failed.every((c) => c.severity === "warn") ? "warned" : "rejected";
+}
+
 function verdictOf(p: Record<string, unknown>): Body {
-  const verified = p.verified === true;
+  const reading = verdictReadingOf(p);
+  const verified = reading === "passed";
   const summary = str(p.summary);
   const checks = Array.isArray(p.checks) ? (p.checks as { name?: unknown; passed?: unknown; reason?: unknown }[]) : [];
   const failed = checks.filter((c) => c.passed === false).map((c) => {
@@ -197,6 +219,9 @@ function verdictOf(p: Record<string, unknown>): Body {
     return n ? (r ? `${words(n)}: ${r}` : words(n)) : r;
   }).filter((x): x is string => x !== undefined);
   const who = p.source === "runtime" ? "The result check" : "The verifier";
+  if (reading === "warned") {
+    return { kind: "verifier", tone: "warn", title: "Verified with warnings", ...(failed.length > 0 || summary ? { detail: failed.length > 0 ? failed.join(" · ") : (summary as string) } : {}) };
+  }
   return verified
     ? { kind: "verifier", tone: "ok", title: `${who} passed the answer`, ...(summary ? { detail: summary } : {}) }
     : {

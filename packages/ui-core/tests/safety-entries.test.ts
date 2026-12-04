@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { safetyEntriesOf, safetyPlaceLabel, safetyPlaceOfPhase, safetySummaryOf, SAFETY_EVENT_TAGS, safetyBodyOf } from "../src/index.js";
+import { safetyEntriesOf, safetyPlaceLabel, safetyPlaceOfPhase, safetySummaryOf, SAFETY_EVENT_TAGS, safetyBodyOf, verdictReadingOf } from "../src/index.js";
 
 let t = 0;
 const ev = (type: string, payload: Record<string, unknown> = {}) => ({ type, payload, ts: ++t });
@@ -46,6 +46,36 @@ describe("safety entries: what stepped in, in plain words", () => {
       title: "The verifier rejected the answer",
       detail: "evidence: no source",
     });
+  });
+
+  it("a warn-only verdict reads as verified with warnings, never as a rejection", () => {
+    const warn = safetyBodyOf("VerifierVerdictEmitted", {
+      verified: false,
+      terminal: true,
+      source: "runtime",
+      severity: "warn",
+      summary: "1 check warned",
+      checks: [{ name: "output-not-fabricated-listed-entities", passed: false, severity: "warn", reason: "Acme not in sources" }, { name: "x", passed: true }],
+    });
+    expect(warn).toMatchObject({ kind: "verifier", tone: "warn", title: "Verified with warnings" });
+    expect(warn?.detail).toBe("output not fabricated listed entities: Acme not in sources");
+    expect(warn?.title).not.toMatch(/reject|fail/i);
+    // Per-check severity alone (no event severity) reads the same when every failed check only warned.
+    expect(safetyBodyOf("VerifierVerdictEmitted", { verified: false, terminal: true, checks: [{ name: "a", passed: false, severity: "warn" }] })).toMatchObject({ tone: "warn", title: "Verified with warnings" });
+    // reject / escalate, a mixed failure, and an event with no severity keep today's reading.
+    for (const severity of ["reject", "escalate"]) {
+      expect(safetyBodyOf("VerifierVerdictEmitted", { verified: false, terminal: true, severity, checks: [{ name: "a", passed: false, severity }] })).toMatchObject({ tone: "bad", title: "The verifier rejected the answer" });
+    }
+    expect(safetyBodyOf("VerifierVerdictEmitted", { verified: false, terminal: true, checks: [{ name: "a", passed: false, severity: "warn" }, { name: "b", passed: false, severity: "reject" }] })).toMatchObject({ tone: "bad", title: "The verifier rejected the answer" });
+    expect(safetyBodyOf("VerifierVerdictEmitted", { verified: false, terminal: true, checks: [{ name: "a", passed: false }] })).toMatchObject({ tone: "bad", title: "The verifier rejected the answer" });
+    expect(safetyBodyOf("VerifierVerdictEmitted", { verified: true, severity: "pass" })).toMatchObject({ tone: "ok" });
+  });
+
+  it("a verdict's reading helper names passed, warned and rejected", () => {
+    expect(verdictReadingOf({ verified: true })).toBe("passed");
+    expect(verdictReadingOf({ verified: false, severity: "warn" })).toBe("warned");
+    expect(verdictReadingOf({ verified: false, severity: "reject" })).toBe("rejected");
+    expect(verdictReadingOf({ verified: false })).toBe("rejected");
   });
 
   it("a passed verdict is listed but never counted; a budget signal that is ok is not an entry", () => {

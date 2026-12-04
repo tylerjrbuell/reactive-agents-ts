@@ -14,6 +14,7 @@
  * chat trace's tracer JSONL) finish their rows through {@link withHarnessRows}.
  */
 import type { TraceEvent } from "@reactive-agents/trace";
+import { verdictReadingOf } from "@reactive-agents/ui-core";
 import type { TimelineRow } from "./stores/timeline-filter.js";
 
 /** What kind of harness step a row reports. */
@@ -117,6 +118,9 @@ const RULES: {
   "guard-fired": guardRule,
   "verifier-verdict": (e) => {
     if (typeof e.verified !== "boolean") return undefined;
+    // `severity` is on the event the framework publishes; the trace type may not list it yet.
+    const reading = verdictReadingOf(e as typeof e & { readonly severity?: unknown });
+    if (reading === "warned") return { kind: "verifier", severity: "warn", reason: clip(`Verified with warnings${text(e.summary) ? `: ${text(e.summary)}` : ""}`, 200) };
     const summary = text(e.summary) || (e.verified ? "passed" : "did not pass");
     return { kind: "verifier", severity: e.verified ? "info" : "bad", reason: clip(summary, 200) };
   },
