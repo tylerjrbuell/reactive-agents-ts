@@ -248,6 +248,22 @@ describe("every pass records its SHA; readers report a mixed-SHA file", () => {
     expect(describeBehaviorDiff(a, c, null)).toContain("UNKNOWN")
   })
 
+  it("behaviorDiff from a subdirectory cwd (the real entry point) still sees repo-relative behavior paths", () => {
+    const { root, a, b, c } = fixtureRepo()
+    const sub = join(root, "packages", "benchmarks", "src")
+    mkdirSync(sub, { recursive: true })
+    expect(behaviorDiff(a, c, sub)).toEqual(["packages/reasoning"])
+    expect(behaviorDiff(a, b, sub)).toEqual([])
+    expect(behaviorDiff(a, a, sub)).toEqual([])
+    expect(behaviorDiff(a, "0".repeat(40), sub)).toBeNull()
+    expect(behaviorDiff(a, c, join(root, "no-such-dir"))).toBeNull()
+  })
+
+  it("behaviorDiff ignores a commit that changes only a file outside BEHAVIOR_PATHS", () => {
+    const { root, a, b } = fixtureRepo()
+    expect(behaviorDiff(a, b, join(root, "wiki"))).toEqual([])
+  })
+
   it("one SHA: no report", () => {
     expect(mixedShaReport([{ file: "/x/off.json", gitSha: "a1", cells: [{ cellId: "c1", gitSha: "a1" }, { cellId: "c2" }] }])).toBeNull()
   })

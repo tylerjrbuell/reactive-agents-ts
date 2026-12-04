@@ -117,7 +117,12 @@ export function dirtyBehaviorPackages(dir: string = CODE_DIR): string[] {
  */
 export function behaviorDiff(a: string, b: string, dir: string = CODE_DIR): string[] | null {
   if (a === b) return []
-  const out = git(dir, ["diff", "--name-only", a, b, "--", ...BEHAVIOR_PATHS])
+  // BEHAVIOR_PATHS are repo-relative: run from the toplevel, because from a
+  // subdirectory (CODE_DIR is packages/benchmarks/src) git resolves them
+  // against that subdirectory, matches nothing, and every pair reads "identical".
+  const top = git(dir, ["rev-parse", "--show-toplevel"])
+  if (top === null) return null
+  const out = git(top, ["diff", "--name-only", a, b, "--", ...BEHAVIOR_PATHS])
   if (out === null) return null
   return [...new Set(out.split("\n").filter((l) => l.length > 0).map((f) => behaviorPackageOf(f) ?? f))].sort()
 }
