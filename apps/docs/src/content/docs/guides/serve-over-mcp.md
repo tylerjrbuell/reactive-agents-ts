@@ -14,7 +14,7 @@ related:
   - reference/agent-file
 ---
 
-Any Reactive Agents agent can run as an [MCP](https://modelcontextprotocol.io) server. An MCP host such as Claude Code, Cursor or Codex then sees one tool, `run_agent`, with one string argument, `input`. Each call runs the agent once (`agent.run(input)`) and returns its answer as the tool result.
+Any Reactive Agents agent can run as an [MCP](https://modelcontextprotocol.io) server. An MCP host such as Claude Code, Cursor or Codex then sees one tool, `run_agent`, whose one required argument is the string `input`. Each call runs the agent once and returns its answer as the tool result. The call can also ask for more of the run's data and, with an opt-in, a second tool lets a caller [steer a live run](#steer-a-live-run).
 
 This is the opposite direction from [MCP tools](/guides/tools/mcp-tools/), where your agent calls other MCP servers. To serve an agent to other agents instead of MCP hosts, use [A2A](/features/a2a-protocol/).
 
@@ -137,9 +137,12 @@ It returns `{ port, url, stop() }`. `port` is the bound port, the real one when 
 | `allowedHosts` | `localhost`, `127.0.0.1`, `[::1]` for a loopback bind, else the bound hostname | Host names accepted in the `Host` header. Required for a wildcard bind (`0.0.0.0`, `::`). `rax serve` reads it from `RA_MCP_ALLOWED_HOSTS` |
 | `allowedOrigins` | none | Exact `Origin` values accepted from browser clients |
 | `maxConcurrentRuns` | `4` | Most agent runs in flight at once, across all requests. See [Bounded work](#bounded-work) |
+| `runTimeoutMs` | `300000` (five minutes) | Wall-clock budget for one run, a positive integer up to `2147483647`. A run past it gets the tool error `Agent run timed out`, its abort signal fires and its slot is freed. The detail goes to `onError`. See [Bounded work](#bounded-work) |
+| `responseFormat` | `"text"` | `"text"` returns the plain answer in the text block. `"json"` puts the JSON of `structuredContent` there, so a text-only host can pipe it to `jq`. See [What the host gets back](#what-the-host-gets-back) |
+| `steering` | `false` | List a `steer_run` tool beside `run_agent`. See [Steer a live run](#steer-a-live-run) and read its authentication warning first |
 | `onError` | one line on stderr | Receives the detail of a failed run. The caller sees only `Agent run failed`. See [What the host gets back](#what-the-host-gets-back) |
 
-These options configure the streamable HTTP server. For stdio, call `agent.serveMCP({ transport: "stdio" })` (options: `name`, `description`, `toolName`, `maxConcurrentRuns`, `onError`, and optional `stdin`/`stdout` streams; it returns `{ stop() }`), or use `rax serve --protocol mcp --transport stdio`. Over stdio, stdout carries the protocol, so keep your own logging on stderr. `reactive-agents` (and `@reactive-agents/runtime`) exports the type of the two options both transports share as `ServeMcpRunOptions`.
+These options configure the streamable HTTP server. For stdio, call `agent.serveMCP({ transport: "stdio" })` (options: `name`, `description`, `toolName`, `maxConcurrentRuns`, `runTimeoutMs`, `responseFormat`, `steering`, `onError`, and optional `stdin`/`stdout` streams; it returns `{ stop() }`), or use `rax serve --protocol mcp --transport stdio`. Over stdio, stdout carries the protocol, so keep your own logging on stderr. `reactive-agents` (and `@reactive-agents/runtime`) exports the type of the two options both transports share as `ServeMcpRunOptions`.
 
 ## What the host gets back
 
@@ -153,7 +156,41 @@ These options configure the streamable HTTP server. For stdio, call `agent.serve
 - A call made while every run slot is taken returns the tool error `Server busy: too many agent runs in progress. Retry later.` and the agent does not run. See [Bounded work](#bounded-work).
 - A missing or empty `input` is an MCP `InvalidParams` error; the agent does not run. An unknown tool name is refused without echoing the name back.
 
-Each call is a separate `run()`. The host's conversation does not carry over between calls unless the agent has [memory](/guides/memory/).
+Each call is a separate run. The host's conversation does not carry over between calls unless the agent has [memory](/guides/memory/).
+
+### Structured results
+
+A successful call returns the text block above and, next to it, `structuredContent`. The tool advertises a matching `outputSchema`, which allows additional properties. By default `structuredContent` is minimal: `answer` and the `runId`. The calling agent asks for more per call with two optional `run_agent` arguments (`input` is unchanged and still required):
+
+| Argument | Values | Effect |
+|----------|--------|--------|
+| `include` | an array of `receipt`, `tool_calls`, `sources`, `unknowns`, `extra` | Adds only the named fields the run reported. `receipt` is the trust receipt as a JSON object, `tool_calls` the tool names in call order, `unknowns` what an abstention said was missing (else the contract criteria left outstanding) |
+| `format` | `"text"` or `"json"` | Overrides the server's `responseFormat` for this call. `"json"` makes the text block the JSON of `structuredContent` |
+
+Fields the run did not produce are left out. `agent.serveMCP()` reports no `sources`, because the run result carries no source list. A bad `include` or `format` is an `InvalidParams` error that never echoes the value, and error results stay plain text. The server forwards the fields the executor reports as given and does not redact them: if you write your own executor for `createAgentMcpServer()`, it decides what to report.
+
+### Agent card and run limits
+
+The `run_agent` description ends with the run limits (input length, `maxConcurrentRuns`, `runTimeoutMs`), so the host model reads them when it lists tools. The server also exposes an `agent://card` resource (`resources/read`, JSON): by default the name, description, version, the tool and the limits. `agent.serveMCP()` serves that default card. A server you build with `createAgentMcpServer()` or `serveAgentMcpHttp()` can pass its own `card` option, for example the A2A agent card, so both surfaces agree.
+
+### Steer a live run
+
+With `agent.serveMCP({ steering: true })` the server lists a second tool, `steer_run`, beside `run_agent`. It takes `{ runId, text }` and sends a steering message (user input the live run applies at its next iteration boundary) to that run. The receipt comes back as `structuredContent`: `{ accepted: true, id }` or `{ accepted: false, reason }`, with the reasons from [`steer`](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext).
+
+To steer a run you must name it. Give `run_agent` an optional `runId` argument (1 to 128 characters of letters, digits, `_`, `.`, `:`, `-`). A call that carries a `runId` runs as a streamed run under that id, so `steer_run` with the same id reaches it, and the run applies the message before its next model call. A malformed id, or one a live run already uses, is refused and never overwrites another run. A call without a `runId` is a plain run and cannot be steered: `steer_run` answers `no-live-run` for it. The `runId` is echoed in `structuredContent.runId`.
+
+```ts
+const server = await agent.serveMCP({
+  steering: true,
+  token: process.env.RA_MCP_TOKEN, // required in practice: see the warning
+});
+```
+
+:::caution[Steering has no authentication of its own]
+The runtime adds no check beyond the transport's. Anyone who can call the server can steer any live run it holds. Enable `steering` only behind `token` or `oauth` (HTTP), or on a trusted stdio host, and only where every authenticated caller may direct the agent. `steer_run` is off by default, and `rax serve` has no flag for it.
+:::
+
+Steering is verified for the ReAct and plan-execute strategies; other strategies are unverified. `createAgentMcpServer()` and `serveAgentMcpHttp()` enable the tool when you pass a `steer` function, such as `agent.steer`; without it the tool list is exactly `run_agent`, and `toolName` must not be `steer_run`.
 
 ## Security
 
@@ -169,6 +206,7 @@ One request starts at most one run, and the whole server runs a fixed number of 
 
 - **One `tools/call` per request.** A JSON-RPC batch that carries more than one `tools/call` gets `400` (`Invalid Request: at most one tools/call per request`) before any agent run starts. A batch with one call, or calls to other methods, is served as usual. This applies to the HTTP transport.
 - **`maxConcurrentRuns` (default `4`).** Caps agent runs in flight across all requests. A call past the limit gets the tool error `Server busy: too many agent runs in progress. Retry later.` and does not run. A run holds its slot until it settles. A caller that cancels or disconnects stops its run, which frees the slot (see [Limits](#limits) for the exceptions).
+- **`runTimeoutMs` (default five minutes).** A wall-clock budget per run. A run past it gets the tool error `Agent run timed out`, its abort signal fires and its slot is freed. The timeout detail goes to `onError`, not to the caller.
 
 `agent.serveMCP()` takes both options on HTTP and stdio:
 
@@ -296,4 +334,4 @@ Only the allow-or-deny decision crosses into the MCP handler. The agent, its too
 - **Cancelling stops the run, except on durable agents.** A host cancel, a closed connection or `stop()` passes the call's abort signal to `run(input, { signal })`, which interrupts the run and frees its [run slot](#bounded-work). Agents built with `.withDurableRuns()` do not honor the signal yet: their runs continue in the background until they finish and keep their slot until then. Bound those with the agent's own limits (iterations, timeout, budget).
 - **Four runs at a time by default.** Calls past `maxConcurrentRuns` get `Server busy` instead of queuing; the host or its model has to retry.
 - **No progress notifications.** The result arrives as one response when the run ends.
-- **One tool.** The host sees `run_agent` only, not the agent's own tools.
+- **One tool, two with steering.** The host sees `run_agent` (and `steer_run` when `steering` is on), not the agent's own tools.

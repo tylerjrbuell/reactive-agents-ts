@@ -156,6 +156,23 @@ listed as `unresolved` on `result.metadata.extensions.checklist`.
 while its results still add information: `ceil(maxIterations * iterationFraction)`
 iterations' worth of calls, or a plain `maxCalls` count, which wins.
 
+What the repetition guard counts:
+
+- A call that failed does not count. Failed calls are left out of the
+  "already called N times" ceiling and out of the no-new-information streak, so a
+  model that is correcting its arguments after errors keeps going instead of
+  being pushed toward a final answer.
+- An identical call (the same tool with the same arguments) that has failed
+  twice is still refused. The refusal says the call failed, quotes the start of
+  its error and tells the model to change the arguments.
+- A refusal for a call with a target (a file path, URL, id or command) names
+  that target, how many of the tool's calls hit it and the step where these exact
+  arguments already ran, and says a call on a target the tool has not used yet
+  still runs. A call with no target keeps the shorter wording. The refusal's
+  `guard-fired` event carries the count rule's inputs in its metadata
+  (`priorCalls`, `threshold`, `backstop`, `noNewInformation`, and `target`,
+  `targetCalls`, `identicalStep` when they apply).
+
 ### Disabling a guard for measurement
 
 `disabledGuards` switches off named guards and harness mechanisms, so you can

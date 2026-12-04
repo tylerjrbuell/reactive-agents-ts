@@ -30,7 +30,7 @@ A chat goal (`/goal`) turns its objective into criteria. Regex and must-include 
 
 The **Evals** page (`/evals`) keeps eval cases: finished runs pinned with the checks they must keep passing, so you can re-run them after a change to a model, strategy or harness setting.
 
-**Pin a run as a case.** In the run view open **More actions**, then **Save as eval case**, or use **Save as eval case** under a chat reply. The case stores the task and the run's config with every credential removed (no key or URL secret is ever saved), plus the expectations you write. There are nine kinds:
+**Pin a run as a case.** In the run view use **Add eval case** in the header (it opens the same save drawer as **Save as eval case** under a chat reply). The case stores the task and the run's config with every credential removed (no key or URL secret is ever saved), plus the expectations you write. A run reported from outside Cortex (for example by `rax serve` through the Cortex reporter) has no launch snapshot, so Cortex reads the task from the run's `AgentStarted` event and the provider, model and strategy from the run row. The button is disabled, with the reason on hover, when the run is unfinished, recorded no task, or the task was clipped when recorded. There are nine kinds:
 
 | Expectation | Passes when |
 |---|---|

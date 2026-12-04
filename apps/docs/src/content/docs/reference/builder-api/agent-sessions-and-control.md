@@ -117,6 +117,43 @@ Resume any durable run that did not complete from its last checkpoint: stopped o
 
 Ask a live durable run of this agent to stop now. A model call in flight is cut; a tool already running finishes first (see [How fast control takes effect](/guides/durable-execution/#how-fast-control-takes-effect)). The final checkpoint and a typed stop record are written and the row becomes `paused` (`pauseRun`) or `stopped` (`stopRun`); continue it with `resumeRun(runId)` from the kernel's own checkpoint of the stopped state. A stopped run's result is an honest partial: `success: false`, `outcome: "partial"`, `metadata.outstandingCriteria` containing `stopped_by_request`, and the answer so far in `output`. Resolves `true` once persisted, `false` when this agent has no live run with that id. `activeRunIds(): readonly string[]` lists the live ones (tells a crashed `running` row from a live one).
 
+## `steer(runId: string, text: string): SteeringReceipt` / `RunHandle.steer(text)`
+
+Queue a steering message onto a live run: user input the kernel applies before its next model call, at the next iteration boundary that precedes one. It adds no iteration and does not cancel an exit gate decision. `agent.steer(runId, text)` takes the run's task id (or durable run id); `RunHandle.steer(text)` is the same verb on the handle `runStream()` returns. Both are synchronous and return a `SteeringReceipt`:
+
+```ts
+type SteeringReceipt =
+  | { accepted: true; id: string }
+  | { accepted: false; reason: "queue-full" | "too-long" | "empty" | "no-live-run" };
+```
+
+| Rejection | Meaning |
+|-----------|---------|
+| `queue-full` | 8 messages are already queued |
+| `too-long` | The text is over 4000 characters |
+| `empty` | The text is empty |
+| `no-live-run` | No live run has that id: unknown, stopping or ended |
+
+What is steerable, and what is not:
+
+- Only `runStream()` and a durable `run()` (`.withDurableRuns()`) register a steerable run. A plain `run()` is not steerable: `agent.steer()` answers `no-live-run` for it.
+- Steering is verified for the ReAct and plan-execute strategies. In plan-execute, a drained message reaches only the plan step that drained it. Other strategies are unverified.
+- The kernel appends each message to the conversation as a user turn, in the order queued; compaction never drops it. A stop leaves the queue unconsumed, and a paused run keeps its queue.
+
+Events: `UserSteeringQueued` (`runId`, `id`, `text`, `timestamp`) is published when a message is accepted, and `UserSteeringApplied` (`runId`, `id`, `iteration`, `timestamp`) when the kernel applies it. A `runStream()` also yields `SteeringApplied { id, iteration }` at both densities. A message still queued when the run ends comes back as `unconsumedSteering` (an array of `{ id, text, queuedAt }`) on `StreamCompleted`, `StreamCancelled` and, for a durable `run()`, `AgentResult`. Each applied message is also a `user-steering` fact in the run's trace, so `rax-diagnose` can attribute behavior to it.
+
+```ts
+const handle = agent.runStream("Summarise the open issues");
+const receipt = handle.steer("Only the ones labelled bug");
+if (!receipt.accepted) console.warn(`steer refused: ${receipt.reason}`);
+
+for await (const event of handle) {
+  if (event._tag === "SteeringApplied") console.log(`applied at iteration ${event.iteration}`);
+}
+```
+
+`runStream()` also accepts an optional `taskId`, so you can pick the id that `agent.steer(taskId, text)` targets. Steering from a channel or A2A is untrusted input: authenticate the session owner before you call it. To steer from a UI, see [`steer(text)` in the UI bindings](/guides/web-integration/#steer-a-live-run); to steer an agent served over MCP, see [Serve an agent over MCP](/guides/serve-over-mcp/#steer-a-live-run).
+
 ## `listRuns(filter?: { status? }): Promise<readonly RunRecord[]>`
 
 List persisted durable runs, optionally filtered by lifecycle status (e.g. `{ status: "running" }`). Requires `.withDurableRuns()`.

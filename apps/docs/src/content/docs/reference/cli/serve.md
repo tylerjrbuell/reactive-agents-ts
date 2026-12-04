@@ -18,6 +18,7 @@ Serve one agent to other programs. Part of the [CLI reference](/reference/cli/).
 ```bash
 rax serve [--agent <file> [--trust-file] [--allow-file-endpoint]]
           [--protocol a2a|mcp] [--transport http|stdio] [--port <number>]
+          [--response-format text|json] [--run-timeout-ms <ms>]
           [--name <name>] [--provider <provider>] [--model <model>]
           [--with-tools] [--with-reasoning] [--with-memory [enhanced]] [--expose-tools]
 ```
@@ -55,6 +56,18 @@ Let the agent file's `llm_config.url` receive your API key. Without it, `rax` ex
 *Default:* `http`
 
 `http` or `stdio`. `stdio` needs `--protocol mcp`: the MCP host starts `rax` itself and talks to it over stdin and stdout
+
+#### `--response-format <text|json>`
+
+*Default:* `text`
+
+MCP only. `json` puts the full JSON result (`answer`, `runId`, ...) in the tool's text block, so an external agent can pipe it to `jq`. Works over HTTP and stdio. The same as `responseFormat` in [`agent.serveMCP()`](/guides/serve-over-mcp/#serve-from-code). A value other than `text` or `json`, or the flag with `--protocol a2a`, exits `2`
+
+#### `--run-timeout-ms <ms>`
+
+*Default:* `300000` (five minutes)
+
+MCP only. Wall-clock budget for one run, an integer from `1` to `2147483647`. A run past it gets the tool error `Agent run timed out`. Works over HTTP and stdio. A bad value, or the flag with `--protocol a2a`, exits `2`
 
 #### `--port`
 
@@ -194,7 +207,7 @@ The agent failed to build or the server could not start (for example the port is
 
 #### Code `2`
 
-Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, `--port` with `--transport stdio`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, an `RA_MCP_ALLOWED_HOSTS` entry with a port, or an agent file problem (including a file that needs `--trust-file` off a terminal, or a file endpoint that would receive your key without `--allow-file-endpoint`)
+Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, a `--response-format` other than `text` or `json`, a `--run-timeout-ms` outside 1-2147483647, `--response-format` or `--run-timeout-ms` with `--protocol a2a`, `--port` with `--transport stdio`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, an `RA_MCP_ALLOWED_HOSTS` entry with a port, or an agent file problem (including a file that needs `--trust-file` off a terminal, or a file endpoint that would receive your key without `--allow-file-endpoint`)
 
 </div>
 

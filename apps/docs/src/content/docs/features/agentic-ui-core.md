@@ -229,8 +229,14 @@ A durable run that is paused, stopped, loop-guarded, out of budget, timed out, e
 | `beginControl`, `ackControl`, `settleControl`, `applyControlEvent` | The pending state of a Pause, Stop or Terminate (a model call is cut at once; Pause and Stop wait for a running tool, see [How fast control takes effect](/guides/durable-execution/#how-fast-control-takes-effect)), including `RunControlRequested` / `RunControlApplied` events (`controlFactsOf`) |
 | `controlLabel`, `controlDisabled`, `controlNote` | "Pausing…" / "Stopping…" / "Terminating…", which buttons a pending control turns off, and the plain wait note |
 | `interruptToast`, `controlAckOf` | What to tell the person once the host answered, and a reader for the host's ack |
+| `createSteer`, `parseSteeringReceipt` | The `steer(text)` action of a binding, and a reader that turns untrusted JSON into a `SteeringReceipt` (anything malformed is `no-live-run`). Types: `SteeringReceipt`, `SteeringRejection`, `SteerAdapter`, `SteerOptions` |
+| `iterationsLabel` | "10 of 10 iterations". `stopHeadline` and `reactLoopChip` use it when the host passes the run's iteration count and cap |
 
-None of it fetches: the host (your server route) owns the requests.
+None of it fetches: the host (your server route) owns the requests, except `createSteer` with a `steerUrl`, which posts `{ text, runId }` to the endpoint you give it.
+
+### Steer a live run
+
+The stream events gain `SteeringApplied` (`{ id, iteration }`) and `unconsumedSteering` on `StreamCompleted` and `StreamCancelled`, mirroring the runtime. `useRun` (React, Vue), `createRun` (Svelte) and `useAgentStream` / `createAgentStream` take an optional `steer` adapter (for example `handle.steer`) or a `steerUrl`, and return `steer(text)`. With neither option it answers `no-live-run`. The framework ships no steering route. Only `runStream()` and durable runs are steerable, and steering is verified for the ReAct and plan-execute strategies. See [Steer a live run](/guides/web-integration/#steer-a-live-run).
 
 ### Svelte blocks
 

@@ -20,7 +20,20 @@ import CortexShot from "../../../../../components/CortexShot.astro";
 
 <CortexShot id="chat-stopped-continue" variant="crop" />
 
-- **Stopped and interrupted turns** — **Stop** ends the reply on the server: the turn reads **stopped by you** with the answer so far and **Retry**. A run you stop or pause is a partial result, never a failure: it shows **Stopped** in Runs, raises a neutral "stopped" toast instead of an error, and the next message keeps your answer so far in the conversation history. Leaving the page or closing the tab mid-reply stops the run too, and the turn reads **interrupted** with that cause when you come back. Either way the partial text and the tokens already spent are kept, and the run shows as **Stopped** in Runs instead of staying live. Chat runs a restart left open are closed when Cortex starts.
+- **Stopped and interrupted turns** — **Stop** ends the reply on the server: the turn reads **stopped by you** with the answer so far and **Retry**. A run you stop or pause is a partial result, never a failure: it shows **Stopped** in Runs, raises a neutral "stopped" toast instead of an error, and the next message keeps your answer so far in the conversation history. Leaving the page or closing the tab mid-reply stops the run too, and the turn reads **interrupted** with that cause when you come back. Either way the partial text and the tokens already spent are kept, and the run shows as **Stopped** in Runs instead of staying live. Chat runs a restart left open are closed when Cortex starts. Editing or re-running a message after you stopped the run works: the chat re-reads the stored turn ids after every turn that reached the stream, so the edit no longer fails with "Turn not found in session".
+
+## Steer a running turn
+
+The composer stays usable while a turn runs. Enter on a plain message sends it to the running turn as a **steering message**: user input the framework applies before the run's next model call (the framework's `RunHandle.steer`, see [`steer`](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext)). You do not wait for the turn to end.
+
+- **Chips under the composer.** Each message shows as a chip: **Queued** first, then **Applied at iteration N** when the stream reports `SteeringApplied`.
+- **In the thread.** An applied message stays on the turn as a steering row ("You steered") in the thread and the Steps tab, and in the stored trace after a reload.
+- **A message the run ended without applying** (the stream's `unconsumedSteering`) goes out as the next chat turn, in the order you sent them, ahead of anything already waiting.
+- **Slash commands and skill-only drafts** still wait for the run to end.
+- **No take-backs.** A queued message cannot be cancelled or edited.
+- **Limits.** Only a plain streamed chat turn is steerable. Steering is verified for the ReAct and plan-execute strategies in the framework; other strategies are unverified. The queue holds 8 messages of at most 4000 characters.
+
+The route behind it is `POST /api/chat/sessions/:id/chat/steer` with `{ text }`. It answers `200 { accepted: true, id }`, `409` when no turn is running or the run's queue is full, and `422` for an empty or too-long message.
 
 A run that reached its iteration limit ends with a **Ran out of budget** card: the reason, the tools already done, **Retry** and **Adjust**.
 

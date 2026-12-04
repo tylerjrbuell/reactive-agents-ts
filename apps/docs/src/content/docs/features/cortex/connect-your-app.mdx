@@ -45,11 +45,17 @@ Every `AgentEvent` emitted on the internal EventBus is forwarded to Cortex over 
 | `FinalAnswerProduced`            | The agent's answer                                    |
 | `LLMRequestCompleted`            | Token usage + cost per LLM call                       |
 | `DebriefCompleted`               | Post-run structured summary                           |
+| `RunReceiptRecorded`             | The finished run's trust receipt, shown in the run's receipt view |
 | `EntropyScored`                  | Reactive Intelligence entropy measurement             |
 | `ReactiveDecision`               | Reactive Intelligence intervention (early-stop, etc.) |
 | `ChatTurn`                       | Chat session message                                  |
 | `MemoryBootstrapped` / `MemoryRecalled` / `MemoryFlushed` | Memory layer activity        |
 | `ProviderFallbackActivated`      | Provider fallback triggered                           |
+
+Two things differ on the Cortex connection:
+
+- **Config snapshot.** The `AgentStarted` event sent to Cortex carries `config.snapshot`, the agent's configuration in the `AgentConfig` JSON shape (the `toConfig()` serializer), so a run from another process can be continued in Cortex chat with the agent's real tools, memory, persona, system prompt, guardrails, MCP servers and workspace (see [Continue in chat](/features/cortex/run-view-and-traces/#continue-in-chat)). MCP secrets and secret-keyed strings read `[redacted:NAME]`. The snapshot is capped at 64 KB (`config.snapshotTruncated: true` marks a clip) and is added only on the Cortex connection, not on the event bus or in trace files.
+- **Receipt redaction.** The reporter redacts secrets (API keys, tokens, JWTs, PEM keys) from the `RunReceiptRecorded` receipt before it leaves the process and marks the event `redacted: true` when it changed anything, since a signed receipt no longer matches its signature. Other events are forwarded as before.
 
 ## From the CLI
 
