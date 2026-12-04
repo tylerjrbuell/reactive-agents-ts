@@ -652,6 +652,38 @@ describe("chatStore stream completion handling", () => {
   });
 });
 
+describe("chatStore — a turn the user stopped", () => {
+  it("adopts the stored row ids so an edit (rewind) after Stop finds the turn", async () => {
+    const json = (body: unknown): Response => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    const session = { sessionId: "s1", name: "S1", agentConfig: {}, createdAt: Date.now(), lastUsedAt: Date.now() };
+    const stored = [
+      { id: 10, role: "user", content: "long task", tokensUsed: 0, ts: 1 },
+      { id: 11, role: "assistant", content: "partial", tokensUsed: 3, ts: 2, incomplete: true, trace: { outcome: { success: false, ending: "interrupted", interruptedBy: "user" } } },
+    ];
+    globalThis.fetch = (async (url: string) => {
+      if (url.endsWith("/api/chat/sessions")) return json([session]);
+      if (url.endsWith("/api/chat/sessions/s1")) return json({ ...session, turns: [] });
+      if (url.endsWith("/api/chat/sessions/s1/chat/stream")) {
+        // From here the server has persisted the stopped exchange (incomplete rows).
+        globalThis.fetch = (async (u: string) => (u.endsWith("/api/chat/sessions/s1") ? json({ ...session, turns: stored }) : json({}))) as FetchFn;
+        return sseStreamResponse([
+          'data: {"_tag":"TextDelta","text":"partial"}\n\n',
+          'data: {"_tag":"StreamCancelled","reason":"user","iterationsCompleted":0}\n\n',
+        ]);
+      }
+      return json({});
+    }) as FetchFn;
+
+    await chatStore.loadSessions();
+    await chatStore.selectSession("s1");
+    await chatStore.sendMessageStream("long task");
+
+    const turns = get(chatStore).activeTurns;
+    expect(turns.map((t) => t.id)).toEqual([10, 11]);
+    expect(turns[1]?.cancelled).toBe(true);
+  });
+});
+
 describe("chatStore history utilities", () => {
   const session = { sessionId: "s1", name: "S1", agentConfig: {}, createdAt: 0, lastUsedAt: 0 };
 

@@ -680,10 +680,9 @@ function createChatStore() {
         return;
       }
       update((s) => ({ ...s, sending: false, ...(outcome.streamError !== undefined ? { error: outcome.streamError } : {}) }));
-      // A completed turn is persisted server-side: re-sync so row ids (rewind / fork) and the stored trace line up.
-      // Cancelled / errored turns persist nothing, so keep the local partial instead.
-      const finished = get({ subscribe }).activeTurns.find((t) => t.id === assistantTurnId)?.cancelled !== true;
-      if (outcome.streamError === undefined && finished) await refreshTurns(sessionId, { onlyIfSameLength: true });
+      // A stopped or broken turn is persisted too (incomplete): re-sync so rewind / edit use the stored
+      // row ids, not the optimistic client ones ("Turn <id> not found"). Keeps the local view when rows differ.
+      await refreshTurns(sessionId, { onlyIfSameLength: true });
       // Auto-naming lands server-side just after the first exchange (instant title, then a model-written one).
       if (outcome.streamError === undefined && get({ subscribe }).activeTurns.length <= 2) {
         for (const delay of [0, 5_000, 12_000]) setTimeout(() => { void loadSessions().catch(() => {}); }, delay);
