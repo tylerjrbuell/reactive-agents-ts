@@ -129,6 +129,7 @@ describe("AgentConfig → LaunchParams parity", () => {
     expect(p.skills?.paths).toEqual(["./.claude/skills", "./skills"]);
     expect(p.skills?.activate).toEqual(["forced-skill"]);
     expect(p.skills?.global).toBe(true);
+    expect(p.skills?.workspace).toBe(false);
 
     // ── Model routing (Phase A) ──────────────────────────────────────────
     expect(p.modelRouting?.enabled).toBe(true);

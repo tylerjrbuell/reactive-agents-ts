@@ -76,7 +76,7 @@ export const AGENT_CONFIG_SECTIONS: readonly AgentConfigSection[] = [
     label: "Skills",
     icon: "auto_awesome",
     keywords: "living skill.md activate force path directory agentskills auto awesome",
-    configPaths: ["skills.paths", "skills.activate", "skills.global"],
+    configPaths: ["skills.paths", "skills.activate", "skills.global", "skills.workspace"],
   },
   {
     id: "memory",

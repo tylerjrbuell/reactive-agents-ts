@@ -286,6 +286,8 @@ export interface AgentConfig {
     activate?: string[];
     /** Also scan `~/.agents/skills` and `~/.reactive-agents/skills` (framework `withSkills({ global })`). */
     global?: boolean;
+    /** `false` skips the default workspace skill dirs (framework `withSkills({ workspace })`); absent = on, only `false` is kept. */
+    workspace?: false;
   };
   /**
    * Lifecycle webhooks — server fires a POST to each URL on run start/completion/failure.

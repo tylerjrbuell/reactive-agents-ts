@@ -94,12 +94,21 @@ export type CortexSkillsConfig = {
   readonly activate?: readonly string[];
   /** Also scan `~/.agents/skills` and `~/.reactive-agents/skills`. Framework `withSkills({ global })`, default off. */
   readonly global?: boolean;
+  /**
+   * Scan the default workspace skill dirs (`<root>/.<agentId>/skills`, `.agents/skills`,
+   * `.claude/skills`). Framework `withSkills({ workspace })`, default on; only `false` is
+   * stored. Off: `paths`, the home-folder dirs (with `global`) and learned skills still load.
+   */
+  readonly workspace?: false;
 };
 
 /**
  * Parses `skills` from a raw config blob for the builder's `withSkills`.
- * `undefined` when the blob sets nothing (no paths, no pins, not global), so a
- * desk run or saved agent without skills keeps the framework default (skills off).
+ * `undefined` when the blob sets nothing (no paths, no pins, not global, workspace
+ * dirs not switched off), so a desk run or saved agent without skills keeps the
+ * framework default (skills off). `{ workspace: false }` alone is a config: the
+ * framework accepts it (an empty filesystem catalog) and the chat path, which
+ * always calls `withSkills()`, must see it.
  */
 export function parseCortexSkillsConfig(raw: unknown): CortexSkillsConfig | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
@@ -109,8 +118,14 @@ export function parseCortexSkillsConfig(raw: unknown): CortexSkillsConfig | unde
     : [];
   const activate = asStringArray(o.activate);
   const global = o.global === true;
-  if (paths.length === 0 && !activate && !global) return undefined;
-  return { paths, ...(activate ? { activate } : {}), ...(global ? { global: true } : {}) };
+  const workspaceOff = o.workspace === false;
+  if (paths.length === 0 && !activate && !global && !workspaceOff) return undefined;
+  return {
+    paths,
+    ...(activate ? { activate } : {}),
+    ...(global ? { global: true } : {}),
+    ...(workspaceOff ? { workspace: false as const } : {}),
+  };
 }
 
 /**
@@ -320,6 +335,7 @@ export function normalizeCortexAgentConfig(raw: Record<string, unknown>): Record
       paths: [...skillsParsed.paths],
       ...(skillsParsed.activate?.length ? { activate: [...skillsParsed.activate] } : {}),
       ...(skillsParsed.global ? { global: true } : {}),
+      ...(skillsParsed.workspace === false ? { workspace: false } : {}),
     };
   } else delete out.skills;
 

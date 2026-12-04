@@ -98,12 +98,13 @@ export function cortexRunsPostBody(
     ...(Object.keys(cfg.taskContext ?? {}).length > 0 ? { taskContext: cfg.taskContext } : {}),
     ...(cfg.healthCheck ? { healthCheck: true as const } : {}),
     // Pins alone (or `global`) turn skills on too: an activate-only config used to be dropped here.
-    ...(cfg.skills?.paths?.length || cfg.skills?.activate?.length || cfg.skills?.global === true
+    ...(cfg.skills?.paths?.length || cfg.skills?.activate?.length || cfg.skills?.global === true || cfg.skills?.workspace === false
       ? {
           skills: {
             paths: cfg.skills.paths ?? [],
             ...(cfg.skills.activate?.length ? { activate: cfg.skills.activate } : {}),
             ...(cfg.skills.global === true ? { global: true } : {}),
+            ...(cfg.skills.workspace === false ? { workspace: false } : {}),
           },
         }
       : {}),

@@ -6,7 +6,9 @@
  * A run discovers skills at its file root (run workspace > `.withTools({ workspace })`
  * > `process.cwd()`), scanning `<root>/.<agentId>/skills`, `<root>/.agents/skills`,
  * the configured `paths`, `<root>/.claude/skills`, then the user-global dirs only
- * with `global: true`. Cortex lists exactly that set, so what the chat and Lab show
+ * with `global: true`. With `workspace: false` the three default dirs are skipped
+ * (the framework's `skillScanPaths` applies that rule; Cortex only passes the flag).
+ * Cortex lists exactly that set, so what the chat and Lab show
  * is what the agent can activate. Cortex keeps no copy of the scan order.
  *
  * Pins are skill NAMES (`withSkills({ activate })`, `runStream(task, { skills })`);
@@ -55,6 +57,8 @@ export interface WorkspaceSkillScope {
   readonly agentId?: string;
   /** Also scan the user-global dirs (`withSkills({ global: true })`). */
   readonly global?: boolean;
+  /** `false`: skip the default workspace dirs (`withSkills({ workspace: false })`); the framework's own rule decides what is left. */
+  readonly workspace?: boolean;
 }
 
 function sourceOf(dir: string, scope: WorkspaceSkillScope): WorkspaceSkillSource {
@@ -77,7 +81,11 @@ const isDir = (p: string): boolean => {
 /** List the skills a run rooted at `scope.root` can load, through the framework's discovery. */
 export function listWorkspaceSkills(scope: WorkspaceSkillScope): WorkspaceSkillListing {
   const paths = scope.paths ?? [];
-  const opts = { ...(scope.agentId ? { agentId: scope.agentId } : {}), global: scope.global === true };
+  const opts = {
+    ...(scope.agentId ? { agentId: scope.agentId } : {}),
+    global: scope.global === true,
+    ...(scope.workspace === false ? { workspace: false } : {}),
+  };
   const dirs = skillScanPaths(scope.root, paths, opts);
   const found = discoverSkills(scope.root, paths, opts);
   const skills = found.skills.map((s): WorkspaceSkill => {
@@ -118,6 +126,7 @@ export function chatSessionSkillListing(
     paths: skills.paths,
     ...(session.stableAgentId ? { agentId: session.stableAgentId } : {}),
     global: skills.global === true,
+    ...(skills.workspace === false ? { workspace: false } : {}),
   });
   return { ...listing, pinned: skills.activate ?? [] };
 }
@@ -141,7 +150,11 @@ export function migrateChatSkillsConfig(
 ): CortexSkillsConfig {
   const cwd = path.resolve(opts.serverCwd ?? process.cwd());
   const root = path.resolve(opts.root);
-  const builtIn = new Set([path.join(root, ".agents", "skills"), path.join(root, ".claude", "skills")]);
+  // With the default dirs switched off nothing is scanned implicitly, so a default dir the
+  // user listed is their explicit choice and stays (the framework still scans it).
+  const builtIn = new Set(
+    skills?.workspace === false ? [] : [path.join(root, ".agents", "skills"), path.join(root, ".claude", "skills")],
+  );
   const out: string[] = [];
   for (const p of skills?.paths ?? []) {
     // Workspace-relative first (what the framework reads), then the server cwd older pins meant.
@@ -161,5 +174,6 @@ export function migrateChatSkillsConfig(
     paths: out,
     ...(skills?.activate?.length ? { activate: [...skills.activate] } : {}),
     ...(skills?.global === true ? { global: true } : {}),
+    ...(skills?.workspace === false ? { workspace: false as const } : {}),
   };
 }

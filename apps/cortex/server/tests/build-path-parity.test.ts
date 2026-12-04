@@ -128,7 +128,7 @@ const fixture = (): Record<string, unknown> => ({
   contextSynthesis: "auto",
   guardrails: { enabled: true, injection: true, pii: false, customBlocklist: ["secret"] },
   persona: { enabled: true, role: "Analyst", tone: "dry" },
-  skills: { paths: ["./skills"], activate: ["forced"], global: true },
+  skills: { paths: ["./skills"], activate: ["forced"], global: true, workspace: false },
   outputSchema: { type: "object", properties: { name: { type: "string" } } },
   outputSchemaOnParseFail: "throw",
   harness: { toolIndex: true },
@@ -243,6 +243,8 @@ describe("three-path build parity (runner / chat / gateway)", () => {
       // Skill pins and the global flag reach the builder on every path (pins are names).
       expect(p.skills?.activate).toEqual(["forced"]);
       expect(p.skills?.global).toBe(true);
+      // The default workspace skill dirs stay switched off on every path (chat, desk run, gateway).
+      expect(p.skills?.workspace).toBe(false);
     }
   });
 });

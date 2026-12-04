@@ -61,6 +61,20 @@ describe("listWorkspaceSkills (framework discovery)", () => {
     const l = listWorkspaceSkills({ root: ws, global: true });
     expect(l.skills.find((s) => s.name === "global-one")?.source).toBe("global");
   });
+  it("workspace: false lists only what the agent will scan: explicit paths and, with global, the home dirs", () => {
+    const off = listWorkspaceSkills({ root: ws, agentId: "agent-7", workspace: false });
+    expect(off.skills).toEqual([]);
+    expect(off.scanned).toEqual([]);
+
+    // A default dir listed explicitly is still scanned; the other two stay out.
+    const explicit = listWorkspaceSkills({ root: ws, agentId: "agent-7", paths: [".claude/skills"], workspace: false });
+    expect(explicit.skills.map((s) => s.name)).toEqual(["claude-only"]);
+    expect(explicit.scanned.map((d) => d.path)).toEqual([join(ws, ".claude", "skills")]);
+
+    const withGlobal = listWorkspaceSkills({ root: ws, global: true, workspace: false });
+    expect(withGlobal.skills.map((s) => s.name)).toEqual(["global-one"]);
+    expect(withGlobal.scanned.some((d) => d.path.startsWith(ws))).toBe(false);
+  });
 });
 
 describe("migrateChatSkillsConfig", () => {
@@ -77,6 +91,13 @@ describe("migrateChatSkillsConfig", () => {
   it("a workspace-relative path that exists there wins over the cwd", () => {
     mkdirSync(join(ws, "more"), { recursive: true });
     expect(migrateChatSkillsConfig({ paths: ["more"] }, { root: ws, serverCwd: cwd }).paths).toEqual([join(ws, "more")]);
+  });
+  it("workspace: false is kept, and a default dir listed explicitly is no longer dropped", () => {
+    expect(migrateChatSkillsConfig({ paths: [], workspace: false }, { root: ws, serverCwd: cwd })).toEqual({ paths: [], workspace: false });
+    expect(migrateChatSkillsConfig({ paths: [".agents/skills"], workspace: false }, { root: ws, serverCwd: cwd })).toEqual({
+      paths: [join(ws, ".agents", "skills")],
+      workspace: false,
+    });
   });
 });
 
@@ -109,6 +130,24 @@ describe("chat sessions", () => {
   it("pins are names and survive activate-only configs; global reaches the builder params", async () => {
     const id = await svc.createSession({ agentConfig: { provider: "test", enableTools: true, workspace: ws, skills: { activate: ["release-notes"], global: true } } });
     expect(paramsOf(id).skills).toEqual({ paths: [], activate: ["release-notes"], global: true });
+  });
+
+  it("workspace: false alone is a skills config, reaches the chat builder params, and empties the session listing", async () => {
+    expect(parseCortexSkillsConfig({ workspace: false })).toEqual({ paths: [], workspace: false });
+    // Only `false` is stored, like the framework: `true` is the default and sets nothing.
+    expect(parseCortexSkillsConfig({ workspace: true })).toBeUndefined();
+    expect(parseCortexSkillsConfig({ paths: ["x"], workspace: true })).toEqual({ paths: ["x"] });
+
+    const id = await svc.createSession({ agentConfig: { provider: "test", enableTools: true, workspace: ws, skills: { workspace: false } } });
+    expect(paramsOf(id).skills).toEqual({ paths: [], workspace: false });
+    const row = getChatSession(db, id)!;
+    expect(chatSessionSkillListing(row, cwd).skills).toEqual([]);
+
+    const app = new Elysia().use(skillsRouter(CortexStoreServiceLive(db), db));
+    const res = await app.handle(new Request(`http://localhost/api/skills/session/${id}`));
+    expect(((await res.json()) as { skills: unknown[] }).skills).toEqual([]);
+    const lab = await app.handle(new Request(`http://localhost/api/skills/workspace?root=${encodeURIComponent(ws)}&workspace=0&paths=${encodeURIComponent(".claude/skills")}`));
+    expect(((await lab.json()) as { skills: { name: string }[] }).skills.map((s) => s.name)).toEqual(["claude-only"]);
   });
 
   it("the session listing discovers at the session workspace, not the server cwd", async () => {

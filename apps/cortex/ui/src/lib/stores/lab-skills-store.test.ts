@@ -47,11 +47,13 @@ describe("lab skills store", () => {
   test("skillScopeOf reads the Builder's workspace and skills settings", () => {
     expect(skillScopeOf({ workspace: " /w ", skills: { paths: ["x"], global: true } })).toEqual({ root: "/w", paths: ["x"], global: true });
     expect(skillScopeOf({ workspace: "" })).toEqual({ paths: [] });
+    expect(skillScopeOf({ skills: { paths: [], workspace: false } })).toEqual({ paths: [], workspace: false });
   });
 
   test("workspaceScopeQuery", () => {
     expect(workspaceScopeQuery({})).toBe("");
     expect(workspaceScopeQuery({ root: "/w", paths: ["a", " "], global: true })).toBe("?root=%2Fw&paths=a&global=1");
+    expect(workspaceScopeQuery({ root: "/w", workspace: false })).toBe("?root=%2Fw&workspace=0");
   });
 
   test("create throws the server's error; remove reports it", async () => {

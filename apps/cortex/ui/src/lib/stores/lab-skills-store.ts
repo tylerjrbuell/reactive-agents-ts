@@ -33,7 +33,7 @@ export type WorkspaceScan = {
 };
 
 /** What discovery is rooted at and reads (the Builder's workspace and skills settings). */
-export type WorkspaceSkillScope = { root?: string; paths?: readonly string[]; global?: boolean };
+export type WorkspaceSkillScope = { root?: string; paths?: readonly string[]; global?: boolean; workspace?: false };
 
 /** One skill's parsed document (GET /api/skills/workspace/file or /api/skills/sqlite/:id). */
 export type SkillDetail = {
@@ -131,12 +131,13 @@ export interface LabSkillsStore extends Readable<LabSkillsState> {
 /** The discovery scope of a Builder config: its workspace, extra skill folders and the global flag. */
 export function skillScopeOf(cfg: {
   readonly workspace?: string;
-  readonly skills?: { readonly paths?: readonly string[]; readonly global?: boolean };
+  readonly skills?: { readonly paths?: readonly string[]; readonly global?: boolean; readonly workspace?: false };
 }): WorkspaceSkillScope {
   return {
     ...(cfg.workspace && cfg.workspace.trim() !== "" ? { root: cfg.workspace.trim() } : {}),
     paths: [...(cfg.skills?.paths ?? [])],
     ...(cfg.skills?.global === true ? { global: true } : {}),
+    ...(cfg.skills?.workspace === false ? { workspace: false as const } : {}),
   };
 }
 
@@ -146,6 +147,7 @@ export function workspaceScopeQuery(scope: WorkspaceSkillScope & { path?: string
   if (scope.root && scope.root.trim() !== "") q.set("root", scope.root.trim());
   for (const p of scope.paths ?? []) if (p.trim() !== "") q.append("paths", p.trim());
   if (scope.global === true) q.set("global", "1");
+  if (scope.workspace === false) q.set("workspace", "0");
   if (scope.path) q.set("path", scope.path);
   const s = q.toString();
   return s === "" ? "" : `?${s}`;

@@ -43,6 +43,8 @@ export const FULL_CONFIG_BODY = {
     activate: ["forced-skill"],
     /** `withSkills({ global })`: also scan the user-global skill dirs */
     global: true,
+    /** `withSkills({ workspace: false })`: skip the default workspace skill dirs */
+    workspace: false,
   },
   /** Phase A — cost-aware model routing (`withModelRouting`) */
   modelRouting:       { enabled: true, minTier: "haiku" },

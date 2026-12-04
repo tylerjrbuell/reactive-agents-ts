@@ -223,6 +223,10 @@ describe("cortexRunsPostBody — fabricationGuard + skills.activate", () => {
     expect(global.skills).toEqual({ paths: [], global: true });
     expect((cortexRunsPostBody("x", defaultConfig()) as { skills?: unknown }).skills).toBeUndefined();
   });
+  it("workspace: false alone turns skills on and is sent; the default sends nothing", () => {
+    const off = cortexRunsPostBody("x", { ...defaultConfig(), skills: { paths: [], workspace: false } }) as { skills?: unknown };
+    expect(off.skills).toEqual({ paths: [], workspace: false });
+  });
 });
 
 describe("metaTools toggle reaches the server", () => {

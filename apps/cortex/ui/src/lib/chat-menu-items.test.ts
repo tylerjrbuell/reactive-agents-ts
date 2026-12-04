@@ -306,6 +306,15 @@ describe("skill pickers", () => {
     expect(calls).toEqual(['toggle:Pin review:{"skills":{"paths":[],"activate":["review"]}}']);
   });
 
+  test("/skills lists a workspace-scan toggle first; selecting it writes workspace: false and keeps pins", () => {
+    const { ctx, calls } = picker("/skills ", { skills });
+    const rows = pickerItems(ctx);
+    expect(rows[0]).toMatchObject({ key: "workspace-scan", active: true, hint: "on" });
+    void rows[0]!.run();
+    expect(calls).toEqual(['toggle:Workspace skill folders:{"skills":{"paths":[],"workspace":false}}']);
+    expect(pickerItems(picker("/skills rev", { skills }).ctx).map((r) => r.key)).toEqual(["review"]);
+  });
+
   test("/skill with no workspace skills says where to put one", () => {
     const { ctx } = picker("/skill ", { skills: [] });
     expect(pickerItems(ctx).map((r) => r.label)).toEqual(["No skills in this workspace"]);

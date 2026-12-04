@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addDocumentPatch, pinnedSkills, pinSkillsPatch, removeDocumentPatch, toggleSkillPatch } from "./chat-config-patch.js";
+import { addDocumentPatch, pinnedSkills, pinSkillsPatch, removeDocumentPatch, scansWorkspaceSkills, toggleSkillPatch, toggleWorkspaceSkillsPatch } from "./chat-config-patch.js";
 
 const skill = { name: "tdd", description: "", source: "workspace" as const, root: "/ws/.agents/skills" };
 
@@ -25,5 +25,18 @@ describe("chat config patches", () => {
     expect(addDocumentPatch({ documents: one.documents }, "./notes.md")).toBeNull();
     expect(addDocumentPatch({}, "  ")).toBeNull();
     expect(removeDocumentPatch({ documents: one.documents }, "./notes.md").documents).toEqual([]);
+  });
+});
+
+describe("workspace skill folders toggle", () => {
+  test("on by default; the toggle writes workspace: false and back, keeping paths, pins and global", () => {
+    expect(scansWorkspaceSkills({})).toBe(true);
+    const off = toggleWorkspaceSkillsPatch({ skills: { paths: ["/x"], activate: ["a"], global: true } }).skills;
+    expect(off).toEqual({ paths: ["/x"], activate: ["a"], global: true, workspace: false });
+    expect(scansWorkspaceSkills({ skills: off })).toBe(false);
+    expect(toggleWorkspaceSkillsPatch({ skills: off }).skills).toEqual({ paths: ["/x"], activate: ["a"], global: true });
+  });
+  test("pinning keeps workspace: false", () => {
+    expect(toggleSkillPatch({ skills: { paths: [], workspace: false } }, skill).skills).toEqual({ paths: [], activate: ["tdd"], workspace: false });
   });
 });

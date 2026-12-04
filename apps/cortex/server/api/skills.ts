@@ -28,6 +28,8 @@ const WorkspaceScopeQuery = t.Object({
   root: t.Optional(t.String()),
   paths: t.Optional(t.Union([t.String(), t.Array(t.String())])),
   global: t.Optional(t.String()),
+  /** `0` or `false`: the default workspace dirs are switched off (`withSkills({ workspace: false })`). */
+  workspace: t.Optional(t.String()),
 });
 
 /** The discovery scope a query names; an error when `root` is not an absolute existing dir. */
@@ -35,6 +37,7 @@ function workspaceScopeOf(query: {
   readonly root?: string;
   readonly paths?: string | string[];
   readonly global?: string;
+  readonly workspace?: string;
 }): WorkspaceSkillScope | { readonly error: string } {
   const raw = typeof query.root === "string" ? query.root.trim() : "";
   const checked = raw === "" ? { ok: true as const, path: process.cwd() } : checkWorkspaceDir(raw);
@@ -44,6 +47,7 @@ function workspaceScopeOf(query: {
     root: checked.path,
     paths: paths.filter((p) => p.trim() !== ""),
     global: query.global === "1" || query.global === "true",
+    ...(query.workspace === "0" || query.workspace === "false" ? { workspace: false } : {}),
   };
 }
 
@@ -68,7 +72,8 @@ export const skillsRouter = (
       { params: t.Object({ sessionId: t.String() }) },
     )
     // Skills an agent rooted at `root` (absolute dir; default the server cwd) can load, plus
-    // configured `paths` (repeatable) and the user-global dirs with `global=1`. Lab Skills tab.
+    // configured `paths` (repeatable) and the user-global dirs with `global=1`; `workspace=0`
+    // leaves out the default workspace dirs. Lab Skills tab.
     .get(
       "/workspace",
       ({ query, set }) => {

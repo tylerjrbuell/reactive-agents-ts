@@ -106,7 +106,7 @@ function richLabConfig(mcpServerIds: string[]): BuilderAgentConfig {
     observabilityVerbosity: "normal",
     taskContext: { project: "acme" },
     healthCheck: true,
-    skills: { paths: ["./skills"], activate: ["forced-skill"], global: true },
+    skills: { paths: ["./skills"], activate: ["forced-skill"], global: true, workspace: false },
     modelRouting: { enabled: true, minTier: "haiku" },
     budget: { tokenLimit: 50000, costLimit: 2 },
     grounding: { mode: "warn" },

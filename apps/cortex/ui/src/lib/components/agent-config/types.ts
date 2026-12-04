@@ -13,7 +13,7 @@ export type PanelAgentConfig = AgentConfig & {
   mcpServerIds: string[];
   agentTools: CortexAgentToolConfig[];
   dynamicSubAgents: { enabled: boolean; maxIterations: number; maxRecursionDepth?: number };
-  skills: { paths: string[]; activate?: string[]; global?: boolean };
+  skills: { paths: string[]; activate?: string[]; global?: boolean; workspace?: false };
 };
 
 /** One saved MCP server and its cached tools (GET /api/mcp-servers). */

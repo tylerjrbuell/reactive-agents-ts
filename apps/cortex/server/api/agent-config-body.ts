@@ -141,12 +141,13 @@ export const AgentConfigBodyFields = {
       responseStyle: t.Optional(t.String()),
     }),
   ),
-  /** Framework `withSkills({ paths, activate, global })`; pins are skill names. */
+  /** Framework `withSkills({ paths, activate, global, workspace })`; pins are skill names; only `workspace: false` is kept. */
   skills: t.Optional(
     t.Object({
       paths: t.Optional(t.Array(t.String())),
       activate: t.Optional(t.Array(t.String())),
       global: t.Optional(t.Boolean()),
+      workspace: t.Optional(t.Boolean()),
     }),
   ),
   /** Typed structured output (`.withOutputSchema`): a JSON Schema object. */

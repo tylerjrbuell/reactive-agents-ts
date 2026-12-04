@@ -257,12 +257,14 @@ export function cortexParamsToAgentConfig(
 
   // Any skills config turns skills on: `withSkills()` with no paths still discovers the
   // run's workspace skills. Chat sessions always pass one; desk runs and saved agents
-  // only when they set paths, pins or `global` (parseCortexSkillsConfig).
+  // only when they set paths, pins, `global` or `workspace: false` (parseCortexSkillsConfig).
+  // Like the framework, only `workspace: false` is stored; absent means the default dirs scan.
   if (params.skills) {
     draft.skills = {
       ...(params.skills.paths.length > 0 ? { paths: [...params.skills.paths] } : {}),
       ...(params.skills.activate?.length ? { activate: [...params.skills.activate] } : {}),
       ...(params.skills.global === true ? { global: true } : {}),
+      ...(params.skills.workspace === false ? { workspace: false } : {}),
     };
   }
 

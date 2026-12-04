@@ -4,7 +4,8 @@
  * the merge rules are unit-testable.
  */
 
-export type SkillsConfig = { paths: string[]; activate?: string[]; global?: boolean };
+/** `workspace: false` switches off the default workspace skill dirs (framework `withSkills({ workspace })`); absent = on. */
+export type SkillsConfig = { paths: string[]; activate?: string[]; global?: boolean; workspace?: false };
 export type DocumentConfig = { source: string; content?: string };
 
 /** A skill the session's agent can load (`GET /api/skills/session/:id`, framework discovery). */
@@ -38,6 +39,24 @@ export function toggleSkillPatch(cfg: Record<string, unknown>, skill: Pick<Disco
       paths: [...(current.paths ?? [])],
       ...(pinned.size > 0 ? { activate: [...pinned] } : {}),
       ...(current.global === true ? { global: true } : {}),
+      ...(current.workspace === false ? { workspace: false as const } : {}),
+    },
+  };
+}
+
+/** Whether the session scans the default workspace skill dirs (`.agents/skills`, `.claude/skills`); on unless `workspace: false`. */
+export const scansWorkspaceSkills = (cfg: Record<string, unknown>): boolean =>
+  (cfg.skills as Partial<SkillsConfig> | undefined)?.workspace !== false;
+
+/** Flip the workspace skill-dir scan for the session, keeping paths, pins and `global`. */
+export function toggleWorkspaceSkillsPatch(cfg: Record<string, unknown>): { skills: SkillsConfig } {
+  const current = (cfg.skills as Partial<SkillsConfig> | undefined) ?? {};
+  return {
+    skills: {
+      paths: [...(current.paths ?? [])],
+      ...(current.activate?.length ? { activate: [...current.activate] } : {}),
+      ...(current.global === true ? { global: true } : {}),
+      ...(scansWorkspaceSkills(cfg) ? { workspace: false as const } : {}),
     },
   };
 }

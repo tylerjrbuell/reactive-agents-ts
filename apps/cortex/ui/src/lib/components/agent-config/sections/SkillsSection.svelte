@@ -75,6 +75,17 @@
         <label class="acp-check">
           <input
             type="checkbox"
+            checked={config.skills?.workspace !== false}
+            onchange={(e) => (config = { ...config, skills: { ...config.skills, workspace: e.currentTarget.checked ? undefined : false } })}
+          />
+          <span>
+            <span class="acp-check-t">Scan workspace skill folders (.agents/skills, .claude/skills)</span>
+            <span class="acp-hint">On by default. Off keeps extra folders, the home folder (if ticked) and learned skills, and keeps a large skill set out of the context window (<code>withSkills({'{'} workspace: false {'}'}</code>).</span>
+          </span>
+        </label>
+        <label class="acp-check">
+          <input
+            type="checkbox"
             checked={config.skills?.global === true}
             onchange={(e) => (config = { ...config, skills: { ...config.skills, global: e.currentTarget.checked ? true : undefined } })}
           />
@@ -83,5 +94,5 @@
             <span class="acp-hint"><code>~/.agents/skills</code> and <code>~/.reactive-agents/skills</code>, lowest precedence (<code>withSkills({'{'} global {'}'}</code>).</span>
           </span>
         </label>
-        <p class="acp-hint">The agent always finds <code>.agents/skills</code> and <code>.claude/skills</code> in its workspace; the folders above are extra. The Lab Skills tab lists what it will find.</p>
+        <p class="acp-hint">Unless switched off above, the agent finds <code>.agents/skills</code> and <code>.claude/skills</code> in its workspace; the folders above are extra. The Lab Skills tab lists what it will find.</p>
 </ConfigSection>

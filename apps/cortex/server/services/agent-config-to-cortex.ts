@@ -277,10 +277,12 @@ export function agentConfigToCortexFields(config: AgentConfig, savedMcp: readonl
     paths: strings(skills.paths),
     ...(strings(skills.activate).length > 0 ? { activate: strings(skills.activate) } : {}),
     ...(skills.global === true ? { global: true } : {}),
+    ...(skills.workspace === false ? { workspace: false } : {}),
   };
   delete skills.paths;
   delete skills.activate;
   if (skills.global === true) delete skills.global;
+  if (skills.workspace === false) delete skills.workspace;
   keep(raw, "skills", skills);
 
   const vs = objOf(config.verificationStep);

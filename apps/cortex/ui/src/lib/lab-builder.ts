@@ -200,6 +200,7 @@ export function builderConfigFromAgent(defaults: BuilderAgentConfig, sourceConfi
         ? { activate: [...sourceConfig.skills.activate] }
         : {}),
       ...(sourceConfig.skills?.global === true ? { global: true } : {}),
+      ...(sourceConfig.skills?.workspace === false ? { workspace: false as const } : {}),
     },
   };
 }

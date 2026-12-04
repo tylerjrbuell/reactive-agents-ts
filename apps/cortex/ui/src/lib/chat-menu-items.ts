@@ -35,7 +35,7 @@ import {
 } from "./chat-quickbar.js";
 import type { QuickbarCatalog } from "./chat-quickbar-data.js";
 import { customToolsetNames } from "./custom-toolsets.js";
-import { addDocumentPatch, removeDocumentPatch, toggleSkillPatch, type DiscoveredSkill } from "./chat-config-patch.js";
+import { addDocumentPatch, removeDocumentPatch, scansWorkspaceSkills, toggleSkillPatch, toggleWorkspaceSkillsPatch, type DiscoveredSkill } from "./chat-config-patch.js";
 import { skillDetail } from "./chat-skills.js";
 import { promptRows } from "./chat-prompt-rows.js";
 import { accessLabel, accessOf } from "./additional-roots.js";
@@ -286,14 +286,26 @@ export function pickerItems(ctx: PickerContext): MenuItem[] {
       return mcpRows(ctx, q, multiRow);
     case "prompt":
       return promptRows(ctx.prompts ?? [], q, (p) => ctx.pickPrompt?.(p), flagPromptEdit);
-    case "skill":
-      return (ctx.skills ?? []).filter((s) => has(s.name, s.description)).map((s) =>
+    case "skill": {
+      const rows = (ctx.skills ?? []).filter((s) => has(s.name, s.description)).map((s) =>
         multiRow(s.name, "bolt", s.name, `Pin ${s.name}`, () => toggleSkillPatch(ctx.cfg, s), {
           active: pinned.includes(s.name),
           hint: pinned.includes(s.name) ? "every turn" : "",
           detail: skillDetail(s),
         }),
       );
+      // Scan toggle first, shown with no filter or when the filter names it (builder `withSkills({ workspace })`).
+      return has("workspace skill folders", ".agents/skills", ".claude/skills")
+        ? [
+            multiRow("workspace-scan", "book", "Scan workspace skill folders", "Workspace skill folders", () => toggleWorkspaceSkillsPatch(ctx.cfg), {
+              active: scansWorkspaceSkills(ctx.cfg),
+              hint: scansWorkspaceSkills(ctx.cfg) ? "on" : "off",
+              detail: ".agents/skills and .claude/skills in the workspace; off keeps extra folders, home folder and learned skills",
+            }),
+            ...rows,
+          ]
+        : rows;
+    }
     case "skill-once": {
       // `/skill <name>`: the skill is pinned for the next message only (sent with it, never saved).
       const queued = ctx.queuedSkills ?? [];

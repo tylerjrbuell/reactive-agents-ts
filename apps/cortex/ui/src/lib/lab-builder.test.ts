@@ -120,4 +120,10 @@ describe("Lab header: Load example and Import", () => {
     expect(JSON.parse(imported.documents)).toEqual([{ source: "a.md" }]);
     expect(imported.skills.global).toBe(true);
   });
+
+  test("skills.workspace: false survives an import (agent file round trip)", () => {
+    const imported = builderConfigFromImport(defaults(), { format: "agent-spec", fields: { provider: "openai", skills: { paths: [], workspace: false } } });
+    expect(imported.skills.workspace).toBe(false);
+    expect(builderConfigFromImport(defaults(), { format: "agent-spec", fields: { provider: "openai", skills: { paths: [] } } }).skills.workspace).toBeUndefined();
+  });
 });

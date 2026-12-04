@@ -76,7 +76,7 @@ const maximal = (): Record<string, unknown> => ({
   workspace: tmpdir(),
   taskContext: { project: "acme" },
   contextSynthesis: "llm",
-  skills: { paths: ["./skills"], activate: ["forced"], global: true },
+  skills: { paths: ["./skills"], activate: ["forced"], global: true, workspace: false },
   harness: { toolIndex: true },
   documents: [{ source: "notes", content: "inline doc" }],
   budget: { tokenLimit: 5000, costLimit: 0 },
@@ -177,7 +177,9 @@ describe("each former overlay maps onto its AgentConfig path", () => {
 
   it("skills, verification step, verification, min iterations, task context", () => {
     const c = cfg();
-    expect(c.skills).toEqual({ paths: ["./skills"], activate: ["forced"], global: true });
+    expect(c.skills).toEqual({ paths: ["./skills"], activate: ["forced"], global: true, workspace: false });
+    // Only `false` is stored: absent means the default workspace dirs scan (framework default).
+    expect(cortexParamsToAgentConfig({ provider: "test", skills: { paths: [], workspace: false } }).skills).toEqual({ workspace: false });
     expect(cortexParamsToAgentConfig({ provider: "test", skills: { paths: [] } }).skills).toEqual({});
     expect(c.verificationStep).toEqual({ mode: "reflect" });
     expect(c.features?.verification).toBe(true);
