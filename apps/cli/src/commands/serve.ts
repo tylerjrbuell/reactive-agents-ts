@@ -50,6 +50,12 @@ export const SERVE_HELP = `
     --transport <name>  http | stdio (default: http). stdio needs
                         --protocol mcp; the host spawns rax and stdout
                         carries only MCP messages
+    --response-format <text|json>
+                        MCP only: json puts the full JSON result in the
+                        text block (default: text)
+    --run-timeout-ms <ms>
+                        MCP only: wall-clock budget per run, 1 to
+                        2147483647 (default: 300000)
     --port <number>     HTTP port (default: 3000 for a2a, 3001 for mcp)
     --name <string>     Agent name (default: "agent")
     --provider <name>   LLM provider (default: test):
@@ -96,6 +102,8 @@ export const SERVE_HELP = `
   Examples:
     rax serve --agent helper.agent.json --port 4000
     rax serve --agent helper.agent.json --protocol mcp --transport stdio
+    rax serve --agent helper.agent.json --protocol mcp --transport stdio \\
+      --response-format json
     RA_MCP_HOST=0.0.0.0 RA_MCP_TOKEN=... \\
       RA_MCP_ALLOWED_HOSTS=agents.example.com \\
       rax serve --agent helper.agent.json --protocol mcp
@@ -131,10 +139,20 @@ export interface ServeOptions {
   readonly allowFileEndpoint: boolean;
   /** `--expose-tools`: tools on a non-loopback bind are intended; no warning. */
   readonly exposeTools: boolean;
+  /** `--response-format` (MCP only); absent means the runtime default (text). */
+  readonly responseFormat?: "text" | "json";
+  /** `--run-timeout-ms` (MCP only); absent means the runtime default (5 minutes). */
+  readonly runTimeoutMs?: number;
 }
 
+/** Largest delay `setTimeout` honors; the runtime rejects more. */
+const MAX_RUN_TIMEOUT_MS = 2147483647;
+
 /** Flags that take a value: a missing value is a usage error, not a silent default. */
-const VALUE_FLAGS = new Set(["--port", "--name", "--provider", "--model", "--agent", "--protocol", "--transport"]);
+const VALUE_FLAGS = new Set([
+  "--port", "--name", "--provider", "--model", "--agent", "--protocol", "--transport",
+  "--response-format", "--run-timeout-ms",
+]);
 
 const USAGE_HINT = "Run `rax serve --help` for usage.";
 
@@ -157,6 +175,8 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
   let trustFile = false;
   let allowFileEndpoint = false;
   let exposeTools = false;
+  let responseFormat: "text" | "json" | undefined;
+  let runTimeoutMs: number | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -178,6 +198,19 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
       const raw = args[++i];
       if (!isTransport(raw)) exitUsageError(`Unknown --transport: "${raw}". Valid: ${TRANSPORTS.join(", ")}`);
       transport = raw;
+    } else if (arg === "--response-format") {
+      const raw = args[++i];
+      if (raw !== "text" && raw !== "json") {
+        exitUsageError(`Invalid --response-format: "${raw}". Valid: text, json`);
+      }
+      responseFormat = raw;
+    } else if (arg === "--run-timeout-ms") {
+      const raw = args[++i];
+      const parsed = Number(raw);
+      if (!/^\d+$/.test(raw) || parsed < 1 || parsed > MAX_RUN_TIMEOUT_MS) {
+        exitUsageError(`Invalid --run-timeout-ms: "${raw}". Use an integer from 1 to ${MAX_RUN_TIMEOUT_MS}.`);
+      }
+      runTimeoutMs = parsed;
     } else if (arg === "--name") {
       name = args[++i];
     } else if (arg === "--agent") {
@@ -221,9 +254,16 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
     exitUsageError("--port has no effect with --transport stdio; drop it or use --transport http.", USAGE_HINT);
   }
 
+  if (protocol !== "mcp" && (responseFormat !== undefined || runTimeoutMs !== undefined)) {
+    const flag = responseFormat !== undefined ? "--response-format" : "--run-timeout-ms";
+    exitUsageError(`${flag} needs --protocol mcp (it has no effect on A2A).`, USAGE_HINT);
+  }
+
   return {
     protocol,
     transport,
+    ...(responseFormat !== undefined ? { responseFormat } : {}),
+    ...(runTimeoutMs !== undefined ? { runTimeoutMs } : {}),
     port: port ?? (protocol === "mcp" ? 3001 : 3000),
     ...(name !== undefined ? { name } : {}),
     ...(provider !== undefined ? { provider } : {}),
@@ -363,7 +403,13 @@ export async function runServe(argv: string[]) {
     return;
   }
   const agent = await buildAgent(builder.build());
-  const target = { name: label.name, port: opts.port, argv };
+  const target = {
+    name: label.name,
+    port: opts.port,
+    argv,
+    ...(opts.responseFormat !== undefined ? { responseFormat: opts.responseFormat } : {}),
+    ...(opts.runTimeoutMs !== undefined ? { runTimeoutMs: opts.runTimeoutMs } : {}),
+  };
   if (protocolOut) await serveMcpStdio(agent, target, protocolOut);
   else await serveMcpHttp(agent, target);
 }

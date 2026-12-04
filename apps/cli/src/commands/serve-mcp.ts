@@ -23,6 +23,21 @@ export interface ServeMcpTarget {
   readonly port: number;
   /** The `rax serve` arguments, replayed in the stdio host config snippet. */
   readonly argv: readonly string[];
+  /** `--response-format`: how a successful run's text block renders (runtime default: text). */
+  readonly responseFormat?: "text" | "json";
+  /** `--run-timeout-ms`: wall-clock budget per run (runtime default: 5 minutes). */
+  readonly runTimeoutMs?: number;
+}
+
+/** The `serveMCP` options both transports share, from the optional `rax serve` flags. */
+export function mcpRunOptions(target: ServeMcpTarget): {
+  responseFormat?: "text" | "json";
+  runTimeoutMs?: number;
+} {
+  return {
+    ...(target.responseFormat !== undefined ? { responseFormat: target.responseFormat } : {}),
+    ...(target.runTimeoutMs !== undefined ? { runTimeoutMs: target.runTimeoutMs } : {}),
+  };
 }
 
 /** Wildcard bind addresses: they have no hostname clients use, so `Host` checks need an explicit list. */
@@ -144,7 +159,7 @@ export async function serveMcpHttp(agent: ReactiveAgent, target: ServeMcpTarget)
   }
   let handle: ServeMcpHandle;
   try {
-    handle = await agent.serveMCP({ port: target.port, hostname, token, name: target.name, allowedHosts });
+    handle = await agent.serveMCP({ port: target.port, hostname, token, name: target.name, allowedHosts, ...mcpRunOptions(target) });
   } catch (err) {
     console.error(fail(`Failed to start MCP server: ${err}`));
     process.exit(1);
@@ -176,7 +191,7 @@ export async function serveMcpHttp(agent: ReactiveAgent, target: ServeMcpTarget)
 export async function serveMcpStdio(agent: ReactiveAgent, target: ServeMcpTarget, protocolOut: Writable): Promise<void> {
   let handle: ServeMcpStdioHandle;
   try {
-    handle = await agent.serveMCP({ transport: "stdio", name: target.name, stdout: protocolOut });
+    handle = await agent.serveMCP({ transport: "stdio", name: target.name, stdout: protocolOut, ...mcpRunOptions(target) });
   } catch (err) {
     console.error(fail(`Failed to start MCP stdio server: ${err}`));
     process.exit(1);

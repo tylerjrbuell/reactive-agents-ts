@@ -11,7 +11,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { EXIT_CODES } from "../src/process-contract.js";
 import { parseServeArgs } from "../src/commands/serve.js";
-import { parseAllowedHosts, stdioHostArgs } from "../src/commands/serve-mcp.js";
+import { mcpRunOptions, parseAllowedHosts, stdioHostArgs } from "../src/commands/serve-mcp.js";
 
 const CLI_ENTRY = resolve(import.meta.dir, "../src/index.ts");
 const AGENT_SPEC = join(resolve(import.meta.dir, "fixtures/agents"), "test-helper.agent.json");
@@ -76,6 +76,21 @@ describe("rax serve --protocol mcp: flags", () => {
     expect(parseServeArgs(["--protocol", "mcp", "--transport", "stdio"])).toMatchObject({ transport: "stdio" });
   });
 
+  it("--response-format and --run-timeout-ms parse for mcp; absent flags leave no keys", () => {
+    expect(parseServeArgs(["--protocol", "mcp", "--response-format", "json", "--run-timeout-ms", "2147483647"])).toMatchObject({
+      responseFormat: "json",
+      runTimeoutMs: 2147483647,
+    });
+    const defaults = parseServeArgs(["--protocol", "mcp"]);
+    expect("responseFormat" in defaults).toBe(false);
+    expect("runTimeoutMs" in defaults).toBe(false);
+    expect(mcpRunOptions({ name: "a", port: 1, argv: [] })).toEqual({});
+    expect(mcpRunOptions({ name: "a", port: 1, argv: [], responseFormat: "json", runTimeoutMs: 5 })).toEqual({
+      responseFormat: "json",
+      runTimeoutMs: 5,
+    });
+  });
+
   it("stdio host args replay the flags with an absolute --agent path", () => {
     expect(stdioHostArgs(["--agent", "a.json", "--protocol", "mcp", "--transport", "stdio"], "/work")).toEqual([
       "serve", "--agent", "/work/a.json", "--protocol", "mcp", "--transport", "stdio",
@@ -93,6 +108,13 @@ describe("rax serve --protocol mcp: flags", () => {
     [["--transport", "ws"], 'Unknown --transport: "ws". Valid: http, stdio'],
     [["--transport", "stdio"], "--transport stdio needs --protocol mcp"],
     [["--protocol", "mcp", "--transport", "stdio", "--port", "0"], "--port has no effect with --transport stdio"],
+    [["--protocol", "mcp", "--response-format", "xml"], 'Invalid --response-format: "xml". Valid: text, json'],
+    [["--protocol", "mcp", "--response-format"], "Missing value for --response-format"],
+    [["--protocol", "mcp", "--run-timeout-ms", "0"], 'Invalid --run-timeout-ms: "0"'],
+    [["--protocol", "mcp", "--run-timeout-ms", "2147483648"], 'Invalid --run-timeout-ms: "2147483648"'],
+    [["--protocol", "mcp", "--run-timeout-ms", "1.5"], 'Invalid --run-timeout-ms: "1.5"'],
+    [["--response-format", "json"], "--response-format needs --protocol mcp"],
+    [["--run-timeout-ms", "1000"], "--run-timeout-ms needs --protocol mcp"],
   ])("%p exits 2", async (args, message) => {
     const child = spawnServe(args);
     let err = "";
@@ -118,6 +140,18 @@ describe("rax serve --protocol mcp --transport http", () => {
 
     child.kill("SIGTERM");
     expect(await exited(child)).toBe(0);
+  }, TEST_TIMEOUT_MS);
+
+  it("--response-format json reaches the server: the text block is the JSON result", async () => {
+    const child = spawnServe(["--protocol", "mcp", "--port", "0", "--response-format", "json", "--run-timeout-ms", "60000"]);
+    const [, url] = await waitForStdout(child, /MCP server listening on (http:\/\/127\.0\.0\.1:\d+\/mcp)\s[\s\S]*mcpServers[^\n]*\n/);
+    const client = new Client({ name: "rax-serve-test", version: "0.0.0" });
+    clients.push(client);
+    await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+    const result = (await client.callTool({ name: "run_agent", arguments: { input: "hi" } })) as CallToolResult;
+    const parsed: unknown = JSON.parse(textOf(result));
+    expect(JSON.stringify(parsed)).toContain(TEST_ANSWER);
+    expect(textOf(result)).not.toBe(TEST_ANSWER);
   }, TEST_TIMEOUT_MS);
 
   it("serves an --agent file under its own name", async () => {
