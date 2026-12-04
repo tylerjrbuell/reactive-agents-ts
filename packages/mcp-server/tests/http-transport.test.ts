@@ -66,6 +66,21 @@ describe("serveAgentMcpHttp", () => {
     expect(textOf(result)).toBe("echo: ping");
   });
 
+  // RED-ON-CUT: runTimeoutMs must reach the per-request MCP server, or a hung run never ends.
+  test("runTimeoutMs bounds a run over HTTP and the card resource is readable", async () => {
+    const server = await start({
+      runTimeoutMs: 40,
+      // "hang" never settles and ignores its signal: only the budget ends it.
+      executor: (input) => (input === "hang" ? new Promise<never>(() => undefined) : Promise.resolve({ output: input, success: true })),
+    });
+    const client = await connectClient(server.url);
+    const timedOut = (await client.callTool({ name: "run_agent", arguments: { input: "hang" } })) as CallToolResult;
+    expect(timedOut.isError).toBe(true);
+    expect(textOf(timedOut)).toBe("Agent run timed out");
+    const card = await client.readResource({ uri: "agent://card" });
+    expect(card.contents[0]?.uri).toBe("agent://card");
+  });
+
   test("a non-loopback bind without a token is refused (secureServe)", async () => {
     await expect(start({ hostname: "192.0.2.10" })).rejects.toThrow(/refusing to bind non-loopback/);
   });

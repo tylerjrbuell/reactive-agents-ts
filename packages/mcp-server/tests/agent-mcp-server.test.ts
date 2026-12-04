@@ -4,13 +4,16 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
+  AGENT_CARD_URI,
   createAgentMcpServer,
   DEFAULT_MAX_CONCURRENT_RUNS,
+  DEFAULT_RUN_TIMEOUT_MS,
   DEFAULT_TOOL_NAME,
   type AgentExecutor,
   type AgentMcpServerHandle,
   type AgentMcpServerOptions,
 } from "../src/index.js";
+import { MAX_RUN_TIMEOUT_MS, RUN_TIMED_OUT_MESSAGE } from "../src/agent-mcp-server.js";
 
 // Real protocol round-trip: an SDK Client talks to the server over a linked in-memory transport pair.
 const open: { client: Client; handle: AgentMcpServerHandle }[] = [];
@@ -240,5 +243,180 @@ describe("createAgentMcpServer", () => {
     await handle.close();
     expect(context?.signal?.aborted).toBe(true);
     await call;
+  });
+
+  describe("runTimeoutMs", () => {
+    // RED-ON-CUT: without the budget a run that never settles holds its slot forever.
+    test("a run past the budget gets the timed-out tool error, its signal aborts, and its slot is freed", async () => {
+      let hungSignal: AbortSignal | undefined;
+      const reported: unknown[] = [];
+      const { client } = await connect({
+        runTimeoutMs: 30,
+        maxConcurrentRuns: 1,
+        onError: (e) => reported.push(e),
+        executor: (input, ctx) => {
+          if (input === "hang") {
+            hungSignal = ctx.signal;
+            // Never settles and ignores its signal: only the budget can end this run.
+            return new Promise<never>(() => undefined);
+          }
+          return Promise.resolve({ output: input, success: true });
+        },
+      });
+      const timedOut = (await client.callTool({ name: "run_agent", arguments: { input: "hang" } })) as CallToolResult;
+      expect(timedOut.isError).toBe(true);
+      expect(textOf(timedOut)).toBe(RUN_TIMED_OUT_MESSAGE);
+      expect(hungSignal?.aborted).toBe(true);
+      expect(reported).toHaveLength(1);
+      expect(reported[0]).toMatchObject({ _tag: "McpRunTimeoutError" });
+      expect(String(reported[0])).toContain("30 ms");
+      // One slot only: the next call runs, so the hung run's slot came back.
+      const next = (await client.callTool({ name: "run_agent", arguments: { input: "after" } })) as CallToolResult;
+      expect(next.isError).toBeUndefined();
+      expect(textOf(next)).toBe("after");
+    });
+
+    test("a run that settles inside the budget is unaffected", async () => {
+      const { client } = await connect({
+        runTimeoutMs: 5_000,
+        executor: async (input) => ({ output: `done: ${input}`, success: true }),
+      });
+      const result = (await client.callTool({ name: "run_agent", arguments: { input: "quick" } })) as CallToolResult;
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toBe("done: quick");
+    });
+
+    test("the default budget is DEFAULT_RUN_TIMEOUT_MS (five minutes)", () => {
+      expect(DEFAULT_RUN_TIMEOUT_MS).toBe(300_000);
+    });
+
+    test("a zero, negative, fractional, NaN or over-large budget is refused", () => {
+      const executor: AgentExecutor = async () => ({ output: "", success: true });
+      for (const runTimeoutMs of [0, -1, 1.5, Number.NaN, MAX_RUN_TIMEOUT_MS + 1]) {
+        expect(() => createAgentMcpServer({ name: "n", description: "d", executor, runTimeoutMs })).toThrow(/runTimeoutMs/);
+      }
+    });
+  });
+
+  describe("limits in the tool description", () => {
+    test("the default limits are appended after the description", async () => {
+      const { client } = await connect({ executor: async () => ({ output: "", success: true }) });
+      const description = (await client.listTools()).tools[0]?.description ?? "";
+      expect(description.startsWith("Answers test questions")).toBe(true);
+      expect(description).toContain("at least 1 non-blank character");
+      expect(description).toContain(`at most ${DEFAULT_MAX_CONCURRENT_RUNS} runs at once`);
+      expect(description).toContain(`each run times out after ${DEFAULT_RUN_TIMEOUT_MS} ms`);
+    });
+
+    test("configured limits are the ones the host reads", async () => {
+      const { client } = await connect({
+        executor: async () => ({ output: "", success: true }),
+        maxConcurrentRuns: 2,
+        runTimeoutMs: 1500,
+      });
+      const description = (await client.listTools()).tools[0]?.description ?? "";
+      expect(description).toContain("at most 2 runs at once");
+      expect(description).toContain("each run times out after 1500 ms");
+    });
+  });
+
+  describe("agent://card resource", () => {
+    test("lists the card resource with a JSON mime type", async () => {
+      const { client } = await connect({ executor: async () => ({ output: "", success: true }) });
+      const { resources } = await client.listResources();
+      expect(resources.map((r) => r.uri)).toEqual([AGENT_CARD_URI]);
+      expect(resources[0]?.mimeType).toBe("application/json");
+    });
+
+    test("reads the default card: identity, the tool and the limits", async () => {
+      const { client } = await connect({
+        name: "test-agent",
+        executor: async () => ({ output: "", success: true }),
+        maxConcurrentRuns: 3,
+        runTimeoutMs: 2000,
+      });
+      const read = await client.readResource({ uri: AGENT_CARD_URI });
+      const first = read.contents[0];
+      expect(first?.mimeType).toBe("application/json");
+      const card: unknown = JSON.parse(first && "text" in first ? first.text : "null");
+      expect(card).toEqual({
+        name: "test-agent",
+        description: "Answers test questions",
+        version: client.getServerVersion()?.version,
+        tool: { name: "run_agent", input: { type: "string", minLength: 1 } },
+        limits: { maxConcurrentRuns: 3, runTimeoutMs: 2000 },
+      });
+    });
+
+    test("a host-supplied card is served verbatim", async () => {
+      const supplied = { name: "a2a-card", url: "http://127.0.0.1:3000", skills: [{ id: "research" }] };
+      const { client } = await connect({ executor: async () => ({ output: "", success: true }), card: supplied });
+      const read = await client.readResource({ uri: AGENT_CARD_URI });
+      const first = read.contents[0];
+      expect(JSON.parse(first && "text" in first ? first.text : "null")).toEqual(supplied);
+    });
+
+    test("an unknown resource is refused without echoing its URI", async () => {
+      const { client } = await connect({ executor: async () => ({ output: "", success: true }) });
+      const error = await client.readResource({ uri: "file:///probe-resource" }).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(String(error)).toMatch(/Unknown resource/);
+      expect(String(error)).not.toContain("probe-resource");
+    });
+  });
+
+  describe("structuredContent", () => {
+    test("the advertised outputSchema requires answer and types the optional fields", async () => {
+      const { client } = await connect({ executor: async () => ({ output: "", success: true }) });
+      const schema = (await client.listTools()).tools[0]?.outputSchema;
+      expect(schema?.required).toEqual(["answer"]);
+      expect(Object.keys(schema?.properties ?? {}).sort()).toEqual(["answer", "sources", "tool_calls", "unknowns"]);
+    });
+
+    // The original {output, success} contract: text unchanged, structuredContent added.
+    test("a plain {output, success} run returns the text and an answer-only structuredContent", async () => {
+      const { client } = await connect({ executor: async () => ({ output: "Paris", success: true }) });
+      const result = (await client.callTool({ name: "run_agent", arguments: { input: "capital of France?" } })) as CallToolResult;
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toBe("Paris");
+      expect(result.structuredContent).toEqual({ answer: "Paris" });
+    });
+
+    test("reported fields pass through; unreported fields are not invented", async () => {
+      const { client } = await connect({
+        executor: async () => ({
+          output: "Paris, per the atlas.",
+          success: true,
+          structured: { sources: ["atlas.md"], tool_calls: ["search"] },
+        }),
+      });
+      const result = (await client.callTool({ name: "run_agent", arguments: { input: "x" } })) as CallToolResult;
+      expect(result.structuredContent).toEqual({
+        answer: "Paris, per the atlas.",
+        sources: ["atlas.md"],
+        tool_calls: ["search"],
+      });
+      expect(result.structuredContent).not.toHaveProperty("unknowns");
+    });
+
+    test("structured.answer replaces output in structuredContent only; the text stays the output", async () => {
+      const { client } = await connect({
+        executor: async () => ({ output: "long form text", success: true, structured: { answer: "short" } }),
+      });
+      const result = (await client.callTool({ name: "run_agent", arguments: { input: "x" } })) as CallToolResult;
+      expect(textOf(result)).toBe("long form text");
+      expect(result.structuredContent).toEqual({ answer: "short" });
+    });
+
+    test("a failed run (success: false) carries no structuredContent", async () => {
+      const { client } = await connect({
+        executor: async () => ({ output: "declined", success: false, structured: { unknowns: ["scope"] } }),
+      });
+      const result = (await client.callTool({ name: "run_agent", arguments: { input: "x" } })) as CallToolResult;
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toBeUndefined();
+    });
   });
 });

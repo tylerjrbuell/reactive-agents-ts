@@ -1,6 +1,12 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { secureServe } from "@reactive-agents/runtime-shim";
-import { buildAgentMcpServer, createRunSlots, type AgentMcpServerOptions } from "./agent-mcp-server.js";
+import {
+  buildAgentMcpServer,
+  checkRunTimeoutMs,
+  createRunSlots,
+  DEFAULT_RUN_TIMEOUT_MS,
+  type AgentMcpServerOptions,
+} from "./agent-mcp-server.js";
 import { McpServerConfigError } from "./errors.js";
 import { createOAuthGate, type McpOAuthOptions } from "./oauth.js";
 
@@ -142,7 +148,8 @@ function toolCallCount(body: unknown): number {
  *   `allowedOrigins`, which SDK 1.32 deprecates in favour of external middleware.
  * - POST only; GET and DELETE get 405 (no standalone SSE stream, no sessions).
  * - **Bounded work.** A JSON-RPC batch with more than one `tools/call` gets 400 before
- *   any handler runs, and `maxConcurrentRuns` (default 4) caps runs across all requests.
+ *   any handler runs, `maxConcurrentRuns` (default 4) caps runs across all requests, and
+ *   `runTimeoutMs` (default 5 minutes) bounds each run.
  * - Error responses carry fixed messages: no Host, Origin, tool name or executor error
  *   text goes back to the caller (`onError` receives executor errors).
  * - Closing the HTTP request aborts the executor's `signal`.
@@ -181,6 +188,8 @@ export async function serveAgentMcpHttp(options: ServeAgentMcpHttpOptions): Prom
   }
   // One counter for the whole server: every request builds a fresh MCP server around it.
   const slots = createRunSlots(options.maxConcurrentRuns);
+  // Checked here, once, so a bad value fails at startup rather than inside a request handler.
+  checkRunTimeoutMs(options.runTimeoutMs ?? DEFAULT_RUN_TIMEOUT_MS);
 
   const handle = async (req: Request): Promise<Response> => {
     if (new URL(req.url).pathname !== path) return new Response("Not Found", { status: 404 });

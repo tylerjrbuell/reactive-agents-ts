@@ -13,6 +13,19 @@ export class McpServerConfigError extends Error {
   }
 }
 
+/**
+ * A run that exceeded `runTimeoutMs`. The caller sees only the generic "Agent run timed
+ * out" tool error; this error goes to `onError`, so the timeout is still observable.
+ */
+export class McpRunTimeoutError extends Error {
+  /** Discriminant for `_tag` dispatch, same convention as {@link McpServerConfigError}. */
+  readonly _tag = "McpRunTimeoutError" as const;
+  constructor(timeoutMs: number) {
+    super(`agent run exceeded runTimeoutMs (${timeoutMs} ms)`);
+    this.name = "McpRunTimeoutError";
+  }
+}
+
 /** The `message` of a thrown value: its `message` string when it has one, else `String(value)`. */
 export function messageOf(thrown: unknown): string {
   if (typeof thrown === "object" && thrown !== null && "message" in thrown && typeof thrown.message === "string") {

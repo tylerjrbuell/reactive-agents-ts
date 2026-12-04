@@ -7,12 +7,16 @@
  * @packageDocumentation
  */
 export {
+  AGENT_CARD_URI,
   createAgentMcpServer,
   DEFAULT_MAX_CONCURRENT_RUNS,
+  DEFAULT_RUN_TIMEOUT_MS,
   DEFAULT_TOOL_NAME,
+  type AgentCardData,
   type AgentExecutor,
   type AgentMcpServerHandle,
   type AgentMcpServerOptions,
+  type AgentRunStructured,
 } from "./agent-mcp-server.js";
 export { McpServerConfigError } from "./errors.js";
 export { serveAgentMcpHttp, type AgentMcpHttpServer, type ServeAgentMcpHttpOptions } from "./http.js";

@@ -7,7 +7,7 @@
 
 > **Stability:** experimental. New package; option names and the HTTP defaults can change between minors.
 
-The agent arrives as an injected executor function, so this package depends on neither the runtime nor the reasoning layer. The host sees one tool, `run_agent`, with a single `input` string argument.
+The agent arrives as an injected executor function, so this package depends on neither the runtime nor the reasoning layer. The host sees one tool, `run_agent`, with a single `input` string argument. Its description ends with the run limits (input length, `maxConcurrentRuns`, `runTimeoutMs`). Each run is bounded by `runTimeoutMs` (default 5 minutes); a run past it gets an `Agent run timed out` tool error. The server also serves an `agent://card` resource (the `card` option, or name, description, version, tool and limits). A successful run's result carries `structuredContent` (`answer`, plus optional `sources`, `tool_calls`, `unknowns` when the executor reports them) next to the unchanged text.
 
 ## Install
 
