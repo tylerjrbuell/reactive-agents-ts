@@ -57,6 +57,9 @@ Each entry: **term** (code name) — definition. *Not:* what it is easily confus
 - **Session / turn** (`ChatEngine`, `CurrentTurn`) — a chat session is a sequence of **turns**; a turn is one user message and the agent's reply (a turn may contain a run).
 - **Pass** (`LedgerPass`) — one execution of the kernel loop inside a run. A ReAct run has one pass; plan-execute runs one pass per plan step.
 - **Iteration** (`maxIterations`) — one model turn inside a pass: think, then act on the result. Limits count iterations summed across passes. *Retire:* "reasoning pass" or "turn" for a model turn.
+- **Steering message** (`SteeringMessage`, `agent.steer()`, `RunHandle.steer`) — user input queued onto a live run and applied at the next iteration boundary. It is not guidance (the harness writes guidance) and not a chat turn (it joins the running run). *Retire:* "injected prompt", "interrupt message".
+- **Steering queue** (`SteeringQueue`) — the bounded per-run list of steering messages not yet applied. Messages left when a run ends come back as `unconsumedSteering`.
+- **Iteration boundary** — the point between two iterations where the kernel checks for stop requests, checkpoints and drains the steering queue. A steering message never lands before a pending tool result.
 - **Step** (`ReasoningStep`) — the recorded observation of what happened in an iteration (thought, action, observation). *Not:* a plan step (call that a **plan step**).
 
 ### Runtime lifecycle
