@@ -51,4 +51,4 @@ The per tier × task × arm table (turns = kernel think turns, billed tokens, wa
 1. `parallelToolHint`: stays opt-in by the gate. If the owner wants speed for v0.19, this is the candidate: two tiers, equal pass, −35.9% billed tokens. That is an explicit owner call on efficiency evidence, logged as such.
 2. `leanFinalTurn`: REWORK (reasoning / kernel-warden). Gate the lean turn on evidence that the task is answerable, not on contract coverage alone. Or do not let a tool-less lean reply terminate the run when it asks for more input. Re-ablate after the rework.
 
-Artifacts: [run-ab.ts](run-ab.ts), [analyze.ts](analyze.ts), [to-session.ts](to-session.ts), [results/](results/) (results JSON per arm × tier, `session.json`, `gate-receipt-{pth,lft}.txt`, `verdict-{pth,lft}.txt`). Traces stay outside the repo in `/home/tylerbuell/ab-speedups-data/main/traces-*`.
+Artifacts: [run-ab.ts](run-ab.ts), [analyze.ts](analyze.ts), [to-session.ts](to-session.ts), [results/](results/) (results JSON per arm × tier, `session.json`, `gate-receipt-{pth,lft}.txt`, `verdict-{pth,lft}.txt`). Traces stay outside the repo in `~/ab-speedups-data/main/traces-*`.

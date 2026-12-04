@@ -1,7 +1,7 @@
 {
   "version": 1,
   "spec": {
-    "outDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7",
+    "outDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7",
     "tiers": [
       "gemma4:e4b"
     ],
@@ -25,7 +25,7 @@
     "runnerCmd": [
       "bun",
       "run",
-      "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/spikes/h3-extra-tiers.ts"
+      "<repo>/packages/benchmarks/src/spikes/h3-extra-tiers.ts"
     ]
   },
   "order": [

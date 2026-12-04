@@ -1,7 +1,7 @@
 import json,glob,collections,os
 cells=[]
 for ph in ['p2','p3a']:
-    for f in sorted(glob.glob(f'/home/tylerbuell/campaign-traces/{ph}/*.json')):
+    for f in sorted(glob.glob(f'~/campaign-traces/{ph}/*.json')):
         cells+=json.load(open(f))['cells']
 def ev(c):
     out=[]

@@ -7,7 +7,7 @@ tags: [harness, bench, local-models, verification, ollama, h3, long-horizon]
 
 # Live verification at b167e4f66 vs the P2a/P3a baseline (2269ce57e)
 
-Scope: do the 17 commits since `2269ce57e` work on real local models, and did anything regress. Worktree `/home/tylerbuell/verify-worktree` (detached `b167e4f66`, reasoning dist built, 9 deps via turbo). Driver `/home/tylerbuell/campaign-traces/driver-verify.ts` (copy of the pinned driver, import path swapped), `runv.sh`/`loopv.sh` re-run the identical command until `remaining:0`. Rows: `manifest-verify.jsonl` (129 rows, every row `gitSha b167e4f66` + 12-char digest). Digests unchanged since baseline: qwen3.5 `56671c2ab938`, gpt-oss `f38aa0c53da5`, qwen3:4b `359d7dd4bcda`. Raw files: `/home/tylerbuell/campaign-traces/verify/*.json`, traces `traces/verify/`. /tmp 2.4G before and after (growth 0).
+Scope: do the 17 commits since `2269ce57e` work on real local models, and did anything regress. Worktree `~/verify-worktree` (detached `b167e4f66`, reasoning dist built, 9 deps via turbo). Driver `~/campaign-traces/driver-verify.ts` (copy of the pinned driver, import path swapped), `runv.sh`/`loopv.sh` re-run the identical command until `remaining:0`. Rows: `manifest-verify.jsonl` (129 rows, every row `gitSha b167e4f66` + 12-char digest). Digests unchanged since baseline: qwen3.5 `56671c2ab938`, gpt-oss `f38aa0c53da5`, qwen3:4b `359d7dd4bcda`. Raw files: `~/campaign-traces/verify/*.json`, traces `traces/verify/`. /tmp 2.4G before and after (growth 0).
 
 Status: PARTIAL, stopped by the brief's regression rule. Done: H3 k=3 on all 3 models, LH k=2 (5 tasks without lh-1) on qwen3.5 and gpt-oss, lh-1 once on qwen3.5. NOT run: lh-1 on gpt-oss and qwen3:4b, the act5 "send an email" probe (8 runs, qwen3:4b). Reason: gpt-oss `lh-enumerate-audit` went 2/2 to 0/2 (see section 4); I halted the chain. The unrun cells are about 1 minute each and cheap; resuming them needs only the owner's go-ahead.
 
@@ -86,5 +86,5 @@ Both runs: iteration 14, status success, grader 0.857, failed checks "audit.json
 ## 6. Not done, and what would change a verdict
 
 - lh-1 on gpt-oss and qwen3:4b (n=1 for fail-fast is thin). Outbound-requirement fix (9dd3fb011) has no live evidence: needs the 8-run act5 probe on qwen3:4b.
-- Section 4 would need a k>=6 rerun of gpt-oss lh-enumerate-audit on both SHAs to separate sampling from a real shift; the pinned baseline worktree `/home/tylerbuell/campaign-worktree` still exists for that.
+- Section 4 would need a k>=6 rerun of gpt-oss lh-enumerate-audit on both SHAs to separate sampling from a real shift; the pinned baseline worktree `~/campaign-worktree` still exists for that.
 - qwen3:4b LH was not part of the brief; baseline LH false-veto total of 5 cannot be fully compared.

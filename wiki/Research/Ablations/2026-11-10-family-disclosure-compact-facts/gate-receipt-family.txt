@@ -12,4 +12,4 @@ LIFT GATE · base vs nofam
   AGGREGATE  6.7pp · 4.4% billed tok · tiers=3
   DECISION: REJECT — REJECT · 3 tier(s) · 6.7pp lift · 4.4% billed tok — a tier significantly regresses
 activations (candidate runs with >=1 forced request): 26
-Recorded to improvement ledger: /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/improvement-ledger.json (41 entries)
+Recorded to improvement ledger: <repo>/wiki/Research/Harness-Reports/improvement-ledger.json (41 entries)

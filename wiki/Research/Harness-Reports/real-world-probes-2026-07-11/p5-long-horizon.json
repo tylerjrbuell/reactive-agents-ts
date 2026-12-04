@@ -13,7 +13,7 @@
     {
       "name": "deliverable-on-disk",
       "pass": true,
-      "detail": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/qa-out/p5-notes.md"
+      "detail": "<repo>/qa-out/p5-notes.md"
     },
     {
       "name": "goalAchieved-not-null-under-longHorizon",

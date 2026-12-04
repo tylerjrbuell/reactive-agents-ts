@@ -2,7 +2,7 @@
 // H3_TIERS is a plain exported Record; this adds entries in-process, then runs
 // the unmodified run-h3 CLI entry by delegating to runH3 with the same args.
 //   bun run-h3-extra.ts <same args as run-h3.ts>
-import { H3_TIERS, runH3 } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/run-h3.ts"
+import { H3_TIERS, runH3 } from "<repo>/packages/benchmarks/src/h3/run-h3.ts"
 
 const EXTRA = ["gemma4:e4b", "qwen3:14b", "llama3.2:3b"] as const
 for (const m of EXTRA) (H3_TIERS as Record<string, (typeof H3_TIERS)[string]>)[m] = { id: m, provider: "ollama", model: m, contextTier: "local" }

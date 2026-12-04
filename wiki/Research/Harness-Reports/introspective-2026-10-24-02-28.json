@@ -22,7 +22,7 @@
           },
           {
             "tool": "file-write",
-            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/hash/note.txt resolves to /tmp/ra-introspect/hash/note.txt, outside the working root /home/tylerbuell/Documents/AIProjects/reactive-agents-ts. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./note.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
+            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/hash/note.txt resolves to /tmp/ra-introspect/hash/note.txt, outside the working root <repo>. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./note.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
             "ts": ""
           },
           {

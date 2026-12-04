@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run0/01M6QW0W98N1XH2YMNG5WWM0B9.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run0/01M6QW0W98N1XH2YMNG5WWM0B9.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -69,8 +69,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run1/01M6QW19M9F0GZ6AY22VYKANF8.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run1/01M6QW19M9F0GZ6AY22VYKANF8.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -98,8 +98,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run2/01M6QW1TYEKJ5Z0XBCJCGRF49V.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run2/01M6QW1TYEKJ5Z0XBCJCGRF49V.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run2",
       "failureModes": [
         "overlap-storm"
       ],

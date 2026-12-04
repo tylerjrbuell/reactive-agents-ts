@@ -3,7 +3,7 @@
 import { readFileSync, mkdirSync, writeFileSync, rmSync, existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { LH_TASKS } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/long-horizon-tasks.ts";
+import { LH_TASKS } from "<repo>/packages/benchmarks/src/h3/long-horizon-tasks.ts";
 const O = process.argv[2];
 const all = JSON.parse(readFileSync(`${O}/all.json`, "utf8"));
 const ids = ["rw-7", "lh-debug-green"];

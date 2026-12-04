@@ -10,11 +10,11 @@
 // Adds one task the frozen suite does not carry: `golden-moons` (the docs golden-run
 // prompt, web-search + 2 file-writes, scored by a deterministic hidden check).
 // Run from the pinned worktree so gitSha() records the measured SHA:
-//   env -C /home/tylerbuell/ab-speedups-wt bun <this> --tier gemma4:e4b --k 5 --out-dir <abs> [--task a,b] [--budget-sec 580] [--cell-timeout-sec 180]
-import { H3_TIERS, runH3 } from "/home/tylerbuell/ab-speedups-wt/packages/benchmarks/src/h3/run-h3.ts"
-import { H3_TASKS } from "/home/tylerbuell/ab-speedups-wt/packages/benchmarks/src/h3/tasks.ts"
-import { gradedCheckHarness } from "/home/tylerbuell/ab-speedups-wt/packages/benchmarks/src/tasks/graded-check.ts"
-import type { BenchmarkTask } from "/home/tylerbuell/ab-speedups-wt/packages/benchmarks/src/types.ts"
+//   env -C ~/ab-speedups-wt bun <this> --tier gemma4:e4b --k 5 --out-dir <abs> [--task a,b] [--budget-sec 580] [--cell-timeout-sec 180]
+import { H3_TIERS, runH3 } from "~/ab-speedups-wt/packages/benchmarks/src/h3/run-h3.ts"
+import { H3_TASKS } from "~/ab-speedups-wt/packages/benchmarks/src/h3/tasks.ts"
+import { gradedCheckHarness } from "~/ab-speedups-wt/packages/benchmarks/src/tasks/graded-check.ts"
+import type { BenchmarkTask } from "~/ab-speedups-wt/packages/benchmarks/src/types.ts"
 
 const arg = (n: string, d?: string): string | undefined => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : d }
 

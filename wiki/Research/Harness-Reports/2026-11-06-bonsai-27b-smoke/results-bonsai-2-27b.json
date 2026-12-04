@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/rw-9/run0/01M6Q8MCPRTQZWVWBE5W6MEW57.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/rw-9/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/rw-9/run0/01M6Q8MCPRTQZWVWBE5W6MEW57.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/rw-9/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -68,8 +68,8 @@
         "code-execute",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/h3-required-tools/run0/01M6Q8NN0YGYTR00SHB01110X3.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/h3-required-tools/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/h3-required-tools/run0/01M6Q8NN0YGYTR00SHB01110X3.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -95,8 +95,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/h3-exact-value/run0/01M6Q8PN1QK3V2TVFVKHRCVM4B.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/h3-exact-value/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/h3-exact-value/run0/01M6Q8PN1QK3V2TVFVKHRCVM4B.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/bonsai-2_27b/ra-default/h3-exact-value/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

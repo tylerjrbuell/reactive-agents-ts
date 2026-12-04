@@ -108,7 +108,7 @@ describe("chat turns", () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex/server/tests/chat-queries.test.ts 2>&1 | tail -15
 ```
 
@@ -587,7 +587,7 @@ Expected: Zero errors.
 
 ```bash
 # Start server
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/cortex
+cd <repo>/apps/cortex
 bun run dev &
 
 # Create session
@@ -1041,7 +1041,7 @@ Place it between "Beacon" and "Trace" (or at the end — your call based on the 
 - [ ] **Step 6: Verify in browser**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/cortex
+cd <repo>/apps/cortex
 bun run dev 2>&1
 ```
 

@@ -186,7 +186,7 @@ const run = yield* evalSvc.runSuite(
 
 **Severity:** HIGH — Example code will not compile/run
 
-**File:** `/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/docs/skills/quality-assurance/SKILL.md`
+**File:** `<repo>/apps/docs/skills/quality-assurance/SKILL.md`
 
 **Lines:** 107, 113
 

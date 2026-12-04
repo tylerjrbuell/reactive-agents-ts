@@ -7,9 +7,9 @@ import { createReadStream, readdirSync, statSync, readFileSync, writeFileSync } 
 import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { detectDegenerateRepetition } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/kernel/capabilities/verify/degenerate-repetition.ts";
+import { detectDegenerateRepetition } from "<repo>/packages/reasoning/src/kernel/capabilities/verify/degenerate-repetition.ts";
 
-const REPO = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts";
+const REPO = "<repo>";
 const OUT = process.argv[2]!;
 const SPIKE = "01M8QKF4925NV5QTXJV377ZDMW";
 

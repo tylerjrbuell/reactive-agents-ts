@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run0/01M6R0C2968AGAZ6F0MBHD2YPH.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run0/01M6R0C2968AGAZ6F0MBHD2YPH.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -67,8 +67,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run1/01M6R0DK4Q1MZADXST5CPC91J1.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run1/01M6R0DK4Q1MZADXST5CPC91J1.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -94,8 +94,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run2/01M6R0ETFQ0J621W5PWAGNVH3A.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run2/01M6R0ETFQ0J621W5PWAGNVH3A.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-qwen3_4b-a2/qwen3_4b/ra-default_progressAwareExit/h3-todo-heavy/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

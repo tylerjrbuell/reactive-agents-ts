@@ -18,7 +18,7 @@ tags: [harness, h3, regression-check, strategy-substrate, repetition-guard, refl
 
 | | Before (baseline) | After (candidate) |
 |---|---|---|
-| code | `dd5b069b8`, the parent of `d38edf88a`; worktree `/home/tylerbuell/h3-ssw-base` | dev HEAD `6df9c621f`; worktree `/home/tylerbuell/h3-ssw-cand` (pinned, because the shared checkout moves) |
+| code | `dd5b069b8`, the parent of `d38edf88a`; worktree `~/h3-ssw-base` | dev HEAD `6df9c621f`; worktree `~/h3-ssw-cand` (pinned, because the shared checkout moves) |
 | reasoning dist | rebuilt in the worktree (`turbo build --filter=@reactive-agents/reasoning...`) | same |
 | commits between | `d38edf88a` repetitionGuard yield; `8815b8a22` resumeRun newRun; `747b05e5f` G1/G2; `fcd71f6e1`, `96d4b5750` Cortex UI; `ee18ee5b2` G3/G4; `02b802193` G6; `6df9c621f` strategySwitched telemetry | |
 
@@ -30,7 +30,7 @@ tags: [harness, h3, regression-check, strategy-substrate, repetition-guard, refl
   - All 120 cogito cells ran after that session freed Ollama, with only cogito:8b loaded. The preflight still flagged two things, so cells ran with `--allow-contention`, recorded in provenance. One was an idle keep-alive connection from the Cortex dev server (pid 38953, no model, no requests). The other was host CPU load of 0.9 to 1.3 per CPU on some chunks.
   - Arms alternated chunk by chunk, so both saw the same host state.
 - **Gemini timing.** The gemini cells ran first, both arms back to back. They do not touch the GPU.
-- **Traces (local, not committed).** `/home/tylerbuell/h3-traces-ssw/{base,cand}-{cogito-8b,gemini-2-5-flash}/` and `strat-{base,cand}/`.
+- **Traces (local, not committed).** `~/h3-traces-ssw/{base,cand}-{cogito-8b,gemini-2-5-flash}/` and `strat-{base,cand}/`.
 
 ## verdict.ts output (before = baseline, after = candidate; run from the candidate worktree)
 

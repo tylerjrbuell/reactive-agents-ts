@@ -9,7 +9,7 @@ tags: [h3, long-horizon, plan-9, 0e, baseline, lh-a0]
 
 **Arm:** `lh-a0` (HEAD default path: tools + reasoning + run workspace). **SHA:** `afbac9af7` (on top of `030654b62`).
 **Tiers:** cogito:8b, qwen3:4b (Ollama, local). **k = 3.** **Cells:** 36 of 36 attempted. One cell was cut by the cell timeout (see Coverage).
-**Raw data:** `/home/tylerbuell/.claude/jobs/eaddf328/tmp/lh-a0/results.json` (cells), `.../traces/<tier>/lh-a0/<task>/run<N>/*.jsonl`, `.../attribute.json` (`rax-diagnose attribute --all --json`).
+**Raw data:** `~/.claude/jobs/eaddf328/tmp/lh-a0/results.json` (cells), `.../traces/<tier>/lh-a0/<task>/run<N>/*.jsonl`, `.../attribute.json` (`rax-diagnose attribute --all --json`).
 **Runner:** `run-h3.ts --suite long-horizon --k 3 --budget-sec 560 --cell-timeout-sec 240`, chunks of `timeout 590` each, resumed on the same `--out`.
 
 ## Headline

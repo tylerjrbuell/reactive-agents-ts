@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-const ROOT = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts";
+const ROOT = "<repo>";
 const { loadTrace, analyzeRun } = await import(`${ROOT}/packages/trace/src/index.ts`) as any;
 const DIR = process.argv[2]!;
 const SECRET = /(sk-[A-Za-z0-9]{10,}|api[_-]?key["']?\s*:\s*"[^"]{6,}|Bearer [A-Za-z0-9]{10,}|AIza[0-9A-Za-z_-]{20,})/;

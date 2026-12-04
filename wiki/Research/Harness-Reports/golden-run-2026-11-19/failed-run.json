@@ -508,7 +508,7 @@
       "verifierVerdict": "reject",
       "verificationWarning": "Result verification rejected: action-success — final-answer returned success=false",
       "runId": "01M7T6506ZZY6SVMR826JPDZZ7",
-      "tracePath": "/home/tylerbuell/.reactive-agents/traces/01M7T6506ZZY6SVMR826JPDZZ7.jsonl",
+      "tracePath": "~/.reactive-agents/traces/01M7T6506ZZY6SVMR826JPDZZ7.jsonl",
       "entropyTrace": [
         {
           "iteration": 0,

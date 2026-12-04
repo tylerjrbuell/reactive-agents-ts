@@ -3,8 +3,8 @@
 # (arm, suite) chunk of one tier; run-h3 resumes, so re-invoke until all report remaining=0.
 # arms default "off auto"; "on" = RA_ACT_OR_ANSWER=1 (retry). Refuses if packages/ is dirty.
 set -u
-R=/home/tylerbuell/Documents/AIProjects/reactive-agents-ts
-D=/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto
+R=<repo>
+D=~/.claude/jobs/eaddf328/tmp/abl-auto
 tier=$1; k=${2:-3}; arms=${3:-"off auto"}; slug=${tier//:/-}
 LH_TASKS=${LH_TASKS:-rw-7,lh-1,lh-debug-green}; H3_TASKS=${H3_TASKS:-h3-plan-only}
 if [ -n "$(git -C "$R" status --short packages)" ]; then echo DIRTY; exit 3; fi

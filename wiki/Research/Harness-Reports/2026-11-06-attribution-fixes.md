@@ -9,7 +9,7 @@ tags: [attribution, rax-diagnose, instrument, packages-trace, zero-token, had-ev
 
 Zero model tokens. This report fixes the six instrument faults in `packages/trace` attribution that [[2026-11-06-evidence-wrong-output-audit]] found. It also fixes two faults from the tool-surface spike (`2026-11-06-tool-surface-hiding-spike.md`, D1 and D2). It then re-measures both corpora: lh-a0 (36 runs) and the H3 spike-pack (930 runs).
 
-Scripts, logs and per-run JSONL: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/attribution/`.
+Scripts, logs and per-run JSONL: `~/.claude/jobs/eaddf328/tmp/attribution/`.
 - `attr-all.ts`: per-run attribution. Output: `before.jsonl` and `after.jsonl`.
 - `compare.ts`: join against the audit's hand classes. Output: `compare-final.txt`.
 - `verdicts.ts`: verdict split per corpus.

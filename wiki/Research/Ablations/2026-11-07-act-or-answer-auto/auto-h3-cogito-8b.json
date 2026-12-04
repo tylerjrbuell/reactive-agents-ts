@@ -36,8 +36,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0/01M6T3BTDYA47DPT6PMWEFJ404.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0/01M6T3BTDYA47DPT6PMWEFJ404.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -59,8 +59,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1/01M6T5S5E861TW9DYKBT5AFAX8.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1/01M6T5S5E861TW9DYKBT5AFAX8.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -84,8 +84,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2/01M6T5SQG6ZE29QPXAHJ3KQ87W.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2/01M6T5SQG6ZE29QPXAHJ3KQ87W.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2",
       "failureModes": [
         "nudge-loop"
       ],

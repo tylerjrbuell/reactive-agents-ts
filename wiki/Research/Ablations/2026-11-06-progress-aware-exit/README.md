@@ -100,4 +100,4 @@ bun to-session.ts session-report.json results-*.json
 bun run rax -- eval gate --report session-report.json --baseline a0 --candidate a2 --activations 3
 bun activations.ts results-*-<arm>.json
 ```
-Traces: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-*` (scratch, not in the repo).
+Traces: `~/.claude/jobs/eaddf328/tmp/pae/traces-*` (scratch, not in the repo).

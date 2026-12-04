@@ -1,12 +1,12 @@
 #!/bin/bash
 # usage: run.sh <rootname head|wt> <model> <arm[@maxIter]> <mode> [extra driver args]
 # One invocation <=590s. Appends one line to RUNLOG.md. Voids ONLY the cells whose trace window overlaps a foreign Ollama client request.
-D=/home/tylerbuell/campaign-traces/plan-posture
-R=/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-16-plan-posture-ablations
+D=~/campaign-traces/plan-posture
+R=<repo>/wiki/Research/Harness-Reports/2026-11-16-plan-posture-ablations
 rootn=$1; model=$2; armfull=$3; mode=$4; shift 4
 arm=${armfull%%@*}; drv=driver.ts
 if [[ "$armfull" == *@* ]]; then export PP_MAXITER=${armfull##*@}; drv=driver2.ts; else unset PP_MAXITER; fi
-root=/home/tylerbuell/pp-$rootn
+root=~/pp-$rootn
 n=${model//[\/:]/_}; m=${mode//[:\/]/_}
 tag=$rootn-$armfull-$m-$n
 out=$D/out/$tag.json

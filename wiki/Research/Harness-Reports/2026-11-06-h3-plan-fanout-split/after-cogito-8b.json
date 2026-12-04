@@ -39,8 +39,8 @@
         "file-read",
         "discover-tools"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0/01M6QS08WEPNZQ59472WRJJKDX.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0/01M6QS08WEPNZQ59472WRJJKDX.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -65,8 +65,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1/01M6QS1MZVPMB6C5ET774B84D6.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1/01M6QS1MZVPMB6C5ET774B84D6.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -88,8 +88,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2/01M6QS28FJPT26C9GJSW541X6R.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2/01M6QS28FJPT26C9GJSW541X6R.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

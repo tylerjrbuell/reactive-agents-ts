@@ -39,8 +39,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run0/01M75EHXRN4J1TFVY9PEZN9ERW.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run0/01M75EHXRN4J1TFVY9PEZN9ERW.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -64,8 +64,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run0/01M75ETGY7DQQ38NJM1820TGTC.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run0/01M75ETGY7DQQ38NJM1820TGTC.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -90,8 +90,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run0/01M75EVC2RDHCA0GGYR061VNZ4.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run0/01M75EVC2RDHCA0GGYR061VNZ4.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -117,8 +117,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run0/01M75EWD9FN78CTKB9HYZ5E7JV.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run0/01M75EWD9FN78CTKB9HYZ5E7JV.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -143,8 +143,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run0/01M75EX00CAFE32FC57J7EASDN.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run0/01M75EX00CAFE32FC57J7EASDN.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -169,8 +169,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run0/01M75EX8QMB1XFVJT3TB8QTGK3.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run0/01M75EX8QMB1XFVJT3TB8QTGK3.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -195,8 +195,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run1/01M75EXJVKX99DYET1MAJP6TA5.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run1/01M75EXJVKX99DYET1MAJP6TA5.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -220,8 +220,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run1/01M75F3V5S514D7W9J79ATCE3N.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run1/01M75F3V5S514D7W9J79ATCE3N.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -246,8 +246,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run1/01M75F4KE42G5BFW2WQDKDW1DC.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run1/01M75F4KE42G5BFW2WQDKDW1DC.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -273,8 +273,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run1/01M75F5E81AV0NYT4BFQDKF2GV.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run1/01M75F5E81AV0NYT4BFQDKF2GV.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -299,8 +299,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run1/01M75FE766QVW3PBEFBFH8VKKC.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run1/01M75FE766QVW3PBEFBFH8VKKC.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -325,8 +325,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run1/01M75FF6EDF853CMRV18B11F13.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run1/01M75FF6EDF853CMRV18B11F13.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -351,8 +351,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run2/01M75FFGHWCK3WZMCP37GBHSCT.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run2/01M75FFGHWCK3WZMCP37GBHSCT.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-2/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -376,8 +376,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run2/01M75FNWPSJNJ0MVBZJD24ZSMG.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run2/01M75FNWPSJNJ0MVBZJD24ZSMG.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-3/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -402,8 +402,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run2/01M75FPV6522ZDATD45X9KVN40.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run2/01M75FPV6522ZDATD45X9KVN40.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/rw-9/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -429,8 +429,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run2/01M75FQNNE3MEAD3DP8WF68FZ4.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run2/01M75FQNNE3MEAD3DP8WF68FZ4.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-required-tools/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -455,8 +455,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run2/01M75FRHG1R6QQM6W6600437EX.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run2/01M75FRHG1R6QQM6W6600437EX.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-continuation/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -481,8 +481,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run2/01M75FRVJNYFQRPXYQRPJPV58N.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run2/01M75FRVJNYFQRPXYQRPJPV58N.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/qwen3_4b/ra-default/h3-exact-value/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

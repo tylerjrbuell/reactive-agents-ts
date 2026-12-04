@@ -157,4 +157,4 @@ bun gate.ts session-local3.json auto ic 27 cogito:8b,qwen3:4b,qwen3:14b [ledger]
 bun ic-act.ts sel/*.json ; bun act.ts sel/*.json ; bun summary.ts sel/*.json ; bun attr-tally.ts attr.jsonl ; bun cost.ts def-paid-gpt-4o-mini.json
 ```
 
-Scripts expect to run from the scratch dir `/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/`, which also holds the traces and the `sel/` set. Results files here keep `traceFile` paths into that directory.
+Scripts expect to run from the scratch dir `~/.claude/jobs/eaddf328/tmp/abl-ic/`, which also holds the traces and the `sel/` set. Results files here keep `traceFile` paths into that directory.

@@ -11,7 +11,7 @@ Live before/after check of two RI fixes. Both fixes had only zero-token verifica
 
 Models: local Ollama `cogito:8b`, `qwen3:4b`. Each chunk ran in the foreground (`timeout 590`, `--budget-sec 560`). All 22 cells ran. None was inconclusive.
 
-Artifacts (tmp, not committed): `/home/tylerbuell/.claude/jobs/eaddf328/tmp/verdict-s2a-redirect/`
+Artifacts (tmp, not committed): `~/.claude/jobs/eaddf328/tmp/verdict-s2a-redirect/`
 - results: `h3-todo.json` (10 cells), `lh-cogito.json` (6), `lh-qwen.json` (6)
 - activation counts: `analyze.ts` (zero tokens, reads trace JSONL) produces `act-{before,after}-*.jsonl`
 - verdicts: `verdict-s2a.txt`, `verdict-s2b.txt`, `verdict-redirect.txt`; attribution: `attr-after-todo.txt`, `attr-after-lh.txt`
@@ -50,7 +50,7 @@ Before (all 5 cogito runs predate `3436229a0`): `loop_resolution` `repeated-tool
 
 ## Fix 2: tool-failure redirect (long-horizon lh-pipeline-stages + lh-1, k=3 x 2 tiers)
 
-Before: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/lh-a0/results.json` (A0, `afbac9af7`, the matching 12 cells). Cell timeout: cogito 240 s in both arms. qwen ran at 240 s before and 360 s after, per the brief. Neither arm had a timed-out cell.
+Before: `~/.claude/jobs/eaddf328/tmp/lh-a0/results.json` (A0, `afbac9af7`, the matching 12 cells). Cell timeout: cogito 240 s in both arms. qwen ran at 240 s before and 360 s after, per the brief. Neither arm had a timed-out cell.
 
 | Cell | Before solved / acc / mean tokens | After solved / acc / mean tokens |
 |---|---|---|

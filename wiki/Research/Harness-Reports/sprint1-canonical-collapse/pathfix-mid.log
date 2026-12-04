@@ -663,7 +663,7 @@
   [iter:1:thought]
 → [phase:think] Starting...
   → [tool:file-read] call 1
-  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/.env']
+  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '<repo>/packages/benchmarks/.env']
 ✓ [phase:think] 0.3s
   [iter:2:thought]
 → [phase:think] Starting...
@@ -706,7 +706,7 @@
   [iter:1:thought]
 → [phase:think] Starting...
   → [tool:file-read] call 1
-  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/.env']
+  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '<repo>/packages/benchmarks/.env']
 ✓ [phase:think] 0.3s
   [iter:2:thought]
 → [phase:think] Starting...
@@ -749,7 +749,7 @@
   [iter:1:thought]
 → [phase:think] Starting...
   → [tool:file-read] call 1
-  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/.env']
+  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '<repo>/packages/benchmarks/.env']
 ✓ [phase:think] 0.3s
   [iter:2:thought]
 → [phase:think] Starting...

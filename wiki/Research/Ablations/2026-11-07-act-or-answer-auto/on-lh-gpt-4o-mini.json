@@ -34,8 +34,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCGD9B6S74FJMQTJNJHPDF.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCGD9B6S74FJMQTJNJHPDF.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -76,8 +76,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run0/01M6TCJ8C7C23ZR4NBKZX29548.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run0/01M6TCJ8C7C23ZR4NBKZX29548.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -116,8 +116,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run1/01M6TCS58WDP81S20HX2FE0YEM.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run1/01M6TCS58WDP81S20HX2FE0YEM.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -161,8 +161,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run1/01M6TCWH6M8HCS2VSBMJWSRMY4.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run1/01M6TCWH6M8HCS2VSBMJWSRMY4.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -201,8 +201,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run2/01M6TD2S48BZRB0K9SKB16TNPA.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run2/01M6TD2S48BZRB0K9SKB16TNPA.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -243,8 +243,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run2/01M6TD3TVKGY7DYPQ8YJHQV8F3.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run2/01M6TD3TVKGY7DYPQ8YJHQV8F3.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/lh-1/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {

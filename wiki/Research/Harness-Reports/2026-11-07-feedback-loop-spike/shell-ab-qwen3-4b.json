@@ -34,8 +34,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6V3A0KQ9MCHE5EASZ0RA1WZ.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6V3A0KQ9MCHE5EASZ0RA1WZ.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -75,8 +75,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6V3CHW10C6DPAAB58S7F91H.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6V3CHW10C6DPAAB58S7F91H.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -125,8 +125,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1/01M6V3GVSVCKVE2ZV8MNQRV06V.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1/01M6V3GVSVCKVE2ZV8MNQRV06V.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -165,8 +165,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6V3K3TPX02CTAMW2F270VNA.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6V3K3TPX02CTAMW2F270VNA.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -205,8 +205,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6V3M7RZQAXZ5E96ZG1926AW.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6V3M7RZQAXZ5E96ZG1926AW.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -245,8 +245,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6V3PM5TWECHF8HRXDV4ANAW.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6V3PM5TWECHF8HRXDV4ANAW.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/shell-ab/traces-shell-ab-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {

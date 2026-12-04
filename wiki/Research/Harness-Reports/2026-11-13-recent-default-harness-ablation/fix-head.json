@@ -40,8 +40,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run0/01M7AR77DRVNMBGVT71F2T6BWZ.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run0/01M7AR77DRVNMBGVT71F2T6BWZ.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -69,8 +69,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run0/01M7AR7NVNCGVFEFSF3F81NNNB.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run0/01M7AR7NVNCGVFEFSF3F81NNNB.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -98,8 +98,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run0/01M7AR8C32DSP5SWZH1FG07B3V.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run0/01M7AR8C32DSP5SWZH1FG07B3V.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -127,8 +127,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run0/01M7AR8VY8BZ3KTFXDN0WASV7Q.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run0/01M7AR8VY8BZ3KTFXDN0WASV7Q.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -156,8 +156,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run1/01M7AR9BNVFXA4GM5AFSW8ZZTW.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run1/01M7AR9BNVFXA4GM5AFSW8ZZTW.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -185,8 +185,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run1/01M7AR9RY1MXMFF1PAN36258QQ.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run1/01M7AR9RY1MXMFF1PAN36258QQ.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -214,8 +214,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run1/01M7ARASMM13C38V42S3KZK7J6.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run1/01M7ARASMM13C38V42S3KZK7J6.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -243,8 +243,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run1/01M7ARBTFFCVSAGYVJ3AQGRJA2.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run1/01M7ARBTFFCVSAGYVJ3AQGRJA2.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -272,8 +272,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run2/01M7ARC9RMZ2KMWAQD8RE1A4HZ.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run2/01M7ARC9RMZ2KMWAQD8RE1A4HZ.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-continuation/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -301,8 +301,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run2/01M7ARCQH18P9791P80JXV23E9.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run2/01M7ARCQH18P9791P80JXV23E9.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-exact-value/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -330,8 +330,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run2/01M7ARD9W02J8DG97QEATZVFJK.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run2/01M7ARD9W02J8DG97QEATZVFJK.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-continuation/run2",
       "failureModes": [
         "overlap-storm",
         "recall-loop"
@@ -360,8 +360,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run2/01M7ARDNSMEXE5MJQGHTM4KNXW.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run2/01M7ARDNSMEXE5MJQGHTM4KNXW.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-exact-value/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -389,8 +389,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run0/01M7AREPP85HBZSFFTWG2YAVNK.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run0/01M7AREPP85HBZSFFTWG2YAVNK.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -415,8 +415,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run0/01M7ARGJXDP4887H1VVTJ5EFA0.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run0/01M7ARGJXDP4887H1VVTJ5EFA0.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -442,8 +442,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run0/01M7ARH7VHE4Z3MWSS2TH4E6JT.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run0/01M7ARH7VHE4Z3MWSS2TH4E6JT.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -472,8 +472,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run0/01M7ARJV4TNF4Q0B6Z4V8VDSJA.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run0/01M7ARJV4TNF4Q0B6Z4V8VDSJA.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -499,8 +499,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run0/01M7ARKY4E512C0R746HAPEQ7Y.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run0/01M7ARKY4E512C0R746HAPEQ7Y.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -523,8 +523,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run0/01M7ARN7TPFP89W4MT4QR5MCGS.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run0/01M7ARN7TPFP89W4MT4QR5MCGS.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run0",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -549,8 +549,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run0/01M7ARN879J3MDREDVPBRF002X.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run0/01M7ARN879J3MDREDVPBRF002X.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -575,8 +575,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run0/01M7ARP0SF3WMBPS7T8CZWTF3M.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run0/01M7ARP0SF3WMBPS7T8CZWTF3M.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -602,8 +602,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run0/01M7ARQ00PTRZYXF40CXTRPWXP.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run0/01M7ARQ00PTRZYXF40CXTRPWXP.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -630,8 +630,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run0/01M7ARQW84E5TV4QVFATEY5QJ1.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run0",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run0/01M7ARQW84E5TV4QVFATEY5QJ1.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -657,8 +657,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-2/run0/01M7ARSNPZ3VZB2YFCW6JT7YZZ.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-2/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-2/run0/01M7ARSNPZ3VZB2YFCW6JT7YZZ.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-2/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -681,8 +681,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-3/run0/01M7ARTGKREW8414X07M3S89MB.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-3/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-3/run0/01M7ARTGKREW8414X07M3S89MB.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-3/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -708,8 +708,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-6/run0/01M7ARV9XKCQPMKMTWFF74VWGJ.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-6/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-6/run0/01M7ARV9XKCQPMKMTWFF74VWGJ.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-6/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -738,8 +738,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-7/run0/01M7ARWGVVXXARXYWERX73M45F.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-7/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-7/run0/01M7ARWGVVXXARXYWERX73M45F.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-7/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -767,8 +767,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-9/run0/01M7ARXPCYG2D5AXF9PM3TQQ47.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-9/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-9/run0/01M7ARXPCYG2D5AXF9PM3TQQ47.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-9/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -791,8 +791,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run0/01M7ARYEJK60W781TB6DCY32Q0.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run0/01M7ARYEJK60W781TB6DCY32Q0.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run0",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -817,8 +817,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run0/01M7ARYM0QY1680VBDQFACPBMV.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run0/01M7ARYM0QY1680VBDQFACPBMV.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -843,8 +843,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run0/01M7ARYXJB40H8CTVBT6BA52SB.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run0/01M7ARYXJB40H8CTVBT6BA52SB.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -870,8 +870,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run0/01M7ARZBVM8J25S294RBJ0ZTRW.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run0/01M7ARZBVM8J25S294RBJ0ZTRW.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -898,8 +898,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run0/01M7AS0MHK8XC9KTMX5MCWM2DE.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run0",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run0/01M7AS0MHK8XC9KTMX5MCWM2DE.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run0",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -928,8 +928,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run1/01M7AS15Q6ZM0YXQMHPF5QFCMM.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run1/01M7AS15Q6ZM0YXQMHPF5QFCMM.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -956,8 +956,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run1/01M7AS38Y1VQNSKVHTA0Q73JBR.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run1/01M7AS38Y1VQNSKVHTA0Q73JBR.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -983,8 +983,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run1/01M7AS4CYP250ZE7EGX0XVT5WC.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run1/01M7AS4CYP250ZE7EGX0XVT5WC.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1011,8 +1011,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run1/01M7AS6RPDYBD4AWBRYDQCG31M.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run1/01M7AS6RPDYBD4AWBRYDQCG31M.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1038,8 +1038,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run1/01M7AS8BM2GV0HXDTAQWH29401.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run1/01M7AS8BM2GV0HXDTAQWH29401.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1062,8 +1062,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run1/01M7AS9N98TGY97K6GHV20Y778.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run1/01M7AS9N98TGY97K6GHV20Y778.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run1",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -1088,8 +1088,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run1/01M7AS9NK4X6V0F4JR94DKB3BE.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run1/01M7AS9NK4X6V0F4JR94DKB3BE.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1114,8 +1114,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run1/01M7ASA53XK7R24Y34T0SW0GPB.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run1/01M7ASA53XK7R24Y34T0SW0GPB.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1141,8 +1141,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run1/01M7ASB03KHKW3JTJKKC1RRSQJ.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run1/01M7ASB03KHKW3JTJKKC1RRSQJ.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1169,8 +1169,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run1/01M7ASCW90WE9E9AV3JB1SSFAH.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run1",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run1/01M7ASCW90WE9E9AV3JB1SSFAH.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1196,8 +1196,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-2/run1/01M7ASDRKPWNT8KC9J67FWDAPW.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-2/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-2/run1/01M7ASDRKPWNT8KC9J67FWDAPW.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-2/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1222,8 +1222,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-3/run1/01M7ASEP3Q1DAS1R8HDQ9SVMYR.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-3/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-3/run1/01M7ASEP3Q1DAS1R8HDQ9SVMYR.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-3/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1249,8 +1249,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-6/run1/01M7ASF7Z68V1DVNY1HEWP7AXV.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-6/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-6/run1/01M7ASF7Z68V1DVNY1HEWP7AXV.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-6/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1279,8 +1279,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-7/run1/01M7ASGGGES2Z5M32572H4FCNK.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-7/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-7/run1/01M7ASGGGES2Z5M32572H4FCNK.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-7/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1308,8 +1308,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-9/run1/01M7ASHCCZGDYEZMQKFFW4GXS4.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-9/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-9/run1/01M7ASHCCZGDYEZMQKFFW4GXS4.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-9/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1334,8 +1334,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run1/01M7ASJ3ME1Z5NF4990TRTMN1M.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run1/01M7ASJ3ME1Z5NF4990TRTMN1M.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run1",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -1360,8 +1360,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run1/01M7ASJ8QR0YB9KX8Z36GWQF8N.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run1/01M7ASJ8QR0YB9KX8Z36GWQF8N.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1386,8 +1386,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run1/01M7ASJHK4D952C1GW0MV5RQZE.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run1/01M7ASJHK4D952C1GW0MV5RQZE.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1413,8 +1413,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run1/01M7ASMP034V043RNX7M5VNXA1.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run1/01M7ASMP034V043RNX7M5VNXA1.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1443,8 +1443,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run1/01M7ASP255YK8PTX4YRQR9HX05.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run1",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run1/01M7ASP255YK8PTX4YRQR9HX05.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run1",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -1473,8 +1473,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run2/01M7ASPMRH3PH45FZMPT0KHPX5.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run2/01M7ASPMRH3PH45FZMPT0KHPX5.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-2/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1497,8 +1497,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run2/01M7AST4J8ENVD8R70PF0G618G.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run2/01M7AST4J8ENVD8R70PF0G618G.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-3/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1524,8 +1524,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run2/01M7ASTWSCSH18QQFM51MS82CX.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run2/01M7ASTWSCSH18QQFM51MS82CX.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-6/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1552,8 +1552,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run2/01M7ASX67N65QBJVXJQ1M5GNE7.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run2/01M7ASX67N65QBJVXJQ1M5GNE7.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-7/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1579,8 +1579,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run2/01M7AT1PH954J9ZNCYD69KBN48.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run2/01M7AT1PH954J9ZNCYD69KBN48.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/rw-9/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1603,8 +1603,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run2/01M7AT2NGTCVTFGTDPFHGP3PC2.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run2/01M7AT2NGTCVTFGTDPFHGP3PC2.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-4/run2",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -1629,8 +1629,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run2/01M7AT2NTFQACH5MD530E3ZG17.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run2/01M7AT2NTFQACH5MD530E3ZG17.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/ab-trap-5/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1655,8 +1655,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run2/01M7AT3D0ADQQMHS74D2GM51N7.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run2/01M7AT3D0ADQQMHS74D2GM51N7.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-plan-only/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1682,8 +1682,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run2/01M7AT4EQXSR3ZV482YJSVMMRQ.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run2/01M7AT4EQXSR3ZV482YJSVMMRQ.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-todo-heavy/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1710,8 +1710,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run2/01M7AT675J6K433CQJEYB86BNF.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run2",
+      "traceFile": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run2/01M7AT675J6K433CQJEYB86BNF.jsonl",
+      "traceDir": "~/ablation-traces/fix/qwen3_4b/ra-default/h3-required-tools/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1737,8 +1737,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-2/run2/01M7AT7C71MG096DYJ27FN8AD7.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-2/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-2/run2/01M7AT7C71MG096DYJ27FN8AD7.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-2/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1761,8 +1761,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-3/run2/01M7AT836712DERKRPM76D7XTP.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-3/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-3/run2/01M7AT836712DERKRPM76D7XTP.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-3/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1788,8 +1788,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-6/run2/01M7AT8NNPQ20DTYHBBZZEBN1Z.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-6/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-6/run2/01M7AT8NNPQ20DTYHBBZZEBN1Z.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-6/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1816,8 +1816,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-7/run2/01M7ATACW857S9G9KBHGPAWAJK.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-7/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-7/run2/01M7ATACW857S9G9KBHGPAWAJK.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-7/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1845,8 +1845,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-9/run2/01M7ATB9J1AY7HRYWNJR3M6HR4.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/rw-9/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/rw-9/run2/01M7ATB9J1AY7HRYWNJR3M6HR4.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/rw-9/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1869,8 +1869,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run2/01M7ATBTX2V367TE214VJMGEH4.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run2/01M7ATBTX2V367TE214VJMGEH4.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-4/run2",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -1895,8 +1895,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run2/01M7ATC01398K0SJQK97ZZ4WK8.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run2/01M7ATC01398K0SJQK97ZZ4WK8.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/ab-trap-5/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1921,8 +1921,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run2/01M7ATC8S78NB4WT192JX9DC26.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run2/01M7ATC8S78NB4WT192JX9DC26.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-plan-only/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1948,8 +1948,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run2/01M7ATCP1WSTP9HJ8PQ760TM1M.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run2/01M7ATCP1WSTP9HJ8PQ760TM1M.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-todo-heavy/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1976,8 +1976,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run2/01M7ATDAZZ7JF4XP4PH89FV2P4.jsonl",
-      "traceDir": "/home/tylerbuell/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run2",
+      "traceFile": "~/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run2/01M7ATDAZZ7JF4XP4PH89FV2P4.jsonl",
+      "traceDir": "~/ablation-traces/fix/cogito_8b/ra-default/h3-required-tools/run2",
       "failureModes": [
         "overlap-storm"
       ],

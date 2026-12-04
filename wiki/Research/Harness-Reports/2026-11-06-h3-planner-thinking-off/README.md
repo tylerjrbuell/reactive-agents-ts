@@ -26,15 +26,15 @@ Every qwen and bonsai planner call after the change sits at the JSON-only ratio,
 
 ## Setup
 
-- Code: dev HEAD `d8974d306` (contains `af8653981`), in the isolated worktree `/home/tylerbuell/.claude/jobs/eaddf328/tmp/wt-h3` (moved from `9ae6a59ff`). Rebuilt `core`, `llm-provider`, `trace`, `reasoning` dist there. The main checkout was not used.
+- Code: dev HEAD `d8974d306` (contains `af8653981`), in the isolated worktree `~/.claude/jobs/eaddf328/tmp/wt-h3` (moved from `9ae6a59ff`). Rebuilt `core`, `llm-provider`, `trace`, `reasoning` dist there. The main checkout was not used.
 - Flags: `--task h3-plan-only --budget-sec 560 --cell-timeout-sec 150`. The cell cap matches every baseline. qwen3:4b k=5 (measured tier); bonsai-2:27b and cogito:8b k=3 (guards). One foreground chunk per tier. Ollama had no models resident at start; tiers ran one at a time.
 - Before arms (no toggle exists, so the before arm is prior results on the same cells):
   - qwen3:4b: `2026-11-06-h3-plan-fanout-split/after-qwen3-4b.json` (`d864d50a3`) and `2026-11-06-h3-thinking-cap-recheck/results-qwen3-4b.json` (`29c749f33`), 6 runs. The planner-token distribution also uses the a698, 77b6 and 6a6a qwen traces (30 planner calls total).
   - bonsai-2:27b, cogito:8b: `2026-11-06-h3-plan-fanout-split/after-*.json` (`d864d50a3`).
 - Confound: the arms differ by every commit between `d864d50a3`/`29c749f33` and `d8974d306`, not only `af8653981`. The planner-call change is directly attributable (activation evidence above). The bonsai plan-shape change is attributable only through the mechanism story below, at n=3.
 - Results: `results-qwen3-4b.json`, `results-bonsai-2-27b.json`, `results-cogito-8b.json` (all `gitSha d8974d306`).
-- Traces (scratch): `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-thinkoff/traces-{qwen3-4b,bonsai,cogito-8b}/`.
-- Scan scripts (scratch): `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-thinkoff/{scan_planner,plan_shape}.py`.
+- Traces (scratch): `~/.claude/jobs/eaddf328/tmp/h3-thinkoff/traces-{qwen3-4b,bonsai,cogito-8b}/`.
+- Scan scripts (scratch): `~/.claude/jobs/eaddf328/tmp/h3-thinkoff/{scan_planner,plan_shape}.py`.
 
 ## 1. Planner-call output (qwen3:4b, measured tier)
 

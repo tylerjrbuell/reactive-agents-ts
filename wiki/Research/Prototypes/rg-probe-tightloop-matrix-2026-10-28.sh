@@ -1,6 +1,6 @@
 #!/bin/bash
 # resumable. usage: run-matrix2.sh DEADLINE_SECONDS
-D=/home/tylerbuell/.claude/jobs/eaddf328/tmp; R=$D/results2.jsonl; touch $R
+D=~/.claude/jobs/eaddf328/tmp; R=$D/results2.jsonl; touch $R
 end=$(( $(date +%s) + $1 ))
 cd /tmp
 for rep in 0 1 2; do for model in qwen3:14b gemma4:12b; do for task in T1 T2; do for arm in before after; do

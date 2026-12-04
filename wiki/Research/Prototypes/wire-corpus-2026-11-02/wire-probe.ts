@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, mkdirSync, readdirSync, copyFileSync, append
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 const [MODEL, TASK, REP, OUTROOT] = process.argv.slice(2);
-const ROOT = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts";
+const ROOT = "<repo>";
 const HERE = dirname(new URL(import.meta.url).pathname);
 const slug = MODEL.replace(/[^a-z0-9]+/gi, "_");
 const cell = `${slug}__${TASK}__r${REP}`;

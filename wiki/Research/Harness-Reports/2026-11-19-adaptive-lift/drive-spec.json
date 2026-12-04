@@ -1,5 +1,5 @@
 {
-  "outDir": "/home/tylerbuell/h3-traces-adaptive-lift",
+  "outDir": "~/h3-traces-adaptive-lift",
   "tiers": ["cogito:8b", "qwen3:4b"],
   "arms": [
     { "id": "off", "env": { "RA_BENCH_CALIBRATION": "skip", "RA_ACT_OR_ANSWER": "0" } },

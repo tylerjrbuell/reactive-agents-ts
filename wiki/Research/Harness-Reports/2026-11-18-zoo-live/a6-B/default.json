@@ -40,8 +40,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run0/01M7RR11PJCTFEAK4KZRYPSRJR.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run0/01M7RR11PJCTFEAK4KZRYPSRJR.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -67,8 +67,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run1/01M7RR1FRW0E64VRWY4M2ZJRY3.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run1/01M7RR1FRW0E64VRWY4M2ZJRY3.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -96,8 +96,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run2/01M7RR1ZE21QD46B6S81ADF9NR.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run2/01M7RR1ZE21QD46B6S81ADF9NR.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -123,8 +123,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run3/01M7RR2DV9DN45E2962CCNEVMQ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run3/01M7RR2DV9DN45E2962CCNEVMQ.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run3",
       "failureModes": [
         "overlap-storm",
         "nudge-loop",
@@ -154,8 +154,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run4/01M7RR2X74C40ARTJXBS2F1RJV.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run4/01M7RR2X74C40ARTJXBS2F1RJV.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run4",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -184,8 +184,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run5/01M7RR3C5F1PEPHP6HV6JQ9F8S.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run5",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run5/01M7RR3C5F1PEPHP6HV6JQ9F8S.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run5",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -211,8 +211,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run6/01M7RR3S06Y5N44KQFF5RC075C.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run6",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run6/01M7RR3S06Y5N44KQFF5RC075C.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run6",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -241,8 +241,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run7/01M7RR49429MD2GR4PHVG7J19Z.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run7",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run7/01M7RR49429MD2GR4PHVG7J19Z.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run7",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -268,8 +268,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run8/01M7RR4RQX5S7HG4WJDWA7600R.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run8",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run8/01M7RR4RQX5S7HG4WJDWA7600R.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run8",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -298,8 +298,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run9/01M7RR58YJFTN33XMAFJDCY1X0.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run9",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run9/01M7RR58YJFTN33XMAFJDCY1X0.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-B/traces/default/cogito_8b/ra-default/h3-todo-heavy/run9",
       "failureModes": [
         "overlap-storm"
       ],

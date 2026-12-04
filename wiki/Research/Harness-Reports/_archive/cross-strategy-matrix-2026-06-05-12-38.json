@@ -10,8 +10,8 @@
     "durationMs": 10332,
     "iterationsUsed": 0,
     "costUsd": 0,
-    "outputPreview": "Strategy execution failed: ExecutionError: Generate produced empty output and the synthesis fallback failed\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/reflexion.ts:208:19)",
-    "output": "Strategy execution failed: ExecutionError: Generate produced empty output and the synthesis fallback failed\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/reflexion.ts:208:19)"
+    "outputPreview": "Strategy execution failed: ExecutionError: Generate produced empty output and the synthesis fallback failed\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/reflexion.ts:208:19)",
+    "output": "Strategy execution failed: ExecutionError: Generate produced empty output and the synthesis fallback failed\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/reflexion.ts:208:19)"
   },
   {
     "task": "t5-critique",
@@ -24,7 +24,7 @@
     "durationMs": 8109,
     "iterationsUsed": 0,
     "costUsd": 0,
-    "outputPreview": "Strategy execution failed: ExecutionError: Generate produced empty output and the synthesis fallback failed\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/reflexion.ts:208:19)",
-    "output": "Strategy execution failed: ExecutionError: Generate produced empty output and the synthesis fallback failed\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/reflexion.ts:208:19)"
+    "outputPreview": "Strategy execution failed: ExecutionError: Generate produced empty output and the synthesis fallback failed\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/reflexion.ts:208:19)",
+    "output": "Strategy execution failed: ExecutionError: Generate produced empty output and the synthesis fallback failed\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/reflexion.ts:208:19)"
   }
 ]

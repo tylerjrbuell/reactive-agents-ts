@@ -34,8 +34,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run0/01M6TBYAC2R954NV0K4NJ06ZFX.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run0/01M6TBYAC2R954NV0K4NJ06ZFX.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -77,8 +77,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run0/01M6TBYXZGJCB5Z8CJXG41KDZ0.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run0/01M6TBYXZGJCB5Z8CJXG41KDZ0.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -125,8 +125,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run0/01M6TC044C3EDNRCYR83V3J6XF.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run0/01M6TC044C3EDNRCYR83V3J6XF.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -169,8 +169,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run1/01M6TC0MGBFKB96SCA1E4TX8TQ.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run1/01M6TC0MGBFKB96SCA1E4TX8TQ.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -215,8 +215,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run1/01M6TC19DJZJNMA433C75Q4R77.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run1/01M6TC19DJZJNMA433C75Q4R77.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run1",
       "failureModes": [
         "nudge-loop"
       ],
@@ -256,8 +256,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run1/01M6TC2DXATF1Q9J11SCVSSAP1.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run1/01M6TC2DXATF1Q9J11SCVSSAP1.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -297,8 +297,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run2/01M6TC2X9HVJYRH1CVF1G8TV10.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run2/01M6TC2X9HVJYRH1CVF1G8TV10.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -340,8 +340,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run2/01M6TC3FH1SP9F21KSGRSQECSD.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run2/01M6TC3FH1SP9F21KSGRSQECSD.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-1/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -385,8 +385,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run2/01M6TC4KN7QVP4AB3YFGTDZHVC.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run2/01M6TC4KN7QVP4AB3YFGTDZHVC.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run2",
       "failureModes": [
         "overlap-storm"
       ],

@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run0/01M6QY7H380BNM9BFHBEGAX8G3.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run0/01M6QY7H380BNM9BFHBEGAX8G3.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -67,8 +67,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run1/01M6QY81EQSY85YYM0NEN5DSWR.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run1/01M6QY81EQSY85YYM0NEN5DSWR.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -96,8 +96,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run2/01M6QY8GP4CVVKBX1YF9J9EWS0.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run2/01M6QY8GP4CVVKBX1YF9J9EWS0.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a1/cogito_8b/ra-default_loopProgressAware/h3-todo-heavy/run2",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"

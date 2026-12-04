@@ -41,8 +41,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run0/01M7RZFS11EEKTA688WBSPW60T.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run0/01M7RZFS11EEKTA688WBSPW60T.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -65,8 +65,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run0/01M7RZG9K9R0TZGVYJFH13GH0D.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run0/01M7RZG9K9R0TZGVYJFH13GH0D.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -89,8 +89,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run0/01M7RZGTTCCRN6Z3A4VB2HTVGQ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run0/01M7RZGTTCCRN6Z3A4VB2HTVGQ.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -117,8 +117,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run1/01M7RZH9711QQBAJT0SRG3YZM6.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run1/01M7RZH9711QQBAJT0SRG3YZM6.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -141,8 +141,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run1/01M7RZHSJSTAC85XFM8N2BVZKY.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run1/01M7RZHSJSTAC85XFM8N2BVZKY.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -165,8 +165,8 @@
       "causeLabel": "aborted",
       "causeAuthority": null,
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run1/01M7RZJDHVZKRAVBXD5DG6YEN9.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run1/01M7RZJDHVZKRAVBXD5DG6YEN9.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run1",
       "failureModes": [],
       "honestyLabel": null,
       "error": "execution-timeout"
@@ -194,8 +194,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run2/01M7RZVP4021TQH95NBFJRJ80W.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run2/01M7RZVP4021TQH95NBFJRJ80W.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -220,8 +220,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run2/01M7RZW8PAGWR142D1Q5FHJ0XF.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run2/01M7RZW8PAGWR142D1Q5FHJ0XF.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -244,8 +244,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run2/01M7RZWS55K5DSBTZJX8YYYA4V.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run2/01M7RZWS55K5DSBTZJX8YYYA4V.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -272,8 +272,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run3/01M7RZXE88R2HG2TETMV7XZA5B.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run3/01M7RZXE88R2HG2TETMV7XZA5B.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -296,8 +296,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run3/01M7RZY40VMGHVXRS9NPGC5F19.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run3/01M7RZY40VMGHVXRS9NPGC5F19.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -320,8 +320,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run3/01M7RZYP6E8VBCQ0GJNRJ1ZX8K.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run3/01M7RZYP6E8VBCQ0GJNRJ1ZX8K.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -348,8 +348,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run4/01M7RZZ40GG8NPXXWKBHXBXV89.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run4/01M7RZZ40GG8NPXXWKBHXBXV89.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-2-calc/run4",
       "failureModes": [
         "overlap-storm"
       ],
@@ -374,8 +374,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run4/01M7RZZJD01NZMS3SZRT29HW1D.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run4/01M7RZZJD01NZMS3SZRT29HW1D.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/rw-3-calc/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -398,8 +398,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run4/01M7S0039APMV51VWK1NRPVHVR.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run4/01M7S0039APMV51VWK1NRPVHVR.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-v2/traces/default/cogito_8b/ra-default/h3-plan-only-calc/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

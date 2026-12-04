@@ -301,7 +301,7 @@ export { TestLLMService, TestLLMServiceLayer, type TestTurn, type ToolCallSpec }
 - [ ] **Step 3: Run llm-provider package tests to confirm it compiles**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test packages/llm-provider/ 2>&1 | tail -6
 ```
 
@@ -437,7 +437,7 @@ testScenario: this._testScenario,
 - [ ] **Step 4: Type-check only (do NOT run full test suite — test files still reference withTestResponses)**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun build packages/runtime 2>&1 | tail -10
 ```
 
@@ -459,7 +459,7 @@ git commit -m "feat(runtime): wire TestTurn scenario through RuntimeOptions and 
 - [ ] **Step 1: Find all files that need migration**
 
 ```bash
-grep -rl "withTestResponses" /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/ /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/
+grep -rl "withTestResponses" <repo>/packages/ <repo>/apps/
 ```
 
 - [ ] **Step 2: For each file, apply the migration**
@@ -502,7 +502,7 @@ Read each file. Apply the correct pattern:
 - [ ] **Step 3: Run the full test suite**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts && bun test 2>&1 | tail -8
+cd <repo> && bun test 2>&1 | tail -8
 ```
 
 Expected: ≥2000 pass, 30 skip, 0 fail. If any test fails due to migration (not pre-existing), inspect and fix — likely a multi-pattern case that needs reordering.
@@ -928,7 +928,7 @@ Expected: all pass. If the MaxIterationsError test fails, confirm `withReasoning
 - [ ] **Step 3: Run full suite to confirm zero regressions**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts && bun test 2>&1 | tail -6
+cd <repo> && bun test 2>&1 | tail -6
 ```
 
 Expected: ≥2000 pass, 0 fail (skip count unchanged).
@@ -1053,7 +1053,7 @@ In the Builder API code block, find `withTestResponses` and replace with:
 - [ ] **Step 3: Build docs**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/docs && npx astro build 2>&1 | tail -5
+cd <repo>/apps/docs && npx astro build 2>&1 | tail -5
 ```
 
 Expected: build succeeds.

@@ -7,7 +7,7 @@ tags: [ablation, compute-offload, local-models, instrument]
 
 # computeOffload ablation: weak tier measured, strong tier not run. Not default-on; no lift found.
 
-Pinned worktree `/home/tylerbuell/offload-worktree` at `6f24b599b`. Arms: A0 flag off, A2 `RA_COMPUTE_OFFLOAD=1`. A1 is not separable by config (one flag drives both the surface floor and the guidance line). Every cell ran with `REACTIVE_AGENTS_NO_AUTO_SHADOW=1` and `RA_BENCH_ALLOW_FALLBACK=1`; arms alternated per invocation (`step.sh`). Rows: `manifest-offload.jsonl` (each has SHA, model digest, arm, `voided` flag).
+Pinned worktree `~/offload-worktree` at `6f24b599b`. Arms: A0 flag off, A2 `RA_COMPUTE_OFFLOAD=1`. A1 is not separable by config (one flag drives both the surface floor and the guidance line). Every cell ran with `REACTIVE_AGENTS_NO_AUTO_SHADOW=1` and `RA_BENCH_ALLOW_FALLBACK=1`; arms alternated per invocation (`step.sh`). Rows: `manifest-offload.jsonl` (each has SHA, model digest, arm, `voided` flag).
 
 ## Verdict
 
@@ -85,4 +85,4 @@ The mechanism did what it was built to do on the surface: the tool is called 3x 
 2. Fix code-execute reliability first (27 of 31 calls failed in A2); re-run after that, A2 only on `h3-todo-heavy`, `lh-pipeline-stages`, `lh-enumerate-audit` and granite4:tiny-h, plus the strong tier for the 2-tier requirement.
 3. If A1 vs A2 attribution matters, ask kernel-warden to split the flag.
 
-To resume: `/home/tylerbuell/campaign-traces/chain-offload.sh qwen2.5:14b granite4:tiny-h qwen3.5:latest gpt-oss:latest` (aborts on any systemone or 503 in an invocation window). Artifacts: `/home/tylerbuell/campaign-traces/offload/` (cell json, `chain.status`, traces, `voided/`), analysis `offload-analyze.py`.
+To resume: `~/campaign-traces/chain-offload.sh qwen2.5:14b granite4:tiny-h qwen3.5:latest gpt-oss:latest` (aborts on any systemone or 503 in an invocation window). Artifacts: `~/campaign-traces/offload/` (cell json, `chain.status`, traces, `voided/`), analysis `offload-analyze.py`.

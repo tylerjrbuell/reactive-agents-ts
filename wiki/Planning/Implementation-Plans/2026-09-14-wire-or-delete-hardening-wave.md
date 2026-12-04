@@ -91,7 +91,7 @@ Five items are still listed as open in 09 / DEBT-REGISTER but are fixed in sourc
 - [ ] **Step 1: Re-verify each claim is still fixed (do not trust this plan's read)**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 grep -n "RESOLVED 2026-08-18" packages/reasoning/src/kernel/capabilities/decide/terminal-gate.ts   # §6.5
 grep -n "sole confinement authority" packages/tools/src/healing/path-resolver.ts                 # §6.6
 grep -n "classifyTier(model)" packages/runtime/src/engine/phases/cost-track.ts                   # §6.11 cost-track

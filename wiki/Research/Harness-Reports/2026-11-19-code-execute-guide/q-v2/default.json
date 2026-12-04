@@ -41,8 +41,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run0/01M7S0115JMNGCCRWCYSBC5GYS.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run0/01M7S0115JMNGCCRWCYSBC5GYS.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -65,8 +65,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run0/01M7S02ZJZD240T7N21726SXN3.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run0/01M7S02ZJZD240T7N21726SXN3.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -89,8 +89,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run0/01M7S059VN4AEBB9C64T4XCATB.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run0/01M7S059VN4AEBB9C64T4XCATB.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -117,8 +117,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run0/01M7S0930X04K2FQV8PSADPR2H.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run0/01M7S0930X04K2FQV8PSADPR2H.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -145,8 +145,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run1/01M7S0BYW2ZT2WMKNXA0MFSCGM.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run1/01M7S0BYW2ZT2WMKNXA0MFSCGM.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -169,8 +169,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run1/01M7S0E8HQV3D3RME11YWWW1P2.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run1/01M7S0E8HQV3D3RME11YWWW1P2.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -193,8 +193,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run1/01M7S0GQ4RRMBKXTAZ300MBD7B.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run1/01M7S0GQ4RRMBKXTAZ300MBD7B.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -221,8 +221,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run1/01M7S0MGSQXP0BZEJYNZVA4SRE.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run1/01M7S0MGSQXP0BZEJYNZVA4SRE.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -249,8 +249,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run2/01M7S0SWTNZ4J05WC1AKJFXA8X.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run2/01M7S0SWTNZ4J05WC1AKJFXA8X.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -273,8 +273,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run2/01M7S0VRXDY1XEMD6KQHT63Z4Z.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run2/01M7S0VRXDY1XEMD6KQHT63Z4Z.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -297,8 +297,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run2/01M7S0XXSP71XKX45GSDPVGGCD.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run2/01M7S0XXSP71XKX45GSDPVGGCD.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -325,8 +325,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run2/01M7S12MVWX5PFX97FW8AKA3MN.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run2/01M7S12MVWX5PFX97FW8AKA3MN.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -353,8 +353,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run3/01M7S14W49Y7RFZCRWHTCV2FE5.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run3/01M7S14W49Y7RFZCRWHTCV2FE5.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -377,8 +377,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run3/01M7S178FKSJXS4ZR17DZP8KZR.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run3/01M7S178FKSJXS4ZR17DZP8KZR.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -401,8 +401,8 @@
       "causeLabel": "wrong-tool-arg",
       "causeAuthority": "runtime-success-veto:outstanding-criteria",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run3/01M7S1A2X20JKA7CJXGZBZZX6Y.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run3/01M7S1A2X20JKA7CJXGZBZZX6Y.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -431,8 +431,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run3/01M7S1CZCTEAXXDJJFVWKFYN0F.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run3/01M7S1CZCTEAXXDJJFVWKFYN0F.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -459,8 +459,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run4/01M7S1F2SZCC9BWKFDAPS28BZG.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run4/01M7S1F2SZCC9BWKFDAPS28BZG.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-2-calc/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -483,8 +483,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run4/01M7S1HHMKAZPCXEEJE63TVQKH.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run4/01M7S1HHMKAZPCXEEJE63TVQKH.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/rw-3-calc/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -507,8 +507,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run4/01M7S1MEFGADG0AFNMPKC6BY67.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run4/01M7S1MEFGADG0AFNMPKC6BY67.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-plan-only-calc/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -535,8 +535,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run4/01M7S1QG1Q3G96GK873DVNEJ02.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run4/01M7S1QG1Q3G96GK873DVNEJ02.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/q-v2/traces/default/qwen3_4b/ra-default/h3-required-tools/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

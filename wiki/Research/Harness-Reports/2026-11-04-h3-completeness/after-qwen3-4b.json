@@ -37,7 +37,7 @@
       "causeAuthority": null,
       "toolSurface": [],
       "traceFile": null,
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run0",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": null,
       "error": "execution-timeout"
@@ -64,8 +64,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run1/01M6KFPPBFC0Q3QB1M4TGRPSDK.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run1/01M6KFPPBFC0Q3QB1M4TGRPSDK.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -93,8 +93,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run2/01M6KFSCT4FD17SEXH5A93ZWD7.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run2/01M6KFSCT4FD17SEXH5A93ZWD7.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -122,8 +122,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run3/01M6KFVM5DDWS384VWX2JZQNRV.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run3",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run3/01M6KFVM5DDWS384VWX2JZQNRV.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -151,8 +151,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run4/01M6KFYH5CF5SESVDNAPRXQXXH.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run4",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run4/01M6KFYH5CF5SESVDNAPRXQXXH.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-expand2/qwen3_4b/ra-default/h3-todo-heavy/run4",
       "failureModes": [
         "overlap-storm"
       ],

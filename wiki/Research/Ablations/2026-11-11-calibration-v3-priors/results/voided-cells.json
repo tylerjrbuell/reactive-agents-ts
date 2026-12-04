@@ -22,8 +22,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run1/01M75E07EP0FQMXGV769AQ809E.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run1/01M75E07EP0FQMXGV769AQ809E.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run1",
       "failureModes": [
         "overlap-storm"
       ],

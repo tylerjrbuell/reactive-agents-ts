@@ -3,7 +3,7 @@
 // (capability primed via /api/show; explicit num_ctx through .withModel({ model, numCtx })).
 //   RA_ABL_SNAPSHOT=<dir> RA_ABL_ARM=<arm> bun --preload ./arm-plugin.ts run-h3-arm.ts \
 //     --tier mimo-v2.6@16384 --run <r> --out-dir <abs> --task h3-required-tools [--cell-timeout-sec 200]
-import { H3_TIERS, runH3 } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/run-h3.ts"
+import { H3_TIERS, runH3 } from "<repo>/packages/benchmarks/src/h3/run-h3.ts"
 import { ReactiveAgentBuilder } from "@reactive-agents/runtime"
 import { primeCapability } from "@reactive-agents/llm-provider"
 

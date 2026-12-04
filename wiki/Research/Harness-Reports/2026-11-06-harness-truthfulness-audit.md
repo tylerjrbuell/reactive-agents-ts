@@ -22,7 +22,7 @@ tags: [harness, truthfulness, prompts, tool-descriptions, guidance, audit]
 - **Census and scan.** `census.ts` gives a normalized line census (which harness lines reach how many runs). `scan.ts` runs 33 conditional checks per run (claim present AND its precondition false in the same exchange). `action-need.ts` replays `detectActionNeed` over all 1,244 distinct tasks. `code-exec.ts` runs the real code-execute handler against its own description.
 - **Probes.** Ten zero-token configs with the scripted test provider (`probe.ts`): default, tools, ws-terminal, ws-run, skills, meta, subagents, docs, lean, plan. The probes dump every request (system prompt, messages, tool descriptions and params).
 - **Live at HEAD.** Every finding marked live was confirmed by reading the source at HEAD (`dev`, 0edb76dfc). Corpus counts are historical exposure across older SHAs, not a HEAD-only rate.
-- **Artifacts.** `/home/tylerbuell/.claude/jobs/eaddf328/tmp/truth-audit/` holds `dumps/*.json`, `census.json`, `runs.json`, `scan.json` and the scripts.
+- **Artifacts.** `~/.claude/jobs/eaddf328/tmp/truth-audit/` holds `dumps/*.json`, `census.json`, `runs.json`, `scan.json` and the scripts.
 
 **Instrument caveat.** In probes, the test provider gives the harness-channel tool classifier no text turn, so relevance comes back empty. In the `tools`, `meta`, `docs` and `lean` cases this collapsed the turn-0 surface to `discover-tools` plus config meta-tools, even for "Read notes.txt". That is not representative of a working classifier, so probe surfaces were not used for exposure counts. It still shows a real fallback shape: when classification fails, the model sees no domain tool.
 

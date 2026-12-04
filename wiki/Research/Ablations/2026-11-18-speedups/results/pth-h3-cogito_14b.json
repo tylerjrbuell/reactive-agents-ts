@@ -41,8 +41,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run0/01M7QJ1AEXA21ME06AE1FC35QE.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run0",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run0/01M7QJ1AEXA21ME06AE1FC35QE.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -69,8 +69,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run0/01M7QJ49PM7NBWDB7RWZ6QP3JW.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run0",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run0/01M7QJ49PM7NBWDB7RWZ6QP3JW.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -96,8 +96,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run0/01M7QJ60VK8AK2QKC7P22PRS99.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run0",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run0/01M7QJ60VK8AK2QKC7P22PRS99.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -123,8 +123,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run0/01M7QJ71Q2FS612GKHT6G5CX2P.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run0",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run0/01M7QJ71Q2FS612GKHT6G5CX2P.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -149,8 +149,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run0/01M7QJ8667CRK1AZTD1Q4P5PVH.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run0",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run0/01M7QJ8667CRK1AZTD1Q4P5PVH.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -178,8 +178,8 @@
         "web-search",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run0/01M7QJ9R4RVEPVR1G219EAT69C.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run0",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run0/01M7QJ9R4RVEPVR1G219EAT69C.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -205,8 +205,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run1/01M7QJD3RQC2B5AF179NNYGNYG.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run1/01M7QJD3RQC2B5AF179NNYGNYG.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -233,8 +233,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run1/01M7QJGC0CGP5HWJWHW01A0P38.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run1",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run1/01M7QJGC0CGP5HWJWHW01A0P38.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -260,8 +260,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run1/01M7QJJ6AJTSJ99SMQJH7C9C0W.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run1",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run1/01M7QJJ6AJTSJ99SMQJH7C9C0W.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -287,8 +287,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run1/01M7QJK7K5962QGS42EHYWNZ64.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run1",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run1/01M7QJK7K5962QGS42EHYWNZ64.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -313,8 +313,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run1/01M7QJMCPT18JKDPV1PY1Z5683.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run1",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run1/01M7QJMCPT18JKDPV1PY1Z5683.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -342,8 +342,8 @@
         "web-search",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run1/01M7QJP1MV5A3QKNN32311Q2E4.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run1",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run1/01M7QJP1MV5A3QKNN32311Q2E4.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -369,8 +369,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run2/01M7QJS7EZ4QTEGYDN695EF03V.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run2/01M7QJS7EZ4QTEGYDN695EF03V.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-todo-heavy/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -397,8 +397,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run2/01M7QJWKM53YG65K6JP4PC7MN6.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run2",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run2/01M7QJWKM53YG65K6JP4PC7MN6.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-required-tools/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -424,8 +424,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run2/01M7QJY7EP0JRKY3SXQT0M5QEF.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run2",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run2/01M7QJY7EP0JRKY3SXQT0M5QEF.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-continuation/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -451,8 +451,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run2/01M7QJZAQ644CVN5GV04DEJ95A.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run2",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run2/01M7QJZAQ644CVN5GV04DEJ95A.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/h3-exact-value/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -477,8 +477,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run2/01M7QK0EBRK32EJXK88C51P0GT.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run2",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run2/01M7QK0EBRK32EJXK88C51P0GT.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/ab-trap-5/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -506,8 +506,8 @@
         "web-search",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run2/01M7QK26VPPA8Z3RYZBJNQHBWX.jsonl",
-      "traceDir": "/home/tylerbuell/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run2",
+      "traceFile": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run2/01M7QK26VPPA8Z3RYZBJNQHBWX.jsonl",
+      "traceDir": "~/ab-speedups-data/main/traces-pth/cogito_14b/ra-default/golden-moons/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

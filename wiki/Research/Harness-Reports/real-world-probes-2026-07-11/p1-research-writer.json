@@ -13,7 +13,7 @@
     {
       "name": "deliverable-on-disk",
       "pass": true,
-      "detail": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/qa-out/p1-show.md"
+      "detail": "<repo>/qa-out/p1-show.md"
     },
     {
       "name": "deliverable-nonempty",

@@ -11,7 +11,7 @@ Targeted rerun of the two cells hit by the 6a6a defect: a gate refusal was count
 
 Setup: tasks `h3-todo-heavy,rw-7`, k=5, qwen3:4b then cogito:8b (tiers in sequence, never in parallel). Runner flags match 6a6a: `--k 5 --budget-sec 560 --cell-timeout-sec 150`. Run from the isolated worktree `wt-h3`. HEAD was `94f0c9ea5` at start and end. The lockfile did not change since 6a6a. `@reactive-agents/reasoning` was rebuilt and resolved inside the worktree. Chunks: qwen 2, cogito 1. All 20 cells were measured, with no timeouts.
 
-Before = `2026-11-06-6a6a-batch-full-h3` (same cells only). Results: `results-qwen3-4b.json`, `results-cogito-8b.json`. Traces stay in scratch: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-94f0/traces-*`. Ledger entry 25.
+Before = `2026-11-06-6a6a-batch-full-h3` (same cells only). Results: `results-qwen3-4b.json`, `results-cogito-8b.json`. Traces stay in scratch: `~/.claude/jobs/eaddf328/tmp/h3-94f0/traces-*`. Ledger entry 25.
 
 ## Verdict (verbatim)
 

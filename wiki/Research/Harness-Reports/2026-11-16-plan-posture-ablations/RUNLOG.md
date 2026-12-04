@@ -2,7 +2,7 @@
 
 Protocol file sha256 at first run: 8879f1ba341d9f89e93d2afd93d8c2a1a1dc67ff48156e551120cb4708ab1d82
 Substrate snapshot diff sha256 (HEAD 73b05b173 + uncommitted): 141b5b8ae24ee62ef847a26c0ce72a543b2f746e1b32f6cf8e67ad79b236509f
-Worktrees: /home/tylerbuell/pp-head (HEAD), /home/tylerbuell/pp-wt (HEAD + snapshot); reasoning dist rebuilt in each.
+Worktrees: ~/pp-head (HEAD), ~/pp-wt (HEAD + snapshot); reasoning dist rebuilt in each.
 
 23:31 head-D-plan-qwen3_latest rc=0 cells 0->1 systemone=41 http503=0 foreignAtStart=[nimble:latest] VOIDED(new cells) | {"ran":1,"remaining":0}
 23:38 head-D-plan-qwen3_latest rc=0 cells 1->7 foreignReqs=15 voidedCells=2 foreignAtStart=[] | {"ran":6,"remaining":0}

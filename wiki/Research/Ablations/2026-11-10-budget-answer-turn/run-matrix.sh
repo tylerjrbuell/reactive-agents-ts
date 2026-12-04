@@ -11,9 +11,9 @@
 # loaded explicitly because bun only auto-loads .env from cwd.
 #   bash run-matrix.sh <tier: mimo|grok|cogito> <run> [all|h3]
 set -u
-REPO=/home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+REPO=<repo>
 D=$REPO/wiki/Research/Ablations/2026-11-10-budget-answer-turn
-export RA_ABL_SNAPSHOT=/home/tylerbuell/.reactive-agents/ablations/2026-11-10-budget-answer-turn/snapshot
+export RA_ABL_SNAPSHOT=~/.reactive-agents/ablations/2026-11-10-budget-answer-turn/snapshot
 O=$D/results/matrix
 T=$1; R=$2; ONLY=${3:-all}
 case $T in

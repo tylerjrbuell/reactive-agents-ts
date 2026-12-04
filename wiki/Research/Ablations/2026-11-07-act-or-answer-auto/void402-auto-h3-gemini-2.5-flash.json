@@ -36,8 +36,8 @@
       "causeLabel": "undetermined",
       "causeAuthority": null,
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-gemini-2.5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run0/01M6TC9MDJDKTMZYP55FJBAHQG.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-gemini-2.5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-gemini-2.5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run0/01M6TC9MDJDKTMZYP55FJBAHQG.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-h3-gemini-2.5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     }

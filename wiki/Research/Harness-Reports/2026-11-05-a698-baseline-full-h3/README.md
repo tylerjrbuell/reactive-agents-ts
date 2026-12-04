@@ -7,7 +7,7 @@ tags: [harness, h3, baseline, plan-9, token-accounting, diagnosis]
 
 # H3 baseline at a698ff4cb (2026-11-05)
 
-Full H3 (12 tasks, k=5, qwen3:4b + cogito:8b, cell timeout 150 s) on `dev` at `a698ff4cb`. Defaults at this commit: strategy switching opt-in (`1f8754a27`), plan-execute patch and dependency fixes, per-run stores, and token accounting that counts every LLM call (`32a56ea91`, `f53b6eceb`, `a698ff4cb`). **This run is the new H3 baseline.** Before = the Plan 9 Phase 1 confirmation run (`2026-11-05-plan9-phase1-full-h3`, at `a04336931`). Results: `results-qwen3-4b.json`, `results-cogito-8b.json`. Traces stay in scratch (`/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-baseline-a698/traces-*`). Ledger entry 22.
+Full H3 (12 tasks, k=5, qwen3:4b + cogito:8b, cell timeout 150 s) on `dev` at `a698ff4cb`. Defaults at this commit: strategy switching opt-in (`1f8754a27`), plan-execute patch and dependency fixes, per-run stores, and token accounting that counts every LLM call (`32a56ea91`, `f53b6eceb`, `a698ff4cb`). **This run is the new H3 baseline.** Before = the Plan 9 Phase 1 confirmation run (`2026-11-05-plan9-phase1-full-h3`, at `a04336931`). Results: `results-qwen3-4b.json`, `results-cogito-8b.json`. Traces stay in scratch (`~/.claude/jobs/eaddf328/tmp/h3-baseline-a698/traces-*`). Ledger entry 22.
 
 **Commit note.** HEAD moved to `cab323133` during the run. That commit changes one wiki plan file and nothing under `packages/` (`git diff a698ff4cb cab323133 -- packages` is empty). The last 4 qwen cells and all 60 cogito cells ran at `cab323133`, so the cogito results JSON records that sha. The code under test is identical.
 

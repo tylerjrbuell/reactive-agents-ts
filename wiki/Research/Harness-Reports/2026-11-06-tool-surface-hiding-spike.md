@@ -39,7 +39,7 @@ Trace blind spot: `tool-surface-resolved.reasons` lists only the post-builtins u
 
 ## 2. Instrument check
 
-Scripts: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/surface-spike/{probe.ts,discover.ts}`. Dumps are in `dumps/`. All runs used the scripted LLM (`withReplayLLM`, zero tokens). The task in every arm was "Read notes.txt and tell me what it says." Each arm scripts `file-read` then an answer. `packages/reasoning` resolves from `dist`, built 09:38:02, 19 s before HEAD's reasoning commit `0fe2bb661`.
+Scripts: `~/.claude/jobs/eaddf328/tmp/surface-spike/{probe.ts,discover.ts}`. Dumps are in `dumps/`. All runs used the scripted LLM (`withReplayLLM`, zero tokens). The task in every arm was "Read notes.txt and tell me what it says." Each arm scripts `file-read` then an answer. `packages/reasoning` resolves from `dist`, built 09:38:02, 19 s before HEAD's reasoning commit `0fe2bb661`.
 
 | Arm | local (ollama qwen3:4b) wire | mid (test) wire | frontier profile (anthropic haiku, scripted) wire | file-read executed |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ The instrument verdict has two parts:
 
 ## 3. Real traces
 
-Scanner: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/surface-spike/scan.py`, run with `python3 -I scan.py <dir> [--recursive] --json rows.json`.
+Scanner: `~/.claude/jobs/eaddf328/tmp/surface-spike/scan.py`, run with `python3 -I scan.py <dir> [--recursive] --json rows.json`.
 - **Included:** root runs with an agent loop.
 - **Excluded:** test provider, Cortex utility calls (titles, summaries, judges), and this spike's own probe task.
 - **"Needs":** taken from the *current user message* only. The scanner matches a named file path read/write, a URL fetch, "search the web", or "run code".

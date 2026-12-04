@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readdirSync, copyFileSync, writeFileSync, exist
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const [MODEL, STRAT, OUTROOT] = process.argv.slice(2);
-const ROOT = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts";
+const ROOT = "<repo>";
 const cell = `s-${STRAT}__${MODEL.replace(/[^a-z0-9]+/gi, "_")}__r0`;
 const outDir = join(OUTROOT, cell); mkdirSync(outDir, { recursive: true });
 const work = mkdtempSync(join(tmpdir(), "sigs-")); const traceDir = join(work, "trace");

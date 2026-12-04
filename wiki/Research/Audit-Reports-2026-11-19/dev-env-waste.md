@@ -57,9 +57,9 @@ Run `bun run repo janitor --dry-run` first. It lists the live set with sizes. As
 
 ```bash
 # Stale worktrees (idle 58-361 h, ~2 GB each). `git worktree remove` refuses a dirty tree; check each first.
-git worktree remove /home/tylerbuell/.claude/jobs/eaddf328/tmp/wt-h3
-git worktree remove /home/tylerbuell/Documents/AIProjects/pr289-verify
-git worktree remove /home/tylerbuell/pp-wt
+git worktree remove ~/.claude/jobs/eaddf328/tmp/wt-h3
+git worktree remove ~/Documents/AIProjects/pr289-verify
+git worktree remove ~/pp-wt
 git worktree prune
 
 # Test-fixture memory dirs left in the real home (3 left at hand-off)
@@ -68,7 +68,7 @@ for p in wire-agent integration-test-agent test-sub-memory guardrail-test- sub-g
 done
 
 # Turbo cache (3.5 GB; rebuilt on the next build)
-rm -rf /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.turbo
+rm -rf <repo>/.turbo
 
 # Bun install cache (only when the janitor reports > 5 GB again)
 bun pm cache rm

@@ -34,8 +34,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-lh-qwen3_4b-a2-supp/qwen3_4b/lh-a0_progressAwareExit/lh-enumerate-audit/run0/01M6R6FCZBBNGVJ92P5EBPDPBQ.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-lh-qwen3_4b-a2-supp/qwen3_4b/lh-a0_progressAwareExit/lh-enumerate-audit/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-lh-qwen3_4b-a2-supp/qwen3_4b/lh-a0_progressAwareExit/lh-enumerate-audit/run0/01M6R6FCZBBNGVJ92P5EBPDPBQ.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-lh-qwen3_4b-a2-supp/qwen3_4b/lh-a0_progressAwareExit/lh-enumerate-audit/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {

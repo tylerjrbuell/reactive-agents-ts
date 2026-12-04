@@ -7,7 +7,7 @@ tags: [harness, compute-offload, code-execute, arithmetic, spike, zero-token, to
 
 # Compute-offload spike: how often do accepted runs do arithmetic in their head? (zero-token, recorded traces)
 
-Follow-up to [[2026-11-14-partial-answer-root-causes]] (lever L1). Owner rule: count trigger frequency in existing traces before building. No model was run. Source: 623 trace files under `/home/tylerbuell/campaign-traces/traces/` (p2, p3a, p3b, verify, enum; 570 graded, 53 ungraded rw-6 runs with no `eval-graded` are excluded). Scripts are in the session scratchpad (`load.py`, `a2.py`-`a7.py`); not kept in the repo.
+Follow-up to [[2026-11-14-partial-answer-root-causes]] (lever L1). Owner rule: count trigger frequency in existing traces before building. No model was run. Source: 623 trace files under `~/campaign-traces/traces/` (p2, p3a, p3b, verify, enum; 570 graded, 53 ungraded rw-6 runs with no `eval-graded` are excluded). Scripts are in the session scratchpad (`load.py`, `a2.py`-`a7.py`); not kept in the repo.
 
 ## Verdict
 

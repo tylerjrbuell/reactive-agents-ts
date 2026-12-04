@@ -24,7 +24,7 @@
     {
       "name": "file-deliverable-on-disk",
       "pass": true,
-      "detail": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/qa-out/p8-haiku.md"
+      "detail": "<repo>/qa-out/p8-haiku.md"
     },
     {
       "name": "stream-emits-tool-events",

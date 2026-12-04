@@ -41,4 +41,4 @@ For comparison, the 6a6a full run took this long on the same tasks (median per c
 - **ETA:** the qwen3:4b full run spent about 2530 s of cell time across 60 cells. bonsai should take about 45 to 60 min of cell time, plus about 7 s of per-cell trace/diagnose overhead. With a 300 s margin, each chunk stops starting cells after 240 s of elapsed time. Expect **about 10 to 14 chunks of up to 590 s, for roughly 60 to 90 min of wall time**.
 - Comparability: other tiers use a 150 s cell cap. Report bonsai timeouts against its own cap, or rerun timed-out cells at 150 s for a like-for-like comparison.
 
-Results: `results-bonsai-2-27b.json` (gitSha 0b66000e3). Traces are in scratch: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/`.
+Results: `results-bonsai-2-27b.json` (gitSha 0b66000e3). Traces are in scratch: `~/.claude/jobs/eaddf328/tmp/h3-bonsai/traces/`.

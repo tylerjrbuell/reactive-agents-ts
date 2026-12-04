@@ -36,8 +36,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run0/01M6KWQFNC2B7KQ0GST1H07EAH.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run0/01M6KWQFNC2B7KQ0GST1H07EAH.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -59,8 +59,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run1/01M6KWR65F51415PSGRSWSGNZY.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run1/01M6KWR65F51415PSGRSWSGNZY.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -82,8 +82,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run2/01M6KWRPKHZAAYK7XXEGX1XWXV.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run2/01M6KWRPKHZAAYK7XXEGX1XWXV.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -105,8 +105,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run3/01M6KWS6M61P0BG1F7M5HTYD81.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run3",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run3/01M6KWS6M61P0BG1F7M5HTYD81.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -128,8 +128,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run4/01M6KWSQE0AHC2T6FC2CTGHPCR.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run4",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run4/01M6KWSQE0AHC2T6FC2CTGHPCR.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/d9b/traces-cogito/cogito_8b/ra-default/h3-plan-only/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

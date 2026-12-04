@@ -617,7 +617,7 @@
       "llmCalls": 5,
       "verifierVerdict": "pass",
       "runId": "01M7PFT6E453AS99816ZFY0WSN",
-      "tracePath": "/home/tylerbuell/.reactive-agents/traces/01M7PFT6E453AS99816ZFY0WSN.jsonl",
+      "tracePath": "~/.reactive-agents/traces/01M7PFT6E453AS99816ZFY0WSN.jsonl",
       "entropyTrace": [
         {
           "iteration": 0,

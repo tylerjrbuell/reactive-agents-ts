@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # usage: drive.sh <tier> [k] [arms] [tasks]; arms: base = auto ; wc = auto + RA_WRITE_COVERAGE=1.
 set -u
-R=/home/tylerbuell/Documents/AIProjects/reactive-agents-ts
-D=/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab
+R=<repo>
+D=~/.claude/jobs/eaddf328/tmp/wc-ab
 tier=$1; k=${2:-5}; arms=${3:-"base wc"}; tasks=${4:-rw-7,lh-debug-green}; slug=${tier//:/-}
 tag=ab; cellT=${CELL_T:-300}; margin=$(( cellT + 5 ))
 if [ -n "$(git -C "$R" status --short packages ':!packages/ui-core' ':!packages/llm-provider/src/providers/gemini.ts' ':!packages/llm-provider/src/providers/litellm.ts' ':!packages/llm-provider/src/providers/openai.ts' ':!packages/llm-provider/tests' ':!packages/runtime/src/builder/build-effect/local-agent-tools.ts' ':!packages/runtime/src/engine/execute-result-assembly.ts' ':!packages/runtime/tests')" ]; then echo DIRTY; exit 3; fi

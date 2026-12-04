@@ -7,7 +7,7 @@ tags: [harness, spike, input-coverage, enumerated-inputs, verification, kernel, 
 
 # Spike: how often does a run finish while a task-listed input was never read?
 
-Zero tokens. Read-only scan of the `.jsonl` traces under `/home/tylerbuell/campaign-traces/traces/` (623 files, all subdirs incl. `enum/`, `verify/`, `p2`, `p3a`, `p3b`, per-model dirs), joined with the task specs in `packages/benchmarks/src/h3/{tasks,long-horizon-tasks}.ts`. Scripts are throwaway (scratchpad, not committed). Unit of count: one run (one `.jsonl` with an `eval-graded` event). "Read" = a `file-read` `tool-call-start` whose path basename equals a listed input. Input sets: `lh-enumerate-audit` inv-01..12 (task text lists them), `lh-debug-green` the 6 `src/*.ts` modules, `h3-todo-heavy` notes-1..6 (range phrasing, set reconstructed), `h3-exact-value` a.json + b.json (`ab-count` variant).
+Zero tokens. Read-only scan of the `.jsonl` traces under `~/campaign-traces/traces/` (623 files, all subdirs incl. `enum/`, `verify/`, `p2`, `p3a`, `p3b`, per-model dirs), joined with the task specs in `packages/benchmarks/src/h3/{tasks,long-horizon-tasks}.ts`. Scripts are throwaway (scratchpad, not committed). Unit of count: one run (one `.jsonl` with an `eval-graded` event). "Read" = a `file-read` `tool-call-start` whose path basename equals a listed input. Input sets: `lh-enumerate-audit` inv-01..12 (task text lists them), `lh-debug-green` the 6 `src/*.ts` modules, `h3-todo-heavy` notes-1..6 (range phrasing, set reconstructed), `h3-exact-value` a.json + b.json (`ab-count` variant).
 
 ## Counts
 

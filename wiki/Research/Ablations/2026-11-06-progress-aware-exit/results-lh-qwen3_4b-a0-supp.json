@@ -34,8 +34,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-lh-qwen3_4b-a0-supp/qwen3_4b/lh-a0/lh-enumerate-audit/run0/01M6R67QGW2DKETQ4HKTKBB5XN.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-lh-qwen3_4b-a0-supp/qwen3_4b/lh-a0/lh-enumerate-audit/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-lh-qwen3_4b-a0-supp/qwen3_4b/lh-a0/lh-enumerate-audit/run0/01M6R67QGW2DKETQ4HKTKBB5XN.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-lh-qwen3_4b-a0-supp/qwen3_4b/lh-a0/lh-enumerate-audit/run0",
       "failureModes": [
         "overlap-storm"
       ],

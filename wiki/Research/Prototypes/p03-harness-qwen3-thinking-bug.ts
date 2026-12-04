@@ -327,7 +327,7 @@ async function main() {
   };
 
   const outDir = path.join(
-    "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts",
+    "<repo>",
     "harness-reports",
     "spike-results",
   );

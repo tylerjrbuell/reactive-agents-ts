@@ -22,7 +22,7 @@ Re-ran `diag-summarize-arms.ts` against sonnet + haiku with `RA_ASSEMBLY_DEBUG=1
 **Mechanism:**
 - Diag prompt: `"Working directory for this task: ${tmpDir}\n\nAll task files (e.g. report.md) are located in that directory. Use the full path when reading files."`
 - Sonnet ignores the working-dir advisory and emits `file-read("report.md")` (relative) instead of `file-read("/tmp/diag-sum-project-xxx/report.md")` (absolute).
-- Result: every file-read call returns `ENOENT: no such file or directory, open '/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/report.md'`.
+- Result: every file-read call returns `ENOENT: no such file or directory, open '<repo>/report.md'`.
 - The 147-char ENOENT error message becomes the entire tool_result content (`projection: "full"`).
 - Model never sees the 28800-char `bigReport` fixture, narrates "I need to read the full file content first" as the deliverable, fails the `## Summary` regex.
 

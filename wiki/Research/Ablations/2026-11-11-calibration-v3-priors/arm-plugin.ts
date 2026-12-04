@@ -32,7 +32,7 @@ const patch = (code: string): string =>
   once(code, "const prebakedCandidates: string[] = [];",
     `const prebakedCandidates: string[] = [path.join(${JSON.stringify(CAL_DIR)}, \`\${key}.json\`)];`)
 
-const ROOT = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/"
+const ROOT = "<repo>/packages/"
 let served = 0
 let patched = 0
 plugin({

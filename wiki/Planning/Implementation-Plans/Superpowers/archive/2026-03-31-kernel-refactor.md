@@ -82,7 +82,7 @@ kernel/output-assembly.ts (83 lines) → inlined into react-kernel.ts
 - [ ] **Step 1: Rename the source directory with git (preserves history)**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 git mv packages/reasoning/src/strategies/shared packages/reasoning/src/strategies/kernel
 ```
 
@@ -174,7 +174,7 @@ git mv thinking-utils.ts utils/stream-parser.ts
 - [ ] **Step 2: Move plan-prompts.ts to strategies/ root**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 git mv packages/reasoning/src/strategies/kernel/plan-prompts.ts packages/reasoning/src/strategies/plan-prompts.ts
 ```
 

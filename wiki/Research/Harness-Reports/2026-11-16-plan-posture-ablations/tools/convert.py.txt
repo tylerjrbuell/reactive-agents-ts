@@ -3,7 +3,7 @@
 usage: [MAXRUN=3] [TASKS=a,b] convert.py <out.json> <variantId=tag> [<variantId=tag> ...]   (tag as in analyze.py: '<root>-<arm>-<mode>')
 Voided cells are dropped; inconclusive cells are kept with scoreState=inconclusive. MAXRUN keeps runs < MAXRUN; TASKS restricts tasks."""
 import json, sys, os
-D = "/home/tylerbuell/campaign-traces/plan-posture/out"
+D = "~/campaign-traces/plan-posture/out"
 out = sys.argv[1]; pairs = [a.split("=", 1) for a in sys.argv[2:]]
 MAXRUN = int(os.environ.get("MAXRUN", "99")); TASKS = os.environ.get("TASKS"); TASKS = TASKS.split(",") if TASKS else None
 MODELS = ["qwen3:latest", "cogito:14b"]

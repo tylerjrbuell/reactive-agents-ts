@@ -9,7 +9,7 @@ tags: [attribution, rax-diagnose, had-evidence-wrong-output, h3, long-horizon, z
 
 Zero model tokens. This audit re-reads every long-horizon A0 run that `rax-diagnose attribute` labels `model:had-evidence-wrong-output` (19 of 33 failed runs). It also re-reads a tier-balanced sample of 20 H3 runs with that label (current code, 8 qwen3:4b, 8 cogito:8b, 4 bonsai-2:27b). That label covers 203 of 498 failed H3 runs (41%), and 79 of 175 failed runs on current code (45%: qwen 28/57, cogito 40/91, bonsai 11/27).
 
-Scripts and raw output: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/evidence-audit/` (`scan.ts` gives the mechanical checks, `detail.ts` gives per-run timelines, `batch-drops.ts`, `spike.ts` gives the trigger census, `classify.ts` gives the hand classification and tally).
+Scripts and raw output: `~/.claude/jobs/eaddf328/tmp/evidence-audit/` (`scan.ts` gives the mechanical checks, `detail.ts` gives per-run timelines, `batch-drops.ts`, `spike.ts` gives the trigger census, `classify.ts` gives the hand classification and tally).
 
 ## Verdict (read first)
 

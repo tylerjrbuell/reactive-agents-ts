@@ -13,12 +13,12 @@
     {
       "name": "report-on-disk",
       "pass": true,
-      "detail": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/qa-out/p2-report.md"
+      "detail": "<repo>/qa-out/p2-report.md"
     },
     {
       "name": "data-on-disk",
       "pass": true,
-      "detail": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/qa-out/p2-data.json"
+      "detail": "<repo>/qa-out/p2-data.json"
     },
     {
       "name": "data-json-valid",

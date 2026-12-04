@@ -2,7 +2,7 @@
 """Pairwise arm comparison per tier. usage: analyze.py <refTag> <candTag> [model ...]
 tag = '<root>-<arm>-<mode>' (file stem is <tag>-<model with : -> _>.json)."""
 import json, sys, math, random, glob, os
-D = "/home/tylerbuell/campaign-traces/plan-posture/out"
+D = "~/campaign-traces/plan-posture/out"
 
 def load(tag, model):
     p = f"{D}/{tag}-{model.replace(':','_').replace('/','_')}.json"

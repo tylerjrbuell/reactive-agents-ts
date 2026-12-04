@@ -34,8 +34,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M71XHTRT1SEACHP8VVH6RJZZ.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M71XHTRT1SEACHP8VVH6RJZZ.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run0",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -81,8 +81,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M71XJDMH9VSKX0D3BBCEGNKR.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M71XJDMH9VSKX0D3BBCEGNKR.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -131,8 +131,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M71XK5B1ZABGRCARCQN9PVSZ.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M71XK5B1ZABGRCARCQN9PVSZ.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run1",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -178,8 +178,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M71XKPTZE3S4ZEM6SJQ394Y6.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M71XKPTZE3S4ZEM6SJQ394Y6.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -228,8 +228,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M71XMDWSWWHGTRPF7EV1W388.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M71XMDWSWWHGTRPF7EV1W388.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run2",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -275,8 +275,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M71XMZ86AXTJWZFJQNHWRSXG.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M71XMZ86AXTJWZFJQNHWRSXG.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -325,8 +325,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run3/01M71XNRTH3CF05BDRMBZ8979S.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run3",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run3/01M71XNRTH3CF05BDRMBZ8979S.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run3",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -372,8 +372,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run3/01M71XPASRJ2XKAFY458M90VKE.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run3",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run3/01M71XPASRJ2XKAFY458M90VKE.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run3",
       "failureModes": [
         "nudge-loop"
       ],
@@ -423,8 +423,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run4/01M71XPXQ7QG9FJNFMWPS2TZM8.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run4",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run4/01M71XPXQ7QG9FJNFMWPS2TZM8.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/rw-7/run4",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -470,8 +470,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run4/01M71XQHJ8VQV8S9AT16DGKX24.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run4",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run4/01M71XQHJ8VQV8S9AT16DGKX24.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/wc-ab/traces-wc-ab-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run4",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"

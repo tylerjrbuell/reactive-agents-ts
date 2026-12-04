@@ -9,7 +9,7 @@ tags: [harness, h3, plan-9, after-measurement, diagnosis, tool-gate, refusals]
 
 Full H3 run: 12 tasks, k=5, qwen3:4b + cogito:8b. Runner flags match 77b6 (`--k 5 --budget-sec 560 --cell-timeout-sec 150`, one `--out` per tier). Run from the isolated worktree `wt-h3` at `6a6a7f4d5`. HEAD stayed fixed for all 120 cells (checked at start and end), and both results files record `gitSha 6a6a7f4d5`. `@reactive-agents/reasoning` resolved inside the worktree. The lockfile did not change since 77b6.
 
-Before = the 77b6 run (`2026-11-05-77b6-phase1-close-full-h3`, 62/120). This is an after-measurement, not a new baseline. Results: `results-qwen3-4b.json`, `results-cogito-8b.json`. Traces stay in scratch: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-6a6a/traces-*`. Ledger entry 24.
+Before = the 77b6 run (`2026-11-05-77b6-phase1-close-full-h3`, 62/120). This is an after-measurement, not a new baseline. Results: `results-qwen3-4b.json`, `results-cogito-8b.json`. Traces stay in scratch: `~/.claude/jobs/eaddf328/tmp/h3-6a6a/traces-*`. Ledger entry 24.
 
 Commits under test since 77b6: `0c8a20027` (one assessment per pass), `7e69360e7` (recovery steering reads run-wide evidence), `3231565a8` (runaway retry with thinking off), `3864c1bd5` (2d: one compact-and-retry on overflow), `77a526dd4` (Ollama stream honors maxTokens), `6a2b76c47` (2b: final answer is an exit proposal), `af2515de0` (auto per-tool call budget dropped), `dce77b195` (every refused call answered), `6a6a7f4d5` (trace: an answered refusal is not a dropped call), plus simplicity cleanups.
 

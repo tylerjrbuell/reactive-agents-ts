@@ -29,7 +29,7 @@ An activation is `guard-fired {guard: loop_resolution, outcome: block, reason: p
 
 2f acts only on a **second** pattern-(a) loop verdict that follows ledger progress (see the reach note in `loop-progress.ts`, ce8eaa7a8). In every pilot run the first loop verdict used up the shared deny-once nudge. The next soft exit then came from **`dispatcher_early_stop`**, not from a second loop verdict, so the gate accepted or handed it off and the run ended. 2f had nothing to act on.
 
-**The motivating shape no longer reproduces at HEAD.** Here are the same task and tier at `94f0c9ea5` (the default arm, traces under `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-94f0/traces-cogito-8b/`):
+**The motivating shape no longer reproduces at HEAD.** Here are the same task and tier at `94f0c9ea5` (the default arm, traces under `~/.claude/jobs/eaddf328/tmp/h3-94f0/traces-cogito-8b/`):
 
 | SHA | Runs | Runs with 2 loop verdicts |
 |---|---|---|
@@ -50,12 +50,12 @@ Not run. The brief's rule is: if the pilot shows 0 activations, stop. A booked l
 
 ## Method notes
 
-- `run-h3.ts` accepts `--arm` only with `--suite long-horizon`, so it cannot put 2f on the frozen H3 task `h3-todo-heavy`. A thin driver outside the repo (`/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/run-arm.ts`) calls the exported `runH3`. For a1 it sets the exported `H3_NO_SWITCH_VARIANT` slot to `{ tools: true, reasoning: true, harness: { loopProgressAware: true } }` (variant id `ra-default+2f`) and passes `noSwitch: true`. a0 would be the unchanged `H3_VARIANT`. The arms differ only in `config.harness`. No package source was edited.
+- `run-h3.ts` accepts `--arm` only with `--suite long-horizon`, so it cannot put 2f on the frozen H3 task `h3-todo-heavy`. A thin driver outside the repo (`~/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/run-arm.ts`) calls the exported `runH3`. For a1 it sets the exported `H3_NO_SWITCH_VARIANT` slot to `{ tools: true, reasoning: true, harness: { loopProgressAware: true } }` (variant id `ra-default+2f`) and passes `noSwitch: true`. a0 would be the unchanged `H3_VARIANT`. The arms differ only in `config.harness`. No package source was edited.
 - The cell timeout was 150 s (the H3 default) and the chunk ran under `timeout 590`, in the foreground. All 3 cells finished in 11 to 15 s.
 - Shared Ollama: `bonsai-2:27b` was resident at the start. This warden did not load it and did not touch it.
 
 ## Artifacts
 
 - Results: `results-cogito_8b-a1.json` (this dir)
-- Traces: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run{0,1,2}/`
-- Driver and activation counter: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/{run-arm.ts,activations.ts}`
+- Traces: `~/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/traces/cogito_8b/ra-default_2f/h3-todo-heavy/run{0,1,2}/`
+- Driver and activation counter: `~/.claude/jobs/eaddf328/tmp/ablate-2f-rerun/{run-arm.ts,activations.ts}`

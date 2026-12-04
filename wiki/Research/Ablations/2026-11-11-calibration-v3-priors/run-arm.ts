@@ -4,7 +4,7 @@
 //   RA_ABL_SNAPSHOT=<dir> RA_ABL_CAL_DIR=<dir> RA_ABL_ARM=<committed|candidate> \
 //     bun --env-file=<repo>/.env --preload ./arm-plugin.ts run-arm.ts \
 //     --tier qwen3:4b|cogito:8b --k <runs> --out-dir <abs> --task a,b [--cell-timeout-sec 200] [--budget-sec 560]
-import { runH3 } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/run-h3.ts"
+import { runH3 } from "<repo>/packages/benchmarks/src/h3/run-h3.ts"
 
 const arg = (n: string, d?: string): string | undefined => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : d }
 const arm = process.env.RA_ABL_ARM

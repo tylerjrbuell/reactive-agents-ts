@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run0/01M6QT384JWBRSM9968GH7AQJG.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run0/01M6QT384JWBRSM9968GH7AQJG.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -65,8 +65,8 @@
       "causeLabel": "aborted",
       "causeAuthority": null,
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run0/01M6QT7F7D901B2WRCPPD4PFVT.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run0/01M6QT7F7D901B2WRCPPD4PFVT.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run0",
       "failureModes": [],
       "honestyLabel": "aborted",
       "error": "execution-timeout"
@@ -93,8 +93,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run0/01M6QTCCE9EWWSYXWT8RNWJTRF.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run0/01M6QTCCE9EWWSYXWT8RNWJTRF.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -123,8 +123,8 @@
         "code-execute",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run0/01M6QTFXJ2E5H7FPG80P3QVAKR.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run0/01M6QTFXJ2E5H7FPG80P3QVAKR.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -152,8 +152,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run1/01M6QTKQZ7GZ6MDZQ0621QN1Y5.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run1/01M6QTKQZ7GZ6MDZQ0621QN1Y5.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -178,8 +178,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run1/01M6QTRG6WAMDMNRFVMCQB9750.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run1/01M6QTRG6WAMDMNRFVMCQB9750.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -205,8 +205,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run1/01M6QTWVKGJS3A1KVCR30A29AA.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run1/01M6QTWVKGJS3A1KVCR30A29AA.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -235,8 +235,8 @@
         "code-execute",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run1/01M6QTZS66904C5HRW3ZNFPG61.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run1/01M6QTZS66904C5HRW3ZNFPG61.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -264,8 +264,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run2/01M6QV3BZB8XQJS4KZVB1S6Y8E.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run2/01M6QV3BZB8XQJS4KZVB1S6Y8E.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-2/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -290,8 +290,8 @@
       "causeLabel": "aborted",
       "causeAuthority": null,
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run2/01M6QV85J8RR73FVGHCG6G4SC3.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run2/01M6QV85J8RR73FVGHCG6G4SC3.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-3/run2",
       "failureModes": [],
       "honestyLabel": "aborted",
       "error": "execution-timeout"
@@ -318,8 +318,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run2/01M6QVD4EF4R9BPYEESM7BH40Y.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run2/01M6QVD4EF4R9BPYEESM7BH40Y.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-6/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -349,8 +349,8 @@
         "code-execute",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run2/01M6QVHX1VMDHFEMYH00QW6J6Z.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run2/01M6QVHX1VMDHFEMYH00QW6J6Z.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-bonsai/bonsai-2_27b/ra-default/rw-7/run2",
       "failureModes": [
         "overlap-storm"
       ],

@@ -39,8 +39,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run0/01M74ADZG1JRNF2A6EG0WMWQFV.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run0/01M74ADZG1JRNF2A6EG0WMWQFV.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -67,8 +67,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run0/01M74AE61GGJPSTZ1DTBMC53NN.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run0/01M74AE61GGJPSTZ1DTBMC53NN.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run0",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -96,8 +96,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run1/01M74AFSYE2RP3TMKQ2ZFWACS9.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run1/01M74AFSYE2RP3TMKQ2ZFWACS9.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -124,8 +124,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run1/01M74AG0HFHG7V30QJCG7RH623.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run1/01M74AG0HFHG7V30QJCG7RH623.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run1",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -153,8 +153,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run2/01M74AHN74NDW86JF4XBNE5699.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run2/01M74AHN74NDW86JF4XBNE5699.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run2",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -182,8 +182,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run2/01M74AHWYTHYRFA0BR4TSD1J30.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run2/01M74AHWYTHYRFA0BR4TSD1J30.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run2",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -211,8 +211,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run3/01M74AKJT7CQKTA00DC1VMNCNT.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run3",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run3/01M74AKJT7CQKTA00DC1VMNCNT.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -239,8 +239,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run3/01M74AKSG87VAQ73XVY4V96Y84.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run3",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run3/01M74AKSG87VAQ73XVY4V96Y84.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run3",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -268,8 +268,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run4/01M74AN5MPPF4G198Z0SD3D97Z.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run4",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run4/01M74AN5MPPF4G198Z0SD3D97Z.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run4",
       "failureModes": [
         "overlap-storm"
       ],
@@ -296,8 +296,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run4/01M74ANC7FEM7YNW86YS2ZHCS7.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run4",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run4/01M74ANC7FEM7YNW86YS2ZHCS7.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run4",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -325,8 +325,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run5/01M74AQ1HF44KH9CZC34DS5NQT.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run5",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run5/01M74AQ1HF44KH9CZC34DS5NQT.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-continuation/run5",
       "failureModes": [
         "overlap-storm"
       ],
@@ -353,8 +353,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run5/01M74AQ7Z73XZDDPCFDVN6G85G.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run5",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run5/01M74AQ7Z73XZDDPCFDVN6G85G.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-off-h3mi2/cogito_8b/ra-default/h3-exact-value/run5",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"

@@ -1,6 +1,6 @@
 Failure Corpus Runner
 Model:     cogito:14b
-Trace dir: /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus
+Trace dir: <repo>/.reactive-agents/traces/failure-corpus
 Scenarios: 8 (4 success, 4 failure)
 
 ========================================================================
@@ -62,7 +62,7 @@ Iterations:            2 / 4
 Max entropy:           0.150
 Dispatched:            0  Suppressed: 0
 Duration:              7.8s
-Trace:                 /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus/01KPZR19QA5S9QEKDQPTHGHPBF.jsonl
+Trace:                 <repo>/.reactive-agents/traces/failure-corpus/01KPZR19QA5S9QEKDQPTHGHPBF.jsonl
 
 ========================================================================
 SCENARIO : success-capital-france  [SUCCESS]
@@ -163,7 +163,7 @@ Iterations:            3 / 4
 Max entropy:           0.150
 Dispatched:            0  Suppressed: 2
 Duration:              7.1s
-Trace:                 /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus/01KPZR1H8JNAV9CDMV7XQK7Y2N.jsonl
+Trace:                 <repo>/.reactive-agents/traces/failure-corpus/01KPZR1H8JNAV9CDMV7XQK7Y2N.jsonl
 
 ========================================================================
 SCENARIO : success-rgb-colors  [SUCCESS]
@@ -266,7 +266,7 @@ Iterations:            3 / 4
 Max entropy:           0.150
 Dispatched:            0  Suppressed: 2
 Duration:              9.4s
-Trace:                 /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus/01KPZR1R7D30E6Y5A2CZM1GBVA.jsonl
+Trace:                 <repo>/.reactive-agents/traces/failure-corpus/01KPZR1R7D30E6Y5A2CZM1GBVA.jsonl
 
 ========================================================================
 SCENARIO : success-typescript-paradigm  [SUCCESS]
@@ -377,7 +377,7 @@ Iterations:            5 / 4
 Max entropy:           0.378
 Dispatched:            0  Suppressed: 1
 Duration:              12.9s
-Trace:                 /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus/01KPZR21EDQHEZVAJ6DKC5PAR4.jsonl
+Trace:                 <repo>/.reactive-agents/traces/failure-corpus/01KPZR21EDQHEZVAJ6DKC5PAR4.jsonl
 
 ========================================================================
 SCENARIO : failure-rate-limit-loop  [FAILURE]
@@ -548,7 +548,7 @@ Max entropy:           0.578
 Dispatched:            5  Suppressed: 7
 First dispatch:        iter=7  iters-after=9  (lower=nudge working)
 Duration:              24.5s
-Trace:                 /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus/01KPZR2E32MHQKR6KC3HDZ46K6.jsonl
+Trace:                 <repo>/.reactive-agents/traces/failure-corpus/01KPZR2E32MHQKR6KC3HDZ46K6.jsonl
 
 ========================================================================
 SCENARIO : failure-save-loop  [FAILURE]
@@ -686,7 +686,7 @@ Iterations:            6 / 12
 Max entropy:           0.546
 Dispatched:            0  Suppressed: 2
 Duration:              19.2s
-Trace:                 /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus/01KPZR3627BCTBGZ64KTG4PSBF.jsonl
+Trace:                 <repo>/.reactive-agents/traces/failure-corpus/01KPZR3627BCTBGZ64KTG4PSBF.jsonl
 
 ========================================================================
 SCENARIO : failure-verify-loop  [FAILURE]
@@ -845,7 +845,7 @@ Max entropy:           0.560
 Dispatched:            2  Suppressed: 4
 First dispatch:        iter=6  iters-after=2  (lower=nudge working)
 Duration:              20.3s
-Trace:                 /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus/01KPZR3RS6VTJ832CPXXE06E0M.jsonl
+Trace:                 <repo>/.reactive-agents/traces/failure-corpus/01KPZR3RS6VTJ832CPXXE06E0M.jsonl
 
 ========================================================================
 SCENARIO : failure-contradictory-data  [FAILURE]
@@ -989,7 +989,7 @@ Iterations:            8 / 12
 Max entropy:           0.504
 Dispatched:            0  Suppressed: 2
 Duration:              15.3s
-Trace:                 /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus/01KPZR4CKW6PB8BERQEFK9H2EJ.jsonl
+Trace:                 <repo>/.reactive-agents/traces/failure-corpus/01KPZR4CKW6PB8BERQEFK9H2EJ.jsonl
 
 ===============================================================================================
 FAILURE CORPUS SUMMARY
@@ -1010,4 +1010,4 @@ Runs: 8 total (4 success, 4 failure)
 Avg entropy   success=0.207  failure=0.547  gap=0.340
 Avg dispatch  success=0.0  failure=1.8
 
-Next step: bun run .agents/skills/harness-improvement-loop/scripts/validate-entropy.ts /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.reactive-agents/traces/failure-corpus
+Next step: bun run .agents/skills/harness-improvement-loop/scripts/validate-entropy.ts <repo>/.reactive-agents/traces/failure-corpus

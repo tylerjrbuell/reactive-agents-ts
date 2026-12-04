@@ -71,5 +71,5 @@ Power statement (honest): at 18 cells per arm per tier the sigma on a 50% accura
 
 - Other agents share this Ollama. A foreign client already posts to `/v1/systemone` (a 9B `nimble:latest` model is resident; `bun test apps/cortex/server/tests`, pid 1409389 at 23:23, was the source at that moment). Per invocation record the journal count of `/v1/systemone` and HTTP 503; any invocation with a nonzero count, or with a foreign model resident in `/api/ps` at start, has its cells flagged `voided` and re-run. Voided rows stay in the manifest.
 - Instrument first: print the visible tool surface per arm; pilot cell on each tier and a check of the trace (numCtx, flags recorded in `run-started.config`) before the matrix.
-- No source edits. Drivers live outside the repo (`/home/tylerbuell/campaign-traces/plan-posture/`) and are copied here as `.txt`.
+- No source edits. Drivers live outside the repo (`~/campaign-traces/plan-posture/`) and are copied here as `.txt`.
 - Ollama: one resident model of mine at a time; `keep_alive` default; models stopped at the end (`ollama stop`).

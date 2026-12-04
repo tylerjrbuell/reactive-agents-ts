@@ -1,6 +1,6 @@
 // Zero-token render of model-visible internal prose per tier / dialect / calibration.
 // Run: bun <this file>   (imports workspace src directly; no LLM calls)
-const ROOT = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages";
+const ROOT = "<repo>/packages";
 const { builtinTools, metaToolDefinitions, todoTool, activateSkillTool, shellExecuteTool, requestUserInputTool } =
   await import(`${ROOT}/tools/src/index.ts`);
 const { buildFinalAnswerDescription, buildFinalAnswerOutputDescription } = await import(`${ROOT}/tools/src/skills/final-answer.ts`);

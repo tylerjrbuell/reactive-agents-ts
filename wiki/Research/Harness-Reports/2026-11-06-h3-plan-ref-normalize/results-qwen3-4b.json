@@ -36,8 +36,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run0/01M6R799H56HFMAH1CT10CJBXK.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run0/01M6R799H56HFMAH1CT10CJBXK.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -62,8 +62,8 @@
         "file-write",
         "discover-tools"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run1/01M6R7AHZSZBEYRWZ74AA1P27Z.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run1/01M6R7AHZSZBEYRWZ74AA1P27Z.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -88,8 +88,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run2/01M6R7F8M0GY1F2C5QBDTRX72M.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run2/01M6R7F8M0GY1F2C5QBDTRX72M.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

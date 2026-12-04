@@ -4,8 +4,8 @@
 # arms: auto = RA_ACT_OR_ANSWER=auto ; ic = auto + RA_INPUT_COVERAGE=1 ; def = both unset.
 # env: TAG (results-file tag, default lh), CELL_T (cell timeout s, default 240).
 set -u
-R=/home/tylerbuell/Documents/AIProjects/reactive-agents-ts
-D=/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic
+R=<repo>
+D=~/.claude/jobs/eaddf328/tmp/abl-ic
 tier=$1; k=${2:-3}; arms=${3:-"auto ic"}; tasks=${4:-rw-7,lh-debug-green,lh-enumerate-audit}; slug=${tier//:/-}
 tag=${TAG:-lh}; cellT=${CELL_T:-240}; margin=$(( cellT < 190 ? 190 : cellT + 5 ))
 if [ -n "$(git -C "$R" status --short packages)" ]; then echo DIRTY; exit 3; fi

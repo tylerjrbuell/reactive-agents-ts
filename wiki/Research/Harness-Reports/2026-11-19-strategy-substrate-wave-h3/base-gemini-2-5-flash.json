@@ -40,8 +40,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run0/01M7S1WEK7NT46HPG4AJA07R5X.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run0/01M7S1WEK7NT46HPG4AJA07R5X.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -64,8 +64,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run0/01M7S1WN73Y85JWXJJG499AEWS.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run0/01M7S1WN73Y85JWXJJG499AEWS.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -91,8 +91,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run0/01M7S1X10MQT0TW7TKQC977RGF.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run0/01M7S1X10MQT0TW7TKQC977RGF.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -121,8 +121,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run0/01M7S1XG1GKBXTZ0XH05RSYT2Y.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run0/01M7S1XG1GKBXTZ0XH05RSYT2Y.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -148,8 +148,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run0/01M7S1XV8S8TZSF2VG2VCQ8KAF.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run0/01M7S1XV8S8TZSF2VG2VCQ8KAF.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -172,8 +172,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run0/01M7S1XYSCD3C1Z1ZYYJR8FKHG.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run0/01M7S1XYSCD3C1Z1ZYYJR8FKHG.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -200,8 +200,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run0/01M7S1XYTQYNVHS1XBBXFHEJ5W.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run0/01M7S1XYTQYNVHS1XBBXFHEJ5W.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -226,8 +226,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run0/01M7S1Y0AAKFH9BSTHZ4FMXDNM.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run0/01M7S1Y0AAKFH9BSTHZ4FMXDNM.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -253,8 +253,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run0/01M7S1Y64J5ZACY0MH1VKD0HE3.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run0/01M7S1Y64J5ZACY0MH1VKD0HE3.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -281,8 +281,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run0/01M7S1YAKMKPKAVCRMKKZMMYKP.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run0/01M7S1YAKMKPKAVCRMKKZMMYKP.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -308,8 +308,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run0/01M7S1YEEH7TJJE29707J8H6PD.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run0/01M7S1YEEH7TJJE29707J8H6PD.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -335,8 +335,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run0/01M7S1YFK1PXYB6WNN5Z0SGP6R.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run0",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run0/01M7S1YFK1PXYB6WNN5Z0SGP6R.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -362,8 +362,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run1/01M7S1YGMMX96YQHA0T8C5AFXF.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run1/01M7S1YGMMX96YQHA0T8C5AFXF.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -386,8 +386,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run1/01M7S1YPNT8EKRT4ZEGB9AQ4XV.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run1/01M7S1YPNT8EKRT4ZEGB9AQ4XV.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -413,8 +413,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run1/01M7S1Z1MVPZAGNNY87SN0Q5Q2.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run1/01M7S1Z1MVPZAGNNY87SN0Q5Q2.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -441,8 +441,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run1/01M7S1ZQEJZKNK3Z3R4WMJFZ8D.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run1/01M7S1ZQEJZKNK3Z3R4WMJFZ8D.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -468,8 +468,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run1/01M7S2030HZCENWVA364Y7WK38.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run1/01M7S2030HZCENWVA364Y7WK38.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -492,8 +492,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run1/01M7S206SVPAFT8DKW3NJA0ECQ.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run1/01M7S206SVPAFT8DKW3NJA0ECQ.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -520,8 +520,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run1/01M7S206V560PNX2A0JQVD0PAY.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run1/01M7S206V560PNX2A0JQVD0PAY.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -546,8 +546,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run1/01M7S20884YA0JJ65TXZF85S82.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run1/01M7S20884YA0JJ65TXZF85S82.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -573,8 +573,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run1/01M7S20CQJC727CAK9RN9CDE01.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run1/01M7S20CQJC727CAK9RN9CDE01.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -601,8 +601,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run1/01M7S20GVYHZHNGPWHN267YA09.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run1/01M7S20GVYHZHNGPWHN267YA09.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -628,8 +628,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run1/01M7S20M65N2NWBAVYWJNEA76X.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run1/01M7S20M65N2NWBAVYWJNEA76X.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -655,8 +655,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run1/01M7S20N82T1WEMR0RWGGQVZJ0.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run1",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run1/01M7S20N82T1WEMR0RWGGQVZJ0.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -682,8 +682,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run2/01M7S20P7MCM0GWSQDG67RJNVP.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run2/01M7S20P7MCM0GWSQDG67RJNVP.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -706,8 +706,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run2/01M7S20VKEWNAEV3J8327VXRWX.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run2/01M7S20VKEWNAEV3J8327VXRWX.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -733,8 +733,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run2/01M7S2171PMJ4YYC42T0NNZRXY.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run2/01M7S2171PMJ4YYC42T0NNZRXY.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -761,8 +761,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run2/01M7S21X442ERGKKYYJ02CTTD8.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run2/01M7S21X442ERGKKYYJ02CTTD8.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -788,8 +788,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run2/01M7S222RW7V9HEXGT2WA73M1X.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run2/01M7S222RW7V9HEXGT2WA73M1X.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -812,8 +812,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run2/01M7S2280QR523R0DW8KMW4KMR.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run2/01M7S2280QR523R0DW8KMW4KMR.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -840,8 +840,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run2/01M7S22821BMQFW45GE82QVGTS.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run2/01M7S22821BMQFW45GE82QVGTS.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -866,8 +866,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run2/01M7S229PMTVFD33QM9N2R2X4J.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run2/01M7S229PMTVFD33QM9N2R2X4J.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -893,8 +893,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run2/01M7S22EEZ2F4WN9EZQK3V6GJF.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run2/01M7S22EEZ2F4WN9EZQK3V6GJF.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run2",
       "failureModes": [
         "recall-loop"
       ],
@@ -923,8 +923,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run2/01M7S22NMV56QS09E68GST1CFY.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run2/01M7S22NMV56QS09E68GST1CFY.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -950,8 +950,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run2/01M7S22RW7ZGJERF13QT15F1YV.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run2/01M7S22RW7ZGJERF13QT15F1YV.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -977,8 +977,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run2/01M7S22SXG2441B0ZE7JZ8FP05.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run2",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run2/01M7S22SXG2441B0ZE7JZ8FP05.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1004,8 +1004,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run3/01M7S22V1QYNFD7PPZS2EQZNCS.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run3/01M7S22V1QYNFD7PPZS2EQZNCS.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1028,8 +1028,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run3/01M7S231MJ25HJNXDFS2F8FHGA.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run3/01M7S231MJ25HJNXDFS2F8FHGA.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1055,8 +1055,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run3/01M7S23AQS54Q1RST8TEGD926K.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run3/01M7S23AQS54Q1RST8TEGD926K.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1083,8 +1083,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run3/01M7S24SN52VJKW042G6A9QQCC.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run3/01M7S24SN52VJKW042G6A9QQCC.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1110,8 +1110,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run3/01M7S255BSGVNTCCKHXMS0AXG8.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run3/01M7S255BSGVNTCCKHXMS0AXG8.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1134,8 +1134,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run3/01M7S2599HKJ9B1WW8A3M4X79H.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run3/01M7S2599HKJ9B1WW8A3M4X79H.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1162,8 +1162,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run3/01M7S259AVZ94PJSCZ4ZEA97QX.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run3/01M7S259AVZ94PJSCZ4ZEA97QX.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1188,8 +1188,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run3/01M7S25AVK9RGZ8VH0SP46K1FN.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run3/01M7S25AVK9RGZ8VH0SP46K1FN.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1215,8 +1215,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run3/01M7S25FKVH3Z9WM33Z11K24HV.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run3/01M7S25FKVH3Z9WM33Z11K24HV.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1243,8 +1243,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run3/01M7S25KC1D7P9562CTTEVV19K.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run3/01M7S25KC1D7P9562CTTEVV19K.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1270,8 +1270,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run3/01M7S25PM91MGF230ZR766ZQ08.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run3/01M7S25PM91MGF230ZR766ZQ08.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1297,8 +1297,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run3/01M7S25QNNQHWBZ21XKMZHY424.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run3",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run3/01M7S25QNNQHWBZ21XKMZHY424.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1324,8 +1324,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run4/01M7S25RV7JCJJ30W5KP5KGRC0.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run4/01M7S25RV7JCJJ30W5KP5KGRC0.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-2/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1348,8 +1348,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run4/01M7S25XVMT9WPMYVC1BG10K1P.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run4/01M7S25XVMT9WPMYVC1BG10K1P.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-3/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1375,8 +1375,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run4/01M7S268TFBGV1XJRRYC21K0RR.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run4/01M7S268TFBGV1XJRRYC21K0RR.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-6/run4",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1405,8 +1405,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run4/01M7S26WJM6S20ERBHA950Z0MK.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run4/01M7S26WJM6S20ERBHA950Z0MK.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-7/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1432,8 +1432,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run4/01M7S27KFMXPHXE2WDYMC42YBS.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run4/01M7S27KFMXPHXE2WDYMC42YBS.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/rw-9/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1456,8 +1456,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run4/01M7S27QHBJN9W0YF3X4NKAVB6.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run4/01M7S27QHBJN9W0YF3X4NKAVB6.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-4/run4",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1484,8 +1484,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run4/01M7S27QJT1KWNXGGX2HNHRDVR.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run4/01M7S27QJT1KWNXGGX2HNHRDVR.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/ab-trap-5/run4",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1510,8 +1510,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run4/01M7S27S1EWFVRAWSG9007QP6X.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run4/01M7S27S1EWFVRAWSG9007QP6X.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-plan-only/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1537,8 +1537,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run4/01M7S27XAFAHEFAGD0JZW5RSR9.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run4/01M7S27XAFAHEFAGD0JZW5RSR9.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-todo-heavy/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1565,8 +1565,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run4/01M7S28191WE3Q6JW4CHHANYBG.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run4/01M7S28191WE3Q6JW4CHHANYBG.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-required-tools/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1592,8 +1592,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run4/01M7S284JNQYTFVJ37AKRSMEND.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run4/01M7S284JNQYTFVJ37AKRSMEND.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-continuation/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1619,8 +1619,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run4/01M7S285P3VVHMZYTD8H52HPW1.jsonl",
-      "traceDir": "/home/tylerbuell/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run4",
+      "traceFile": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run4/01M7S285P3VVHMZYTD8H52HPW1.jsonl",
+      "traceDir": "~/h3-traces-ssw/base-gemini-2-5-flash/gemini-2.5-flash/ra-default/h3-exact-value/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

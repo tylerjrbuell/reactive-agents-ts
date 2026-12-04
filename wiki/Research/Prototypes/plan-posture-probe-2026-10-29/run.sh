@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: run.sh MODEL POSTURE REPS... ; appends CELL lines to results.jsonl
-R=/home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+R=<repo>
 M=$1; P=$2; shift 2
 for i in "$@"; do
   GO=""; [ "$P" = "planGO" ] && GO=1

@@ -7,7 +7,7 @@ tags: [ablation, plan-posture, planToolCatalog, planBudget, wrapUpReserve, planR
 
 # Plan-posture ablation campaign: results and verdicts
 
-Protocol (decision rule fixed before any cell): [[PROTOCOL]] (`PROTOCOL.md`). Run log: `RUNLOG.md` (one line per driver invocation). Raw per-cell data: `raw/*.json` (623 cells incl. 3 voided; trace facts per cell; full traces stay in `/home/tylerbuell/campaign-traces/plan-posture/traces/`, outside the repo). Gate reports and the gate-written ledger: `gate/` (`gate/improvement-ledger.json`, 11 entries, separate from the repo-wide ledger). Driver and analysis copies: `tools/*.txt`. Machine-readable comparison dump: `analysis-cmp.txt`.
+Protocol (decision rule fixed before any cell): [[PROTOCOL]] (`PROTOCOL.md`). Run log: `RUNLOG.md` (one line per driver invocation). Raw per-cell data: `raw/*.json` (623 cells incl. 3 voided; trace facts per cell; full traces stay in `~/campaign-traces/plan-posture/traces/`, outside the repo). Gate reports and the gate-written ledger: `gate/` (`gate/improvement-ledger.json`, 11 entries, separate from the repo-wide ledger). Driver and analysis copies: `tools/*.txt`. Machine-readable comparison dump: `analysis-cmp.txt`.
 
 Window 2026-11-16 23:20 to 2026-11-17 07:20. Two tiers: `qwen3:latest` (8.2B, thinking) and `cogito:14b` (14.8B). Local Ollama only, one process on the GPU at a time. HEAD `73b05b173`; substrate arm = HEAD + the uncommitted diff snapshotted at 23:35 (sha256 `141b5b8a...236509f`, in `tools/substrate-snapshot.diff.txt`). The working tree may have moved since.
 
@@ -93,7 +93,7 @@ cogito:14b scores 0/16 on `plan-execute-reflect` and 1/18 on `blueprint` (HEAD) 
 - The driver builds the agent through the public builder (`agent.plan` then `agent.execute`), not the bench `runSession`; tasks are mine, not H3. The `@4` arm forces `withMaxIterations(4)` through a wrapper that patches the builder prototype in-process (`tools/driver2.ts.txt`).
 - Foreign Ollama traffic: `bun test apps/cortex/server/tests` (another agent) posted hundreds of `/v1/systemone` requests and loaded `nimble:latest` several times (first seen 23:18-23:21 and 23:30). Detection: journal lines for `systemone` / HTTP 503 per invocation, cell trace windows intersected with request timestamps; 3 cells (D qwen3 first pass) voided and re-run. Afterwards 0 foreign requests overlapped any cell. The RUNLOG "foreignAtStart" field often lists my own previous model (Ollama swap), ignore it.
 - 623 cells, 3 voided, 0 inconclusive, 0 hard timeouts (a few execute-phase timeouts in the first qwen3 D cells show as `EXECERR` in the log; those cells are scored 0 and kept).
-- Cell cap 200 s, per-call run timeout 100 s. Workspace under `/home/tylerbuell/campaign-traces/plan-posture/work`, not tmpfs.
+- Cell cap 200 s, per-call run timeout 100 s. Workspace under `~/campaign-traces/plan-posture/work`, not tmpfs.
 - Not done: computeOffload resume (strong tier). The campaign used the whole window; per `RESULTS-OFFLOAD.md` the blocker is code-execute reliability (27 of 31 A2 calls failed), so reporting rather than running was the right use of the GPU. Third tier, noCatalog/noBudget replicates, and a step-level tool-hint metric were also not run.
 
 ## Follow-ups for domain wardens (not fixed here)
@@ -103,4 +103,4 @@ cogito:14b scores 0/16 on `plan-execute-reflect` and 1/18 on `blueprint` (HEAD) 
 4. reasoning-warden: seeded-plan auto-tick and bookkeeping refund (commit `d2620792e`) have no flag; if an ablation is wanted, they need a kill flag.
 5. harness-warden / test owners: tests that call a live Ollama (`apps/cortex/server/tests`) contaminate benchmark windows; run them with a fake provider or in a different window.
 6. docs: `apps/docs/.../plan-then-execute.md` says the plan tool catalog ablation is "still pending". It ran: no measurable lift, +8 to +11% tokens, still within noise. Wording should say "no measured lift".
-7. Housekeeping for the parent: two worktrees remain, `/home/tylerbuell/pp-head` and `/home/tylerbuell/pp-wt` (remove with `git worktree remove --force <path>`), driver and traces in `/home/tylerbuell/campaign-traces/plan-posture/`. The repo-wide `improvement-ledger.json` was NOT touched (brief paths); the 11 gate entries are in this directory's `gate/improvement-ledger.json` and can be merged by the owner if wanted.
+7. Housekeeping for the parent: two worktrees remain, `~/pp-head` and `~/pp-wt` (remove with `git worktree remove --force <path>`), driver and traces in `~/campaign-traces/plan-posture/`. The repo-wide `improvement-ledger.json` was NOT touched (brief paths); the 11 gate entries are in this directory's `gate/improvement-ledger.json` and can be merged by the owner if wanted.

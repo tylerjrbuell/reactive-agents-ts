@@ -1,6 +1,6 @@
 #!/bin/bash
 # resumable: skips cells already in results.jsonl. usage: run-matrix.sh DEADLINE_SECONDS
-D=/home/tylerbuell/.claude/jobs/eaddf328/tmp; R=$D/results.jsonl; touch $R
+D=~/.claude/jobs/eaddf328/tmp; R=$D/results.jsonl; touch $R
 end=$(( $(date +%s) + $1 ))
 cd /tmp
 for rep in 0 1 2 3 4; do for model in qwen3:14b gemma4:12b; do for task in F S P; do for arm in before after; do

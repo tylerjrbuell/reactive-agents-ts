@@ -72,7 +72,7 @@ capabilities: () =>
 - [ ] **Step 1.2: Run full test suite and record failures**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test 2>&1 | tee /tmp/test-after-fc-flag.txt | tail -50
 ```
 
@@ -531,7 +531,7 @@ if (!(input as any).toolCallResolver) {
 - [ ] **Step 5.5: Run TypeScript check**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun run build 2>&1 | grep -E "error TS|✓" | head -30
 ```
 
@@ -652,7 +652,7 @@ goes from 690 to ~506 LOC with zero behavioral change to the live FC path."
 
 ```bash
 grep -rn "useNativeFunctionCalling\|parseAllToolRequests\|parseBareToolCall\|parseToolRequestGroup\|parseToolRequest[^G]" \
-  /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages \
+  <repo>/packages \
   --include="*.ts" | grep -v ".test.ts" | grep -v "node_modules"
 ```
 
@@ -678,9 +678,9 @@ Expected: ≥3,020 tests pass (original count). Count may decrease slightly if t
 
 ```bash
 wc -l \
-  /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/shared/react-kernel.ts \
-  /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/shared/tool-utils.ts \
-  /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/context/context-engine.ts
+  <repo>/packages/reasoning/src/strategies/shared/react-kernel.ts \
+  <repo>/packages/reasoning/src/strategies/shared/tool-utils.ts \
+  <repo>/packages/reasoning/src/context/context-engine.ts
 ```
 
 Expected:

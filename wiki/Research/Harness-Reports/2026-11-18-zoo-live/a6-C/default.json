@@ -40,8 +40,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run0/01M7RR7EFTTBK0Y580RC21MVD6.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run0/01M7RR7EFTTBK0Y580RC21MVD6.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -69,8 +69,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run1/01M7RR89D6G979FBX1T1BHGQT0.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run1/01M7RR89D6G979FBX1T1BHGQT0.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -98,8 +98,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run2/01M7RR911RBFJ1JFY8J1DKR49E.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run2/01M7RR911RBFJ1JFY8J1DKR49E.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -127,8 +127,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run3/01M7RR9QEGZME4FCYYB9RB3PTA.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run3/01M7RR9QEGZME4FCYYB9RB3PTA.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -156,8 +156,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run4/01M7RRAF3DDMM2SKRHDG8BEWJC.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run4/01M7RRAF3DDMM2SKRHDG8BEWJC.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/a6-C/traces/default/gemma4_e4b/ra-default/h3-todo-heavy/run4",
       "failureModes": [
         "overlap-storm"
       ],

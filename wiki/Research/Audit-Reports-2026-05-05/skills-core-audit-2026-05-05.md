@@ -278,7 +278,7 @@ export type ProviderName =
 
 ### P1: Fix Built-in Tools List (reactive-agents/SKILL.md)
 
-**File:** `/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/docs/skills/reactive-agents/SKILL.md`
+**File:** `<repo>/apps/docs/skills/reactive-agents/SKILL.md`
 
 **Line 87 — CHANGE FROM:**
 ```
@@ -294,7 +294,7 @@ export type ProviderName =
 
 ### P2: Add `.withTerminalTools()` Documentation (builder-api-reference/SKILL.md)
 
-**File:** `/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/docs/skills/builder-api-reference/SKILL.md`
+**File:** `<repo>/apps/docs/skills/builder-api-reference/SKILL.md`
 
 **Location:** After `.withTools()` documentation (line 86), add row to table:
 

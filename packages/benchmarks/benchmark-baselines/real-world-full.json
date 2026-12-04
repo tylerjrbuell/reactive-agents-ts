@@ -330,7 +330,7 @@
             {
               "dimension": "accuracy",
               "score": 0,
-              "evidence": "exit 1: 0 pass\n2 fail\nFAIL: generate.ts runs cleanly — generate.ts exit 1: 1 | ✓ file-write completed successfully\n    ^\nerror: Unexpected ✓\n    at /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/pac"
+              "evidence": "exit 1: 0 pass\n2 fail\nFAIL: generate.ts runs cleanly — generate.ts exit 1: 1 | ✓ file-write completed successfully\n    ^\nerror: Unexpected ✓\n    at <repo>/pac"
             },
             {
               "dimension": "memory-fidelity",

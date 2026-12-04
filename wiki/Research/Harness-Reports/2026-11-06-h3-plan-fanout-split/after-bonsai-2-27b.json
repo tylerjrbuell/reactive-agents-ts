@@ -36,8 +36,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run0/01M6QRB459C0NNY14HTXEJJQ7Y.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run0/01M6QRB459C0NNY14HTXEJJQ7Y.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -59,8 +59,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run1/01M6QREFXESN9GTF146YFMCN6B.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run1/01M6QREFXESN9GTF146YFMCN6B.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -82,8 +82,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run2/01M6QRJ1QQ7R8QBFA23CVVW1S7.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run2/01M6QRJ1QQ7R8QBFA23CVVW1S7.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-bonsai/bonsai-2_27b/ra-default/h3-plan-only/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

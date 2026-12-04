@@ -2,7 +2,7 @@
 // @reactive-agents/tools (meta tools included): which compact schemas does (5) change?
 //   RA_ABL_SNAPSHOT=<dir> RA_ABL_ARM=base bun --preload ./arm-plugin.ts census-meta.ts
 import * as T from "@reactive-agents/tools"
-import { callConstraintNote, type ToolSchema } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/kernel/capabilities/attend/tool-formatting.ts"
+import { callConstraintNote, type ToolSchema } from "<repo>/packages/reasoning/src/kernel/capabilities/attend/tool-formatting.ts"
 
 const isDef = (v: unknown): v is ToolSchema =>
   typeof v === "object" && v !== null && typeof (v as { name?: unknown }).name === "string" && Array.isArray((v as { parameters?: unknown }).parameters)

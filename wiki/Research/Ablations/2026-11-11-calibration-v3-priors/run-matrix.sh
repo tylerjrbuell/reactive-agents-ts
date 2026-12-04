@@ -10,9 +10,9 @@
 # runSession() sweeps `.bench-run-*` in cwd, and a cwd outside the repo breaks git
 # rev-parse (see ../2026-11-10-budget-answer-turn/run-matrix.sh).
 set -u
-REPO=/home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+REPO=<repo>
 D=$REPO/wiki/Research/Ablations/2026-11-11-calibration-v3-priors
-export RA_ABL_SNAPSHOT=/home/tylerbuell/.reactive-agents/ablations/2026-11-11-calibration-v3-priors/snapshot
+export RA_ABL_SNAPSHOT=~/.reactive-agents/ablations/2026-11-11-calibration-v3-priors/snapshot
 O=$D/results/matrix
 T=$1; K=$2; BUD=${3:-270}; CT=${4:-200}
 TASKS=rw-2,rw-3,h3-exact-value,h3-continuation,h3-required-tools,rw-9

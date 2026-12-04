@@ -171,7 +171,7 @@
           "tokensUsed": 11788,
           "durationMs": 19629.400651000004,
           "status": "pass",
-          "output": "I appreciate your detailed instructions, but I need to clarify an important limitation: the raw data you've provided contains only placeholder \"lorem ipsum\" text across all sections, with no actual content from a report.md file to summarize.\n\nTo complete this task properly, I would need to read the actual report.md file located at `/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/.bench-run-0gUaxQ/report.md`. The data shown here appears to be a template or example rather than the genuine file contents.\n\nIf you can provide the actual content from report.md, I'll be happy to deliver a flowing prose summary with one-line summaries of each section under the \"## Summary\" heading, formatted as you've requested."
+          "output": "I appreciate your detailed instructions, but I need to clarify an important limitation: the raw data you've provided contains only placeholder \"lorem ipsum\" text across all sections, with no actual content from a report.md file to summarize.\n\nTo complete this task properly, I would need to read the actual report.md file located at `<repo>/packages/benchmarks/.bench-run-0gUaxQ/report.md`. The data shown here appears to be a template or example rather than the genuine file contents.\n\nIf you can provide the actual content from report.md, I'll be happy to deliver a flowing prose summary with one-line summaries of each section under the \"## Summary\" heading, formatted as you've requested."
         }
       ],
       "meanScores": [
@@ -293,7 +293,7 @@
           "tokensUsed": 10120,
           "durationMs": 12148.701180999982,
           "status": "pass",
-          "output": "# Final Section\n\nBased on the report.md file located at /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/.bench-run-Fr7uSF, the final section of the document is titled ZEBRA-CODA. This concluding section appears at the end of an extensive report that contains forty numbered sections preceding it, each filled with placeholder content. The ZEBRA-CODA section serves as the ultimate closing element of the comprehensive benchmark report."
+          "output": "# Final Section\n\nBased on the report.md file located at <repo>/packages/benchmarks/.bench-run-Fr7uSF, the final section of the document is titled ZEBRA-CODA. This concluding section appears at the end of an extensive report that contains forty numbered sections preceding it, each filled with placeholder content. The ZEBRA-CODA section serves as the ultimate closing element of the comprehensive benchmark report."
         }
       ],
       "meanScores": [

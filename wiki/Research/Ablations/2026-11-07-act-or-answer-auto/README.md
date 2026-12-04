@@ -189,4 +189,4 @@ bun gate.ts session-local5.json off auto 17 cogito:8b,qwen3:4b,gemma4:e4b,qwen3:
 bun cost.ts off-lh-gpt-4o-mini.json on-lh-gpt-4o-mini.json
 ```
 
-Traces: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-*` (scratch, not in the repo). Per-run attribution: `attr.jsonl` there; tallies in `attribution.txt` here.
+Traces: `~/.claude/jobs/eaddf328/tmp/abl-auto/traces-*` (scratch, not in the repo). Per-run attribution: `attr.jsonl` there; tallies in `attribution.txt` here.

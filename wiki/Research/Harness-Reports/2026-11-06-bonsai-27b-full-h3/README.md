@@ -7,7 +7,7 @@ tags: [harness, h3, bonsai-2, tier, baseline, plan-execute, instrument]
 
 # H3 full run on bonsai-2:27b at b52d3f9f5 (2026-11-06)
 
-First full H3 run on the new large local tier: 12 tasks, k=5, 60 cells. Runner flags match the other tiers: `--k 5 --budget-sec 560 --cell-timeout-sec 150`. The run used the isolated worktree `wt-h3`, and HEAD was `b52d3f9f5` at start and end. `results-bonsai-2-27b.json` records `gitSha b52d3f9f5`. `@reactive-agents/reasoning` resolved inside the worktree. The run took 11 chunks. Traces stay in scratch: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-bonsai-full/traces/`. Ledger entry 26 (baseline for the new tier).
+First full H3 run on the new large local tier: 12 tasks, k=5, 60 cells. Runner flags match the other tiers: `--k 5 --budget-sec 560 --cell-timeout-sec 150`. The run used the isolated worktree `wt-h3`, and HEAD was `b52d3f9f5` at start and end. `results-bonsai-2-27b.json` records `gitSha b52d3f9f5`. `@reactive-agents/reasoning` resolved inside the worktree. The run took 11 chunks. Traces stay in scratch: `~/.claude/jobs/eaddf328/tmp/h3-bonsai-full/traces/`. Ledger entry 26 (baseline for the new tier).
 
 Smoke test: `2026-11-06-bonsai-27b-smoke` (3/3). Model: Q2_0, 26.9B, thinking on at the Ollama default (`medium`).
 

@@ -34,8 +34,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6TNQ93XZ3970E3967GXW94Z.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6TNQ93XZ3970E3967GXW94Z.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0",
       "failureModes": [
         "overlap-storm",
         "max-iter-no-progress"
@@ -91,8 +91,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run0/01M6TP63D8RR13TB7HPDW9946G.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run0/01M6TP63D8RR13TB7HPDW9946G.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -143,8 +143,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6TPD9E10B4X5GHZJSPS2ZTH.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6TPD9E10B4X5GHZJSPS2ZTH.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -195,8 +195,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run1/01M6TPQHR5VVKN6M8PE63RJXF4.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run1/01M6TPQHR5VVKN6M8PE63RJXF4.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -249,8 +249,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6TPY2VPPAMX5VPTVT1XH8VX.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6TPY2VPPAMX5VPTVT1XH8VX.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -301,8 +301,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run2/01M6TQ9NBAAT8SFGBMVZC8BA2K.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run2/01M6TQ9NBAAT8SFGBMVZC8BA2K.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-enumerate-audit/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {
@@ -354,8 +354,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run3/01M6TRFHMHB92AMAWK734W82K3.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run3",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run3/01M6TRFHMHB92AMAWK734W82K3.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run3",
       "failureModes": [
         "overlap-storm"
       ],

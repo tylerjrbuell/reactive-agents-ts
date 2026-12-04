@@ -136,7 +136,7 @@ Expected: all tests pass, 0 fail.
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 rtk git add packages/reasoning/src/strategies/kernel/utils/tool-utils.ts packages/reasoning/tests/strategies/kernel/utils/tool-utils.test.ts
 rtk git commit -m "feat(reasoning): expand parallel-safe tool allowlist — spawn-agents, recall, find"
 ```
@@ -233,7 +233,7 @@ Expected: all tests pass in both packages.
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 rtk git add packages/reasoning/src/types/config.ts packages/reasoning/tests/strategies/kernel/utils/tool-utils.test.ts
 rtk git commit -m "feat(reasoning): enable parallel tool batching by default in reactive strategy (maxBatch=4)"
 ```

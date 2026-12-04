@@ -9,7 +9,7 @@ tags: [harness, bench, local-models, campaign, ollama]
 
 Machine: RTX 4070 Ti SUPER 16 GB, Ollama at localhost:11434, HEAD `3018dcac1` (dev, clean).
 All smoke cells: H3 `h3-exact-value` (needs `file-read`, native FC), k=1, `ra-default` arm.
-Outputs live OUTSIDE the repo: `/home/tylerbuell/campaign-traces/` (660 KB after P1). `/tmp` 2.3 GB before and after (growth 0).
+Outputs live OUTSIDE the repo: `~/campaign-traces/` (660 KB after P1). `/tmp` 2.3 GB before and after (growth 0).
 Results manifest (append-only): `wiki/Research/Harness-Reports/2026-11-13-local-model-campaign/manifest.jsonl`.
 
 ## 1. Key finding: capability table gate, and the override that works
@@ -20,7 +20,7 @@ Every other model resolves `source="fallback"` (2048 ctx) at the bench preflight
 
 Documented per-run override: `RA_BENCH_ALLOW_FALLBACK=1` (`packages/benchmarks/src/runner.ts:680`). Verified it is honest, not a silent 2048 run: with the flag, the live `/api/show` probe in `providers/local.ts` writes through, and every `llm-request` in the trace carries `numCtx":32768`, `numCtxSource":"profile"` (checked on granite4:tiny-h, gemma4:e4b, deepseek-r1:14b, mimo-v2.6, llama3.1). Tool dialect comes from the `tools` capability in `/api/show` (native-fc). So non-table models are NOT blocked; they run under the override. Static-table rows are still the cleaner fix (see section 6).
 
-`H3_TIERS` (`packages/benchmarks/src/h3/run-h3.ts:83`) only knows 3 tiers. This campaign uses an out-of-repo driver, `/home/tylerbuell/campaign-traces/driver.ts`, which imports `runH3` + `H3_TIERS` by absolute path and registers any tag at runtime (no source edit). It supports `--suite long-horizon`.
+`H3_TIERS` (`packages/benchmarks/src/h3/run-h3.ts:83`) only knows 3 tiers. This campaign uses an out-of-repo driver, `~/campaign-traces/driver.ts`, which imports `runH3` + `H3_TIERS` by absolute path and registers any tag at runtime (no source edit). It supports `--suite long-horizon`.
 
 ## 2. Roster
 
@@ -89,7 +89,7 @@ Also add a `H3_TIERS` entry per roster model in `packages/benchmarks/src/h3/run-
 
 ## 4. Phases, cheapest signal first
 
-Conventions for every command below. `D=/home/tylerbuell/campaign-traces`. Run from repo root. Foreground only, `timeout 590`, one live cell at a time (never two bench processes). Re-run the identical command to resume: cells already in `--out` are skipped (cell id = `tier|task|variant|run`). `RA_BENCH_ALLOW_FALLBACK=1` for every non-static model (harmless for static ones, so just always set it). Before each model: `df -h /tmp | tail -1` (expect ~2.3G; abort if over 2.8G).
+Conventions for every command below. `D=~/campaign-traces`. Run from repo root. Foreground only, `timeout 590`, one live cell at a time (never two bench processes). Re-run the identical command to resume: cells already in `--out` are skipped (cell id = `tier|task|variant|run`). `RA_BENCH_ALLOW_FALLBACK=1` for every non-static model (harmless for static ones, so just always set it). Before each model: `df -h /tmp | tail -1` (expect ~2.3G; abort if over 2.8G).
 
 Per-model time estimates come from smoke timings and the prior H3 baseline (qwen3:4b 33 s/cell, cogito:8b 18 s/cell, 36 cells = 12 tasks x k=3). Smoke ratios vs those two baselines: scale up for qwen3:14b (2.4x slower than qwen3:4b smoke), deepseek-r1 (7x).
 

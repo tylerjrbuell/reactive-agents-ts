@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run0/01M6J9K31W4VJDX940FZABX2T8.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run0/01M6J9K31W4VJDX940FZABX2T8.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -67,8 +67,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run1/01M6J9KQPBA6E5NMC10389PB9P.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run1/01M6J9KQPBA6E5NMC10389PB9P.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -96,8 +96,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run2/01M6J9M9PNTSR9TAXNRB34AAD9.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run2/01M6J9M9PNTSR9TAXNRB34AAD9.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -125,8 +125,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run3/01M6J9N2XY7RHZGWM9MDQTGBV9.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run3/01M6J9N2XY7RHZGWM9MDQTGBV9.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -154,8 +154,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run4/01M6J9NNYGEQXEB0T0NCZYNE76.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run4/01M6J9NNYGEQXEB0T0NCZYNE76.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall-cogito/cogito_8b/ra-default/h3-todo-heavy/run4",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     }

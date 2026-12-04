@@ -34,8 +34,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCAF4YX9J4ARHFX3VPTMAG.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCAF4YX9J4ARHFX3VPTMAG.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-auto-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)",
       "longHorizon": {

@@ -63,7 +63,7 @@ describe(".withAgentId() builder", () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test packages/runtime/src/__tests__/builder-agent-id.test.ts
 ```
 

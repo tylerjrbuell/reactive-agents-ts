@@ -9,7 +9,7 @@ tags: [harness, h3, plan-9, after-measurement, diagnosis, tool-budget]
 
 Full H3 run: 12 tasks, k=5, qwen3:4b + cogito:8b, cell timeout 150 s, same runner flags as the baseline (`--k 5 --budget-sec 560 --cell-timeout-sec 150`, one `--out` per tier). Run at `77b6d6122` from an isolated worktree. HEAD stayed fixed for all 120 cells, and both results files record that sha. `@reactive-agents/reasoning` resolved inside the worktree. Task hashes are identical to the baseline, so the grader did not change.
 
-Before = the a698 baseline (`2026-11-05-a698-baseline-full-h3`, 64/120). This is an after-measurement, not a new baseline. Results: `results-qwen3-4b.json`, `results-cogito-8b.json`. Traces stay in scratch: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-77b6/traces-*`. Ledger entry 23.
+Before = the a698 baseline (`2026-11-05-a698-baseline-full-h3`, 64/120). This is an after-measurement, not a new baseline. Results: `results-qwen3-4b.json`, `results-cogito-8b.json`. Traces stay in scratch: `~/.claude/jobs/eaddf328/tmp/h3-77b6/traces-*`. Ledger entry 23.
 
 Commits under test since a698: `1b08d6958` (evidence-staleness reads post-act progress), `301617e9f` (plan step held to its own tools; an abstained step fails), `3385baf59` (thinking runaway not retried at a bigger budget), `61843730d` and `54bfad4f6` (a repeat-call warning is not progress; a blocked call is not called), `0f9a7efff` and `77b6d6122` (run-wide tool evidence), plus the run-scope work (`fc99e0de9`, `d0a3b6503`) and the unified failure taxonomy (`37f00864c`).
 

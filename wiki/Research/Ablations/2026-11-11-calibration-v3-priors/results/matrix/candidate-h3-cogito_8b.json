@@ -39,8 +39,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run0/01M75DMJQ2QD88F4NMCYNG0M7H.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run0/01M75DMJQ2QD88F4NMCYNG0M7H.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -64,8 +64,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run0/01M75DN5HXAX788AD2T7Y9KJVK.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run0/01M75DN5HXAX788AD2T7Y9KJVK.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -90,8 +90,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run0/01M75DP3VBJPQRNC28X119KFJX.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run0/01M75DP3VBJPQRNC28X119KFJX.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -117,8 +117,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run0/01M75DXQB5Y169Z92MDSYC2282.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run0/01M75DXQB5Y169Z92MDSYC2282.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -143,8 +143,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run0/01M75DY1FAF1N2NZ0D0NG3Z8YP.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run0/01M75DY1FAF1N2NZ0D0NG3Z8YP.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -169,8 +169,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run0/01M75DY9FWZH3F8WE3Q7SFDYCA.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run0/01M75DY9FWZH3F8WE3Q7SFDYCA.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -195,8 +195,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run1/01M75DYVVMA1M6X00F00QW5VWB.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run1/01M75DYVVMA1M6X00F00QW5VWB.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -218,8 +218,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run1/01M75DZHB9751AB2Q889HCEZBW.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run1/01M75DZHB9751AB2Q889HCEZBW.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -245,8 +245,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run1/01M75E93MXK5Z6HC830Z3ADJ0S.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run1/01M75E93MXK5Z6HC830Z3ADJ0S.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -271,8 +271,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run1/01M75E9SFESHR843Z474KYCPJ0.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run1/01M75E9SFESHR843Z474KYCPJ0.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -297,8 +297,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run1/01M75EA8DVAM68CVB6NRFE72CG.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run1/01M75EA8DVAM68CVB6NRFE72CG.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -323,8 +323,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run2/01M75EAVZMDH7C46Y5E5WSBY0X.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run2/01M75EAVZMDH7C46Y5E5WSBY0X.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-2/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -346,8 +346,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run2/01M75EBP2GFXM8S22T3VC4221T.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run2/01M75EBP2GFXM8S22T3VC4221T.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-3/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -372,8 +372,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run2/01M75ECDWC4DNTWJRMZ8CWD6SB.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run2/01M75ECDWC4DNTWJRMZ8CWD6SB.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -399,8 +399,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run2/01M75ED1V2DJTZSXKG8XM7QQYK.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run2/01M75ED1V2DJTZSXKG8XM7QQYK.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-required-tools/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -425,8 +425,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run2/01M75EDDEWF2KGQRQA28ZC5SW2.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run2/01M75EDDEWF2KGQRQA28ZC5SW2.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-continuation/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -451,8 +451,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run2/01M75EEBAR9TEN0JMRSEE470KE.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run2/01M75EEBAR9TEN0JMRSEE470KE.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/h3-exact-value/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -477,8 +477,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run1/01M75FSQ4TP7X712DZCYE3FEH0.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run1/01M75FSQ4TP7X712DZCYE3FEH0.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-11-calibration-v3-priors/results/matrix/traces-candidate/cogito_8b/ra-default/rw-9/run1",
       "failureModes": [
         "overlap-storm"
       ],

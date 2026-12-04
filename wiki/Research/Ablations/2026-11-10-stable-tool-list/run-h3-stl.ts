@@ -5,8 +5,8 @@
 //                       as fallback), explicit num_ctx through .withModel({ model, numCtx })
 //   grok-4              xai, static-table
 //   bun run-h3-stl.ts --tier mimo-v2.6@16384|grok-4 --k 3 --out-dir <abs> [--task a,b] [--budget-sec 560] [--cell-timeout-sec 240]
-import { H3_TIERS, runH3 } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/run-h3.ts"
-import { H3_TASKS } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/tasks.ts"
+import { H3_TIERS, runH3 } from "<repo>/packages/benchmarks/src/h3/run-h3.ts"
+import { H3_TASKS } from "<repo>/packages/benchmarks/src/h3/tasks.ts"
 import { ReactiveAgentBuilder } from "@reactive-agents/runtime"
 import { primeCapability } from "@reactive-agents/llm-provider"
 

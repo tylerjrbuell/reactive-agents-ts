@@ -2,8 +2,8 @@
 # usage: drive.sh <tier> [k] [arms] [tasks] — one foreground pass (<=585 s); resumes, re-invoke until remaining=0.
 # arms: base = RA_ACT_OR_ANSWER=auto ; shell = same + shell-execute on rw-7/lh-debug-green.
 set -u
-R=/home/tylerbuell/Documents/AIProjects/reactive-agents-ts
-D=/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab
+R=<repo>
+D=~/.claude/jobs/eaddf328/tmp/shell-ab
 tier=$1; k=${2:-3}; arms=${3:-"base shell"}; tasks=${4:-rw-7,lh-debug-green}; slug=${tier//:/-}
 tag=${TAG:-ab}; cellT=${CELL_T:-240}; margin=$(( cellT < 190 ? 190 : cellT + 5 ))
 if [ -n "$(git -C "$R" status --short packages)" ]; then echo DIRTY; exit 3; fi

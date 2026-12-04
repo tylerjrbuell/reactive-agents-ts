@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run0/01M6KE0CZ1X0AAZK1GAFSR77QV.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run0/01M6KE0CZ1X0AAZK1GAFSR77QV.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -67,8 +67,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run1/01M6KE0S6DMXPRXF1CS9FPZSDK.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run1/01M6KE0S6DMXPRXF1CS9FPZSDK.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run1",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -94,8 +94,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run2/01M6KE17R4S5SZZ82VRFFF95RK.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run2/01M6KE17R4S5SZZ82VRFFF95RK.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -123,8 +123,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run3/01M6KE1VQTSW5VP2Z7SC7V635M.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run3",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run3/01M6KE1VQTSW5VP2Z7SC7V635M.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -150,8 +150,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run4/01M6KE2B5JBR123FP56WWDZQCW.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run4",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run4/01M6KE2B5JBR123FP56WWDZQCW.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/h3/traces-before/cogito_8b/ra-default/h3-todo-heavy/run4",
       "failureModes": [
         "overlap-storm"
       ],

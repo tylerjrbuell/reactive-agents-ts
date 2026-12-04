@@ -25,7 +25,7 @@ Questions (task #25):
 
 ## Setup
 
-- Code: dev HEAD `29c749f33`, in the isolated worktree `/home/tylerbuell/.claude/jobs/eaddf328/tmp/wt-h3` (moved from `d864d50a3`). I rebuilt `core` and `reasoning` dist in the worktree. The main checkout was not used.
+- Code: dev HEAD `29c749f33`, in the isolated worktree `~/.claude/jobs/eaddf328/tmp/wt-h3` (moved from `d864d50a3`). I rebuilt `core` and `reasoning` dist in the worktree. The main checkout was not used.
 - Flags: `--k 3 --budget-sec 560 --cell-timeout-sec 150`. The cell cap is the same as all baselines. The run took 2 qwen chunks and 4 bonsai chunks, all `timeout 590` and foreground (the tool host moved calls that ran past 180 s to the background; I waited for each PID to exit before starting the next chunk).
 - Cells: the cells where runaways or timeouts appeared in the last full runs.
   - qwen3:4b: rw-7, h3-todo-heavy and rw-9 had runaway signals at `6a6a`. h3-plan-only had the planner runaway and the fan-out timeout.
@@ -33,8 +33,8 @@ Questions (task #25):
   - cogito:8b: not rerun. It had 0 runaways and 0 timeouts in these cells at `6a6a` (not a thinking model).
 - Ollama: no models were loaded at start. I loaded qwen3:4b and then bonsai-2:27b, one tier at a time.
 - Results: `results-qwen3-4b.json`, `results-bonsai-2-27b.json` (both `gitSha 29c749f33`).
-- Traces (scratch): `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-{qwen3-4b,bonsai}/`.
-- Scan scripts (scratch): `/home/tylerbuell/.claude/jobs/eaddf328/tmp/runaway-scan/{scan,timesink,cells}.py`. They read trace JSONL and dedupe by `seq`, because aborted traces before `28c28c343` contain every event twice.
+- Traces (scratch): `~/.claude/jobs/eaddf328/tmp/h3-capcheck/traces-{qwen3-4b,bonsai}/`.
+- Scan scripts (scratch): `~/.claude/jobs/eaddf328/tmp/runaway-scan/{scan,timesink,cells}.py`. They read trace JSONL and dedupe by `seq`, because aborted traces before `28c28c343` contain every event twice.
 
 ## 1. Thinking cap: qwen3:4b (rw-7, h3-todo-heavy, rw-9, h3-plan-only)
 
@@ -117,7 +117,7 @@ The bonsai timeouts are a speed versus cell-cap problem, as entry 26 finding 2 a
 
 ## 3. Planner-call output runaway (plan-execute `completeStructured`)
 
-Threshold: `tokensOut > 4096`, the planner's own `maxTokens` (`packages/reasoning/src/strategies/plan-execute.ts:326`). I scanned every `completeStructured` exchange in all available traces: 914 runs in 37 trace roots under `/home/tylerbuell/.claude/jobs/eaddf328/tmp/`, plus the 24 HEAD runs.
+Threshold: `tokensOut > 4096`, the planner's own `maxTokens` (`packages/reasoning/src/strategies/plan-execute.ts:326`). I scanned every `completeStructured` exchange in all available traces: 914 runs in 37 trace roots under `~/.claude/jobs/eaddf328/tmp/`, plus the 24 HEAD runs.
 
 **11 occurrences, all qwen3:4b, all h3-plan-only, all the plan-execute planner call.**
 - No cogito:8b call went over the threshold.
@@ -139,7 +139,7 @@ Threshold: `tokensOut > 4096`, the planner's own `maxTokens` (`packages/reasonin
 | fanout | run2 | `h3-fanout/.../h3-plan-only/run2/01M6QRV6NF4BAS7VXC7P7F23DQ.jsonl` seq 486 | **13,855** | 99 s | **timeout** |
 | HEAD (`29c749f33`) | run2 | `h3-capcheck/traces-qwen3-4b/qwen3_4b/ra-default/h3-plan-only/run2/01M6QT070E264BMJYHX2M6TJT0.jsonl` seq 160 | 4,843 | 35 s | completed |
 
-All paths are relative to `/home/tylerbuell/.claude/jobs/eaddf328/tmp/`.
+All paths are relative to `~/.claude/jobs/eaddf328/tmp/`.
 
 - **Rate:** about 1 in 3 qwen3:4b planner calls on this task go over 4096 output tokens. Across 30 planner calls in the qwen h3-plan-only runs from a698 to HEAD, the median is about 1,500 tokens and the distribution has a heavy tail.
 - **Plan size:** the plan JSON itself is small, 815-1,929 characters (about 200-500 tokens). The excess output is not plan content.

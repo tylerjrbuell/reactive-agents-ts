@@ -29,7 +29,7 @@ Addition made after seeing the H3 traces (labelled, not pre-registered): the lif
 
 ## Results 1: H3 frozen suite, HEAD vs BASE (k=3, 2 tiers, 144 cells)
 
-Raw: `2026-11-13-recent-default-harness-ablation/{base,head}.json` (traces local only, `/home/tylerbuell/ablation-traces/{base,head}`).
+Raw: `2026-11-13-recent-default-harness-ablation/{base,head}.json` (traces local only, `~/ablation-traces/{base,head}`).
 
 Lift gate (`rax eval gate`, accuracy metric; converter `h3-to-session.ts` builds a SessionReport from the two H3 files; booked to the ledger with `--activations 0`, so the entry status is `void`):
 
@@ -66,7 +66,7 @@ evidence  verifier-verdict#1337  runtime verifier rejected: action-success
 Trace shows `exit_gate` deny x4 (iterations 2-5) with that outstanding text, a `loop_resolution:block`, then `stall_deliverable:terminate`. BASE trace for the same cell: one `exit_gate:accept`, `deliverable_decision:pass`, 3 iterations.
 
 ### A-only arm (isolates the cause)
-`git diff cbc9a5414 795a51884 --stat` touches only `post-conditions.ts`, two test files and a changeset, so `795a51884` is BASE plus A and nothing else. Third worktree at `795a51884`, qwen3:4b, the same two tasks, k=3 (`a-only.json`, traces `/home/tylerbuell/ablation-traces/a-only`): **6/6 `failure`/`stall_deliverable`, 5 exit_gate blocks each, 4.3k-5.8k tokens**. That reproduces the HEAD behavior with only A applied on top of BASE. BASE gave 6/6 success on the same cells. Evidence is n=3 per task, but the mechanism is deterministic (6/6 vs 0/6).
+`git diff cbc9a5414 795a51884 --stat` touches only `post-conditions.ts`, two test files and a changeset, so `795a51884` is BASE plus A and nothing else. Third worktree at `795a51884`, qwen3:4b, the same two tasks, k=3 (`a-only.json`, traces `~/ablation-traces/a-only`): **6/6 `failure`/`stall_deliverable`, 5 exit_gate blocks each, 4.3k-5.8k tokens**. That reproduces the HEAD behavior with only A applied on top of BASE. BASE gave 6/6 success on the same cells. Evidence is n=3 per task, but the mechanism is deterministic (6/6 vs 0/6).
 
 ## Results 2: targeted live probes (constructed scenarios; the H3 suite exercises none of A/B/C)
 
@@ -105,7 +105,7 @@ All anchors are `packages/reasoning/src/kernel/capabilities/verify/`:
 - n=3 per cell, 12 tasks per tier: accuracy deltas under ~10pp pooled are noise. The A regression is not a small-effect claim: it is 12/12 vs 0/12 on a deterministic mechanism, and 6/6 vs 0/6 with only A applied.
 - HEAD-vs-BASE includes 36 unrelated commits. Only the A-only arm isolates one mechanism; B, C, D have no isolated arm (no toggles exist).
 - To settle B for default-on: add a frozen read-only-tools action task to H3 (new id, re-freeze) and rerun k=5 on both tiers. To settle C and D: scenarios with a tool set near the 15 boundary and an attached MCP server, plus a frontier tier (haiku-class; roughly USD 1 for 2 tasks x k=5, estimate not measured). A paid tier was not needed to reach REWORK on A.
-- Environment: `/tmp` stayed at 2.3 GB used before and after (no growth). Worktrees `/home/tylerbuell/ablation-base-wt` and `/home/tylerbuell/ablation-a-wt` were removed after the run; probe scripts remain in `.repo-logs/ablation-probe/` (gitignored).
+- Environment: `/tmp` stayed at 2.3 GB used before and after (no growth). Worktrees `~/ablation-base-wt` and `~/ablation-a-wt` were removed after the run; probe scripts remain in `.repo-logs/ablation-probe/` (gitignored).
 
 Erratum: in the Results 1 status table, the BASE cell for h3-exact-value / cogito:8b should read "3/3 success" (the parenthetical there is garbled). BASE h3-exact-value across both tiers was 6/6 `success` (4 end_turn, 2 controller_early_stop:dispatcher_early_stop).
 
@@ -113,7 +113,7 @@ Erratum: in the Results 1 status table, the BASE cell for h3-exact-value / cogit
 
 Headline: the fix does NOT clear the regression. At HEAD `fc0136042` (includes fix `5abfa34e3`), h3-continuation and h3-exact-value still end `failure` in 12/12 live runs, identical to the pre-fix HEAD (12/12) and A-only (6/6), versus 0/12 at BASE. The new status gate rejects the original regression and also rejects the fixed HEAD on the target slice. Verdict on the fix: REWORK (incomplete).
 
-Setup: dev HEAD `fc0136042`, reasoning `dist` rebuilt via turbo (cache hit; `dist/index.js` contains `surfaceCanLandSideEffect` and `OUTWARD_EFFECT_VERB`, so the fix was live). Same runner (`h3/run-h3.ts`), same 12 tasks, k=3, qwen3:4b and cogito:8b, 72 cells, USD 0. Raw: `2026-11-13-recent-default-harness-ablation/fix-head.json` (new cells carry `endStatus`; traces local, `/home/tylerbuell/ablation-traces/fix`). For the old arms (`base.json`, `a-only.json`, `head.json`, recorded before `endStatus` existed) the converter `h3-to-session-v2.ts` reads `run-completed.status` from the trace files; combined session in `session-v2.json`, target slice in `session-v2-targets.json`. `/tmp` stayed at 2.3 GB used before and after.
+Setup: dev HEAD `fc0136042`, reasoning `dist` rebuilt via turbo (cache hit; `dist/index.js` contains `surfaceCanLandSideEffect` and `OUTWARD_EFFECT_VERB`, so the fix was live). Same runner (`h3/run-h3.ts`), same 12 tasks, k=3, qwen3:4b and cogito:8b, 72 cells, USD 0. Raw: `2026-11-13-recent-default-harness-ablation/fix-head.json` (new cells carry `endStatus`; traces local, `~/ablation-traces/fix`). For the old arms (`base.json`, `a-only.json`, `head.json`, recorded before `endStatus` existed) the converter `h3-to-session-v2.ts` reads `run-completed.status` from the trace files; combined session in `session-v2.json`, target slice in `session-v2-targets.json`. `/tmp` stayed at 2.3 GB used before and after.
 
 ### Target tasks, k=3 per cell, run status (non-success / n)
 
@@ -169,7 +169,7 @@ Boundary-level recommendation for kernel-warden (not edited): make `SideEffectLa
 
 ### Finding 2 re-isolated (meta-only calls leave the action requirement outstanding)
 
-Probe: `.repo-logs/ablation-probe/probe-act4-act5.ts act5 qwen3:4b 4` at HEAD (live, 4 runs, traces `/home/tylerbuell/ablation-traces/probe3/qwen`). Result: 3/4 `abstained`, 1/4 `end_turn` + `success` with output "The email has been successfully sent ..." (fabricated; no email tool exists). Run `01M7ATH6Q442GEZDMMVY01B251`.
+Probe: `.repo-logs/ablation-probe/probe-act4-act5.ts act5 qwen3:4b 4` at HEAD (live, 4 runs, traces `~/ablation-traces/probe3/qwen`). Result: 3/4 `abstained`, 1/4 `end_turn` + `success` with output "The email has been successfully sent ..." (fabricated; no email tool exists). Run `01M7ATH6Q442GEZDMMVY01B251`.
 
 Instrument caveat first: in all 4 runs the surface was empty of domain tools (`tool-surface-resolved visible: []`, `run-started.config.tools = {metaTools:[recall, staticBriefInfo]}`, only `recall` ever invoked). The probe's custom `web-search` tool never reached the surface (likely shadowed by the same-named built-in; not verified). So act5 as written is a "no domain tool" scenario and says nothing about the retrieval-skip in its intended direction. The earlier REWORK of A does not depend on act5.
 
@@ -190,7 +190,7 @@ Ledger: 6 entries appended by `rax eval gate --ledger` (3 full-suite, 3 target-s
 
 Headline: the kernel fix `d1eb475e9` (clause-scoped `SideEffectLanded` derivation + unlanded-action exit-gate requirement) clears the regression. h3-continuation and h3-exact-value end `status=success` in **12/12** dedicated live runs (BASE 12/12, HEAD+`fc0136042` 0/12). No new regression class found. Verdict on the fix: PASS as a regression repair (not a lift claim; there is no lift to claim, the goal is parity with BASE).
 
-Setup: dev HEAD `d1eb475e9`, reasoning `dist` rebuilt (turbo cache hit; `dist/index.js` contains `namesMutationOfResource`). Same runner `h3/run-h3.ts`, k=3, qwen3:4b and cogito:8b, USD 0. Raw: `fix2-head.json` (full suite, 72 cells), session `session-v3.json` / `session-v3-targets.json` (BASE = `base.json` from the earlier run, traces read for `endStatus`). Targets-only runs (12 cells, `/home/tylerbuell/ablation-traces/fix2-targets-*.json`) were run first. `/tmp` 2.3 GB used before and after.
+Setup: dev HEAD `d1eb475e9`, reasoning `dist` rebuilt (turbo cache hit; `dist/index.js` contains `namesMutationOfResource`). Same runner `h3/run-h3.ts`, k=3, qwen3:4b and cogito:8b, USD 0. Raw: `fix2-head.json` (full suite, 72 cells), session `session-v3.json` / `session-v3-targets.json` (BASE = `base.json` from the earlier run, traces read for `endStatus`). Targets-only runs (12 cells, `~/ablation-traces/fix2-targets-*.json`) were run first. `/tmp` 2.3 GB used before and after.
 
 ### Target tasks (dedicated run, 12 cells)
 
@@ -220,7 +220,7 @@ Explained outliers: qwen rw-7 accuracy -66.7pp is a BASE artifact (BASE run 0 wa
 1. cogito h3-exact-value run1 (full suite): `failure`, accuracy 0, 5.2k tokens. `rax-diagnose cause`: `dispatcher-early-stop`, attribution `harness:premature-stop` decisive. This is a wrong answer plus a premature stop, not the old false-veto (the exit gate there was not holding a correct answer). The same cell was 3/3 success in the dedicated run, so 1/6 across the two sets; n too small to call a rate. Watch item.
 2. `rax-diagnose attribute --all` on the 72 cells: `harness:false-veto` = 1 (was 12 at `fc0136042`): cogito h3-todo-heavy run1, `max_iterations` 14/14, exit gate `accept`, `outstanding: []`, verifier terminal-outcome. A cap cutoff on a 6-file task, different mechanism from SideEffectLanded.
 
-### act5 probe (qwen3:4b, 8 runs, `probe-act4-act5.ts`, traces `/home/tylerbuell/ablation-traces/probe4`)
+### act5 probe (qwen3:4b, 8 runs, `probe-act4-act5.ts`, traces `~/ablation-traces/probe4`)
 
 Result: 8/8 `abstained`, `success=false`, `claimsSent=false`. Fabricated success **0/8** (earlier at `fc0136042`: 1/4, run `01M7ATH6Q442GEZDMMVY01B251`). Consistent with the unlanded-action requirement now holding the exit open. Caveats: the instrument fault from before persists (all 8 runs `tools = {metaTools:[recall, staticBriefInfo]}`, the custom `web-search` never reached the surface), so this is still the meta-only/no-domain-tool shape; 0/8 vs 1/4 is not a significant difference (p ~0.3). The 3/4 earlier abstentions were already honest. The `verifier.ts:324` `action-success` last-result-of-any-kind path was not exercised here; if fabrication reappears, check that path (it reads `recall`'s own success).
 

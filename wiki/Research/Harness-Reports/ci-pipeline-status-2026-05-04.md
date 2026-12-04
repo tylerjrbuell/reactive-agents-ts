@@ -244,10 +244,10 @@ gh run view <run-id> --log
 ## Files & Artifacts
 
 ### Workflow Files
-- `/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.github/workflows/ci.yml`
-- `/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.github/workflows/eval.yml`
-- `/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.github/workflows/publish.yml`
-- `/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/.github/workflows/docs.yml`
+- `<repo>/.github/workflows/ci.yml`
+- `<repo>/.github/workflows/eval.yml`
+- `<repo>/.github/workflows/publish.yml`
+- `<repo>/.github/workflows/docs.yml`
 
 ### Gate Baseline
 - Location: `harness-reports/integration-control-flow-baseline.json`

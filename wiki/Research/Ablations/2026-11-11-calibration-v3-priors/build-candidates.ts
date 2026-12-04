@@ -11,7 +11,7 @@
 //   bun build-candidates.ts
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs"
 import { join } from "node:path"
-import { discriminationGate } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/llm-provider/src/calibration-scoring.ts"
+import { discriminationGate } from "<repo>/packages/llm-provider/src/calibration-scoring.ts"
 
 const D = import.meta.dir
 const PROBE_FIELDS = ["probeVersion", "runsAveraged", "calibratedAt", "steeringCompliance", "parallelCallCapability", "observationHandling", "systemPromptAttention", "optimalToolResultChars", "toolCallDialect"] as const

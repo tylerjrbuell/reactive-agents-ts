@@ -120,7 +120,7 @@ These are the first numbers for the long-horizon suite at the shipped default:
 - **Shared Ollama.** Other models were resident at points during the run: `bonsai-2:27b` at the start, `qwen2.5-coder:7b` later. They were not started by this warden and were not touched. VRAM contention may explain the 3 qwen timeouts. It adds time-varying noise, which a0/a1 chunk alternation only partly controls.
 - **Provider error.** One cogito a0 cell (`provider-error`, `terminatedBy: llm_error`) is counted as a measured 0, as `run-h3` recorded it.
 - **Chunking.** Every chunk ran as `timeout 590 bun ... run-h3.ts ... --budget-sec 560` and exited 0. The tool harness moved chunks over 180 s into the background on its own. Each chunk was awaited to completion before the next started, and no two ran at once.
-- **Ledger.** `--ledger wiki/Research/Harness-Reports/improvement-ledger.json` was **not** written. That path is outside this mission's authority. The SessionReport needed for the booking is at `/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f/session-report.json`.
+- **Ledger.** `--ledger wiki/Research/Harness-Reports/improvement-ledger.json` was **not** written. That path is outside this mission's authority. The SessionReport needed for the booking is at `~/.claude/jobs/eaddf328/tmp/ablate-2f/session-report.json`.
 
 ## Next
 
@@ -131,5 +131,5 @@ These are the first numbers for the long-horizon suite at the shipped default:
 ## Artifacts
 
 - Results: `results-qwen3_4b-a0.json`, `results-qwen3_4b-a1.json`, `results-cogito_8b-a0.json`, `results-cogito_8b-a1.json` (this dir)
-- Traces: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f/traces/`, `/home/tylerbuell/.claude/jobs/eaddf328/tmp/lh-ablate/`
-- Gate input and output: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-2f/session-report.json`, `gate-verdict.json`, `gate-adapter.ts`, `dump-report.ts`
+- Traces: `~/.claude/jobs/eaddf328/tmp/ablate-2f/traces/`, `~/.claude/jobs/eaddf328/tmp/lh-ablate/`
+- Gate input and output: `~/.claude/jobs/eaddf328/tmp/ablate-2f/session-report.json`, `gate-verdict.json`, `gate-adapter.ts`, `dump-report.ts`

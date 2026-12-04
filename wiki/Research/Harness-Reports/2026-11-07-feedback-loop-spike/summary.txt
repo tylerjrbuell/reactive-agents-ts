@@ -14,5 +14,5 @@ qwen3:4b rw-7 shell | 0.67,0.00,0.33 | 0.33 | 0/3 | 0 | 3,0,1 | 16063 | 70 | pas
 
 shell commands:
 cogito:8b rw-7 r0 acc=0.00 ok=3/3 :: bun test ; bun test ; bun test
-cogito:8b rw-7 r1 acc=0.67 ok=1/2 :: cd /home/tylerbuell/Documents/AIProjects/reactive- ; bun test
-qwen3:14b rw-7 r0 acc=1.00 ok=1/2 :: cd /home/tylerbuell/Documents/AIProjects/reactive- ; bun test test/index.ts
+cogito:8b rw-7 r1 acc=0.67 ok=1/2 :: cd ~/Documents/AIProjects/reactive- ; bun test
+qwen3:14b rw-7 r0 acc=1.00 ok=1/2 :: cd ~/Documents/AIProjects/reactive- ; bun test test/index.ts

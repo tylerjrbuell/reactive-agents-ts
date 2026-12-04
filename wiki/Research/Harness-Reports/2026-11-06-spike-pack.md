@@ -101,7 +101,7 @@ Trigger: a progress-reading guard fires or vetoes after an act in the same pass 
 
 ## Artifacts (scratch, zero tokens)
 
-`/home/tylerbuell/.claude/jobs/eaddf328/tmp/spike-pack/`:
+`~/.claude/jobs/eaddf328/tmp/spike-pack/`:
 - `collect.ts`: cells from the result JSONs → `cells.json`.
 - `survey.ts`, `survey2.ts`: event-kind and field census.
 - `scan.ts` (v3): per-run S1/S3/S4 plus attribution → `runs.jsonl`.

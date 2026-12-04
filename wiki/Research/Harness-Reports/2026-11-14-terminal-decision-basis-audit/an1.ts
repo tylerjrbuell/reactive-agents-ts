@@ -1,8 +1,8 @@
 import fs from "fs"
 const S=process.env.S!
 const rows:any[]=JSON.parse(fs.readFileSync(S+"/camp.json","utf8"))
-const cells:any[]=[];for(const ph of ["p2","p3a"])for(const f of fs.readdirSync("/home/tylerbuell/campaign-traces/"+ph)){const j=JSON.parse(fs.readFileSync(`/home/tylerbuell/campaign-traces/${ph}/${f}`,"utf8"));for(const c of j.cells)cells.push(c)}
-const byTrace=new Map(rows.map(r=>["/home/tylerbuell/campaign-traces/"+r.path,r]));
+const cells:any[]=[];for(const ph of ["p2","p3a"])for(const f of fs.readdirSync("~/campaign-traces/"+ph)){const j=JSON.parse(fs.readFileSync(`~/campaign-traces/${ph}/${f}`,"utf8"));for(const c of j.cells)cells.push(c)}
+const byTrace=new Map(rows.map(r=>["~/campaign-traces/"+r.path,r]));
 let miss=0
 const J=cells.map(c=>{const r=byTrace.get(c.traceFile);if(!r)miss++;return {...c,tr:r}})
 console.log("cells",cells.length,"unjoined",miss)

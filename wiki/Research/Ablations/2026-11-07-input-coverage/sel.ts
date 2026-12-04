@@ -2,7 +2,7 @@
 // except the three (tier, task) pairs rerun at 480 s, which come from the lt files instead.
 //   bun sel.ts   -> writes sel/<arm>-sel-<tier>.json
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs"
-const D = "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic"
+const D = "~/.claude/jobs/eaddf328/tmp/abl-ic"
 const LT = new Set(["qwen3:4b|lh-debug-green", "qwen3:4b|lh-enumerate-audit", "qwen3:14b|lh-enumerate-audit"])
 mkdirSync(`${D}/sel`, { recursive: true })
 for (const arm of ["auto", "ic"]) for (const slug of ["qwen3-4b", "cogito-8b", "qwen3-14b"]) {

@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: sched.sh <jobs-file> <deadline HH:MM next-day or today epoch>   jobs-file lines: root model arm mode want-cells [extra args]
 # Round-robin over jobs, one <=590s invocation each per pass, until all jobs have >= want non-voided cells or the deadline passes.
-D=/home/tylerbuell/campaign-traces/plan-posture
+D=~/campaign-traces/plan-posture
 jobs=$1; deadline=$2
 done_count() { # root model arm mode
   local n=${2//[\/:]/_}; local m=${4//[:\/]/_}; local f=$D/out/$1-$3-$m-$n.json

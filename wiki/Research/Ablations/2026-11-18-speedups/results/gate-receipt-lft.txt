@@ -1,4 +1,4 @@
-$ bun ./apps/cli/src/index.ts eval gate --report "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-18-speedups/results/session.json" --baseline off --candidate lft --ledger /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/improvement-ledger.json --activations "40" --weakness "answer-only final turn costs 26% of tokens / 34% of LLM time (2026-11-18-extra-iterations)" --hypothesis "leanFinalTurn (RA_LEAN_FINAL_TURN=1): answer turn without tools/thinking once contract tool work settles cuts tokens and time at equal pass rate"
+$ bun ./apps/cli/src/index.ts eval gate --report "<repo>/wiki/Research/Ablations/2026-11-18-speedups/results/session.json" --baseline off --candidate lft --ledger <repo>/wiki/Research/Harness-Reports/improvement-ledger.json --activations "40" --weakness "answer-only final turn costs 26% of tokens / 34% of LLM time (2026-11-18-extra-iterations)" --hypothesis "leanFinalTurn (RA_LEAN_FINAL_TURN=1): answer turn without tools/thinking once contract tool work settles cuts tokens and time at equal pass rate"
 LIFT GATE · lft vs off
   tier                 base    cand      lift       tok  verdict
   cogito:14b           94.4    98.1    +3.7pp     +0.8%  BELOW
@@ -21,5 +21,5 @@ LIFT GATE · lft vs off
     · passK: underpowered (pass^8 needs n ≥ 8 per cell) — not evaluated, never blocks
   AGGREGATE  -10.4pp · -3.9% billed tok · tiers=2
   DECISION: REJECT — REJECT · 2 tier(s) · -10.4pp lift · -3.9% billed tok — a tier significantly regresses
-ℹ Recorded to improvement ledger: /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/improvement-ledger.json (55 entries)
+ℹ Recorded to improvement ledger: <repo>/wiki/Research/Harness-Reports/improvement-ledger.json (55 entries)
 error: script "rax" exited with code 1

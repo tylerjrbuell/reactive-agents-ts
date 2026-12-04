@@ -7,7 +7,7 @@ tags: [harness, calibration, adaptive, lift-gate, h3]
 
 # Adaptive (calibration) lift, cogito:8b only, partial (131/180)
 
-Pre-registration: [[PREDICTIONS]] (Amendment 1: scope cut to cogito:8b; Amendment 2: stopped early). State dir `/home/tylerbuell/h3-traces-adaptive-lift-cogito` (traces, off/on/swap.json). Spec `drive-spec-cogito.json`. Pilot dir `/home/tylerbuell/h3-traces-adaptive-lift` (48 cells, not pooled).
+Pre-registration: [[PREDICTIONS]] (Amendment 1: scope cut to cogito:8b; Amendment 2: stopped early). State dir `~/h3-traces-adaptive-lift-cogito` (traces, off/on/swap.json). Spec `drive-spec-cogito.json`. Pilot dir `~/h3-traces-adaptive-lift` (48 cells, not pooled).
 
 Stopped at 131/180 by owner request (off=44, on=44, swap=43). Analysis uses balanced (task, run) triples only: 43 per arm. HEAD moved mid-run (docs/cortex commits only; no diff in reasoning, runtime, llm-provider or benchmarks src vs the start SHA 994843dda). The supervisor died once at 131 cells (unexplained, empty supervisor.log); the owner then stopped it, not resumed.
 

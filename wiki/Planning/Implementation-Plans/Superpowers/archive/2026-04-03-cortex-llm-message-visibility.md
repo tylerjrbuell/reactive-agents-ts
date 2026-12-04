@@ -94,7 +94,7 @@ describe("getRunMessages", () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex/server/tests/messages-api.test.ts 2>&1 | tail -15
 ```
 
@@ -446,7 +446,7 @@ In the `{#if bottomTab === "decisions"}` ... `{/if}` block (line 504), change th
 - [ ] **Step 5: Verify UI in browser**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/cortex
+cd <repo>/apps/cortex
 bun run dev 2>&1 &
 ```
 

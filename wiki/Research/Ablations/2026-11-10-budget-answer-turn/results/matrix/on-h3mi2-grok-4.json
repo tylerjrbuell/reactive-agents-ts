@@ -39,8 +39,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run0/01M749MBM6G89N2JHQJYGVRZX8.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run0/01M749MBM6G89N2JHQJYGVRZX8.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -65,8 +65,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run0/01M749MGRNBQE8QZYVCSVVWB2E.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run0/01M749MGRNBQE8QZYVCSVVWB2E.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -91,8 +91,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run1/01M749N4YJEHNM1AM0ZAM3NF06.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run1/01M749N4YJEHNM1AM0ZAM3NF06.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -117,8 +117,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run1/01M749NBQMJ0ANX46FKNJDCS3P.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run1/01M749NBQMJ0ANX46FKNJDCS3P.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -143,8 +143,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run2/01M749NZM9C8ZN3PMZ176XZWCN.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run2/01M749NZM9C8ZN3PMZ176XZWCN.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -169,8 +169,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run2/01M749P550ABW65DGVZEP58R66.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run2/01M749P550ABW65DGVZEP58R66.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -195,8 +195,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run3/01M749PPQ3FR2WXF14N1VNC5KY.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run3",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run3/01M749PPQ3FR2WXF14N1VNC5KY.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -221,8 +221,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run3/01M749PVEN476Q5Q48QA65J8R2.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run3",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run3/01M749PVEN476Q5Q48QA65J8R2.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -247,8 +247,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run4/01M749QC4T0P3GTXN896J58P7H.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run4",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run4/01M749QC4T0P3GTXN896J58P7H.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -273,8 +273,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run4/01M749QH5S5ENGNC0BT64NBAX2.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run4",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run4/01M749QH5S5ENGNC0BT64NBAX2.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -299,8 +299,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run5/01M749R9R8XRWQK1BCDXTX13FG.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run5",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run5/01M749R9R8XRWQK1BCDXTX13FG.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-continuation/run5",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -325,8 +325,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run5/01M749RF4SN9Z1ZDEMJA0CBMBK.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run5",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run5/01M749RF4SN9Z1ZDEMJA0CBMBK.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-budget-answer-turn/results/matrix/traces-on-h3mi2/grok-4/ra-default/h3-exact-value/run5",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

@@ -23,7 +23,7 @@ Mechanism under test: `8ebf0929b`. After a plan is generated or replanned, `norm
 
 ## Setup
 
-- Code: dev HEAD `f3d38c4a1` (contains `8ebf0929b`) in the isolated worktree `/home/tylerbuell/.claude/jobs/eaddf328/tmp/wt-h3` (moved from `c76f508f8`). Rebuilt `core`, `llm-provider`, `trace`, `reasoning`, `runtime` dists there (turbo, 24 tasks OK). The main checkout was not used.
+- Code: dev HEAD `f3d38c4a1` (contains `8ebf0929b`) in the isolated worktree `~/.claude/jobs/eaddf328/tmp/wt-h3` (moved from `c76f508f8`). Rebuilt `core`, `llm-provider`, `trace`, `reasoning`, `runtime` dists there (turbo, 24 tasks OK). The main checkout was not used.
 - Flags: `--task h3-plan-only --budget-sec 560 --cell-timeout-sec 150`. bonsai-2:27b k=5 (measured tier), qwen3:4b and cogito:8b k=3 (guards). Each tier ran as one chunk with no concurrent cells. Resident at start: qwen3:4b (not loaded by this probe, about 2 minutes left on its keep-alive). It was resident during the bonsai chunk. bonsai stayed resident into the qwen chunk.
 - Note: the harness moved the bonsai and qwen chunks to the background after 180 s. Both ran to completion (`ran=N remaining=0`) before the next step started. No cell overlapped another.
 - Before arms (no toggle exists, so the before arm is prior results on the same cells):
@@ -31,8 +31,8 @@ Mechanism under test: `8ebf0929b`. After a plan is generated or replanned, `norm
   - `2026-11-06-h3-plan-fanout-split/after-bonsai-2-27b.json` (`d864d50a3`, thinking on). Secondary reference for bonsai.
 - Confound: the arms differ by every commit `d8974d306..f3d38c4a1`, not only `8ebf0929b`.
 - Results: `results-bonsai-2-27b.json`, `results-qwen3-4b.json`, `results-cogito-8b.json` (all `gitSha f3d38c4a1`).
-- Traces (scratch): `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-{bonsai,qwen3-4b,cogito-8b}/`.
-- Scan script (scratch): `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-refnorm/scan_refnorm.py`. It reports per run: guard counts, rewritten refs, literal tokens in `tool-call-end` args, keyed refs in planner output, and planner tokensOut/attempts. Validated against the before-arm traces: it finds the 5 literal writes in run0/run2 and 0 normalize events.
+- Traces (scratch): `~/.claude/jobs/eaddf328/tmp/h3-refnorm/traces-{bonsai,qwen3-4b,cogito-8b}/`.
+- Scan script (scratch): `~/.claude/jobs/eaddf328/tmp/h3-refnorm/scan_refnorm.py`. It reports per run: guard counts, rewritten refs, literal tokens in `tool-call-end` args, keyed refs in planner output, and planner tokensOut/attempts. Validated against the before-arm traces: it finds the 5 literal writes in run0/run2 and 0 normalize events.
 
 ## Solve rates
 

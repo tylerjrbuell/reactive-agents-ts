@@ -80,7 +80,7 @@ Where the switch fires on rw-7, it costs about 72% more billed tokens and buys n
 
 ## Artifacts
 
-`wiki/Research/Ablations/2026-11-05-strategy-switching/`: `default-{qwen3_4b,cogito_8b}.json`, `noswitch-{qwen3_4b,cogito_8b}.json` (H3 results), `session.json` (gate input), `rows.json` (per-run LLM calls, switch counts, calls and tools after the switch), `to-session.ts`, `metrics.ts`. The traces were not archived because of their size. They live in `/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-*`, which is ephemeral.
+`wiki/Research/Ablations/2026-11-05-strategy-switching/`: `default-{qwen3_4b,cogito_8b}.json`, `noswitch-{qwen3_4b,cogito_8b}.json` (H3 results), `session.json` (gate input), `rows.json` (per-run LLM calls, switch counts, calls and tools after the switch), `to-session.ts`, `metrics.ts`. The traces were not archived because of their size. They live in `~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-*`, which is ephemeral.
 
 ## k=8 follow-up (2026-11-05, `b0f7f3f8a`)
 
@@ -147,4 +147,4 @@ The `run-started.config` in every default trace records `strategySwitching: true
 
 ### Artifacts (k=8)
 
-In `wiki/Research/Ablations/2026-11-05-strategy-switching/`: `k8-default-cogito.json` and `k8-noswitch-cogito.json` (H3 results), `session-k8.json` (gate input), and `rows-k8.json` (per-run LLM calls, switch count, calls and tools after the switch). The traces (3.6 MB) were not archived. They are in `/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch-k8/traces-k8-*`, which is ephemeral.
+In `wiki/Research/Ablations/2026-11-05-strategy-switching/`: `k8-default-cogito.json` and `k8-noswitch-cogito.json` (H3 results), `session-k8.json` (gate input), and `rows-k8.json` (per-run LLM calls, switch count, calls and tools after the switch). The traces (3.6 MB) were not archived. They are in `~/.claude/jobs/eaddf328/tmp/ablate-switch-k8/traces-k8-*`, which is ephemeral.

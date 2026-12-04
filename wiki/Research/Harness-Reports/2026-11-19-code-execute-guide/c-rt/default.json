@@ -41,8 +41,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run0/01M7RYM5XTPK7S2TB20Q2DTDV7.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run0/01M7RYM5XTPK7S2TB20Q2DTDV7.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -69,8 +69,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run1/01M7RYMFV4TYBYM5YEDKJTE3DX.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run1/01M7RYMFV4TYBYM5YEDKJTE3DX.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -97,8 +97,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run2/01M7RYMVAASPAD73JYPG7HR7TZ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run2/01M7RYMVAASPAD73JYPG7HR7TZ.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -125,8 +125,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run3/01M7RYNDDBH610GENR4X04C6MP.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run3/01M7RYNDDBH610GENR4X04C6MP.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -153,8 +153,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run4/01M7RYNQE4Q1SFV22D0QTA8H62.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run4/01M7RYNQE4Q1SFV22D0QTA8H62.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -181,8 +181,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run5/01M7RYP0NANR5TZAGF7EXH1RRC.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run5",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run5/01M7RYP0NANR5TZAGF7EXH1RRC.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run5",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -209,8 +209,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run6/01M7RYPARV7NK4BX1M87TKWYQT.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run6",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run6/01M7RYPARV7NK4BX1M87TKWYQT.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run6",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -237,8 +237,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run7/01M7RYPMNQ29GBKTAJHZW8X6SH.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run7",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run7/01M7RYPMNQ29GBKTAJHZW8X6SH.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run7",
       "failureModes": [
         "overlap-storm"
       ],
@@ -267,8 +267,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run8/01M7RYQ77W0CAMTZW607FZ1C23.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run8",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run8/01M7RYQ77W0CAMTZW607FZ1C23.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run8",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -295,8 +295,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run9/01M7RYQK6AWX2V3KGP8133ZVCS.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run9",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run9/01M7RYQK6AWX2V3KGP8133ZVCS.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/c-rt/traces/default/cogito_8b/ra-default/h3-required-tools/run9",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

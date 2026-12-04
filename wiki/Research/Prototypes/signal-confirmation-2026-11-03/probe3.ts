@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const [MODEL, STRAT, OUTROOT, TASKID, REP] = process.argv.slice(2);
 const TASKS: Record<string,string> = { file: "Write the text 'hello sig' to a file named hi.txt, then read it back and reply with exactly the file contents.", plain: "What is 17 times 3, and what is the capital of France? Answer in one sentence." };
-const ROOT = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts";
+const ROOT = "<repo>";
 const cell = `s-${STRAT}__${MODEL.replace(/[^a-z0-9]+/gi, "_")}__${TASKID}__r${REP}`;
 const outDir = join(OUTROOT, cell); mkdirSync(outDir, { recursive: true });
 const work = mkdtempSync(join(tmpdir(), "sigs-")); const traceDir = join(work, "trace");

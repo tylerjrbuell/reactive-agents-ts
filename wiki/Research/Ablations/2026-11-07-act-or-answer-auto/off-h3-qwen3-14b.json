@@ -36,8 +36,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run0/01M6T6D7SQM3KHP0NTA3Q5FK9H.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run0/01M6T6D7SQM3KHP0NTA3Q5FK9H.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -59,8 +59,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run1/01M6T6FN4SZF6BDB1VD6G69Q73.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run1/01M6T6FN4SZF6BDB1VD6G69Q73.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -82,8 +82,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run2/01M6T6JV7CSGVJ4MH2D7V0159S.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run2/01M6T6JV7CSGVJ4MH2D7V0159S.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/abl-auto/traces-off-h3-qwen3-14b/qwen3_14b/ra-default/h3-plan-only/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

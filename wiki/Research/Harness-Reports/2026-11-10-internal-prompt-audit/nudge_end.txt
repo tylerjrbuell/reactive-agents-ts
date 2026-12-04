@@ -122,7 +122,7 @@ openai 01M6RNCKYC2BJV4HTXEP5CKKXF@1 tools=1 menu=False goal='' calls='[tool_use:
 openai 01M6RQP0M0KQH49G81DCFJ4P81@1 tools=1 menu=False goal='What tools do you have available?' calls='[tool_use:discover-tools]'
     END: '`, `jq`, `pwd`, `date`, `which`, `basename`, `dirname`, `test`, `true`, `false`, `seq`, `gzip`, `gunzip`, `zip`, `unzip`). No other tools are currently exposed.'
 openai 01M6RQPJFHMV8EMCAJKJNWBPVQ@1 tools=1 menu=False goal='' calls='[tool_use:shell-execute]'
-    END: 'ce root is:  ``` /home/tylerbuell/Documents/AIProjects/reactive-agents-ts ```  This is the directory returned by `pwd` when executed in the current environment.'
+    END: 'ce root is:  ``` <repo> ```  This is the directory returned by `pwd` when executed in the current environment.'
 openai 01M6RQPYJEQN94FCJMJJ8W3J9R@1 tools=1 menu=False goal='' calls='[tool_use:shell-execute]'
     END: ''
 gemma 01M6RQSQARZ30NJM4HGQ67R4RT@1 tools=1 menu=False goal='' calls='[tool_use:shell-execute]'

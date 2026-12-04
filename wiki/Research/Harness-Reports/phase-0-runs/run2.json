@@ -233,7 +233,7 @@
           "tokensUsed": 0,
           "durationMs": 359.40734199999997,
           "status": "pass",
-          "output": "Strategy execution failed: ExecutionError: Plan generation failed: LLM call failed: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Cagp16S4yiCgz1wBqpDGb\"}\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/plan-execute.ts:174:15)"
+          "output": "Strategy execution failed: ExecutionError: Plan generation failed: LLM call failed: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Cagp16S4yiCgz1wBqpDGb\"}\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/plan-execute.ts:174:15)"
         }
       ],
       "meanScores": [
@@ -268,7 +268,7 @@
           "tokensUsed": 0,
           "durationMs": 392.2458080000001,
           "status": "pass",
-          "output": "Strategy execution failed: ExecutionError: Plan generation failed: LLM call failed: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Cagp18AFadhQkYL8irTBG\"}\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/plan-execute.ts:174:15)"
+          "output": "Strategy execution failed: ExecutionError: Plan generation failed: LLM call failed: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Cagp18AFadhQkYL8irTBG\"}\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/plan-execute.ts:174:15)"
         }
       ],
       "meanScores": [
@@ -338,7 +338,7 @@
           "tokensUsed": 0,
           "durationMs": 413.35192800000004,
           "status": "pass",
-          "output": "Strategy execution failed: ExecutionError: Plan generation failed: LLM call failed: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Cagp1BVvNVxrnTcZRjppK\"}\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/plan-execute.ts:174:15)"
+          "output": "Strategy execution failed: ExecutionError: Plan generation failed: LLM call failed: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Cagp1BVvNVxrnTcZRjppK\"}\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/plan-execute.ts:174:15)"
         }
       ],
       "meanScores": [
@@ -373,7 +373,7 @@
           "tokensUsed": 0,
           "durationMs": 367.2305529999994,
           "status": "pass",
-          "output": "Strategy execution failed: ExecutionError: Plan generation failed: LLM call failed: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Cagp1D7QRuhXh4N3jeNsX\"}\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/plan-execute.ts:174:15)"
+          "output": "Strategy execution failed: ExecutionError: Plan generation failed: LLM call failed: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"},\"request_id\":\"req_011Cagp1D7QRuhXh4N3jeNsX\"}\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/plan-execute.ts:174:15)"
         }
       ],
       "meanScores": [
@@ -408,7 +408,7 @@
           "tokensUsed": 0,
           "durationMs": 361.79062499999964,
           "status": "pass",
-          "output": "Strategy execution failed: ExecutionError: Expansion failed at depth 1\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/tree-of-thought.ts:205:21)"
+          "output": "Strategy execution failed: ExecutionError: Expansion failed at depth 1\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/tree-of-thought.ts:205:21)"
         }
       ],
       "meanScores": [
@@ -443,7 +443,7 @@
           "tokensUsed": 0,
           "durationMs": 371.0948180000005,
           "status": "pass",
-          "output": "Strategy execution failed: ExecutionError: Expansion failed at depth 1\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/tree-of-thought.ts:205:21)"
+          "output": "Strategy execution failed: ExecutionError: Expansion failed at depth 1\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/tree-of-thought.ts:205:21)"
         }
       ],
       "meanScores": [
@@ -478,7 +478,7 @@
           "tokensUsed": 0,
           "durationMs": 378.66766199999984,
           "status": "pass",
-          "output": "Strategy execution failed: ExecutionError: Expansion failed at depth 1\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/tree-of-thought.ts:205:21)"
+          "output": "Strategy execution failed: ExecutionError: Expansion failed at depth 1\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/tree-of-thought.ts:205:21)"
         }
       ],
       "meanScores": [
@@ -513,7 +513,7 @@
           "tokensUsed": 0,
           "durationMs": 360.9682439999997,
           "status": "pass",
-          "output": "Strategy execution failed: ExecutionError: Expansion failed at depth 1\n    at <anonymous> (/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/strategies/tree-of-thought.ts:205:21)"
+          "output": "Strategy execution failed: ExecutionError: Expansion failed at depth 1\n    at <anonymous> (<repo>/packages/reasoning/src/strategies/tree-of-thought.ts:205:21)"
         }
       ],
       "meanScores": [

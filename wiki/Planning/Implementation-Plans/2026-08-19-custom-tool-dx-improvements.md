@@ -1491,7 +1491,7 @@ main().catch((error) => {
 
 - [ ] **Step 3: Verify the import path and builder chain compile**
 
-Run: `cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts && bunx tsc --noEmit examples/canonical-chat-session.ts 2>&1 | head -30`
+Run: `cd <repo> && bunx tsc --noEmit examples/canonical-chat-session.ts 2>&1 | head -30`
 Expected: no import-resolution errors (adjust the `createReactiveAgent` import path if this fails — check `packages/reactive-agents/src/index.ts`'s actual exports first with `grep -n "export.*createReactiveAgent\|export.*ReactiveAgentBuilder" packages/reactive-agents/src/index.ts`)
 
 - [ ] **Step 4: Create `examples/tsconfig.node.json`**
@@ -1557,7 +1557,7 @@ main().catch((error) => {
 
 - [ ] **Step 6: Verify the Node example typechecks under its own tsconfig**
 
-Run: `cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts && npx tsc -p examples/tsconfig.node.json --noEmit`
+Run: `cd <repo> && npx tsc -p examples/tsconfig.node.json --noEmit`
 Expected: no errors (if `@types/node` is missing from the workspace root, add it as a devDependency scoped to `examples/` per the repo's existing per-package devDependency convention — check `package.json`'s `devDependencies` first with `grep -n "@types/node" package.json packages/*/package.json | head -5` before adding a duplicate)
 
 - [ ] **Step 7: Link both examples from README.md**

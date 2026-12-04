@@ -7,9 +7,9 @@ tags: [harness, bench, local-models, campaign, ollama, h3, long-horizon]
 
 # Local-model campaign P2a: full H3 (6 models) + long-horizon (3 models)
 
-Pinned SHA `2269ce57e` (worktree `/home/tylerbuell/campaign-worktree`, reasoning dist built). Arm `ra-default` (H3), `lh-a0` (LH). Out-of-repo driver `/home/tylerbuell/campaign-traces/driver-pinned.ts`; `RA_BENCH_ALLOW_FALLBACK=1` (live probe wrote numCtx 32768). Manifest: `manifest.jsonl` (252 new P2/P3a rows, each with SHA and 12-char model digest). /tmp 2.3G before and after (growth 0); / 216G free.
+Pinned SHA `2269ce57e` (worktree `~/campaign-worktree`, reasoning dist built). Arm `ra-default` (H3), `lh-a0` (LH). Out-of-repo driver `~/campaign-traces/driver-pinned.ts`; `RA_BENCH_ALLOW_FALLBACK=1` (live probe wrote numCtx 32768). Manifest: `manifest.jsonl` (252 new P2/P3a rows, each with SHA and 12-char model digest). /tmp 2.3G before and after (growth 0); / 216G free.
 
-Superseded (re-pulled models, digest changed): granite4:tiny-h `c4d3ac2a16a3 -> 566b725534ea`, qwen3:4b `2bfd38a7daaf -> 359d7dd4bcda`. Their attempt-1 files moved to `/home/tylerbuell/campaign-traces/superseded/`; "superseded" rows appended to the manifest. Kept (digest unchanged): llama3.1 `46e0c10c039e` (36 cells), cogito:8b `75b508ddece1` (32 kept + 4 run now). qwen3.5 (`56671c2ab938`) and gpt-oss (`f38aa0c53da5`) run fresh. gpt-oss smoke: solved, 3 iters, 1790 tok, 18 s (loads and tool-calls on Ollama 0.40.15; not in STATIC_CAPABILITIES, ran under the override).
+Superseded (re-pulled models, digest changed): granite4:tiny-h `c4d3ac2a16a3 -> 566b725534ea`, qwen3:4b `2bfd38a7daaf -> 359d7dd4bcda`. Their attempt-1 files moved to `~/campaign-traces/superseded/`; "superseded" rows appended to the manifest. Kept (digest unchanged): llama3.1 `46e0c10c039e` (36 cells), cogito:8b `75b508ddece1` (32 kept + 4 run now). qwen3.5 (`56671c2ab938`) and gpt-oss (`f38aa0c53da5`) run fresh. gpt-oss smoke: solved, 3 iters, 1790 tok, 18 s (loads and tool-calls on Ollama 0.40.15; not in STATIC_CAPABILITIES, ran under the override).
 
 Noise rule: 36 cells, Bernoulli. Gaps under ~26pp are noise (plan rule; true SE is ~8pp per model). Do not read per-task win/loss at k=3.
 
@@ -101,4 +101,4 @@ Not levers: llama3.1 31.8k tok/solved is mostly model (wrong-answer, stall-after
 - Owner: lh-1 needs a real search backend or should be excluded from LH aggregates; P3b/P4 untouched.
 
 ## 7. Artifacts
-Results `/home/tylerbuell/campaign-traces/p2/*.json`, `/home/tylerbuell/campaign-traces/p3a/*.json`; traces `/home/tylerbuell/campaign-traces/traces/{p2,p3a}/<model>/`; logs `p2-*.log`, `p3a-*.log`; analysis scripts `agg.ts sum.ts lh.ts cost.ts`; superseded `/home/tylerbuell/campaign-traces/superseded/`.
+Results `~/campaign-traces/p2/*.json`, `~/campaign-traces/p3a/*.json`; traces `~/campaign-traces/traces/{p2,p3a}/<model>/`; logs `p2-*.log`, `p3a-*.log`; analysis scripts `agg.ts sum.ts lh.ts cost.ts`; superseded `~/campaign-traces/superseded/`.

@@ -15,7 +15,7 @@ This is a live before/after check of the Workstream H fixes that landed today wi
   - Long-horizon (LH) suite: `lh-debug-green`, `lh-pipeline-stages`, `lh-1`, `rw-4`; k=3 per tier; 240 s per cell for cogito and 360 s for qwen.
 - **Brief deviation:** `rw-4` is not in the H3 suite; it is registered only in `LH_TASKS`. It ran in the LH suite, which also matches the lh-a0 before arm.
 
-**Artifacts (tmp, not committed):** `/home/tylerbuell/.claude/jobs/eaddf328/tmp/verdict-h/`
+**Artifacts (tmp, not committed):** `~/.claude/jobs/eaddf328/tmp/verdict-h/`
 - Results: `h3-{cogito-8b,qwen3-4b}.json`, `lh-{cogito-8b,qwen3-4b}.json`. Traces are under `traces-*`.
 - Activation counts: `analyze.ts` writes `act-{before,after}-{h3,lh}.jsonl` and `summ.ts` summarizes them. Extra probes: `strikes.ts`, `withheld-audit.ts`, `rewrites.ts`. All read trace JSONL and spend zero tokens.
 - Attribution: `attr-{before,after}-{h3,lh}.{txt,json}` and `cause-*-lh.txt`. The cohort dirs are `corpus/{before,after}-{h3,lh}/` (symlinks to the exact traces).

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # usage: loop.sh "<tier>..." [k] [arms] [tasks] ; env TAG CELL_T. Stops when every arm says remaining=0 or ~MAXPASS.
-D=/home/tylerbuell/.claude/jobs/eaddf328/tmp/shell-ab
+D=~/.claude/jobs/eaddf328/tmp/shell-ab
 k=${2:-3}; arms=${3:-"base shell"}; tasks=${4:-rw-7,lh-debug-green}; tag=${TAG:-ab}
 for tier in $1; do slug=${tier//:/-}
   done_all=1

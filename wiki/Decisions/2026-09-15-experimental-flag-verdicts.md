@@ -58,7 +58,7 @@ than silently skipped.
 ## Rung 1 — zero-token replay sweep
 
 ```
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 timeout 580 bun run packages/benchmarks/src/replay-ablate-sweep.ts | tee /tmp/claude-1000/flag-sweep-2026-09-15.txt
 ```
 

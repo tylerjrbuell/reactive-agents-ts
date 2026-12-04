@@ -5,7 +5,7 @@
 // gate-decision-aware reader (packages/trace/src/guard-run-end.ts).
 //   bun activations.ts <results.json> [...]
 import { readFileSync, existsSync } from "node:fs"
-import { gateDecisionFor, guardEndedRun } from "/home/tylerbuell/.claude/jobs/eaddf328/tmp/wt-h3/packages/trace/src/guard-run-end.ts"
+import { gateDecisionFor, guardEndedRun } from "~/.claude/jobs/eaddf328/tmp/wt-h3/packages/trace/src/guard-run-end.ts"
 
 type Ev = Record<string, unknown> & { kind?: unknown; guard?: unknown; outcome?: unknown; iter?: unknown; reason?: unknown }
 const SOFT = new Set(["loop_resolution", "stall", "dispatcher_early_stop", "dispatcher-early-stop", "low_delta", "low-delta"])

@@ -47,7 +47,7 @@ T1–T9 are extraction tasks (same pattern as 6a). T10–T12 are improvements th
 
 **Verification command (used at every checkpoint):**
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts && bun test
+cd <repo> && bun test
 ```
 Expected baseline: `5032 pass / 26 skip / 0 fail` across 561 files.
 
@@ -105,7 +105,7 @@ If isolation is a hard requirement, use `superpowers:using-git-worktrees` to giv
 - [ ] **Step 1: Read the current block to confirm boundaries**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 grep -n -F "// ── Phase 6: VERIFY" packages/runtime/src/execution-engine.ts
 ```
 

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { LH_TASKS } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/long-horizon-tasks.ts";
+import { LH_TASKS } from "<repo>/packages/benchmarks/src/h3/long-horizon-tasks.ts";
 const fx = new Map<string, Map<string, string>>(); for (const t of LH_TASKS as any[]) fx.set(t.id, new Map((t.fixtures ?? []).map((f: any) => [f.path, f.content])));
 const norm = (s: string) => s.replace(/\s+/g, "").replace(/'/g, '"').replace(/;/g, "");
 for (const f of process.argv.slice(3)) {

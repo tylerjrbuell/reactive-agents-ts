@@ -30,7 +30,7 @@ const patch = (code: string): string =>
         "): ExitGateRecord | undefined {\n  if (state !== null) return undefined;\n  if (state.status !== \"thinking\"")
     : code
 
-const ROOT = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/"
+const ROOT = "<repo>/packages/"
 let served = 0
 let patched = 0
 plugin({

@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
-const WORK = "/home/tylerbuell/campaign-traces/plan-posture/work" // not /tmp (RAM-backed tmpfs)
+const WORK = "~/campaign-traces/plan-posture/work" // not /tmp (RAM-backed tmpfs)
 const arg = (n: string, d?: string): string | undefined => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : d }
 const root = arg("root")!, model = arg("model")!, armName = arg("arm", "D")!, mode = arg("mode", "plan")!
 const runs = Number(arg("runs", "3")), out = arg("out")!, traceRoot = arg("trace-root")!

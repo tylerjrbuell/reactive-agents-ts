@@ -15,7 +15,7 @@ Scope limit: this run covers the 7 targeted H3 tasks (70 cells per arm), not the
 
 | | Before | After |
 |---|---|---|
-| code | `v0.18.0` (`da184d82e`), worktree `/home/tylerbuell/h3-v018-wt` | dev `0f3cc0f84`, worktree `/home/tylerbuell/h3-dev-wt` (pinned; the shared checkout moves) |
+| code | `v0.18.0` (`da184d82e`), worktree `~/h3-v018-wt` | dev `0f3cc0f84`, worktree `~/h3-dev-wt` (pinned; the shared checkout moves) |
 | `@reactive-agents/reasoning` dist | rebuilt in the worktree | rebuilt in the worktree |
 | commits between | 569 (`git rev-list --count v0.18.0..0f3cc0f84`) | |
 
@@ -24,7 +24,7 @@ Scope limit: this run covers the 7 targeted H3 tasks (70 cells per arm), not the
 - Flags (identical): `--k 5 --budget-sec 585 --cell-timeout-sec 180 --start-margin-sec 100`, arm `ra-default`. One `--out` per tier, and only one Ollama model loaded at a time (qwen3:4b both arms, then cogito:8b both arms).
 - Attribution and verdict: dev's `@reactive-agents/trace` scored both arms (`verdict.ts` and `rax-diagnose attribute --all` run from the dev worktree). The `causeLabel=parse-failed` in the v0.18.0 results JSON is the old runner's out-of-worktree CLI spawn. That instrument fault was fixed after v0.18.0. Attribution recomputes from the traces, so it does not matter here.
 - Host: load average 8 to 10 throughout, 4 to 10 GB free RAM, swap full, with other sessions running. Wall time is confounded by load. Use tokens, iterations and counts instead.
-- Traces (local, not committed): `/home/tylerbuell/h3-traces-v019check/{v018,dev}-{qwen3-4b,cogito-8b}/`.
+- Traces (local, not committed): `~/h3-traces-v019check/{v018,dev}-{qwen3-4b,cogito-8b}/`.
 
 ## Zero-token lanes (all green)
 

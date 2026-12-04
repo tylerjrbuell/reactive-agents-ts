@@ -11,4 +11,4 @@ LIFT GATE · base vs nocon
   AGGREGATE  32.3pp · 9.0% billed tok · tiers=2
   DECISION: OPT-IN — OPT-IN · 2 tier(s) · 32.3pp lift · 9.0% billed tok — below the promotion bar
 activations (candidate runs with >=1 forced request): 24
-Recorded to improvement ledger: /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/improvement-ledger.json (42 entries)
+Recorded to improvement ledger: <repo>/wiki/Research/Harness-Reports/improvement-ledger.json (42 entries)

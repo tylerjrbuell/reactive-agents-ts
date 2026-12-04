@@ -91,7 +91,7 @@ describe("diffConfigs", () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex/ui/src/lib/stores/comparison-store.test.ts 2>&1 | tail -15
 ```
 
@@ -613,7 +613,7 @@ git commit -m "feat(cortex): /compare?a=...&b=... side-by-side run comparison vi
 - [ ] **Step 1: Read the current runs list page**
 
 ```bash
-cat /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/cortex/ui/src/routes/runs/+page.svelte
+cat <repo>/apps/cortex/ui/src/routes/runs/+page.svelte
 ```
 
 Read the current structure to understand how runs are listed. Note the existing click handlers and run row markup.
@@ -730,7 +730,7 @@ When compare mode is active and fewer than 2 runs are selected, show a hint:
 - [ ] **Step 6: Verify in browser**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/apps/cortex
+cd <repo>/apps/cortex
 bun run dev
 ```
 

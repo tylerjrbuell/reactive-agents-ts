@@ -40,7 +40,7 @@ const patchFormatting = (code: string): string => {
   return `${c}\nexport { namedToolFamily as __ablNamedToolFamily, callConstraintNote as __ablCallConstraintNote };\n`
 }
 
-const ROOT = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/"
+const ROOT = "<repo>/packages/"
 let served = 0
 plugin({
   name: "ablation-arm",

@@ -5,7 +5,7 @@
 // bun regression-compare.ts <newRun.json>
 import { readFileSync } from "node:fs"
 
-const H = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports"
+const H = "<repo>/wiki/Research/Harness-Reports"
 interface Cell { taskId: string; run: number; accuracy: number | null; solved: boolean; billedTokens?: number; tokens: number; iterations: number; durationMs: number; causeLabel: string }
 const load = (p: string): Cell[] => JSON.parse(readFileSync(p, "utf8")).cells
 const rescore = JSON.parse(readFileSync(`${H}/2026-11-18-rescore/rescore.json`, "utf8")) as { rows: Array<Record<string, unknown>> }

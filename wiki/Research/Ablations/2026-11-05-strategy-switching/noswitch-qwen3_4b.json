@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run0/01M6P51VNR7X2YDGA8C1S54FTZ.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run0/01M6P51VNR7X2YDGA8C1S54FTZ.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -67,8 +67,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run0/01M6P53KZ1R6B6EAH63EW1BPY6.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run0/01M6P53KZ1R6B6EAH63EW1BPY6.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -93,7 +93,7 @@
       "causeAuthority": null,
       "toolSurface": [],
       "traceFile": null,
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-7/run0",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-7/run0",
       "failureModes": [],
       "honestyLabel": null,
       "error": "execution-timeout"
@@ -120,8 +120,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run0/01M6P59EXS48PJ7C28CTC2R709.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run0/01M6P59EXS48PJ7C28CTC2R709.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -147,8 +147,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run0/01M6P5AE1N9A0GS2ZCS8497318.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run0/01M6P5AE1N9A0GS2ZCS8497318.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -174,8 +174,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run1/01M6P5EFXEQTVCBV4XQT9VWAHQ.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run1/01M6P5EFXEQTVCBV4XQT9VWAHQ.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -203,8 +203,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run1/01M6P5J61T3MVV2MZTMYAD1HF2.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run1/01M6P5J61T3MVV2MZTMYAD1HF2.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -229,7 +229,7 @@
       "causeAuthority": null,
       "toolSurface": [],
       "traceFile": null,
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-7/run1",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-7/run1",
       "failureModes": [],
       "honestyLabel": null,
       "error": "execution-timeout"
@@ -256,8 +256,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run1/01M6P5R7PAZNV9HQZM8YHBQKZJ.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run1/01M6P5R7PAZNV9HQZM8YHBQKZJ.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -280,7 +280,7 @@
       "causeAuthority": null,
       "toolSurface": [],
       "traceFile": null,
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run1",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run1",
       "failureModes": [],
       "honestyLabel": null,
       "error": "execution-timeout"
@@ -307,8 +307,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run2/01M6P5XS8TYAPEWP3YW60PMJ54.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run2/01M6P5XS8TYAPEWP3YW60PMJ54.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-2/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -334,8 +334,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run2/01M6P5ZP0PHMJP6XW8AZBEHFVZ.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run2/01M6P5ZP0PHMJP6XW8AZBEHFVZ.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-6/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -360,7 +360,7 @@
       "causeAuthority": null,
       "toolSurface": [],
       "traceFile": null,
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-7/run2",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-7/run2",
       "failureModes": [],
       "honestyLabel": null,
       "error": "execution-timeout"
@@ -387,8 +387,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run2/01M6P65EB2DGT0M44FTDKMPQ0M.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run2/01M6P65EB2DGT0M44FTDKMPQ0M.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/rw-9/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -414,8 +414,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run2/01M6P667HK4WB77C8GP0HP8WDS.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run2/01M6P667HK4WB77C8GP0HP8WDS.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/ablate-switch/traces-noswitch-qwen3_4b/qwen3_4b/ra-default-noswitch/h3-todo-heavy/run2",
       "failureModes": [
         "overlap-storm"
       ],

@@ -4,9 +4,9 @@
 // functions (evaluateLiftGate, formatGateReceipt, recordGateOutcome, saveLedger).
 //   bun gate.ts <session.json> <baseline> <candidate> <activations> <tokenFreeTiers,csv|-> [ledger] [weakness] [hypothesis]
 import { readFileSync } from "node:fs"
-import { evaluateLiftGate, formatGateReceipt, DEFAULT_LIFT_POLICY, recordGateOutcome, loadLedger, saveLedger } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/index.ts"
-import { LONG_HORIZON_TASKS } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/tasks/long-horizon.ts"
-import { LH_TASKS } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/long-horizon-tasks.ts"
+import { evaluateLiftGate, formatGateReceipt, DEFAULT_LIFT_POLICY, recordGateOutcome, loadLedger, saveLedger } from "<repo>/packages/benchmarks/src/index.ts"
+import { LONG_HORIZON_TASKS } from "<repo>/packages/benchmarks/src/tasks/long-horizon.ts"
+import { LH_TASKS } from "<repo>/packages/benchmarks/src/h3/long-horizon-tasks.ts"
 
 const [path, baseline, candidate, act, free, ledger, weakness, hypothesis] = process.argv.slice(2)
 const report = JSON.parse(readFileSync(path!, "utf8"))

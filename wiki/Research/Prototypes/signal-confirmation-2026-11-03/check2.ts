@@ -1,7 +1,7 @@
 // gap-closure checker. args: DIR
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-const ROOT = "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts";
+const ROOT = "<repo>";
 const { loadTrace, analyzeCause } = await import(`${ROOT}/packages/trace/src/index.ts`) as any;
 const DIR = process.argv[2]!;
 for (const c of readdirSync(DIR).sort()) {

@@ -1,5 +1,5 @@
 import sys, json, math
-sys.path.insert(0, "/home/tylerbuell/campaign-traces/plan-posture")
+sys.path.insert(0, "~/campaign-traces/plan-posture")
 import analyze
 _orig = analyze.load
 MAXRUN = [99]; TASKS = [None]

@@ -1,6 +1,6 @@
 [
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6T3KM71WZBB71QTA6RT91XY.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6T3KM71WZBB71QTA6RT91XY.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-4b",
@@ -28,7 +28,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6T4NHJ6T7XYCY7SQ4B1MEZR.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6T4NHJ6T7XYCY7SQ4B1MEZR.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-4b",
@@ -51,7 +51,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6T4YY3Y14BYZ6BTQ3RHBAMH.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6T4YY3Y14BYZ6BTQ3RHBAMH.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-4b",
@@ -74,7 +74,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6T3ECS0QS6VH3SZYJG6JEVH.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6T3ECS0QS6VH3SZYJG6JEVH.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-4b",
@@ -95,7 +95,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1/01M6T3PQZZCEP0DQ4692T3D38S.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1/01M6T3PQZZCEP0DQ4692T3D38S.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-4b",
@@ -117,7 +117,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6T4TD0TSWHZ0VH1C9R8Y5A4.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6T4TD0TSWHZ0VH1C9R8Y5A4.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-4b",
@@ -139,7 +139,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6T3ZM8CTFMCCGB4AQ44GN7A.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6T3ZM8CTFMCCGB4AQ44GN7A.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-off-lh-qwen3-4b",
@@ -162,7 +162,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6T43QDVMVP8KNTTD5S9C7TK.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6T43QDVMVP8KNTTD5S9C7TK.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-off-lh-qwen3-4b",
@@ -188,7 +188,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6T4F1MTG1FM3WGASRR9BP14.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6T4F1MTG1FM3WGASRR9BP14.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-off-lh-qwen3-4b",
@@ -211,7 +211,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6T3WF01EE2FYKK8NGBRTC3S.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6T3WF01EE2FYKK8NGBRTC3S.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-off-lh-qwen3-4b",
@@ -233,7 +233,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1/01M6T40ANX6WMWHZWZRA3HME42.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1/01M6T40ANX6WMWHZWZRA3HME42.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-off-lh-qwen3-4b",
@@ -255,7 +255,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6T49ZBZH2TFRCGPVH5K126C.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6T49ZBZH2TFRCGPVH5K126C.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-auto__traces-off-lh-qwen3-4b",
@@ -277,7 +277,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6T5865SPRPHSZWX6MA172FB.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6T5865SPRPHSZWX6MA172FB.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-off-lh-cogito-8b",
@@ -301,7 +301,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6T5HF34979DAMFJ9ZA4XV4Y.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6T5HF34979DAMFJ9ZA4XV4Y.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-off-lh-cogito-8b",
@@ -328,7 +328,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6T5QP8352V4ADBQCH00A5GS.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6T5QP8352V4ADBQCH00A5GS.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-off-lh-cogito-8b",
@@ -351,7 +351,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M6T52HHTFSY078QQVF4GVYG3.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M6T52HHTFSY078QQVF4GVYG3.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-off-lh-cogito-8b",
@@ -369,7 +369,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M6T59FZT758GVVRZ42DRN5WD.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M6T59FZT758GVVRZ42DRN5WD.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-off-lh-cogito-8b",
@@ -387,7 +387,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M6T5JDXCGAZG4EJFA6V9H2R5.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M6T5JDXCGAZG4EJFA6V9H2R5.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-off-lh-cogito-8b",
@@ -405,7 +405,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6T5WR7PSE27YFXMVRY0EYTV.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6T5WR7PSE27YFXMVRY0EYTV.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-auto-lh-cogito-8b",
@@ -428,7 +428,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6T65TSH0F049B7EQRER4RGN.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6T65TSH0F049B7EQRER4RGN.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-auto-lh-cogito-8b",
@@ -456,7 +456,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6T68X3PMFT5MTGZFCZ3AJ94.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6T68X3PMFT5MTGZFCZ3AJ94.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-auto-lh-cogito-8b",
@@ -479,7 +479,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M6T5TCWKX24FSMQP2BM690TX.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M6T5TCWKX24FSMQP2BM690TX.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-auto-lh-cogito-8b",
@@ -501,7 +501,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M6T5X99N412RN3J0VNCHYVBE.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M6T5X99N412RN3J0VNCHYVBE.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-auto-lh-cogito-8b",
@@ -521,7 +521,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M6T66HKQG2V1ERGYADJE1SZ4.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M6T66HKQG2V1ERGYADJE1SZ4.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-auto__traces-auto-lh-cogito-8b",
@@ -543,7 +543,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run0/01M6T6Y2J8HDRZ3QHPD24HKCS8.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run0/01M6T6Y2J8HDRZ3QHPD24HKCS8.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-off-lh-qwen3-14b",
@@ -569,7 +569,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run1/01M6T75B5M14FM80A3DX7YKETY.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run1/01M6T75B5M14FM80A3DX7YKETY.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-off-lh-qwen3-14b",
@@ -592,7 +592,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run2/01M6T7M185ECJNSNZC23D6MKXT.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run2/01M6T7M185ECJNSNZC23D6MKXT.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-off-lh-qwen3-14b",
@@ -615,7 +615,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run0/01M6T6NT2KNAETR24VDEA86N41.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run0/01M6T6NT2KNAETR24VDEA86N41.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-off-lh-qwen3-14b",
@@ -637,7 +637,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run1/01M6T70V9XHXAFT3ABJ2VARC2Z.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run1/01M6T70V9XHXAFT3ABJ2VARC2Z.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-off-lh-qwen3-14b",
@@ -659,7 +659,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run2/01M6T774Z2670VFEPAP35RRY7Z.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run2/01M6T774Z2670VFEPAP35RRY7Z.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-off-lh-qwen3-14b",
@@ -681,7 +681,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run0/01M6T84GKSR346HAGMA3Y0RGM5.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run0/01M6T84GKSR346HAGMA3Y0RGM5.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-14b",
@@ -704,7 +704,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run1/01M6T8BB6RVXKAV7ZZ7RZR2234.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run1/01M6T8BB6RVXKAV7ZZ7RZR2234.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-14b",
@@ -731,7 +731,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run2/01M6T8VP5GGX711YPTBRESN6N8.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run2/01M6T8VP5GGX711YPTBRESN6N8.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-14b",
@@ -759,7 +759,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run0/01M6T7VQ7ZHZGABPB04DF3AX3Z.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run0/01M6T7VQ7ZHZGABPB04DF3AX3Z.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-14b",
@@ -781,7 +781,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run1/01M6T85VQ3WA4W0XQG54K5M2BR.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run1/01M6T85VQ3WA4W0XQG54K5M2BR.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-14b",
@@ -803,7 +803,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run2/01M6T8MZDHH52VJZXAN466W2R4.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run2/01M6T8MZDHH52VJZXAN466W2R4.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-auto__traces-auto-lh-qwen3-14b",
@@ -825,7 +825,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run0/01M6T9G1TXV1CQVKEVFZM65RGV.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run0/01M6T9G1TXV1CQVKEVFZM65RGV.jsonl",
     "task": "lh-debug-green",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-off-lh-gemma4-e4b",
@@ -849,7 +849,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run1/01M6T9NPEGD4PXJHTG6R9RQ6X3.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run1/01M6T9NPEGD4PXJHTG6R9RQ6X3.jsonl",
     "task": "lh-debug-green",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-off-lh-gemma4-e4b",
@@ -874,7 +874,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run2/01M6T9ZMP7QD2HK33Z948VMBDB.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run2/01M6T9ZMP7QD2HK33Z948VMBDB.jsonl",
     "task": "lh-debug-green",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-off-lh-gemma4-e4b",
@@ -898,7 +898,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run0/01M6T97H7M22X7X2FZM022BXXB.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run0/01M6T97H7M22X7X2FZM022BXXB.jsonl",
     "task": "rw-7",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-off-lh-gemma4-e4b",
@@ -923,7 +923,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run1/01M6T9HESQ82CSTPS473RKPVCZ.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run1/01M6T9HESQ82CSTPS473RKPVCZ.jsonl",
     "task": "rw-7",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-off-lh-gemma4-e4b",
@@ -945,7 +945,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run2/01M6T9V0A32J03J4X31PDCFDWW.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run2/01M6T9V0A32J03J4X31PDCFDWW.jsonl",
     "task": "rw-7",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-off-lh-gemma4-e4b",
@@ -967,7 +967,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run0/01M6TAE5JNFWQQ7TN55M6QG4KF.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run0/01M6TAE5JNFWQQ7TN55M6QG4KF.jsonl",
     "task": "lh-debug-green",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-auto-lh-gemma4-e4b",
@@ -995,7 +995,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run1/01M6TAP5ZARP0CC9HY79YF7ZQK.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run1/01M6TAP5ZARP0CC9HY79YF7ZQK.jsonl",
     "task": "lh-debug-green",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-auto-lh-gemma4-e4b",
@@ -1020,7 +1020,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run2/01M6TB0ATJTJVNCR0G1R3YPG7Y.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/lh-debug-green/run2/01M6TB0ATJTJVNCR0G1R3YPG7Y.jsonl",
     "task": "lh-debug-green",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-auto-lh-gemma4-e4b",
@@ -1048,7 +1048,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run0/01M6TA6JE54KNK3WTTXYDQS4GF.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run0/01M6TA6JE54KNK3WTTXYDQS4GF.jsonl",
     "task": "rw-7",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-auto-lh-gemma4-e4b",
@@ -1070,7 +1070,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run1/01M6TAHPJF57CMRQXMB3DC81C7.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run1/01M6TAHPJF57CMRQXMB3DC81C7.jsonl",
     "task": "rw-7",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-auto-lh-gemma4-e4b",
@@ -1092,7 +1092,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run2/01M6TAVYPDZ74ENPQ2RB2ESTZR.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemma4-e4b/gemma4_e4b/lh-a0/rw-7/run2/01M6TAVYPDZ74ENPQ2RB2ESTZR.jsonl",
     "task": "rw-7",
     "model": "gemma4:e4b",
     "cohort": "abl-auto__traces-auto-lh-gemma4-e4b",
@@ -1114,7 +1114,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run0/01M6TBBZVQP9Q2JRY9WPH2AKYH.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run0/01M6TBBZVQP9Q2JRY9WPH2AKYH.jsonl",
     "task": "lh-debug-green",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-off-lh-llama3.2-3b",
@@ -1142,7 +1142,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run1/01M6TBDPZ2FAS1YBCBDJTYCJTM.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run1/01M6TBDPZ2FAS1YBCBDJTYCJTM.jsonl",
     "task": "lh-debug-green",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-off-lh-llama3.2-3b",
@@ -1165,7 +1165,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run2/01M6TBFVJ7FD7RTB3A27Q3AST7.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run2/01M6TBFVJ7FD7RTB3A27Q3AST7.jsonl",
     "task": "lh-debug-green",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-off-lh-llama3.2-3b",
@@ -1193,7 +1193,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run0/01M6TB8MZS35HQSDD7HDFW9M3F.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run0/01M6TB8MZS35HQSDD7HDFW9M3F.jsonl",
     "task": "rw-7",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-off-lh-llama3.2-3b",
@@ -1215,7 +1215,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run1/01M6TBCE291TN0BR15CDVG3K8J.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run1/01M6TBCE291TN0BR15CDVG3K8J.jsonl",
     "task": "rw-7",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-off-lh-llama3.2-3b",
@@ -1233,7 +1233,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run2/01M6TBE5KRY4M25P5Z572SCY75.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run2/01M6TBE5KRY4M25P5Z572SCY75.jsonl",
     "task": "rw-7",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-off-lh-llama3.2-3b",
@@ -1255,7 +1255,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run0/01M6TC044C3EDNRCYR83V3J6XF.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run0/01M6TC044C3EDNRCYR83V3J6XF.jsonl",
     "task": "lh-debug-green",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-auto-lh-llama3.2-3b",
@@ -1283,7 +1283,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run1/01M6TC2DXATF1Q9J11SCVSSAP1.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run1/01M6TC2DXATF1Q9J11SCVSSAP1.jsonl",
     "task": "lh-debug-green",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-auto-lh-llama3.2-3b",
@@ -1311,7 +1311,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run2/01M6TC4KN7QVP4AB3YFGTDZHVC.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/lh-debug-green/run2/01M6TC4KN7QVP4AB3YFGTDZHVC.jsonl",
     "task": "lh-debug-green",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-auto-lh-llama3.2-3b",
@@ -1339,7 +1339,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run0/01M6TBYAC2R954NV0K4NJ06ZFX.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run0/01M6TBYAC2R954NV0K4NJ06ZFX.jsonl",
     "task": "rw-7",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-auto-lh-llama3.2-3b",
@@ -1359,7 +1359,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run1/01M6TC0MGBFKB96SCA1E4TX8TQ.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run1/01M6TC0MGBFKB96SCA1E4TX8TQ.jsonl",
     "task": "rw-7",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-auto-lh-llama3.2-3b",
@@ -1379,7 +1379,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run2/01M6TC2X9HVJYRH1CVF1G8TV10.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-llama3.2-3b/llama3.2_3b/lh-a0/rw-7/run2/01M6TC2X9HVJYRH1CVF1G8TV10.jsonl",
     "task": "rw-7",
     "model": "llama3.2:3b",
     "cohort": "abl-auto__traces-auto-lh-llama3.2-3b",
@@ -1399,7 +1399,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemini-2.5-flash/gemini-2.5-flash/lh-a0/rw-7/run0/01M6TC9NSXSYBSGVBHBXYW6AJS.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gemini-2.5-flash/gemini-2.5-flash/lh-a0/rw-7/run0/01M6TC9NSXSYBSGVBHBXYW6AJS.jsonl",
     "task": "rw-7",
     "model": "gemini-2.5-flash",
     "cohort": "abl-auto__traces-auto-lh-gemini-2.5-flash",
@@ -1417,7 +1417,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCAF4YX9J4ARHFX3VPTMAG.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-auto-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCAF4YX9J4ARHFX3VPTMAG.jsonl",
     "task": "rw-7",
     "model": "gpt-4o-mini",
     "cohort": "abl-auto__traces-auto-lh-gpt-4o-mini",
@@ -1442,7 +1442,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCCH5AZT5BP3EXKM3MD8PB.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCCH5AZT5BP3EXKM3MD8PB.jsonl",
     "task": "rw-7",
     "model": "gpt-4o-mini",
     "cohort": "abl-auto__traces-off-lh-gpt-4o-mini",
@@ -1465,7 +1465,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run1/01M6TCJ9A00RVWNEPXEQ49227T.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run1/01M6TCJ9A00RVWNEPXEQ49227T.jsonl",
     "task": "rw-7",
     "model": "gpt-4o-mini",
     "cohort": "abl-auto__traces-off-lh-gpt-4o-mini",
@@ -1490,7 +1490,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run2/01M6TCNN576QAG60BXZKRD84N3.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-off-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run2/01M6TCNN576QAG60BXZKRD84N3.jsonl",
     "task": "rw-7",
     "model": "gpt-4o-mini",
     "cohort": "abl-auto__traces-off-lh-gpt-4o-mini",
@@ -1513,7 +1513,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCGD9B6S74FJMQTJNJHPDF.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run0/01M6TCGD9B6S74FJMQTJNJHPDF.jsonl",
     "task": "rw-7",
     "model": "gpt-4o-mini",
     "cohort": "abl-auto__traces-on-lh-gpt-4o-mini",
@@ -1535,7 +1535,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run1/01M6TCS58WDP81S20HX2FE0YEM.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run1/01M6TCS58WDP81S20HX2FE0YEM.jsonl",
     "task": "rw-7",
     "model": "gpt-4o-mini",
     "cohort": "abl-auto__traces-on-lh-gpt-4o-mini",
@@ -1560,7 +1560,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run2/01M6TD2S48BZRB0K9SKB16TNPA.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-auto/traces-on-lh-gpt-4o-mini/gpt-4o-mini/lh-a0/rw-7/run2/01M6TD2S48BZRB0K9SKB16TNPA.jsonl",
     "task": "rw-7",
     "model": "gpt-4o-mini",
     "cohort": "abl-auto__traces-on-lh-gpt-4o-mini",
@@ -1585,7 +1585,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-smoke-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6TFHM8F27Q7PNZWZXHQ5QNJ.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-smoke-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6TFHM8F27Q7PNZWZXHQ5QNJ.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-ic-smoke-qwen3-4b",
@@ -1607,7 +1607,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-smoke-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6TFMWEKPNJ4R5WC0FXY1CQP.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-smoke-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6TFMWEKPNJ4R5WC0FXY1CQP.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-smoke-qwen3-4b",
@@ -1629,7 +1629,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6TFT3XTV9Z8HDFJ5WAX2KSM.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6TFT3XTV9Z8HDFJ5WAX2KSM.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-4b",
@@ -1652,7 +1652,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6TG1VSMJ58MDZ1PT55B02WR.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6TG1VSMJ58MDZ1PT55B02WR.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-4b",
@@ -1675,7 +1675,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6TGDFQAE6NYHJZ7TWF06BFR.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6TGDFQAE6NYHJZ7TWF06BFR.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-4b",
@@ -1698,7 +1698,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6TFS5V4K2Y6YJXKHBM21FQ1.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6TFS5V4K2Y6YJXKHBM21FQ1.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-4b",
@@ -1720,7 +1720,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1/01M6TFXBZ7Y0TPCKG8NEZG213Z.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run1/01M6TFXBZ7Y0TPCKG8NEZG213Z.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-4b",
@@ -1742,7 +1742,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6TGAY00H98QYG12TEMZ66TD.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6TGAY00H98QYG12TEMZ66TD.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-4b",
@@ -1762,7 +1762,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6TGNRTMF6T8ETZF1TAGSPZA.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run0/01M6TGNRTMF6T8ETZF1TAGSPZA.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-ic-lh-qwen3-4b",
@@ -1782,7 +1782,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6THTRXJGG68BF2YCER5YV12.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run2/01M6THTRXJGG68BF2YCER5YV12.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-ic-lh-qwen3-4b",
@@ -1804,7 +1804,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run3/01M6TRWDEGFNBRSDF1ZMSG27EX.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-4b/qwen3_4b/lh-a0/rw-7/run3/01M6TRWDEGFNBRSDF1ZMSG27EX.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-ic-lh-qwen3-4b",
@@ -1826,7 +1826,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6TJMPTN5739QCQ71XT6FJ8T.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6TJMPTN5739QCQ71XT6FJ8T.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-auto-lh-cogito-8b",
@@ -1850,7 +1850,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6TJRPDCGMBKAC78HHQZWQKR.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6TJRPDCGMBKAC78HHQZWQKR.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-auto-lh-cogito-8b",
@@ -1873,7 +1873,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6TJT8CEPX453G1NWKA03GMS.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6TJT8CEPX453G1NWKA03GMS.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-auto-lh-cogito-8b",
@@ -1896,7 +1896,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M6TJM3KXAJ7MXT0AZY4GGZZB.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M6TJM3KXAJ7MXT0AZY4GGZZB.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-auto-lh-cogito-8b",
@@ -1918,7 +1918,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M6TJR380PFTZJAMMRRV4K6Y3.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M6TJR380PFTZJAMMRRV4K6Y3.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-auto-lh-cogito-8b",
@@ -1940,7 +1940,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M6TJSM4DKM44BT99JPJ3RJ1E.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M6TJSM4DKM44BT99JPJ3RJ1E.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-auto-lh-cogito-8b",
@@ -1962,7 +1962,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6TJW71CAETB32E27S0GY6AV.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6TJW71CAETB32E27S0GY6AV.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-ic-lh-cogito-8b",
@@ -1985,7 +1985,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6TJY7A9JSTNP9ZGBE3KS0QF.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6TJY7A9JSTNP9ZGBE3KS0QF.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-ic-lh-cogito-8b",
@@ -2008,7 +2008,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6TK06RWJQCJYV1YQDDZ1MAK.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6TK06RWJQCJYV1YQDDZ1MAK.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-ic-lh-cogito-8b",
@@ -2031,7 +2031,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M6TJVE7XGE5Y8WYPBQDV3RWR.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run0/01M6TJVE7XGE5Y8WYPBQDV3RWR.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-ic-lh-cogito-8b",
@@ -2052,7 +2052,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M6TJXNE4PFVPE2REMSVPGVFA.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run1/01M6TJXNE4PFVPE2REMSVPGVFA.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-ic-lh-cogito-8b",
@@ -2072,7 +2072,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M6TJZHF68PEN1MTBM4KN8ZG3.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-cogito-8b/cogito_8b/lh-a0/rw-7/run2/01M6TJZHF68PEN1MTBM4KN8ZG3.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "abl-ic__traces-ic-lh-cogito-8b",
@@ -2093,7 +2093,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run0/01M6TK408PTRQH0KR9JFZEFEXY.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run0/01M6TK408PTRQH0KR9JFZEFEXY.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-14b",
@@ -2116,7 +2116,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run1/01M6TKDBJCSF0XEWF4FTGHE08H.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run1/01M6TKDBJCSF0XEWF4FTGHE08H.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-14b",
@@ -2139,7 +2139,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run2/01M6TKMZ04H25QXZ5Q7SZQ2M6K.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run2/01M6TKMZ04H25QXZ5Q7SZQ2M6K.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-14b",
@@ -2163,7 +2163,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run0/01M6TK1Q3R10T185KCH5FMXPPD.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run0/01M6TK1Q3R10T185KCH5FMXPPD.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-14b",
@@ -2185,7 +2185,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run1/01M6TK8YKJJ3D6QRTMH73HCJK1.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run1/01M6TK8YKJJ3D6QRTMH73HCJK1.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-14b",
@@ -2207,7 +2207,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run2/01M6TKJTZB4SFWMYQN5K47FJNY.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run2/01M6TKJTZB4SFWMYQN5K47FJNY.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-auto-lh-qwen3-14b",
@@ -2230,7 +2230,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run0/01M6TKZ8W507SVME04RZE1MD5V.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run0/01M6TKZ8W507SVME04RZE1MD5V.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-ic-lh-qwen3-14b",
@@ -2256,7 +2256,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run1/01M6TMCBH9R0B2B4X64QMS435N.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run1/01M6TMCBH9R0B2B4X64QMS435N.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-ic-lh-qwen3-14b",
@@ -2282,7 +2282,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run2/01M6TMW63EMEEQTG221SQWK93W.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/lh-debug-green/run2/01M6TMW63EMEEQTG221SQWK93W.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-ic-lh-qwen3-14b",
@@ -2306,7 +2306,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run0/01M6TKXD9X01MCZ0ZBGN5G6MTW.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run0/01M6TKXD9X01MCZ0ZBGN5G6MTW.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-ic-lh-qwen3-14b",
@@ -2329,7 +2329,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run1/01M6TMAGFHZZWSGC5KHWCATTX0.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run1/01M6TMAGFHZZWSGC5KHWCATTX0.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-ic-lh-qwen3-14b",
@@ -2347,7 +2347,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run2/01M6TMQRRDBB1CN9P3SXSKCNAM.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lh-qwen3-14b/qwen3_14b/lh-a0/rw-7/run2/01M6TMQRRDBB1CN9P3SXSKCNAM.jsonl",
     "task": "rw-7",
     "model": "qwen3:14b",
     "cohort": "abl-ic__traces-ic-lh-qwen3-14b",
@@ -2369,7 +2369,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6TN97FQW83KH3GBHB2V5EBK.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6TN97FQW83KH3GBHB2V5EBK.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-lt-qwen3-4b",
@@ -2392,7 +2392,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6TNC3DK4VSWJHN6VWA53D65.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6TNC3DK4VSWJHN6VWA53D65.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-lt-qwen3-4b",
@@ -2415,7 +2415,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6TNGA4RR4SSQA8HWFVCZ70C.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-auto-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6TNGA4RR4SSQA8HWFVCZ70C.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-auto-lt-qwen3-4b",
@@ -2439,7 +2439,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6TPD9E10B4X5GHZJSPS2ZTH.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6TPD9E10B4X5GHZJSPS2ZTH.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-ic-lt-qwen3-4b",
@@ -2463,7 +2463,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6TPY2VPPAMX5VPTVT1XH8VX.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6TPY2VPPAMX5VPTVT1XH8VX.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-ic-lt-qwen3-4b",
@@ -2486,7 +2486,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run3/01M6TRFHMHB92AMAWK734W82K3.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/abl-ic/traces-ic-lt-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run3/01M6TRFHMHB92AMAWK734W82K3.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "abl-ic__traces-ic-lt-qwen3-4b",
@@ -2512,7 +2512,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M6RR16XH90YGCHGKYWRDFDX4.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M6RR16XH90YGCHGKYWRDFDX4.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__traces-h3-cogito-8b",
@@ -2530,7 +2530,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M6RR3X908120JQW2P7EJHTEH.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M6RR3X908120JQW2P7EJHTEH.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__traces-h3-cogito-8b",
@@ -2548,7 +2548,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M6RR74SVC2XM8FZ4Y9RSESG1.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M6RR74SVC2XM8FZ4Y9RSESG1.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__traces-h3-cogito-8b",
@@ -2566,7 +2566,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run3/01M6RR98QWQF0X50SD4VZYDNFS.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run3/01M6RR98QWQF0X50SD4VZYDNFS.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__traces-h3-cogito-8b",
@@ -2584,7 +2584,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run4/01M6RRC68ZE88H9Y55DMY3P76R.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-cogito-8b/cogito_8b/ra-default/rw-7/run4/01M6RRC68ZE88H9Y55DMY3P76R.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__traces-h3-cogito-8b",
@@ -2604,7 +2604,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run0/01M6RRF4C87F67T12S22NXH031.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run0/01M6RRF4C87F67T12S22NXH031.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__traces-h3-qwen3-4b",
@@ -2629,7 +2629,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run1/01M6RRJQWFXTFRKA6VRRBJTWEH.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run1/01M6RRJQWFXTFRKA6VRRBJTWEH.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__traces-h3-qwen3-4b",
@@ -2651,7 +2651,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run2/01M6RRRAHX6W66ZZX0KEDZANS9.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run2/01M6RRRAHX6W66ZZX0KEDZANS9.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__traces-h3-qwen3-4b",
@@ -2673,7 +2673,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run3/01M6RRXX3ECTQ333NVQW80JN4G.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run3/01M6RRXX3ECTQ333NVQW80JN4G.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__traces-h3-qwen3-4b",
@@ -2695,7 +2695,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run4/01M6RS36RCXTRZ8KKRW0K3EP9M.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-h3-qwen3-4b/qwen3_4b/ra-default/rw-7/run4/01M6RS36RCXTRZ8KKRW0K3EP9M.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__traces-h3-qwen3-4b",
@@ -2713,7 +2713,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6RSFF6JAT01K7FJ9VGG327R.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run0/01M6RSFF6JAT01K7FJ9VGG327R.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "verdict-h__traces-lh-cogito-8b",
@@ -2741,7 +2741,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6RSNYTJNEXSYPVQJCSY63FD.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run1/01M6RSNYTJNEXSYPVQJCSY63FD.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "verdict-h__traces-lh-cogito-8b",
@@ -2766,7 +2766,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6RSX9X1SX1J9ETPFBB88Y1Q.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-cogito-8b/cogito_8b/lh-a0/lh-debug-green/run2/01M6RSX9X1SX1J9ETPFBB88Y1Q.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "verdict-h__traces-lh-cogito-8b",
@@ -2789,7 +2789,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6RT7KA5585737RP1S2XRZ92.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run0/01M6RT7KA5585737RP1S2XRZ92.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "verdict-h__traces-lh-qwen3-4b",
@@ -2812,7 +2812,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6RTMMXFEAYJ10MP7X6QYYWG.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run1/01M6RTMMXFEAYJ10MP7X6QYYWG.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "verdict-h__traces-lh-qwen3-4b",
@@ -2835,7 +2835,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6RTWP6JN6CV68QF2JWWMMKA.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/traces-lh-qwen3-4b/qwen3_4b/lh-a0/lh-debug-green/run2/01M6RTWP6JN6CV68QF2JWWMMKA.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "verdict-h__traces-lh-qwen3-4b",
@@ -2858,7 +2858,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-on-h3-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M6SF6YRFR9ZYG4KDCV95SWVF.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-on-h3-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M6SF6YRFR9ZYG4KDCV95SWVF.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "aoa__traces-on-h3-cogito-8b",
@@ -2878,7 +2878,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-on-h3-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M6SF85B4NJZCGSQSVCQAG6VJ.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-on-h3-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M6SF85B4NJZCGSQSVCQAG6VJ.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "aoa__traces-on-h3-cogito-8b",
@@ -2898,7 +2898,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-on-h3-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M6SF940G220HTTZ0HPRRB1G3.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-on-h3-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M6SF940G220HTTZ0HPRRB1G3.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "aoa__traces-on-h3-cogito-8b",
@@ -2920,7 +2920,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-off-h3-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M6SFB49GN6NSZM8991R85BKA.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-off-h3-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M6SFB49GN6NSZM8991R85BKA.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "aoa__traces-off-h3-cogito-8b",
@@ -2938,7 +2938,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-off-h3-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M6SFCKYYDR319VVQRB6P5MYD.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-off-h3-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M6SFCKYYDR319VVQRB6P5MYD.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "aoa__traces-off-h3-cogito-8b",
@@ -2956,7 +2956,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-off-h3-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M6SFDMKPB6CBSEEW79ZX05J5.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-off-h3-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M6SFDMKPB6CBSEEW79ZX05J5.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "aoa__traces-off-h3-cogito-8b",
@@ -2974,7 +2974,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-pro-h3-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M6SQB85GVTVR1BBVBFY8W013.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-pro-h3-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M6SQB85GVTVR1BBVBFY8W013.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "aoa__traces-pro-h3-cogito-8b",
@@ -2996,7 +2996,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-pro-h3-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M6SQC0FZQDFW6HQPB1W3JFME.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-pro-h3-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M6SQC0FZQDFW6HQPB1W3JFME.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "aoa__traces-pro-h3-cogito-8b",
@@ -3018,7 +3018,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-pro-h3-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M6SQCMPHA94KBD4AE1PTKC6B.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/aoa/traces-pro-h3-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M6SQCMPHA94KBD4AE1PTKC6B.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "aoa__traces-pro-h3-cogito-8b",
@@ -3038,7 +3038,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6REVGP6DEPBJW3Z4YPXV1FX.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6REVGP6DEPBJW3Z4YPXV1FX.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__before-lh",
@@ -3061,7 +3061,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RFAD6P6CGNPFPVW25E3T5B.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RFAD6P6CGNPFPVW25E3T5B.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__before-lh",
@@ -3084,7 +3084,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RFTETPXBK64YFK9ETC7HK7.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RFTETPXBK64YFK9ETC7HK7.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__before-lh",
@@ -3107,7 +3107,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RG7770TR3F9C34W54C7QDJ.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RG7770TR3F9C34W54C7QDJ.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__before-lh",
@@ -3131,7 +3131,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RGR0WXXABW2QF74VXFD7SP.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RGR0WXXABW2QF74VXFD7SP.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__before-lh",
@@ -3154,7 +3154,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RH527826A5GTGJQC73M481.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-lh/01M6RH527826A5GTGJQC73M481.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__before-lh",
@@ -3177,7 +3177,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7D0QVMRWXJXXW1W0YYSBR.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7D0QVMRWXJXXW1W0YYSBR.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3199,7 +3199,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7H6P2FWQCQVRJ4V4V31M6.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7H6P2FWQCQVRJ4V4V31M6.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3220,7 +3220,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7M3A8SQ69RXZC9CH6683Q.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7M3A8SQ69RXZC9CH6683Q.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3242,7 +3242,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7TECY5KQSK1PG036AVK4K.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7TECY5KQSK1PG036AVK4K.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3264,7 +3264,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7ZFEFY0NXD54PBTVSB72B.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q7ZFEFY0NXD54PBTVSB72B.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3289,7 +3289,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q82EWMZWSJH082AY9AT7JC.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q82EWMZWSJH082AY9AT7JC.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3307,7 +3307,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q84GVYF7Z8GEFFSGM6Q82R.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q84GVYF7Z8GEFFSGM6Q82R.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3325,7 +3325,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q8631JAN9RD33SWDSTX6K4.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q8631JAN9RD33SWDSTX6K4.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3343,7 +3343,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q87W0960Q1S5R50F2E9W8X.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q87W0960Q1S5R50F2E9W8X.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3361,7 +3361,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q89VV9EMV9NX7FG9CVWXAP.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/before-h3/01M6Q89VV9EMV9NX7FG9CVWXAP.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__before-h3",
@@ -3379,7 +3379,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RR16XH90YGCHGKYWRDFDX4.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RR16XH90YGCHGKYWRDFDX4.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3397,7 +3397,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RR3X908120JQW2P7EJHTEH.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RR3X908120JQW2P7EJHTEH.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3415,7 +3415,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RR74SVC2XM8FZ4Y9RSESG1.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RR74SVC2XM8FZ4Y9RSESG1.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3433,7 +3433,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RR98QWQF0X50SD4VZYDNFS.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RR98QWQF0X50SD4VZYDNFS.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3451,7 +3451,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRC68ZE88H9Y55DMY3P76R.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRC68ZE88H9Y55DMY3P76R.jsonl",
     "task": "rw-7",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3471,7 +3471,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRF4C87F67T12S22NXH031.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRF4C87F67T12S22NXH031.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3496,7 +3496,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRJQWFXTFRKA6VRRBJTWEH.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRJQWFXTFRKA6VRRBJTWEH.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3518,7 +3518,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRRAHX6W66ZZX0KEDZANS9.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRRAHX6W66ZZX0KEDZANS9.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3540,7 +3540,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRXX3ECTQ333NVQW80JN4G.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RRXX3ECTQ333NVQW80JN4G.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3562,7 +3562,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RS36RCXTRZ8KKRW0K3EP9M.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-h3/01M6RS36RCXTRZ8KKRW0K3EP9M.jsonl",
     "task": "rw-7",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__after-h3",
@@ -3580,7 +3580,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RSFF6JAT01K7FJ9VGG327R.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RSFF6JAT01K7FJ9VGG327R.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__after-lh",
@@ -3608,7 +3608,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RSNYTJNEXSYPVQJCSY63FD.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RSNYTJNEXSYPVQJCSY63FD.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__after-lh",
@@ -3633,7 +3633,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RSX9X1SX1J9ETPFBB88Y1Q.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RSX9X1SX1J9ETPFBB88Y1Q.jsonl",
     "task": "lh-debug-green",
     "model": "cogito:8b",
     "cohort": "verdict-h__corpus__after-lh",
@@ -3656,7 +3656,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RT7KA5585737RP1S2XRZ92.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RT7KA5585737RP1S2XRZ92.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__after-lh",
@@ -3679,7 +3679,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RTMMXFEAYJ10MP7X6QYYWG.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RTMMXFEAYJ10MP7X6QYYWG.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__after-lh",
@@ -3702,7 +3702,7 @@
     }
   },
   {
-    "id": "/home/tylerbuell/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RTWP6JN6CV68QF2JWWMMKA.jsonl",
+    "id": "~/Documents/AIProjects/bench-corpora/2026-11-07/verdict-h/corpus/after-lh/01M6RTWP6JN6CV68QF2JWWMMKA.jsonl",
     "task": "lh-debug-green",
     "model": "qwen3:4b",
     "cohort": "verdict-h__corpus__after-lh",

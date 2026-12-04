@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run0/01M6J917CXN3Z26QP93RGGEY1D.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run0/01M6J917CXN3Z26QP93RGGEY1D.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -69,8 +69,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run1/01M6J95H7PX95XKKDKNPW207PK.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run1/01M6J95H7PX95XKKDKNPW207PK.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -96,8 +96,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run2/01M6J96XAM2EA0QAK8AR7BZZ5N.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run2/01M6J96XAM2EA0QAK8AR7BZZ5N.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -123,8 +123,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run3/01M6J9A9DJ94YFDHRA805NG62V.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run3/01M6J9A9DJ94YFDHRA805NG62V.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -152,8 +152,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run4/01M6J9EN45JG2TB443T8GW4E1K.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run4/01M6J9EN45JG2TB443T8GW4E1K.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-dropcall/qwen3_4b/ra-default/rw-2/run4",
       "failureModes": [
         "overlap-storm"
       ],

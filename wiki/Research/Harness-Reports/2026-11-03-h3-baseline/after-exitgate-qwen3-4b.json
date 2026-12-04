@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run0/01M6JEAYP6RKM4P1ZDNF3B5CKA.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run0/01M6JEAYP6RKM4P1ZDNF3B5CKA.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -67,8 +67,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run1/01M6JEBKCKDQCMH6Y3BMQSG590.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run1/01M6JEBKCKDQCMH6Y3BMQSG590.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -94,8 +94,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run2/01M6JECFH19PRNTNQJ2Q2J0PPJ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run2/01M6JECFH19PRNTNQJ2Q2J0PPJ.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -121,8 +121,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run3/01M6JECYC6RBQ3JB4B3DGHG2A3.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run3/01M6JECYC6RBQ3JB4B3DGHG2A3.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -148,8 +148,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run4/01M6JEH19FMRDZGMN7AMPF4Y01.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run4/01M6JEH19FMRDZGMN7AMPF4Y01.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-after-exitgate-qwen/qwen3_4b/ra-default/h3-todo-heavy/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

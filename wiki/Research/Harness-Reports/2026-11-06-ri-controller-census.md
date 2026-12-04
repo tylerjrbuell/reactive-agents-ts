@@ -7,7 +7,7 @@ tags: [reactive-intelligence, controller, census, spike, h3]
 
 # RI controller census (2026-11-06)
 
-Census of every reactive-intelligence (RI) controller evaluator and intervention handler. It covers 966 recorded runs: 930 H3 traces from the spike pack plus 36 lh-a0 long-horizon traces. Tiers: qwen3:4b (427 runs), cogito:8b (465), bonsai-2:27b (74). No live model runs. Scripts and raw output: `/home/tylerbuell/.claude/jobs/eaddf328/tmp/ri-census/` (`scan.ts`, `aggregate.ts`, `detail.ts`, `nearcap.ts`, `redirect-calls.ts`, `per-run.jsonl`, `*.txt`).
+Census of every reactive-intelligence (RI) controller evaluator and intervention handler. It covers 966 recorded runs: 930 H3 traces from the spike pack plus 36 lh-a0 long-horizon traces. Tiers: qwen3:4b (427 runs), cogito:8b (465), bonsai-2:27b (74). No live model runs. Scripts and raw output: `~/.claude/jobs/eaddf328/tmp/ri-census/` (`scan.ts`, `aggregate.ts`, `detail.ts`, `nearcap.ts`, `redirect-calls.ts`, `per-run.jsonl`, `*.txt`).
 
 **Cohort caveat.** Every trace predates both of today's fixes. The lh-a0 traces are at `afbac9af7`, before `78ac7bd79`; all H3 traces are older. The census therefore shows pre-fix behavior for the near-cap early stop (`78ac7bd79`) and the tool-failure redirect (`fa3e33b7b`). No post-fix cohort exists.
 

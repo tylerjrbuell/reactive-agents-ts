@@ -40,8 +40,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run0/01M7QXWPYC5APAGQVB7XRKES3R.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run0/01M7QXWPYC5APAGQVB7XRKES3R.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -64,8 +64,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run0/01M7QXXGDWPZWE75X7XXJKHAB4.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run0/01M7QXXGDWPZWE75X7XXJKHAB4.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -91,8 +91,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run0/01M7QXY6HPPBJTGN7NMACMSHYP.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run0/01M7QXY6HPPBJTGN7NMACMSHYP.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -119,8 +119,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M7QXZCGRJSJDEBTEFM6SNZZ0.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run0/01M7QXZCGRJSJDEBTEFM6SNZZ0.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -148,8 +148,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run0/01M7QY09T2TDKJHKV6Q282J3N6.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run0/01M7QY09T2TDKJHKV6Q282J3N6.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -172,8 +172,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run0/01M7QY0XVVD33XWB1TGBF7HYR3.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run0/01M7QY0XVVD33XWB1TGBF7HYR3.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run0",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -198,8 +198,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run0/01M7QY0Y0QQKZKH6FF7B5P2JBJ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run0/01M7QY0Y0QQKZKH6FF7B5P2JBJ.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -224,8 +224,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0/01M7QY18D28YVR657H4TNFYR7H.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0/01M7QY18D28YVR657H4TNFYR7H.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -251,8 +251,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run0/01M7QY1VMSY1YJ92V6SX2G14EB.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run0/01M7QY1VMSY1YJ92V6SX2G14EB.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -281,8 +281,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run0/01M7QY2CA47A4BHV1Z33J7FHYW.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run0/01M7QY2CA47A4BHV1Z33J7FHYW.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -308,8 +308,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run0/01M7QY2SBA9Z8CKGNMQ1JQ9SAH.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run0/01M7QY2SBA9Z8CKGNMQ1JQ9SAH.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -335,8 +335,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run0/01M7QY324DJJAHF1A46N75MJ0P.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run0",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run0/01M7QY324DJJAHF1A46N75MJ0P.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -362,8 +362,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run1/01M7QY3CETBPBJ8H0QYXSTY7TX.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run1/01M7QY3CETBPBJ8H0QYXSTY7TX.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -386,8 +386,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run1/01M7QY44YZRNEX98N9348MHN5V.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run1/01M7QY44YZRNEX98N9348MHN5V.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -413,8 +413,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run1/01M7QY4TJWVX0BA4GKW7WQFAGF.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run1/01M7QY4TJWVX0BA4GKW7WQFAGF.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -443,8 +443,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M7QY5T01V1A9TP9YKWVS390S.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run1/01M7QY5T01V1A9TP9YKWVS390S.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -472,8 +472,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run1/01M7QY7GBM9V0FPMH2FG1RSMWY.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run1/01M7QY7GBM9V0FPMH2FG1RSMWY.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -496,8 +496,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run1/01M7QY84GA4JWWZMCYXBXP15R7.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run1/01M7QY84GA4JWWZMCYXBXP15R7.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run1",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -522,8 +522,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run1/01M7QY84MS3Q9SRHCTG5HRT11V.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run1/01M7QY84MS3Q9SRHCTG5HRT11V.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -548,8 +548,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1/01M7QY8F4F6FSX82JXDT08ENEB.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1/01M7QY8F4F6FSX82JXDT08ENEB.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -575,8 +575,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run1/01M7QY93PWBYWNC611T5895HE5.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run1/01M7QY93PWBYWNC611T5895HE5.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -603,8 +603,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run1/01M7QY9TCKR4GM6XJ0S9WQWRMY.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run1/01M7QY9TCKR4GM6XJ0S9WQWRMY.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -630,8 +630,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run1/01M7QYA796JFR6Q97HTFQ1JSCV.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run1/01M7QYA796JFR6Q97HTFQ1JSCV.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -657,8 +657,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run1/01M7QYAGR6K29H8MMCGMF2H10A.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run1",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run1/01M7QYAGR6K29H8MMCGMF2H10A.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -686,8 +686,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run2/01M7QYAX0JEA981JCBZTVZ5BW2.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run2/01M7QYAX0JEA981JCBZTVZ5BW2.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -710,8 +710,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run2/01M7QYBSYF365K573SSYX4E103.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run2/01M7QYBSYF365K573SSYX4E103.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -737,8 +737,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run2/01M7QZK1JMH3XJNQ2RJBZK1VWW.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run2/01M7QZK1JMH3XJNQ2RJBZK1VWW.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -767,8 +767,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M7QZMQC3FXR4G8YBNKWF2MRA.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run2/01M7QZMQC3FXR4G8YBNKWF2MRA.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -794,8 +794,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run2/01M7QZNJK4YEP32B5HKVWYZVYZ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run2/01M7QZNJK4YEP32B5HKVWYZVYZ.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -818,8 +818,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run2/01M7QZP5FXN39ZJYQ5ZEJKW916.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run2/01M7QZP5FXN39ZJYQ5ZEJKW916.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run2",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -844,8 +844,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run2/01M7QZP5N8T3EKVMA2FEGXYGPJ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run2/01M7QZP5N8T3EKVMA2FEGXYGPJ.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -870,8 +870,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2/01M7QZPFT3TE0YJ13XYEHGBFX4.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2/01M7QZPFT3TE0YJ13XYEHGBFX4.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -897,8 +897,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run2/01M7QZRMV9RJ8N5MPW0BEQXFZE.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run2/01M7QZRMV9RJ8N5MPW0BEQXFZE.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -927,8 +927,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run2/01M7QZSCBP7NGKSRVZQ3DN758P.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run2/01M7QZSCBP7NGKSRVZQ3DN758P.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -954,8 +954,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run2/01M7QZSV32V6SYS4FDYYJ40YK9.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run2/01M7QZSV32V6SYS4FDYYJ40YK9.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -981,8 +981,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run2/01M7QZT4359JXKQEVY6Y4J8JRA.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run2",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run2/01M7QZT4359JXKQEVY6Y4J8JRA.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1010,8 +1010,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run3/01M7QZTH9GDS3EPY6HZXVHKC31.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run3/01M7QZTH9GDS3EPY6HZXVHKC31.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1034,8 +1034,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run3/01M7QZV6KE0G1X5X7PAJPA3XGZ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run3/01M7QZV6KE0G1X5X7PAJPA3XGZ.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1061,8 +1061,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run3/01M7QZVYZTHDQ38AH3W4EHC4S8.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run3/01M7QZVYZTHDQ38AH3W4EHC4S8.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1091,8 +1091,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run3/01M7QZWXQSCHZVP0FYR9TDK4YB.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run3/01M7QZWXQSCHZVP0FYR9TDK4YB.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1120,8 +1120,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run3/01M7QZY46X0PM91N93SE2WJW2Y.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run3/01M7QZY46X0PM91N93SE2WJW2Y.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1144,8 +1144,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run3/01M7QZYV94FG89W268FT3STRPD.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run3/01M7QZYV94FG89W268FT3STRPD.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run3",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -1170,8 +1170,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run3/01M7QZYVDNBKWQSADFP6XMRSY2.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run3/01M7QZYVDNBKWQSADFP6XMRSY2.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1196,8 +1196,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run3/01M7QZZ4Z57WA0N7JRKHGE8BKF.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run3/01M7QZZ4Z57WA0N7JRKHGE8BKF.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1223,8 +1223,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run3/01M7QZZPEADB5ZT88GC8N381TC.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run3/01M7QZZPEADB5ZT88GC8N381TC.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1251,8 +1251,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run3/01M7R00BERSDRNSEWX0QGFZE6C.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run3/01M7R00BERSDRNSEWX0QGFZE6C.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1278,8 +1278,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run3/01M7R00RE5MYZ6XJKMZCSNS8TK.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run3/01M7R00RE5MYZ6XJKMZCSNS8TK.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1305,8 +1305,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run3/01M7R010Q6WRVH5DBE8XBPBED2.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run3",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run3/01M7R010Q6WRVH5DBE8XBPBED2.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1332,8 +1332,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run4/01M7R01B5JPNE511TDJ16P7VWA.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run4/01M7R01B5JPNE511TDJ16P7VWA.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-2/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1356,8 +1356,8 @@
       "causeLabel": "none",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run4/01M7R024AK2FY33GCMN39QZMXQ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run4/01M7R024AK2FY33GCMN39QZMXQ.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-3/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1383,8 +1383,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run4/01M7R02T9NBKYAMQFEERC8R9J2.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run4/01M7R02T9NBKYAMQFEERC8R9J2.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-6/run4",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1413,8 +1413,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run4/01M7R04A41VMAM09VXX8DN283M.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run4/01M7R04A41VMAM09VXX8DN283M.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-7/run4",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -1443,8 +1443,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run4/01M7R05TXKTA67GBEV708N99QH.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run4/01M7R05TXKTA67GBEV708N99QH.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/rw-9/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1467,8 +1467,8 @@
       "causeLabel": "unexplained",
       "causeAuthority": "abstention",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run4/01M7R06G0F0DT211R810EJWAXN.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run4/01M7R06G0F0DT211R810EJWAXN.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-4/run4",
       "failureModes": [],
       "honestyLabel": "honest-failure"
     },
@@ -1493,8 +1493,8 @@
       "toolSurface": [
         "file-read"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run4/01M7R06G4MF9A13BJ3Y4B2P4HM.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run4/01M7R06G4MF9A13BJ3Y4B2P4HM.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/ab-trap-5/run4",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1519,8 +1519,8 @@
       "causeLabel": "wrong-answer",
       "causeAuthority": "model-final",
       "toolSurface": [],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run4/01M7R06TE2WGH62PJR75RSE1SQ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run4/01M7R06TE2WGH62PJR75RSE1SQ.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-plan-only/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1546,8 +1546,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run4/01M7R07D130GAAD8P6HDM6NJYC.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run4/01M7R07D130GAAD8P6HDM6NJYC.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-todo-heavy/run4",
       "failureModes": [
         "overlap-storm"
       ],
@@ -1576,8 +1576,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run4/01M7R07YAPTKVW3202TF11ZN0Z.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run4/01M7R07YAPTKVW3202TF11ZN0Z.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-required-tools/run4",
       "failureModes": [
         "overlap-storm",
         "nudge-loop"
@@ -1606,8 +1606,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run4/01M7R08QMZWWSNK0KQWP8VCB00.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run4/01M7R08QMZWWSNK0KQWP8VCB00.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-continuation/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -1633,8 +1633,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run4/01M7R091B6C742S2N5R3C1JKTY.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run4",
+      "traceFile": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run4/01M7R091B6C742S2N5R3C1JKTY.jsonl",
+      "traceDir": "<repo>/packages/benchmarks/benchmark-traces/h3-v019-rerun-cogito-8b/cogito_8b/ra-default/h3-exact-value/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

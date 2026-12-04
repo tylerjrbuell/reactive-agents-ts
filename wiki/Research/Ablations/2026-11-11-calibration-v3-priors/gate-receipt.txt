@@ -21,4 +21,4 @@ LIFT GATE · candidate vs committed
   AGGREGATE  -2.0pp · 1.9% billed tok · tiers=2
   DECISION: OPT-IN — OPT-IN · 2 tier(s) · -2.0pp lift · 1.9% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)
 activations (candidate runs with >=1 forced request): 36
-Recorded to improvement ledger: /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/improvement-ledger.json (44 entries)
+Recorded to improvement ledger: <repo>/wiki/Research/Harness-Reports/improvement-ledger.json (44 entries)

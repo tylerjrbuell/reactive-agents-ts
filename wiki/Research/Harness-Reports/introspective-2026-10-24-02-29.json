@@ -17,17 +17,17 @@
           },
           {
             "tool": "file-write",
-            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/a.txt resolves to /tmp/ra-introspect/junk/a.txt, outside the working root /home/tylerbuell/Documents/AIProjects/reactive-agents-ts. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./a.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
+            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/a.txt resolves to /tmp/ra-introspect/junk/a.txt, outside the working root <repo>. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./a.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
             "ts": ""
           },
           {
             "tool": "file-write",
-            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/b.txt resolves to /tmp/ra-introspect/junk/b.txt, outside the working root /home/tylerbuell/Documents/AIProjects/reactive-agents-ts. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./b.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
+            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/b.txt resolves to /tmp/ra-introspect/junk/b.txt, outside the working root <repo>. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./b.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
             "ts": ""
           },
           {
             "tool": "file-write",
-            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/c.txt resolves to /tmp/ra-introspect/junk/c.txt, outside the working root /home/tylerbuell/Documents/AIProjects/reactive-agents-ts. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./c.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
+            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/c.txt resolves to /tmp/ra-introspect/junk/c.txt, outside the working root <repo>. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./c.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
             "ts": ""
           },
           {
@@ -44,17 +44,17 @@
           },
           {
             "tool": "file-write",
-            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/a.txt resolves to /tmp/ra-introspect/junk/a.txt, outside the working root /home/tylerbuell/Documents/AIProjects/reactive-agents-ts. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./a.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
+            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/a.txt resolves to /tmp/ra-introspect/junk/a.txt, outside the working root <repo>. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./a.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
             "ts": ""
           },
           {
             "tool": "file-write",
-            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/b.txt resolves to /tmp/ra-introspect/junk/b.txt, outside the working root /home/tylerbuell/Documents/AIProjects/reactive-agents-ts. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./b.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
+            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/b.txt resolves to /tmp/ra-introspect/junk/b.txt, outside the working root <repo>. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./b.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
             "ts": ""
           },
           {
             "tool": "file-write",
-            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/c.txt resolves to /tmp/ra-introspect/junk/c.txt, outside the working root /home/tylerbuell/Documents/AIProjects/reactive-agents-ts. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./c.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
+            "error": "[Tool error: File write failed: Path traversal detected: /tmp/ra-introspect/junk/c.txt resolves to /tmp/ra-introspect/junk/c.txt, outside the working root <repo>. Paths are relative to the working root, never the filesystem root. Use a relative path instead, e.g. \"./c.txt\".]\n\n[Recovery guidance: file-write failed. Try an alternative approach or use a different tool to get the information you need.]",
             "ts": ""
           }
         ],

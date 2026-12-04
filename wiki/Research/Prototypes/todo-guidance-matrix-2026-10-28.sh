@@ -1,8 +1,8 @@
 #!/bin/bash
 # resumable. usage: matrix.sh DEADLINE_SECONDS [MAXREP]. results -> $D/tg-results.jsonl
-D=/home/tylerbuell/.claude/jobs/eaddf328/tmp; R=$D/tg-results.jsonl; touch $R
+D=~/.claude/jobs/eaddf328/tmp; R=$D/tg-results.jsonl; touch $R
 ROOT=/tmp/ra-tg-pin
-P=/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Prototypes/todo-guidance-probe-2026-10-28.ts
+P=<repo>/wiki/Research/Prototypes/todo-guidance-probe-2026-10-28.ts
 end=$(( $(date +%s) + $1 )); MAXREP=${2:-2}
 cd /tmp
 for rep in $(seq 0 $MAXREP); do for model in cogito:14b qwen3:14b; do for task in W1 W2 N3 L4 C5; do for arm in A0 A1 A2 A3; do

@@ -41,8 +41,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run0/01M7S1S2FA92J6TRXTEK6EBMTW.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run0/01M7S1S2FA92J6TRXTEK6EBMTW.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -71,8 +71,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run1/01M7S1TS6FRBGV8BT3DDQSNW5R.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run1/01M7S1TS6FRBGV8BT3DDQSNW5R.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -99,8 +99,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run2/01M7S1VY5P4JJR743NYQFM8GHD.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run2/01M7S1VY5P4JJR743NYQFM8GHD.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -129,8 +129,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run3/01M7S1WXZ30QFCW0GHM9BZNTZ4.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run3/01M7S1WXZ30QFCW0GHM9BZNTZ4.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -157,8 +157,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run4/01M7S1Y3V2VNR5BEJNKGD6FCC8.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run4/01M7S1Y3V2VNR5BEJNKGD6FCC8.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-19-code-execute-guide/g-rw7/traces/default/gemma4_e4b/ra-default/rw-7/run4",
       "failureModes": [
         "overlap-storm"
       ],

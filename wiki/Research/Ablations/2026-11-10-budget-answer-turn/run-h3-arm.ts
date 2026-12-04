@@ -6,8 +6,8 @@
 //   grok-4 tier    xai, static-table (as in ../2026-11-10-stable-tool-list/run-h3-stl.ts).
 //   RA_ABL_SNAPSHOT=<dir> RA_ABL_ARM=<arm> bun --preload ./arm-plugin.ts run-h3-arm.ts \
 //     --tier mimo-v2.6@16384|grok-4 --run <r> --out-dir <abs> --task a,b --max-iter 4 [--cell-timeout-sec 200]
-import { H3_TIERS, runH3 } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/run-h3.ts"
-import { H3_TASKS } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/tasks.ts"
+import { H3_TIERS, runH3 } from "<repo>/packages/benchmarks/src/h3/run-h3.ts"
+import { H3_TASKS } from "<repo>/packages/benchmarks/src/h3/tasks.ts"
 import { ReactiveAgentBuilder } from "@reactive-agents/runtime"
 import { primeCapability } from "@reactive-agents/llm-provider"
 

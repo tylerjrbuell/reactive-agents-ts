@@ -972,7 +972,7 @@
       "llmCalls": 7,
       "verifierVerdict": "pass",
       "runId": "01M7QK7N46ZHMRPSSTPDP1738S",
-      "tracePath": "/home/tylerbuell/.reactive-agents/traces/01M7QK7N46ZHMRPSSTPDP1738S.jsonl",
+      "tracePath": "~/.reactive-agents/traces/01M7QK7N46ZHMRPSSTPDP1738S.jsonl",
       "entropyTrace": [
         {
           "iteration": 0,

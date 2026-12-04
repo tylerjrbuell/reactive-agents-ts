@@ -21,12 +21,12 @@ The mechanism ran only where the planner fanned out (bonsai). The qwen3:4b and c
 
 ## Setup
 
-- Code: dev HEAD `d864d50a3` (contains `af71e15b3`), isolated worktree `/home/tylerbuell/.claude/jobs/eaddf328/tmp/wt-h3`. The main checkout had uncommitted reasoning/core/trace WIP, so it was not used. `@reactive-agents/reasoning` dist was rebuilt in the worktree. The dist contains the guard.
+- Code: dev HEAD `d864d50a3` (contains `af71e15b3`), isolated worktree `~/.claude/jobs/eaddf328/tmp/wt-h3`. The main checkout had uncommitted reasoning/core/trace WIP, so it was not used. `@reactive-agents/reasoning` dist was rebuilt in the worktree. The dist contains the guard.
 - Flags: `--task h3-plan-only --k 3 --budget-sec 585 --cell-timeout-sec 150 --start-margin-sec 100`. Cell cap matches the baselines.
 - Baseline arm: no toggle exists for the split (it is unconditional in `repairGeneratedPlan` / blueprint). The before-arm is therefore the prior results: bonsai `2026-11-06-bonsai-27b-full-h3` at `b52d3f9f5` (ledger entry 26), and qwen3:4b/cogito:8b `2026-11-06-6a6a-batch-full-h3` at `6a6a7f4d5`.
 - Confound: the before and after arms differ by every commit in between, including the Phase 4 typed-parts work, not only the split. For bonsai the attribution still holds: the guard fired in 3/3 runs, and each split plan wrote the correct per-file content. For the other tiers, nothing is attributable to the split.
 - Ollama: no models resident at start. Tiers ran one at a time.
-- Traces (local only): `/home/tylerbuell/.claude/jobs/eaddf328/tmp/h3-fanout/traces-{bonsai,qwen3-4b,cogito-8b}/`.
+- Traces (local only): `~/.claude/jobs/eaddf328/tmp/h3-fanout/traces-{bonsai,qwen3-4b,cogito-8b}/`.
 
 ## Verdicts (verbatim `h3/verdict.ts`, `--reason model:had-evidence-wrong-output --mechanism plan-fanout-split`)
 

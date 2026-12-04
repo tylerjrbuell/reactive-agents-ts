@@ -40,8 +40,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run0/01M6QY961WTGRT8GDQS5AQQQ37.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run0",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run0/01M6QY961WTGRT8GDQS5AQQQ37.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run0",
       "failureModes": [
         "overlap-storm"
       ],
@@ -69,8 +69,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run1/01M6QY9NBFPAADZV0F5DCKS19X.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run1",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run1/01M6QY9NBFPAADZV0F5DCKS19X.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -98,8 +98,8 @@
         "file-write",
         "recall"
       ],
-      "traceFile": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run2/01M6QYA46ETP6PJSQGT8EA1S1E.jsonl",
-      "traceDir": "/home/tylerbuell/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run2",
+      "traceFile": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run2/01M6QYA46ETP6PJSQGT8EA1S1E.jsonl",
+      "traceDir": "~/.claude/jobs/eaddf328/tmp/pae/traces-h3-cogito_8b-a3/cogito_8b/ra-default_loopProgressAware_progressAwareExit/h3-todo-heavy/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

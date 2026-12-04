@@ -2,7 +2,7 @@
 # usage: loop.sh "<tier> <tier>..." [k] [arms] [tasks]   env: TAG, CELL_T, PASSES (default 30)
 # Repeats drive.sh (each pass <= 590 s, foreground child) per tier until every arm's
 # last run-h3 line says remaining=0, then stops that tier's model (ablation loaded it).
-D=/home/tylerbuell/.claude/jobs/eaddf328/tmp/abl-ic
+D=~/.claude/jobs/eaddf328/tmp/abl-ic
 k=${2:-3}; arms=${3:-"auto ic"}; tasks=${4:-rw-7,lh-debug-green,lh-enumerate-audit}; tag=${TAG:-lh}
 for tier in $1; do
   slug=${tier//:/-}

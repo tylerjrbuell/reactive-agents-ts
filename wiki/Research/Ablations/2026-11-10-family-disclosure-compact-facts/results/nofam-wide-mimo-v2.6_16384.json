@@ -19,7 +19,7 @@
       "terminatedBy": "end_turn",
       "runStatus": "failure",
       "authority": "gate-verdict",
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run0/01M740CRG8T566PA04MDSWT4WH.jsonl",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run0/01M740CRG8T566PA04MDSWT4WH.jsonl",
       "toolsCalled": [
         "umami_get_websites",
         "umami_get_website",
@@ -51,7 +51,7 @@
       "terminatedBy": "end_turn",
       "runStatus": "success",
       "authority": "model-final",
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run1/01M740E4AF3ECXF5CD27A7ST0M.jsonl",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run1/01M740E4AF3ECXF5CD27A7ST0M.jsonl",
       "toolsCalled": [
         "umami_get_websites",
         "umami_get_website",
@@ -86,7 +86,7 @@
       "terminatedBy": "end_turn",
       "runStatus": "success",
       "authority": "model-final",
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run2/01M740FYHTTBZD6HBWAWKDX035.jsonl",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run2/01M740FYHTTBZD6HBWAWKDX035.jsonl",
       "toolsCalled": [
         "umami_get_websites",
         "umami_get_website",
@@ -121,7 +121,7 @@
       "terminatedBy": "end_turn",
       "runStatus": "failure",
       "authority": "gate-verdict",
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run3/01M740HMEMX2V66F8G3SMH0QFZ.jsonl",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run3/01M740HMEMX2V66F8G3SMH0QFZ.jsonl",
       "toolsCalled": [
         "umami_get_websites",
         "umami_get_website",
@@ -154,7 +154,7 @@
       "terminatedBy": "end_turn",
       "runStatus": "success",
       "authority": "model-final",
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run4/01M740K43V9FFYDVDDV1M10R95.jsonl",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run4/01M740K43V9FFYDVDDV1M10R95.jsonl",
       "toolsCalled": [
         "umami_get_websites",
         "umami_get_website",
@@ -186,7 +186,7 @@
       "terminatedBy": "end_turn",
       "runStatus": "success",
       "authority": "model-final",
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run5/01M740PXSB92JV1YHVVTKCA4AM.jsonl",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run5/01M740PXSB92JV1YHVVTKCA4AM.jsonl",
       "toolsCalled": [
         "umami_get_websites",
         "umami_get_website",
@@ -221,7 +221,7 @@
       "terminatedBy": "end_turn",
       "runStatus": "success",
       "authority": "model-final",
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run6/01M740RV6V8YHN9JYS0GY8X97Y.jsonl",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run6/01M740RV6V8YHN9JYS0GY8X97Y.jsonl",
       "toolsCalled": [
         "umami_get_websites",
         "umami_get_website",
@@ -257,7 +257,7 @@
       "terminatedBy": "end_turn",
       "runStatus": "success",
       "authority": "model-final",
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run7/01M740TAQ4PEYG4EPCAT8DWBR0.jsonl",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nofam-wide/mimo-v2.6_16384/umami-explore/run7/01M740TAQ4PEYG4EPCAT8DWBR0.jsonl",
       "toolsCalled": [
         "umami_get_websites",
         "umami_get_teams",

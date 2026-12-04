@@ -2,8 +2,8 @@
 // (5) callConstraintNote change anything? Runs the frozen tree's own functions (per arm).
 //   RA_ABL_SNAPSHOT=<dir> RA_ABL_ARM=<arm> bun --preload ./arm-plugin.ts census.ts
 import { builtinTools } from "@reactive-agents/tools"
-import { H3_TASKS } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/benchmarks/src/h3/tasks.ts"
-import { namedToolFamily, callConstraintNote, formatToolSchemaCompact, type ToolSchema } from "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/packages/reasoning/src/kernel/capabilities/attend/tool-formatting.ts"
+import { H3_TASKS } from "<repo>/packages/benchmarks/src/h3/tasks.ts"
+import { namedToolFamily, callConstraintNote, formatToolSchemaCompact, type ToolSchema } from "<repo>/packages/reasoning/src/kernel/capabilities/attend/tool-formatting.ts"
 
 const builtins: ToolSchema[] = builtinTools.map((b) => ({ name: b.definition.name, description: b.definition.description, parameters: b.definition.parameters }) as ToolSchema)
 console.log("== (5) callConstraintNote over builtins (non-empty only)")

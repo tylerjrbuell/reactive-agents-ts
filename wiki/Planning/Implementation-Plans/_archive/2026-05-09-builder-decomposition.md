@@ -61,9 +61,9 @@ Mapped from a structural audit of the current 6,232-LOC file. Line numbers will 
 The known `replayCommand --json` flake in the diagnose package can mask a regression: if a W25 task breaks something but the flake happens to pass that run, the orchestrator sees `5032 pass / 0 fail` and lets a real regression through. Pin the protocol:
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts && bun test 2>&1 | tail -5
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts && bun test packages/diagnose/tests/diagnose.test.ts 2>&1 | tail -5
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts && bun run build 2>&1 | tail -10
+cd <repo> && bun test 2>&1 | tail -5
+cd <repo> && bun test packages/diagnose/tests/diagnose.test.ts 2>&1 | tail -5
+cd <repo> && bun run build 2>&1 | tail -10
 ```
 
 **Acceptance criteria:**

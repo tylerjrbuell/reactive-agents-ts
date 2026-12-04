@@ -10,7 +10,7 @@
     "outputChars": 1969,
     "coinsPriced": 4,
     "hasMarkdownHeading": false,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/reflexion/run0/01M7S270TSHQ3PHV9CF8Y8VXV9.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/reflexion/run0/01M7S270TSHQ3PHV9CF8Y8VXV9.jsonl"
   },
   {
     "strategy": "tree-of-thought",
@@ -23,7 +23,7 @@
     "outputChars": 2255,
     "coinsPriced": 4,
     "hasMarkdownHeading": true,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/tree-of-thought/run0/01M7S2776T6FRDDK8FBPZRCAP9.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/tree-of-thought/run0/01M7S2776T6FRDDK8FBPZRCAP9.jsonl"
   },
   {
     "strategy": "code-action",
@@ -36,7 +36,7 @@
     "outputChars": 4241,
     "coinsPriced": 4,
     "hasMarkdownHeading": true,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/code-action/run0/01M7S282Y3CBF1AP9M646MMPPD.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/code-action/run0/01M7S282Y3CBF1AP9M646MMPPD.jsonl"
   },
   {
     "strategy": "direct",
@@ -49,7 +49,7 @@
     "outputChars": 2081,
     "coinsPriced": 4,
     "hasMarkdownHeading": true,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/direct/run0/01M7S287GSET8Y0TFE5VMK1578.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/direct/run0/01M7S287GSET8Y0TFE5VMK1578.jsonl"
   },
   {
     "strategy": "plan-execute-reflect",
@@ -62,7 +62,7 @@
     "outputChars": 3183,
     "coinsPriced": 4,
     "hasMarkdownHeading": true,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/plan-execute-reflect/run0/01M7S28D8S3W18R57CPCCFMZ89.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/plan-execute-reflect/run0/01M7S28D8S3W18R57CPCCFMZ89.jsonl"
   },
   {
     "strategy": "reflexion",
@@ -75,7 +75,7 @@
     "outputChars": 1742,
     "coinsPriced": 4,
     "hasMarkdownHeading": true,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/reflexion/run1/01M7S28RK76JSD3PRHTB7M542J.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/reflexion/run1/01M7S28RK76JSD3PRHTB7M542J.jsonl"
   },
   {
     "strategy": "tree-of-thought",
@@ -88,7 +88,7 @@
     "outputChars": 0,
     "coinsPriced": 0,
     "hasMarkdownHeading": false,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/tree-of-thought/run1/01M7S29FXP6AMB9SJND37DNV14.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/tree-of-thought/run1/01M7S29FXP6AMB9SJND37DNV14.jsonl"
   },
   {
     "strategy": "code-action",
@@ -101,7 +101,7 @@
     "outputChars": 4831,
     "coinsPriced": 4,
     "hasMarkdownHeading": true,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/code-action/run1/01M7S2ACD6Z3M88P9SK19S263Z.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/code-action/run1/01M7S2ACD6Z3M88P9SK19S263Z.jsonl"
   },
   {
     "strategy": "direct",
@@ -114,7 +114,7 @@
     "outputChars": 1581,
     "coinsPriced": 4,
     "hasMarkdownHeading": true,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/direct/run1/01M7S2AFVEB723NMVEZ4YTNDXA.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/direct/run1/01M7S2AFVEB723NMVEZ4YTNDXA.jsonl"
   },
   {
     "strategy": "plan-execute-reflect",
@@ -127,6 +127,6 @@
     "outputChars": 2912,
     "coinsPriced": 4,
     "hasMarkdownHeading": true,
-    "traceFile": "/home/tylerbuell/h3-traces-ssw/strat-cand/plan-execute-reflect/run1/01M7S2ANCM6PW4P3G0Y91EFAMP.jsonl"
+    "traceFile": "~/h3-traces-ssw/strat-cand/plan-execute-reflect/run1/01M7S2ANCM6PW4P3G0Y91EFAMP.jsonl"
   }
 ]

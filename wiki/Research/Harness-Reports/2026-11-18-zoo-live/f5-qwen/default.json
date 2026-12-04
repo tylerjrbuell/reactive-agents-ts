@@ -40,8 +40,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run0/01M7RACMVZBX02WF49P2SK3PNM.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run0",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run0/01M7RACMVZBX02WF49P2SK3PNM.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -67,8 +67,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run1/01M7RAF1PGHV4Q0Y4V60Z9T5DP.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run1",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run1/01M7RAF1PGHV4Q0Y4V60Z9T5DP.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run1",
       "failureModes": [
         "overlap-storm"
       ],
@@ -96,8 +96,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run2/01M7RAHN62R97QHGFBGE894VV4.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run2",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run2/01M7RAHN62R97QHGFBGE894VV4.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run2",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -123,8 +123,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run3/01M7RANZG5742GC3A9S2DFDY2D.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run3",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run3/01M7RANZG5742GC3A9S2DFDY2D.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run3",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -150,8 +150,8 @@
         "file-read",
         "file-write"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run4/01M7RAR6Q4F1MKS3FDNFBGWABG.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run4",
+      "traceFile": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run4/01M7RAR6Q4F1MKS3FDNFBGWABG.jsonl",
+      "traceDir": "<repo>/wiki/Research/Harness-Reports/2026-11-18-zoo-live/f5-qwen/traces/default/qwen3_4b/ra-default/rw-6/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

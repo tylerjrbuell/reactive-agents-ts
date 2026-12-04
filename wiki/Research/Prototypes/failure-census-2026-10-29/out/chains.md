@@ -54,7 +54,7 @@
   - saw: tools=['web-search', 'http-get', 'file-read', 'file-write', 'file-edit', 'grep', 'code-execute', 'gh-cli', 'recall', 'discover-tools']; guidance=none
   - did: calls=0 (errors none); iters=1
   - harness: guards={'terminal_decision:end_turn': 1}; signals=none
-  - delivered: failure/abstained: Convert the Image**:    - Open your terminal and run the following command:      ```bash      convert /home/tylerbuell/Pictures/Screenshots/cortex-chat-session.
+  - delivered: failure/abstained: Convert the Image**:    - Open your terminal and run the following command:      ```bash      convert ~/Pictures/Screenshots/cortex-chat-session.
 - **01M566ZYAN56CHS60F3TSNVW16** `qwen3.5` (trash-traces) ROOT=PROTOCOL: arg/schema errors (param names, required, enum, unknown tool) | symptoms=['R03_repeat_identical_call', 'R07_stall_deliverable_terminal', 'R08_harness_synthesis_or_deliverable', 'R10_continuation_intent_output']
   - saw: tools=['file-read', 'list-directory', 'file-edit', 'grep', 'code-execute', 'gws-cli', 'shell-execute', 'recall']; guidance=actReminder,gatherDedup
   - did: calls=6 (errors {'enum-violation': 1}); iters=6

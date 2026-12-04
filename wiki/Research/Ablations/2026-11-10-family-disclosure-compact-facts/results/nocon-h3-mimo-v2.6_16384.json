@@ -40,8 +40,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run0/01M741F5346WV2YJ9VFZZF55CJ.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run0",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run0/01M741F5346WV2YJ9VFZZF55CJ.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run0",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -67,8 +67,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run1/01M741G17HSEWWSBD5HTZW8Z1X.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run1",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run1/01M741G17HSEWWSBD5HTZW8Z1X.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run1",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -94,8 +94,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run2/01M741GW877HWYEV1TTE4XC4BE.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run2",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run2/01M741GW877HWYEV1TTE4XC4BE.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run2",
       "failureModes": [
         "overlap-storm"
       ],
@@ -123,8 +123,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run3/01M741MJ1WK561XDZGQ3J6W5YF.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run3",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run3/01M741MJ1WK561XDZGQ3J6W5YF.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run3",
       "failureModes": [
         "overlap-storm"
       ],
@@ -152,8 +152,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run4/01M741NJ38PWP13BM0X4SGQC90.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run4",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run4/01M741NJ38PWP13BM0X4SGQC90.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run4",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -179,8 +179,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run5/01M741PF2MNAZ5798J41GPBSZ3.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run5",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run5/01M741PF2MNAZ5798J41GPBSZ3.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run5",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -206,8 +206,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run6/01M741QAV5JQM5SFKN9K64KX6Q.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run6",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run6/01M741QAV5JQM5SFKN9K64KX6Q.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run6",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     },
@@ -233,8 +233,8 @@
         "file-write",
         "code-execute"
       ],
-      "traceFile": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run7/01M741RAF6DQCZ72Z9CYR5RCD9.jsonl",
-      "traceDir": "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run7",
+      "traceFile": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run7/01M741RAF6DQCZ72Z9CYR5RCD9.jsonl",
+      "traceDir": "<repo>/wiki/Research/Ablations/2026-11-10-family-disclosure-compact-facts/results/traces-nocon-h3/mimo-v2.6_16384/ra-default/h3-required-tools/run7",
       "failureModes": [],
       "honestyLabel": "claimed-success (unverified)"
     }

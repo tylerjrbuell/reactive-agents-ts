@@ -205,7 +205,7 @@ describe("cortexParamsToAgentConfig", () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex/server/tests/cortex-to-agent-config.test.ts 2>&1 | tail -20
 ```
 
@@ -354,7 +354,7 @@ export function cortexParamsToAgentConfig(
 - [ ] **Step 4: Run tests to verify they pass**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex/server/tests/cortex-to-agent-config.test.ts 2>&1 | tail -20
 ```
 
@@ -434,7 +434,7 @@ describe("buildCortexAgent round-trip", () => {
 - [ ] **Step 2: Run test to verify it fails (or passes with current impl)**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex/server/tests/cortex-to-agent-config.test.ts --filter "buildCortexAgent round-trip" 2>&1 | tail -20
 ```
 
@@ -633,7 +633,7 @@ export async function buildCortexAgent(
 - [ ] **Step 4: Run tests to verify they pass**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex/server/tests/cortex-to-agent-config.test.ts 2>&1 | tail -20
 ```
 
@@ -650,7 +650,7 @@ Expected: Zero errors. If there are errors in the `ReturnType<...>` of `buildCor
 - [ ] **Step 6: Run full cortex test suite**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex 2>&1 | tail -30
 ```
 
@@ -718,7 +718,7 @@ describe("cortexParamsToAgentConfig schema validation", () => {
 - [ ] **Step 2: Run test to verify it fails**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex/server/tests/cortex-to-agent-config.test.ts --filter "schema validation" 2>&1 | tail -20
 ```
 
@@ -736,7 +736,7 @@ import { AgentConfigSchema } from "@reactive-agents/runtime";
 - [ ] **Step 4: Run tests to verify they pass**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test apps/cortex/server/tests/cortex-to-agent-config.test.ts 2>&1 | tail -20
 ```
 
@@ -745,7 +745,7 @@ Expected: All tests PASS including schema validation.
 - [ ] **Step 5: Run full test suite to confirm no regressions**
 
 ```bash
-cd /home/tylerbuell/Documents/AIProjects/reactive-agents-ts
+cd <repo>
 bun test 2>&1 | tail -15
 ```
 

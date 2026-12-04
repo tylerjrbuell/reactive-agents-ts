@@ -1,4 +1,4 @@
-$ bun ./apps/cli/src/index.ts eval gate --report "/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Ablations/2026-11-18-speedups/results/session.json" --baseline off --candidate pth --ledger /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/improvement-ledger.json --activations "48" --weakness "independent tool calls go out one per turn (32% of H3 turns; 2026-11-18-extra-iterations)" --hypothesis "parallelToolHint (RA_PARALLEL_TOOL_HINT=1): batching sentence in the local-tier system prompt for parallel-reliable models cuts turns and billed tokens at equal pass rate"
+$ bun ./apps/cli/src/index.ts eval gate --report "<repo>/wiki/Research/Ablations/2026-11-18-speedups/results/session.json" --baseline off --candidate pth --ledger <repo>/wiki/Research/Harness-Reports/improvement-ledger.json --activations "48" --weakness "independent tool calls go out one per turn (32% of H3 turns; 2026-11-18-extra-iterations)" --hypothesis "parallelToolHint (RA_PARALLEL_TOOL_HINT=1): batching sentence in the local-tier system prompt for parallel-reliable models cuts turns and billed tokens at equal pass rate"
 LIFT GATE · pth vs off
   tier                 base    cand      lift       tok  verdict
   cogito:14b           94.4    94.4    +0.0pp    -39.2%  BELOW
@@ -21,4 +21,4 @@ LIFT GATE · pth vs off
     · passK: underpowered (pass^8 needs n ≥ 8 per cell) — not evaluated, never blocks
   AGGREGATE  -0.9pp · -35.9% billed tok · tiers=2
   DECISION: OPT-IN — OPT-IN · 2 tier(s) · -0.9pp lift · -35.9% billed tok — within the noise floor; no measurable effect (NOT evidence of equivalence)
-ℹ Recorded to improvement ledger: /home/tylerbuell/Documents/AIProjects/reactive-agents-ts/wiki/Research/Harness-Reports/improvement-ledger.json (54 entries)
+ℹ Recorded to improvement ledger: <repo>/wiki/Research/Harness-Reports/improvement-ledger.json (54 entries)

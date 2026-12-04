@@ -11,7 +11,7 @@ Phase-A summarize-arms diagnostic (anthropic/claude-sonnet-4-6)
   [iter:0:thought]
 → [phase:think] Starting...
   → [tool:file-read] call 0
-  ✗ [tool:file-read] 0.31s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/report.md']
+  ✗ [tool:file-read] 0.31s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '<repo>/report.md']
 ✓ [phase:think] 0.3s
   [iter:1:thought]
 → [phase:think] Starting...
@@ -20,7 +20,7 @@ Phase-A summarize-arms diagnostic (anthropic/claude-sonnet-4-6)
   [iter:1:thought]
 → [phase:think] Starting...
   → [tool:file-read] call 1
-  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/report.md']
+  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '<repo>/report.md']
 ✓ [phase:think] 0.3s
   [iter:2:thought]
 → [phase:think] Starting...
@@ -47,7 +47,7 @@ tokens=1838 dur=29619ms hit=NO outlen=0 → /tmp/raphase-a/diag-summarize-projec
   [iter:0:thought]
 → [phase:think] Starting...
   → [tool:file-read] call 0
-  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/report.md']
+  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '<repo>/report.md']
 ✓ [phase:think] 0.3s
   [iter:1:thought]
 → [phase:think] Starting...
@@ -56,7 +56,7 @@ tokens=1838 dur=29619ms hit=NO outlen=0 → /tmp/raphase-a/diag-summarize-projec
   [iter:1:thought]
 → [phase:think] Starting...
   → [tool:file-read] call 1
-  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '/home/tylerbuell/Documents/AIProjects/reactive-agents-ts/report.md']
+  ✗ [tool:file-read] 0.30s — [Tool error: File read failed: Error: ENOENT: no such file or directory, open '<repo>/report.md']
 ✓ [phase:think] 0.3s
   [iter:2:thought]
 → [phase:think] Starting...
