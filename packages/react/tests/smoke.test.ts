@@ -89,6 +89,7 @@ describe("@reactive-agents/react — public surface", () => {
       output: null,
       run: () => undefined,
       cancel: () => undefined,
+      steer: async () => ({ accepted: false, reason: "no-live-run" }),
     });
     expect(typeof _check).toBe("function");
   });

@@ -431,6 +431,14 @@ export { deliverableCallsOf, type ToolCallEventLike } from "./state/deliverables
 // Durable-run control: stop wording, resume offers and rules, pending Pause / Stop / Terminate state, control events.
 export * from "./state/run-stop.js";
 export { iterationsLabel, type IterationCount } from "./state/iteration-count.js";
+export {
+  createSteer,
+  parseSteeringReceipt,
+  type SteerAdapter,
+  type SteerOptions,
+  type SteeringReceipt,
+  type SteeringRejection,
+} from "./state/steering.js";
 export * from "./state/resume-offer.js";
 export * from "./state/resume-rules.js";
 export * from "./state/run-control-state.js";

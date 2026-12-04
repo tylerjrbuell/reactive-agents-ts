@@ -1,10 +1,13 @@
 import { shallowReadonly, shallowRef, type Ref } from "vue";
 import {
   createRunDriver,
+  createSteer,
   initialRunState,
   type ConnectOptions,
   type FetchLike,
   type RunState,
+  type SteerAdapter,
+  type SteeringReceipt,
 } from "@reactive-agents/ui-core";
 import { onClientStart, onDispose } from "./lifecycle.js";
 
@@ -16,6 +19,10 @@ export interface UseRunOptions {
   readonly fetchImpl?: FetchLike;
   /** Parse the streamed text as a partial JSON object into `state.object`. */
   readonly objectMode?: boolean;
+  /** Adapter that queues a steering message on the live run (an in-process `RunHandle.steer`, or the host's own call). Wins over `steerUrl`. */
+  readonly steer?: SteerAdapter;
+  /** Endpoint that takes `POST { text, runId }` and answers a `SteeringReceipt` as JSON. The framework ships no such route; the host serves it. */
+  readonly steerUrl?: string;
   /** Start this run once mounted. */
   readonly auto?: { readonly prompt: string; readonly body?: Record<string, unknown> };
   /** Reattach to this durable run once mounted (wins over `auto`). */
@@ -32,6 +39,12 @@ export interface UseRunReturn {
   readonly cancel: () => void;
   /** Reattach to a durable run, replaying events after `cursor` (the last `seq` seen). */
   readonly reattach: (runId: string, cursor?: number) => void;
+  /**
+   * Steer the live run: queue `text` so the kernel applies it before its next model call. Resolves
+   * with the framework's `SteeringReceipt`. Without a `steer` adapter or `steerUrl` it answers
+   * `no-live-run`. The kernel confirms application with a `SteeringApplied` event in `state.events`.
+   */
+  readonly steer: (text: string) => Promise<SteeringReceipt>;
 }
 
 /**
@@ -80,5 +93,7 @@ export function useRun(opts: UseRunOptions): UseRunReturn {
   }
   onDispose(() => driver.dispose());
 
-  return { state: shallowReadonly(state), run, cancel, reattach };
+  const steer = createSteer({ steer: opts.steer, steerUrl: opts.steerUrl, fetchImpl: opts.fetchImpl }, () => state.value.runId);
+
+  return { state: shallowReadonly(state), run, cancel, reattach, steer };
 }

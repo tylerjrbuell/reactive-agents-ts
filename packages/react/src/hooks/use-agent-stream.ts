@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { FetchLike } from "@reactive-agents/ui-core";
 import type { AgentStreamEvent, AgentHookState, UseAgentStreamReturn } from "../types.js";
-import { useRun } from "./use-run.js";
+import { useRun, type UseRunOptions } from "./use-run.js";
 
 const toLegacyStatus = (s: string): AgentHookState =>
   s === "streaming" || s === "awaiting-interaction" || s === "awaiting-approval"
@@ -45,6 +45,7 @@ const withRequestInit = (
  *
  * @param endpoint - URL of the server-side agent SSE endpoint
  * @param requestInit - Optional fetch options (headers, etc.)
+ * @param steering - Optional `steer` adapter or `steerUrl` that `steer(text)` uses to queue a steering message on the live run
  *
  * @example
  * ```tsx
@@ -63,9 +64,10 @@ const withRequestInit = (
 export function useAgentStream(
   endpoint: string,
   requestInit?: Omit<RequestInit, "method" | "body" | "signal">,
+  steering?: Pick<UseRunOptions, "steer" | "steerUrl">,
 ): UseAgentStreamReturn {
   const fetchImpl = useMemo(() => withRequestInit(requestInit), [requestInit]);
-  const { state, run, cancel } = useRun({ endpoint, fetchImpl });
+  const { state, run, cancel, steer } = useRun({ endpoint, fetchImpl, steer: steering?.steer, steerUrl: steering?.steerUrl });
 
   return useMemo(
     () => ({
@@ -76,7 +78,8 @@ export function useAgentStream(
       output: state.output ?? null,
       run: (prompt: string, body?: Record<string, unknown>) => run(prompt, body),
       cancel,
+      steer,
     }),
-    [state, run, cancel],
+    [state, run, cancel, steer],
   );
 }

@@ -502,7 +502,7 @@ describe("parity with @reactive-agents/react", () => {
     const fetchImpl = transport(json([])).fetchImpl;
     const scope = effectScope();
     scope.run(() => {
-      expect(Object.keys(useRun({ endpoint: "/e", fetchImpl })).sort()).toEqual(["cancel", "reattach", "run", "state"]);
+      expect(Object.keys(useRun({ endpoint: "/e", fetchImpl })).sort()).toEqual(["cancel", "reattach", "run", "state", "steer"]);
       expect(Object.keys(useInteractions({ interactionEndpoint: "/i", fetchImpl })).sort()).toEqual(["error", "pending", "respond"]);
       expect(Object.keys(useTaskInbox({ endpoint: "/inbox", fetchImpl })).sort()).toEqual(["error", "loading", "refresh", "runs"]);
     });

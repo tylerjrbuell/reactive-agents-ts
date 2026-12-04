@@ -1,16 +1,23 @@
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import {
   createRunDriver,
+  createSteer,
   initialRunState,
   type ConnectOptions,
   type FetchLike,
   type RunState,
+  type SteerAdapter,
+  type SteeringReceipt,
 } from "@reactive-agents/ui-core";
 
 export interface CreateRunOptions {
   readonly endpoint: string;
   readonly fetchImpl?: FetchLike;
   readonly objectMode?: boolean;
+  /** Adapter that queues a steering message on the live run (an in-process `RunHandle.steer`, or the host's own call). Wins over `steerUrl`. */
+  readonly steer?: SteerAdapter;
+  /** Endpoint that takes `POST { text, runId }` and answers a `SteeringReceipt` as JSON. The framework ships no such route; the host serves it. */
+  readonly steerUrl?: string;
 }
 
 export interface RunStore {
@@ -18,6 +25,12 @@ export interface RunStore {
   run: (prompt: string, body?: Record<string, unknown>) => void;
   reattach: (runId: string, cursor?: number) => void;
   cancel: () => void;
+  /**
+   * Steer the live run: queue `text` so the kernel applies it before its next model call. Resolves
+   * with the framework's `SteeringReceipt`. Without a `steer` adapter or `steerUrl` it answers
+   * `no-live-run`. The kernel confirms application with a `SteeringApplied` event in `events`.
+   */
+  steer: (text: string) => Promise<SteeringReceipt>;
 }
 
 /**
@@ -39,8 +52,11 @@ export function createRun(opts: CreateRunOptions): RunStore {
   const drive = (connectOpts: Omit<ConnectOptions, "signal" | "fetchImpl">) =>
     driver.start({ ...connectOpts, fetchImpl: opts.fetchImpl }, { objectMode: opts.objectMode });
 
+  const steer = createSteer({ steer: opts.steer, steerUrl: opts.steerUrl, fetchImpl: opts.fetchImpl }, () => get(store).runId);
+
   return {
     subscribe: store.subscribe,
+    steer,
     run: (prompt, body) => drive({ endpoint: opts.endpoint, body: { prompt, ...body } }),
     reattach: (runId, cursor) => drive({ endpoint: opts.endpoint, attach: { runId, cursor } }),
     cancel: driver.cancel,

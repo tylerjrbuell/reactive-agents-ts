@@ -1,8 +1,10 @@
 import { ref, readonly } from "vue";
+import { createSteer, type SteerOptions } from "@reactive-agents/ui-core";
 import type { AgentStreamEvent, AgentHookState } from "./types.js";
 
 /**
  * Stream agent output token-by-token from an SSE endpoint.
+ * The optional third argument (`{ steer }` or `{ steerUrl }`) enables `steer(text)`.
  *
  * @example
  * ```vue
@@ -14,6 +16,7 @@ import type { AgentStreamEvent, AgentHookState } from "./types.js";
 export function useAgentStream(
   endpoint: string,
   requestInit?: Omit<RequestInit, "method" | "body" | "signal">,
+  steering?: SteerOptions,
 ) {
   const text = ref("");
   const events = ref<AgentStreamEvent[]>([]);
@@ -101,5 +104,11 @@ export function useAgentStream(
     output: readonly(output),
     run,
     cancel,
+    /**
+     * Queue a steering message on the live run; resolves with the framework's `SteeringReceipt`
+     * (`no-live-run` unless `steering` carries a `steer` adapter or `steerUrl`). This composable
+     * follows no run id, so a `steerUrl` receives `{ text }` only; use `useRun` to send the run id too.
+     */
+    steer: createSteer(steering ?? {}),
   };
 }

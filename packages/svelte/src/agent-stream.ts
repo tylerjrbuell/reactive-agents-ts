@@ -1,5 +1,5 @@
 import { writable } from "svelte/store";
-import { createRun } from "./run.js";
+import { createRun, type CreateRunOptions } from "./run.js";
 import { compatFetch } from "./agent.js";
 import type { AgentStreamEvent } from "./types.js";
 
@@ -39,8 +39,9 @@ const TERMINAL = new Set(["completed", "error", "cancelled"]);
 export function createAgentStream(
   endpoint: string,
   requestInit?: Omit<RequestInit, "method" | "body" | "signal">,
+  steering?: Pick<CreateRunOptions, "steer" | "steerUrl">,
 ) {
-  const inner = createRun({ endpoint, fetchImpl: compatFetch(requestInit) });
+  const inner = createRun({ endpoint, fetchImpl: compatFetch(requestInit), steer: steering?.steer, steerUrl: steering?.steerUrl });
   const store = writable<AgentStreamState>({ text: "", events: [], status: "idle", error: null, output: null });
 
   // run() resolves only once the underlying run reaches a terminal status —
@@ -76,5 +77,7 @@ export function createAgentStream(
         inner.run(prompt, body);
       }),
     cancel: () => inner.cancel(),
+    /** Queue a steering message on the live run; resolves with the framework's `SteeringReceipt` (`no-live-run` without a `steer` adapter or `steerUrl`). */
+    steer: (text: string) => inner.steer(text),
   };
 }

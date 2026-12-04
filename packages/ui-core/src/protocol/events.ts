@@ -134,7 +134,20 @@ export interface StreamCompleted {
    * completions. See {@link TrustReceiptWire}.
    */
   readonly receipt?: TrustReceiptWire;
+  /** Steering messages that were queued but never applied before the run ended (mirrors runtime `StreamCompleted.unconsumedSteering`). Absent when none. */
+  readonly unconsumedSteering?: UnconsumedSteeringWire;
 }
+/** One steering message (mirrors core `SteeringMessage`): user input queued onto a live run. */
+export interface SteeringMessageWire {
+  /** The `SteeringReceipt.id` of the message. */
+  readonly id: string;
+  /** What the user said. */
+  readonly text: string;
+  /** Epoch milliseconds when the message was queued. */
+  readonly queuedAt: number;
+}
+/** Steering messages the kernel never applied (mirrors core `UnconsumedSteering`). */
+export type UnconsumedSteeringWire = readonly SteeringMessageWire[];
 export interface StreamError {
   readonly _tag: "StreamError";
   readonly cause: string;
@@ -143,6 +156,18 @@ export interface StreamCancelled {
   readonly _tag: "StreamCancelled";
   readonly reason: string;
   readonly iterationsCompleted: number;
+  /** Steering messages the kernel never applied before the cancel (mirrors runtime `StreamCancelled.unconsumedSteering`). Absent when none. */
+  readonly unconsumedSteering?: UnconsumedSteeringWire;
+}
+/**
+ * The kernel applied a steering message queued with `RunHandle.steer` / `agent.steer`: the model call
+ * of `iteration` is the first to see it (mirrors runtime `SteeringApplied`).
+ */
+export interface SteeringApplied {
+  readonly _tag: "SteeringApplied";
+  /** The `SteeringReceipt.id` of the message. */
+  readonly id: string;
+  readonly iteration: number;
 }
 export interface IterationProgress {
   readonly _tag: "IterationProgress";
@@ -619,6 +644,7 @@ export type UiStreamEvent =
   | StreamCompleted
   | StreamError
   | StreamCancelled
+  | SteeringApplied
   | IterationProgress
   | ToolCallStarted
   | ToolCallCompleted

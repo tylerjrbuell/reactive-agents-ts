@@ -1,4 +1,4 @@
-import type { UiStreamEvent } from "@reactive-agents/ui-core";
+import type { SteeringReceipt, UiStreamEvent } from "@reactive-agents/ui-core";
 
 export type AgentStreamEvent = UiStreamEvent;
 
@@ -19,6 +19,8 @@ export interface UseAgentStreamReturn {
   run: (prompt: string, body?: Record<string, unknown>) => void;
   /** Cancel the active stream. */
   cancel: () => void;
+  /** Queue a steering message on the live run; resolves with the framework's `SteeringReceipt`. `no-live-run` unless a `steer` adapter or `steerUrl` was given. */
+  steer: (text: string) => Promise<SteeringReceipt>;
 }
 
 export interface UseAgentReturn {
