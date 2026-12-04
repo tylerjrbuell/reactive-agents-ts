@@ -16,6 +16,8 @@
  * on the failed tool instead. Under-naming is the safe direction.
  */
 
+import { writeVerbGroupOfTool } from "../../capabilities/comprehend/requested-write.js";
+
 type ToolMode = "read" | "write" | "execute";
 
 /** Work kind + target kind. Two tools substitute iff both fields match. */
@@ -70,5 +72,9 @@ export function toolClassOf(name: string): ToolClass | undefined {
 export function canSubstitute(failed: string, candidate: string): boolean {
   const a = toolClassOf(failed);
   const b = toolClassOf(candidate);
-  return a !== undefined && b !== undefined && a.mode === b.mode && a.domain === b.domain;
+  if (a === undefined || b === undefined || a.mode !== b.mode || a.domain !== b.domain) return false;
+  // Writes of one server share a domain, so the verb group decides: a failed
+  // create is never recovered by an update or a delete (trace 01M917YZ offered
+  // `delete-pages` for a failed create). Same effect class, same change kind.
+  return a.mode !== "write" || writeVerbGroupOfTool(failed) === writeVerbGroupOfTool(candidate);
 }

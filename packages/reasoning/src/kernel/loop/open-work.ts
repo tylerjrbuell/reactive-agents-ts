@@ -37,7 +37,9 @@
 //                        Except: when the request names a write tool by verb
 //                        group and object word (comprehend/requested-write.ts),
 //                        that tool's receipt is the anchor: `evidence` until it
-//                        succeeds, even when a different write succeeded.
+//                        succeeds, even when a write of ANOTHER verb group
+//                        succeeded (a write of the request's own verb group
+//                        closes it: `makesRequestedKindOfChange`).
 //                        Advisory instead (`advisoryBecause`) in plan
 //                        posture, or when the last think call did not ship
 //                        the named tool (comprehend/owed-tools.ts: the
@@ -72,6 +74,8 @@ import { requestedActionTools, succeededToolNames } from "../capabilities/verify
 import { rowsOwedWork } from "../capabilities/verify/checklist-evidence.js";
 import { answerTurnSlips } from "../capabilities/reason/unresolved-tool-call.js";
 import { owedTools } from "../capabilities/comprehend/owed-tools.js";
+import { owedCallRetriedWithChangedArgs } from "./owed-call-retries.js";
+import { makesRequestedKindOfChange } from "../capabilities/comprehend/requested-write.js";
 import { isPlanPosture } from "../policy/run-posture.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
 import type { ReasoningStep } from "../../types/index.js";
@@ -89,9 +93,13 @@ export type OpenWorkSource = "contract" | "todo" | "requested-action" | "failed-
  *                     contract/plan-declared.ts already rule for the contract);
  *   owed-tool-unshipped  the owed tool was not on the last think call's wire
  *                     (not permitted, or over the window), so the gate cannot
- *                     demand it.
+ *                     demand it;
+ *   owed-call-retried the owed tool failed twice with different arguments and
+ *                     never succeeded (owed-call-retries.ts): the gate stops
+ *                     demanding it and accepts an answer that says plainly the
+ *                     action was not done.
  */
-export type OpenWorkAdvisoryCause = "plan-posture" | "owed-tool-unshipped";
+export type OpenWorkAdvisoryCause = "plan-posture" | "owed-tool-unshipped" | "owed-call-retried";
 
 /** One piece of work the run still owes, with its provenance and what entitles it to block. */
 export interface OpenWorkItem {
@@ -108,6 +116,7 @@ export const OPEN_WORK_ADVISORY_GUARD = "open-work-advisory";
 const ADVISORY_TEXT: Readonly<Record<OpenWorkAdvisoryCause, string>> = {
   "plan-posture": "plan posture records the plan; the write is not made in this run",
   "owed-tool-unshipped": "the tool was not on this turn's tool list, so it cannot be called now",
+  "owed-call-retried": "the tool failed twice with different arguments; say plainly that it was not done",
 };
 
 /**
@@ -216,11 +225,18 @@ function collectOpenWork(
   // in plan posture the recorded plan is the deliverable and writes are
   // withheld (C2), and the gate never demands a tool the last think call did
   // not ship (C1). Either way the item stays, advisory, and says why.
-  if (named.length > 0 && !named.some((t) => ran(t.name))) {
+  // A write of the request's own verb group closes it too ("add it to the
+  // database" is made by `create-pages` as well as `create-database`; trace
+  // 01M917YZ: the model's correct answer was denied after the row was added).
+  // A write of another group (update, delete) still does not.
+  const madeKindOfChange = change !== undefined && mutating.some((t) => ran(t) && makesRequestedKindOfChange(change, t));
+  if (named.length > 0 && !named.some((t) => ran(t.name)) && !madeKindOfChange) {
     const tools = named.map((t) => `\`${t.name}\``).join(" or ");
     const other = mutating.some(ran) ? "; a different write tool succeeded, which is not the change asked for" : "";
     const text = `make the requested change ("${change}") with ${tools}: it has not succeeded yet${other}`;
-    const why = requestedWriteAdvisory(state, input, named.map((t) => t.name));
+    const why =
+      requestedWriteAdvisory(state, input, named.map((t) => t.name)) ??
+      (named.some((t) => owedCallRetriedWithChangedArgs(state.steps, t.name)) ? "owed-call-retried" : undefined);
     if (why === undefined) add(text, "requested-action", "evidence", named.map((t) => t.name));
     else addAdvisory(`${text} (advisory: ${ADVISORY_TEXT[why]})`, "requested-action", why);
   } else if (named.length === 0 && change !== undefined && !mutating.some(ran)) {
@@ -234,8 +250,13 @@ function collectOpenWork(
   // Owed action calls that never ran (refused on an answer turn) or failed.
   // In plan posture an owed failed call is advisory, like the named write
   // above. (A tool-policy block of the write never ran: it is skipped below.)
-  const addOwed = (text: string, source: OpenWorkSource, tool: string): void =>
-    isPlanPosture(input) ? addAdvisory(`${text} (advisory: ${ADVISORY_TEXT["plan-posture"]})`, source, "plan-posture") : add(text, source, "evidence", [tool]);
+  const addOwed = (text: string, source: OpenWorkSource, tool: string): void => {
+    const why: OpenWorkAdvisoryCause | undefined = isPlanPosture(input)
+      ? "plan-posture"
+      : owedCallRetriedWithChangedArgs(state.steps, tool) ? "owed-call-retried" : undefined;
+    if (why === undefined) add(text, source, "evidence", [tool]);
+    else addAdvisory(`${text} (advisory: ${ADVISORY_TEXT[why]})`, source, why);
+  };
   const steps = state.steps;
   const schemaOf = (name: string) => schemas.find((t) => t.name === name || sanitizeToolName(t.name) === name);
   const owed = (sent: string, at: number): { readonly tool: string; readonly series: boolean } | undefined => {

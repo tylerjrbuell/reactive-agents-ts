@@ -23,6 +23,7 @@ import {
 } from "../capabilities/decide/arbitrator.js";
 import { transitionState, type KernelState } from "../../kernel/state/kernel-state.js";
 import { guardEvidence } from "../utils/guard-evidence.js";
+import { GUARD_OBSERVATION_TAG } from "../state/kernel-constants.js";
 
 /** Handle a dispatcher-early-stop: grace turn or arbitrated termination. */
 export function handleDispatcherEarlyStop(args: {
@@ -58,7 +59,10 @@ export function handleDispatcherEarlyStop(args: {
               `⚠️ Before finalizing: earlier tool results were shown to you only as short previews. ` +
               `Here is the COMPLETE content, expanded automatically — ground your answer in it (do not ` +
               `invent details not present here), then give your final answer now:\n\n${unconsumedEvidence}`;
+            // Harness-authored: tagged so open work and the action-success checks
+            // never read it as a tool call that failed (trace 01M917YZ).
             const evidenceStep = makeStep("observation", evidenceMsg, {
+              frameworkInstrumentation: GUARD_OBSERVATION_TAG,
               observationResult: makeObservationResult("evidence-grounding-guard", false, evidenceMsg),
             });
             state = transitionState(state, {

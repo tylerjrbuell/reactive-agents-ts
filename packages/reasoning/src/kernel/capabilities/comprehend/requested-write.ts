@@ -15,8 +15,9 @@
  *     read tools first, and ranks write tools the task did not ask for after
  *     the read tools (`kernel/capabilities/reason/tool-surface.ts`);
  *   - the open-work predicate keeps the requested change open until the write
- *     tool the request names has succeeded; a different write does not close
- *     it (`kernel/loop/open-work.ts`).
+ *     tool the request names has succeeded, or a write of the request's own
+ *     verb group has; a write of a different group does not close it
+ *     (`kernel/loop/open-work.ts`).
  *
  * Effects come from the tool's declaration first (`effect`,
  * `mutatesExternalState`). Undeclared tools (most MCP catalogs: the
@@ -90,6 +91,28 @@ export function toolEffectClass(ts: ToolEffectFacts): ToolEffectClass {
   const { verb } = nameParts(ts.name);
   if (verb === undefined) return "unknown";
   return READ_VERBS.has(verb) ? "read" : "write";
+}
+
+/**
+ * The verb group of a write tool's name (`create`, `update`, `delete`, ...), or
+ * undefined when its name carries no write verb. Pure, name-only.
+ */
+export function writeVerbGroupOfTool(name: string): string | undefined {
+  const verb = nameParts(name).verb;
+  return verb === undefined ? undefined : WRITE_GROUP_OF.get(verb);
+}
+
+/**
+ * Whether `tool` makes the kind of change `request` asks for: the tool's verb
+ * group is the group of the request's leading verb ("add it to the database"
+ * is a `create`; `create-pages` is a `create`). A different group never does
+ * ("create a page instead of updating one" stays open when only `create`
+ * ran). `request` is core's `requestedChange` text, which starts at the verb.
+ */
+export function makesRequestedKindOfChange(request: string, tool: string): boolean {
+  const first = request.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 0);
+  const group = first === undefined ? undefined : WRITE_GROUP_OF.get(first);
+  return group !== undefined && writeVerbGroupOfTool(tool) === group;
 }
 
 /**

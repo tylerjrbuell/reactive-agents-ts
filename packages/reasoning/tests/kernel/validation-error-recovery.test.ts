@@ -70,6 +70,16 @@ const UPDATE_SCHEMA: ToolSchema = {
   parameters: [{ name: "page_id", type: "string", description: "Page id.", required: true }],
 };
 
+// A second create-group tool: the alternate a non-validation failure may name.
+// (`UPDATE` no longer qualifies: a failed create is never recovered by an
+// update, 2026-12-04 exit-gate-false-outstanding.)
+const SIBLING = "notion/notion-create-comment";
+const SIBLING_SCHEMA: ToolSchema = {
+  name: SIBLING,
+  description: "Create a Notion comment.",
+  parameters: [{ name: "page_id", type: "string", description: "Page id.", required: true }],
+};
+
 let padN = 0;
 const pad = (): string => {
   padN += 1;
@@ -83,7 +93,7 @@ async function run(
 ): Promise<readonly TraceEvent[]> {
   const input: KernelInput = {
     task: "Create a markdown report in a new Notion page.",
-    availableToolSchemas: [CREATE_SCHEMA, UPDATE_SCHEMA],
+    availableToolSchemas: [CREATE_SCHEMA, UPDATE_SCHEMA, SIBLING_SCHEMA],
     contextProfile: { tier: "local" },
   } as KernelInput;
   const opts: KernelRunOptions = {
@@ -207,7 +217,9 @@ describe("the repeated-failure redirect keeps a validation failure on its own to
     const redirects = f3Redirects(trace);
     expect(redirects.length).toBeGreaterThan(0);
     const r = redirects[0]!;
-    expect(r.kind === "harness-signal-injected" ? r.contentPreview : "").toContain(UPDATE);
+    const preview = r.kind === "harness-signal-injected" ? r.contentPreview : "";
+    expect(preview).toContain(SIBLING);
+    expect(preview).not.toContain(UPDATE);
   });
 });
 
