@@ -1,5 +1,7 @@
 export type * from "./events.js"
 export { isTraceEvent } from "./events.js"
+/** Verdict readers: a `warn`-severity `verified:false` is verified with warnings, not a failure. */
+export { verdictRejected, verdictWarned, checkFailed } from "./verdict-severity.js"
 export { TraceRecorderService, TraceRecorderServiceLive } from "./recorder.js"
 export type { TraceRecorder, TraceRecorderOptions } from "./recorder.js"
 export { resolveTraceDir, defaultTraceDir, effectiveTraceDir } from "./paths.js"

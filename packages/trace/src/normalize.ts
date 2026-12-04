@@ -364,6 +364,7 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         terminal: raw.terminal,
         ...(raw.source !== undefined ? { source: raw.source } : {}),
         verified: raw.verified,
+        ...(raw.severity !== undefined ? { severity: raw.severity } : {}),
         summary: raw.summary,
         checks: raw.checks,
       }

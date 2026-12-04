@@ -5,7 +5,7 @@
 // my fix make things better or worse" comparisons across two runs of the
 // same probe.
 
-import { loadTrace, traceStats } from "@reactive-agents/trace";
+import { checkFailed, loadTrace, traceStats, verdictRejected } from "@reactive-agents/trace";
 import { resolveTracePath } from "../lib/resolve.js";
 import { bold, cyan, dim, green, red, yellow } from "../lib/format.js";
 
@@ -90,12 +90,14 @@ function histogram<T extends string>(items: readonly T[]): Map<T, number> {
   return m;
 }
 
-function verdictSummary(verdicts: readonly { verified: boolean; checks: readonly { name: string; passed: boolean }[] }[]): string {
+type Sev = "pass" | "warn" | "reject" | "escalate";
+function verdictSummary(verdicts: readonly { verified: boolean; severity?: Sev; checks: readonly { name: string; passed: boolean; severity?: Sev }[] }[]): string {
   if (verdicts.length === 0) return dim("(none)");
-  const passed = verdicts.filter((v) => v.verified).length;
+  // A warn-only verdict is verified with warnings, not a failure.
+  const passed = verdicts.filter((v) => !verdictRejected(v)).length;
   const failedChecks = new Map<string, number>();
-  for (const v of verdicts.filter((x) => !x.verified)) {
-    const firstFailed = v.checks.find((c) => !c.passed);
+  for (const v of verdicts.filter(verdictRejected)) {
+    const firstFailed = v.checks.find(checkFailed);
     if (firstFailed) failedChecks.set(firstFailed.name, (failedChecks.get(firstFailed.name) ?? 0) + 1);
   }
   const failStr = [...failedChecks.entries()]

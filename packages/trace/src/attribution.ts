@@ -109,6 +109,7 @@
 import type { Trace } from "./replay.js";
 import { analyzeCause, type CauseConfidence, type CauseEvidence } from "./cause.js";
 import { guardEndedRun } from "./guard-run-end.js";
+import { verdictRejected, checkFailed } from "./verdict-severity.js";
 import { lastRunSegment } from "./segments.js";
 import { CAUSE_ATTRIBUTION, verdictOf, type AttributionReason, type AttributionVerdict } from "./taxonomy.js";
 import type {
@@ -191,10 +192,10 @@ const FABRICATION_CHECK = /^output-not-fabricated/;
 // Only when the vetoed output was the model's own: a verdict that also failed
 // `output-is-model-authored` judged harness-assembled text (see false-veto).
 const ruleFabricationVetoed: Rule = ({ f }) => {
-  const reject = f.ev.filter((e) => e.kind === "verifier-verdict" && e.terminal && !e.verified && e.checks.some((c) => !c.passed && FABRICATION_CHECK.test(c.name))).at(-1);
+  const reject = f.ev.filter((e) => e.kind === "verifier-verdict" && e.terminal && verdictRejected(e) && e.checks.some((c) => checkFailed(c) && FABRICATION_CHECK.test(c.name))).at(-1);
   if (reject === undefined || reject.kind !== "verifier-verdict") return undefined;
-  if (reject.checks.some((c) => !c.passed && c.name === "output-is-model-authored")) return undefined;
-  const names = reject.checks.filter((c) => !c.passed && FABRICATION_CHECK.test(c.name)).map((c) => c.name);
+  if (reject.checks.some((c) => checkFailed(c) && c.name === "output-is-model-authored")) return undefined;
+  const names = reject.checks.filter((c) => checkFailed(c) && FABRICATION_CHECK.test(c.name)).map((c) => c.name);
   return {
     reason: "model:fabrication-vetoed",
     evidence: [ev1(reject, `${reject.source ?? "kernel"} verifier rejected ${names.join(",")}`)],
@@ -228,9 +229,9 @@ const ruleFalseVeto: Rule = ({ f }) => {
       const oc = f.completed.outcome;
       ev.push(ev1(f.completed, `run-completed.status=${f.completed.status}${oc?.authority ? ` authority=${oc.authority}` : ""}${oc?.outstanding?.length ? ` outstanding=${oc.outstanding.join(",")}` : ""}`));
     }
-    const runtimeReject = f.ev.filter((e) => e.kind === "verifier-verdict" && e.terminal && !e.verified).at(-1);
+    const runtimeReject = f.ev.filter((e) => e.kind === "verifier-verdict" && e.terminal && verdictRejected(e)).at(-1);
     if (runtimeReject && runtimeReject.kind === "verifier-verdict") {
-      ev.push(ev1(runtimeReject, `${runtimeReject.source ?? "kernel"} verifier rejected: ${runtimeReject.checks.filter((c) => !c.passed).map((c) => c.name).slice(0, 3).join(",")}`));
+      ev.push(ev1(runtimeReject, `${runtimeReject.source ?? "kernel"} verifier rejected: ${runtimeReject.checks.filter(checkFailed).map((c) => c.name).slice(0, 3).join(",")}`));
     }
     return { reason: "harness:false-veto", evidence: ev, needs: [] };
   }

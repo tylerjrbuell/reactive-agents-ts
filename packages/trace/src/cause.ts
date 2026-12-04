@@ -61,6 +61,7 @@ import type { Trace } from "./replay.js";
 import { ungroundedSuccess } from "./cause-ungrounded.js";
 import { lastRunSegment } from "./segments.js";
 import { runEndingGuardEvents } from "./guard-run-end.js";
+import { verdictRejected, checkFailed } from "./verdict-severity.js";
 import { uncalledClaimedTools } from "./tool-claim.js";
 import { UNRESOLVED_TOOL_CALL_GUARD, acceptedAfterFailedPass, strategyAcceptedStatusConflict } from "./terminal-predicates.js";
 import { isMeta, metaOf, num, str, rec, ev1, gatherFacts, guardEvidence, type Facts, type Rule } from "./cause-facts.js";
@@ -422,7 +423,7 @@ const ruleMislabel: Rule = (f) => {
   const abstained = f.terminatedBy === "abstained" || f.completed.outcome?.status === "abstained";
   if (
     f.status === "failure" && f.override === undefined && !abstained &&
-    lastKernelVerdict?.verified === true && tdStatus === "done"
+    lastKernelVerdict !== undefined && !verdictRejected(lastKernelVerdict) && tdStatus === "done"
   ) {
     ev.push(ev1(lastKernelVerdict, `kernel verdict verified=true and terminal_decision=done, but run-completed.status=failure with no terminal_status_override`));
   }
@@ -677,7 +678,7 @@ const ruleVerifierReject: Rule = (f) => {
   if (stop !== undefined) {
     return { ...stop, evidence: [...stop.evidence, ev1(f.deliverable, `then deliverable_decision=block on the handoff: ${f.deliverable.reason.slice(0, 80)}`)] };
   }
-  const failing = f.terminalVerdicts.flatMap((v) => v.checks.filter((c) => !c.passed).map((c) => c.name)).slice(0, 3);
+  const failing = f.terminalVerdicts.flatMap((v) => v.checks.filter(checkFailed).map((c) => c.name)).slice(0, 3);
   return {
     cause: "verifier-reject",
     subCause: f.realCalls === 0 ? "no-tool-evidence" : "tool-evidence-present",
@@ -764,7 +765,7 @@ function successWarning(f: Facts): { subCause: string; authoritative: boolean; e
   if (failed.length > 0) evidence.push(ev1(c, `run-completed.outcome.verifierVerdict.failedChecks=${failed.slice(0, 3).join(",")}`));
   const gateEv = f.deliverable ?? c;
   if (soft) evidence.push(ev1(gateEv, `deliverable_decision=${f.deliverable?.outcome ?? c.outcome?.deliverable?.outcome ?? "?"} (${decisionReason.slice(0, 60)}): accepted despite a failing check`));
-  const failing = f.terminalVerdicts.filter((v) => !v.verified).flatMap((v) => v.checks.filter((k) => !k.passed).map((k) => k.name));
+  const failing = f.terminalVerdicts.filter(verdictRejected).flatMap((v) => v.checks.filter(checkFailed).map((k) => k.name));
   if (failed.length === 0 && failing.length > 0) evidence.push(ev1(f.terminalVerdicts.at(-1)!, `kernel verdict failing checks: ${failing.slice(0, 3).join(",")}`));
   return { subCause: failed[0] ?? failing[0] ?? "advisory-softfail", authoritative: failed.length > 0, evidence };
 }
@@ -857,7 +858,7 @@ export function analyzeCause(trace: Trace): CauseAnalysis {
     if (!accepted && f.deliverable === undefined) missing.push("deliverable_decision");
     // The kernel verifier rejected yet the run succeeded: cannot tell true
     // fabrication from a false positive without the evidence set (audit rank 5).
-    if (f.terminalVerdicts.some((v) => !v.verified)) missing.push("verifier evidence set {inspectedChars, matchedValue} (audit rank 5)");
+    if (f.terminalVerdicts.some(verdictRejected)) missing.push("verifier evidence set {inspectedChars, matchedValue} (audit rank 5)");
     const ungrounded = ungroundedSuccess({ ...f, isMeta, utility: UTILITY_ORIGINS.has(f.started?.origin ?? "") });
     if (ungrounded) return { ...common, ...ungrounded };
     const warn = successWarning(f);

@@ -2,6 +2,7 @@
 
 import { readFile } from "node:fs/promises"
 import { isTraceEvent, type TraceEvent } from "./events"
+import { verdictRejected } from "./verdict-severity"
 
 export interface Trace {
   readonly runId: string
@@ -126,7 +127,7 @@ export function traceStats(trace: Trace): TraceStats {
         break
       case "verifier-verdict":
         verifierVerdicts++
-        if (!ev.verified) verifierRejections++
+        if (verdictRejected(ev)) verifierRejections++
         break
       case "guard-fired":
         guardsFired++

@@ -436,11 +436,18 @@ export interface VerifierVerdictEvent extends TraceEventBase {
   /** `kernel` (in-loop, default when absent) or `runtime` (result-boundary pass). */
   readonly source?: "kernel" | "runtime"
   readonly verified: boolean
+  /**
+   * Worst check severity. `verified: false` with `warn` is "verified with
+   * warnings, never gated". Absent on older traces: fall back to `verified`.
+   */
+  readonly severity?: "pass" | "warn" | "reject" | "escalate"
   readonly summary: string                  // human-readable verdict line
   readonly checks: readonly {
     readonly name: string
     readonly passed: boolean
     readonly reason?: string
+    /** A `warn` check has `passed: false` but is advisory only. Absent on older traces. */
+    readonly severity?: "pass" | "warn" | "reject" | "escalate"
   }[]
 }
 

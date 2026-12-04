@@ -4,7 +4,7 @@
 // (verifier rejections, harness signals, strategy switches). Use --raw to get
 // per-event lines or --json for the full JSONL stream.
 
-import { loadTrace, renderRunCost, runCost, traceStats, type TraceEvent } from "@reactive-agents/trace";
+import { loadTrace, renderRunCost, runCost, traceStats, verdictRejected, type TraceEvent } from "@reactive-agents/trace";
 import { resolveTracePath } from "../lib/resolve.js";
 import {
   badge, bold, cyan, dim, fmtMs, gray, green, red, truncate, yellow, indent,
@@ -102,8 +102,9 @@ function formatEventLine(ev: TraceEvent): string {
       return `${ts} ${badge("snapshot", gray)} status=${ev.status} steps=${ev.stepsCount} (${stepStr || "-"})${out} tools=[${ev.toolsUsed.join(",")}]`;
     }
     case "verifier-verdict": {
-      const ok = ev.verified ? green("✓") : red("✗");
-      return `${ts} ${badge("verifier", ev.verified ? green : red)} ${ok} ${ev.summary}`;
+      const rejected = verdictRejected(ev);
+      const ok = rejected ? red("✗") : ev.verified ? green("✓") : yellow("✓ (warnings)");
+      return `${ts} ${badge("verifier", rejected ? red : green)} ${ok} ${ev.summary}`;
     }
     case "guard-fired":
       return `${ts} ${badge("guard", yellow)} ${ev.guard}=${ev.outcome} ${dim(ev.reason)}`;
