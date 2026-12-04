@@ -242,9 +242,12 @@ describe("agent.serveMCP({ transport: 'stdio' })", () => {
     expect(listed.tools[0]?.title).toBe("mcp-stdio-agent");
     // Same default description as HTTP: one home, defaultMcpDescription, then the
     // run-limit sentence the MCP server appends (limitsSentence, default limits).
-    expect(listed.tools[0]?.description).toBe(
-      `${defaultMcpDescription("mcp-stdio-agent")}\n\nLimits: input must be at least 1 non-blank character; at most 4 runs at once (a call past that gets a busy error); each run times out after 300000 ms.`,
+    // The server also appends what a result carries and the `include` options.
+    expect(listed.tools[0]?.description).toContain(defaultMcpDescription("mcp-stdio-agent"));
+    expect(listed.tools[0]?.description).toContain(
+      "Limits: input must be at least 1 non-blank character; at most 4 runs at once (a call past that gets a busy error); each run times out after 300000 ms.",
     );
+    expect(listed.tools[0]?.description).toContain("include");
 
     const result = await callAgent(client, "what is the answer?");
     expect(result.isError).toBeUndefined();

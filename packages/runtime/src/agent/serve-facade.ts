@@ -19,7 +19,7 @@ import type { Readable, Writable } from 'node:stream'
 // Type-only at module scope: the MCP server stack (MCP SDK, zod, jose) loads
 // in serveMcpFacade on first use, so agents that never serve MCP skip it at
 // import time (startup budget, packages/runtime/tests/startup-budget.test.ts).
-import type { AgentExecutor, McpOAuthOptions } from '@reactive-agents/mcp-server'
+import type { AgentExecutor, McpOAuthOptions, McpResponseFormat } from '@reactive-agents/mcp-server'
 import type { AgentResult } from '../builder/types.js'
 import { a2aResultToEffect } from './a2a-executor.js'
 import { RUN_FAILED_MESSAGE, declineMessage, reportRunError, serveRunErrorLogger } from './decline-message.js'
@@ -121,6 +121,12 @@ export interface ServeMcpRunOptions {
      */
     readonly runTimeoutMs?: number
     /**
+     * How a successful run's text content block is rendered. `'text'` (the default)
+     * is the plain answer; `'json'` is the JSON serialization of `structuredContent`
+     * (`answer`, `runId`, ...), so a text-only host can pipe it to `jq`.
+     */
+    readonly responseFormat?: McpResponseFormat
+    /**
      * Receives the detail of a failed run: the error a `run()` rejection carries,
      * or the `error` string of a `success: false` result. The MCP caller only sees
      * the generic "Agent run failed" (or the abstention reason when the agent
@@ -178,6 +184,39 @@ export const defaultMcpOnError = serveRunErrorLogger('serveMCP')
 /** Default {@link ServeA2AOptions.onError}: one stderr line via {@link serveRunErrorLogger}. */
 export const defaultA2AOnError = serveRunErrorLogger('serveA2A')
 
+/** The receipt as a plain JSON object (a JSON round trip drops anything that is not data), or `undefined` when absent or not serializable. */
+const jsonObjectOf = (value: unknown): Readonly<Record<string, unknown>> | undefined => {
+    if (value === undefined) return undefined
+    try {
+        const parsed: unknown = JSON.parse(JSON.stringify(value))
+        return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>)
+            : undefined
+    } catch {
+        return undefined
+    }
+}
+
+/**
+ * The run's own data for an MCP host: `runId` (the trace id, else the durable
+ * run id, else the task id, which is the same id), the trust `receipt` as a JSON
+ * object, `tool_calls` (tool names in call order) and `unknowns` (what an
+ * abstention said was missing, else the contract criteria left outstanding).
+ * The run result carries no source list, so `sources` is not reported. The
+ * server sends the heavy fields only when the call asks for them with `include`.
+ */
+export const mcpStructuredOf = (result: AgentResult): NonNullable<Awaited<ReturnType<AgentExecutor>>['structured']> => {
+    const unknowns = result.abstention?.missing ?? result.metadata?.outstandingCriteria
+    const toolCalls = result.metadata?.toolCalls
+    const receipt = jsonObjectOf(result.receipt)
+    return {
+        runId: result.runId ?? result.metadata?.runId ?? result.taskId,
+        ...(receipt === undefined ? {} : { receipt }),
+        ...(toolCalls === undefined ? {} : { tool_calls: toolCalls.map((c) => c.name) }),
+        ...(unknowns === undefined || unknowns.length === 0 ? {} : { unknowns: [...unknowns] }),
+    }
+}
+
 /**
  * The one `run_agent` executor both MCP transports use. `run()` gets the input
  * text and the call's abort signal only (no transport or auth data), so a host
@@ -189,7 +228,7 @@ export const mcpExecutor =
     (run: ServeDeps['run'], onError: (error: unknown) => void = defaultMcpOnError): AgentExecutor =>
     async (input, context) => {
         const result = await run(input, context?.signal ? { signal: context.signal } : undefined)
-        if (result.success) return { output: result.output, success: true }
+        if (result.success) return { output: result.output, success: true, structured: mcpStructuredOf(result) }
         if (result.error !== undefined) reportRunError(onError, result.error)
         return { output: declineMessage(result), success: false }
     }
@@ -291,10 +330,11 @@ export async function serveMcpFacade(
     const executor = mcpExecutor(deps.run, onError)
     const maxConcurrentRuns = options?.maxConcurrentRuns
     const runTimeoutMs = options?.runTimeoutMs
+    const responseFormat = options?.responseFormat
     const { createAgentMcpServer, serveAgentMcpHttp } = await import('@reactive-agents/mcp-server')
     if (options?.transport === 'stdio') {
         const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
-        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName, maxConcurrentRuns, runTimeoutMs, onError })
+        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName, maxConcurrentRuns, runTimeoutMs, responseFormat, onError })
         await server.connect(new StdioServerTransport(options.stdin, options.stdout))
         return { stop: () => server.close() }
     }
@@ -313,6 +353,7 @@ export async function serveMcpFacade(
         allowedOrigins: options?.allowedOrigins,
         maxConcurrentRuns,
         runTimeoutMs,
+        responseFormat,
         onError,
     })
 }
