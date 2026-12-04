@@ -58,13 +58,15 @@ export type McpResponseFormat = "text" | "json";
  * out (`runTimeoutMs`).
  *
  * @param input - The task text the MCP host sent as the tool's `input` argument.
- * @param context - `signal` aborts on cancel, disconnect or timeout.
+ * @param context - `signal` aborts on cancel, disconnect or timeout. `runId` is present only when the
+ *   caller named the run id (the `runId` argument of the tool); use it as the run's id so the caller
+ *   can steer that run.
  * @returns `success: false` is reported to the host as a tool error (`isError: true`).
  *   `structured` is optional; when present it becomes the result's `structuredContent`.
  */
 export type AgentExecutor = (
   input: string,
-  context: { readonly signal?: AbortSignal },
+  context: { readonly signal?: AbortSignal; readonly runId?: string },
 ) => Promise<{ readonly output: string; readonly success: boolean; readonly structured?: AgentRunStructured }>;
 
 /** The agent's self-description, served at the `agent://card` resource. Must be JSON-serializable. */
@@ -287,7 +289,12 @@ export type IncludeField = (typeof INCLUDE_FIELDS)[number];
 interface CallOptions {
   readonly include: ReadonlySet<IncludeField>;
   readonly format: McpResponseFormat;
+  /** Caller-chosen run id, when given. */
+  readonly runId?: string;
 }
+
+/** A caller-chosen run id: 1-128 characters of letters, digits and `_ . : -`. */
+const RUN_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 /**
  * `structuredContent` for a successful run: `answer` and `runId` (when reported) always; every
@@ -296,12 +303,14 @@ interface CallOptions {
 function structuredOf(
   result: { readonly output: string; readonly structured?: AgentRunStructured },
   include: ReadonlySet<IncludeField>,
+  requestedRunId?: string,
 ): Record<string, unknown> {
   const s = result.structured;
+  const runId = s?.runId ?? requestedRunId;
   return {
     ...(include.has("extra") ? s?.extra : undefined),
     answer: s?.answer ?? result.output,
-    ...(s?.runId === undefined ? {} : { runId: s.runId }),
+    ...(runId === undefined ? {} : { runId }),
     ...(!include.has("receipt") || s?.receipt === undefined ? {} : { receipt: s.receipt }),
     ...(!include.has("sources") || s?.sources === undefined ? {} : { sources: [...s.sources] }),
     ...(!include.has("tool_calls") || s?.tool_calls === undefined ? {} : { tool_calls: [...s.tool_calls] }),
@@ -330,7 +339,11 @@ function callOptionsOf(args: Record<string, unknown> | undefined, serverFormat: 
   if (rawFormat !== undefined && rawFormat !== "text" && rawFormat !== "json") {
     throw invalidArguments("`format` must be \"text\" or \"json\"");
   }
-  return { include, format: rawFormat ?? serverFormat };
+  const rawRunId = args?.["runId"];
+  if (rawRunId !== undefined && (typeof rawRunId !== "string" || !RUN_ID_PATTERN.test(rawRunId))) {
+    throw invalidArguments("`runId` must be 1-128 characters of letters, digits, `_`, `.`, `:` or `-`");
+  }
+  return { include, format: rawFormat ?? serverFormat, ...(rawRunId === undefined ? {} : { runId: rawRunId }) };
 }
 
 /** The card a server serves when the host supplies none: identity, the tool, and the limits. */
@@ -412,9 +425,12 @@ async function runWithBudget(args: {
   // The async wrapper turns a synchronous throw from the executor into a rejection too.
   const run = (async (): Promise<CallToolResult> => {
     try {
-      const result = await executor(input, { signal: controller.signal });
+      const result = await executor(input, {
+        signal: controller.signal,
+        ...(options.runId === undefined ? {} : { runId: options.runId }),
+      });
       if (!result.success) return textResult(result.output, true);
-      const structuredContent = structuredOf(result, options.include);
+      const structuredContent = structuredOf(result, options.include, options.runId);
       const text = options.format === "json" ? JSON.stringify(structuredContent) : result.output;
       return { content: [{ type: "text", text }], structuredContent };
     } catch (error) {
@@ -512,6 +528,13 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
           type: "string",
           enum: ["text", "json"],
           description: "Text block as plain answer or as the result JSON.",
+        },
+        runId: {
+          type: "string",
+          minLength: 1,
+          maxLength: 128,
+          pattern: "^[A-Za-z0-9_.:-]+$",
+          description: "Optional id to give this run, so steer_run can target it while it runs.",
         },
       },
       required: ["input"],

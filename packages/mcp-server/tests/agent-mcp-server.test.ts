@@ -482,8 +482,59 @@ describe("createAgentMcpServer", () => {
       const { client } = await connect({ executor: everything });
       const tool = (await client.listTools()).tools[0];
       expect(tool?.inputSchema.required).toEqual(["input"]);
-      expect(Object.keys(tool?.inputSchema.properties ?? {}).sort()).toEqual(["format", "include", "input"]);
+      expect(Object.keys(tool?.inputSchema.properties ?? {}).sort()).toEqual(["format", "include", "input", "runId"]);
       expect(tool?.description).toContain("include");
+    });
+
+    test("a caller-chosen runId reaches the executor context and is echoed when the executor reports none", async () => {
+      const seen: (string | undefined)[] = [];
+      const { client } = await connect({
+        executor: async (_input, ctx) => {
+          seen.push(ctx.runId);
+          return { output: "ok", success: true };
+        },
+      });
+      const result = (await client.callTool({ name: "run_agent", arguments: { input: "x", runId: "steer-1.a:b_c" } })) as CallToolResult;
+      expect(seen).toEqual(["steer-1.a:b_c"]);
+      expect(result.structuredContent).toEqual({ answer: "ok", runId: "steer-1.a:b_c" });
+    });
+
+    test("an executor-reported runId wins over the requested one; no runId argument means no context key", async () => {
+      const keys: string[][] = [];
+      const { client } = await connect({
+        executor: async (_input, ctx) => {
+          keys.push(Object.keys(ctx));
+          return { output: "ok", success: true, structured: { runId: "real-1" } };
+        },
+      });
+      const withId = (await client.callTool({ name: "run_agent", arguments: { input: "x", runId: "mine" } })) as CallToolResult;
+      expect(withId.structuredContent).toEqual({ answer: "ok", runId: "real-1" });
+      await client.callTool({ name: "run_agent", arguments: { input: "x" } });
+      expect(keys).toEqual([["signal", "runId"], ["signal"]]);
+    });
+
+    test("a malformed runId is InvalidParams, never reaches the executor and is never echoed", async () => {
+      let ran = false;
+      const { client } = await connect({
+        executor: async () => {
+          ran = true;
+          return { output: "ok", success: true };
+        },
+      });
+      const bad: unknown[] = ["", "has space SECRET", "x".repeat(129), "semi;colon", 7, ["a"]];
+      for (const runId of bad) {
+        const error = await client.callTool({ name: "run_agent", arguments: { input: "x", runId } }).then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+        expect(error).toBeInstanceOf(Error);
+        const message = (error as Error).message;
+        expect(message).toContain("-32602");
+        expect(message).toContain("`runId`");
+        expect(message).not.toContain("SECRET");
+        expect(message).not.toContain("xxxxxxxx");
+      }
+      expect(ran).toBe(false);
     });
 
     test("responseFormat json: the text block parses to the same object as structuredContent", async () => {
