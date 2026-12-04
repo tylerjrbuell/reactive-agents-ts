@@ -19,6 +19,7 @@ Serve one agent to other programs. Part of the [CLI reference](/reference/cli/).
 rax serve [--agent <file> [--trust-file] [--allow-file-endpoint]]
           [--protocol a2a|mcp] [--transport http|stdio] [--port <number>]
           [--response-format text|json] [--run-timeout-ms <ms>]
+          [--steering [--allow-unauthenticated-steering]]
           [--name <name>] [--provider <provider>] [--model <model>]
           [--with-tools] [--with-reasoning] [--with-memory [enhanced]] [--expose-tools]
 ```
@@ -68,6 +69,16 @@ MCP only. `json` puts the full JSON result (`answer`, `runId`, ...) in the tool'
 *Default:* `300000` (five minutes)
 
 MCP only. Wall-clock budget for one run, an integer from `1` to `2147483647`. A run past it gets the tool error `Agent run timed out`. Works over HTTP and stdio. A bad value, or the flag with `--protocol a2a`, exits `2`
+
+#### `--steering`
+
+*Default:* off
+
+MCP only. Also lists the `steer_run` tool, which queues a message onto a live run by id. The same as `steering: true` in [`agent.serveMCP()`](/guides/serve-over-mcp/#steer-a-live-run). The runtime does no authentication, so over HTTP the flag needs `RA_MCP_TOKEN`, else it exits `2`; stdio is allowed because the host owns the pipe. The flag with `--protocol a2a` exits `2`
+
+#### `--allow-unauthenticated-steering`
+
+Accepts `--steering` over HTTP without `RA_MCP_TOKEN`. Any caller that reaches the endpoint can then steer any live run whose id it knows. Needs `--steering`, else exits `2`
 
 #### `--port`
 
@@ -207,7 +218,7 @@ The agent failed to build or the server could not start (for example the port is
 
 #### Code `2`
 
-Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, a `--response-format` other than `text` or `json`, a `--run-timeout-ms` outside 1-2147483647, `--response-format` or `--run-timeout-ms` with `--protocol a2a`, `--port` with `--transport stdio`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, an `RA_MCP_ALLOWED_HOSTS` entry with a port, or an agent file problem (including a file that needs `--trust-file` off a terminal, or a file endpoint that would receive your key without `--allow-file-endpoint`)
+Usage or config error: an unknown option, a missing option value, an unknown `--provider`, `--protocol` or `--transport`, a `--port` outside 0-65535, `--transport stdio` without `--protocol mcp`, a `--response-format` other than `text` or `json`, a `--run-timeout-ms` outside 1-2147483647, `--response-format` or `--run-timeout-ms` with `--protocol a2a`, `--port` with `--transport stdio`, `--steering` with `--protocol a2a` or over HTTP without `RA_MCP_TOKEN` (and without `--allow-unauthenticated-steering`), `--allow-unauthenticated-steering` without `--steering`, a wildcard `RA_MCP_HOST` (`0.0.0.0` or `::`) without `RA_MCP_ALLOWED_HOSTS`, an `RA_MCP_ALLOWED_HOSTS` entry with a port, or an agent file problem (including a file that needs `--trust-file` off a terminal, or a file endpoint that would receive your key without `--allow-file-endpoint`)
 
 </div>
 

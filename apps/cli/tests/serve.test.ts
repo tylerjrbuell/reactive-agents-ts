@@ -50,6 +50,7 @@ describe("rax serve: builder", () => {
     expect(parseServeArgs(["--port", "4000", "--provider", "test", "--with-tools", "--with-memory", "enhanced"])).toEqual({
       protocol: "a2a",
       transport: "http",
+      steering: false,
       port: 4000,
       provider: "test",
       withTools: true,

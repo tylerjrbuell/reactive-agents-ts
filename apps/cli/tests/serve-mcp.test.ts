@@ -115,6 +115,9 @@ describe("rax serve --protocol mcp: flags", () => {
     [["--protocol", "mcp", "--run-timeout-ms", "1.5"], 'Invalid --run-timeout-ms: "1.5"'],
     [["--response-format", "json"], "--response-format needs --protocol mcp"],
     [["--run-timeout-ms", "1000"], "--run-timeout-ms needs --protocol mcp"],
+    [["--steering"], "--steering needs --protocol mcp"],
+    [["--protocol", "mcp", "--steering", "--port", "0"], "--steering over HTTP needs RA_MCP_TOKEN"],
+    [["--protocol", "mcp", "--allow-unauthenticated-steering"], "--allow-unauthenticated-steering needs --steering"],
   ])("%p exits 2", async (args, message) => {
     const child = spawnServe(args);
     let err = "";
@@ -185,6 +188,25 @@ describe("rax serve --protocol mcp --transport http", () => {
     expect(textOf(result)).toBe(TEST_ANSWER);
   }, TEST_TIMEOUT_MS);
 
+  it("--steering with RA_MCP_TOKEN lists steer_run; --allow-unauthenticated-steering lifts the token need", async () => {
+    const token = "test-token";
+    const child = spawnServe(["--protocol", "mcp", "--port", "0", "--steering"], { RA_MCP_TOKEN: token });
+    const [, url] = await waitForStdout(child, /MCP server listening on (http:\/\/127\.0\.0\.1:\d+\/mcp)\s[\s\S]*mcpServers[^\n]*\n/);
+    const client = new Client({ name: "rax-serve-test", version: "0.0.0" });
+    clients.push(client);
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }),
+    );
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(["run_agent", "steer_run"]);
+
+    const open = spawnServe(["--protocol", "mcp", "--port", "0", "--steering", "--allow-unauthenticated-steering"]);
+    const [, openUrl] = await waitForStdout(open, /MCP server listening on (http:\/\/127\.0\.0\.1:\d+\/mcp)\s[\s\S]*mcpServers[^\n]*\n/);
+    const openClient = new Client({ name: "rax-serve-test", version: "0.0.0" });
+    clients.push(openClient);
+    await openClient.connect(new StreamableHTTPClientTransport(new URL(openUrl)));
+    expect((await openClient.listTools()).tools.map((t) => t.name)).toContain("steer_run");
+  }, TEST_TIMEOUT_MS);
+
   it("a wildcard RA_MCP_HOST without RA_MCP_ALLOWED_HOSTS exits 2 naming the variable", async () => {
     const child = spawnServe(["--protocol", "mcp", "--port", "0"], { RA_MCP_HOST: "0.0.0.0", RA_MCP_TOKEN: "test-token" });
     let err = "";
@@ -229,6 +251,23 @@ describe("rax serve --protocol mcp --transport stdio", () => {
     expect(call?.result && textOf(call.result)).toBe(TEST_ANSWER);
     // The banner and the host config went to stderr.
     expect(stderr).toContain('"args":["serve","--protocol","mcp","--transport","stdio"]');
+  }, TEST_TIMEOUT_MS);
+
+  it("--steering on stdio needs no token and lists steer_run; the default does not", async () => {
+    const names = async (extra: readonly string[]): Promise<string[]> => {
+      const transport = new StdioClientTransport({
+        command: "bun",
+        args: [CLI_ENTRY, "serve", "--protocol", "mcp", "--transport", "stdio", ...extra],
+        env: ENV,
+        stderr: "pipe",
+      });
+      const client = new Client({ name: "rax-serve-test", version: "0.0.0" });
+      clients.push(client);
+      await client.connect(transport);
+      return (await client.listTools()).tools.map((t) => t.name);
+    };
+    expect(await names([])).toEqual(["run_agent"]);
+    expect(await names(["--steering"])).toEqual(["run_agent", "steer_run"]);
   }, TEST_TIMEOUT_MS);
 
   it("an SDK stdio client runs an --agent file with no stray stdout", async () => {

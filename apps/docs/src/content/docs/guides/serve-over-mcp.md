@@ -187,7 +187,7 @@ const server = await agent.serveMCP({
 ```
 
 :::caution[Steering has no authentication of its own]
-The runtime adds no check beyond the transport's. Anyone who can call the server can steer any live run it holds. Enable `steering` only behind `token` or `oauth` (HTTP), or on a trusted stdio host, and only where every authenticated caller may direct the agent. `steer_run` is off by default, and `rax serve` has no flag for it.
+The runtime adds no check beyond the transport's. Anyone who can call the server can steer any live run it holds. Enable `steering` only behind `token` or `oauth` (HTTP), or on a trusted stdio host, and only where every authenticated caller may direct the agent. `steer_run` is off by default. `rax serve --protocol mcp --steering` turns it on; over HTTP the CLI refuses it unless `RA_MCP_TOKEN` is set or you also pass `--allow-unauthenticated-steering`.
 :::
 
 Steering is verified for the ReAct and plan-execute strategies; other strategies are unverified. `createAgentMcpServer()` and `serveAgentMcpHttp()` enable the tool when you pass a `steer` function, such as `agent.steer`; without it the tool list is exactly `run_agent`, and `toolName` must not be `steer_run`.

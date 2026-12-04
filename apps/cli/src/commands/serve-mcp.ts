@@ -27,14 +27,18 @@ export interface ServeMcpTarget {
   readonly responseFormat?: "text" | "json";
   /** `--run-timeout-ms`: wall-clock budget per run (runtime default: 5 minutes). */
   readonly runTimeoutMs?: number;
+  /** `--steering`: list the opt-in `steer_run` tool (runtime default: off). */
+  readonly steering?: boolean;
 }
 
 /** The `serveMCP` options both transports share, from the optional `rax serve` flags. */
 export function mcpRunOptions(target: ServeMcpTarget): {
   responseFormat?: "text" | "json";
   runTimeoutMs?: number;
+  steering?: boolean;
 } {
   return {
+    ...(target.steering === true ? { steering: true } : {}),
     ...(target.responseFormat !== undefined ? { responseFormat: target.responseFormat } : {}),
     ...(target.runTimeoutMs !== undefined ? { runTimeoutMs: target.runTimeoutMs } : {}),
   };

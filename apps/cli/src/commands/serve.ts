@@ -56,6 +56,12 @@ export const SERVE_HELP = `
     --run-timeout-ms <ms>
                         MCP only: wall-clock budget per run, 1 to
                         2147483647 (default: 300000)
+    --steering          MCP only: also list the steer_run tool, which queues
+                        a message onto a live run by id (default: off). Over
+                        HTTP it needs RA_MCP_TOKEN, else exit 2
+    --allow-unauthenticated-steering
+                        Let --steering run over HTTP without RA_MCP_TOKEN:
+                        any caller can steer any live run whose id it knows
     --port <number>     HTTP port (default: 3000 for a2a, 3001 for mcp)
     --name <string>     Agent name (default: "agent")
     --provider <name>   LLM provider (default: test):
@@ -143,6 +149,8 @@ export interface ServeOptions {
   readonly responseFormat?: "text" | "json";
   /** `--run-timeout-ms` (MCP only); absent means the runtime default (5 minutes). */
   readonly runTimeoutMs?: number;
+  /** `--steering` (MCP only): list the opt-in `steer_run` tool. Off by default. */
+  readonly steering: boolean;
 }
 
 /** Largest delay `setTimeout` honors; the runtime rejects more. */
@@ -177,6 +185,8 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
   let exposeTools = false;
   let responseFormat: "text" | "json" | undefined;
   let runTimeoutMs: number | undefined;
+  let steering = false;
+  let allowUnauthenticatedSteering = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -231,6 +241,10 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
       allowFileEndpoint = true;
     } else if (arg === "--expose-tools") {
       exposeTools = true;
+    } else if (arg === "--steering") {
+      steering = true;
+    } else if (arg === "--allow-unauthenticated-steering") {
+      allowUnauthenticatedSteering = true;
     } else if (arg === "--with-reasoning") {
       withReasoning = true;
     } else if (arg === "--with-memory") {
@@ -259,9 +273,26 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
     exitUsageError(`${flag} needs --protocol mcp (it has no effect on A2A).`, USAGE_HINT);
   }
 
+  if (protocol !== "mcp" && (steering || allowUnauthenticatedSteering)) {
+    const flag = steering ? "--steering" : "--allow-unauthenticated-steering";
+    exitUsageError(`${flag} needs --protocol mcp (it has no effect on A2A).`, USAGE_HINT);
+  }
+  if (allowUnauthenticatedSteering && !steering) {
+    exitUsageError("--allow-unauthenticated-steering needs --steering.", USAGE_HINT);
+  }
+  // The runtime does no authentication: an open HTTP endpoint with steer_run lets any
+  // caller steer any live run it knows the id of. stdio is a trusted host's own pipe.
+  if (steering && transport === "http" && !process.env.RA_MCP_TOKEN && !allowUnauthenticatedSteering) {
+    exitUsageError(
+      "--steering over HTTP needs RA_MCP_TOKEN: without it any caller can steer any live run whose id it knows.",
+      "Set RA_MCP_TOKEN, use --transport stdio, or pass --allow-unauthenticated-steering to accept the risk.",
+    );
+  }
+
   return {
     protocol,
     transport,
+    steering,
     ...(responseFormat !== undefined ? { responseFormat } : {}),
     ...(runTimeoutMs !== undefined ? { runTimeoutMs } : {}),
     port: port ?? (protocol === "mcp" ? 3001 : 3000),
@@ -407,6 +438,7 @@ export async function runServe(argv: string[]) {
     name: label.name,
     port: opts.port,
     argv,
+    steering: opts.steering,
     ...(opts.responseFormat !== undefined ? { responseFormat: opts.responseFormat } : {}),
     ...(opts.runTimeoutMs !== undefined ? { runTimeoutMs: opts.runTimeoutMs } : {}),
   };
