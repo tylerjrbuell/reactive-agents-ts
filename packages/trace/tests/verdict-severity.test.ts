@@ -43,12 +43,12 @@ describe("verdict severity predicates", () => {
 });
 
 describe("normalize carries verdict severity", () => {
-  const raw = (extra: Record<string, unknown>): AgentEvent =>
-    ({
-      _tag: "VerifierVerdictEmitted", taskId: "t1", iteration: 1, timestamp: 1, action: "final-answer", terminal: true,
-      verified: false, summary: "s", checks: [{ name: "output-not-fabricated-listed-entities", passed: false, severity: "warn" }],
-      ...extra,
-    }) as unknown as AgentEvent;
+  type Verdict = Extract<AgentEvent, { readonly _tag: "VerifierVerdictEmitted" }>;
+  const raw = (extra: Partial<Verdict>): AgentEvent => ({
+    _tag: "VerifierVerdictEmitted", taskId: "t1", iteration: 1, timestamp: 1, action: "final-answer", terminal: true,
+    verified: false, summary: "s", checks: [{ name: "output-not-fabricated-listed-entities", passed: false, severity: "warn" }],
+    ...extra,
+  });
 
   it("round-trips severity and per-check severity", () => {
     const ev = toTraceEvent(raw({ severity: "warn", source: "runtime" }), 0) as VerifierVerdictEvent;
