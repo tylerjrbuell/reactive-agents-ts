@@ -1,5 +1,7 @@
 
 
+import type { SteeringRejection } from "../../streaming.js";
+
 /** Gateway, reactive-intelligence, compression, channel and custom events. */
 export type PlatformAgentEvent =
   // ─── Gateway events (from @reactive-agents/gateway) ───
@@ -288,8 +290,8 @@ export type PlatformAgentEvent =
       readonly senderId: string;
       /** True when the run's steering queue accepted the message. */
       readonly accepted: boolean;
-      /** Why the message was not accepted. Absent when `accepted` is true. */
-      readonly reason?: string;
+      /** Why the message was not accepted (the steering receipt's rejection). Absent when `accepted` is true. */
+      readonly reason?: SteeringRejection;
       /** Unix timestamp in milliseconds. */
       readonly timestamp: number;
     }

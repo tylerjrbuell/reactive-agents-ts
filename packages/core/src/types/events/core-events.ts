@@ -543,7 +543,11 @@ export type CoreAgentEvent =
       readonly runId: string;
       /** Steering message id (`SteeringMessage.id`). */
       readonly id: string;
-      /** The queued text. */
+      /**
+       * The queued text, verbatim. This is user content on the bus: every subscriber and
+       * exporter sees it (`ChannelSteerQueued` omits text on purpose). Exporters must treat
+       * it as user content; secret-pattern redaction does not cover it.
+       */
       readonly text: string;
       /** Who sent the message (`SteeringMessage.source`). Absent when the producer did not record a sender. */
       readonly source?: SteeringSource;

@@ -83,10 +83,25 @@ const redactLeaves = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(redactLeaves);
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [redactSecrets(k, defaultRedactors), redactLeaves(v)]),
+      Object.entries(value).map(([k, v]) => [redactSecrets(k, defaultRedactors), redactLeaves(v)]),
     );
   }
   return value;
+};
+
+/**
+ * True when `candidate` has the same structure as `original`: same array lengths, same object
+ * key counts in the same order, same primitive kinds. Redaction rewrites strings and key names
+ * only, so a redacted copy always passes; this narrows the walker's `unknown` result back to the
+ * original type by checking it, not by asserting it.
+ */
+const sameShape = <T>(original: T, candidate: unknown): candidate is T => {
+  if (original === null || typeof original !== "object") return typeof original === typeof candidate;
+  if (candidate === null || typeof candidate !== "object") return false;
+  if (Array.isArray(original) !== Array.isArray(candidate)) return false;
+  const a = Object.values(original);
+  const b = Object.values(candidate);
+  return a.length === b.length && a.every((item, i) => sameShape(item, b[i]));
 };
 
 /**
@@ -95,15 +110,20 @@ const redactLeaves = (value: unknown): unknown => {
  * changes anything the event is marked `redacted: true`, since a signed receipt no longer
  * matches its signature. Every other event passes through unchanged. Cortex ingest adds its own
  * pass for the global secrets it knows; this one covers a run Cortex did not start.
+ *
+ * This is a secret-pattern denylist (API keys, bearer tokens and similar), NOT a privacy
+ * guarantee. Message text, tool arguments and tool results in any event, steering text
+ * included, are forwarded as is. Point the reporter only at a Cortex you trust.
  */
 const scrubReceiptEvent = (event: AgentEvent): AgentEvent => {
   if (event._tag !== "RunReceiptRecorded") return event;
-  const receipt = redactLeaves(event.receipt) as typeof event.receipt;
+  const receipt = redactLeaves(event.receipt);
+  if (!sameShape(event.receipt, receipt)) return event;
   if (JSON.stringify(receipt) === JSON.stringify(event.receipt)) return event;
   return { ...event, receipt, redacted: true };
 };
 
-export const CortexReporterLive =(cortexUrl: string) =>
+export const CortexReporterLive = (cortexUrl: string) =>
   Layer.effect(
     CortexReporter,
     Effect.gen(function* () {

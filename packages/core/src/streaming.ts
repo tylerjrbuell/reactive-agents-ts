@@ -47,6 +47,17 @@ export type SteeringMessage = {
 };
 
 /**
+ * Why a steering message was not accepted. Shared by the steering receipt
+ * (runtime) and the `ChannelSteerQueued` event (channels).
+ *
+ * - `queue-full`: the run's steering queue is at capacity.
+ * - `too-long`: the text is over the length cap.
+ * - `empty`: the text is empty or whitespace.
+ * - `no-live-run`: no live run has that id, or the run is stopping or already ended.
+ */
+export type SteeringRejection = "queue-full" | "too-long" | "empty" | "no-live-run";
+
+/**
  * Steering messages still queued when a run or stream ended, so none are lost.
  * Carried on result and stream-end types as `unconsumedSteering`; absent when
  * the queue was empty at the end of the run.

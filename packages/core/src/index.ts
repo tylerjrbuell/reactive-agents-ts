@@ -430,7 +430,7 @@ export type { RunContext } from "./run-context.js";
 // ─── Streaming / durable shapes (per-run values live in run slots) ───
 export { toolEffectIdentityKey, canonicalToolArgsJson } from "./streaming.js";
 export type { InteractionResponse, InteractionQuestion, InteractionQuestionOption, ToolEffectSpec, ToolEffectOutcome, ToolEffectRecord } from "./streaming.js";
-export type { RunControllerLike, RunControlKind, ApprovalDecision, SteeringMessage, SteeringSource, UnconsumedSteering } from "./streaming.js";
+export type { RunControllerLike, RunControlKind, ApprovalDecision, SteeringMessage, SteeringSource, SteeringRejection, UnconsumedSteering } from "./streaming.js";
 
 // ─── AgentMemory port (NS §3.1 — FIX-34) ───
 // Narrow port the kernel resolves so it does NOT depend on

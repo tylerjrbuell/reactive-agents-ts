@@ -1,7 +1,7 @@
 import { describe, it, expect } from "bun:test";
 import { Effect, Ref } from "effect";
 import { EventBus, EventBusLive } from "../src/index.js";
-import type { AgentEvent, AgentEventTag, RunControllerLike, SteeringMessage, SteeringSource, UnconsumedSteering } from "../src/index.js";
+import type { AgentEvent, AgentEventTag, RunControllerLike, SteeringMessage, SteeringSource, SteeringRejection, UnconsumedSteering } from "../src/index.js";
 
 describe("steering contract", () => {
   it("a RunControllerLike without drainSteering still compiles (type level)", () => {
@@ -37,10 +37,29 @@ describe("steering contract", () => {
     const tag: AgentEventTag = "ChannelSteerQueued";
     const ev: AgentEvent = {
       _tag: "ChannelSteerQueued", routeId: "r-a", role: "owner", senderPlatform: "telegram",
-      senderId: "42", accepted: false, reason: "no live run", timestamp: 1,
+      senderId: "42", accepted: false, reason: "no-live-run", timestamp: 1,
     };
     expect(ev._tag).toBe(tag);
     expect("text" in ev).toBe(false);
+  });
+
+  it("ChannelSteerQueued.reason is the SteeringRejection union", () => {
+    const reasons: readonly SteeringRejection[] = ["queue-full", "too-long", "empty", "no-live-run"];
+    for (const reason of reasons) {
+      const ev: AgentEvent = {
+        _tag: "ChannelSteerQueued", routeId: "r-a", role: "owner", senderPlatform: "telegram",
+        senderId: "42", accepted: false, reason, timestamp: 1,
+      };
+      expect(ev._tag === "ChannelSteerQueued" && ev.reason).toBe(reason);
+    }
+    const bad: AgentEvent = {
+      _tag: "ChannelSteerQueued", routeId: "r-a", role: "owner", senderPlatform: "telegram",
+      senderId: "42", accepted: false,
+      // @ts-expect-error a free-form string is not a SteeringRejection
+      reason: "no live run",
+      timestamp: 1,
+    };
+    expect(bad._tag).toBe("ChannelSteerQueued");
   });
 
   it("round-trips through EventBus.on with narrowing", async () => {
