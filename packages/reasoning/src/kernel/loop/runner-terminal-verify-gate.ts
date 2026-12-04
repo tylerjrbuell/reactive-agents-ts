@@ -25,6 +25,7 @@ import {
   terminalVerdictLogMessage,
   type Verifier,
 } from "../../kernel/capabilities/verify/verifier.js";
+import { stampKernelVerdict } from "../../kernel/capabilities/verify/terminal-verdict-stamp.js";
 import { VERIFIER_REJECTION_PREFIX, VERIFIER_ESCALATION_PREFIX } from "../verifier-message-prefixes.js";
 import { emitGuardFired, emitKernelStateSnapshot } from "../../kernel/utils/diagnostics.js";
 import { makeStep } from "../../kernel/capabilities/sense/step-utils.js";
@@ -134,7 +135,7 @@ export function runTerminalVerifierGate(args: {
       // literal in one place so the Phase-D1 block-mode corrective re-verify
       // (below) inspects the same priorSteps/grounding/scratchpad as the first
       // pass — only the candidate `content` changes between attempts.
-      const buildTerminalVerifyContext = (content: string) => ({
+      const terminalContextFor = (content: string) => ({
         action: "final-answer" as const,
         content,
         actionSuccess: true,
@@ -158,6 +159,13 @@ export function runTerminalVerifierGate(args: {
         // verifier's check 3a keys on terminatedBy=harness_deliverable.
         terminatedBy: state.meta.terminatedBy,
       });
+      // Each call is immediately followed by its verification, so `verifiedContent`
+      // is the exact string the final `verdict` judged (hashed into the stamp).
+      let verifiedContent = "";
+      const buildTerminalVerifyContext = (content: string) => {
+        verifiedContent = content;
+        return terminalContextFor(content);
+      };
 
       let verdict = yield* verifyAndEmit({
         verifier,
@@ -523,6 +531,7 @@ export function runTerminalVerifierGate(args: {
         rejected: rejectedCandidates,
         ...(finalRejected ? { finalRejected } : {}),
         verifier: { verified: verdict.verified, failedChecks: verdict.checks.filter((c) => !c.passed).map((c) => c.name) },
+        kernelVerdict: stampKernelVerdict(verdict, verifiedContent),
       });
       const decision = state.meta.deliverableDecision;
       yield* emitGuardFired({

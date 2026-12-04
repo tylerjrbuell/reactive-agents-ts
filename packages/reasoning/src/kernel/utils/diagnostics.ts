@@ -435,48 +435,7 @@ export function emitControlResolution(args: {
 
 // ── VerifierVerdict ──────────────────────────────────────────────────────────
 
-export function emitVerifierVerdict(args: {
-  readonly taskId: string;
-  readonly iteration: number;
-  readonly action: string;
-  readonly terminal: boolean;
-  readonly verified: boolean;
-  readonly summary: string;
-  readonly checks: readonly {
-    readonly name: string;
-    readonly passed: boolean;
-    readonly reason?: string;
-  }[];
-  /** Which verifier produced the verdict; the kernel's verifier (the only caller here) is the default. */
-  readonly source?: "kernel" | "runtime";
-}): Effect.Effect<void, never> {
-  return Effect.gen(function* () {
-    const busOpt = yield* Effect.serviceOption(EventBus);
-    if (busOpt._tag !== "Some") return;
-
-    yield* busOpt.value
-      .publish({
-        _tag: "VerifierVerdictEmitted",
-        source: args.source ?? "kernel",
-        taskId: args.taskId,
-        iteration: args.iteration,
-        action: args.action,
-        terminal: args.terminal,
-        verified: args.verified,
-        summary: args.summary,
-        checks: args.checks,
-        timestamp: Date.now(),
-      })
-      .pipe(
-        Effect.catchAll((err) =>
-          emitErrorSwallowed({
-            site: "reasoning/src/kernel/utils/diagnostics.ts:emitVerifierVerdict",
-            tag: errorTag(err),
-          }),
-        ),
-      );
-  });
-}
+export { emitVerifierVerdict } from "./emit-verifier-verdict.js";
 
 // ── GuardFired ───────────────────────────────────────────────────────────────
 

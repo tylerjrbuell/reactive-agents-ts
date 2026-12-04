@@ -452,6 +452,8 @@ export function kernelTerminalMetadata(
       signalTally: tallySignals(state.signalLedger ?? []),
       actOrAnswer,
       ...(evidence !== undefined ? { unfinishedEvidence: evidence } : {}),
+      // The kernel's terminal verdict (with the verified output's hash) for the runtime boundary to reuse.
+      ...(state.meta.deliverableDecision?.kernelVerdict !== undefined ? { kernelVerdict: state.meta.deliverableDecision.kernelVerdict } : {}),
       // Why a loop guard stopped the run (reason, repeated call, tools done,
       // unfinished rows): lets any run, durable or not, surface a stop summary.
       ...(state.meta.loopStop !== undefined ? { loopStop: state.meta.loopStop } : {}),

@@ -486,6 +486,9 @@ export { noopVerifier } from "./kernel/capabilities/verify/noop-verifier.js";
 // VerifierVerdictEmitted event the kernel does — one trace vocabulary, so
 // `rax:diagnose` sees verdicts on strategy + inline paths too.
 export { emitVerifierVerdict } from "./kernel/utils/diagnostics.js";
+// The kernel's terminal verdict, stamped on the run result for the runtime boundary to reuse.
+export { kernelVerdictOf, hashVerifiedOutput, isKernelVerdict } from "./kernel/capabilities/verify/terminal-verdict-stamp.js";
+export type { KernelVerdict } from "./kernel/capabilities/verify/terminal-verdict-stamp.js";
 export type {
   Verifier,
   VerificationContext,

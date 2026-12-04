@@ -19,6 +19,7 @@ import {
 } from "@reactive-agents/core";
 import { transitionState, type KernelState } from "../../state/kernel-state.js";
 import type { VerificationResult } from "../../capabilities/verify/verifier.js";
+import type { KernelVerdict } from "../../capabilities/verify/terminal-verdict-stamp.js";
 import { entriesOfKind, type RunLedger } from "../../ledger/run-ledger.js";
 import { artifacts } from "../../ledger/artifact-projection.js";
 import { recordTerminalVerdict } from "../../ledger/emit.js";
@@ -53,6 +54,12 @@ export interface DeliverableDecision {
    * Absent on decisions minted before this field existed.
    */
   readonly verifier?: { readonly verified: boolean; readonly failedChecks: readonly string[] };
+  /**
+   * The kernel's terminal verdict over the exact output it verified (hash
+   * included), relayed as `metadata.extensions.kernelVerdict` so the runtime
+   * boundary can reuse it. Absent when the gate did not run a verification.
+   */
+  readonly kernelVerdict?: KernelVerdict;
   /**
    * The exit gate's record when a guard / cap proposal ended the run
    * (`exit-gate.ts`): which guard proposed, what the gate decided, and whether a
@@ -182,6 +189,7 @@ export function finalizeDeliverableDecision(
     readonly rejected: readonly RejectedCandidate[];
     readonly finalRejected?: RejectedCandidate;
     readonly verifier?: DeliverableDecision["verifier"];
+    readonly kernelVerdict?: KernelVerdict;
     readonly exitGate?: DeliverableDecision["exitGate"];
   },
 ): KernelState {
@@ -205,6 +213,7 @@ export function finalizeDeliverableDecision(
     verdictSummary: args.verdictSummary,
     rejected,
     ...(args.verifier !== undefined ? { verifier: args.verifier } : {}),
+    ...(args.kernelVerdict !== undefined ? { kernelVerdict: args.kernelVerdict } : {}),
     ...(args.exitGate !== undefined ? { exitGate: args.exitGate } : {}),
   };
   return transitionState(state, {

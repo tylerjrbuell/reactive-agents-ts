@@ -905,7 +905,8 @@ export function verifyAndEmit(args: {
       terminal: context.terminal === true,
       verified: verdict.verified,
       summary: verdict.summary,
-      checks: verdict.checks,
+      severity: resolveResultSeverity(verdict),
+      checks: verdict.checks.map((c) => ({ ...c, severity: checkSeverity(c) })),
     });
 
     // Task 2 (Phase D leverage plan, shadow-only): fire the
