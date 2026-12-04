@@ -19,6 +19,7 @@ import {
     buildBaseRuntimeAndEngine,
     type BuilderRuntimeStateView,
 } from '../build-effect/runtime-construction.js'
+import { buildRunConfigSnapshot } from '../build-effect/run-config-snapshot.js'
 import { fetchAndMergePricing } from '../build-effect/pricing-fetch.js'
 import { setupParentContext } from '../build-effect/parent-context.js'
 import { buildToolMcpRegistrations } from '../build-effect/tool-mcp-registrations.js'
@@ -145,6 +146,10 @@ export const runBuilderBuildEffect = <TOut>(
                 ...(state._persona?.name ? { personaName: state._persona.name } : {}),
                 composedSystemPrompt,
                 state: state as unknown as BuilderRuntimeStateView,
+                // Cortex only: the replayable config for `AgentStarted.config.snapshot`.
+                ...(state._cortexUrl !== null
+                    ? { runConfig: buildRunConfigSnapshot(state) }
+                    : {}),
             })
 
         const hooks = [...state._hooks]

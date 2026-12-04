@@ -35,6 +35,7 @@ import type { TestTurn, LLMService } from "@reactive-agents/llm-provider";
 import type { ResultCompressionConfig } from "@reactive-agents/tools";
 import { builtinTools, shellExecuteTool } from "@reactive-agents/tools";
 import { configureApprovalPolicy } from "./approval-autofeed.js";
+import type { RunConfigSnapshotFields } from "./run-config-snapshot.js";
 import { withCalibrationTiers, type CalibrationOptions } from "../withers/calibration.js";
 import type { TelemetryConfig } from "@reactive-agents/observability";
 import type {
@@ -298,6 +299,8 @@ export interface BuildBaseRuntimeDeps {
   readonly personaName?: string;
   readonly composedSystemPrompt: string | undefined;
   readonly state: BuilderRuntimeStateView;
+  /** Replayable config for `AgentStarted.config.snapshot`; only the Cortex reporter reads it. */
+  readonly runConfig?: RunConfigSnapshotFields;
 }
 
 /**
@@ -439,6 +442,7 @@ export const buildBaseRuntimeAndEngine = (
       );
       cortexReporterLayer = RuntimeCortexReporterLive(
         state._cortexUrl,
+        deps.runConfig ? { agentId, fields: deps.runConfig } : undefined,
       ) as Layer.Layer<unknown>;
     }
 

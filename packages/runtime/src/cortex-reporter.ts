@@ -3,6 +3,7 @@ import { EventBus } from "@reactive-agents/core";
 import type { AgentEvent } from "@reactive-agents/core";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import { redactSecrets, defaultRedactors } from "@reactive-agents/observability";
+import { withRunConfigSnapshot, type RunConfigSnapshotFields } from "./builder/build-effect/run-config-snapshot.js";
 
 export class RuntimeCortexReporterError extends Data.TaggedError("RuntimeCortexReporterError")<{
   readonly message: string;
@@ -37,7 +38,11 @@ const toWebSocketIngestUrl = (cortexUrl: string): string => {
  * Lives in `@reactive-agents/runtime` intentionally to ensure it depends on
  * the same EventBus service tag identity as the runtime layer graph.
  */
-export const RuntimeCortexReporterLive = (cortexUrl: string) =>
+export const RuntimeCortexReporterLive = (
+  cortexUrl: string,
+  /** This agent's replayable config; added to its own `AgentStarted.config.snapshot` on the way to Cortex only. */
+  runConfig?: { readonly agentId: string; readonly fields: RunConfigSnapshotFields },
+) =>
   Layer.scopedDiscard(
     Effect.acquireRelease(
       Effect.gen(function* () {
@@ -147,7 +152,11 @@ export const RuntimeCortexReporterLive = (cortexUrl: string) =>
           // F8: redact secrets (API keys / bearer tokens) before streaming
           // event content off-machine to the Cortex UI over the WebSocket.
           const payload = redactSecrets(
-            JSON.stringify(toIngestMessage(event)),
+            JSON.stringify(
+              toIngestMessage(
+                runConfig ? withRunConfigSnapshot(event, runConfig.agentId, runConfig.fields) : event,
+              ),
+            ),
             defaultRedactors,
           );
           if (!socket || !connected || socket.readyState !== WebSocket.OPEN) {
