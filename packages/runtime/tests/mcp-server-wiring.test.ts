@@ -13,6 +13,7 @@ import { PassThrough } from "node:stream";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { ReactiveAgents, type McpOAuthOptions, type ReactiveAgent } from "../src/index.js";
 import { declineMessage } from "../src/agent/decline-message.js";
+import { defaultMcpDescription } from "../src/agent/serve-facade.js";
 import type { AgentResult } from "../src/builder/types.js";
 
 const handles: { stop(): Promise<void> }[] = [];
@@ -239,9 +240,10 @@ describe("agent.serveMCP({ transport: 'stdio' })", () => {
     const listed = await client.listTools();
     expect(listed.tools[0]?.name).toBe("run_agent");
     expect(listed.tools[0]?.title).toBe("mcp-stdio-agent");
-    // Same default description as HTTP: one home, defaultMcpDescription.
+    // Same default description as HTTP: one home, defaultMcpDescription, then the
+    // run-limit sentence the MCP server appends (limitsSentence, default limits).
     expect(listed.tools[0]?.description).toBe(
-      "Runs the mcp-stdio-agent agent on a task and returns its answer. Pass the task in plain language as `input`.",
+      `${defaultMcpDescription("mcp-stdio-agent")}\n\nLimits: input must be at least 1 non-blank character; at most 4 runs at once (a call past that gets a busy error); each run times out after 300000 ms.`,
     );
 
     const result = await callAgent(client, "what is the answer?");

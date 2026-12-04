@@ -43,7 +43,10 @@ async function connectHttp(url: string): Promise<Client> {
   return client;
 }
 
-async function connectStdio(deps: ServeDeps, options: { maxConcurrentRuns?: number; onError?: (e: unknown) => void }): Promise<Client> {
+async function connectStdio(
+  deps: ServeDeps,
+  options: { maxConcurrentRuns?: number; runTimeoutMs?: number; onError?: (e: unknown) => void },
+): Promise<Client> {
   const hostToServer = new PassThrough();
   const serverToHost = new PassThrough();
   const handle = await serveMcpFacade(deps, { transport: "stdio", stdin: hostToServer, stdout: serverToHost, ...options });
@@ -204,6 +207,27 @@ describe("serveMcpFacade: forwarding over real transports", () => {
       else runSignal?.addEventListener("abort", () => resolve(), { once: true });
     });
     expect(runSignal?.aborted).toBe(true);
+    gated.release();
+  }, 20000);
+});
+
+describe("serveMcpFacade: run budget (runTimeoutMs)", () => {
+  it("RED-ON-CUT: runTimeoutMs is forwarded over HTTP; a hung run returns the timed-out tool error", async () => {
+    const gated = gatedRun();
+    const handle = (await serveMcpFacade(gated.deps, { port: 0, runTimeoutMs: 50 })) as ServeMcpHandle;
+    handles.push(handle);
+    const result = await call(await connectHttp(handle.url), "hangs");
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("Agent run timed out");
+    gated.release();
+  }, 20000);
+
+  it("RED-ON-CUT: runTimeoutMs is forwarded over stdio; a hung run returns the timed-out tool error", async () => {
+    const gated = gatedRun();
+    const client = await connectStdio(gated.deps, { runTimeoutMs: 50 });
+    const result = await call(client, "hangs");
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("Agent run timed out");
     gated.release();
   }, 20000);
 });

@@ -115,6 +115,12 @@ export interface ServeMcpRunOptions {
      */
     readonly maxConcurrentRuns?: number
     /**
+     * Wall-clock budget for one run, in milliseconds. When it elapses the run's
+     * abort signal fires and the caller gets the "Agent run timed out" tool error.
+     * A positive integer no larger than 2147483647; defaults to five minutes.
+     */
+    readonly runTimeoutMs?: number
+    /**
      * Receives the detail of a failed run: the error a `run()` rejection carries,
      * or the `error` string of a `success: false` result. The MCP caller only sees
      * the generic "Agent run failed" (or the abstention reason when the agent
@@ -284,10 +290,11 @@ export async function serveMcpFacade(
     const onError = options?.onError ?? defaultMcpOnError
     const executor = mcpExecutor(deps.run, onError)
     const maxConcurrentRuns = options?.maxConcurrentRuns
+    const runTimeoutMs = options?.runTimeoutMs
     const { createAgentMcpServer, serveAgentMcpHttp } = await import('@reactive-agents/mcp-server')
     if (options?.transport === 'stdio') {
         const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
-        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName, maxConcurrentRuns, onError })
+        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName, maxConcurrentRuns, runTimeoutMs, onError })
         await server.connect(new StdioServerTransport(options.stdin, options.stdout))
         return { stop: () => server.close() }
     }
@@ -305,6 +312,7 @@ export async function serveMcpFacade(
         allowedHosts: options?.allowedHosts,
         allowedOrigins: options?.allowedOrigins,
         maxConcurrentRuns,
+        runTimeoutMs,
         onError,
     })
 }
