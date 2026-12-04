@@ -191,6 +191,8 @@ export type { AgentStreamEvent, StreamDensity } from "./stream-types.js";
 export { AgentStream, AgentStreamCollectError } from "./agent-stream.js";
 export { RunController } from "./run-controller.js";
 export type { RunHandle, RunStatus, RunControllerLike, RunControlEvent, RunControlKind } from "./run-controller.js";
+export type { SteeringReceipt, SteeringRejection } from "./engine/steering-queue.js";
+export { MAX_STEERING_QUEUE, MAX_STEERING_CHARS } from "./engine/steering-queue.js";
 
 // ─── Conversation to-do list (persist between chat turns) ───
 export { snapshotToTodoSeed } from "./chat/todo-seed.js";

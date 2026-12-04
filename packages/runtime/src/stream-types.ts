@@ -1,4 +1,4 @@
-import type { TrustReceipt, TerminatedBy, ChecklistSnapshot, StructuredOutputReport, InteractionQuestion, RunControlKind } from "@reactive-agents/core";
+import type { TrustReceipt, TerminatedBy, ChecklistSnapshot, StructuredOutputReport, InteractionQuestion, RunControlKind, UnconsumedSteering } from "@reactive-agents/core";
 import type { AgentResultMetadata } from "./builder.js";
 import type { AgentOutcome } from "./builder/agent-result.js";
 
@@ -86,6 +86,8 @@ export type AgentStreamEvent =
       readonly objectError?: string;
       /** Same as `AgentResult.objectReport`: how the extraction pipeline got (or failed to get) `object`. */
       readonly objectReport?: StructuredOutputReport;
+      /** Steering messages queued with `RunHandle.steer` / `agent.steer` that the kernel never applied (the run ended first). Absent when none. */
+      readonly unconsumedSteering?: UnconsumedSteering;
     }
   | {
       /** Execution failed. Last event on a failed stream. */
@@ -143,6 +145,20 @@ export type AgentStreamEvent =
        */
       readonly reason: string;
       readonly iterationsCompleted: number;
+      /** Steering messages the kernel never applied before the cancel. Absent when none. */
+      readonly unconsumedSteering?: UnconsumedSteering;
+    }
+  | {
+      /**
+       * The kernel applied a steering message queued with `RunHandle.steer` /
+       * `agent.steer`: the model call of `iteration` is the first to see it.
+       * Same fields as core's `UserSteeringApplied` bus event, minus `runId`
+       * and `timestamp`. Emitted at both densities, once per message.
+       */
+      readonly _tag: "SteeringApplied";
+      /** The `SteeringReceipt.id` of the message. */
+      readonly id: string;
+      readonly iteration: number;
     }
   | {
       /**

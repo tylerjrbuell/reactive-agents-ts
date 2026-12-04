@@ -34,6 +34,9 @@ import { makeDurableFacade, type PendingInteraction, type ResumeRunOptions, type
 import { buildRunTaskEffect, type RunTaskDeps, type RunTaskEffectOptions } from './agent/run-task-effect.js'
 import { makeSessionHistoryStore } from './agent/session-store.js'
 import { startStreamPump, streamCancelledTail } from './agent/stream-pump.js'
+import { makeRunHandle } from './agent/run-handle.js'
+import { makeSteerableRuns } from './engine/steerable-runs.js'
+import type { SteeringReceipt } from './engine/steering-queue.js'
 import { armAbortTerminal, bareBuilderFailure, driveApprovals, mapRunBoundaryError, publishAgentTerminated, runAbortSignal, type RunSignalOption } from './agent/run-contract.js'
 import { serveA2AFacade, serveMcpFacade, type ServeA2AHandle, type ServeA2AOptions, type ServeDeps, type ServeMcpHandle, type ServeMcpOptions, type ServeMcpStdioHandle, type ServeMcpStdioOptions } from './agent/serve-facade.js'
 import type { ExecutionContext } from './types.js'
@@ -1003,8 +1006,12 @@ export class ReactiveAgent<TOut = unknown> {
      * re-pause on resume persists too.
      */
     private runDurable(params: RunDurableParams): Promise<AgentResult> {
-        return runDurableRun({ durableResume: this._durableResume!, agentId: this.agentId, runtime: this.runtime, buildRunTaskEffect: (i, o) => this.buildRunTaskEffect(i, o) }, params)
+        return runDurableRun({ durableResume: this._durableResume!, agentId: this.agentId, runtime: this.runtime, steerable: this._steerable, buildRunTaskEffect: (i, o) => this.buildRunTaskEffect(i, o) }, params)
     }
+
+    private readonly _steerable = makeSteerableRuns()
+    /** Queue a steering message onto the live run `runId` (its task id, or durable run id); the kernel applies it before its next model call. See `RunHandle.steer`; `{ accepted: false, reason: 'no-live-run' }` when no run is live under that id. Untrusted input (channels, A2A) must be authenticated first. */
+    steer(runId: string, text: string): SteeringReceipt { return this._steerable.steer(runId, text) }
 
     /**
      * Pause a live durable run within ~500ms, cutting an in-flight model call; a running tool finishes first (see `makeDurableFacade().pauseRun`).
@@ -1126,14 +1133,7 @@ export class ReactiveAgent<TOut = unknown> {
         }
         const controller = new RunController(internalAbort);
         const gen = runTurnWithSchema(options?.outputSchema, input, this.runtime, (turnInput) => this._runStreamImpl(withHistoryBlock(turnInput, options?.history), { ...options, signal: controller.signal, ...currentTurnCarry(turnInput, options?.history) }, controller));
-        return Object.assign(gen, {
-            pause: () => controller.pause(),
-            resume: () => controller.resume(),
-            stop: (opts?: { reason?: string }) => controller.stop('user-stopped', opts?.reason),
-            terminate: (opts?: { reason?: string }) => controller.terminate(opts?.reason),
-            status: () => controller.status(),
-            inspect: () => controller.inspect(), controlEvents: () => controller.controlEvents(),
-        }) as RunHandle;
+        return makeRunHandle(gen, controller);
     }
 
     private async *_runStreamImpl(
@@ -1185,7 +1185,7 @@ export class ReactiveAgent<TOut = unknown> {
                 density,
                 runController: controller,
                 ...(options?.onRunId !== undefined ? { onRunId: options.onRunId } : {}),
-                ...(this._durableResume?.activeRuns !== undefined ? { activeRuns: this._durableResume.activeRuns } : {}),
+                ...(this._durableResume?.activeRuns !== undefined ? { activeRuns: this._durableResume.activeRuns } : {}), steerableRuns: this._steerable,
                 ...(options?.identity !== undefined ? { identity: options.identity } : {}), ...workspaceCarry(options?.workspace), ...discoveredToolsCarry(options),
             })
         )

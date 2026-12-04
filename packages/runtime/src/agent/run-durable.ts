@@ -25,6 +25,9 @@ import type { DurableRetention } from '../services/run-store-retention.js'
 import { createDurableRun, persistApprovalPauseAt, persistInteractionPauseAt } from '../engine/durable-resume.js'
 import { workspaceCarry } from '../engine/start-run.js'
 import type { ActiveRuns } from '../engine/active-runs.js'
+import type { SteerableRuns } from '../engine/steerable-runs.js'
+import { bindSteeringEventsOnBus } from '../engine/steering-events.js'
+import { generateTaskId } from '@reactive-agents/core'
 import { planPosture, seedCarry } from '../chat/todo-seed.js'
 import type { AgentResult } from '../builder/agent-result.js'
 import { maxIterationsCarry, type DurableFacadeDeps, type RunDurableParams } from './durable-facade.js'
@@ -49,6 +52,8 @@ export interface DurableResumeConfig {
 export interface RunDurableDeps {
     readonly durableResume: DurableResumeConfig
     readonly agentId: string
+    /** The agent's steerable-run registry; the run registers here so `agent.steer(runId, text)` reaches it. */
+    readonly steerable?: SteerableRuns
     readonly runtime: DurableFacadeDeps['runtime']
     readonly buildRunTaskEffect: DurableFacadeDeps['buildRunTaskEffect']
 }
@@ -101,13 +106,17 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         task: params.task,
     })
     const release = activeRuns?.register(params.runId, controller) ?? (() => undefined)
+    // Steerable by the task id the kernel's events carry and by the durable run id.
+    const taskId = params.taskId ?? String(generateTaskId())
+    const releaseSteer = deps.steerable?.register([taskId, params.runId], controller) ?? (() => undefined)
+    await deps.runtime.runPromise(bindSteeringEventsOnBus(controller, taskId))
 
     // 3. Run the pipeline; the controller (+ resume state when resuming)
     //    is bound into the run scope by the run entry.
     const resume = params.resume
     const recovered = resume?.recovered
     const pipeline = deps.buildRunTaskEffect(params.input, {
-        ...(params.taskId !== undefined ? { taskId: params.taskId } : {}),
+        taskId,
         durableRunId: params.runId,
         ...(params.forkedFrom !== undefined ? { forkedFrom: params.forkedFrom } : {}),
         ...(params.continuedFrom !== undefined ? { continuedFrom: params.continuedFrom } : {}),
@@ -158,14 +167,21 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         } else {
             // An interrupted run (stopped, loop-stopped, failed) says so on its result, with the resumable flag.
             const stop = await durable.settle(result)
-            if (stop !== undefined) return { ...result, stop, resumable: true }
+            if (stop !== undefined) return withUnconsumedSteering({ ...result, stop, resumable: true }, controller)
         }
-        return result
+        return withUnconsumedSteering(result, controller)
     } catch (e) {
         const message: unknown = typeof e === 'object' && e !== null ? Reflect.get(e, 'message') : undefined
         await durable.interrupt('error', typeof message === 'string' ? message : String(e))
         throw unwrapErrorWithSuggestion(e)
     } finally {
         release()
+        releaseSteer()
     }
+}
+
+/** `result` with the steering the kernel never applied (closes the run's steering queue). */
+const withUnconsumedSteering = (result: AgentResult, controller: RunController): AgentResult => {
+    const unconsumedSteering = controller.takeUnconsumedSteering()
+    return unconsumedSteering === undefined ? result : { ...result, unconsumedSteering }
 }

@@ -27,7 +27,8 @@ export async function* streamCancelledTail(
     for (const event of controller.controlEvents()) {
         if (event.kind === 'terminate') yield toRunControlStreamEvent(event)
     }
-    yield { _tag: 'StreamCancelled', reason, iterationsCompleted }
+    const unconsumedSteering = controller.takeUnconsumedSteering()
+    yield { _tag: 'StreamCancelled', reason, iterationsCompleted, ...(unconsumedSteering !== undefined ? { unconsumedSteering } : {}) }
 }
 
 /** One queued item: an event, or the end-of-stream sentinel (with the fiber's error, if any). */

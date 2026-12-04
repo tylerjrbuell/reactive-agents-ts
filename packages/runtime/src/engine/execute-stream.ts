@@ -56,6 +56,8 @@ import { watchRunTerminal } from "./stream-abort-terminal.js";
 import { questionsOfSchema, watchLiveGate } from "./human-gate.js";
 import { holdTextUntilScreened, outputScreenActive } from "./answer-release-gate.js";
 import { publishRunControlEvents } from "./run-control-events.js";
+import { bindSteeringEvents } from "./steering-events.js";
+import type { SteerableRuns } from "./steerable-runs.js";
 
 /** The StreamCompleted member of the event union — narrowed so the receipt
  * can be attached via spread after the async signing step. */
@@ -68,6 +70,12 @@ export interface ExecuteStreamDeps {
 
 /** Loosely-typed bus event as the projections read it (every routed event carries `taskId`). */
 type ScopedBusEvent = { readonly taskId?: unknown } & Readonly<Record<string, unknown>>;
+
+/** `{ unconsumedSteering }` when the run's controller still held steering the kernel never applied; closes its queue. */
+const unconsumedSteeringField = (controller: RunControllerLike | undefined) => {
+  const rest = controller instanceof RunController ? controller.takeUnconsumedSteering() : undefined;
+  return rest !== undefined ? { unconsumedSteering: rest } : {};
+};
 
 /** Max chars of a tool result/error forwarded on the public stream (full output stays in traces). */
 const TOOL_RESULT_STREAM_CAP = 8_000;
@@ -152,6 +160,8 @@ export interface ExecuteStreamOptions extends DiscoveredToolsOption {
   onRunId?: (runId: string) => void;
   /** The agent's live-run registry: a durable run registers here so `agent.pauseRun` / `stopRun` can reach it. */
   activeRuns?: ActiveRuns;
+  /** The agent's steerable-run registry: the run registers its controller (task id, plus durable run id) so `agent.steer(runId, text)` reaches it. */
+  steerableRuns?: SteerableRuns;
   /**
    * Agentic-UI kit (Task 13): stamps the durable run row's `user_id`/`org_id`
    * columns so per-identity inbox filtering works. Durable path only.
@@ -226,6 +236,11 @@ export const makeExecuteStream =
       // and pause / stop ones onto this stream, queued synchronously so an
       // applied stop precedes StreamCompleted (run-control-events.ts).
       yield* publishRunControlEvents(options?.runController, eb, String(task.id), (event) => {
+        queue.unsafeOffer(event);
+      });
+      // Steering: UserSteeringQueued on the bus when a message is accepted,
+      // the kernel's UserSteeringApplied as the stream's SteeringApplied.
+      yield* bindSteeringEvents(options?.runController, eb, String(task.id), (event) => {
         queue.unsafeOffer(event);
       });
 
@@ -515,6 +530,19 @@ export const makeExecuteStream =
         }
       }
 
+      // Steerable from here: reachable by task id and, for a durable run, by its run id.
+      if (options?.runController instanceof RunController && options.steerableRuns !== undefined) {
+        const releaseSteer = options.steerableRuns.register(
+          [String(task.id), ...(runStoreCtx !== undefined ? [runStoreCtx.runId] : [])],
+          options.runController,
+        );
+        const releaseDurable = releaseActive;
+        releaseActive = () => {
+          releaseDurable();
+          releaseSteer();
+        };
+      }
+
       const producerFiber = yield* execute(task).pipe(
         // Chat carry: hand the run's discovered tools back inside the run scope,
         // before StreamCompleted is offered (so the next turn sees them).
@@ -600,6 +628,8 @@ export const makeExecuteStream =
             taskId: String(task.id),
             agentId: String(task.agentId),
             ...(toolSummary.length > 0 ? { toolSummary } : {}),
+            // Closes the steering queue: messages the kernel never applied ride out here.
+            ...unconsumedSteeringField(options?.runController),
             // success/terminatedBy/status: same rule as run()'s AgentResult
             // (terminalOutcomeFields): a durable pause is not a successful end_turn.
             ...terminalOutcomeFields(

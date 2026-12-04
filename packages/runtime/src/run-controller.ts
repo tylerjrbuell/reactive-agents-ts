@@ -5,7 +5,8 @@ import type {
     ToolEffectOutcome,
 } from "@reactive-agents/core";
 import type { AgentStreamEvent } from "./stream-types.js";
-import type { RunControllerLike, RunControlKind } from "@reactive-agents/core";
+import type { RunControllerLike, RunControlKind, SteeringMessage, UnconsumedSteering } from "@reactive-agents/core";
+import { SteeringQueue, type SteeringReceipt } from "./engine/steering-queue.js";
 import {
     RunStoreService,
     type RunStatus as RunStoreStatus,
@@ -304,6 +305,16 @@ export type RunHandle = AsyncGenerator<AgentStreamEvent> & {
      * measured time from the request to the run honoring it.
      */
     controlEvents(): readonly RunControlEvent[];
+    /**
+     * Queue a steering message onto this run: user input the kernel applies at
+     * the next iteration boundary before a model call (it adds no iteration).
+     * Returns `{ accepted: true, id }`, or `{ accepted: false, reason }` for
+     * `queue-full` (8 queued), `too-long` (over 4000 chars), `empty`, or
+     * `no-live-run` (the run is stopping or ended). Messages the kernel never
+     * applied come back as `unconsumedSteering` on `StreamCompleted`.
+     * Untrusted input (channels, A2A) must not reach this without authentication.
+     */
+    steer(text: string): SteeringReceipt;
 };
 
 /**
@@ -672,6 +683,53 @@ export class RunController implements RunControllerLike { // RunControllerLike f
                 // Observers never break control.
             }
         }
+    }
+
+    private readonly _steering = new SteeringQueue();
+
+    /**
+     * Queue a steering message: user input the kernel applies at the next
+     * iteration boundary that precedes a model call. Never throws; a message
+     * that is not accepted comes back as `{ accepted: false, reason }`. A run
+     * that is stopping, terminated or finished accepts none (`no-live-run`).
+     * A paused run keeps its queue and applies it after `resume()`.
+     */
+    steer(text: string): SteeringReceipt {
+        if (this._status === "stopped" || this._status === "terminated" || this._status === "completed") {
+            return { accepted: false, reason: "no-live-run" };
+        }
+        return this._steering.steer(text);
+    }
+
+    /** Kernel hook ({@link RunControllerLike.drainSteering}): remove and return every queued message, oldest first. */
+    drainSteering(): readonly SteeringMessage[] {
+        return this._steering.drain();
+    }
+
+    /**
+     * The run's end: stop accepting steering and return the messages the
+     * kernel never applied (`undefined` when none). Becomes
+     * `unconsumedSteering` on the run's result and stream end.
+     */
+    takeUnconsumedSteering(): UnconsumedSteering | undefined {
+        return this._steering.close();
+    }
+
+    /**
+     * Call `publish` with each steering message as it is accepted, those
+     * already queued first: the engine binds the run's EventBus here so
+     * `UserSteeringQueued` fires the moment a message is accepted. A throw is ignored.
+     */
+    publishSteeringTo(publish: (message: SteeringMessage) => void): void {
+        const safe = (message: SteeringMessage): void => {
+            try {
+                publish(message);
+            } catch {
+                // Publishing never breaks steering.
+            }
+        };
+        for (const message of this._steering.pending()) safe(message);
+        this._steering.onQueued(safe);
     }
 
     markCompleted(): void {

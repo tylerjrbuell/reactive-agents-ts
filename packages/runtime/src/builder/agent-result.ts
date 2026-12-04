@@ -6,7 +6,7 @@
  * can grow without growing that ledger-pinned file. builder/types.ts
  * re-exports both names, so every existing import keeps working.
  */
-import type { OutputFormat, Plan, TerminatedBy, TrustReceipt } from '@reactive-agents/core'
+import type { OutputFormat, Plan, TerminatedBy, TrustReceipt, UnconsumedSteering } from '@reactive-agents/core'
 import type { AgentDebrief } from '../debrief.js'
 import type { LoopStopSummary, RunStopSummary } from '../loop-stop-summary.js'
 
@@ -415,6 +415,12 @@ export interface AgentResult {
     readonly stop?: RunStopSummary;
     /** `true` when `agent.resumeRun(runId)` can continue this run (a durable run that did not complete and has a checkpoint). */
     readonly resumable?: boolean;
+    /**
+     * Steering messages queued with `agent.steer(runId, text)` that the kernel
+     * never applied because the run ended first. Absent when none. Set on the
+     * durable `run()` path; a streamed run reports them on `StreamCompleted`.
+     */
+    readonly unconsumedSteering?: UnconsumedSteering;
     /** Present only when `status === "awaiting-approval"`. The paused gate + the durable runId to approve/deny. */
     readonly pendingApproval?: {
         readonly runId: string;
