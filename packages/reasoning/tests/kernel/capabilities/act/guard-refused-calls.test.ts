@@ -135,8 +135,11 @@ describe("repetitionGuard — converging retry keys on the target (01M6RTNDZCRZC
     expect(repetitionGuard(corrected, stalled(stateOf(steps)), input)).toEqual({ pass: true });
   });
 
-  it("an identical retry of the failed write is still blocked", () => {
-    expect(repetitionGuard(writeOf("w3", "by-region.json", "{bad"), stateOf(steps), input).pass).toBe(false);
+  // A failure is not a repeat: one identical resend is recovery and runs; once the
+  // same call has failed twice the guard refuses it (FAILED_RESEND_LIMIT).
+  it("an identical retry of a write that failed twice is still blocked", () => {
+    const twice = [...steps, ...ranFailed(writeOf("w3", "by-region.json", "{bad"), "Invalid JSON: Unexpected end of input")];
+    expect(repetitionGuard(writeOf("w4", "by-region.json", "{bad"), stateOf(twice), input).pass).toBe(false);
   });
 });
 

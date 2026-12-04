@@ -326,9 +326,11 @@ function resultHistory(state: KernelState, toolName: string): readonly ResultYie
       out.push({ yielded: undefined });
       continue;
     }
+    // A failed call is not an empty or repeated result: it carries a correction
+    // signal, not "nothing new". It stays out of the no-yield streak.
+    if (obs.metadata?.observationResult?.success === false) continue;
     const text = obs.content.trim().replace(/\s+/g, " ");
-    const failed = obs.metadata?.observationResult?.success === false;
-    const yielded = !failed && !EMPTY_RESULT.test(text) && !seen.has(text);
+    const yielded = !EMPTY_RESULT.test(text) && !seen.has(text);
     seen.add(text);
     const storedKey = obs.metadata?.storedKey;
     out.push(typeof storedKey === "string" ? { yielded, text, storedKey } : { yielded, text });
@@ -347,6 +349,63 @@ function stoppedYielding(history: readonly ResultYield[]): boolean {
   if (observed.length >= 2 && new Set(observed).size === 1) return true;
   if (history.length < NO_YIELD_STREAK) return false;
   return history.slice(-NO_YIELD_STREAK).every((h) => h.yielded === false);
+}
+
+/**
+ * Identical sends of a call that failed every time, after which the repetition
+ * guard refuses the next one. Below it a resend is recovery (the model is
+ * correcting arguments), not repetition; the iteration cap and loop detector
+ * still bound a fail/correct loop with changing arguments.
+ */
+const FAILED_RESEND_LIMIT = 2;
+/** Longest error excerpt a failed-call refusal quotes. */
+const ERROR_EXCERPT_MAX = 200;
+
+/** What a tool's failed ran calls look like next to the call being checked. */
+interface FailedCalls {
+  /** Ran calls of the tool whose result was a failure. */
+  readonly failed: number;
+  /** Ran calls identical to `tc` (canonical arguments) that failed. */
+  readonly identicalFailed: number;
+  /** Result text of the latest identical failed call. */
+  readonly lastIdenticalError?: string;
+}
+
+function failedCallsOf(tc: ToolCallSpec, state: KernelState): FailedCalls {
+  const sig = callSignature(tc.name, tc.arguments);
+  let failed = 0;
+  let identicalFailed = 0;
+  let lastIdenticalError: string | undefined;
+  for (const { step, index } of ranActions(state.steps)) {
+    const stepTc = step.metadata?.toolCall as { name?: string; arguments?: unknown } | undefined;
+    if (stepTc?.name !== tc.name) continue;
+    const obs = observationForAction(state.steps, index);
+    if (obs?.metadata?.observationResult?.success !== false) continue;
+    failed++;
+    if (callSignature(stepTc.name, stepTc.arguments) !== sig) continue;
+    identicalFailed++;
+    lastIdenticalError = typeof obs.content === "string" ? obs.content : undefined;
+  }
+  return lastIdenticalError === undefined ? { failed, identicalFailed } : { failed, identicalFailed, lastIdenticalError };
+}
+
+/**
+ * Refusal of an identical resend of a call that failed. It says the call failed,
+ * quotes the start of its error and tells the model to change the arguments the
+ * way the error says; it never points at a final answer. The leading count
+ * sentence keeps its shape (trace attribution parses it).
+ */
+function failedResendRefusal(tc: ToolCallSpec, sends: number, error: string | undefined, detail: Readonly<Record<string, unknown>>): GuardOutcome {
+  const excerpt = (error ?? "").trim().replace(/\s+/g, " ");
+  const quoted = excerpt === ""
+    ? ""
+    : ` It failed with: "${excerpt.length > ERROR_EXCERPT_MAX ? `${excerpt.slice(0, ERROR_EXCERPT_MAX)}…` : excerpt}".`;
+  return {
+    pass: false,
+    guard: "repetition_guard",
+    observation: `⚠️ You have already called ${tc.name} ${sends} times with these exact arguments, and every one failed.${quoted} Resending them will fail the same way: change the arguments as the error says, or use a different approach.`,
+    detail: { ...detail, failedResend: true },
+  };
 }
 
 // ─── Individual Guards ────────────────────────────────────────────────────────
@@ -553,8 +612,19 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   if (META_TOOL_NAMES.has(tc.name)) return { pass: true };
   if (isDelegationTool(tc.name)) return { pass: true };
 
+  // A failed call is a failed attempt, not a repeat: it neither counts toward the
+  // ceiling nor feeds the no-yield streak (`resultHistory`), so a model correcting
+  // arguments after errors is never nudged toward a final answer. An identical
+  // call that failed FAILED_RESEND_LIMIT times is the hard backstop.
+  const failures = failedCallsOf(tc, state);
   const actionCounts = buildActionToolCallCounts(state);
-  const priorCallsOfSameTool = actionCounts[tc.name] ?? 0;
+  const priorCallsOfSameTool = (actionCounts[tc.name] ?? 0) - failures.failed;
+  if (failures.identicalFailed >= FAILED_RESEND_LIMIT) {
+    return failedResendRefusal(tc, failures.identicalFailed, failures.lastIdenticalError, {
+      priorCalls: priorCallsOfSameTool,
+      identicalFailed: failures.identicalFailed,
+    });
+  }
 
   // requiredToolQuantities[tool] is a FLOOR (min calls required by the task).
   // The repetition-guard threshold is a CEILING (max before nudging).
@@ -670,6 +740,18 @@ export const repetitionGuard: Guard = (tc, state, input) => {
       const stale = mutatedSince(state, prior.index) ? " A write ran after it, so it may be out of date." : "";
       return replayOutcome(tc, state, input, prior, "repetition_guard", stale);
     }
+  }
+
+  // Blocked while an identical call earlier FAILED (the tool also succeeded
+  // enough times to hit the ceiling): say the call failed and quote its error.
+  if (failures.identicalFailed > 0) {
+    return failedResendRefusal(tc, failures.identicalFailed, failures.lastIdenticalError, {
+      priorCalls: priorCallsOfSameTool,
+      threshold,
+      backstop,
+      noNewInformation,
+      identicalFailed: failures.identicalFailed,
+    });
   }
 
   // Build missing-tools hint with N/M count progress when quantities are known.
