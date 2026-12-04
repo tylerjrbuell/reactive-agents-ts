@@ -205,6 +205,7 @@ export function buildRunConfigSnapshot(args: {
     parallelToolHint: harness.parallelToolHint ?? false,
     leanFinalTurn: harness.leanFinalTurn === true,
     finalTurnThinking: harness.finalTurnThinking ?? "off",
+    fullToolSchemaFill: harness.fullToolSchemaFill ?? false,
     inputPrefetch: harness.inputPrefetch === true,
     recallFromStart: harness.recallFromStart === true,
     llmRecoveryBudget: llmRecoveryBudgetOf(harness),

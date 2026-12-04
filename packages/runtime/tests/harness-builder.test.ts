@@ -81,6 +81,7 @@ describe(".withHarness()", () => {
     const settings = {
       actOrAnswer: "adaptive",
       finalTurnThinking: "adaptive",
+      fullToolSchemaFill: "adaptive",
       inputPrefetch: true,
       recallFromStart: true,
     } as const;

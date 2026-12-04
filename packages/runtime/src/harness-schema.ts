@@ -166,6 +166,13 @@ export const HarnessConfigSchema = Schema.Struct({
    */
   finalTurnThinking: Schema.optional(Schema.Literal("adaptive", "off")),
   /**
+   * Full tool-schema fill. `"adaptive"`: the tool-schema allocator upgrades the
+   * compact tools it shipped to full while schema budget remains, so MCP tool
+   * and parameter descriptions reach the model. Default `false`: opt-in pending
+   * a lift-bar run; skipped on the local tier. Env: `RA_FULL_TOOL_SCHEMA_FILL=adaptive|1`.
+   */
+  fullToolSchemaFill: Schema.optional(Schema.Literal(false, "adaptive")),
+  /**
    * Input prefetch. Before the run's first model call, the harness reads the
    * input files the task names through the one tool execution boundary, as if
    * the model had called `file-read`. Default ON (adaptive gate 2026-12-02,

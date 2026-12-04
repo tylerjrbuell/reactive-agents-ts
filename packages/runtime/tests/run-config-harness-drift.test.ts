@@ -52,6 +52,7 @@ const EVERY_FIELD: Required<HarnessConfig> = {
   parallelToolHint: "always",
   leanFinalTurn: true,
   finalTurnThinking: "adaptive",
+  fullToolSchemaFill: "adaptive",
   inputPrefetch: true,
   recallFromStart: true,
   llmRecoveryBudget: 3,
@@ -133,6 +134,20 @@ describe("run-started.config harness drift", () => {
     expect(on.mechanisms.finalTurnThinking).toBe("adaptive");
     expect(on.mechanisms.inputPrefetch).toBe(true);
     expect(on.mechanisms.recallFromStart).toBe(true);
+  });
+
+  test("fullToolSchemaFill records false by default and adaptive when configured", () => {
+    prior.RA_FULL_TOOL_SCHEMA_FILL = process.env.RA_FULL_TOOL_SCHEMA_FILL;
+    delete process.env.RA_FULL_TOOL_SCHEMA_FILL;
+    const byDefault = buildRunConfigSnapshot({ config: makeRuntimeConfig(), provider: "test", model: "m", lean: false, env: {} });
+    expect(byDefault.mechanisms.fullToolSchemaFill).toBe(false);
+    const on = buildRunConfigSnapshot({
+      config: makeRuntimeConfig({
+        reasoningOptions: { harness: { fullToolSchemaFill: "adaptive" } },
+      } as Partial<ReactiveAgentsConfig>),
+      provider: "test", model: "m", lean: false, env: {},
+    });
+    expect(on.mechanisms.fullToolSchemaFill).toBe("adaptive");
   });
 
   test("todoWrapUp and writeCoverage record their resolved on-state", () => {

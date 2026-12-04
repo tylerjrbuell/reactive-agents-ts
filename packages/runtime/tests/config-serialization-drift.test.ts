@@ -464,6 +464,7 @@ describe("HarnessConfigSchema <-> HarnessConfig bidirectional drift guard", () =
       parallelToolHint: true,
       leanFinalTurn: true,
       finalTurnThinking: true,
+      fullToolSchemaFill: true,
       inputPrefetch: true,
       recallFromStart: true,
       llmRecoveryBudget: true,

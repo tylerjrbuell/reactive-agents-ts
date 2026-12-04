@@ -223,6 +223,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `reasoning.harness.computeOffload` | `boolean` | no |  |
 | `reasoning.harness.disabledGuards` | `array` | no |  |
 | `reasoning.harness.finalTurnThinking` | `adaptive` \| `off` | no |  |
+| `reasoning.harness.fullToolSchemaFill` | `false` \| `"adaptive"` | no |  |
 | `reasoning.harness.inputCoverage` | `boolean` | no |  |
 | `reasoning.harness.inputPrefetch` | `boolean` | no |  |
 | `reasoning.harness.lazyDisclosure` | `boolean` | no |  |
