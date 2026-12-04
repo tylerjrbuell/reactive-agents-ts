@@ -42,6 +42,17 @@ export function runTaskOf(events: readonly RunViewEvent[]): string | undefined {
   return undefined;
 }
 
+/** Whether a task needs the collapsed view: more than 4 lines or over 320 characters. */
+export function taskIsLong(task: string): boolean {
+  return task.length > 320 || task.split("\n").length > 4;
+}
+
+/** True when the first `AgentStarted` marks its `task` as clipped at the publisher cap. */
+export function runTaskClippedOf(events: readonly RunViewEvent[]): boolean {
+  const first = events.find((e) => e.type === "AgentStarted");
+  return first?.payload.taskTruncated === true;
+}
+
 /** A ULID (26 Crockford base-32 characters): a chat agent's id stored as a run label is not a name. */
 export function isIdLike(s: string): boolean {
   return /^[0-9A-HJKMNP-TV-Z]{26}$/.test(s.trim());

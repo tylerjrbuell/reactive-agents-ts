@@ -8,7 +8,9 @@ import {
   replayLoopCount,
   replaySlice,
   runHeaderStatus,
+  runTaskClippedOf,
   runTaskOf,
+  taskIsLong,
   runTitleOf,
   taskHeadline,
   trajectoryView,
@@ -55,6 +57,13 @@ describe("runTaskOf", () => {
   });
   it("is undefined when no emitter stamped it", () => {
     expect(runTaskOf([ev("AgentStarted", {})])).toBeUndefined();
+  });
+  it("flags a clipped task and long input", () => {
+    expect(runTaskClippedOf([ev("AgentStarted", { task: "x", taskTruncated: true })])).toBe(true);
+    expect(runTaskClippedOf([ev("AgentStarted", { task: "x" })])).toBe(false);
+    expect(taskIsLong("short")).toBe(false);
+    expect(taskIsLong("a\nb\nc\nd\ne")).toBe(true);
+    expect(taskIsLong("x".repeat(321))).toBe(true);
   });
 });
 

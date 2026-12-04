@@ -32,6 +32,7 @@
   import RunFinalDeliverable from "$lib/components/RunFinalDeliverable.svelte";
   import ConfirmModal from "$lib/components/ConfirmModal.svelte";
   import { runEnding } from "$lib/turn-ending.js";
+  import RunTask from "$lib/components/run/RunTask.svelte";
   import RunNotes from "$lib/components/run/RunNotes.svelte";
   import { runNotesFromRunEvents } from "$lib/run-notes-view.js";
   import { confirmAction } from "$lib/stores/confirm-store.js";
@@ -54,6 +55,7 @@
     replayLoopCount,
     replaySlice,
     runHeaderStatus,
+    runTaskClippedOf,
     runTaskOf,
     runTitleOf,
     type InspectorTabId,
@@ -555,6 +557,7 @@
         structuredReport={$runStore.structuredReport}
         structuredSchema={$runStore.launchParams?.outputSchema}
         calls={deliverableCalls}
+      <RunTask {task} settled={$runStore.events.length > 0} clipped={runTaskClippedOf($runStore.events)} />
       />
       <RunCauseCard
         {runId}
