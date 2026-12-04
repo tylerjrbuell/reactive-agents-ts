@@ -12,8 +12,41 @@
  */
 export type RunControlKind = "pause" | "stop" | "terminate";
 
+/**
+ * One piece of user input queued onto a live run and applied at the next
+ * iteration boundary (a steering message). It is not guidance (the harness
+ * authors guidance) and not a chat turn (it joins the running run instead of
+ * starting one).
+ *
+ * `text` is a plain string today. The type stays named so content parts
+ * (`types/content.ts`) can widen it later without changing its users.
+ */
+export type SteeringMessage = {
+  /** Unique id for this message; ties `UserSteeringQueued` to `UserSteeringApplied`. */
+  readonly id: string;
+  /** What the user said. */
+  readonly text: string;
+  /** Epoch milliseconds when the message was queued. */
+  readonly queuedAt: number;
+};
+
+/**
+ * Steering messages still queued when a run or stream ended, so none are lost.
+ * Carried on result and stream-end types as `unconsumedSteering`; absent when
+ * the queue was empty at the end of the run.
+ */
+export type UnconsumedSteering = readonly SteeringMessage[];
+
 /** Minimal interface accessed by runner.ts for pause/stop control. */
 export interface RunControllerLike {
+  /**
+   * Optional. Removes and returns every steering message queued since the last
+   * drain, oldest first; returns an empty array when none are queued. The
+   * kernel calls it at each iteration boundary and feeds the messages into the
+   * next iteration. Absent on controllers without a steering queue (e.g. simple
+   * test doubles): the kernel then applies no steering.
+   */
+  drainSteering?(): readonly SteeringMessage[];
   /**
    * Polled at each kernel iteration boundary. Resolves `{ stop: true }` for a
    * graceful stop() and `{ stop: true; terminate: true }` for a hard

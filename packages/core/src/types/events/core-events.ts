@@ -530,6 +530,39 @@ export type CoreAgentEvent =
       /** `appliedAt - requestedAt`: how long the run took to honor the request. */
       readonly latencyMs: number;
     }
+  // ─── Steering (user input queued onto a live run) ───
+  | {
+      /**
+       * A user queued a steering message onto a live run. Fired when the
+       * message is accepted into the run's queue, before the kernel sees it.
+       * Pairs with one later `UserSteeringApplied` of the same `id`; absent
+       * pair means the message was left in `unconsumedSteering`.
+       */
+      readonly _tag: "UserSteeringQueued";
+      /** The run the message was queued onto. */
+      readonly runId: string;
+      /** Steering message id (`SteeringMessage.id`). */
+      readonly id: string;
+      /** The queued text. */
+      readonly text: string;
+      /** Unix timestamp in milliseconds when the message was queued. */
+      readonly timestamp: number;
+    }
+  | {
+      /**
+       * The kernel applied a queued steering message at an iteration boundary,
+       * so the next model call sees it. Fired once per message.
+       */
+      readonly _tag: "UserSteeringApplied";
+      /** The run the message was applied to. */
+      readonly runId: string;
+      /** Steering message id (`SteeringMessage.id`). */
+      readonly id: string;
+      /** The iteration whose model call first sees the message. */
+      readonly iteration: number;
+      /** Unix timestamp in milliseconds when the message was applied. */
+      readonly timestamp: number;
+    }
   // ─── Execution lifecycle (bookends) ───
   | {
       /**
