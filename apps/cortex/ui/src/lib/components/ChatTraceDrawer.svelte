@@ -46,20 +46,27 @@
     /** Reports a user-chosen width back to the parent. */
     onWidth: (w: number) => void;
     /** Initial tab to show when the drawer mounts. */
-    initialTab?: "context" | "steps" | "trace";
+    initialTab?: "context" | "steps" | "trace" | "receipt";
     /** Called when the user picks a turn from the Context tab or selector. */
     onSelectTurn?: (id: number) => void;
   }
   const { turn, session, totals, turns = [], sessionId, onClose, overlay = false, width, onWidth, initialTab = "context", onSelectTurn }: Props = $props();
 
-  type Tab = "context" | "steps" | "trace";
+  type Tab = "context" | "steps" | "trace" | "receipt";
   const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
     { id: "context", label: "Context" },
     { id: "steps", label: "Steps" },
     { id: "trace", label: "Run trace" },
+    { id: "receipt", label: "Receipt" },
   ];
   // Initial tab only: the user's tab choice wins after the drawer opens.
   let tab = $state<Tab>(untrack(() => initialTab));
+  // The Receipt tab is the receipt's one home. Once opened it stays mounted (hidden on other tabs):
+  // a fresh section would start over at "Loading the receipt…" and read the route again.
+  let receiptOpened = $state(untrack(() => initialTab === "receipt"));
+  $effect(() => {
+    if (tab === "receipt") receiptOpened = true;
+  });
 
   // ── Width: wide enough to read tool args, user-resizable, remembered ────────
   const WIDTH_KEY = "cortex.chat.traceWidth";
@@ -218,14 +225,6 @@
   {/if}
 {/snippet}
 
-{#snippet receiptSection()}
-  <!-- The turn's receipt, after the trace: the same card the run view's Receipt tab shows. -->
-  <h4 class="m-0 pt-2 text-[11px] font-medium text-[var(--cortex-text-2)]">Receipt</h4>
-  <!-- Not keyed by turn id: the section follows the run, so the card stays when the stored row replaces the live turn. -->
-  <ChatTurnReceipt {turn} />
-
-{/snippet}
-
 {#snippet runBlock(run: RunTraceView)}
   {@const open = openRuns[run.runId] ?? false}
   <!-- One surface per run: the trace inside is `embedded` (no card of its own). -->
@@ -314,7 +313,7 @@
   </div>
 
   <div id="chat-trace-panel" role="tabpanel" aria-labelledby="chat-trace-tab-{tab}" class="flex min-h-0 flex-1 flex-col">
-    {#if (tab === "steps" || tab === "trace") && assistantTurns.length > 1}
+    {#if (tab === "steps" || tab === "trace" || tab === "receipt") && assistantTurns.length > 1}
       <div class="flex-shrink-0 border-b border-[color:var(--cortex-line)] px-4 py-2">
         <div class="flex items-center gap-2 text-[11px] text-[var(--cortex-text-2)]">
           <label for="chat-trace-turn">Turn</label>
@@ -436,9 +435,6 @@
           <Button size="sm" icon="download" onclick={downloadJsonl}>Download .jsonl</Button>
         </div>
       {/if}
-      <!-- One scroll area and one receipt section for every trace state: the section must not be
-           built again when the trace loads a moment after the turn ends (it would start over at
-           "Loading the receipt…" and read the route again). -->
       <div class="min-h-0 flex-1 overflow-y-auto {trace.kind === 'ready' ? 'space-y-2 px-4 pb-4' : 'space-y-3 p-4'}">
         {#if trace.kind === "ready"}
           {@render causeCard()}
@@ -453,7 +449,14 @@
         {:else if trace.kind === "empty"}
           <p class="m-0 text-[12px] leading-relaxed text-[var(--cortex-text-2)]">{trace.reason}</p>
         {/if}
-        {@render receiptSection()}
+      </div>
+    {/if}
+    {#if tab === "receipt" || receiptOpened}
+      <!-- The turn's receipt: the same card the run view's Receipt tab shows. One site, not keyed by turn id:
+           the section follows the run, so the card stays when the stored row replaces the live turn, and
+           it stays mounted when the user changes tabs. -->
+      <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4" hidden={tab !== "receipt"} data-testid="chat-receipt-tab">
+        <ChatTurnReceipt {turn} />
       </div>
     {/if}
   </div>

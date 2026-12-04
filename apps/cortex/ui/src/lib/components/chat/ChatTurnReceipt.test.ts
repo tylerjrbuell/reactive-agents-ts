@@ -74,10 +74,24 @@ describe("ChatTurnReceipt", () => {
   });
 });
 
-describe("ChatTraceDrawer: Receipt under the Run trace tab", () => {
-  const base = { onClose: () => {}, onWidth: () => {}, width: 448, turns: [], sessionId: "s1", initialTab: "trace" };
+describe("ChatTraceDrawer: the Receipt tab", () => {
+  const base = { onClose: () => {}, onWidth: () => {}, width: 448, turns: [], sessionId: "s1", initialTab: "receipt" };
 
-  test("the Run trace tab ends with the turn's receipt (live turn)", async () => {
+  test("the tab strip lists Receipt after Run trace, selected when opened on it", async () => {
+    const html = await renderComponent(drawer, { ...base, turn: turn({ receipt }) });
+    expect(html).toContain('id="chat-trace-tab-receipt"');
+    expect(html.indexOf('id="chat-trace-tab-trace"')).toBeLessThan(html.indexOf('id="chat-trace-tab-receipt"'));
+    expect(html).toMatch(/role="tab"[^>]*id="chat-trace-tab-receipt"[^>]*aria-selected="true"|id="chat-trace-tab-receipt"[^>]*aria-selected="true"/);
+    expect(html).toMatch(/id="chat-trace-tab-trace"[^>]*aria-selected="false"/);
+    expect(html).toContain('aria-labelledby="chat-trace-tab-receipt"');
+  });
+
+  test("the Run trace tab no longer holds the receipt", async () => {
+    const html = await renderComponent(drawer, { ...base, initialTab: "trace", turn: turn({ receipt }) });
+    expect(html).not.toContain('data-testid="chat-turn-receipt"');
+  });
+
+  test("the Receipt tab renders the receipt card (live turn)", async () => {
     const html = await renderComponent(drawer, { ...base, turn: turn({ receipt }) });
     expect(html).toContain('data-testid="chat-turn-receipt"');
     expect(html).toContain('data-verdict="tool-grounded"');
@@ -92,7 +106,12 @@ describe("ChatTraceDrawer: Receipt under the Run trace tab", () => {
     expect(text(direct)).toContain("This turn started no run with a receipt");
   });
 
-  test("the other tabs do not draw it", async () => {
+  test("a turn with no receipt reads 'No receipt for this run' in the tab", async () => {
+    const html = await renderComponent(drawer, { ...base, turn: turn({ runId: undefined }) });
+    expect(text(html)).toContain("No receipt for this run");
+  });
+
+  test("the other tabs do not draw it before the Receipt tab is opened", async () => {
     const html = await renderComponent(drawer, { ...base, initialTab: "context", turn: turn({ receipt }) });
     expect(html).not.toContain('data-testid="chat-turn-receipt"');
   });
