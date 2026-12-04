@@ -22,18 +22,7 @@ The A2A (Agent-to-Agent) protocol enables agents to discover each other and exch
 
 A2A communication follows this flow:
 
-```
-Agent B                          Agent A (Server)
-  │                                 │
-  │─── GET /.well-known/agent.json ─▶│  1. Discovery
-  │◀── AgentCard ───────────────────│
-  │                                 │
-  │─── POST / (message/send) ──────▶│  2. Send Task
-  │◀── A2ATask { id, status, … } ───│
-  │                                 │
-  │─── POST / (tasks/get) ─────────▶│  3. Poll Result
-  │◀── A2ATask { id, status, … } ───│
-```
+<div data-ra-diagram="a2a-flow"></div>
 
 ## Agent Cards
 

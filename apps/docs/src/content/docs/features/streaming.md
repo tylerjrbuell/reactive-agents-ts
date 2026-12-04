@@ -347,28 +347,7 @@ console.log(result.metadata); // { stepsCount, tokensUsed, ... }
 
 ## How It Works
 
-```
-                        agent.runStream("prompt")
-                                 │
-                    ┌────────────▼────────────────┐
-                    │   ExecutionEngine            │
-                    │                              │
-                    │   Queue.unbounded()          │
-                    │       ▲            │         │
-                    │       │            ▼         │
-                    │   TextDelta   Stream.unfold  │──▶ AsyncGenerator
-                    │       ▲            │         │
-                    │       │            ▼         │
-                    │   run's       StreamCompleted │
-                    │   stream sink / StreamError   │
-                    │       ▲                      │
-                    │       │                      │
-                    │   sink = (text) =>           │
-                    │     Queue.offer(...)          │
-                    │   execute(task)               │
-                    │     .pipe(Effect.forkDaemon)  │
-                    └──────────────────────────────┘
-```
+<div data-ra-diagram="streaming"></div>
 
 1. **Queue** — An unbounded `Queue<AgentStreamEvent>` acts as the bridge between the execution fiber and the consumer.
 2. **Stream sink** — Each run has its own run scope, opened once at the run entry. Its stream sink is the callback the kernel calls for every text token during LLM streaming; `runStream()` sets it to push a `TextDelta` event onto the queue.

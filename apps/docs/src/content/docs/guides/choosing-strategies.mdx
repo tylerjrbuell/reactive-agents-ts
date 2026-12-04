@@ -17,6 +17,7 @@ related:
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import Diagram from '../../../components/diagrams/Diagram.astro';
 
 Reactive Agents ships eight reasoning strategies. A [strategy](/concepts/how-it-fits/#strategy) does not bring its own loop: it decides how many [passes](/concepts/how-it-fits/#pass) of the [kernel](/concepts/how-it-fits/#kernel) to run and in what shape (`direct` makes a single model call with no kernel loop). Picking the right one has a significant impact on token usage, latency, and answer quality. This is the one page that explains what each strategy does and how to choose between them. Other pages (the [Reasoning guide](../reasoning/), [Local Models](../local-models/), [Choosing a Stack](../choosing-a-stack/)) summarize and link here.
 
@@ -30,42 +31,9 @@ Tree-of-Thought is *not* always better than ReAct. It explores wide, suits **cre
 
 ## Decision Tree
 
-```
-What kind of task are you running?
-│
-├─ Single-step Q&A, no tools needed
-│   └─ Use agent.chat() — direct LLM call, no ReAct loop overhead
-│
-├─ Multi-step with tools, general tasks
-│   └─ ReAct (default)
-│       .withReasoning()
-│
-├─ Decomposable, tool-heavy task whose full plan is knowable UP FRONT
-│  (multi-file generation, static pipelines — no mid-course adaptation)
-│   └─ Blueprint  ← cheapest: plan once → run tools (no LLM in loop) → solve
-│       .withReasoning({ defaultStrategy: "blueprint" })
-│
-├─ Multi-step plan that must ADAPT mid-course (react to results, retry on
-│  failure, fetch-then-decide, debug-until-passing)
-│   └─ Plan-Execute-Reflect
-│       .withReasoning({ defaultStrategy: "plan-execute-reflect" })
-│
-├─ Quality-critical, factual accuracy matters
-│   └─ Reflexion
-│       .withReasoning({ defaultStrategy: "reflexion" })
-│
-├─ Creative, exploratory, or ambiguous problem
-│   └─ Tree-of-Thought
-│       .withReasoning({ defaultStrategy: "tree-of-thought" })
-│
-├─ Mixed workload — task type varies per subtask
-│   └─ Adaptive
-│       .withReasoning({ defaultStrategy: "adaptive", adaptive: { enabled: true } })
-│
-└─ Unknown complexity, want automatic switching when stuck
-    └─ Enable strategy switching
-        .withReasoning({ enableStrategySwitching: true })
-```
+<Diagram name="strategy-choice" />
+
+Each `defaultStrategy` value goes in `.withReasoning({ ... })`. Adaptive also takes `adaptive: { enabled: true }`, and strategy switching is its own option: `.withReasoning({ enableStrategySwitching: true })`. Blueprint is the cheapest of the planning strategies: it plans once, runs the tools with no model call in the loop, then solves.
 
 ## Strategy Comparison
 

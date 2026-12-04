@@ -16,13 +16,9 @@ related:
 
 [Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence) is the [harness](/concepts/how-it-fits/#harness) layer that monitors reasoning quality in real time and takes corrective action automatically; its decision-maker is the RI controller. It is on by default; experimental — its configuration and behavior may change between minor releases. Instead of waiting for an agent to exhaust its iteration budget, the system measures entropy — a composite signal of how uncertain or unfocused the agent's reasoning is — and intervenes early.
 
-```
-  Thought → Entropy Sensor → Composite Score → Controller → Decision
-              (5 sources)      (0.0 – 1.0)     (evaluate)    (act)
-                                                    ↓
-                                              Learning Engine
-                                            (calibrate + learn)
-```
+<div data-ra-diagram="rc-control-flow"></div>
+
+What the system learns from finished runs, including the calibration the sensor reads, is covered under [Local Learning Engine](#local-learning-engine).
 
 ## Quick Start
 

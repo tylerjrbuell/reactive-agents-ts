@@ -1,12 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { markdownToHtml } from "satteri";
 import { sourceToAgentMarkdown } from "../src/agent-docs/page-markdown";
 import { DIAGRAMS, diagramMarkdown, diagramsPlugin, renderDiagram } from "../src/components/diagrams/index";
 import { LAYERS } from "../src/components/diagrams/architecture";
 import { POLICIES, SOURCES } from "../src/components/diagrams/gateway-flow";
 import { INNER_CAPABILITIES, LOOP_STEPS } from "../src/components/diagrams/kernel-loop";
+import { STRATEGY_ROWS } from "../src/components/diagrams/strategy-choice";
+import { TERMINAL_EVENTS } from "../src/components/diagrams/streaming";
+import { A2A_STEPS } from "../src/components/diagrams/a2a-flow";
+import { CONTROLLER_DECISIONS, ENTROPY_SOURCES } from "../src/components/diagrams/rc-control-flow";
 import { HOOK_TIMINGS, ITERATION_PHASES, OPTIONAL_PHASES, PHASE_PURPOSE, PHASES } from "../src/components/diagrams/lifecycle";
 import type { SvgArt } from "../src/components/diagrams/svg";
 import { textFormToMarkdown } from "../src/components/diagrams/text";
@@ -269,6 +273,78 @@ describe("diagrams: every claim is read back from the code", () => {
   });
 });
 
+describe("diagrams: claims of the flow diagrams are read back from the code", () => {
+  it("strategy choice: every strategy and option it names exists", () => {
+    const registry = read("packages/reasoning/src/services/strategy-registry.ts");
+    const named = STRATEGY_ROWS.flatMap((r) => [...r.option.matchAll(/defaultStrategy: "([a-z-]+)"/g)].map((m) => m[1]!));
+    expect(named.sort()).toEqual(["adaptive", "blueprint", "plan-execute-reflect", "reflexion", "tree-of-thought"]);
+    for (const name of [...named, "reactive"]) expect(registry).toContain(`["${name}", `);
+    expect(read("packages/runtime/src/reasoning-options-schema.ts")).toContain("enableStrategySwitching: Schema.optional(Schema.Boolean)");
+    expect(read("packages/runtime/src/chat/engine.ts")).toContain("Direct-path reply budget");
+    // the default row is the one the builder falls back to with a bare `.withReasoning()`
+    expect(STRATEGY_ROWS.filter((r) => r.isDefault).map((r) => r.use)).toEqual(["ReAct"]);
+  });
+
+  it("streaming: the queue, the daemon fork, the sink events and the terminal events exist", () => {
+    const src = read("packages/runtime/src/engine/execute-stream.ts");
+    for (const needle of ["Queue.unbounded<AgentStreamEvent>()", "Effect.forkDaemon", "EStream.unfoldEffect", '_tag: "TextDelta"', '_tag: "ToolCallStarted"', '_tag: "IterationProgress"', '_tag: "PhaseStarted"'])
+      expect(src).toContain(needle);
+    for (const e of TERMINAL_EVENTS) expect(src).toContain(`event._tag === "${e}"`);
+    expect(read("packages/runtime/src/agent/stream-pump.ts")).toContain("AsyncGenerator<AgentStreamEvent>");
+  });
+
+  it("a2a: the three calls the flow draws are served and sent", () => {
+    const server = read("packages/a2a/src/server/http-server.ts");
+    const client = read("packages/a2a/src/client/a2a-client.ts");
+    expect(server).toContain("/.well-known/agent.json");
+    expect(read("packages/a2a/src/client/discovery.ts")).toContain("/.well-known/agent.json");
+    for (const method of ["message/send", "tasks/get"]) {
+      expect(server).toContain(`"${method}":`);
+      expect(client).toContain(`"${method}"`);
+    }
+    expect(A2A_STEPS.map((s) => s.request)).toEqual(["GET /.well-known/agent.json", "POST message/send (JSON-RPC)", "POST tasks/get (JSON-RPC)"]);
+    const types = read("packages/a2a/src/types.ts");
+    expect(types).toContain("export const A2ATaskSchema = Schema.Struct({\n  id: Schema.String,");
+    expect(types).toContain("status: A2ATaskStatusSchema,");
+  });
+
+  it("reactive intelligence: five entropy sources, three controller decisions, calibration written back", () => {
+    const sensorDir = resolve(REPO, "packages/reactive-intelligence/src/sensor");
+    const sources = readdirSync(sensorDir).filter((f) => /^(token|structural|semantic|behavioral)-entropy\.ts$|^context-pressure\.ts$/.test(f));
+    expect(sources.length).toBe(ENTROPY_SOURCES.length);
+    const all = read("packages/reactive-intelligence/src/types.ts");
+    // `ControllerDecision` only: the `ControllerNotice` after it is not an intervention
+    const types = all.slice(all.indexOf("export type ControllerDecision ="), all.indexOf("export type ControllerNotice"));
+    for (const d of CONTROLLER_DECISIONS) expect(types).toContain(`readonly decision: "${d}"`);
+    expect(types.match(/readonly decision: "[a-z-]+"/g)?.length).toBe(CONTROLLER_DECISIONS.length);
+    expect(read("packages/reasoning/src/kernel/capabilities/reflect/reactive-observer.ts")).toContain("entropyHistory");
+    expect(read("packages/reactive-intelligence/src/sensor/entropy-sensor-service.ts")).toContain("getCalibration:");
+    expect(read("packages/reactive-intelligence/src/learning/learning-engine.ts")).toContain("calibrationStore.save(calibration)");
+    expect(read("packages/reactive-intelligence/src/sensor/calibration-update-subscriber.ts")).toContain("CalibrationDrift");
+    expect(read("packages/reasoning/src/kernel/capabilities/decide/arbitration-types.ts")).toContain('"controller-early-stop"');
+  });
+
+  it("durable approval: the status and the three facade methods exist", () => {
+    expect(read("packages/runtime/src/engine/execute-stream.ts")).toContain('status: "awaiting-approval"');
+    const facade = read("packages/runtime/src/agent/durable-facade.ts");
+    for (const m of ["approveRun(runId: string", "denyRun(runId: string, reason: string", "listPendingApprovals()"]) expect(facade).toContain(m);
+  });
+
+  it("cortex connection: the routes, the services and the builder option exist", () => {
+    const server = read("apps/cortex/server/index.ts");
+    expect(server).toContain('.ws("/ws/ingest"');
+    expect(server).toContain('.ws("/ws/live/:agentId"');
+    expect(read("apps/cortex/server/api/runs.ts")).toContain('prefix: "/api/runs"');
+    const ingest = read("apps/cortex/server/services/ingest-service.ts");
+    expect(ingest).toContain("insertEvent(db,");
+    expect(ingest).toContain("bridge.broadcast(");
+    expect(read("apps/cortex/server/services/event-bridge.ts")).toContain("class CortexEventBridge");
+    expect(read("packages/runtime/src/builder.ts")).toContain("withCortex(url?: string)");
+    expect(read("packages/runtime/src/cortex-reporter.ts")).toContain("/ws/ingest");
+    expect(read("apps/cortex/server/runtime.ts") + read("apps/cortex/server/index.ts") + read("apps/cortex/server/services/runner-service.ts")).toContain("4321");
+  });
+});
+
 describe("diagrams: pages and markdown twins", () => {
   const pages = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? pages(resolve(dir, e.name)) : /\.mdx?$/.test(e.name) ? [resolve(dir, e.name)] : []));
@@ -283,7 +359,11 @@ describe("diagrams: pages and markdown twins", () => {
     for (const u of uses) {
       const component = u.src.includes(`<Diagram name="${u.name}" />`);
       expect({ file: u.file, component }).toEqual({ file: u.file, component: u.mdx });
-      if (u.mdx) expect(u.src).toContain("import Diagram from '../../../components/diagrams/Diagram.astro';");
+      if (u.mdx) {
+        // `src/content/docs/<dir>/.../page.mdx` reaches `src/components` with one `../` per folder below `src`.
+        const depth = relative(CONTENT, dirname(u.file)).split("/").length + 2;
+        expect(u.src).toContain(`import Diagram from '${"../".repeat(depth)}components/diagrams/Diagram.astro';`);
+      }
     }
   });
 
@@ -345,6 +425,13 @@ describe("diagrams: pages and markdown twins", () => {
     for (const s of [...LOOP_STEPS.map((x) => x.id), ...INNER_CAPABILITIES]) expect(text("kernel-loop")).toContain(`\`${s}\``);
     for (const [priority, name] of POLICIES) expect(text("gateway-flow")).toContain(`${priority}: ${name}`);
     for (const s of SOURCES) expect(text("gateway-flow")).toContain(s.toLowerCase());
+    for (const r of STRATEGY_ROWS) expect(text("strategy-choice")).toContain(r.use);
+    for (const e of TERMINAL_EVENTS) expect(text("streaming")).toContain(`\`${e}\``);
+    for (const s of A2A_STEPS) expect(text("a2a-flow")).toContain(s.request);
+    for (const s of ENTROPY_SOURCES) expect(text("rc-control-flow")).toContain(s);
+    for (const d of CONTROLLER_DECISIONS) expect(text("rc-control-flow")).toContain(`\`${d}\``);
+    for (const n of ["approveRun(runId)", "denyRun(runId, reason)", "awaiting-approval"]) expect(text("durable-approval")).toContain(n);
+    for (const n of ["/ws/ingest", "CortexIngestService", "CortexEventBridge", "/ws/live/:agentId", "/api/runs"]) expect(text("cortex-connection")).toContain(n);
     for (const term of ["Builder", "Agent", "Run", "Runtime", "Harness", "Strategy", "Pass", "Kernel", "Iteration", "Exit gate", "Observability"]) {
       expect(text("how-it-fits")).toContain(`${term}`);
     }

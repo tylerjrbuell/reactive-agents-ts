@@ -9,6 +9,7 @@ sidebar:
 ---
 
 import { Aside } from "@astrojs/starlight/components";
+import Diagram from '../../../../components/diagrams/Diagram.astro';
 
 ## `.withCortex()` builder method
 
@@ -72,21 +73,9 @@ Cached chat agents are kept in an LRU, sized by `CORTEX_CHAT_MAX_SESSIONS` (defa
 
 Cortex is a standalone application that runs alongside your agent process. It has no dependencies on the agent's runtime — communication is purely over WebSocket.
 
-```
-Your Agent Process                   Cortex Server (port 4321)
-─────────────────────                ────────────────────────────
-ReactiveAgentBuilder                 server/index.ts
-  .withCortex()                        ├── /ws/ingest   ← receives events
-      │                                │     └── CortexIngestService
-      │  WebSocket (best-effort)        │           └── persists to SQLite
-      └────────────────────────────────►│     └── EventBridge.broadcast()
-                                       │                │
-                                       ├── /ws/live/:agentId  ← fans out to UI
-                                       │         ▲
-                                       │         └── Browser (SvelteKit UI)
-                                       │                http://localhost:5173  ← dev server URL
-                                       └── /api/runs   ← REST history
-```
+<Diagram name="cortex-connection" />
+
+When you develop Cortex itself, the SvelteKit UI also runs on a dev server at `http://localhost:5173`; a normal install serves the UI from the Cortex server.
 
 **Server stack:** Bun + Elysia + `bun:sqlite`  
 **UI stack:** SvelteKit 2, Svelte 5 (runes), Tailwind CSS, D3 for signal charts  

@@ -14,13 +14,7 @@ related:
 
 The harness control flow is the real-time feedback loop that monitors and steers agent reasoning. It is how [Reactive Intelligence](/concepts/how-it-fits/#reactive-intelligence), one layer of the [harness](/concepts/how-it-fits/#harness), watches a run and intervenes. It connects three systems — the **entropy sensor**, the **RI controller**, and the **calibration store** — into a single evaluation pipeline that runs after every kernel [iteration](/concepts/how-it-fits/#iteration).
 
-```
-  Kernel iteration → Entropy Sensor → Score History → Controller → Decisions
-                   (5 sources)                    (10 evaluators)
-                       ↓                               ↓
-                 Calibration Store ←─── Learning Engine
-                 (conformal thresholds)
-```
+<div data-ra-diagram="rc-control-flow"></div>
 
 ## Pipeline Overview
 
@@ -28,7 +22,7 @@ After each iteration (think, act, observe), the **reactive observer** (`reactive
 
 1. **Entropy scoring** — the latest thought is scored across 5 sources (token, structural, semantic, behavioral, context pressure). The composite score and trajectory are appended to `entropyHistory`.
 
-2. **Controller evaluation** — the controller receives the full entropy history and calibrated thresholds, then runs 10 decision evaluators to determine whether action is needed.
+2. **Controller evaluation** — the controller receives the full entropy history and calibrated thresholds, then runs its 3 decision evaluators (early stop, strategy switch, tool-failure redirect; see [Controller Evaluators](#controller-evaluators)) to determine whether action is needed.
 
 Reactive Intelligence is on by default; experimental — its configuration and behavior may change between minor releases. Tune it with `.withReactiveIntelligence({...})` (see [Configuration](#configuration)).
 

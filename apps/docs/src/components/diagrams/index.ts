@@ -26,6 +26,12 @@ import { lifecycle } from "./lifecycle";
 import { architecture } from "./architecture";
 import { kernelLoop } from "./kernel-loop";
 import { gatewayFlow } from "./gateway-flow";
+import { strategyChoice } from "./strategy-choice";
+import { streaming } from "./streaming";
+import { a2aFlow } from "./a2a-flow";
+import { rcControlFlow } from "./rc-control-flow";
+import { durableApproval } from "./durable-approval";
+import { cortexConnection } from "./cortex-connection";
 
 export interface DiagramDef {
   readonly name: string;
@@ -42,7 +48,19 @@ export interface DiagramDef {
   readonly text: TextForm;
 }
 
-export const DIAGRAMS: readonly DiagramDef[] = [howItFits, lifecycle, architecture, kernelLoop, gatewayFlow];
+export const DIAGRAMS: readonly DiagramDef[] = [
+  howItFits,
+  lifecycle,
+  architecture,
+  kernelLoop,
+  gatewayFlow,
+  strategyChoice,
+  streaming,
+  a2aFlow,
+  rcControlFlow,
+  durableApproval,
+  cortexConnection,
+];
 
 export const diagramByName = (name: string): DiagramDef | undefined => DIAGRAMS.find((d) => d.name === name);
 

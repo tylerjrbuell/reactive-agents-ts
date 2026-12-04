@@ -394,14 +394,7 @@ checked only when no live run matches.
 
 ## Lifecycle
 
-```
-run() / runStream() ──▶ gated call ──▶ status: awaiting-approval ──▶ process may exit
-                                              │
-                  approveRun / denyRun  ◀──────┘   (any process)
-                         │
-                         ▼
-                  resume from checkpoint ──▶ status: completed
-```
+<div data-ra-diagram="durable-approval"></div>
 
 ## Scope notes
 
