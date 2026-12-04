@@ -19,13 +19,20 @@
  *     that needs its own ablation. The receipt tells the truth today.
  *
  * Pure + cheap: no LLM, no I/O — a lexical/structural pass over the run's own
- * ledger. Runs on every result, including the kernel path (idempotent: the
- * kernel's in-loop verdict governs control flow, this one governs the
- * receipt).
+ * ledger. Runs on every result. It is NOT idempotent with the kernel's verdict:
+ * the boundary's ledger lacks the kernel's scratchpad (stored tool results are
+ * only compressed previews), so a recompute can disagree with the kernel on the
+ * same answer. When the kernel stamped its terminal verdict
+ * (`extensions.kernelVerdict`) for byte-identical output, this boundary REUSES
+ * that verdict instead of recomputing; it recomputes only for non-kernel paths
+ * or when the shipped output differs from the verified one.
  */
 import { Effect } from "effect";
 import {
   defaultVerifier,
+  hashVerifiedOutput,
+  isKernelVerdict,
+  type KernelVerdict,
   type ReasoningStep,
   type VerificationResult,
 } from "@reactive-agents/reasoning";
@@ -63,6 +70,11 @@ export interface ResultVerificationArgs {
    * in `kernelIterationOf` is only the fallback for paths that supplied none.
    */
   readonly kernelIteration?: number;
+  /**
+   * The kernel's stamped terminal verdict (`metadata.extensions.kernelVerdict`).
+   * Reused verbatim when `outputHash` equals the sha256 of the shipped output.
+   */
+  readonly kernelVerdict?: KernelVerdict;
   /**
    * The answer was REPLAYED from the semantic cache — nothing executed. The
    * verifier declines rather than passing vacuously; see the note at the guard.
@@ -102,6 +114,32 @@ export const kernelIterationArg = (
   const k = metadata?.extensions?.["kernelIteration"];
   return typeof k === "number" && Number.isFinite(k) ? { kernelIteration: k } : {};
 };
+
+type Severity = "pass" | "warn" | "reject" | "escalate";
+const SEVERITIES: readonly Severity[] = ["pass", "warn", "reject", "escalate"];
+const isSeverity = (v: unknown): v is Severity =>
+  typeof v === "string" && (SEVERITIES as readonly string[]).includes(v);
+
+/**
+ * Spread-ready `{ kernelVerdict }` from `metadata.extensions.kernelVerdict`
+ * (the reasoning package's stamp; a malformed shape is ignored, so the boundary
+ * recomputes; else `{}`).
+ */
+export const kernelVerdictArg = (
+  metadata: { readonly extensions?: Readonly<Record<string, unknown>> } | undefined,
+): { readonly kernelVerdict?: KernelVerdict } => {
+  const kv: unknown = metadata?.extensions?.["kernelVerdict"];
+  return isKernelVerdict(kv) ? { kernelVerdict: kv } : {};
+};
+
+/** Worst severity among checks (`escalate` > `reject` > `warn` > `pass`); a check without one derives from `passed`. */
+const worstSeverity = (
+  checks: ReadonlyArray<{ readonly passed: boolean; readonly severity?: Severity }>,
+): Severity =>
+  checks.reduce<Severity>((worst, c) => {
+    const s: Severity = c.severity ?? (c.passed ? "pass" : "reject");
+    return SEVERITIES.indexOf(s) > SEVERITIES.indexOf(worst) ? s : worst;
+  }, "pass");
 
 /** Verification-package Tier-1 pure-compute checks (shadow; never enforced). */
 const tier1ShadowChecks = (output: string, task: string) =>
@@ -182,27 +220,55 @@ export const verifyResultBoundary = (
     // resumed run is verified when it actually ends.
     if (args.paused === true) return undefined;
 
-    const result = defaultVerifier.verify({
-      action: "final-answer",
-      content: args.output,
-      actionSuccess: args.success,
-      task: args.task,
-      priorSteps: args.steps,
-      terminal: true,
-      toolsUsed: args.toolsUsed,
-      ...(args.terminatedBy !== undefined ? { terminatedBy: args.terminatedBy } : {}),
-      ...(args.config.requiredTools?.tools
-        ? { requiredTools: args.config.requiredTools.tools }
-        : {}),
-      // The user's own opt-ins ride through verbatim — this boundary does not
-      // invent policy (grounding stays default-off; the fabrication guard
-      // stays default-block, exactly as `.withGrounding()` /
-      // `.withFabricationGuard()` declared).
-      ...(args.config.grounding ? { grounding: args.config.grounding } : {}),
-      ...(args.config.fabricationGuard !== undefined
-        ? { fabricationGuard: args.config.fabricationGuard }
-        : {}),
-    });
+    // REUSE THE KERNEL'S VERDICT when it judged these exact bytes. The kernel
+    // verified with its scratchpad in hand; this boundary only has the step
+    // ledger, where stored tool results are compressed previews, so a
+    // recompute flags evidence-grounding checks the kernel passed (live run:
+    // kernel verified:true, boundary verified:false on the same answer). A
+    // sanitized or replaced output hashes differently and is recomputed. A
+    // failed run is always recomputed (the kernel verified with
+    // `actionSuccess: true`, so its verdict says nothing about `success`), and so
+    // is a `reject` or `escalate` stamp (the gate may have accepted that output
+    // through a disposition the stamp does not carry, e.g. a grounding degrade).
+    const stamped = args.kernelVerdict;
+    const reuse =
+      stamped !== undefined &&
+      args.success &&
+      !emptyOutput &&
+      (stamped.severity === "pass" || stamped.severity === "warn") &&
+      stamped.outputHash === hashVerifiedOutput(args.output);
+
+    const result: VerificationResult =
+      reuse && stamped !== undefined
+        ? {
+            verified: stamped.verified,
+            checks: stamped.checks,
+            summary: stamped.summary,
+            action: "final-answer",
+            softFail: stamped.severity === "warn",
+            severity: stamped.severity,
+          }
+        : defaultVerifier.verify({
+            action: "final-answer",
+            content: args.output,
+            actionSuccess: args.success,
+            task: args.task,
+            priorSteps: args.steps,
+            terminal: true,
+            toolsUsed: args.toolsUsed,
+            ...(args.terminatedBy !== undefined ? { terminatedBy: args.terminatedBy } : {}),
+            ...(args.config.requiredTools?.tools
+              ? { requiredTools: args.config.requiredTools.tools }
+              : {}),
+            // The user's own opt-ins ride through verbatim — this boundary does not
+            // invent policy (grounding stays default-off; the fabrication guard
+            // stays default-block, exactly as `.withGrounding()` /
+            // `.withFabricationGuard()` declared).
+            ...(args.config.grounding ? { grounding: args.config.grounding } : {}),
+            ...(args.config.fabricationGuard !== undefined
+              ? { fabricationGuard: args.config.fabricationGuard }
+              : {}),
+          });
 
     // Wave 7.4: verification-package Tier-1 pure-compute checks (semantic
     // entropy + NLI, heuristic — no LLM, no I/O) run as ADDITIONAL advisory
@@ -234,10 +300,14 @@ export const verifyResultBoundary = (
           terminal: true,
           verified: result.verified,
           summary: result.summary,
+          // Worst severity of the verdict's own checks (tier-1 shadow checks
+          // are advisory and never count); a stamped verdict carries its own.
+          severity: result.severity ?? worstSeverity(boundaryChecks),
           checks: [
             ...boundaryChecks.map((c) => ({
               name: c.name,
               passed: c.passed,
+              ...(c.severity !== undefined ? { severity: c.severity } : {}),
               ...(c.reason !== undefined ? { reason: c.reason } : {}),
             })),
             ...tier1Checks,

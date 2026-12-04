@@ -22,7 +22,8 @@ import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
 import type { EbLike } from "../runtime-context.js";
 import { readTerminalOutcome } from "./terminal-outcome-read.js";
 import { foldRuntimeAuthority } from "./status-authority.js";
-import { kernelIterationArg } from "./result-verification.js";
+import type { KernelVerdict } from "@reactive-agents/reasoning";
+import { kernelIterationArg, kernelVerdictArg } from "./result-verification.js";
 import { finalizeRunCost, resultCost } from "./run-cost.js";
 
 // ─── Deps interface ───────────────────────────────────────────────────────────
@@ -71,8 +72,9 @@ export const isPausedResult = (result: CompletionInput | PauseRails): boolean =>
  */
 export const boundaryRunArgs = (
   metadata: (PauseRails & { readonly extensions?: Readonly<Record<string, unknown>> }) | undefined,
-): { readonly kernelIteration?: number; readonly paused?: true } => ({
+): { readonly kernelIteration?: number; readonly kernelVerdict?: KernelVerdict; readonly paused?: true } => ({
   ...kernelIterationArg(metadata),
+  ...kernelVerdictArg(metadata),
   ...(metadata !== undefined && isPausedResult(metadata) ? { paused: true as const } : {}),
 });
 
