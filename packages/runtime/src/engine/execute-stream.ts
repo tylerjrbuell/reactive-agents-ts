@@ -240,7 +240,7 @@ export const makeExecuteStream =
       });
       // Steering: UserSteeringQueued on the bus when a message is accepted,
       // the kernel's UserSteeringApplied as the stream's SteeringApplied.
-      yield* bindSteeringEvents(options?.runController, eb, String(task.id), (event) => {
+      const unbindSteering = yield* bindSteeringEvents(options?.runController, eb, String(task.id), (event) => {
         queue.unsafeOffer(event);
       });
 
@@ -804,7 +804,8 @@ export const makeExecuteStream =
             typeof err === "object" && err !== null && "message" in err
               ? String((err as { message: unknown }).message)
               : String(err);
-          const errorEvent: AgentStreamEvent = { _tag: "StreamError", cause };
+          // Closes the steering queue on failure too: messages the kernel never applied ride out here.
+          const errorEvent: AgentStreamEvent = { _tag: "StreamError", cause, ...unconsumedSteeringField(options?.runController) };
           // Same durability gate as the success path — this is a hard
           // failure (never a pause), so `finish(false)` is always awaited
           // before the terminal event is offered. finish() flushes then
@@ -840,7 +841,7 @@ export const makeExecuteStream =
         // after this publishes no cancel. Interrupted: the abort listener does.
         Effect.tap(() => runTerminal?.settle ?? Effect.void),
         Effect.ensuring(runTerminal?.release ?? Effect.void),
-        Effect.ensuring(Effect.sync(() => releaseActive())),
+        Effect.ensuring(Effect.sync(() => { releaseActive(); unbindSteering(); })),
         Effect.forkDaemon,
       );
 

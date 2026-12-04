@@ -819,7 +819,7 @@ export class ReactiveAgent<TOut = unknown> {
     serveMCP(options?: ServeMcpOptions | ServeMcpStdioOptions): Promise<ServeMcpHandle | ServeMcpStdioHandle> { return serveMcpFacade(this.serveDeps(), options) }
 
     private serveDeps(): ServeDeps {
-        return { run: (input, options) => this.run(input, options), runStream: (input, options) => this.runStream(input, options), steer: (id, text) => this.steer(id, text), isRunLive: (id) => this._steerable.ids().includes(id), name: this._name ?? this.agentId, a2aDefaultPort: this._a2aDefaultPort, a2aDefaultBasePath: this._a2aDefaultBasePath }
+        return { run: (input, options) => this.run(input, options), runStream: (input, options) => this.runStream(input, options), steer: (id, text) => this.steer(id, text), isRunLive: (id) => this._steerable.ids().includes(id) || (this._durableResume?.activeRuns?.ids().includes(id) ?? false), name: this._name ?? this.agentId, a2aDefaultPort: this._a2aDefaultPort, a2aDefaultBasePath: this._a2aDefaultBasePath }
     }
 
     /**

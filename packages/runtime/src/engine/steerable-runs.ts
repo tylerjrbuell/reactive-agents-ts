@@ -40,7 +40,10 @@ export const makeSteerableRuns = (): SteerableRuns => {
   };
 };
 
-const PROCESS_REGISTRY_KEY = Symbol.for("@reactive-agents/runtime/steerable-runs");
+declare global {
+  // eslint-disable-next-line no-var
+  var __reactiveAgentsSteerableRuns: SteerableRuns | undefined;
+}
 
 /**
  * The one registry every agent in this process shares by default, so a run
@@ -50,11 +53,8 @@ const PROCESS_REGISTRY_KEY = Symbol.for("@reactive-agents/runtime/steerable-runs
  * This is deliberate process-wide state with one owner (this function). It holds
  * only live runs: a run adds its ids at start and removes them when it ends, so
  * nothing outlives a run and no per-run data leaks between runs. It is anchored
- * on `globalThis` under a `Symbol.for` key so a dist copy and a src copy of this
+ * on `globalThis` (typed through `declare global`) so a dist copy and a src copy of this
  * module in one process still share it. Use {@link makeSteerableRuns} instead
  * when a test or host needs an isolated registry.
  */
-export const processSteerableRuns = (): SteerableRuns => {
-  const holder = globalThis as unknown as Record<symbol, SteerableRuns | undefined>;
-  return (holder[PROCESS_REGISTRY_KEY] ??= makeSteerableRuns());
-};
+export const processSteerableRuns = (): SteerableRuns => (globalThis.__reactiveAgentsSteerableRuns ??= makeSteerableRuns());

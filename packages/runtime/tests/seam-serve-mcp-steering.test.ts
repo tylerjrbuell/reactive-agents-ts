@@ -106,10 +106,12 @@ describe("seam: serveMCP steering opt-in", () => {
     const events: { _tag: string }[] = [];
     for await (const e of agent.runStream("use the probe tool twice")) events.push(e);
 
+    // The server did not start this run (the agent's own runStream did), so its steer_run
+    // cannot reach it: remote steering is scoped to the runs the server started.
     const result = (await steerCall) as { structuredContent?: { accepted?: boolean } } | undefined;
-    expect(result?.structuredContent).toMatchObject({ accepted: true });
-    expect(events.some((e) => e._tag === "SteeringApplied")).toBe(true);
-    expect(exchanges.some((m) => m.includes("STEER-SERVED"))).toBe(true);
+    expect(result?.structuredContent).toMatchObject({ accepted: false, reason: "no-live-run" });
+    expect(events.some((e) => e._tag === "SteeringApplied")).toBe(false);
+    expect(exchanges.some((m) => m.includes("STEER-SERVED"))).toBe(false);
   }, 60_000);
 
   // The served run itself is steerable: run_agent with a caller runId runs as a

@@ -93,6 +93,8 @@ export type AgentStreamEvent =
       /** Execution failed. Last event on a failed stream. */
       readonly _tag: "StreamError";
       readonly cause: string;
+      /** Steering messages the kernel never applied before the run failed. Absent when none. */
+      readonly unconsumedSteering?: UnconsumedSteering;
     }
   | {
       /** Reports progress after each reasoning iteration. Useful for progress bars and UI updates. */

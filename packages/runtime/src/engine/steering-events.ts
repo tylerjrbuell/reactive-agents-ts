@@ -16,6 +16,7 @@ import type { EbLike } from "./runtime-context.js";
 export const bindSteeringEventsOnBus = (controller: RunControllerLike | undefined, runId: string): Effect.Effect<void> =>
   Effect.serviceOption(EventBus).pipe(
     Effect.flatMap((bus) => bindSteeringEvents(controller, bus._tag === "Some" ? (bus.value as EbLike) : null, runId)),
+    Effect.asVoid,
   );
 
 /**
@@ -24,16 +25,18 @@ export const bindSteeringEventsOnBus = (controller: RunControllerLike | undefine
  * hand each `UserSteeringApplied` of that run to it as `SteeringApplied`.
  * Each bus event publishes on its own forked fiber (`steer` is synchronous
  * and must not wait on bus subscribers). A no-op without a bus or when the
- * controller is not a {@link RunController}.
+ * controller is not a {@link RunController}. Returns the release of the bus
+ * subscription (a no-op when none was made); call it when the run ends.
  */
 export const bindSteeringEvents = (
   controller: RunControllerLike | undefined,
   eb: EbLike | null,
   runId: string,
   toStream?: (event: AgentStreamEvent) => void,
-): Effect.Effect<void> =>
+): Effect.Effect<() => void> =>
   Effect.gen(function* () {
-    if (eb === null || !(controller instanceof RunController)) return;
+    const none = (): void => undefined;
+    if (eb === null || !(controller instanceof RunController)) return none;
     const runFork = Runtime.runFork(yield* Effect.runtime<never>());
     controller.publishSteeringTo((message) => {
       runFork(
@@ -46,8 +49,8 @@ export const bindSteeringEvents = (
           ),
       );
     });
-    if (toStream === undefined) return;
-    yield* eb.on("UserSteeringApplied", (event) =>
+    if (toStream === undefined) return none;
+    return yield* eb.on("UserSteeringApplied", (event) =>
       Effect.sync(() => {
         if (event.runId === runId) toStream({ _tag: "SteeringApplied", id: event.id, iteration: event.iteration });
       }),

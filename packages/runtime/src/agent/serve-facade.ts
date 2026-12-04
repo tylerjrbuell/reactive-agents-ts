@@ -108,6 +108,12 @@ export interface ServeMcpOptions extends ServeMcpRunOptions {
      * Exclusive with `token`.
      */
     readonly oauth?: McpOAuthOptions
+    /**
+     * `steering: true` over HTTP needs `token` or `oauth`: without one, anyone who can reach the
+     * port could steer runs, so the server refuses to start with `McpServerConfigError`. Set this
+     * to `true` to accept that on a network you trust. Stdio is unaffected.
+     */
+    readonly allowUnauthenticatedSteering?: boolean
     /** Server name and tool title. Defaults to the name set via `.withName()`, else the agent id. */
     readonly name?: string
     /** Tool name. Defaults to `run_agent`. */
@@ -144,7 +150,9 @@ export interface ServeMcpRunOptions {
      * Opt-in: also list a `steer_run` tool that sends a steering message (user input the
      * live run applies at its next iteration boundary) to a run by id. Off by default.
      * The runtime does no authentication of its own: whoever can call the server can steer
-     * any live run, so enable it only behind `token` or `oauth` (HTTP) or a trusted stdio host.
+     * the runs this server started (a `run_agent` call with a caller `runId`) and no others, so
+     * enable it only behind `token` or `oauth` (HTTP, enforced) or a trusted stdio host.
+     * The in-process `agent.steer(id)` is not limited this way.
      * Only a steerable run (`runStream()` or a durable run) accepts steering; a plain `run()`
      * answers `no-live-run`. A served `run_agent` call that carries a caller `runId` runs as a
      * streamed run under that id, so `steer_run` with the same id reaches it. A call without a
@@ -255,9 +263,9 @@ export const mcpExecutor =
         onError: (error: unknown) => void = defaultMcpOnError,
         isRunLive: (id: string) => boolean = () => false,
         runStream?: ServeDeps['runStream'],
+        // Ids of the runs this executor has in flight; the server's steer tool reaches only these.
+        reserved: Set<string> = new Set<string>(),
     ): AgentExecutor => {
-        // Ids claimed by in-flight calls, so two calls with one id cannot both pass the liveness check.
-        const reserved = new Set<string>()
         return async (input, context: McpExecutorContext) => {
             const requested = context?.runId
             if (requested === undefined) {
@@ -267,7 +275,9 @@ export const mcpExecutor =
             // that run by it. A malformed id or one already live is refused: it must
             // never overwrite another run's steering entry.
             if (!CALLER_RUN_ID.test(requested)) return { output: 'Invalid runId.', success: false }
-            if (reserved.has(requested) || isRunLive(requested)) return { output: 'runId is already in use by a live run.', success: false }
+            if (reserved.has(requested)) return { output: 'runId is already in use.', success: false }
+            // A run live elsewhere in the process answers like a malformed id: no liveness leak.
+            if (isRunLive(requested)) return { output: 'Invalid runId.', success: false }
             reserved.add(requested)
             try {
                 const runOptions = { taskId: requested, ...(context?.signal ? { signal: context.signal } : {}) }
@@ -421,15 +431,25 @@ export async function serveMcpFacade(
     const name = options?.name ?? deps.name
     const description = options?.description ?? defaultMcpDescription(name)
     const onError = options?.onError ?? defaultMcpOnError
-    const executor = mcpExecutor(deps.run, onError, deps.isRunLive, deps.runStream)
+    // The runs this server started: the only ones its steer tool may reach (the agent's registry is process-wide).
+    const startedRuns = new Set<string>()
+    const executor = mcpExecutor(deps.run, onError, deps.isRunLive, deps.runStream, startedRuns)
     const steerDep = deps.steer
     const steer = options?.steering === true && steerDep !== undefined
-        ? async (runId: string, text: string) => steerDep(runId, text)
+        ? async (runId: string, text: string): Promise<SteeringReceipt> =>
+            startedRuns.has(runId) ? steerDep(runId, text) : { accepted: false, reason: 'no-live-run' }
         : undefined
     const maxConcurrentRuns = options?.maxConcurrentRuns
     const runTimeoutMs = options?.runTimeoutMs
     const responseFormat = options?.responseFormat
-    const { createAgentMcpServer, serveAgentMcpHttp } = await import('@reactive-agents/mcp-server')
+    const { createAgentMcpServer, serveAgentMcpHttp, McpServerConfigError } = await import('@reactive-agents/mcp-server')
+    if (
+        options?.transport !== 'stdio' && steer !== undefined &&
+        options?.token === undefined && options?.oauth === undefined &&
+        (options as ServeMcpOptions | undefined)?.allowUnauthenticatedSteering !== true
+    ) {
+        throw new McpServerConfigError('serveMCP: `steering: true` over HTTP needs `token` or `oauth`. Pass `allowUnauthenticatedSteering: true` to accept an open steering endpoint.')
+    }
     if (options?.transport === 'stdio') {
         const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
         const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName, maxConcurrentRuns, runTimeoutMs, responseFormat, steer, onError })

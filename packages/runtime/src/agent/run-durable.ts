@@ -105,10 +105,15 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         checkpointEvery: 1,
         task: params.task,
     })
-    const release = activeRuns?.register(params.runId, controller) ?? (() => undefined)
-    // Steerable by the task id the kernel's events carry and by the durable run id.
     const taskId = params.taskId ?? String(generateTaskId())
-    const releaseSteer = deps.steerable?.register([taskId, params.runId], controller) ?? (() => undefined)
+    let release: () => void = () => undefined
+    let releaseSteer: () => void = () => undefined
+
+    try {
+    // Registered inside the try so a defect below can never leak an entry.
+    release = activeRuns?.register(params.runId, controller) ?? release
+    // Steerable by the task id the kernel's events carry and by the durable run id.
+    releaseSteer = deps.steerable?.register([taskId, params.runId], controller) ?? releaseSteer
     await deps.runtime.runPromise(bindSteeringEventsOnBus(controller, taskId))
 
     // 3. Run the pipeline; the controller (+ resume state when resuming)
@@ -132,7 +137,6 @@ export const runDurableRun = async (deps: RunDurableDeps, params: RunDurablePara
         },
     })
 
-    try {
         const result = await deps.runtime.runPromise(pipeline)
         if (result.status === 'awaiting-approval' && result.pendingApproval) {
             // Paused — persist (status + pending row). Do NOT finish: the run
