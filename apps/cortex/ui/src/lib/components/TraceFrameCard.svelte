@@ -39,6 +39,8 @@
   const isFinal = $derived(f.kind === "final");
   const toolGroups = $derived(groupToolNames(f.toolsThisStep ?? []));
   const summary = $derived((f.llmThought || f.thought || "").replace(/\s+/g, " ").trim());
+  /** Longest collapsed summary; the full text is the tooltip and, when there is no reasoning section, the expanded body. */
+  const SUMMARY_MAX = 120;
   const ms = (n: number): string => (n >= 1000 ? formatTurnDuration(n) : `${n} ms`);
   // This loop's output speed and time to first token; the stats wrap in the narrow Inspector.
   const speed = $derived(throughputView(f.throughput));
@@ -71,7 +73,7 @@
     <span class="lbl">{isFinal ? "Answer" : `Iteration ${f.iteration}`}</span>
     <span class="mid">
       <span class="ttl">
-        {#if isFinal}Final answer <Badge tone="ok">final</Badge>{:else}{summary.slice(0, 120) || "No reasoning recorded"}{summary.length > 120 ? "…" : ""}{/if}
+        {#if isFinal}Final answer <Badge tone="ok">final</Badge>{:else}<span use:tooltip={summary.length > SUMMARY_MAX ? summary : undefined}>{summary.slice(0, SUMMARY_MAX) || "No reasoning recorded"}{summary.length > SUMMARY_MAX ? "…" : ""}</span>{/if}
       </span>
       {#if isFinal && summary}<span class="sub">{summary.slice(0, 140)}{summary.length > 140 ? "…" : ""}</span>{/if}
       {#if !isFinal && toolGroups.length > 0}
@@ -106,7 +108,7 @@
           <GuardedMarkdown markdown={f.thought} showCopy={false} />
         </div>
       {:else}
-        {#if f.llmThought}{@render section("Reasoning", f.llmThought, "Reasoning copied")}{/if}
+        {#if f.llmThought}{@render section("Reasoning", f.llmThought, "Reasoning copied")}{:else if summary.length > SUMMARY_MAX}{@render section("Summary", summary, "Summary copied", "10rem")}{/if}
         {#if f.action}{@render section("Action", f.action, "Action copied", "10rem")}{/if}
         {#if f.observation}{@render section("Tool result", f.observation, "Tool result copied")}{/if}
       {/if}
@@ -162,7 +164,7 @@
      summary and tools take the full width under it. */
   .row {
     display: grid;
-    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-columns: 5.5rem minmax(0, 1fr) auto;
     grid-template-areas: "lbl mid m";
     gap: 12px;
     align-items: start;
@@ -190,7 +192,7 @@
   .m .chev.open { transform: rotate(180deg); }
   .thread .chev.open { transform: rotate(90deg); }
   /* minmax(0, 1fr): a wide table or long line scrolls inside its own box, never widens the row. */
-  .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 16px 14px 84px; }
+  .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 16px 14px calc(16px + 5.5rem + 12px); }
   .part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .answer :global(table) { display: block; max-width: 100%; overflow-x: auto; }
   .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

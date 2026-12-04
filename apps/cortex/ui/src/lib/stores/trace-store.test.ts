@@ -58,6 +58,13 @@ describe("createTraceStore token halves", () => {
 });
 
 describe("createTraceStore one row per loop", () => {
+  it("summarises a repeated-tool iteration with grouped counts, not one name per call", () => {
+    const frames = framesOf([
+      event("ReasoningIterationProgress", { iteration: 1, toolsThisStep: ["todo", "todo", "docs/get_doc", "docs/get_doc", "todo"] }),
+    ]);
+    expect(frames[0]?.thought).toBe("Used: todo ×3, docs/get_doc ×2");
+  });
+
   it("folds an iteration reported twice (tools, then think) into one row (2026-11-11 QA: 'Loop 1' twice)", () => {
     const frames = framesOf([
       event("ReasoningStepCompleted", { thought: "Plan it" }),

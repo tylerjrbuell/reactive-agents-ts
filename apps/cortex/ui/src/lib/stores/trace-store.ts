@@ -10,6 +10,7 @@ import {
 } from "@reactive-agents/ui-core";
 import type { RunState } from "./run-store.js";
 import { throughputSampleOf } from "../llm-throughput.js";
+import { usedSummary } from "../tool-groups.js";
 
 /** `llmCalls` + `throughput` for a frame, or nothing when the loop made no timed call. */
 function speedOf(calls: readonly ThroughputSample[]): Pick<CortexTraceFrame, "llmCalls" | "throughput"> {
@@ -215,7 +216,7 @@ export function createTraceStore(runState: Readable<RunState>) {
           const thought =
             carryLlmThought ||
             (toolsThisStep.length > 0
-              ? `Used: ${toolsThisStep.join(", ")}`
+              ? usedSummary(toolsThisStep)
               : carryTokens > 0
                 ? "(reasoning — no tools)"
                 : "(thinking)");
@@ -231,7 +232,7 @@ export function createTraceStore(runState: Readable<RunState>) {
               ...prev,
               thought:
                 llm ||
-                (tools.length > 0 ? `Used: ${tools.join(", ")}` : prev.thought),
+                (tools.length > 0 ? usedSummary(tools) : prev.thought),
               llmThought: llm || undefined,
               rawResponse: carryRawResponse || prev.rawResponse,
               messages: carryMessages ?? prev.messages,
