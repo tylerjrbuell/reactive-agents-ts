@@ -56,6 +56,28 @@ describe("steer", () => {
     expect(posted).toEqual([{ text: "shorter", runId: "r1" }]);
   });
 
+  test("useAgentStream.steer posts { text, runId } to steerUrl with the stream's requestInit headers", async () => {
+    const posted: Array<{ body: unknown; auth: string | null }> = [];
+    const realFetch = globalThis.fetch;
+    const handler = mockAgentEndpoint(FIXTURE);
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/steer") {
+        posted.push({ body: JSON.parse(String(init?.body)), auth: new Headers(init?.headers).get("authorization") });
+        return new Response(JSON.stringify({ accepted: true, id: "m3" }));
+      }
+      return handler(new Request(new URL(String(input), "http://ra.test").toString(), init));
+    }) as typeof fetch;
+    try {
+      const { result } = renderHook(() => useAgentStream("/api/agent", { headers: { Authorization: "Bearer t" } }, { steerUrl: "/api/steer" }));
+      act(() => result.current.run("go"));
+      await waitFor(() => expect(result.current.status).toBe("completed"));
+      expect(await result.current.steer("shorter")).toEqual({ accepted: true, id: "m3" });
+      expect(posted).toEqual([{ body: { text: "shorter", runId: "r1" }, auth: "Bearer t" }]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   test("useAgentStream exposes steer; without an adapter the run is not live", async () => {
     const { result } = renderHook(() => useAgentStream("/api/agent", undefined, { steer: () => ({ accepted: false, reason: "too-long" }) }));
     expect(await result.current.steer("x")).toEqual({ accepted: false, reason: "too-long" });

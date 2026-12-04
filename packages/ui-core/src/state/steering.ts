@@ -14,8 +14,12 @@
  */
 import type { FetchLike } from "../stream/connect.js";
 
-/** Why a steer was not accepted (mirrors runtime `SteeringRejection`). */
-export type SteeringRejection = "queue-full" | "too-long" | "empty" | "no-live-run";
+/**
+ * Why a steer was not accepted: the runtime's `SteeringRejection` reasons, plus `unreachable`, which only
+ * a `steerUrl` call produces (a network error, a 5xx, or a reply that is not JSON). `unreachable` says the
+ * server was not heard from, so the run may well be live; `no-live-run` says it answered that none is.
+ */
+export type SteeringRejection = "queue-full" | "too-long" | "empty" | "no-live-run" | "unreachable";
 
 /** What `steer` returns (mirrors runtime `SteeringReceipt`): the queued message's id, or why it was refused. */
 export type SteeringReceipt =
@@ -35,9 +39,11 @@ export interface SteerOptions {
   readonly fetchImpl?: FetchLike | undefined;
 }
 
+/** Reasons a server can answer with (`unreachable` is the client's own, never read off the wire). */
 const REJECTIONS: ReadonlySet<string> = new Set(["queue-full", "too-long", "empty", "no-live-run"]);
 
 const NO_LIVE_RUN: SteeringReceipt = { accepted: false, reason: "no-live-run" };
+const UNREACHABLE: SteeringReceipt = { accepted: false, reason: "unreachable" };
 
 /** Read a receipt from untrusted JSON; anything malformed is `no-live-run`. */
 export function parseSteeringReceipt(value: unknown): SteeringReceipt {
@@ -52,7 +58,8 @@ export function parseSteeringReceipt(value: unknown): SteeringReceipt {
 
 /**
  * Build the `steer(text)` action of a binding. `getRunId` reads the run being followed (sent to
- * `steerUrl`). The returned function never rejects: a transport failure is `no-live-run`.
+ * `steerUrl`). The returned function never rejects: a network error, a 5xx or a reply that is not
+ * JSON is `unreachable`; a JSON reply is read as a receipt (an unrecognised one is `no-live-run`).
  */
 export function createSteer(options: SteerOptions, getRunId: () => string | undefined = () => undefined): (text: string) => Promise<SteeringReceipt> {
   return async (text: string): Promise<SteeringReceipt> => {
@@ -65,9 +72,11 @@ export function createSteer(options: SteerOptions, getRunId: () => string | unde
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, runId: getRunId() }),
       });
-      return parseSteeringReceipt(await res.json());
+      if (res.status >= 500) return UNREACHABLE;
+      const body: unknown = await res.json().catch(() => undefined);
+      return body === undefined ? UNREACHABLE : parseSteeringReceipt(body);
     } catch {
-      return NO_LIVE_RUN;
+      return UNREACHABLE;
     }
   };
 }

@@ -1,5 +1,5 @@
 import { ref, readonly } from "vue";
-import { createSteer, type SteerOptions } from "@reactive-agents/ui-core";
+import { createSteer, type FetchLike, type SteerOptions } from "@reactive-agents/ui-core";
 import type { AgentStreamEvent, AgentHookState } from "./types.js";
 
 /**
@@ -24,6 +24,9 @@ export function useAgentStream(
   const error = ref<string | null>(null);
   const output = ref<string | null>(null);
   let abortController: AbortController | null = null;
+  // The run the stream named (any event that carries a `runId`); a `steerUrl` request sends it.
+  let runId: string | undefined;
+  const steer = createSteer({ ...steering, fetchImpl: steering?.fetchImpl ?? withRequestInit(requestInit) }, () => runId);
 
   function cancel() {
     abortController?.abort();
@@ -34,6 +37,7 @@ export function useAgentStream(
     abortController?.abort();
     abortController = new AbortController();
 
+    runId = undefined;
     text.value = "";
     events.value = [];
     error.value = null;
@@ -70,6 +74,8 @@ export function useAgentStream(
           try {
             const event = JSON.parse(raw) as AgentStreamEvent;
             events.value = [...events.value, event];
+            const named = (event as { runId?: unknown }).runId;
+            if (typeof named === "string" && named !== "") runId = named;
             if (event._tag === "TextDelta" && "text" in event) {
               text.value += (event as { text: string }).text;
             } else if (event._tag === "StreamCompleted" && "output" in event) {
@@ -106,9 +112,20 @@ export function useAgentStream(
     cancel,
     /**
      * Queue a steering message on the live run; resolves with the framework's `SteeringReceipt`
-     * (`no-live-run` unless `steering` carries a `steer` adapter or `steerUrl`). This composable
-     * follows no run id, so a `steerUrl` receives `{ text }` only; use `useRun` to send the run id too.
+     * (`no-live-run` unless `steering` carries a `steer` adapter or `steerUrl`). A `steerUrl`
+     * receives `{ text, runId }` (the run id the stream named, when it has) with the `requestInit`
+     * headers, as in the React hook and the Svelte store.
      */
-    steer: createSteer(steering ?? {}),
+    steer,
+  };
+}
+
+/** `fetch` carrying the stream's `requestInit` (headers, credentials) so a `steerUrl` call is authenticated like the stream. */
+function withRequestInit(requestInit?: Omit<RequestInit, "method" | "body" | "signal">): FetchLike | undefined {
+  if (!requestInit) return undefined;
+  return (input, init) => {
+    const headers = new Headers(requestInit.headers);
+    new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+    return fetch(input, { ...requestInit, ...init, headers });
   };
 }
