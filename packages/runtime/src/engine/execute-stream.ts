@@ -34,6 +34,7 @@ import {
   rootContext,
 } from "@reactive-agents/core";
 import { hash } from "@reactive-agents/runtime-shim";
+import { publishRunReceipt } from "./finalize/receipt-event.js";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
 import type { ReactiveAgentsConfig } from "../types.js";
@@ -727,6 +728,8 @@ export const makeExecuteStream =
             Effect.zipRight(flushStep),
             Effect.zipRight(persistStep),
             Effect.zipRight(receiptStep),
+            Effect.tap((receipt) =>
+              publishRunReceipt({ taskId: String(task.id), agentId: config.agentId, receipt })),
             Effect.flatMap((receipt) => {
               const trustStep = receipt !== undefined
                 ? Queue.offer(queue, {

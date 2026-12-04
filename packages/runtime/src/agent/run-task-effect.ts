@@ -78,6 +78,7 @@ import {
 } from '@reactive-agents/reasoning'
 import { deriveTaskOutcome, deriveMetadataToolCalls, terminalOutcomeFields } from '../engine/finalize/derive-outcome.js'
 import { isPausedResult } from '../engine/finalize/run-finalize.js'
+import { publishRunReceipt } from '../engine/finalize/receipt-event.js'
 import { readRunCost, resultCost, withPostRunCost } from '../engine/finalize/run-cost.js'
 import { deriveReceiptModelId } from '../builder/helpers.js'
 import { appendTaskText, preflightTaskInput, taskInputText, toTaskInputPayload, type TaskInput } from './task-input.js'
@@ -620,6 +621,9 @@ export const buildRunTaskEffect = (
                     .catch(() => result)
             )
         }),
+        // The final (signed) receipt goes on the bus: RunReceiptRecorded, once per terminal run.
+        Effect.tap((result: AgentResult) =>
+            publishRunReceipt({ taskId: result.taskId, agentId: result.agentId, receipt: result.receipt })),
         // Durable runs: surface the run id and, when a loop guard stopped the run, its stop summary + resumable flag.
         Effect.flatMap((result: AgentResult) =>
             surfaceLoopStop(result, {
