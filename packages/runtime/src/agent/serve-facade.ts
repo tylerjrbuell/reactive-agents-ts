@@ -21,6 +21,7 @@ import type { Readable, Writable } from 'node:stream'
 // import time (startup budget, packages/runtime/tests/startup-budget.test.ts).
 import type { AgentExecutor, McpOAuthOptions, McpResponseFormat } from '@reactive-agents/mcp-server'
 import type { AgentResult } from '../builder/types.js'
+import type { SteeringReceipt } from '../engine/steering-queue.js'
 import { a2aResultToEffect } from './a2a-executor.js'
 import { RUN_FAILED_MESSAGE, declineMessage, reportRunError, serveRunErrorLogger } from './decline-message.js'
 
@@ -31,6 +32,10 @@ export interface ServeDeps {
         input: string,
         options?: { readonly taskId?: string; readonly signal?: AbortSignal },
     ) => Promise<AgentResult>
+    /** The agent's `steer()`: queue a steering message onto a live run by id. Needed for `serveMCP({ steering: true })`. */
+    readonly steer?: (runId: string, text: string) => SteeringReceipt
+    /** Whether a run with this id is live now. Lets `serveMCP` refuse a caller-chosen run id that is already in use. */
+    readonly isRunLive?: (runId: string) => boolean
     /** Display name: `.withName()` value, else the agent id. */
     readonly name: string
     /** Default A2A port from `.withA2A({port})`. */
@@ -126,6 +131,16 @@ export interface ServeMcpRunOptions {
      * (`answer`, `runId`, ...), so a text-only host can pipe it to `jq`.
      */
     readonly responseFormat?: McpResponseFormat
+    /**
+     * Opt-in: also list a `steer_run` tool that sends a steering message (user input the
+     * live run applies at its next iteration boundary) to a run by id. Off by default.
+     * The runtime does no authentication of its own: whoever can call the server can steer
+     * any live run, so enable it only behind `token` or `oauth` (HTTP) or a trusted stdio host.
+     * Only a steerable run (`runStream()` or a durable run) accepts steering; a plain `run()`
+     * answers `no-live-run`. A served `run_agent` call is a plain `run()` today, so
+     * `steer_run` reaches it only once the run path is steerable.
+     */
+    readonly steering?: boolean
     /**
      * Receives the detail of a failed run: the error a `run()` rejection carries,
      * or the `error` string of a `success: false` result. The MCP caller only sees
@@ -225,13 +240,47 @@ export const mcpStructuredOf = (result: AgentResult): NonNullable<Awaited<Return
  * caller.
  */
 export const mcpExecutor =
-    (run: ServeDeps['run'], onError: (error: unknown) => void = defaultMcpOnError): AgentExecutor =>
-    async (input, context) => {
-        const result = await run(input, context?.signal ? { signal: context.signal } : undefined)
-        if (result.success) return { output: result.output, success: true, structured: mcpStructuredOf(result) }
-        if (result.error !== undefined) reportRunError(onError, result.error)
-        return { output: declineMessage(result), success: false }
+    (
+        run: ServeDeps['run'],
+        onError: (error: unknown) => void = defaultMcpOnError,
+        isRunLive: (id: string) => boolean = () => false,
+    ): AgentExecutor => {
+        // Ids claimed by in-flight calls, so two calls with one id cannot both pass the liveness check.
+        const reserved = new Set<string>()
+        return async (input, context: McpExecutorContext) => {
+            const requested = context?.runId
+            if (requested === undefined) {
+                return mcpOutcomeOf(await run(input, context?.signal ? { signal: context.signal } : undefined), onError)
+            }
+            // A caller-chosen id becomes the run's task id, so the caller can steer
+            // that run by it. A malformed id or one already live is refused: it must
+            // never overwrite another run's steering entry.
+            if (!CALLER_RUN_ID.test(requested)) return { output: 'Invalid runId.', success: false }
+            if (reserved.has(requested) || isRunLive(requested)) return { output: 'runId is already in use by a live run.', success: false }
+            reserved.add(requested)
+            try {
+                const result = await run(input, { taskId: requested, ...(context?.signal ? { signal: context.signal } : {}) })
+                return mcpOutcomeOf(result, onError)
+            } finally {
+                reserved.delete(requested)
+            }
+        }
     }
+
+/** A caller-chosen run id: 1 to 128 characters of letters, digits and `_ . : -`. */
+const CALLER_RUN_ID = /^[A-Za-z0-9_.:-]{1,128}$/
+
+/**
+ * The executor context the runtime reads. `runId` is optional: a server that
+ * forwards a caller-supplied `runId` argument sets it, older servers never do.
+ */
+type McpExecutorContext = { readonly signal?: AbortSignal; readonly runId?: string } | undefined
+
+const mcpOutcomeOf = (result: AgentResult, onError: (error: unknown) => void): Awaited<ReturnType<AgentExecutor>> => {
+    if (result.success) return { output: result.output, success: true, structured: mcpStructuredOf(result) }
+    if (result.error !== undefined) reportRunError(onError, result.error)
+    return { output: declineMessage(result), success: false }
+}
 
 /**
  * The A2A executor: `(input, taskId) => Effect<string, A2AError>`. Threads
@@ -327,14 +376,18 @@ export async function serveMcpFacade(
     const name = options?.name ?? deps.name
     const description = options?.description ?? defaultMcpDescription(name)
     const onError = options?.onError ?? defaultMcpOnError
-    const executor = mcpExecutor(deps.run, onError)
+    const executor = mcpExecutor(deps.run, onError, deps.isRunLive)
+    const steerDep = deps.steer
+    const steer = options?.steering === true && steerDep !== undefined
+        ? async (runId: string, text: string) => steerDep(runId, text)
+        : undefined
     const maxConcurrentRuns = options?.maxConcurrentRuns
     const runTimeoutMs = options?.runTimeoutMs
     const responseFormat = options?.responseFormat
     const { createAgentMcpServer, serveAgentMcpHttp } = await import('@reactive-agents/mcp-server')
     if (options?.transport === 'stdio') {
         const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
-        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName, maxConcurrentRuns, runTimeoutMs, responseFormat, onError })
+        const server = createAgentMcpServer({ name, description, executor, toolName: options.toolName, maxConcurrentRuns, runTimeoutMs, responseFormat, steer, onError })
         await server.connect(new StdioServerTransport(options.stdin, options.stdout))
         return { stop: () => server.close() }
     }
@@ -354,6 +407,7 @@ export async function serveMcpFacade(
         maxConcurrentRuns,
         runTimeoutMs,
         responseFormat,
+        steer,
         onError,
     })
 }
