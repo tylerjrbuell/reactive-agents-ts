@@ -184,7 +184,7 @@ Skills are the actionable distillation of agent memory — what an agent has lea
 
 ### Enabling Skills
 
-`.withSkills()` has no declarative config key yet, so skill loading is registered on the builder:
+Skill loading is registered on the builder with `.withSkills()` (config key `skills`):
 
 ```typescript
 const agent = await ReactiveAgents.create()
@@ -240,6 +240,38 @@ Directories are scanned in this order; on a name collision the earlier one wins:
 | 5 | `~/.agents/skills/`, `~/.reactive-agents/skills/` | **Only with `global: true`** (opt-in) |
 
 Learned skills (SQLite `skills` table, available with memory enabled) merge on top: on a name collision, learned skills always win over installed ones.
+
+### Choose which skill directories load
+
+Every discovered skill gets an entry (name and description) in the `<available_skills>` catalog in the system prompt. A project that shares a large skills folder with coding agents (`.agents/skills`, `.claude/skills`) puts all of those entries in front of your agent, whether or not they fit its job.
+
+From 0.20.1, `workspace: false` skips the three default workspace directories (rows 1, 2 and 4 above) together. The other sources are unchanged:
+
+| Call | Default workspace dirs | `paths` | User-global dirs | Learned skills |
+|------|------------------------|---------|------------------|----------------|
+| `.withSkills()` | scanned | none | not scanned | load |
+| `.withSkills({ workspace: false })` | skipped | none | not scanned | load |
+| `.withSkills({ workspace: false, paths: ["team-skills"] })` | skipped | scanned | not scanned | load |
+| `.withSkills({ workspace: false, paths: ["team-skills"], global: true })` | skipped | scanned | scanned | load |
+
+To load only the skills you chose, turn the workspace directories off and list your own:
+
+```typescript
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withSkills({
+    workspace: false,                 // skip <root>/.<agentId>/skills, .agents/skills, .claude/skills
+    paths: ["team-skills"],           // only this directory is scanned (relative to the run's root)
+    activate: ["release-notes"],      // optional: always inject this skill in full
+  })
+  .build();
+```
+
+- `workspace` defaults to `true`. Leaving it out keeps the behavior of earlier versions.
+- A default directory you list in `paths` is still scanned: `{ workspace: false, paths: [".agents/skills"] }` loads `.agents/skills` and skips the other two.
+- `{ workspace: false }` with no `paths` is valid. The agent then has no filesystem skills, only learned ones (when memory is enabled).
+- The run's `run-started` trace event shows the result: `config.skills.roots` lists only the directories that were scanned, and `config.skills.workspace` is `false`. With the default, the `workspace` key is absent.
+- In an agent config or agent file the key is `skills.workspace` (see the [configuration reference](/reference/configuration/)).
 
 ### SKILL.md Format
 

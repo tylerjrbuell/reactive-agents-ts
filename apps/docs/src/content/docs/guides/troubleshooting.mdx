@@ -161,6 +161,20 @@ const result = await ReactiveAgents.create()
 - Prefer cheaper models for simple tasks.
 - Reduce `maxIterations` for low-complexity workflows.
 
+### Too many skills in the system prompt
+
+**Symptom**
+- The `<available_skills>` catalog in the system prompt lists skills the agent does not need.
+- `config.skills.catalog` on the run's `run-started` trace event is longer than expected.
+
+**Root cause**
+- `.withSkills()` scans `<root>/.<agentId>/skills`, `<root>/.agents/skills` and `<root>/.claude/skills` by default. A skills folder shared with coding agents lands in the catalog whole.
+
+**Fix**
+- From 0.20.1, pass `workspace: false` and list the directories you want: `.withSkills({ workspace: false, paths: ["team-skills"] })`.
+- Check `config.skills.roots` on the `run-started` event to confirm which directories were scanned.
+- See [Choose which skill directories load](/guides/agent-skills/#choose-which-skill-directories-load).
+
 ### Ollama model tag not found
 
 **Symptom**
