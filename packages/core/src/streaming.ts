@@ -13,6 +13,20 @@
 export type RunControlKind = "pause" | "stop" | "terminate";
 
 /**
+ * Who sent a steering message. Identifiers only, never message text.
+ */
+export type SteeringSource = {
+  /** Where the message came from. */
+  readonly kind: "channel" | "a2a" | "mcp" | "cortex" | "api";
+  /** Messaging platform (e.g. "telegram"). Present for `channel` sources. */
+  readonly platform?: string;
+  /** Sender's id on that platform or peer. Absent when unknown. */
+  readonly senderId?: string;
+  /** Channel route the message arrived on. Present for `channel` sources. */
+  readonly routeId?: string;
+};
+
+/**
  * One piece of user input queued onto a live run and applied at the next
  * iteration boundary (a steering message). It is not guidance (the harness
  * authors guidance) and not a chat turn (it joins the running run instead of
@@ -26,6 +40,8 @@ export type SteeringMessage = {
   readonly id: string;
   /** What the user said. */
   readonly text: string;
+  /** Who sent the message. Absent when the producer did not record a sender. */
+  readonly source?: SteeringSource;
   /** Epoch milliseconds when the message was queued. */
   readonly queuedAt: number;
 };

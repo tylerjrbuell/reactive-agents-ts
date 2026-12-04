@@ -2,7 +2,7 @@
 import type { RunOrigin, RunAbortCause, RunAbortReason } from "../origin.js";
 import type { DeliverableReceipt } from "../receipt.js";
 import type { ReasoningStepData } from "../reasoning-step-data.js";
-import type { RunControlKind } from "../../streaming.js";
+import type { RunControlKind, SteeringSource } from "../../streaming.js";
 
 /**
  * Provenance of an LLM call's USD cost (`LLMRequestCompleted.priceSource`).
@@ -545,6 +545,8 @@ export type CoreAgentEvent =
       readonly id: string;
       /** The queued text. */
       readonly text: string;
+      /** Who sent the message (`SteeringMessage.source`). Absent when the producer did not record a sender. */
+      readonly source?: SteeringSource;
       /** Unix timestamp in milliseconds when the message was queued. */
       readonly timestamp: number;
     }

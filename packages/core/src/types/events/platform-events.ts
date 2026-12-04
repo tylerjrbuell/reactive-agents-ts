@@ -271,6 +271,29 @@ export type PlatformAgentEvent =
       readonly simulated?: boolean;
     }
   | {
+      /**
+       * A channel message was offered to a live run as a steering message.
+       * Carries sender identifiers only, never the steering text.
+       */
+      readonly _tag: "ChannelSteerQueued";
+      /** Id of the route the message arrived on. */
+      readonly routeId: string;
+      /** Role the sender resolved to on this route (e.g. "owner", "member"). */
+      readonly role: string;
+      /** The run the message targeted. Absent when no live run was found. */
+      readonly runId?: string;
+      /** Platform the sender is on (e.g. "telegram"). */
+      readonly senderPlatform: string;
+      /** Sender's platform-native id. An identifier, not message text. */
+      readonly senderId: string;
+      /** True when the run's steering queue accepted the message. */
+      readonly accepted: boolean;
+      /** Why the message was not accepted. Absent when `accepted` is true. */
+      readonly reason?: string;
+      /** Unix timestamp in milliseconds. */
+      readonly timestamp: number;
+    }
+  | {
       /** An agent turn started for a routed message. */
       readonly _tag: "ChannelTurnStarted";
       /** Id of the route the turn runs under. */
