@@ -45,6 +45,46 @@ With controller features enabled:
 })
 ```
 
+## Passive and active: what is on by default
+
+Reactive Intelligence does two kinds of work. **Passive** parts measure and record; they never change what a run does. **Active** parts are controller interventions; they change a run's path. Each default below is read from the code. A run's `run-started` record lists the resolved controller under `config.mechanisms.reactiveController`, so you can check what a given run had.
+
+Out of the box, the passive parts run, and the early-stop and tool-failure-redirect decisions can fire. Strategy switching, bandit strategy selection, the adaptive harness, semantic entropy and telemetry are off.
+
+### Passive: measure and record
+
+- **Entropy sensing** (on). Scores each reasoning step from the token, structural, behavioral and context-pressure sources, tracks the trajectory and publishes `EntropyScored`. Off: `.withReactiveIntelligence(false)` turns the whole layer off. There is no separate sensing switch today.
+- **Semantic entropy** (off). Adds embedding drift between thoughts; it needs an embedding provider. On: `.withReactiveIntelligence({ entropy: { enabled: true, semanticEntropy: true } })`. This is not the `semanticEntropy` option of `.withVerification()`, a separate check that is on when verification is on.
+- **Calibration records** (on, in SQLite at `~/.reactive-agents/calibration.db`). Keeps per-model entropy thresholds across runs. In memory only: `.withReactiveIntelligence({ calibrationDbPath: ":memory:" })`.
+- **Bandit outcome records** (on). Counts successful outcomes per model, task category and strategy. It chooses no strategy by default; selection is opt-in (see the active list).
+- **Skill fragments** (computed on qualifying runs). Stored when memory or skill persistence is on, and loaded into later runs only with `.withSkills()`. Leave memory and skill persistence off to keep them out.
+- **Telemetry** (off). Sends aggregate entropy data to `api.reactiveagents.dev` once you opt in with `telemetry: true` or `REACTIVE_AGENTS_TELEMETRY=1`. `DO_NOT_TRACK=1` always wins.
+
+The `entropy.enabled` key is required by the type but no code reads it yet, and `learning.skillSynthesis` has no effect today. Use `.withReactiveIntelligence(false)` to turn the layer off. When you pass your own `entropy` object, set `semanticEntropy: false` explicitly: the sensor treats an omitted `semanticEntropy` as on.
+
+Calibration writes to disk by default. Runs on the `test` provider, and runs under `NODE_ENV=test`, use `:memory:` automatically. The model-calibration tiers of `.withCalibration()` are a different feature; see [Model Calibration](/features/llm-providers/#model-calibration).
+
+### Active: controller interventions
+
+- **Early stop** (on; flag `controller.earlyStop`, default `true`). Ends a run whose entropy has converged. Off: `.withReactiveIntelligence({ controller: { earlyStop: false } })`.
+- **Tool-failure redirect** (on; flag `controller.toolFailureRedirect`, default `true`). Nudges the model after the same tool fails in two batches in a row, and stops the run if it repeats the same call. Off: `.withReactiveIntelligence({ controller: { toolFailureRedirect: false } })`. The kernel's own repeated-identical-failure guard is separate and is not switched by this flag.
+- **Strategy switch** (off in effect; flag `controller.strategySwitch`, default `true`). The controller proposes a switch only when the run may switch. On: `.withReasoning({ enableStrategySwitching: true })`. Flag off: `controller: { strategySwitch: false }`.
+- **Bandit strategy selection** (off; flag `learning.banditStrategySelection.enabled`, default `false`). No ablation has cleared the lift bar, so it stays opt-in. On: `.withReactiveIntelligence({ learning: { banditStrategySelection: { enabled: true } } })`.
+- **Adaptive harness** (off; experimental). `.withAdaptiveHarness()` recompiles the harness plan from the run's assessment. On: add the call. Off: leave it out.
+
+With `.withReactiveIntelligence(false)`, no controller decision fires.
+
+### Harness mechanisms on or off by default
+
+These are not Reactive Intelligence. They are set with `.withHarness()`, and they are listed here because the same question comes up about them.
+
+- **Final-turn thinking** (on, `"adaptive"`, since 0.20). Off: `.withHarness({ finalTurnThinking: "off" })` or `RA_FINAL_TURN_THINKING=off`.
+- **Input prefetch** (on, since 0.20). Off: `.withHarness({ inputPrefetch: false })` or `RA_INPUT_PREFETCH=0`.
+- **Act-or-answer** (off). On: `.withHarness({ actOrAnswer: "adaptive" })`. The other modes are `true`, `"proactive"` and `"auto"`.
+- **Recall from start** (off). On: `.withHarness({ recallFromStart: true })`.
+
+The defaults for the adaptive mechanisms come from the [2026-12-02 adaptive mechanisms ablation](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/wiki/Research/Ablations/2026-12-02-adaptive-mechanisms.md). Final-turn thinking and input prefetch went default-on under the adaptive gate. Act-or-answer "adaptive" and recall-from-start stayed opt-in. The adaptive harness is not default-on: a cross-tier ablation was inconclusive ([Process model](/features/process-model/#run-assessment)). The full switch list is in [Harness Controls](/features/harness-control/).
+
 ## Entropy Sensor
 
 Every reasoning step is scored across 5 independent entropy sources. Each produces a normalized 0–1 value where **lower = more focused reasoning**.
@@ -53,7 +93,7 @@ Every reasoning step is scored across 5 independent entropy sources. Each produc
 |--------|-----------------|----------|
 | **Token** | Logprob distribution spread — how confident the model is in its word choices | Logprob-capable provider (Ollama, OpenAI) |
 | **Structural** | Format compliance, thought density, hedging language, vocabulary diversity | Always available |
-| **Semantic** | Meaning drift between consecutive thoughts (cosine similarity of embeddings) | Embedding provider |
+| **Semantic** | Meaning drift between consecutive thoughts (cosine similarity of embeddings). Off by default | Embedding provider, and opt-in (see [Passive and active](#passive-and-active-what-is-on-by-default)) |
 | **Behavioral** | Tool success rate, action diversity, loop patterns, completion approach | Always available |
 | **Context Pressure** | Context window utilization and compression headroom | Always available |
 
@@ -114,9 +154,9 @@ Flag: `controller.earlyStop` (default `true`).
 
 ### Strategy Switch
 
-When entropy is flat for 3+ iterations with high behavioral loop scores, the controller recommends switching from the current reasoning strategy to an alternative (e.g., ReAct to plan-execute-reflect). The switch only runs when strategy switching is enabled with `.withReasoning({ enableStrategySwitching: true })`, which is off by default.
+When entropy is flat for 3+ iterations with high behavioral loop scores, the controller recommends switching from the current reasoning strategy to an alternative (e.g., ReAct to plan-execute-reflect). The switch only runs when strategy switching is enabled with `.withReasoning({ enableStrategySwitching: true })`, which is off by default. With the default settings this decision never fires.
 
-Flag: `controller.strategySwitch` (default `true`).
+Flag: `controller.strategySwitch` (default `true`). The flag alone does not switch strategies: the controller proposes a switch only when the run is allowed to switch.
 
 ### Tool-Failure Redirect
 
@@ -147,11 +187,11 @@ The learning engine runs after each agent execution and improves future runs thr
 
 Entropy thresholds (what counts as "high" or "converged") are calibrated per model from historical run data. A model that naturally produces higher structural entropy gets adjusted thresholds, avoiding false positives.
 
-Calibration data is stored in SQLite and accumulates across runs.
+Calibration data is stored in SQLite and accumulates across runs. Outside tests it lives at `~/.reactive-agents/calibration.db`; set `calibrationDbPath: ":memory:"` to keep it in memory only (see [Passive and active](#passive-and-active-what-is-on-by-default)).
 
 ### Thompson Sampling Bandit
 
-For each `(model, taskCategory)` pair, the bandit tracks which reasoning strategy performs best. Over time, it learns patterns like "plan-execute-reflect works better than ReAct for multi-tool tasks on local models."
+For each `(model, taskCategory)` pair, the bandit tracks which reasoning strategy performs best. Over time, it learns patterns like "plan-execute-reflect works better than ReAct for multi-tool tasks on local models." The bandit records outcomes by default, but it picks the strategy only when `learning.banditStrategySelection` is enabled. That selection is off by default.
 
 A strategy wins a run only when the run's outcome is `success`. `partial` and `failure` count as losses. Entropy plays no part in the reward, so a strategy that fails confidently does not score a win. Before this change the reward was low mean entropy. Arm stats persisted under that rule still load and keep accumulating.
 
@@ -255,24 +295,25 @@ agent.subscribe("ReactiveDecision", (event) => {
 ```typescript
 interface ReactiveIntelligenceConfig {
   entropy: {
-    enabled: boolean;            // Master switch (default: true)
+    enabled: boolean;            // required by the type; no code reads it yet (use withReactiveIntelligence(false))
     tokenEntropy?: boolean;      // default: true
-    semanticEntropy?: boolean;   // default: true
+    semanticEntropy?: boolean;   // default: false (set it explicitly when you pass your own entropy object)
     trajectoryTracking?: boolean; // default: true
   };
   controller: {
     earlyStop?: boolean;           // default: true
     branching?: boolean;           // default: false
     contextCompression?: boolean;  // deprecated: no effect (evaluator removed)
-    strategySwitch?: boolean;      // default: true
+    strategySwitch?: boolean;      // default: true; fires only when enableStrategySwitching is on
     toolFailureRedirect?: boolean; // default: true
     causalAttribution?: boolean;   // default: false
   };                               // each key merges over its default on its own
   learning: {
-    banditSelection?: boolean;   // default: true
-    skillSynthesis?: boolean;    // default: true
+    banditStrategySelection?: { enabled: boolean; armIds?: string[] }; // default: off; picks the strategy from bandit stats
+    skillSynthesis?: boolean;    // no effect today: synthesis runs on qualifying runs; storage follows memory and skill persistence
     skillDir?: string;
   };
+  calibrationDbPath?: string;    // default: ~/.reactive-agents/calibration.db (":memory:" keeps it in memory)
   telemetry?: boolean | {
     enabled: boolean;
     endpoint?: string;

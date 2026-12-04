@@ -92,6 +92,7 @@ agent.withHarness({
 | `leanFinalTurn` | `boolean` | `false` | `RA_LEAN_FINAL_TURN` (`=1`) |
 | `finalTurnThinking` | `"adaptive" \| "off"` | `"adaptive"` (since 0.20) | `RA_FINAL_TURN_THINKING` (`=off` or `=0` to disable) |
 | `inputPrefetch` | `boolean` | `true` (since 0.20) | `RA_INPUT_PREFETCH` (`=0` or `=off` to disable) |
+| `fullToolSchemaFill` | `false \| "adaptive"` | `false` (opt-in, 0.20.1) | `RA_FULL_TOOL_SCHEMA_FILL` (`=adaptive` or `=1` to enable) |
 | `recallFromStart` | `boolean` | `false` | `RA_RECALL_FROM_START` (`=1`) |
 | `planBudget` | `boolean` | `false` | `RA_PLAN_BUDGET` (`=1`); see [Plan then execute](/guides/plan-then-execute/) |
 | `autoTick` | `boolean` | `true` | `RA_AUTO_TICK` (`=0` to disable) |

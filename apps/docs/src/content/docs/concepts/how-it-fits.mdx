@@ -26,6 +26,19 @@ A chat works the same way: a session is a sequence of turns, and a turn may cont
 
 Read it from the outside in. You configure an agent with the builder. The agent runs a task as a run. The runtime takes each run through its lifecycle, and inside that lifecycle the harness governs what the model does: which strategy, how the kernel loops, what context and tools the model sees, which checks can stop it, and when the run is done.
 
+## Terms that sound alike
+
+These eight terms are the ones most often mixed up. Each line is a short definition; the sections below give the full one.
+
+- **Lifecycle phase** is one of the 12 steps the runtime takes every run through: bootstrap, guardrail, cost-route, strategy-select, think, act, observe, verify, memory-flush, cost-track, audit, complete. Hooks attach to these. Only these are phases. See [lifecycle phase](#lifecycle-phase).
+- **Kernel capability** is one of the ten things an iteration is built from: sense, comprehend, attend, recall, reason, decide, act, verify, reflect, learn. The kernel's `act` and `verify` are capabilities, not the lifecycle phases with the same names. See [kernel capability](#kernel-capability).
+- **Kernel step** is the contract for one iteration: state in, state out. See [kernel step](#kernel-step).
+- **Guard** is a check inside the kernel that blocks or redirects one action on one iteration. See [guard](#guard).
+- **Gate** is a decision point that holds a run until a condition is met. There are two public gates: the approval gate (a person approves a risky action) and the exit gate (decides that a pass is done). See [gate](#gate).
+- **Guardrails** are user-facing safety checks on inputs and outputs (prompt injection, PII, toxicity), set with `.withGuardrails()`. They are not kernel guards. See [guardrails](#guardrails).
+- **Run > pass > iteration.** A run has one or more passes. A pass is one execution of the kernel loop. An iteration is one model call. Limits such as `maxIterations` count iterations across all passes. See [run](#run), [pass](#pass) and [iteration](#iteration).
+- **Chat turn** is one user message and the agent's reply in a chat session. A turn may contain a run. See [session and turn](#session-and-turn).
+
 ## Product and building
 
 ### Reactive Agents

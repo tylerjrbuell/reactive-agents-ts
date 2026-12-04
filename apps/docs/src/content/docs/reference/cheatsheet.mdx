@@ -115,6 +115,21 @@ const agent = await ReactiveAgents.create()
 | `.withToolIntent(fn \| "message" \| "capability")` | Override `agent.chat()`'s tool routing. Default `"capability"`: tool loop iff the agent has tools; `"message"` is the legacy wording heuristic |
 | `.withDurableRuns({ dir, checkpointEvery })` | Checkpoint every iteration to SQLite; crash-resume via `resumeRun` ([Durable Execution](/guides/durable-execution/)) |
 
+### Reactive Intelligence and harness switches
+
+Reactive Intelligence is on by default; its passive and active parts, and their defaults, are in [Reactive Intelligence](/features/reactive-intelligence/#passive-and-active-what-is-on-by-default). Each row here is one switch from that page.
+
+| Call | Default | What it does |
+|------|:-------:|--------------|
+| `.withReactiveIntelligence(false)` | on | Turns the whole layer off: entropy sensing, calibration, controller |
+| `.withReactiveIntelligence({ controller: { earlyStop: false } })` | on | Turns off one controller decision; the other decisions keep their defaults |
+| `.withReactiveIntelligence({ calibrationDbPath: ":memory:" })` | disk | Keeps calibration records in memory instead of `~/.reactive-agents/calibration.db` |
+| `.withReasoning({ enableStrategySwitching: true })` | off | Lets the controller switch strategy on a stuck run |
+| `.withReactiveIntelligence({ learning: { banditStrategySelection: { enabled: true } } })` | off | Picks the strategy from bandit-learned stats |
+| `.withAdaptiveHarness()` | off | Opts in to the adaptive harness plan (experimental) |
+| `.withHarness({ finalTurnThinking: "off", inputPrefetch: false })` | on | Turns off the two mechanisms that went on by default in 0.20 |
+| `.withHarness({ actOrAnswer: "adaptive", recallFromStart: true })` | off | Opts in to act-or-answer on stalls and to recall from the first call |
+
 ### Multi-agent & gateway
 
 | Method | What it does |

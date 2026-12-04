@@ -19,12 +19,52 @@ import { Aside, Card, CardGrid, LinkCard, Tabs, TabItem } from '@astrojs/starlig
 **Agents you can control, audit and improve.** Reactive Agents is an open-source TypeScript framework for building agents, built on a controllable, observable [harness](/concepts/how-it-fits/#harness) that runs reliably on local models and frontier APIs. The same agent can finish the job on a 4B local model or a frontier API, with an evidence receipt for every run (Ed25519-signable) and a trace you can diagnose a failed run from. It's built on [Effect-TS](https://effect.website), so the runtime is type-safe, observable, and composable end to end.
 
 <Aside type="note" title="Terms used in these docs">
-You build an **agent** with the builder. The agent runs a task as a **run**. The **runtime** takes each run through 12 **lifecycle phases**, and inside them the **harness** governs the model's work: a **strategy** drives the **kernel**, the one reasoning loop, one **iteration** (model turn) at a time until the **exit gate** ends the run. Every term is defined in [How Reactive Agents fits together](/concepts/how-it-fits/) and listed in the [glossary](/reference/glossary/).
+You build an **agent** with the builder. The agent runs a task as a **run**. The **runtime** takes each run through 12 **lifecycle phases**, and inside them the **harness** governs the model's work: a **strategy** drives the **kernel**, the one reasoning loop, one **iteration** (model turn) at a time until the **exit gate** ends the run. Every term is defined in [How Reactive Agents fits together](/concepts/how-it-fits/) and listed in the [glossary](/reference/glossary/). The pairs people mix up most (lifecycle phase or kernel capability, guard or gate or guardrails, run, pass and iteration) are in [Terms that sound alike](/concepts/how-it-fits/#terms-that-sound-alike).
 </Aside>
 
 <Aside type="tip" title="At a glance">
 Every prompt, tool call, and reasoning step is a **typed event you can subscribe to** — no hidden prompts, no proprietary loop. A self-healing tool layer repairs malformed tool calls before they fail, so the *same code* runs on a local 4B Ollama model and on Claude, GPT, or Gemini.
 </Aside>
+
+## Start small: the minimal core
+
+An agent that works needs four things: a builder, tools, the exit gate and observability. Everything else is optional and added one call at a time. The exit gate needs no call: it runs on every run and decides when the run ends. `.withMaxIterations()` caps the iterations it works within.
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withName("minimal")
+  .withProvider("anthropic")
+  .withTools({ builtins: ["file-read"] })
+  .withMaxIterations(6)
+  .withObservability({ verbosity: "normal", live: false })
+  .build();
+
+const result = await agent.run("Summarize the README in this folder.");
+console.log(result.success, result.output);
+```
+
+The same builder chain runs as a checked example in the repository:
+
+- Builder, built-in tools and the iteration cap: [`tools/05-builtin-tools.ts`](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/tools/05-builtin-tools.ts).
+- Observability (metrics dashboard and JSONL trace): [`advanced/17-observability.ts`](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/advanced/17-observability.ts).
+- The simplest run, provider to output: [`foundations/01-simple-agent.ts`](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/foundations/01-simple-agent.ts).
+
+### Optional modules
+
+Add a module only when the agent needs what it does. Each row is the one builder call that adds it.
+
+| Module | Add it when | The one call |
+| --- | --- | --- |
+| Memory | The agent must recall facts across runs or sessions | `.withMemory()` (keyword search); `.withMemory({ tier: "enhanced" })` adds vector search |
+| Skills and skill persistence | You want reusable procedures loaded from skill folders, or learned skills kept | `.withSkills()`; `.withSkillPersistence()` keeps learned skills |
+| Reactive Intelligence | Nothing to add: it is on by default. Use it to watch and steer runs | `.withReactiveIntelligence(false)` turns it off |
+| Gateway | The agent runs persistently: heartbeats, cron jobs, webhooks | `.withGateway()` |
+| A2A | Other agents call this one over JSON-RPC | `.withA2A()` |
+| Cortex | You want runs inspected in the local Cortex studio | `.withCortex()` |
+
+The Reactive Intelligence row is the only one you do not add. [Reactive Intelligence](/features/reactive-intelligence/) lists exactly which of its parts are on by default.
 
 ## The Problem
 
