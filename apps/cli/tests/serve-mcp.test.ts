@@ -11,7 +11,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { EXIT_CODES } from "../src/process-contract.js";
 import { parseServeArgs } from "../src/commands/serve.js";
-import { mcpRunOptions, parseAllowedHosts, stdioHostArgs } from "../src/commands/serve-mcp.js";
+import { mcpRunOptions, parseAllowedHosts, resolveMcpToken, stdioHostArgs } from "../src/commands/serve-mcp.js";
 
 const CLI_ENTRY = resolve(import.meta.dir, "../src/index.ts");
 const AGENT_SPEC = join(resolve(import.meta.dir, "fixtures/agents"), "test-helper.agent.json");
@@ -88,6 +88,26 @@ describe("rax serve --protocol mcp: flags", () => {
     expect(mcpRunOptions({ name: "a", port: 1, argv: [], responseFormat: "json", runTimeoutMs: 5 })).toEqual({
       responseFormat: "json",
       runTimeoutMs: 5,
+    });
+  });
+
+  it("RA_MCP_TOKEN resolves in one place; empty counts as unset", () => {
+    expect(resolveMcpToken({})).toBeUndefined();
+    expect(resolveMcpToken({ RA_MCP_TOKEN: "" })).toBeUndefined();
+    expect(resolveMcpToken({ RA_MCP_TOKEN: "t" })).toBe("t");
+  });
+
+  it("allowUnauthenticatedSteering reaches serveMCP only with --steering and the flag", () => {
+    const base = { name: "a", port: 1, argv: [] };
+    expect(mcpRunOptions({ ...base, steering: true, allowUnauthenticatedSteering: true })).toEqual({
+      steering: true,
+      allowUnauthenticatedSteering: true,
+    });
+    expect(mcpRunOptions({ ...base, steering: true })).toEqual({ steering: true });
+    expect(mcpRunOptions({ ...base, allowUnauthenticatedSteering: true })).toEqual({});
+    expect(parseServeArgs(["--protocol", "mcp", "--steering", "--allow-unauthenticated-steering"])).toMatchObject({
+      steering: true,
+      allowUnauthenticatedSteering: true,
     });
   });
 

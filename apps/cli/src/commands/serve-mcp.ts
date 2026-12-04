@@ -29,6 +29,18 @@ export interface ServeMcpTarget {
   readonly runTimeoutMs?: number;
   /** `--steering`: list the opt-in `steer_run` tool (runtime default: off). */
   readonly steering?: boolean;
+  /** `--allow-unauthenticated-steering`: the user accepted an open steering endpoint over HTTP. */
+  readonly allowUnauthenticatedSteering?: boolean;
+}
+
+/**
+ * The one read of `RA_MCP_TOKEN`: the static bearer token, or `undefined` when
+ * unset or empty. The steering refusal, the server token and the host config
+ * snippet all use this value.
+ */
+export function resolveMcpToken(env: Readonly<Record<string, string | undefined>> = process.env): string | undefined {
+  const token = env.RA_MCP_TOKEN;
+  return token === undefined || token === "" ? undefined : token;
 }
 
 /** The `serveMCP` options both transports share, from the optional `rax serve` flags. */
@@ -36,9 +48,11 @@ export function mcpRunOptions(target: ServeMcpTarget): {
   responseFormat?: "text" | "json";
   runTimeoutMs?: number;
   steering?: boolean;
+  allowUnauthenticatedSteering?: boolean;
 } {
   return {
     ...(target.steering === true ? { steering: true } : {}),
+    ...(target.steering === true && target.allowUnauthenticatedSteering === true ? { allowUnauthenticatedSteering: true } : {}),
     ...(target.responseFormat !== undefined ? { responseFormat: target.responseFormat } : {}),
     ...(target.runTimeoutMs !== undefined ? { runTimeoutMs: target.runTimeoutMs } : {}),
   };
@@ -147,7 +161,7 @@ function onShutdown(fn: () => Promise<void>, watchStdin: boolean): void {
  */
 export async function serveMcpHttp(agent: ReactiveAgent, target: ServeMcpTarget): Promise<void> {
   const hostname = process.env.RA_MCP_HOST;
-  const token = process.env.RA_MCP_TOKEN;
+  const token = resolveMcpToken();
   const allowedHosts = parseAllowedHosts(process.env.RA_MCP_ALLOWED_HOSTS);
   if (hostname !== undefined && WILDCARD_HOSTS.has(hostname) && allowedHosts === undefined) {
     await agent.dispose();

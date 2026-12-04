@@ -51,6 +51,7 @@ describe("rax serve: builder", () => {
       protocol: "a2a",
       transport: "http",
       steering: false,
+      allowUnauthenticatedSteering: false,
       port: 4000,
       provider: "test",
       withTools: true,

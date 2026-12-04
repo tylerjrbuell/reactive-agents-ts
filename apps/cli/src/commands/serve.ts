@@ -15,7 +15,7 @@ import {
   storedKeyNotice,
   withStoredProviderKey,
 } from "../provider-keys.js";
-import { reserveStdoutForProtocol, serveMcpHttp, serveMcpStdio } from "./serve-mcp.js";
+import { reserveStdoutForProtocol, resolveMcpToken, serveMcpHttp, serveMcpStdio } from "./serve-mcp.js";
 
 /** `items` joined by " | " into rows of at most `width` columns. */
 function wrapList(items: readonly string[], width: number): readonly string[] {
@@ -151,6 +151,8 @@ export interface ServeOptions {
   readonly runTimeoutMs?: number;
   /** `--steering` (MCP only): list the opt-in `steer_run` tool. Off by default. */
   readonly steering: boolean;
+  /** `--allow-unauthenticated-steering` (MCP only): `--steering` over HTTP may run without a token. */
+  readonly allowUnauthenticatedSteering: boolean;
 }
 
 /** Largest delay `setTimeout` honors; the runtime rejects more. */
@@ -282,7 +284,7 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
   }
   // The runtime does no authentication: an open HTTP endpoint with steer_run lets any
   // caller steer any live run it knows the id of. stdio is a trusted host's own pipe.
-  if (steering && transport === "http" && !process.env.RA_MCP_TOKEN && !allowUnauthenticatedSteering) {
+  if (steering && transport === "http" && resolveMcpToken() === undefined &&!allowUnauthenticatedSteering) {
     exitUsageError(
       "--steering over HTTP needs RA_MCP_TOKEN: without it any caller can steer any live run whose id it knows.",
       "Set RA_MCP_TOKEN, use --transport stdio, or pass --allow-unauthenticated-steering to accept the risk.",
@@ -293,6 +295,7 @@ export function parseServeArgs(args: readonly string[]): ServeOptions {
     protocol,
     transport,
     steering,
+    allowUnauthenticatedSteering,
     ...(responseFormat !== undefined ? { responseFormat } : {}),
     ...(runTimeoutMs !== undefined ? { runTimeoutMs } : {}),
     port: port ?? (protocol === "mcp" ? 3001 : 3000),
@@ -439,6 +442,7 @@ export async function runServe(argv: string[]) {
     port: opts.port,
     argv,
     steering: opts.steering,
+    allowUnauthenticatedSteering: opts.allowUnauthenticatedSteering,
     ...(opts.responseFormat !== undefined ? { responseFormat: opts.responseFormat } : {}),
     ...(opts.runTimeoutMs !== undefined ? { runTimeoutMs: opts.runTimeoutMs } : {}),
   };
