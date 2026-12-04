@@ -65,7 +65,16 @@ function ranCalls(calls: readonly Call[], extra: readonly ReasoningStep[] = []):
   return makeKernelState({ steps: [...steps, ...extra], toolsUsed: new Set(calls.map((c) => c.tool)), iteration: 4, llmCalls: 4 });
 }
 
-const evidenceOf = (s: KernelState, i: KernelInput) => openWork(s, i, "Done.").filter((w) => w.basis === "evidence").map((w) => w.text);
+/** The adaptive harness ON: the run carries a compiled plan (`state.meta.harnessPlan`). */
+const adaptive = (s: KernelState): KernelState => ({
+  ...s,
+  meta: {
+    ...s.meta,
+    harnessPlan: { strategy: "reactive", budget: { budgetClass: "standard", maxIterations: 10 }, guard: { scaffoldingLevel: 1 }, toolSurface: "focused", memoryPosture: "off", source: "compiled", rationale: "test" },
+  },
+});
+const NOT_DONE ="I could not create it: the tool rejected two different schemas. Nothing was created.";
+const evidenceOf = (s: KernelState, i: KernelInput, output = "Done.") => openWork(s, i, output).filter((w) => w.basis === "evidence").map((w) => w.text);
 
 const proposeModel = (state: KernelState, i: KernelInput, text: string) =>
   Effect.runPromise(
@@ -85,12 +94,35 @@ const FIRST_THREE: readonly Call[] = [
 ];
 
 describe("exit gate: no false outstanding work", () => {
-  it("(1) the recorded replay: create-pages made the change asked for, the model's answer is accepted", async () => {
-    const state = ranCalls(FIRST_THREE);
-    expect(evidenceOf(state, input())).toEqual([]);
-    const gate = await proposeModel(state, input(), "BONK ($0.00000196) was added to the database as a new row.");
-    expect(gate.decision).toBe("accept");
+  // Peer review of d341690b6 (2026-12-04): closing a request on a same-verb-group
+  // write is a false completion. The recorded trace 01M917YZ (a correct
+  // `create-pages` row, request names the database) cannot pass without also
+  // letting the two negatives below pass: its arguments name `data_source`, not
+  // `database`, and no name list or server alias is allowed. So the closure is
+  // reverted and the trace stays an expected block.
+  it("(1) a same-verb-group write on a DIFFERENT object does not close the request: create-database vs create-pages", async () => {
+    const i = input("Create the database called Coins");
+    const state = ranCalls([{ tool: CREATE_PAGES.name, args: { pages: [{ title: "Coins" }] } }]);
+    expect(evidenceOf(state, i).join("\n")).toContain("`notion/notion-create-database`");
+    const gate = await proposeModel(state, i, "I created the Coins database.");
+    expect(gate.decision).not.toBe("accept");
   }, 20000);
+
+  it("(1) add a comment vs create-issue: the issue write does not close the comment request", () => {
+    const COMMENT = mcp("gh/create-comment");
+    const ISSUE = mcp("gh/create-issue");
+    const schemas = [COMMENT, ISSUE];
+    const i = makeKernelInput({ task: "Add a comment to issue 12", availableToolSchemas: [...schemas], allToolSchemas: [...schemas] });
+    const state = ranCalls([{ tool: ISSUE.name, args: { title: "x" } }]);
+    expect(evidenceOf(state, i).join("\n")).toContain("`gh/create-comment`");
+    const done = ranCalls([{ tool: COMMENT.name, args: { issue: 12 } }]);
+    expect(evidenceOf(done, i)).toEqual([]);
+  });
+
+  it("(1) the recorded replay stays an expected block: create-pages does not close a request that names create-database", () => {
+    const state = ranCalls(FIRST_THREE);
+    expect(evidenceOf(state, input()).join("\n")).toContain("`notion/notion-create-database`");
+  });
 
   it("(1) a write of ANOTHER verb group does not close it: a delete ran, the add did not", () => {
     const state = ranCalls([{ tool: "crypto-price" }, { tool: DELETE_PAGES.name }]);
@@ -133,25 +165,52 @@ describe("exit gate: no false outstanding work", () => {
     expect(canSubstitute("notion/notion-search", "notion/notion-list")).toBe(true);
   });
 
-  it("(3b) an owed tool that failed twice with different arguments is not demanded; one failure still is", async () => {
+  it("(3a) two write tools with no recognizable verb group never substitute", () => {
+    expect(canSubstitute("srv/put-thing", "srv/put-other")).toBe(false);
+    expect(canSubstitute("srv/put-thing", "srv/put-thing")).toBe(false);
+  });
+
+  it("(3b) the retry relaxation is opt-in: off by default, two failed attempts with different arguments still block", () => {
     const i = input("Create the database called Coins");
-    const once = ranCalls([{ tool: CREATE_DB.name, args: { schema: "a" }, ok: false }]);
-    expect(evidenceOf(once, i).join("\n")).toContain("`notion/notion-create-database`");
     const twice = ranCalls([
       { tool: CREATE_DB.name, args: { schema: "a" }, ok: false },
       { tool: CREATE_DB.name, args: { schema: "b" }, ok: false },
     ]);
-    expect(evidenceOf(twice, i)).toEqual([]);
-    const advisory = openWork(twice, i, "Done.").filter((w) => w.advisoryBecause === "owed-call-retried");
+    expect(evidenceOf(twice, i).join("\n")).toContain("`notion/notion-create-database`");
+    expect(openWork(twice, i, "Done.").filter((w) => w.advisoryBecause === "owed-call-retried")).toEqual([]);
+  });
+
+  it("(3b) with the adaptive harness ON: an owed tool that failed twice with different arguments is not demanded; one failure still is", async () => {
+    const i = input("Create the database called Coins");
+    const once = adaptive(ranCalls([{ tool: CREATE_DB.name, args: { schema: "a" }, ok: false }]));
+    expect(evidenceOf(once, i, NOT_DONE).join("\n")).toContain("`notion/notion-create-database`");
+    const twice = adaptive(ranCalls([
+      { tool: CREATE_DB.name, args: { schema: "a" }, ok: false },
+      { tool: CREATE_DB.name, args: { schema: "b" }, ok: false },
+    ]));
+    expect(evidenceOf(twice, i, NOT_DONE)).toEqual([]);
+    const advisory = openWork(twice, i, NOT_DONE).filter((w) => w.advisoryBecause === "owed-call-retried");
     expect(advisory.length).toBeGreaterThan(0);
     // The same arguments twice is a repeat, not a corrected attempt: still demanded.
-    const repeat = ranCalls([
+    const repeat = adaptive(ranCalls([
       { tool: CREATE_DB.name, args: { schema: "a" }, ok: false },
       { tool: CREATE_DB.name, args: { schema: "a" }, ok: false },
-    ]);
-    expect(evidenceOf(repeat, i).join("\n")).toContain("`notion/notion-create-database`");
+    ]));
+    expect(evidenceOf(repeat, i, NOT_DONE).join("\n")).toContain("`notion/notion-create-database`");
     // An honest answer that says it was not done is accepted.
     const gate = await proposeModel(twice, i, "I could not create the database: the tool rejected two different schemas. Nothing was created.");
     expect(gate.decision).toBe("accept");
+  }, 20000);
+
+  it("(3b) with the adaptive harness ON, a vague or claiming answer is still denied by the claimed-action check", async () => {
+    const i = input("Create the database called Coins");
+    const twice = adaptive(ranCalls([
+      { tool: CREATE_DB.name, args: { schema: "a" }, ok: false },
+      { tool: CREATE_DB.name, args: { schema: "b" }, ok: false },
+    ]));
+    for (const text of ["Done.", "I created the Coins database."]) {
+      const gate = await proposeModel(twice, i, text);
+      expect(gate.decision).not.toBe("accept");
+    }
   }, 20000);
 });

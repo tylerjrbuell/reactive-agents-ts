@@ -15,8 +15,8 @@
  *     read tools first, and ranks write tools the task did not ask for after
  *     the read tools (`kernel/capabilities/reason/tool-surface.ts`);
  *   - the open-work predicate keeps the requested change open until the write
- *     tool the request names has succeeded, or a write of the request's own
- *     verb group has; a write of a different group does not close it
+ *     tool the request names has succeeded; no other write closes it, not even
+ *     one of the same verb group on a different object
  *     (`kernel/loop/open-work.ts`).
  *
  * Effects come from the tool's declaration first (`effect`,
@@ -103,19 +103,6 @@ export function writeVerbGroupOfTool(name: string): string | undefined {
 }
 
 /**
- * Whether `tool` makes the kind of change `request` asks for: the tool's verb
- * group is the group of the request's leading verb ("add it to the database"
- * is a `create`; `create-pages` is a `create`). A different group never does
- * ("create a page instead of updating one" stays open when only `create`
- * ran). `request` is core's `requestedChange` text, which starts at the verb.
- */
-export function makesRequestedKindOfChange(request: string, tool: string): boolean {
-  const first = request.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 0);
-  const group = first === undefined ? undefined : WRITE_GROUP_OF.get(first);
-  return group !== undefined && writeVerbGroupOfTool(tool) === group;
-}
-
-/**
  * The write tools a change request names: tools whose effect is not `read`,
  * whose verb is in the same group as the request's leading verb, and one of
  * whose object words the request mentions ("update that page" names
@@ -133,6 +120,25 @@ export function requestedWriteTools<T extends ToolEffectFacts>(request: string, 
     const parts = nameParts(ts.name);
     return parts.verb !== undefined && WRITE_GROUP_OF.get(parts.verb) === group && parts.objects.some((o) => mentioned.has(o));
   });
+}
+
+/**
+ * Of the `writes` a request names, the ones that make the change itself: those
+ * whose object word the request mentions FIRST. "Add a comment to issue 12"
+ * names both `create-comment` and `create-issue` (it mentions "issue" too), but
+ * the thing to add is the comment: only `create-comment` closes it, so a created
+ * issue is not a completed request. Falls back to all `writes` when no object
+ * word can be ordered. Pure.
+ */
+export function primaryWriteTools<T extends ToolEffectFacts>(request: string, writes: readonly T[]): readonly T[] {
+  if (writes.length < 2) return writes;
+  const words = request.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 0).map(stem);
+  const objectsOf = writes.map((ts) => nameParts(ts.name).objects);
+  for (const w of words) {
+    const hit = writes.filter((_, i) => objectsOf[i]!.includes(w));
+    if (hit.length > 0) return hit;
+  }
+  return writes;
 }
 
 /**

@@ -76,5 +76,9 @@ export function canSubstitute(failed: string, candidate: string): boolean {
   // Writes of one server share a domain, so the verb group decides: a failed
   // create is never recovered by an update or a delete (trace 01M917YZ offered
   // `delete-pages` for a failed create). Same effect class, same change kind.
-  return a.mode !== "write" || writeVerbGroupOfTool(failed) === writeVerbGroupOfTool(candidate);
+  if (a.mode !== "write") return true;
+  // A write with no recognizable verb group (`put`) is not known to be the same
+  // change kind as anything, itself included: two ungrouped tools never substitute.
+  const group = writeVerbGroupOfTool(failed);
+  return group !== undefined && group === writeVerbGroupOfTool(candidate);
 }
