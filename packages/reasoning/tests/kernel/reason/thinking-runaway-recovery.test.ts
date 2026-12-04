@@ -161,6 +161,30 @@ describe("thinking runaway retry turns thinking off", () => {
     expect(retry.requests[0]!.thinking).toBe(false);
   });
 
+  // RED-ON-CUT: restore the `last message === recovery text` check (drop the
+  // steeringId skip in isThinkingRunawayRetry) and this fails: the retry runs
+  // with thinking unset and runs away again.
+  it("a steering message drained between the recovery turn and the retry keeps thinking off", async () => {
+    const first = await thinkRecording(makeState());
+    const steered = {
+      ...first.result,
+      messages: [...first.result.messages, { role: "user" as const, content: "also check the logs", steeringId: "steer-1" }],
+    } as KernelState;
+    expect(isThinkingRunawayRetry(steered)).toBe(true);
+    const retry = await thinkRecording(steered);
+    expect(retry.requests[0]!.thinking).toBe(false);
+  });
+
+  it("a steering message after an ordinary user turn does not start a retry", () => {
+    const state = makeState({
+      messages: [
+        { role: "user", content: "goal" },
+        { role: "user", content: "steer", steeringId: "steer-2" },
+      ],
+    });
+    expect(isThinkingRunawayRetry(state)).toBe(false);
+  });
+
   it("CONTROL: a Stage-2 recovery turn (truncated answer) keeps thinking unset", async () => {
     const state = makeState({
       maxOutputTokensOverride: 64_000,

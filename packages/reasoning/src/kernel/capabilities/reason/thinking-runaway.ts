@@ -48,9 +48,17 @@ export function isThinkingRunaway(content: string, providerThinking: string, too
  * message is the recovery turn {@link recoverThinkingRunaway} appended. The
  * retry request then sends `thinking: false` (CompletionRequest override) —
  * the same budget with thinking still on tends to run away again (Plan 9 #9).
+ * A steering message drained between the recovery turn and the retry is user
+ * input, not a reply: it is skipped, so the retry still runs with thinking off.
  */
 export function isThinkingRunawayRetry(state: KernelState): boolean {
-  const last = state.messages[state.messages.length - 1];
+  let i = state.messages.length - 1;
+  for (;;) {
+    const m = state.messages[i];
+    if (m === undefined || m.role !== "user" || m.steeringId === undefined) break;
+    i--;
+  }
+  const last = state.messages[i];
   return (
     last !== undefined &&
     last.role === "user" &&

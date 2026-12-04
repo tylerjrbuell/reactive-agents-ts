@@ -367,6 +367,8 @@ interface FailedCalls {
   readonly failed: number;
   /** Ran calls identical to `tc` (canonical arguments) that failed. */
   readonly identicalFailed: number;
+  /** Ran calls identical to `tc` (canonical arguments), whatever their outcome. */
+  readonly identicalRan: number;
   /** Result text of the latest identical failed call. */
   readonly lastIdenticalError?: string;
 }
@@ -375,27 +377,35 @@ function failedCallsOf(tc: ToolCallSpec, state: KernelState): FailedCalls {
   const sig = callSignature(tc.name, tc.arguments);
   let failed = 0;
   let identicalFailed = 0;
+  let identicalRan = 0;
   let lastIdenticalError: string | undefined;
   for (const { step, index } of ranActions(state.steps)) {
     const stepTc = step.metadata?.toolCall as { name?: string; arguments?: unknown } | undefined;
     if (stepTc?.name !== tc.name) continue;
     const obs = observationForAction(state.steps, index);
+    const identical = callSignature(stepTc.name, stepTc.arguments) === sig;
+    if (identical) identicalRan++;
     if (obs?.metadata?.observationResult?.success !== false) continue;
     failed++;
-    if (callSignature(stepTc.name, stepTc.arguments) !== sig) continue;
+    if (!identical) continue;
     identicalFailed++;
     lastIdenticalError = typeof obs.content === "string" ? obs.content : undefined;
   }
-  return lastIdenticalError === undefined ? { failed, identicalFailed } : { failed, identicalFailed, lastIdenticalError };
+  return lastIdenticalError === undefined
+    ? { failed, identicalFailed, identicalRan }
+    : { failed, identicalFailed, identicalRan, lastIdenticalError };
 }
 
 /**
  * Refusal of an identical resend of a call that failed. It says the call failed,
  * quotes the start of its error and tells the model to change the arguments the
  * way the error says; it never points at a final answer. The leading count
- * sentence keeps its shape (trace attribution parses it).
+ * sentence keeps its shape (trace attribution parses it). `sends` counts every
+ * identical call that ran; "every one failed" is said only when that is true,
+ * else the failure count is named (some identical calls succeeded).
  */
-function failedResendRefusal(tc: ToolCallSpec, sends: number, error: string | undefined, detail: Readonly<Record<string, unknown>>): GuardOutcome {
+function failedResendRefusal(tc: ToolCallSpec, sends: number, failedSends: number, error: string | undefined, detail: Readonly<Record<string, unknown>>): GuardOutcome {
+  const outcome = failedSends >= sends ? "every one failed" : `${failedSends} of them failed`;
   const excerpt = (error ?? "").trim().replace(/\s+/g, " ");
   const quoted = excerpt === ""
     ? ""
@@ -403,7 +413,7 @@ function failedResendRefusal(tc: ToolCallSpec, sends: number, error: string | un
   return {
     pass: false,
     guard: "repetition_guard",
-    observation: `⚠️ You have already called ${tc.name} ${sends} times with these exact arguments, and every one failed.${quoted} Resending them will fail the same way: change the arguments as the error says, or use a different approach.`,
+    observation: `⚠️ You have already called ${tc.name} ${sends} times with these exact arguments, and ${outcome}.${quoted} Resending them will fail the same way: change the arguments as the error says, or use a different approach.`,
     detail: { ...detail, failedResend: true },
   };
 }
@@ -620,7 +630,7 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   const actionCounts = buildActionToolCallCounts(state);
   const priorCallsOfSameTool = (actionCounts[tc.name] ?? 0) - failures.failed;
   if (failures.identicalFailed >= FAILED_RESEND_LIMIT) {
-    return failedResendRefusal(tc, failures.identicalFailed, failures.lastIdenticalError, {
+    return failedResendRefusal(tc, failures.identicalRan, failures.identicalFailed, failures.lastIdenticalError, {
       priorCalls: priorCallsOfSameTool,
       identicalFailed: failures.identicalFailed,
     });
@@ -745,7 +755,7 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   // Blocked while an identical call earlier FAILED (the tool also succeeded
   // enough times to hit the ceiling): say the call failed and quote its error.
   if (failures.identicalFailed > 0) {
-    return failedResendRefusal(tc, failures.identicalFailed, failures.lastIdenticalError, {
+    return failedResendRefusal(tc, failures.identicalRan, failures.identicalFailed, failures.lastIdenticalError, {
       priorCalls: priorCallsOfSameTool,
       threshold,
       backstop,

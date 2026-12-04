@@ -189,6 +189,21 @@ describe("drainSteeringAtBoundary", () => {
     expect(fact).toEqual([expect.objectContaining({ kind: "user-steering", id: "m1", preview: "steer me", iteration: 2 })]);
   });
 
+  // RED-ON-CUT: restore `ctx?.runId ?? state.taskId` and the event carries the
+  // task id in its runId field.
+  it("outside a run scope the message is applied but no event carries a task id as runId", async () => {
+    const seen: AgentEvent[] = [];
+    const next = await Effect.runPromise(
+      Effect.gen(function* () {
+        const bus = yield* EventBus;
+        yield* bus.on("UserSteeringApplied", (ev) => Effect.sync(() => void seen.push(ev)));
+        return yield* drainSteeringAtBoundary({ ...base, taskId: "task-not-run" }, controller([[msg("m1", "X")]]));
+      }).pipe(Effect.provide(EventBusLive)),
+    );
+    expect(next.messages[next.messages.length - 1]).toEqual({ role: "user", content: "X", steeringId: "m1" });
+    expect(seen).toEqual([]);
+  });
+
   it("defers while the next step is an act step: no drain, queue untouched", async () => {
     const drains = { n: 0 };
     const acting = { ...base, status: "acting" as const };
@@ -249,8 +264,13 @@ describe("compaction keeps steering messages", () => {
   });
 });
 
-describe("steering applied at the iteration boundary (plan-execute)", () => {
-  it("a message drained at a step's boundary reaches that step's model call", async () => {
+// 0.20.1: steering is reactive kernel only. Plan-execute starts each step pass
+// with fresh kernel state, so the shared drain declines: no UserSteeringApplied,
+// the queue stays intact (surfaces as unconsumed steering at run end).
+// RED-ON-CUT: delete the FRESH_STATE_PASS_STRATEGIES check in steering-drain.ts
+// and the event is emitted / the queue is drained.
+describe("steering declined at the iteration boundary (plan-execute)", () => {
+  it("does not emit UserSteeringApplied or consume the queue for a later step", async () => {
     const PLAN = {
       steps: [
         { title: "Step A", instruction: "Summarize the ALPHA findings.", type: "composite" },
@@ -263,25 +283,33 @@ describe("steering applied at the iteration boundary (plan-execute)", () => {
       { match: "ALPHA findings", text: "FINAL ANSWER: A saw nothing." },
       { match: "BETA findings", text: "FINAL ANSWER: B done." },
     ]);
-    const run = (ctl: RunControllerLike) =>
-      Effect.runPromise(
-        provideTestEnvelope(
-          executePlanExecute({
+    const queue: SteeringMessage[] = [msg("p1", "STEER-ZED")];
+    const ctl: RunControllerLike = {
+      checkpoint: () => Promise.resolve(undefined),
+      drainSteering: () => queue.splice(0, queue.length),
+    };
+    const applied: AgentEvent[] = [];
+    const result = await Effect.runPromise(
+      provideTestEnvelope(
+        Effect.gen(function* () {
+          const bus = yield* EventBus;
+          yield* bus.on("UserSteeringApplied", (ev) => Effect.sync(() => void applied.push(ev)));
+          return yield* executePlanExecute({
             taskDescription: "Write a two-part findings report.",
             taskType: "simple",
             memoryContext: "",
             availableTools: [],
             availableToolSchemas: [],
             config: defaultReasoningConfig,
-          } as never).pipe(
-            Effect.provide(scenario),
-            withRunScope(rootContext("steer-plan", "agent"), bindRun(runControllerSlot, ctl)),
-          ),
+          } as never);
+        }).pipe(
+          Effect.provide(Layer.mergeAll(scenario, EventBusLive)),
+          withRunScope(rootContext("steer-plan", "agent"), bindRun(runControllerSlot, ctl)),
         ),
-      );
-    const steered = await run(controller([[msg("p1", "STEER-ZED")]]));
-    expect(steered.output).toContain("saw steering");
-    const control = await run(controller([]));
-    expect(control.output).not.toContain("saw steering");
+      ),
+    );
+    expect(result.output).not.toContain("saw steering");
+    expect(applied).toEqual([]);
+    expect(queue.map((m) => m.id)).toEqual(["p1"]);
   }, 20000);
 });

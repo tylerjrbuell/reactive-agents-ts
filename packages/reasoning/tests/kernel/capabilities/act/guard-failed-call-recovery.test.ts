@@ -79,6 +79,20 @@ describe("repetitionGuard — failed calls are recovery, not repetition", () => 
     expect(out.detail?.failedResend).toBe(true);
   });
 
+  it("(b) an identical call that succeeded once and failed twice is refused without claiming every one failed", () => {
+    const steps = [
+      ...ran(call(URL_ARGS), "deleted", true),
+      ...ran(call(URL_ARGS), URL_ERROR, false),
+      ...ran(call(URL_ARGS), URL_ERROR, false),
+    ];
+    const out = repetitionGuard(call(URL_ARGS), stateOf(steps), input);
+    expect(out.pass).toBe(false);
+    if (out.pass) return;
+    expect(out.observation).toMatch(/^⚠️ You have already called \S+ 3 times with these exact arguments, and 2 of them failed\./);
+    expect(out.observation).not.toContain("every one failed");
+    expect(out.observation).toContain(URL_ERROR);
+  });
+
   it("(b) the error excerpt is cut at ~200 characters", () => {
     const longError = `E${"x".repeat(500)}`;
     const steps = [1, 2].flatMap(() => ran(call(URL_ARGS), longError, false));

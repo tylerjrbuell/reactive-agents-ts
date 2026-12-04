@@ -18,6 +18,11 @@
  *
  * One shared site: the pass-boundary checkpoint every strategy running the
  * kernel goes through. Strategies carry no copy.
+ *
+ * Limit (0.20.1): reactive kernel only. plan-execute, reflexion and
+ * tree-of-thought start each pass with fresh kernel state, so they decline;
+ * the queue stays intact and the message is reported unconsumed at run end.
+ * Run-level seeding across passes is planned for 0.20.2.
  */
 import { Effect } from "effect";
 import { EventBus, emitErrorSwallowed, errorTag, type RunControllerLike } from "@reactive-agents/core";
@@ -25,13 +30,33 @@ import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import { transitionState, type KernelState } from "../state/kernel-state.js";
 import { recordUserSteering } from "../ledger/emit.js";
 
-/** Drain the run controller's steering queue into `state`. Same state reference when nothing is queued. */
+/**
+ * Strategies that start each `run.pass` from fresh kernel state. A steering
+ * message applied in one pass is absent from the next, so applying it there
+ * would report it applied while later passes drop it. Steering is reactive
+ * kernel only in 0.20.1 (run-level seeding across passes is planned for 0.20.2).
+ * The one rule lives here, in the shared drain, not in each strategy.
+ */
+const FRESH_STATE_PASS_STRATEGIES: ReadonlySet<string> = new Set([
+  "plan-execute",
+  "plan-execute-reflect",
+  "reflexion",
+  "tree-of-thought",
+]);
+
+/**
+ * Drain the run controller's steering queue into `state`. Same state reference
+ * when nothing is queued. Reactive kernel only: a strategy that starts fresh
+ * state per pass declines, leaving the queue intact so the message surfaces as
+ * unconsumed steering at run end.
+ */
 export function drainSteeringAtBoundary(
   state: KernelState,
   runCtl: RunControllerLike,
 ): Effect.Effect<KernelState, never, never> {
   return Effect.gen(function* () {
     if (runCtl.drainSteering === undefined) return state;
+    if (FRESH_STATE_PASS_STRATEGIES.has(state.strategy)) return state;
     // Only when the next kernel step is a model call. A pass is one kernel step:
     // the boundary after a think pass that issued tool calls sits BEFORE their
     // act step (status "acting"), so a user turn there would land between the
@@ -59,14 +84,17 @@ export function drainSteeringAtBoundary(
       ledger: recordUserSteering(state.ledger, drained, appliedAt),
     });
 
+    // The event's `runId` must be a run id (it pairs with `UserSteeringQueued`).
+    // Outside a run scope there is none, and a task id there would be a wrong
+    // value in that field: publish nothing. The message is still applied above.
+    const ctx = yield* currentRunContext;
     const busOpt = yield* Effect.serviceOption(EventBus);
-    if (busOpt._tag === "Some") {
-      const ctx = yield* currentRunContext;
+    if (busOpt._tag === "Some" && ctx !== null) {
       for (const m of drained) {
         yield* busOpt.value
           .publish({
             _tag: "UserSteeringApplied",
-            runId: ctx?.runId ?? state.taskId,
+            runId: ctx.runId,
             id: m.id,
             iteration: appliedAt,
             timestamp: Date.now(),
