@@ -14,6 +14,7 @@
  *   the last one is the run's receipt.
  */
 import { Effect } from "effect";
+import type { openDatabase } from "../db/schema.js";
 import { emitErrorSwallowed, errorTag, type AgentEvent, type TrustReceipt } from "@reactive-agents/core";
 import { verifyReceipt } from "@reactive-agents/runtime";
 import type { CortexIngestMessage } from "../types.js";
@@ -83,6 +84,38 @@ export function storeRunReceipt(
       .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "cortex/server/services/run-receipt.ts:store", tag: errorTag(err) }))),
   );
   return true;
+}
+
+/**
+ * Ingest's one home for receipt idempotency. A receipt reaches ingest by two routes: the framework
+ * publishes `RunReceiptRecorded` on the bus (forwarded for any run, Cortex-started or not), and
+ * `storeRunReceipt` writes the same tag from the run result. For a run Cortex started both arrive.
+ * Returns the event to store, or `undefined` when this run already holds that exact receipt.
+ * A receipt that differs (a run resumed after a gate ends twice) is kept. When secret scrubbing
+ * changed the receipt (`scrubbed`), the event is marked `redacted: true`, whichever route it took.
+ */
+export function receiptEventToStore(
+  db: ReturnType<typeof openDatabase>,
+  runId: string,
+  event: AgentEvent,
+  scrubbed: boolean,
+): AgentEvent | undefined {
+  const receipt = (event as { readonly receipt?: unknown }).receipt;
+  if (!isReceipt(receipt)) return event;
+  const key = JSON.stringify(receipt);
+  const rows = db
+    .prepare("SELECT payload FROM cortex_events WHERE run_id = ? AND type = ?")
+    .all(runId, RUN_RECEIPT_EVENT) as { payload: string }[];
+  for (const row of rows) {
+    try {
+      const stored = JSON.parse(row.payload) as { readonly receipt?: unknown };
+      if (JSON.stringify(stored.receipt) === key) return undefined;
+    } catch {
+      // An unreadable row never matches.
+    }
+  }
+  const alreadyRedacted = (event as { readonly redacted?: unknown }).redacted === true;
+  return scrubbed && !alreadyRedacted ? ({ ...event, redacted: true } as AgentEvent) : event;
 }
 
 /**

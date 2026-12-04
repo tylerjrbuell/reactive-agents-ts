@@ -25,6 +25,7 @@ import { completedStatusOf, runEndingOf } from "./run-ending.js";
 import { strategyClaimsOf } from "@reactive-agents/ui-core";
 import { runCostPatchOf, type RunCostPatch } from "./run-cost.js";
 import { scrubSecrets } from "./secret-scrub.js";
+import { RUN_RECEIPT_EVENT, receiptEventToStore } from "./run-receipt.js";
 import { budgetAlertsAfter } from "./budget-ingest.js";
 
 /** An `AgentEvent` as the loose record the run-fold helpers and wire payloads read (the one cast, in one place). */
@@ -240,9 +241,21 @@ export const CortexIngestServiceLive = (db: Database) =>
                   ? msg.event.agentDisplayName
                   : undefined;
               upsertRun(db, normalizedAgentId, runId, startedName);
+              let storedEvent = msg.event;
+              if (msg.event._tag === RUN_RECEIPT_EVENT) {
+                const next = receiptEventToStore(
+                  db,
+                  runId,
+                  msg.event,
+                  JSON.stringify(msg.event) !== JSON.stringify(rawMsg.event),
+                );
+                if (next === undefined) return undefined; // this run already holds this receipt
+                storedEvent = next;
+              }
               const seq = getNextSeq(db, runId);
               const normalizedMsg: CortexIngestMessage = {
                 ...msg,
+                event: storedEvent,
                 agentId: normalizedAgentId,
               };
               insertEvent(db, normalizedMsg, seq);
@@ -251,6 +264,7 @@ export const CortexIngestServiceLive = (db: Database) =>
               return normalizedAgentId;
             }).pipe(
               Effect.flatMap((normalizedAgentId) => {
+                if (normalizedAgentId === undefined) return Effect.void;
                 const liveMsg: CortexLiveMessage = {
                   v: 1,
                   ts: Date.now(),

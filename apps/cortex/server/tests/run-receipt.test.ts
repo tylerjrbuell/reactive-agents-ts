@@ -93,6 +93,31 @@ describe("storeRunReceipt + GET /api/runs/:runId/receipt", () => {
     expect(await d.get("run-1")).toEqual({ status: 200, body: { receipt, signature: "unsigned" } });
   });
 
+  it("a desk run's receipt arrives twice (bus event and result) and is stored once; a different receipt is kept", async () => {
+    const d = desk();
+    upsertRun(d.db, "agent-1", "run-dup", null);
+    const busEvent = { _tag: "RunReceiptRecorded", taskId: "run-dup", agentId: "agent-1", receipt, timestamp: 1 } as unknown as Parameters<typeof d.ingest.handleEvent>[2]["event"];
+    await Effect.runPromise(d.ingest.handleEvent("agent-1", "run-dup", { v: 1, agentId: "agent-1", runId: "run-dup", event: busEvent }));
+    expect(storeRunReceipt(d.ingest, { agentId: "agent-1", runId: "run-dup" }, { success: true, receipt })).toBe(true);
+    await flush();
+    expect(d.rows("run-dup")).toHaveLength(1);
+    // A run that ends again with another receipt (paused, then resumed) keeps both.
+    storeRunReceipt(d.ingest, { agentId: "agent-1", runId: "run-dup" }, { success: true, receipt: { ...receipt, confidence: 0.2 } });
+    await flush();
+    expect(d.rows("run-dup")).toHaveLength(2);
+  });
+
+  it("a receipt forwarded for a run Cortex did not start (rax serve to ingest) is stored once", async () => {
+    const d = desk();
+    const ev = { _tag: "RunReceiptRecorded", taskId: "ext-run", agentId: "ext-agent", receipt, timestamp: 1 } as unknown as Parameters<typeof d.ingest.handleEvent>[2]["event"];
+    const send = () => Effect.runPromise(d.ingest.handleEvent("ext-agent", "ext-run", { v: 1, agentId: "ext-agent", runId: "ext-run", event: ev }));
+    await send();
+    expect(d.rows("ext-run")).toHaveLength(1);
+    await send(); // a redelivery is not a second row
+    expect(d.rows("ext-run")).toHaveLength(1);
+    expect(await d.get("ext-run")).toEqual({ status: 200, body: { receipt, signature: "unsigned" } });
+  });
+
   it("a run with no receipt answers 200 with no receipt and the reason (no failed request for a view to log); a run that does not exist is 404", async () => {
     const d = desk();
     upsertRun(d.db, "agent-1", "run-none", null);
