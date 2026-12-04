@@ -62,6 +62,8 @@
   } from "$lib/run-view.js";
   import { evalCaseAction } from "$lib/run-eval-case.js";
   import { runToChatSession } from "$lib/run-to-chat-session.js";
+  import { chatConfigNotice, runStartedConfigOf } from "$lib/run-chat-config.js";
+  import { loadSnapshotChatConfig, runConfigSnapshotOf } from "$lib/run-snapshot-chat-config.js";
   import { deliverableCallsOf, foldJudgments, judgmentBadgeOf, safetyEntriesOf, safetySummaryOf } from "@reactive-agents/ui-core";
   import { safetyBadgeTone } from "$lib/run-safety.js";
   import { controlNote, appliedNote } from "@reactive-agents/ui-core";
@@ -258,6 +260,9 @@
   async function continueInChat() {
     if (openingChat) return;
     const s = settings.get();
+    // An externally reported run has no launch config; its config snapshot (when it sent one) is read first.
+    const reported = !$runStore.launchParams && !$runStore.chatSessionId && !$runStore.savedAgentName ? runConfigSnapshotOf($runStore.events) : undefined;
+    const snapshotChat = reported ? await loadSnapshotChatConfig(reported) : undefined;
     const plan = runToChatSession(
       {
         runId,
@@ -267,6 +272,9 @@
         ...($runStore.vitals.provider ? { provider: $runStore.vitals.provider } : {}),
         ...($runStore.vitals.model ? { model: $runStore.vitals.model } : {}),
         launchParams: $runStore.launchParams,
+        startedConfig: runStartedConfigOf($runStore.events),
+        ...(snapshotChat ? { snapshotChat } : {}),
+        ...($runStore.vitals.strategy ? { strategy: $runStore.vitals.strategy } : {}),
         ...($runStore.chatSessionId ? { chatSessionId: $runStore.chatSessionId } : {}),
         ...($runStore.savedAgentName ? { savedAgent: { agentId: $runStore.agentId, name: $runStore.savedAgentName } } : {}),
       },
@@ -288,7 +296,8 @@
         throw new Error(body.error ?? `Server returned ${res.status}`);
       }
       const { sessionId } = (await res.json()) as { sessionId: string };
-      if (!plan.configRecorded) toast.info("Opened with chat defaults", "This run did not record its settings, so the chat uses the run's model and your defaults.");
+      const notice = chatConfigNotice(plan.report);
+      toast.info(notice.title, notice.message);
       await goto(`/chat?session=${encodeURIComponent(sessionId)}`);
     } catch (e) {
       toast.error("Could not open a chat", e instanceof Error ? e.message : String(e));
@@ -446,6 +455,7 @@
 
   let comparing = $state(false);
   let savingCase = $state(false);
+  const evalCase = $derived(evalCaseAction({ settled: isRunSettled($runStore.status), events: $runStore.events, hasLaunch: $runStore.launchParams !== null }));
 
   const exportItems = $derived<readonly RunMenuItem[]>([
     { label: "Run and events (JSON)", icon: "download", onSelect: exportJSON },
@@ -455,7 +465,6 @@
   ]);
 
   const moreItems = $derived<readonly RunMenuItem[]>([
-  const evalCase = $derived(evalCaseAction({ settled: isRunSettled($runStore.status), events: $runStore.events, hasLaunch: $runStore.launchParams !== null }));
     ...(isRunSettled($runStore.status) && replayMax > 0 ? [{ label: `Replay (${loopsLabel(replayMax)})`, icon: "replay" as const, onSelect: enterReplay }] : []),
     { label: "Compare with…", icon: "steps", onSelect: () => (comparing = true) },
     { label: "Rename", icon: "edit", onSelect: () => (renaming = true) },
@@ -498,6 +507,8 @@
     onRename={(label) => void rename(label)}
     onCancelRename={() => (renaming = false)}
     onContinueInChat={() => void continueInChat()}
+    evalCase={evalCase}
+    onSaveEvalCase={() => (savingCase = true)}
     onEditAndRerun={() => void goto(`/lab?fromRun=${encodeURIComponent(runId)}`)}
     onPause={() => void runStore.pause()}
     onResume={() => void runStore.resume()}
@@ -507,8 +518,6 @@
     controlApplied={$controlApplied ? appliedNote($controlApplied) : undefined}
     approvals={approvals.length > 0
       ? approvals.map((a) => ({
-    evalCase={evalCase}
-    onSaveEvalCase={() => (savingCase = true)}
           key: `${a.approvalRunId}|${a.gateId}`,
           toolName: a.toolName,
           detail: a.detail,
@@ -548,6 +557,7 @@
       {/if}
       <!-- Quiet, informational: a finish the strategy accepted, the to-do outcome, an answer from unread results. -->
       <RunNotes notes={runNotes} />
+      <RunTask {task} settled={$runStore.events.length > 0} clipped={runTaskClippedOf($runStore.events)} />
       <RunFinalDeliverable
         status={$runStore.status}
         deliverableText={finalDeliverableText}
@@ -560,7 +570,6 @@
         structuredReport={$runStore.structuredReport}
         structuredSchema={$runStore.launchParams?.outputSchema}
         calls={deliverableCalls}
-      <RunTask {task} settled={$runStore.events.length > 0} clipped={runTaskClippedOf($runStore.events)} />
       />
       <RunCauseCard
         {runId}

@@ -14,7 +14,18 @@
  * the body carries its `agentId` and the server builds the session from the
  * agent's full saved config, so the chat behaves as the agent (the header shows
  * the binding; Detach makes it a plain chat).
+ *
+ * A run with no launch snapshot (reported by an external process) inherits what its run-started
+ * config records (provider, model, max iterations, strategy); `report` names the rest as defaults.
  */
+import {
+  chatConfigFromRunStarted,
+  runStartedReport,
+  snapshotReport,
+  unrecordedReport,
+  type ChatConfigReport,
+} from "./run-chat-config.js";
+import type { SnapshotChatConfig } from "./run-snapshot-chat-config.js";
 
 /** One seeded chat turn (`ChatSessionConfigBody.seedTurns`). */
 export interface SeedTurn {
@@ -34,6 +45,15 @@ export interface RunChatSource {
   /** Provider and model the run reported (vitals), used when no snapshot names them. */
   readonly provider?: string;
   readonly model?: string;
+  /** The run-started config (`AgentStarted.config`): the only config record of an externally reported run. */
+  readonly startedConfig?: unknown;
+  /**
+   * The run's config snapshot (`AgentStarted.config.snapshot`) read into chat fields
+   * (`loadSnapshotChatConfig`). Wins over the run-started summary; a launch snapshot or a saved agent wins over it.
+   */
+  readonly snapshotChat?: SnapshotChatConfig;
+  /** The run's resolved strategy (`RunState.strategy`); the run-started config does not carry it. */
+  readonly strategy?: string;
   /** The run's stored launch config (`GET /api/runs/:runId` `launchParams`). */
   readonly launchParams?: Readonly<Record<string, unknown>> | null;
   /** The chat session that started the run, when it still exists. */
@@ -68,6 +88,8 @@ export type RunChatPlan =
       readonly body: ChatSessionCreateBody;
       /** False when the run stored no launch snapshot: the session runs on chat defaults (toast it). */
       readonly configRecorded: boolean;
+      /** What the chat inherited and which fields fell back to defaults (and why). */
+      readonly report: ChatConfigReport;
     };
 
 /**
@@ -112,7 +134,12 @@ export function runToChatSession(run: RunChatSource, defaults: ChatDefaults = {}
   // (persona, memory, guardrails, MCP servers, skills...), so nothing is projected here and the
   // run's recorded provider and model never override it.
   const bound = run.savedAgent !== undefined;
-  const config = launch && !bound ? chatConfigFromLaunch(launch) : {};
+  // An externally reported run has no launch snapshot: its run-started config is the only record.
+  // The run's config snapshot, when it has one, replaces that summary.
+  const snap = !bound && !launch ? run.snapshotChat : undefined;
+  const started = !bound && !launch && !snap ? chatConfigFromRunStarted(run.startedConfig, run.strategy) : undefined;
+  const config: Record<string, unknown> =
+    launch && !bound ? chatConfigFromLaunch(launch) : snap ? { ...snap.config } : { ...(started?.config ?? {}) };
   const task = run.task ?? (launch ? str(launch.prompt) : undefined);
   // Provider and model travel as a pair from one source: the snapshot, else what the run reported, else the chat defaults.
   const pair = bound
@@ -135,5 +162,16 @@ export function runToChatSession(run: RunChatSource, defaults: ChatDefaults = {}
     ...(model ? { model } : {}),
     ...(seedTurns.length > 0 ? { seedTurns } : {}),
   };
-  return { kind: "create", body, configRecorded: bound || launch !== undefined };
+  const providerFromDefaults = !bound && !str(config.provider) && !str(run.provider);
+  const carried = [...Object.keys(config), ...(config.provider === undefined && provider && !providerFromDefaults ? ["provider", "model"] : [])];
+  const report: ChatConfigReport = bound
+    ? snapshotReport("saved-agent", ["saved agent config"])
+    : launch
+      ? snapshotReport("snapshot", carried)
+      : snap
+        ? { source: "snapshot", inherited: snap.inherited, defaulted: snap.defaulted }
+        : started && Object.keys(started.config).length > 0
+        ? runStartedReport({ config: started.config, notRestorable: started.notRestorable }, providerFromDefaults)
+        : unrecordedReport(carried, providerFromDefaults);
+  return { kind: "create", body, configRecorded: bound || launch !== undefined || snap !== undefined, report };
 }

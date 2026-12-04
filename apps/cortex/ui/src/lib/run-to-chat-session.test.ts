@@ -1,5 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { chatConfigFromLaunch, runToChatSession, seedTurnsOf } from "./run-to-chat-session.js";
+import { chatConfigFromRunStarted, chatConfigNotice, runStartedConfigOf } from "./run-chat-config.js";
+
+// The run-started config of an external run (`rax serve` through the Cortex reporter): no launch snapshot.
+const startedConfig = {
+  mechanisms: { memory: false, reactiveIntelligence: true },
+  builder: { provider: "ollama", model: "ornith:latest", maxIterations: 10, memoryTier: "1", tools: { builtins: 1, metaTools: ["recall", "staticBriefInfo"] } },
+};
 
 const launch = {
   prompt: "Summarize the release notes",
@@ -124,6 +131,67 @@ describe("runToChatSession for a saved agent's run", () => {
     if (plan.kind !== "create") throw new Error("expected create");
     expect(plan.body.agentId).toBeUndefined();
     expect(plan.body.provider).toBe("ollama");
+  });
+});
+
+describe("runToChatSession for an externally reported run (run-started config only)", () => {
+  it("inherits provider, model, max iterations and strategy from run-started config, ignoring chat defaults", () => {
+    const plan = runToChatSession(
+      { runId: "r9", title: "t", task: "Q", answer: "A", startedConfig, strategy: "reactive" },
+      { provider: "anthropic", model: "claude" },
+    );
+    if (plan.kind !== "create") throw new Error("expected create");
+    expect(plan.body.provider).toBe("ollama");
+    expect(plan.body.model).toBe("ornith:latest");
+    expect(plan.body.maxIterations).toBe(10);
+    expect(plan.body.strategy).toBe("reactive");
+    expect(plan.report.source).toBe("run-started");
+    expect(plan.report.inherited).toEqual(["provider", "model", "maxIterations", "strategy"]);
+    expect(plan.report.defaulted.map((d) => d.field)).toContain("tools");
+    expect(plan.report.defaulted.map((d) => d.field)).toContain("memory");
+  });
+
+  it("a Cortex-started run (launch snapshot) reports nothing as defaulted", () => {
+    const plan = runToChatSession({ runId: "r1", title: "t", launchParams: launch, startedConfig });
+    if (plan.kind !== "create") throw new Error("expected create");
+    expect(plan.body.model).toBe("qwen3:14b");
+    expect(plan.report.source).toBe("snapshot");
+    expect(plan.report.defaulted).toEqual([]);
+    expect(chatConfigNotice(plan.report)).toEqual({ title: "Chat opened with this run's config" });
+  });
+
+  it("falls back to defaults when neither a snapshot nor a run-started config names a provider, and says so", () => {
+    const plan = runToChatSession({ runId: "r3", title: "t" }, { provider: "anthropic", model: "claude" });
+    if (plan.kind !== "create") throw new Error("expected create");
+    expect(plan.report.source).toBe("defaults");
+    expect(plan.report.defaulted.map((d) => d.field)).toContain("provider and model");
+  });
+});
+
+describe("chatConfigNotice", () => {
+  it("lists kept and defaulted field names only, short, with no explanations", () => {
+    const plan = runToChatSession({ runId: "r9", title: "t", startedConfig });
+    if (plan.kind !== "create") throw new Error("expected create");
+    const n = chatConfigNotice(plan.report);
+    expect(n.title).toBe("Chat opened from this run");
+    expect(n.message).toBe("Kept: provider, model, iterations. Defaults: tools, memory, persona, prompt, guardrails, MCP, workspace.");
+    expect(n.message).not.toContain("(");
+    expect(n.message?.length).toBeLessThan(120);
+  });
+  it("keeps the per-field reasons on the report", () => {
+    const plan = runToChatSession({ runId: "r9", title: "t", startedConfig });
+    if (plan.kind !== "create") throw new Error("expected create");
+    expect(plan.report.defaulted.find((d) => d.field === "tools")?.reason).toContain("count of built-in tools");
+  });
+});
+
+describe("runStartedConfigOf / chatConfigFromRunStarted", () => {
+  it("reads config off the first AgentStarted event", () => {
+    expect(runStartedConfigOf([{ type: "X", payload: {} }, { type: "AgentStarted", payload: { config: startedConfig } }])).toEqual(startedConfig);
+    expect(runStartedConfigOf([{ type: "AgentStarted", payload: { task: "t" } }])).toBeUndefined();
+  });
+  it("maps nothing from a record without builder", () => {
+    expect(chatConfigFromRunStarted({ mechanisms: {} }).config).toEqual({});
   });
 });
 
