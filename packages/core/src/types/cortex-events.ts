@@ -1,3 +1,5 @@
+import type { TrustReceipt } from "./receipt.js";
+
 export type DebriefPayload = {
   /** `"abstained"`: the agent declined honestly (not counted as a failure). */
   readonly outcome: "success" | "partial" | "failed" | "abstained";
@@ -114,6 +116,35 @@ export type DebriefCompleted = {
   readonly taskId: string;
   readonly agentId: string;
   readonly debrief: DebriefPayload;
+};
+
+/**
+ * A finished run's trust receipt, published on the bus so any observer (a Cortex
+ * reporter, a telemetry exporter, user code) sees it without holding the run's
+ * `AgentResult`. The tag and the `{ receipt, redacted? }` payload match the event
+ * Cortex already stores and reads (`RunReceiptRecorded`), so a forwarded copy lands
+ * in Cortex's existing receipt store.
+ *
+ * Fires once per run that produced a receipt, at the end of the run. Absent on a
+ * run that paused for approval or interaction, and on a run without a receipt.
+ * The receipt is JSON-safe: forward it as is.
+ */
+export type RunReceiptRecorded = {
+  readonly _tag: "RunReceiptRecorded";
+  /** The run's task id (Cortex's run id). */
+  readonly taskId: string;
+  /** The agent that ran. */
+  readonly agentId: string;
+  /** The run's trust receipt, unmodified. */
+  readonly receipt: TrustReceipt;
+  /**
+   * `true` when a consumer replaced a secret value in this copy of the receipt, so
+   * a signed receipt no longer matches its signature. Absent when the copy is as
+   * the run produced it; the framework never sets it.
+   */
+  readonly redacted?: boolean;
+  /** Epoch milliseconds when the event was published. */
+  readonly timestamp: number;
 };
 
 export type AgentConnected = {

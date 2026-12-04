@@ -22,6 +22,7 @@ import type {
   AgentHealthReport,
   ProviderFallbackActivated,
   DebriefCompleted,
+  RunReceiptRecorded,
   AgentConnected,
   AgentDisconnected,
 } from "../cortex-events.js";
@@ -54,6 +55,7 @@ export type ExtensionAgentEvent =
   | AgentHealthReport
   | ProviderFallbackActivated
   | DebriefCompleted
+  | RunReceiptRecorded
   | AgentConnected
   | AgentDisconnected
   // ─── Judgment primitive events (@reactive-agents/judgment) ───

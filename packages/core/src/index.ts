@@ -498,6 +498,7 @@ export type {
   AgentHealthReport,
   ProviderFallbackActivated,
   DebriefCompleted,
+  RunReceiptRecorded,
   AgentConnected,
   AgentDisconnected,
 } from "./types/cortex-events.js";
