@@ -648,6 +648,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     budget: settings.budget,
     tier: settings.tier,
     cost: settings.cost,
+    ...(inputs.harness.fullToolSchemaFill === "adaptive" ? { fullFill: true } : {}),
   }) : undefined;
 
   // Stage 2 — lazy disclosure / classification pruning (+ floors + guard).

@@ -48,6 +48,7 @@ import {
   parallelToolHintMode,
   leanFinalTurnEnabled,
   finalTurnThinkingMode,
+  fullToolSchemaFillMode,
   inputPrefetchEnabled,
   recallFromStartEnabled,
   computeOffloadEnabled,
@@ -292,6 +293,15 @@ export interface HarnessConfig {
    * 2026-12-02); set `"off"` here or `RA_FINAL_TURN_THINKING=off` to disable.
    */
   readonly finalTurnThinking?: "adaptive" | "off";
+  /**
+   * Full tool schema fill (tool schema allocator rule 3b). `"adaptive"`: on
+   * non-local tiers, after the compact fill the allocator upgrades the tools it
+   * shipped compact to full while the schema budget allows, so a tool's
+   * description and parameter prose reach the wire (the compact profile strips
+   * them). `false` never changes an allocation. Default `false` pending a
+   * lift-bar run; `RA_FULL_TOOL_SCHEMA_FILL=adaptive` enables it.
+   */
+  readonly fullToolSchemaFill?: false | "adaptive";
   /**
    * Input prefetch. Before the first model call of a run, the harness reads
    * the input files the task names, as if the model had called `file-read`
@@ -702,6 +712,8 @@ export interface ResolvedHarness {
   readonly leanFinalTurn?: true;
   /** Final-turn thinking (see `HarnessConfig.finalTurnThinking`). Present only when `"adaptive"`. */
   readonly finalTurnThinking?: "adaptive";
+  /** Full tool schema fill (see `HarnessConfig.fullToolSchemaFill`). Present only when `"adaptive"`. */
+  readonly fullToolSchemaFill?: "adaptive";
   /** Input prefetch (see `HarnessConfig.inputPrefetch`). Present only when on. */
   readonly inputPrefetch?: true;
   /** Recall from start (see `HarnessConfig.recallFromStart`). Present only when on. */
@@ -859,6 +871,7 @@ export function resolveHarnessConfig(
     ...(parallelHint !== undefined ? { parallelToolHint: parallelHint } : {}),
     ...(pick(config.leanFinalTurn, leanFinalTurnEnabled()) ? { leanFinalTurn: true as const } : {}),
     ...((config.finalTurnThinking ?? finalTurnThinkingMode()) === "adaptive" ? { finalTurnThinking: "adaptive" as const } : {}),
+    ...((config.fullToolSchemaFill ?? fullToolSchemaFillMode()) === "adaptive" ? { fullToolSchemaFill: "adaptive" as const } : {}),
     ...(pick(config.inputPrefetch, inputPrefetchEnabled()) ? { inputPrefetch: true as const } : {}),
     ...(pick(config.recallFromStart, recallFromStartEnabled()) ? { recallFromStart: true as const } : {}),
     ...(pick(config.computeOffload, computeOffloadEnabled()) ? { computeOffload: true as const } : {}),

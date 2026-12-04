@@ -384,6 +384,18 @@ export function finalTurnThinkingMode(): "adaptive" | "off" {
 }
 
 /**
+ * Full tool schema fill (allocator rule 3b,
+ * `kernel/capabilities/reason/tool-schema-allocator.ts`): spend the schema
+ * budget the compact fill left unused by shipping ranked tools full, so tool
+ * description and parameter prose reach the wire. Default OFF pending a
+ * lift-bar run. `RA_FULL_TOOL_SCHEMA_FILL=adaptive` (or `1`) enables it.
+ */
+export function fullToolSchemaFillMode(): false | "adaptive" {
+  const raw = readFlag("RA_FULL_TOOL_SCHEMA_FILL");
+  return raw === "adaptive" || raw === "1" ? "adaptive" : false;
+}
+
+/**
  * Input prefetch: before the first model call, the harness reads the input
  * files the task names (existing, inside the run's file roots, readable by the
  * run's own `file-read` without approval, under a size budget) through the

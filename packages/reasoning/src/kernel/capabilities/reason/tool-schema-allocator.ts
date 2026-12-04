@@ -30,6 +30,12 @@
  *      remaining tools in configured order. The fill stops at the first tool
  *      that does not fit, so a large relevant tool is never passed over for a
  *      smaller less relevant one.
+ *   3b. (opt-in: harness `fullToolSchemaFill`, off by default; never on the
+ *      `local` tier) ranked, compact -> full: after the compact fill, walk the
+ *      tools it shipped in the same order and upgrade each to full while
+ *      `spent - compact + full <= budget`; stop at the first that does not fit.
+ *      Spends budget the compact fill left unused so an MCP tool's description
+ *      and parameter prose reach the wire. Pending a lift-bar run.
  *   4. everything else: one index line (name and purpose). On native FC it
  *      ships as a callable stub (name, purpose, no parameters), billed in
  *      `spent` against the budget in the same relevance order as rule 3; the
@@ -125,6 +131,11 @@ export interface AllocatorInput {
   /** Model tier: `local` pins compact (rule 1). */
   readonly tier: string;
   readonly cost: SchemaCost;
+  /**
+   * Rule 3b (harness switch `fullToolSchemaFill`, off by default): upgrade the
+   * compact-filled tools to full while the budget allows. Absent: off.
+   */
+  readonly fullFill?: boolean;
 }
 
 export { DEFAULT_TOOL_SCHEMA_BUDGET, MIN_TOOL_SCHEMA_BUDGET } from "../../../harness-config.js";
@@ -251,6 +262,7 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
     return ts === undefined ? [] : [ts];
   });
   const rankedNames = new Set(ranked.map((ts) => ts.name));
+  const filled: ToolSchema[] = [];
   // Rule 3a: essential tools ship compact even past the budget (overrun recorded).
   for (const ts of rest) if (input.essential?.has(ts.name) === true) spent += set(ts, "compact", "ranked");
   for (const ts of [...ranked, ...rest.filter((t) => !rankedNames.has(t.name))]) {
@@ -258,6 +270,20 @@ export function allocateToolSchemas(input: AllocatorInput): ToolSchemaAllocation
     const size = cost.compact(ts);
     if (spent + size > input.budget) break;
     spent += set(ts, "compact", "ranked");
+    filled.push(ts);
+  }
+
+  // Rule 3b (opt-in, `fullFill`): spend the budget the compact fill left over by
+  // upgrading those tools to full, in the same relevance order, while the upgrade
+  // fits. Stops at the first that does not fit. Never on the local tier, and
+  // `spent` never passes the budget here (essential/floor tools are not upgraded).
+  if (input.fullFill === true && !local) {
+    for (const ts of filled) {
+      const upgraded = spent - (entries.get(ts.name)?.tokens ?? 0) + cost.full(ts);
+      if (upgraded > input.budget) break;
+      spent = upgraded;
+      set(ts, "full", "ranked");
+    }
   }
 
   // Rule 4: the rest are index lines. Never strand the model on harness tools
