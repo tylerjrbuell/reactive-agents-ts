@@ -1,4 +1,5 @@
 import { failureReason, shortToolName } from "./turn-steps.js";
+import { iterationsLabel, type IterationCount } from "./iteration-count.js";
 
 /**
  * The ReAct loop of a turn as rows: per iteration the model's Thought, the Action(s) it took
@@ -173,12 +174,14 @@ export function reactLoopOf(input: ReactLoopInput): ReactLoop {
 /**
  * The card chip for a loop: while running, where it is ("Iteration 3 · web-search"); once over,
  * the tally ("3 iterations, 2 tools"). `undefined` when there is no row to describe.
+ * The tally prints the framework's reported count (and the cap, when known) in preference to
+ * the number of loop rows, which is per leg of an approval-resumed run and can be smaller.
  */
-export function reactLoopChip(loop: ReactLoop, ended: boolean): string | undefined {
+export function reactLoopChip(loop: ReactLoop, ended: boolean, count: IterationCount = {}): string | undefined {
   const last = loop.rows.at(-1);
   if (!last) return undefined;
   if (ended) {
-    const its = `${loop.rows.length} iteration${loop.rows.length === 1 ? "" : "s"}`;
+    const its = iterationsLabel(count) ?? `${loop.rows.length} iteration${loop.rows.length === 1 ? "" : "s"}`;
     return loop.tools.length === 0 ? its : `${its}, ${loop.tools.length} tool${loop.tools.length === 1 ? "" : "s"}`;
   }
   const running = last.actions.find((a) => a.status === "running");

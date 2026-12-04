@@ -192,6 +192,9 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
   let tokensUsed = 0;
   let costUsd = 0;
   let steps = 0;
+  /** `metadata.iterations` of the terminal event and the largest cap seen on `IterationProgress`: the footer's "N of M iterations". */
+  let iterationsUsed: number | undefined;
+  let iterationCap = 0;
   let streamInputTokens: number | undefined;
   let streamOutputTokens: number | undefined;
   let rs: RunState = initialRunState();
@@ -493,6 +496,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
         receivedContent = true;
         // The stream's bound is the configured one (a plan-sized raise is not carried on the stream): never read "11 / 10".
         stepMeta.set(event.iteration, { maxIterations: effectiveBound(event.maxIterations, event.iteration), tools: event.toolsCalledThisStep });
+        iterationCap = Math.max(iterationCap, event.maxIterations);
         sawIteration = true;
         flushPending();
         foldIntoTurn(event);
@@ -571,8 +575,10 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
         const usageMatchesTotal = reported !== undefined && reported.tokensTotal === tokensUsed;
         streamInputTokens = metaNumber(meta, "inputTokens") ?? (usageMatchesTotal && inputReported ? reported.tokensIn : undefined);
         streamOutputTokens = metaNumber(meta, "outputTokens") ?? (usageMatchesTotal && outputReported ? reported.tokensOut : undefined);
-        // "Steps" is the step count; `iterations` is now the kernel turn count (a different, smaller number).
-        steps = metaNumber(meta, "stepsCount") ?? metaNumber(meta, "iterations") ?? 0;
+        // "Steps" is the step count; `iterations` is the model-call count the cap spends (a different number).
+        // The footer and the budget-stop note read `iterations`, never `steps`.
+        steps = metaNumber(meta, "stepsCount") ?? 0;
+        iterationsUsed = metaNumber(meta, "iterations");
         if (event.toolSummary && event.toolSummary.length > 0) {
           toolsUsed = event.toolSummary.map((t) => t.name);
         }
@@ -597,6 +603,8 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
             // Live turn: `ts` is the send time, so it ends at ts + the run's reported duration.
             ...(trace.durationMs !== undefined ? { durationMs: trace.durationMs, finishedAt: t.ts + trace.durationMs } : {}),
             ...(Object.keys(trace.subAgents).length > 0 ? { subAgents: projectSubAgents(trace.subAgents) } : {}),
+            ...(iterationsUsed !== undefined ? { iterations: iterationsUsed } : {}),
+            ...(iterationsUsed !== undefined && iterationCap > 0 ? { maxIterations: iterationCap } : {}),
             ...(trace.structured !== undefined ? { structured: trace.structured } : {}),
             ...(ended.runFailed ? { runFailed: ended.runFailed } : {}),
             ...(ended.deliverables ? { deliverables: ended.deliverables } : {}),

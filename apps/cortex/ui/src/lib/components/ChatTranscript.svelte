@@ -166,7 +166,7 @@
     <ChatLiveInteraction question={turn.liveInteraction} />
   {/if}
 
-  {#if turn.strategyRun}<StrategyCard run={turn.strategyRun} {hasPlan} loop={reactLoop} />{/if}
+  {#if turn.strategyRun}<StrategyCard run={turn.strategyRun} {hasPlan} loop={reactLoop} count={{ iterations: turn.iterations, maxIterations: turn.maxIterations }} />{/if}
 
   {#if showIdle && turn.awaitingModelSince !== undefined}
     <ChatModelWait since={turn.awaitingModelSince} provider={turn.provider} {stepLine} />

@@ -17,6 +17,7 @@ import {
   reactLoopChip,
   strategySpecOf,
   totTreeOf,
+  type IterationCount,
   type ReactLoop,
   type StrategyRunState,
 } from "@reactive-agents/ui-core";
@@ -122,7 +123,7 @@ function titleOf(run: StrategyRunState, fallback: string): string {
  */
 export function strategyCardModel(
   run: StrategyRunState | undefined,
-  opts: { readonly statusLine?: string | undefined; readonly hasPlan: boolean; readonly loop?: ReactLoop | undefined },
+  opts: { readonly statusLine?: string | undefined; readonly hasPlan: boolean; readonly loop?: ReactLoop | undefined; readonly count?: IterationCount | undefined },
 ): StrategyCardModel {
   const visual = strategyVisualOf(run?.strategy);
   const empty: StrategyCardModel = { show: false, kind: visual.kind, noun: visual.noun ?? "Round", title: "", chip: "", openByDefault: false, historyOnly: false };
@@ -132,7 +133,7 @@ export function strategyCardModel(
   if (historyOnly && !planStepsOf(run).some((s) => s.notable)) return empty;
   if (visual.kind === "loop") {
     // A loop with nothing in it yet (or a run that never thought or acted) has nothing to draw.
-    const chip = opts.loop ? reactLoopChip(opts.loop, run.ended) : undefined;
+    const chip = opts.loop ? reactLoopChip(opts.loop, run.ended, opts.count) : undefined;
     if (chip === undefined) return empty;
     return { show: true, kind: "loop", noun: "Iteration", title: titleOf(run, "Reactive"), chip, openByDefault: !run.ended, historyOnly: false };
   }

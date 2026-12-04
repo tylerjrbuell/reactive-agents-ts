@@ -15,6 +15,7 @@
   import { ContinueStopped } from "@reactive-agents/svelte/components";
   import { continueTarget, continueKindOf, type ContinueBody, type ResumableRunWire } from "@reactive-agents/ui-core";
   import { fetchChatResumable, loopStopHint } from "$lib/loop-stop-resume.js";
+  import { iterationCountOfTurn } from "$lib/turn-iterations.js";
 
   interface Props {
     sessionId: string;
@@ -61,6 +62,9 @@
   // A reply the person Paused reads "Paused by you", whatever the stored stop kind says.
   const kind = $derived(target ? continueKindOf(target.kind, turns.at(-1)) : undefined);
 
+  // A max-iterations stop reads "10 of 10 iterations": the live turn's reported count and cap ride on the stop.
+  const stopView = $derived(target?.stop ? { ...target.stop, ...iterationCountOfTurn(turns.at(-1)) } : undefined);
+
   // Publish the offered stop so the latest reply shows one card per stop, not this one and its own error note.
   $effect(() => {
     continueOffer.set(kind);
@@ -86,7 +90,7 @@
 
 {#if target && kind}
   <div class="card rail rail-attention" data-testid="chat-continue" data-run-id={target.runId}>
-    <ContinueStopped {kind} stop={target.stop} busy={busyRun === target.runId} {error} onContinue={(b) => void onContinue(target.runId, b)} {onRetry} />
+    <ContinueStopped {kind} stop={stopView} busy={busyRun === target.runId} {error} onContinue={(b) => void onContinue(target.runId, b)} {onRetry} />
   </div>
 {:else if hint}
   <p class="hint" data-testid="chat-continue-hint">{hint}</p>

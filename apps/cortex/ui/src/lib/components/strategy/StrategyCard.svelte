@@ -5,7 +5,7 @@
    * goal-checks card's, so the two read as one family: open while the strategy runs or a phase
    * failed, collapsed to a one-line summary once it ended, and a click pins the viewer's choice.
    */
-  import type { ReactLoop, StrategyRunState } from "@reactive-agents/ui-core";
+  import type { IterationCount, ReactLoop, StrategyRunState } from "@reactive-agents/ui-core";
   import { strategyStatusOf } from "@reactive-agents/ui-core";
   import ReactLoopRows from "./ReactLoopRows.svelte";
   import { strategyCardModel } from "../../strategy-visuals/registry.js";
@@ -21,10 +21,12 @@
     hasPlan?: boolean;
     /** The turn's ReAct loop (ui-core `reactLoopOf`); the `loop` view draws it, other views ignore it. */
     loop?: ReactLoop;
+    /** The run's reported iterations and cap (`metadata.iterations`); the settled loop chip prints them, not its row count. */
+    count?: IterationCount;
   }
-  const { run, hasPlan = false, loop }: Props = $props();
+  const { run, hasPlan = false, loop, count }: Props = $props();
 
-  const model = $derived(strategyCardModel(run, { statusLine: run ? strategyStatusOf(run) : undefined, hasPlan, loop }));
+  const model = $derived(strategyCardModel(run, { statusLine: run ? strategyStatusOf(run) : undefined, hasPlan, loop, count }));
 
   // null = follow the default; a click pins the viewer's choice.
   let pinned = $state<boolean | null>(null);

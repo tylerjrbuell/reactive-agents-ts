@@ -8,6 +8,7 @@
  * Rendering: `ContinueStopped` in `@reactive-agents/svelte/components`.
  */
 import type { StatusTone } from "./status.js";
+import { iterationsLabel, type IterationCount } from "./iteration-count.js";
 
 /** Why a durable run did not complete (the framework's `RunStopKind`). */
 export type RunStopKind = "user-paused" | "user-stopped" | "error" | "crash" | "loop" | "budget" | "timeout";
@@ -16,7 +17,9 @@ export type RunStopKind = "user-paused" | "user-stopped" | "error" | "crash" | "
 export type DurableRunStatus = "running" | "paused" | "stopped" | "failed" | "completed" | "awaiting-approval" | "awaiting-interaction";
 
 /** Why a run stopped and what it had already done (the framework's `RunStopSummary`). */
-export interface StopWire {
+export interface StopWire extends IterationCount {
+  // `iterations` / `maxIterations` are not on the framework record: a host that knows the run's
+  // `metadata.iterations` and its cap sets them so a max-iterations stop reads "10 of 10 iterations".
   /** Absent on a row from before kinds existed: a loop stop. */
   readonly kind?: RunStopKind;
   readonly reason: string;
@@ -78,15 +81,19 @@ function loopHeadline(reason: string): string {
  * A `budget` stop in plain words. The framework files the iteration cap (`max_iterations`)
  * under `budget`, and local models have no spend, so the reason decides the words.
  */
-function budgetHeadline(reason: string): string {
+function budgetHeadline(reason: string, count: IterationCount = {}): string {
   const r = reason.toLowerCase();
-  if (/max[_ -]?iterations?|\biterations?\b/.test(r)) return "The run reached its iteration limit before it finished. Adjust lets it continue with more iterations.";
+  if (/max[_ -]?iterations?|\biterations?\b/.test(r)) {
+    // The count and cap (`10 of 10 iterations`) only when the host passes both: a bare count is not the cap.
+    const used = count.maxIterations !== undefined ? iterationsLabel(count) : undefined;
+    return `The run reached its iteration limit${used ? ` (${used})` : ""} before it finished. Adjust lets it continue with more iterations.`;
+  }
   if (/cost|token|spend|budget|usd|dollar/.test(r)) return "The run reached its spending (or token) limit before it finished.";
   return "The run reached a limit before it finished.";
 }
 
 /** Why the run is not finished, in plain words, for the card's first line. */
-export function stopHeadline(kind: RunStopKind, stop?: Pick<StopWire, "reason">): string {
+export function stopHeadline(kind: RunStopKind, stop?: Pick<StopWire, "reason"> & IterationCount): string {
   switch (kind) {
     case "user-stopped":
       return "You stopped this run. It can pick up where it left off.";
@@ -95,7 +102,7 @@ export function stopHeadline(kind: RunStopKind, stop?: Pick<StopWire, "reason">)
     case "loop":
       return loopHeadline(stop?.reason ?? "");
     case "budget":
-      return budgetHeadline(stop?.reason ?? "");
+      return budgetHeadline(stop?.reason ?? "", { iterations: stop?.iterations, maxIterations: stop?.maxIterations });
     case "timeout":
       return "The run ran out of time before it finished.";
     case "error":

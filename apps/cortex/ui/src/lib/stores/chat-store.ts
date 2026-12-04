@@ -11,7 +11,7 @@ import { ATTACH_ACTIVE_TURN, chatStreamEndpoint, fetchActiveTurn, resumedTurns, 
 import type { ChatTotals } from "./chat-cost.js";
 import { restoreSubAgents, type ChatSubAgent } from "../sub-agent-view.js";
 import { turnModelOf } from "../chat-live-config.js";
-import type { AttachmentMeta, ChecklistSnapshotWire, PersistedReasoningStep, PersistedSubAgent, RecalledMemoryView, RunNotes, RunSkillsView, StrategyRunHolder, TurnDeliverable, TurnStructured, TurnUsage } from "@reactive-agents/ui-core";
+import type { AttachmentMeta, ChecklistSnapshotWire, IterationCount, PersistedReasoningStep, PersistedSubAgent, RecalledMemoryView, RunNotes, RunSkillsView, StrategyRunHolder, TurnDeliverable, TurnStructured, TurnUsage } from "@reactive-agents/ui-core";
 import { metaOf, requestOf, taggedDraftsOf, type DraftAttachment } from "../composer-attachments.js";
 import { keepThumbs } from "./composer-attachments.js";
 import { storedRunEnding, type TurnRunEnding } from "../turn-ending.js";
@@ -79,7 +79,7 @@ export interface LiveTokenSplit {
   readonly estimatedOut: boolean;
 }
 
-export type ChatTurn = StrategyRunHolder & {
+export type ChatTurn = StrategyRunHolder & IterationCount & {
   id: number;
   role: "user" | "assistant";
   content: string;
