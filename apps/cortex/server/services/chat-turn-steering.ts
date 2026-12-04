@@ -8,6 +8,7 @@
  * the text the user sent is kept here so the stored trace and a re-attached page can show it.
  */
 import type { SteeringReceipt } from "@reactive-agents/runtime";
+import type { ChatRunStarted } from "./chat-detached-turn.js";
 
 /** The live turn's `RunHandle.steer`. */
 export type SteerFn = (text: string) => SteeringReceipt;
@@ -48,15 +49,36 @@ const MAX_TEXTS = 64;
 
 export class ChatTurnSteering {
   private readonly live = new Map<string, SteerFn>();
+  /** The run each session's live turn runs under, as the bus reported it. */
+  private readonly runs = new Map<string, string>();
   private readonly texts = new Map<string, Map<string, string>>();
 
   /** Register the session's running turn; returns the function that unregisters it (and forgets its texts). */
   attach(sessionId: string, steer: SteerFn): () => void {
     this.live.set(sessionId, steer);
     return () => {
-      if (this.live.get(sessionId) === steer) this.live.delete(sessionId);
+      if (this.live.get(sessionId) === steer) {
+        this.live.delete(sessionId);
+        this.runs.delete(sessionId);
+      }
       this.texts.delete(sessionId);
     };
+  }
+
+  /**
+   * Record the run the live turn runs under (`runId`, from the chat ingest's open root) and, the first time it
+   * is seen, yield {@link ChatRunStarted} so the page can name the run when it steers. Yields nothing while
+   * the run is unknown or unchanged.
+   */
+  *announce(sessionId: string, runId: string | undefined): Generator<ChatRunStarted> {
+    if (runId === undefined || this.runs.get(sessionId) === runId) return;
+    this.runs.set(sessionId, runId);
+    yield { _tag: "ChatRunStarted", runId };
+  }
+
+  /** The run the session's live turn runs under, once announced; `undefined` before that and between turns. */
+  runOf(sessionId: string): string | undefined {
+    return this.runs.get(sessionId);
   }
 
   /**

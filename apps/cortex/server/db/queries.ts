@@ -375,6 +375,15 @@ export function getRunById(db: Database, runId: string): RunSummary | null {
   return row ? rowToRunSummary(row) : null;
 }
 
+/**
+ * Whether Cortex itself started the run: a desk or gateway launch (a launch snapshot or a saved agent's
+ * config) or a chat turn. A run only an external process reported, or one Cortex has no row for, is not.
+ */
+export function runStartedByCortex(db: Database, runId: string): boolean {
+  const run = getRunById(db, runId);
+  return run !== null && (run.launchParams !== undefined || run.chatSessionId !== undefined || run.agentRecordName !== undefined);
+}
+
 export function getRunDebrief(db: Database, runId: string): string | null {
   const row = db
     .prepare("SELECT debrief FROM cortex_runs WHERE run_id = ?")

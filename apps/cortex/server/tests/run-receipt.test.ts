@@ -107,6 +107,17 @@ describe("storeRunReceipt + GET /api/runs/:runId/receipt", () => {
     expect(d.rows("run-dup")).toHaveLength(2);
   });
 
+  it("the pattern-redacted bus copy and the result copy of one receipt are one receipt (texts differ, identity matches)", async () => {
+    const d = desk();
+    upsertRun(d.db, "agent-1", "run-redacted", null);
+    const redactedCopy = { ...receipt, toolsUsed: ["[redacted:TOKEN]"] };
+    const busEvent = { _tag: "RunReceiptRecorded", taskId: "run-redacted", agentId: "agent-1", receipt: redactedCopy, timestamp: 1 } as unknown as Parameters<typeof d.ingest.handleEvent>[2]["event"];
+    await Effect.runPromise(d.ingest.handleEvent("agent-1", "run-redacted", { v: 1, agentId: "agent-1", runId: "run-redacted", event: busEvent }));
+    expect(storeRunReceipt(d.ingest, { agentId: "agent-1", runId: "run-redacted" }, { success: true, receipt })).toBe(true);
+    await flush();
+    expect(d.rows("run-redacted")).toHaveLength(1);
+  });
+
   it("a receipt forwarded for a run Cortex did not start (rax serve to ingest) is stored once", async () => {
     const d = desk();
     const ev = { _tag: "RunReceiptRecorded", taskId: "ext-run", agentId: "ext-agent", receipt, timestamp: 1 } as unknown as Parameters<typeof d.ingest.handleEvent>[2]["event"];

@@ -806,8 +806,7 @@ let tokensUsed = 0;
       let reportedIn = 0;
       let reportedOut = 0;
       let reportedCost = EMPTY_COST_SUM;
-      let reportedInSeen = false;
-      let reportedOutSeen = false;
+      let reportedInSeen = false, reportedOutSeen = false;
       let done: Extract<AgentStreamEvent, { _tag: "StreamCompleted" }> | undefined;
       const recorder = new TurnTraceRecorder((id) => this.turnStops.steering.textOf(sessionId, id));
       try {
@@ -819,6 +818,7 @@ let tokensUsed = 0;
         })))) {
           // A started call shows its arguments while it runs (bus args when the stream has none).
           const event = withStartedArgs(streamed, entry.ingest?.startedArgsOf);
+          yield* this.turnStops.steering.announce(sessionId, entry.ingest?.liveRootRunId()); // the page names this run when it steers
           recorder.record(event);
           if (event._tag === "ContextPressure") {
             const { tokensUsed: used, tokensAvailable, utilizationPct, level } = event;

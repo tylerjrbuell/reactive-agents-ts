@@ -18,8 +18,18 @@
 import type { AgentStreamEvent } from "@reactive-agents/runtime";
 import { causeLineOf, type StepEvent } from "@reactive-agents/ui-core";
 
-/** What a chat turn's SSE carries: the runtime's stream events plus Cortex's live strategy `StepEvent`s (strategy-steps.ts). */
-export type ChatStreamEvent = AgentStreamEvent | StepEvent;
+/**
+ * Cortex's own stream event: the run a streamed turn runs under (its chat root), sent once, as soon as the bus
+ * reports the run. The runtime stream names its run only when it ends; a steering request names this one so
+ * a request that arrives after the turn ended cannot land on the next turn (`api/chat-steer-route.ts`).
+ */
+export interface ChatRunStarted {
+  readonly _tag: "ChatRunStarted";
+  readonly runId: string;
+}
+
+/** What a chat turn's SSE carries: the runtime's stream events, Cortex's live strategy `StepEvent`s (strategy-steps.ts) and {@link ChatRunStarted}. */
+export type ChatStreamEvent = AgentStreamEvent | StepEvent | ChatRunStarted;
 
 /** Most events kept for replay per turn; older ones are dropped first. */
 export const MAX_BUFFERED_EVENTS = 20_000;

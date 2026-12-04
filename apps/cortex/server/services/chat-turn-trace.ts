@@ -26,6 +26,7 @@ import {
 } from "@reactive-agents/ui-core";
 import { isTerminalStreamEvent, MAX_PAUSED_LEG_EVENTS } from "./chat-paused-leg.js";
 import { storedRunError } from "./chat-run-errors.js";
+import type { ChatStreamEvent } from "./chat-detached-turn.js";
 import { cancelReasonOf } from "./chat-turn-stop.js";
 
 /** Max chars of one tool result/error kept in a persisted turn trace. */
@@ -103,6 +104,8 @@ export type StoredTurnTrace = Omit<TurnTrace, "outcome"> & {
   readonly outcome?: StoredTurnOutcome;
   /** Model calls the run spent; absent on older rows and for a run that reported none. */
   readonly iterations?: number;
+  /** The iteration budget the run reported, stored with `iterations` ("N of M"); absent on older rows. */
+  readonly maxIterations?: number;
   /** Declared deliverables from the run's receipt, when it listed any. */
   readonly deliverables?: readonly TurnDeliverable[];
   /** Skills the run had active and why (ui-core `foldRunSkills`, `chat-turn-skills.ts`). */
@@ -285,6 +288,8 @@ export class TurnTraceRecorder {
   private notes: RunNotes | undefined;
   /** Model calls the run spent (terminal metadata, or the cancel event's count); the footer's iteration count after a reload. */
   private iterations: number | undefined;
+  /** The iteration budget the run reported (`IterationProgress.maxIterations`): the "of M" after a reload. */
+  private maxIterations: number | undefined;
   private readonly steering: StoredSteering[] = [];
   /** `textOfSteering` looks up what the user sent by the message id (`ChatTurnSteering.textOf`); the stream event carries only the id. */
   constructor(private readonly textOfSteering?: (id: string) => string | undefined) {}
@@ -297,11 +302,12 @@ export class TurnTraceRecorder {
   }
 
   /** Fold a paused turn's first leg in, as if this recorder had seen it stream. */
-  seed(events: readonly (AgentStreamEvent | StepEvent)[]): void {
+  seed(events: readonly ChatStreamEvent[]): void {
     for (const e of events) this.record(e);
   }
 
-  record(event: AgentStreamEvent | StepEvent): void {
+  record(event: ChatStreamEvent): void {
+    if (event._tag === "ChatRunStarted") return; // Cortex's own routing hint for steering: no part of the turn's trace
     if (!isTerminalStreamEvent(event)) {
       this.seen.push(event);
       if (this.seen.length > MAX_PAUSED_LEG_EVENTS) this.seen.splice(0, this.seen.length - MAX_PAUSED_LEG_EVENTS);
@@ -313,6 +319,8 @@ export class TurnTraceRecorder {
       this.notes = runNotesOf(event);
       this.iterations = positiveCount(event.metadata?.iterations) ?? this.iterations;
     }
+    // The turn's iteration budget as the live view shows it ("N of M"): the largest bound the run reported.
+    if (event._tag === "IterationProgress") this.maxIterations = Math.max(this.maxIterations ?? 0, positiveCount(event.maxIterations) ?? 0) || undefined;
     // A stopped turn has no terminal metadata: the cancel event carries the iterations it finished.
     if (event._tag === "StreamCancelled") this.iterations = positiveCount(event.iterationsCompleted) ?? this.iterations;
     if (event._tag === "SteeringApplied") {
@@ -346,6 +354,7 @@ export class TurnTraceRecorder {
     const strategyRun = strategyRunForStorage(this.strategy);
     const runNotes = {
       ...(this.iterations !== undefined ? { iterations: this.iterations } : {}),
+      ...(this.iterations !== undefined && this.maxIterations !== undefined ? { maxIterations: this.maxIterations } : {}),
       ...(this.notes !== undefined ? { runNotes: this.notes } : {}),
       ...(this.steering.length > 0 ? { steering: [...this.steering] } : {}),
     };

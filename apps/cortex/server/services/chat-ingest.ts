@@ -63,6 +63,11 @@ export interface ChatIngestHandle {
    * not file one).
    */
   readonly storeReceipt: (result: unknown) => void;
+  /**
+   * The run id of this turn's chat root while it is open (from the bus `AgentStarted`), else `undefined`.
+   * The stream carries no run id before it ends, so this is how a steering request is matched to the turn it meant.
+   */
+  readonly liveRootRunId: () => string | undefined;
 }
 
 /**
@@ -179,6 +184,7 @@ export async function attachChatIngest(
       startedArgs = new Map();
     },
     startedArgsOf: (callId) => startedArgs.get(callId),
+    liveRootRunId: onlyOpenRoot,
     storeReceipt: (result) => {
       const taskId = typeof result === "object" && result !== null ? str((result as { readonly taskId?: unknown }).taskId) : undefined;
       const receipt = receiptOfResult(result);

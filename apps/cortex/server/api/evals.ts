@@ -52,8 +52,12 @@ const caseOut = (c: EvalCaseRow) => ({
 });
 
 type Source = { readonly runId: string } | { readonly sessionId: string; readonly turnId: number };
+/** Shown with a case saved from a run Cortex did not start: only provider, model and strategy are pinned. */
+const EXTERNAL_RUN_TOOLS_NOTE =
+  "This run was reported from outside Cortex, so only its provider, model and strategy are pinned. The case runs with the default tool set, not the tools the run had: a case that depends on a tool may behave differently.";
+
 type SourceRead =
-  | { readonly ok: true; readonly task: string; readonly config: Record<string, unknown>; readonly sourceRunId?: string; readonly facts?: RunFacts }
+  | { readonly ok: true; readonly task: string; readonly config: Record<string, unknown>; readonly sourceRunId?: string; readonly facts?: RunFacts; readonly notes?: readonly string[] }
   | { readonly ok: false; readonly status: number; readonly error: string };
 
 export const evalsRouter = (
@@ -84,7 +88,9 @@ export const evalsRouter = (
         ...(run.value.model ? { model: run.value.model } : {}),
         ...(run.value.strategy ? { strategy: run.value.strategy } : {}),
       };
-      return { ok: true, task, config, sourceRunId: src.runId, facts };
+      // The run's tool set is not on the run row (only which tools it called), and a called tool is not
+      // the set it was offered: pinning one would invent a config. The case says so instead.
+      return { ok: true, task, config, sourceRunId: src.runId, facts, notes: [EXTERNAL_RUN_TOOLS_NOTE] };
     }
     const session = getChatSession(db, src.sessionId);
     if (!session) return { ok: false, status: 404, error: "Chat session not found" };
@@ -227,6 +233,7 @@ export const evalsRouter = (
         name: caseNameOf(snap.task),
         config: launchSummaryOf(snap.launch),
         dropped: snap.dropped,
+        ...(read.notes?.length ? { notes: read.notes } : {}),
         ...(read.sourceRunId ? { sourceRunId: read.sourceRunId } : {}),
         ...(read.facts ? { output: read.facts.output.slice(0, 2_000), iterations: read.facts.iterations, costUsd: read.facts.costUsd, toolsCalled: [...new Set(read.facts.toolsCalled)] } : {}),
         suggested: read.facts ? suggestedExpectations(read.facts) : [],
@@ -251,6 +258,7 @@ export const evalsRouter = (
       let config: Record<string, unknown> = {};
       let task = body.task ?? "";
       let sourceRunId: string | undefined;
+      let notes: readonly string[] = [];
       if (src) {
         const read = await readSource(src);
         if (!read.ok) {
@@ -260,6 +268,7 @@ export const evalsRouter = (
         config = read.config;
         task = body.task ?? read.task;
         sourceRunId = read.sourceRunId;
+        notes = read.notes ?? [];
       } else {
         // Typed in: only the choices a Rerun may change; everything else is the runner's default.
         for (const k of ["provider", "model", "strategy", "maxIterations"] as const) if (body[k] !== undefined && body[k] !== "") config[k] = body[k];
@@ -272,7 +281,7 @@ export const evalsRouter = (
       const name = text(body.name, MAX_NAME) ?? caseNameOf(snap.task);
       const id = newId("ec");
       insertCase(db, { id, setId: row.id, name, task: snap.task, launch: snap.launch, expectations: redactExpectations(exp.expectations), ...(sourceRunId ? { sourceRunId } : {}) });
-      return { id, dropped: snap.dropped };
+      return { id, dropped: snap.dropped, ...(notes.length > 0 ? { notes } : {}) };
     }, {
       body: t.Object({
         name: t.Optional(t.String()), task: t.Optional(t.String()), expectations: t.Unknown(),

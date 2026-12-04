@@ -87,6 +87,17 @@ export function storeRunReceipt(
 }
 
 /**
+ * What makes two receipt copies the same receipt: the fields the framework stamps once when it
+ * computes it (time, model, config hash, verdict, confidence) and the signature when there is one.
+ * The whole JSON is no key: the bus copy of a receipt is pattern-redacted and the result copy is not,
+ * so a secret-looking string makes their texts differ although they are one receipt. A resumed run's
+ * second receipt has its own `computedAt` (and verdict, confidence or signature), so it stays distinct.
+ */
+function receiptIdentity(receipt: TrustReceipt): string {
+  return JSON.stringify([receipt.computedAt, receipt.modelId, receipt.configHash ?? null, receipt.verdict, receipt.confidence, receipt.signature?.sig ?? null]);
+}
+
+/**
  * Ingest's one home for receipt idempotency. A receipt reaches ingest by two routes: the framework
  * publishes `RunReceiptRecorded` on the bus (forwarded for any run, Cortex-started or not), and
  * `storeRunReceipt` writes the same tag from the run result. For a run Cortex started both arrive.
@@ -102,14 +113,14 @@ export function receiptEventToStore(
 ): AgentEvent | undefined {
   const receipt = (event as { readonly receipt?: unknown }).receipt;
   if (!isReceipt(receipt)) return event;
-  const key = JSON.stringify(receipt);
+  const key = receiptIdentity(receipt);
   const rows = db
     .prepare("SELECT payload FROM cortex_events WHERE run_id = ? AND type = ?")
     .all(runId, RUN_RECEIPT_EVENT) as { payload: string }[];
   for (const row of rows) {
     try {
       const stored = JSON.parse(row.payload) as { readonly receipt?: unknown };
-      if (JSON.stringify(stored.receipt) === key) return undefined;
+      if (isReceipt(stored.receipt) && receiptIdentity(stored.receipt) === key) return undefined;
     } catch {
       // An unreadable row never matches.
     }

@@ -263,9 +263,10 @@
     // An externally reported run has no launch config; its config snapshot (when it sent one) is read first.
     const reported = !$runStore.launchParams && !$runStore.chatSessionId && !$runStore.savedAgentName ? runConfigSnapshotOf($runStore.events) : undefined;
     const snapshotChat = reported ? await loadSnapshotChatConfig(reported) : undefined;
-    const plan = runToChatSession(
+    const planFor = (grantExternalCapabilities: boolean) => runToChatSession(
       {
         runId,
+        ...(grantExternalCapabilities ? { grantExternalCapabilities } : {}),
         title,
         ...(task ? { task } : {}),
         answer: finalDeliverableText,
@@ -280,6 +281,12 @@
       },
       { provider: s.defaultProvider, model: s.defaultModel },
     );
+    let plan = planFor(false);
+    // Another process reported this run: its terminal, directories, MCP servers and prompt reach the chat only if the user says so.
+    if (plan.kind === "create" && plan.withheld.length > 0) {
+      const grant = window.confirm(`Another process reported this run. Its config also asks the chat for: ${plan.withheld.join(", ")}.\n\nGive the chat these? Cancel opens the chat without them.`);
+      if (grant) plan = planFor(true);
+    }
     if (plan.kind === "open") {
       await goto(`/chat?session=${encodeURIComponent(plan.sessionId)}`);
       return;

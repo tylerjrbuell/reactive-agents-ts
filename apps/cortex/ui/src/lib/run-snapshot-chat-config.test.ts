@@ -75,15 +75,14 @@ describe("loadSnapshotChatConfig", () => {
     expect(out?.config).toMatchObject({
       provider: "anthropic",
       model: "claude-sonnet-4",
-      systemPrompt: "You are the ops bot.",
       strategy: "plan-execute-reflect",
       maxIterations: 14,
       tools: ["web-search", "file-read"],
-      terminalTools: true,
-      workspace: "/srv/ops",
-      mcpServerIds: ["mcp-1"],
       memory: { working: true, episodic: true, semantic: false },
     });
+    // Capability-widening groups never ride in `config`: they wait for the user's confirm.
+    for (const k of ["systemPrompt", "terminalTools", "workspace", "mcpServerIds"]) expect(out?.config[k]).toBeUndefined();
+    expect(out?.withheld.map((g) => g.label)).toEqual(["terminal", "workspace", "MCP servers", "system prompt"]);
   });
 
   it("a redacted MCP marker never reaches the request or the chat config, and 'MCP secrets' needs attention", async () => {
@@ -149,8 +148,21 @@ describe("runToChatSession with a config snapshot", () => {
     const snapshotChat = await loadSnapshotChatConfig(snap({ ...fullSnapshot, mcpServers: [{ name: "github", transport: "stdio" }] }), reply(importedFields));
     const plan = runToChatSession({ runId: "r1", title: "t", task: "Q", answer: "A", snapshotChat, startedConfig: { builder: { provider: "ollama" } } });
     if (plan.kind !== "create") throw new Error("expected create");
-    expect(plan.body).toMatchObject({ provider: "anthropic", systemPrompt: "You are the ops bot.", workspace: "/srv/ops", mcpServerIds: ["mcp-1"], runId: "r1" });
+    expect(plan.body).toMatchObject({ provider: "anthropic", runId: "r1" });
     expect(plan.report.source).toBe("snapshot");
+    // Unconfirmed: terminal, workspace, MCP and prompt stay out of the body and are named as not carried over.
+    for (const k of ["systemPrompt", "terminalTools", "workspace", "mcpServerIds", "confirmExternalRunCapabilities"]) expect(plan.body[k]).toBeUndefined();
+    expect(plan.withheld).toEqual(["terminal", "workspace", "MCP servers", "system prompt"]);
+    expect(plan.report.defaulted.map((d) => d.field)).toEqual(["terminal", "workspace", "MCP servers", "system prompt"]);
+    expect(plan.report.inherited).not.toContain("workspace");
+  });
+
+  it("after the user confirms, the withheld groups join the body with the confirm flag the server checks", async () => {
+    const snapshotChat = await loadSnapshotChatConfig(snap({ ...fullSnapshot, mcpServers: [{ name: "github", transport: "stdio" }] }), reply(importedFields));
+    const plan = runToChatSession({ runId: "r1", title: "t", task: "Q", answer: "A", snapshotChat, grantExternalCapabilities: true });
+    if (plan.kind !== "create") throw new Error("expected create");
+    expect(plan.body).toMatchObject({ systemPrompt: "You are the ops bot.", terminalTools: true, workspace: "/srv/ops", mcpServerIds: ["mcp-1"], confirmExternalRunCapabilities: true });
+    expect(plan.withheld).toEqual([]);
     expect(plan.report.defaulted).toEqual([]);
     expect(chatConfigNotice(plan.report)).toEqual({ title: "Chat opened with this run's config" });
   });

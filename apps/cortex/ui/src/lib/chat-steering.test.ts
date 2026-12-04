@@ -7,6 +7,7 @@ import {
   chipLabel,
   chipQueued,
   EMPTY_STEERING,
+  followUpPlan,
   followUpText,
   rowsAfter,
   steerAnswerOf,
@@ -43,6 +44,37 @@ describe("steering chips", () => {
   });
 });
 
+describe("a steer answer that arrives after its turn ended", () => {
+  it("adds no chip: the end already settled the message", () => {
+    const sentDuring = EMPTY_STEERING.ended;
+    const ended = steeringAfter(EMPTY_STEERING, { kind: "ended", unconsumed: ["late"] });
+    expect(chipQueued(ended, "a", "late", sentDuring).chips).toEqual([]);
+    expect(chipQueued(ended, "a", "late", ended.ended).chips.map(chipLabel)).toEqual(["Queued"]); // a request of the next turn still gets its chip
+  });
+});
+
+describe("the run a steer request names", () => {
+  it("is read from the stream's ChatRunStarted, kept for the live turn and dropped when it ends", () => {
+    const signal = steeringSignalOf({ _tag: "ChatRunStarted", runId: "run-9" });
+    expect(signal).toEqual({ kind: "run", runId: "run-9" });
+    const live = steeringAfter(EMPTY_STEERING, signal!);
+    expect(live.runId).toBe("run-9");
+    expect(steeringAfter(live, { kind: "ended", unconsumed: [] }).runId).toBeUndefined();
+    expect(steeringSignalOf({ _tag: "ChatRunStarted", runId: "" })).toBeNull();
+  });
+});
+
+describe("followUpPlan", () => {
+  it("sends a parked slash command first and alone; the unapplied steering waits for the turn after", () => {
+    expect(followUpPlan(["also check b"], "/clear")).toEqual({ send: "/clear", keep: ["also check b"] });
+    expect(followUpPlan(["one"], "  /btw what is x ")).toEqual({ send: "/btw what is x", keep: ["one"] });
+  });
+  it("any other parked text still goes out as one turn behind the steering", () => {
+    expect(followUpPlan(["one"], "parked")).toEqual({ send: "one\nparked", keep: [] });
+    expect(followUpPlan([], null)).toEqual({ send: null, keep: [] });
+  });
+});
+
 describe("what a finished turn leaves for the next one", () => {
   it("the turn's end clears the chips and keeps the unapplied messages in send order", () => {
     let s = chipQueued(EMPTY_STEERING, "a", "one");
@@ -75,11 +107,11 @@ describe("reading the stream", () => {
     expect(steeringSignalOf({ _tag: "TextDelta", text: "x" })).toBeNull();
   });
 
-  it("the route's answers read as accepted or as a named refusal", () => {
-    expect(steerAnswerOf(200, { accepted: true, id: "s1" })).toEqual({ ok: true, id: "s1" });
-    expect(steerAnswerOf(409, { accepted: false, reason: "no-live-run", error: "No turn" })).toEqual({ ok: false, reason: "no-live-run", message: "No turn" });
-    expect(steerAnswerOf(422, { reason: "too-long", error: "Too long" })).toMatchObject({ ok: false, reason: "too-long" });
-    expect(steerAnswerOf(500, "oops")).toMatchObject({ ok: false, reason: "unreachable" });
+  it("a receipt reads as accepted or as a named refusal with words, and an unreachable server is its own reason", () => {
+    expect(steerAnswerOf({ accepted: true, id: "s1" })).toEqual({ ok: true, id: "s1" });
+    expect(steerAnswerOf({ accepted: false, reason: "no-live-run" })).toMatchObject({ ok: false, reason: "no-live-run" });
+    expect(steerAnswerOf({ accepted: false, reason: "too-long" })).toMatchObject({ ok: false, reason: "too-long" });
+    expect(steerAnswerOf({ accepted: false, reason: "unreachable" })).toEqual({ ok: false, reason: "unreachable", message: "The server did not answer" });
   });
 
   it("rows keep applied messages in order and drop a repeat", () => {

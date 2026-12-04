@@ -18,6 +18,17 @@ describe("chat turn iterations", () => {
     expect(getChatTurns(db, sessionId)[0]?.trace?.iterations).toBe(7);
   });
 
+  test("the iteration budget the run reported is stored with the count", () => {
+    const db = openDatabase(":memory:");
+    const sessionId = createChatSession(db, { agentConfig: {} });
+    const r = new TurnTraceRecorder();
+    r.record({ _tag: "IterationProgress", iteration: 1, maxIterations: 10, status: "running" } as never);
+    r.record({ _tag: "IterationProgress", iteration: 2, maxIterations: 10, status: "running" } as never);
+    r.record({ _tag: "StreamCompleted", output: "ok", metadata: { duration: 1, cost: 0, tokensUsed: 1, stepsCount: 3, iterations: 7 } } as never);
+    appendChatTurn(db, { sessionId, role: "assistant", content: "ok", tokensUsed: 1, trace: r.finish()! });
+    expect(getChatTurns(db, sessionId)[0]?.trace).toMatchObject({ iterations: 7, maxIterations: 10 });
+  });
+
   test("a stopped turn keeps the iterations it completed", () => {
     const db = openDatabase(":memory:");
     const sessionId = createChatSession(db, { agentConfig: {} });

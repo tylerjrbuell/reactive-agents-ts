@@ -134,6 +134,9 @@
         {#if draft.output}
           <p class="out"><span class="k">Answer</span> {draft.output.length > 240 ? `${draft.output.slice(0, 239)}…` : draft.output}</p>
         {/if}
+        {#each draft.notes ?? [] as note (note)}
+          <p class="note">{note}</p>
+        {/each}
         {#if draft.dropped.length > 0}
           <p class="note">Not saved, because it held a credential or a URL secret: <span class="data">{draft.dropped.join(", ")}</span>. The case runs with your saved provider keys, as a rerun does.</p>
         {/if}

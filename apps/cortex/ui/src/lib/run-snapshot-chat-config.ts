@@ -74,6 +74,11 @@ export function stripRedactionMarkers(value: unknown): unknown {
 export interface SnapshotChatConfig {
   /** Chat body fields (no prompt, no agent name). */
   readonly config: Record<string, unknown>;
+  /**
+   * Capability-widening groups of the run (terminal, workspace roots, MCP servers, system prompt, advanced
+   * config), held back: a run Cortex did not start grants them only after the user confirms.
+   */
+  readonly withheld: readonly WithheldGroup[];
   readonly inherited: readonly string[];
   readonly defaulted: readonly ChatConfigFallback[];
 }
@@ -153,7 +158,49 @@ export function chatConfigFromImportedSnapshot(snapshot: RunConfigSnapshot, impo
   }
   // The marker never reaches the chat, even through a field this module does not know about.
   const clean = stripRedactionMarkers(config) as Record<string, unknown>;
-  return { config: clean, inherited, defaulted };
+  const { safe, withheld } = splitWithheld(clean);
+  return { config: safe, withheld, inherited, defaulted };
+}
+
+/** A capability-widening group of an external run's snapshot, held back until the user confirms. */
+export interface WithheldGroup {
+  readonly label: string;
+  /** The chat body fields of the group, ready to merge into the create body on confirmation. */
+  readonly config: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * The groups an external run may not grant a chat unasked. The server enforces the same list
+ * (`server/api/chat-external-run-guard.ts`, which wins: a body that skips this module is still stripped).
+ */
+const WITHHELD_GROUPS: readonly { readonly label: string; readonly keys: readonly string[] }[] = [
+  { label: "terminal", keys: ["terminalTools", "terminalShellAdditionalCommands", "terminalShellAllowedCommands", "terminalShellOptions"] },
+  { label: "workspace", keys: ["workspace", "additionalRoots"] },
+  { label: "MCP servers", keys: ["mcpServerIds"] },
+  { label: "system prompt", keys: ["systemPrompt"] },
+  { label: "advanced config", keys: ["rawConfig", "agentTools", "dynamicSubAgents"] },
+];
+
+const isSet = (v: unknown): boolean => {
+  if (v === undefined || v === null || v === false || v === "") return false;
+  if (Array.isArray(v)) return v.length > 0;
+  if (isObj(v)) return Object.keys(v).length > 0;
+  return true;
+};
+
+/** Move the capability-widening groups out of `config`; a group the snapshot did not set is not listed. */
+export function splitWithheld(config: Readonly<Record<string, unknown>>): { safe: Record<string, unknown>; withheld: readonly WithheldGroup[] } {
+  const safe: Record<string, unknown> = { ...config };
+  const withheld: WithheldGroup[] = [];
+  for (const g of WITHHELD_GROUPS) {
+    const held: Record<string, unknown> = {};
+    for (const k of g.keys) {
+      if (isSet(safe[k])) held[k] = safe[k];
+      delete safe[k];
+    }
+    if (Object.keys(held).length > 0) withheld.push({ label: g.label, config: held });
+  }
+  return { safe, withheld };
 }
 
 /**

@@ -150,6 +150,8 @@ describe("saved eval cases through the API", () => {
     expect(draft.status, JSON.stringify(draft.json)).toBe(200);
     expect(draft.json.task).toBe("Name the capital of France.");
     expect(draft.json.output).toBe("Paris");
+    // Only provider, model and strategy are pinned for such a run: the draft says the tool set is not.
+    expect(String((draft.json.notes as string[])[0])).toContain("default tool set");
     // No task on record: refused in words.
     runtime.rawDb.prepare("DELETE FROM cortex_events WHERE run_id = ? AND type = 'AgentStarted'").run(run);
     const none = await call(app, "GET", `/api/evals/draft?runId=${run}`);

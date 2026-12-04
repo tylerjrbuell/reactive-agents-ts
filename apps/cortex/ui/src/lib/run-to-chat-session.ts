@@ -52,6 +52,8 @@ export interface RunChatSource {
    * (`loadSnapshotChatConfig`). Wins over the run-started summary; a launch snapshot or a saved agent wins over it.
    */
   readonly snapshotChat?: SnapshotChatConfig;
+  /** The user confirmed that the snapshot's withheld capability groups (`snapshotChat.withheld`) may reach the chat. */
+  readonly grantExternalCapabilities?: boolean;
   /** The run's resolved strategy (`RunState.strategy`); the run-started config does not carry it. */
   readonly strategy?: string;
   /** The run's stored launch config (`GET /api/runs/:runId` `launchParams`). */
@@ -90,6 +92,8 @@ export type RunChatPlan =
       readonly configRecorded: boolean;
       /** What the chat inherited and which fields fell back to defaults (and why). */
       readonly report: ChatConfigReport;
+      /** Labels of the capability groups the run's snapshot holds that were NOT put in the body (ask the user, then plan again with `grantExternalCapabilities`). */
+      readonly withheld: readonly string[];
     };
 
 /**
@@ -153,8 +157,15 @@ export function runToChatSession(run: RunChatSource, defaults: ChatDefaults = {}
   const seedTurns = seedTurnsOf(task, run.answer);
   const name = run.title.length > NAME_MAX ? `${run.title.slice(0, NAME_MAX - 1).trimEnd()}…` : run.title;
 
+  // A snapshot of a run Cortex did not start: its capability-widening groups join the body only once confirmed.
+  const held = snap?.withheld ?? [];
+  const granted = held.length > 0 && run.grantExternalCapabilities === true;
+  const grant: Record<string, unknown> = granted ? Object.assign({}, ...held.map((g) => g.config), { confirmExternalRunCapabilities: true }) : {};
+  const withheldLabels = granted ? [] : held.map((g) => g.label);
+
   const body: ChatSessionCreateBody = {
     ...config,
+    ...grant,
     name,
     runId: run.runId,
     ...(run.savedAgent ? { agentId: run.savedAgent.agentId } : {}),
@@ -169,9 +180,24 @@ export function runToChatSession(run: RunChatSource, defaults: ChatDefaults = {}
     : launch
       ? snapshotReport("snapshot", carried)
       : snap
-        ? { source: "snapshot", inherited: snap.inherited, defaulted: snap.defaulted }
+        ? snapshotChatReport(snap, withheldLabels)
         : started && Object.keys(started.config).length > 0
         ? runStartedReport({ config: started.config, notRestorable: started.notRestorable }, providerFromDefaults)
         : unrecordedReport(carried, providerFromDefaults);
-  return { kind: "create", body, configRecorded: bound || launch !== undefined || snap !== undefined, report };
+  return { kind: "create", body, configRecorded: bound || launch !== undefined || snap !== undefined, report, withheld: withheldLabels };
+}
+
+/** Snapshot report; each withheld group is named as defaulted (and not as inherited) with the reason. */
+function snapshotChatReport(snap: SnapshotChatConfig, withheld: readonly string[]): ChatConfigReport {
+  if (withheld.length === 0) return { source: "snapshot", inherited: snap.inherited, defaulted: snap.defaulted };
+  const owned: Readonly<Record<string, string>> = { "MCP servers": "MCP", workspace: "workspace", "system prompt": "prompt" };
+  const dropped = new Set(withheld.map((l) => owned[l]).filter((l): l is string => l !== undefined));
+  return {
+    source: "snapshot",
+    inherited: snap.inherited.filter((l) => !dropped.has(l)),
+    defaulted: [
+      ...snap.defaulted.filter((d) => !dropped.has(d.field)),
+      ...withheld.map((field) => ({ field, reason: "another process reported this run: it widens what the chat can do, so it was not carried over" })),
+    ],
+  };
 }

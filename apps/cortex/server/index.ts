@@ -87,7 +87,7 @@ import { defaultCortexConfig } from "./types.js";
 import { cortexBanner, cortexLog } from "./cortex-log.js";
 import { applyCortexProcessDefaults, cortexEnv } from "./env-config.js";
 import { CortexStartRefusedError } from "./errors.js";
-import { closeOrphanedChatRuns, getGatewayAgent } from "./db/queries.js";
+import { closeOrphanedChatRuns, getGatewayAgent, runStartedByCortex } from "./db/queries.js";
 import { closePhantomChatRun } from "./db/held-run-close.js";
 import { listMcpServers } from "./db/mcp-queries.js";
 import { isLoopbackHost, resolveCortexHostname } from "./listen-host.js";
@@ -278,7 +278,7 @@ export async function startCortexServer(
     // One `.use` for two routers: this chain is at the compiler's type-depth limit (TS2589).
     .use(new Elysia().use(modelInsightsRouter(runtime.rawDb)).use(costsRouter(runtime.rawDb)).use(budgetsRouter(runtime.rawDb)))
     .use(crashedRunsRouter(runtime.rawDb, runtime.runnerLayer))
-    .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id)))
+    .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id), (runId) => runStartedByCortex(runtime.rawDb, runId)))
     .use(loopStoppedRunsRouter(runtime.rawDb, runtime.runnerLayer))
     .use(chatResumeRoute(chatSessionService, detachedTurns))
     // One `.use` for two routers (type-depth limit).

@@ -33,6 +33,8 @@ const CHAT_ONLY = new Set([
   // Saved-agent binding (chat-agent-binding.ts): `agentId` starts a session from a saved agent, `boundAgent: null` detaches.
   "agentId",
   "boundAgent",
+  // Continue in chat from a run Cortex did not start: the user's confirm for its capability groups (chat-external-run-guard.ts).
+  "confirmExternalRunCapabilities",
 ]);
 
 const keysOf = (schema: { properties: Record<string, unknown> }): string[] =>

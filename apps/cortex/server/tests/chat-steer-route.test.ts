@@ -10,7 +10,7 @@ import { ChatTurnSteering } from "../services/chat-turn-steering.js";
 import { rmDbFiles, tmpDbPath } from "./helpers/tmp-db.js";
 
 type FakeEvent = Record<string, unknown>;
-type Internal = { sessions: Map<string, { session: { runStream: unknown } }> };
+type Internal = { sessions: Map<string, { session: { runStream: unknown }; ingest?: unknown }> };
 
 const path = tmpDbPath("chat-steer-route");
 const db = openDatabase(path);
@@ -109,6 +109,52 @@ describe("POST /api/chat/sessions/:id/chat/steer", () => {
     }
     expect(statuses).toEqual([[422, "empty"], [422, "too-long"]]);
     expect((await steer(id, "late")).status).toBe(409); // the turn ended: nothing to steer
+  });
+});
+
+describe("POST /api/chat/sessions/:id/chat/steer with a runId", () => {
+  const steerRun = (sessionId: string, runId: string) =>
+    app.handle(
+      new Request(`http://localhost/api/chat/sessions/${sessionId}/chat/steer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "also check b", runId }),
+      }),
+    );
+
+  it("steers the live run it names and refuses another run's id, so a request that raced a turn boundary lands nowhere", async () => {
+    const id = await svc.createSession({ agentConfig: { provider: "test", model: "test-model", enableTools: true } });
+    await svc.chat(id, "warm");
+    const { handle, release } = fakeHandle();
+    (svc as unknown as Internal).sessions.get(id)!.session.runStream = () => handle;
+    // The chat ingest reports the turn's chat root (a bus `AgentStarted`); this fake session has no bus, so stand in for it.
+    (svc as unknown as Internal).sessions.get(id)!.ingest = {
+      liveRootRunId: () => "run-2",
+      beginTurn: () => {},
+      closeOpenRuns: () => {},
+      startedArgsOf: () => undefined,
+      storeReceipt: () => {},
+    };
+    const statuses: number[] = [];
+    const seen: unknown[] = [];
+    for await (const e of svc.chatStream(id, "go")) {
+      seen.push(e);
+      if (e._tag === "TextDelta") {
+        statuses.push((await steerRun(id, "run-1")).status); // the turn before: refused
+        statuses.push((await steerRun(id, "run-2")).status);
+        release();
+      }
+    }
+    expect(statuses).toEqual([409, 200]);
+    expect(seen).toContainEqual({ _tag: "ChatRunStarted", runId: "run-2" }); // the page learns which run it is steering
+    expect(svc.turnStops.steering.runOf(id)).toBeUndefined(); // and the turn's end forgets it
+  });
+
+  it("answers 409 no-live-run when the session has no live run to match", async () => {
+    const id = await svc.createSession({ agentConfig: { provider: "test", model: "test-model", enableTools: true } });
+    const res = await steerRun(id, "run-1");
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ accepted: false, reason: "no-live-run" });
   });
 });
 

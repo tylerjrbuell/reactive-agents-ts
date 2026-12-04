@@ -299,6 +299,7 @@ export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
             ...(typeof parsed.durationMs === "number" && parsed.durationMs >= 0 ? { durationMs: parsed.durationMs } : {}),
             // Model calls the run spent: the footer's "N iterations" after a reload; absent on older rows.
             ...(typeof parsed.iterations === "number" && parsed.iterations > 0 ? { iterations: parsed.iterations } : {}),
+            ...(typeof parsed.iterations === "number" && parsed.iterations > 0 && typeof parsed.maxIterations === "number" && parsed.maxIterations > 0 ? { maxIterations: parsed.maxIterations } : {}),
             // Skills the run had active and why (chat-turn-skills.ts).
             ...(parsed.skills && Array.isArray(parsed.skills.activations) ? { skills: parsed.skills } : {}),
             // Memories the run recalled (chat-turn-recall.ts); [] = reported, recalled nothing.

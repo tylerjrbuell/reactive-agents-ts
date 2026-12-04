@@ -17,6 +17,7 @@ import { startChatSession } from "./chat-session-config.js";
 import type { SavedAgentLookup } from "../services/chat-agent-binding.js";
 import { turnBlockOf } from "../services/chat-turn-block.js";
 import { chatTurnBudgetBlock } from "./chat-budget.js";
+import { guardExternalRunBody } from "./chat-external-run-guard.js";
 
 /**
  * Body schema for chat session create / PATCH config: the chat-session switches plus
@@ -48,6 +49,12 @@ export const ChatSessionConfigBody = t.Object({
   agentControlAutoApply: t.Optional(t.Array(t.String())),
   /** Create only: start the session from this saved agent's config (`chat-agent-binding.ts`). */
   agentId: t.Optional(t.String()),
+  /**
+   * Create only: the user confirmed that a run Cortex did not start (`runId`) may grant this chat its terminal,
+   * workspace, MCP servers, system prompt and advanced config. Without it the server drops those groups
+   * (`chat-external-run-guard.ts`) and says which in `withheld`.
+   */
+  confirmExternalRunCapabilities: t.Optional(t.Boolean()),
   /** Config PATCH only: `null` detaches the session from its saved agent (the config stays as is). */
   boundAgent: t.Optional(t.Null()),
   ...AgentConfigBodyFields,
@@ -94,7 +101,7 @@ function sseResponse(turn: DetachedTurn, fromId: number): Response {
   });
 }
 
-export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup) => {
+export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleService, goals?: ChatGoalService, proposals?: ChatProposalService, btw?: ChatBtwService, detachedTurns: DetachedTurns = new DetachedTurns(), savedAgent?: SavedAgentLookup, runStartedByCortex?: (runId: string) => boolean) => {
   return new Elysia({ prefix: "/api/chat" })
     .get("/sessions", () => svc.listSessions())
     .post(
@@ -105,7 +112,11 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
           set.status = 400;
           return { error: checked.error };
         }
-        const body = checked.patch;
+        // A run Cortex did not start (or one it cannot find) may not widen the chat's capabilities unasked.
+        // A saved agent's own config is Cortex's: only a plain runId continue is guarded.
+        const external = checked.patch.runId !== undefined && checked.patch.runId !== "" && !checked.patch.agentId && !(runStartedByCortex?.(checked.patch.runId) ?? false);
+        const guarded = external ? guardExternalRunBody(checked.patch, checked.patch.confirmExternalRunCapabilities === true) : { body: checked.patch, withheld: [] as readonly string[] };
+        const body = guarded.body;
         const bound = startChatSession(body, savedAgent);
         if (!bound.ok) {
           set.status = bound.status;
@@ -117,7 +128,7 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
             ...(body.seedTurns?.length ? { seedTurns: body.seedTurns } : {}),
             agentConfig: bound.config,
           });
-          return { sessionId };
+          return { sessionId, ...(guarded.withheld.length > 0 ? { withheld: guarded.withheld } : {}) };
         } catch (e) {
           set.status = 500;
           return { error: String(e) };
@@ -516,7 +527,7 @@ export const chatRouter = (svc: ChatSessionService, schedules?: ChatScheduleServ
       async ({ params, body, set }) => {
         // The schema-validated body IS the patch: every config key passes through as sent
         // (normalizeCortexAgentConfig cleans it). `name` / `seedTurns` are create-only.
-        const { name: _name, seedTurns: _seedTurns, agentId: _agentId, ...fields } = body;
+        const { name: _name, seedTurns: _seedTurns, agentId: _agentId, confirmExternalRunCapabilities: _confirm, ...fields } = body;
         const checked = withCheckedWorkspace(fields);
         if (!checked.ok) {
           set.status = 400;

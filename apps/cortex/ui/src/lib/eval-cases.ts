@@ -129,6 +129,8 @@ export interface CaseDraft {
   readonly config: CaseConfig;
   /** Paths left out because they held a credential (never values). */
   readonly dropped: readonly string[];
+  /** What the case does not pin (a run reported from outside Cortex has no recorded tool set). */
+  readonly notes?: readonly string[];
   readonly sourceRunId?: string;
   readonly output?: string;
   readonly iterations?: number;

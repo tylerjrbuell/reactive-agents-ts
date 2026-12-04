@@ -9,6 +9,8 @@
  * the next chat turn.
  */
 
+import type { SteeringReceipt } from "@reactive-agents/ui-core";
+
 /** One steering message of the running turn. */
 export interface SteerChip {
   readonly id: string;
@@ -31,18 +33,30 @@ export interface SteeringState {
   readonly chips: readonly SteerChip[];
   /** Texts the finished turn did not apply, oldest first: they go out as the next chat turn. */
   readonly unconsumed: readonly string[];
+  /** How many turns of this session have ended: a steer request sent in an earlier turn that answers late is stale (`chipQueued`). */
+  readonly ended: number;
+  /** The run the live turn runs under (the stream's `ChatRunStarted`); a steer request names it. Absent between turns and before the run starts. */
+  readonly runId?: string;
 }
 
 /** No chips, nothing left over. */
-export const EMPTY_STEERING: SteeringState = { chips: [], unconsumed: [] };
+export const EMPTY_STEERING: SteeringState = { chips: [], unconsumed: [], ended: 0 };
 
 /** What the stream says about steering. */
 export type SteeringSignal =
+  | { readonly kind: "run"; readonly runId: string }
   | { readonly kind: "applied"; readonly id: string; readonly iteration: number; readonly text?: string }
   | { readonly kind: "ended"; readonly unconsumed: readonly string[] };
 
-/** The server accepted `text` as steering message `id`: a `queued` chip. */
-export function chipQueued(state: SteeringState, id: string, text: string): SteeringState {
+/**
+ * The server accepted `text` as steering message `id`: a `queued` chip.
+ *
+ * @param sentDuring - `state.ended` when the request left. If the turn ended while the answer was
+ *   in flight, the turn's own end already settled the message (applied in its trace, or returned as
+ *   unapplied and sent as the next turn), so a chip now would stay "Queued" forever: none is added.
+ */
+export function chipQueued(state: SteeringState, id: string, text: string, sentDuring?: number): SteeringState {
+  if (sentDuring !== undefined && sentDuring !== state.ended) return state;
   if (state.chips.some((c) => c.id === id)) return state;
   return { ...state, chips: [...state.chips, { id, text, status: "queued" }] };
 }
@@ -61,7 +75,7 @@ export function chipApplied(state: SteeringState, id: string, iteration: number,
 
 /** The turn ended: its chips go (applied ones live on in the turn's trace) and what it left unapplied is kept for the next turn. */
 export function steeringEnded(state: SteeringState, unconsumed: readonly string[]): SteeringState {
-  return { chips: [], unconsumed: [...state.unconsumed, ...unconsumed] };
+  return { chips: [], unconsumed: [...state.unconsumed, ...unconsumed], ended: state.ended + 1 };
 }
 
 /** The chip's one-line status. */
@@ -71,6 +85,7 @@ export function chipLabel(chip: SteerChip): string {
 
 /** Apply a stream signal to the session's state. */
 export function steeringAfter(state: SteeringState, signal: SteeringSignal): SteeringState {
+  if (signal.kind === "run") return { ...state, runId: signal.runId };
   return signal.kind === "applied" ? chipApplied(state, signal.id, signal.iteration, signal.text) : steeringEnded(state, signal.unconsumed);
 }
 
@@ -83,6 +98,19 @@ export function followUpText(unconsumed: readonly string[], alreadyQueued: strin
   return parts.length === 0 ? null : parts.join("\n");
 }
 
+/** `true` for composer text the chat reads as a slash command: it only works as the first characters of a turn. */
+export const isSlashCommand = (text: string): boolean => text.trimStart().startsWith("/");
+
+/**
+ * What goes out as the next turn, and which unapplied messages wait for the one after it. A parked
+ * slash command is sent alone and first (text placed ahead of it would turn it into plain text); the
+ * unapplied messages follow as the turn after. Anything else is one turn ({@link followUpText}).
+ */
+export function followUpPlan(unconsumed: readonly string[], alreadyQueued: string | null): { readonly send: string | null; readonly keep: readonly string[] } {
+  if (alreadyQueued !== null && isSlashCommand(alreadyQueued)) return { send: alreadyQueued.trim(), keep: unconsumed };
+  return { send: followUpText(unconsumed, alreadyQueued), keep: [] };
+}
+
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === "object" && v !== null;
 
 /**
@@ -93,6 +121,10 @@ const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> => typeof 
 export function steeringSignalOf(event: unknown): SteeringSignal | null {
   if (!isRecord(event)) return null;
   const tag = event["_tag"];
+  if (tag === "ChatRunStarted") {
+    const runId = event["runId"];
+    return typeof runId === "string" && runId !== "" ? { kind: "run", runId } : null;
+  }
   if (tag === "SteeringApplied") {
     const id = event["id"];
     const iteration = event["iteration"];
@@ -152,13 +184,19 @@ export type SteerAnswer =
   | { readonly ok: true; readonly id: string }
   | { readonly ok: false; readonly reason: SteerRefusal | "unreachable"; readonly message: string };
 
-/** Read the route's JSON answer (a 200 receipt, or a 409 / 422 refusal body) into a {@link SteerAnswer}. */
-export function steerAnswerOf(status: number, body: unknown): SteerAnswer {
-  const b = isRecord(body) ? body : {};
-  if (status >= 200 && status < 300 && b["accepted"] === true && typeof b["id"] === "string") return { ok: true, id: b["id"] };
-  const reason = b["reason"];
-  const message = typeof b["error"] === "string" ? b["error"] : "The message could not be sent";
-  return isRefusal(reason) ? { ok: false, reason, message } : { ok: false, reason: "unreachable", message };
-}
+/** One short sentence per refusal reason (the words the server's route also uses). */
+const REFUSAL_TEXT: Readonly<Record<SteerRefusal | "unreachable", string>> = {
+  "no-live-run": "No turn is running in this chat: send the message as a new turn",
+  "queue-full": "Too many steering messages are waiting for this run: wait for it to apply some",
+  "too-long": "That message is too long to steer a running turn",
+  empty: "Nothing to send",
+  unreachable: "The server did not answer",
+};
 
-const isRefusal = (v: unknown): v is SteerRefusal => v === "no-live-run" || v === "queue-full" || v === "too-long" || v === "empty";
+/**
+ * Read the receipt ui-core's `createSteer` returns (it owns the transport and the mapping of a network
+ * error, a 5xx or a reply that is not JSON to `unreachable`) as a {@link SteerAnswer} with words for the user.
+ */
+export function steerAnswerOf(receipt: SteeringReceipt): SteerAnswer {
+  return receipt.accepted ? { ok: true, id: receipt.id } : { ok: false, reason: receipt.reason, message: REFUSAL_TEXT[receipt.reason] };
+}
