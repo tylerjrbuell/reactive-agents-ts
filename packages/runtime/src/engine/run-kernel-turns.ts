@@ -33,10 +33,46 @@ export function passRanKernel(pass: PassTurnsSource | null | undefined): boolean
   return typeof k === "number" && Number.isFinite(k);
 }
 
-/** One pass's iterations: its kernel count, or 1 when no kernel ran it. */
-export function passKernelTurns(pass: PassTurnsSource | null | undefined): number {
+/** Options for counting a pass. */
+export type PassTurnsOptions = {
+  /**
+   * True when the pass continued a checkpoint (an approval or interaction
+   * resume). The kernel's exit gate bounds the run by `max(iteration,
+   * llmCalls)`, and a leg that pauses mid-iteration adds a model call without
+   * advancing `iteration`. The pass's own `llmCalls` (cumulative, because the
+   * checkpoint's count is restored) is then the figure the cap counted.
+   */
+  readonly resumed?: boolean;
+};
+
+/** The slice of a pass's metadata the resumed count reads. */
+export interface PassTurnsSourceWithCalls extends PassTurnsSource {
+  readonly metadata?: {
+    readonly kernelIterations?: number;
+    readonly llmCalls?: number;
+    readonly awaitingApprovalFor?: unknown;
+    readonly awaitingInteractionFor?: unknown;
+  };
+}
+
+/**
+ * One pass's iterations: its kernel count, or 1 when no kernel ran it. On a
+ * resumed or paused leg the count is raised to the pass's model-call count, the figure the
+ * iteration cap counts, so the shown iterations never fall below what the cap
+ * spent. Plain runs keep the kernel count (their extra calls, such as a
+ * classifier call, are not iterations).
+ */
+export function passKernelTurns(
+  pass: PassTurnsSourceWithCalls | null | undefined,
+  options?: PassTurnsOptions,
+): number {
   const k = pass?.metadata?.kernelIterations;
-  return typeof k === "number" && Number.isFinite(k) ? k : 1;
+  const base = typeof k === "number" && Number.isFinite(k) ? k : 1;
+  const calls = pass?.metadata?.llmCalls;
+  // A pass that paused at a gate has also made a call its `iteration` has not counted.
+  const paused = pass?.metadata?.awaitingApprovalFor !== undefined || pass?.metadata?.awaitingInteractionFor !== undefined;
+  const countCalls = options?.resumed === true || paused;
+  return countCalls && typeof calls === "number" && Number.isFinite(calls) ? Math.max(base, calls) : base;
 }
 
 /** The run's iterations so far, or undefined before any pass was counted. */
@@ -57,7 +93,8 @@ export function readRunKernelTurns(
  */
 export function addedRunKernelTurns(
   ctxMetadata: Readonly<Record<string, unknown>> | undefined,
-  pass: PassTurnsSource | null | undefined,
+  pass: PassTurnsSourceWithCalls | null | undefined,
+  options?: PassTurnsOptions,
 ): Readonly<Record<string, number>> {
-  return { [RUN_KERNEL_TURNS_KEY]: (readRunKernelTurns(ctxMetadata) ?? 0) + passKernelTurns(pass) };
+  return { [RUN_KERNEL_TURNS_KEY]: (readRunKernelTurns(ctxMetadata) ?? 0) + passKernelTurns(pass, options) };
 }

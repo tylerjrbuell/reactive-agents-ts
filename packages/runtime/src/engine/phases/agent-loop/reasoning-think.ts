@@ -521,7 +521,7 @@ export const runReasoningThink = (
         // take this ledger with it.
         [RUN_LEDGER_METADATA_KEY]: seedRunLedger(result),
         // The run's kernel turn count starts at this pass (run-kernel-turns.ts).
-        ...addedRunKernelTurns(c.metadata, result),
+        ...addedRunKernelTurns(c.metadata, result, { resumed: resumeState !== undefined }),
       },
     };
   }));
