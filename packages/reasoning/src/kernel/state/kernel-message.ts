@@ -29,7 +29,18 @@ export type KernelMessage =
        */
       readonly refused?: true;
     }
-  | { readonly role: "user"; readonly content: MessageContent };
+  | {
+      readonly role: "user";
+      readonly content: MessageContent;
+      /**
+       * Set on a steering message: user input queued onto the live run and
+       * applied at an iteration boundary (`kernel/loop/steering-drain.ts`). Its
+       * value is the `SteeringMessage.id`. Absent on the goal turn and on
+       * harness-authored user turns. Projection renders only marked user turns
+       * after the goal, and compaction never drops them.
+       */
+      readonly steeringId?: string;
+    };
 
 /**
  * Canonical form for a seeded thread: every message's content goes through

@@ -155,7 +155,8 @@ export function fromKernelState(
   // with [{role:"user", content: task}] — see CLAUDE.md FC thread flow).
   let log = new EventLog();
 
-  const firstUser = state.messages.find((m) => m.role === "user");
+  // A steering message is never the goal, even when it is the first user turn.
+  const firstUser = state.messages.find((m) => m.role === "user" && m.steeringId === undefined);
   // Typed parts (Plan 9 Phase 4): the goal keeps its text for the system prompt
   // and carries the parts only when a non-text part is present.
   // Plan posture frames the goal the model SEES (system-prompt goal + user turn); state.messages and input.task stay raw.
@@ -207,6 +208,12 @@ export function fromKernelState(
           callId: tc.id,
           args,
         });
+      }
+    } else if (msg.role === "user") {
+      // Only a steering message joins the log; the goal is handled above and
+      // other user turns (seeded history) stay out of the projection.
+      if (msg.steeringId !== undefined) {
+        log = log.append({ kind: "user_steering", id: msg.steeringId, text: contentText(msg.content) });
       }
     } else if (msg.role === "tool_result") {
       // Determine the ref: prefer storedKey (already in store); otherwise

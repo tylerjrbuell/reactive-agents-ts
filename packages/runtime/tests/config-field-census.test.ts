@@ -134,6 +134,7 @@ const KIND_PRODUCERS: Readonly<Record<string, string>> = {
   "checklist-item": "packages/reasoning/src/kernel/ledger/emit.ts (recordChecklistItems)",
   "skill-activated": "packages/reasoning/src/kernel/ledger/emit.ts (recordSkillActivations)",
   "plan-finding": "packages/reasoning/src/kernel/ledger/emit.ts (recordPlanFindings)",
+  "user-steering": "packages/reasoning/src/kernel/ledger/emit.ts (recordUserSteering)",
 };
 
 describe("config-field census (6.4)", () => {

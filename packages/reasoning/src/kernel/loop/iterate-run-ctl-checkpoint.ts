@@ -15,6 +15,7 @@ import { Effect } from "effect";
 import type { RunControllerLike } from "@reactive-agents/core";
 import { proposeHarnessExit, type ExitDisposition } from "./exit-gate.js";
 import { serializeKernelState } from "../state/kernel-codec.js";
+import { drainSteeringAtBoundary } from "./steering-drain.js";
 import { passthroughOutputDeliverable } from "./runner-helpers/deliverable.js";
 import { type KernelState } from "../../kernel/state/kernel-state.js";
 
@@ -24,7 +25,7 @@ export function runPassBoundaryCheckpoint(args: {
   readonly _runCtl: RunControllerLike;
 }): Effect.Effect<{ state: KernelState; exit: ExitDisposition | null }, never, never> {
   return Effect.gen(function* () {
-    const state = args.state;
+    let state = args.state;
     const { _runCtl } = args;
 
         const ctl = yield* Effect.promise(() => _runCtl.checkpoint());
@@ -67,6 +68,10 @@ export function runPassBoundaryCheckpoint(args: {
           });
           return { state: exit.state, exit };
         }
+        // Steering seam: apply queued user input before the next model call. After
+        // the stop check (a stop leaves the queue unconsumed) and before the
+        // observers below, so a durable checkpoint carries the applied messages.
+        state = yield* drainSteeringAtBoundary(state, _runCtl);
         // Durable-execution seam (v0.12.0 track 1): surface the iteration-boundary
         // state to an optional durable controller. Observer must NEVER kill the
         // loop — failures are warn-surfaced (R11 precedent), not propagated.

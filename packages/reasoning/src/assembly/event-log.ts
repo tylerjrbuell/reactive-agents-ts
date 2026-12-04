@@ -52,6 +52,16 @@ export type AgentEvent =
        */
       readonly notRun?: true;
     }
+  | {
+      /**
+       * User input queued onto the live run and applied at an iteration
+       * boundary (a steering message). Rendered as a user turn in thread order,
+       * never dropped by compaction.
+       */
+      readonly kind: "user_steering";
+      readonly id: string;
+      readonly text: string;
+    }
   | { readonly kind: "observation"; readonly text: string }
   | { readonly kind: "goal_state"; readonly remaining: readonly string[] }
   | { readonly kind: "terminated"; readonly reason: string };

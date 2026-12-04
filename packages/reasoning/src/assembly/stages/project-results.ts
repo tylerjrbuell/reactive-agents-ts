@@ -122,6 +122,10 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
     if (e.kind === "thought") {
       // Thought events are recorded but never rendered on replay — see the
       // flush() comment above.
+    } else if (e.kind === "user_steering") {
+      flush(); // close any open assistant turn, then the user's message in thread order
+      messages = [...messages, { role: "user", content: e.text, steering: true }];
+      trace = recordMessage(trace, { role: "user", chars: e.text.length });
     } else if (e.kind === "tool_called") {
       pending.push({ id: e.callId, name: e.tool, arguments: e.args });
     } else if (e.kind === "tool_result") {

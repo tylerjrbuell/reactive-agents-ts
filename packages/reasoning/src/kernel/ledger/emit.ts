@@ -471,6 +471,27 @@ export function recordPlanFindings(
 }
 
 /**
+ * Record applied steering messages as `user-steering` entries, in the order
+ * given (FIFO). Returns the SAME ledger reference for an empty batch. Pure.
+ */
+export function recordUserSteering(
+  ledger: RunLedger | undefined,
+  facts: readonly { readonly id: string; readonly text: string }[],
+  iteration: number,
+): RunLedger | undefined {
+  if (facts.length === 0) return ledger;
+  return appendEntries(
+    ledger,
+    facts.map((f) => ({
+      kind: "user-steering" as const,
+      iteration,
+      id: f.id,
+      preview: f.text.replace(/\s+/g, " ").trim().slice(0, 200),
+    })),
+  );
+}
+
+/**
  * Seed a round's pre-derived facts (artifact entries, gather-dedup signals)
  * onto the ledger. Returns the SAME ledger reference when `inputs` is empty so
  * callers can detect "nothing added" by identity. Act's round exits seed

@@ -10,6 +10,8 @@ export interface ProviderRequest {
     toolCallId?: string;
     toolName?: string;
     toolCalls?: unknown;
+    /** A steering message (user input applied mid-run): compaction never drops it. */
+    steering?: true;
   }>;
   readonly tools: readonly unknown[];
 }

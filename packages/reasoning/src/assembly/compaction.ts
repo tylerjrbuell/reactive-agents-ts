@@ -40,6 +40,8 @@ export interface CompactMessage {
   toolCallId?: string;
   toolName?: string;
   toolCalls?: unknown;
+  /** A steering message (user input applied mid-run): never dropped. */
+  steering?: true;
 }
 
 /** Per-tool-result facts compaction needs, keyed by tool-call id (from the EventLog). */
@@ -124,6 +126,8 @@ interface Block {
   /** The block's tool results as the model saw them, for the stub's digest lines. */
   readonly results: DroppedResult[];
   isGoal: boolean;
+  /** A steering message: user input applied mid-run, protected like the goal. */
+  isSteering?: boolean;
   hasPreserve: boolean;
   hasEvidence: boolean;
 }
@@ -224,6 +228,7 @@ function groupBlocks(
         recallableRefs: [],
         results: [],
         isGoal: blocks.length === 0 && m.role === "user",
+        isSteering: m.steering === true,
         hasPreserve: false,
         hasEvidence: false,
       });
@@ -305,6 +310,7 @@ export function compact(input: CompactionInput): CompactionResult {
   const isProtected = (b: number): boolean => {
     const blk = blocks[b]!;
     if (blk.isGoal) return true; // goal
+    if (blk.isSteering === true) return true; // steering: genuine user input, never dropped
     if (blk.hasPreserve) return true; // preserveOnCompaction (LIVE — audit 03-F4)
     if (lastEvidenceIdx >= 0 && b >= lastEvidenceIdx) return true; // recent-evidence
     return false;

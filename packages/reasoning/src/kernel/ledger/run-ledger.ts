@@ -271,6 +271,19 @@ export interface PlanFindingEntry extends LedgerEntryBase {
   readonly summary: string;
 }
 
+/**
+ * A steering message (user input queued onto the live run) was applied at an
+ * iteration boundary. A fact of the user's input, not a harness signal: it
+ * lets `rax-diagnose` attribute the next iteration's behavior to it.
+ */
+export interface UserSteeringEntry extends LedgerEntryBase {
+  readonly kind: "user-steering";
+  /** `SteeringMessage.id`; pairs with the `UserSteeringApplied` event. */
+  readonly id: string;
+  /** The user's text, whitespace-collapsed and clipped to ~200 characters. */
+  readonly preview: string;
+}
+
 /** The append-only entry union. */
 export type LedgerEntry =
   | ToolInvocationEntry
@@ -285,7 +298,8 @@ export type LedgerEntry =
   | CompactionMarkerEntry
   | ResultTruncatedEntry
   | SkillActivatedEntry
-  | PlanFindingEntry;
+  | PlanFindingEntry
+  | UserSteeringEntry;
 
 /**
  * The fact families the ledger can record — DERIVED from {@link LedgerEntry}
