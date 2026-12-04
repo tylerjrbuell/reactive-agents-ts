@@ -101,6 +101,8 @@ export function failedCompletion(outcome: StoredTurnOutcome): AgentStreamEvent {
  */
 export type StoredTurnTrace = Omit<TurnTrace, "outcome"> & {
   readonly outcome?: StoredTurnOutcome;
+  /** Model calls the run spent; absent on older rows and for a run that reported none. */
+  readonly iterations?: number;
   /** Declared deliverables from the run's receipt, when it listed any. */
   readonly deliverables?: readonly TurnDeliverable[];
   /** Skills the run had active and why (ui-core `foldRunSkills`, `chat-turn-skills.ts`). */
@@ -266,6 +268,11 @@ export function withContinuedFrom(trace: StoredTurnTrace | undefined, parentRunI
   return { ...(trace ?? { reasoningSteps: [], toolCalls: [] }), continuedFrom: parentRunId };
 }
 
+/** A reported count worth storing: a finite number above zero. */
+function positiveCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
 /**
  * Accumulates one chat turn's stream into the persisted trace using the SAME
  * fold the live UI renders from (`@reactive-agents/ui-core` turn-trace), so a
@@ -276,6 +283,8 @@ export class TurnTraceRecorder {
   private state = initialTurnTrace();
   private strategy = initialStrategyRun;
   private notes: RunNotes | undefined;
+  /** Model calls the run spent (terminal metadata, or the cancel event's count); the footer's iteration count after a reload. */
+  private iterations: number | undefined;
   private readonly steering: StoredSteering[] = [];
   /** `textOfSteering` looks up what the user sent by the message id (`ChatTurnSteering.textOf`); the stream event carries only the id. */
   constructor(private readonly textOfSteering?: (id: string) => string | undefined) {}
@@ -300,7 +309,12 @@ export class TurnTraceRecorder {
     // The runtime's AgentStreamEvent is the producer of the wire union ui-core consumes.
     const ui = event as UiStreamEvent;
     this.state = foldTurnTrace(this.state, ui);
-    if (event._tag === "StreamCompleted") this.notes = runNotesOf(event);
+    if (event._tag === "StreamCompleted") {
+      this.notes = runNotesOf(event);
+      this.iterations = positiveCount(event.metadata?.iterations) ?? this.iterations;
+    }
+    // A stopped turn has no terminal metadata: the cancel event carries the iterations it finished.
+    if (event._tag === "StreamCancelled") this.iterations = positiveCount(event.iterationsCompleted) ?? this.iterations;
     if (event._tag === "SteeringApplied") {
       const text = this.textOfSteering?.(event.id);
       this.steering.push({ id: event.id, iteration: event.iteration, ...(text !== undefined ? { text } : {}) });
@@ -331,12 +345,13 @@ export class TurnTraceRecorder {
     const trace = finishTurnTrace(this.state, { resultCap: STORED_RESULT_CAP });
     const strategyRun = strategyRunForStorage(this.strategy);
     const runNotes = {
+      ...(this.iterations !== undefined ? { iterations: this.iterations } : {}),
       ...(this.notes !== undefined ? { runNotes: this.notes } : {}),
       ...(this.steering.length > 0 ? { steering: [...this.steering] } : {}),
     };
     // A strategy card, the run's notes or a steering row are worth keeping even for a turn with no thinking or tool calls.
     if (trace === undefined) {
-      return strategyRun || this.notes || this.steering.length > 0 ? { reasoningSteps: [], toolCalls: [], ...(strategyRun ? { strategyRun } : {}), ...runNotes } : undefined;
+      return strategyRun || this.notes || this.steering.length > 0 || this.iterations !== undefined ? { reasoningSteps: [], toolCalls: [], ...(strategyRun ? { strategyRun } : {}), ...runNotes } : undefined;
     }
     const { outcome, ...rest } = trace;
     return { ...rest, ...(outcome?.deliverables ? { deliverables: outcome.deliverables } : {}), ...(strategyRun ? { strategyRun } : {}), ...runNotes };

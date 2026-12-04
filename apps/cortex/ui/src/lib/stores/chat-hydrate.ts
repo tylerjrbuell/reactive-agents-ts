@@ -21,6 +21,8 @@ type PersistedTrace = {
   strategy?: string;
   /** Reported run duration (ms). */
   durationMs?: number;
+  /** Model calls the run spent (absent on older rows). */
+  iterations?: number;
   /** Skills the run had active and why. */
   skills?: RunSkillsView;
   /** Memories the run recalled (`MemoryRecalled`); [] = it looked and recalled nothing. */
@@ -49,6 +51,7 @@ export function hydrateTurn(row: ChatTurn & { trace?: PersistedTrace }): ChatTur
     ...turn,
     ...finished,
     ...(typeof trace.durationMs === "number" ? { durationMs: trace.durationMs } : {}),
+    ...(typeof trace.iterations === "number" ? { iterations: trace.iterations } : {}),
     ...(trace.reasoningSteps && trace.reasoningSteps.length > 0
       ? {
           reasoningSteps: trace.reasoningSteps.map((r) => ({
