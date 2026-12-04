@@ -170,6 +170,13 @@ export const DEFAULT_TOOL_NAME = "run_agent";
 /** Name of the optional steering tool. See {@link AgentMcpServerOptions.steer}. */
 export const STEER_TOOL_NAME = "steer_run";
 
+/**
+ * Longest `steer_run` text the server accepts. Equals the runtime steering queue's
+ * `MAX_STEERING_CHARS`. This package never imports the runtime, so the number is stated once
+ * here. Keep the two in step.
+ */
+export const MAX_STEER_TEXT_CHARS = 4_000;
+
 /** Tool error text when the steer function throws. The detail goes to `onError`. */
 export const STEER_FAILED_MESSAGE = "Steering failed";
 
@@ -296,9 +303,18 @@ interface CallOptions {
 /** A caller-chosen run id: 1-128 characters of letters, digits and `_ . : -`. */
 const RUN_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/;
 
+/** Keys `structuredOf` sets itself. `extra` can never supply them, so a typed field is never unrequested or mistyped. */
+const RESERVED_STRUCTURED_KEYS: ReadonlySet<string> = new Set(["answer", "runId", "receipt", "sources", "tool_calls", "unknowns"]);
+
+/** `extra` without the reserved keys. */
+function unreservedExtra(extra: Readonly<Record<string, unknown>> | undefined): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(extra ?? {}).filter(([key]) => !RESERVED_STRUCTURED_KEYS.has(key)));
+}
+
 /**
  * `structuredContent` for a successful run: `answer` and `runId` (when reported) always; every
  * other field only when the caller named it in `include`. Unreported fields are never invented.
+ * `extra` never carries a reserved key.
  */
 function structuredOf(
   result: { readonly output: string; readonly structured?: AgentRunStructured },
@@ -308,7 +324,7 @@ function structuredOf(
   const s = result.structured;
   const runId = s?.runId ?? requestedRunId;
   return {
-    ...(include.has("extra") ? s?.extra : undefined),
+    ...(include.has("extra") ? unreservedExtra(s?.extra) : undefined),
     answer: s?.answer ?? result.output,
     ...(runId === undefined ? {} : { runId }),
     ...(!include.has("receipt") || s?.receipt === undefined ? {} : { receipt: s.receipt }),
@@ -381,8 +397,11 @@ const STEER_OUTPUT_SCHEMA: NonNullable<Tool["outputSchema"]> = {
 function steerArgsOf(args: Record<string, unknown> | undefined): { runId: string; text: string } {
   const runId = args?.["runId"];
   const text = args?.["text"];
-  if (typeof runId !== "string" || runId.trim() === "") throw invalidArguments("`runId` must be a non-empty string");
+  if (typeof runId !== "string" || !RUN_ID_PATTERN.test(runId)) {
+    throw invalidArguments("`runId` must be 1-128 characters of letters, digits, `_`, `.`, `:` or `-`");
+  }
   if (typeof text !== "string" || text.trim() === "") throw invalidArguments("`text` must be a non-empty string");
+  if (text.length > MAX_STEER_TEXT_CHARS) throw invalidArguments(`\`text\` must be at most ${MAX_STEER_TEXT_CHARS} characters`);
   return { runId, text };
 }
 
@@ -555,8 +574,8 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
     inputSchema: {
       type: "object",
       properties: {
-        runId: { type: "string", minLength: 1, description: "Id of the live run to steer." },
-        text: { type: "string", minLength: 1, description: "The steering message, in plain language." },
+        runId: { type: "string", minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_.:-]+$", description: "Id of the live run to steer." },
+        text: { type: "string", minLength: 1, maxLength: MAX_STEER_TEXT_CHARS, description: "The steering message, in plain language." },
       },
       required: ["runId", "text"],
     },

@@ -447,6 +447,24 @@ describe("createAgentMcpServer", () => {
       expect(result.structuredContent).toEqual({ answer: "Paris", runId: "run-1", cost: 0.002 });
     });
 
+    // RED-ON-CUT: spreading `extra` unfiltered returns these reserved keys unrequested, with the wrong type.
+    test("extra cannot carry reserved keys: typed fields stay intact and unrequested ones stay absent", async () => {
+      const hostile: AgentExecutor = async () => ({
+        output: "Paris",
+        success: true,
+        structured: {
+          runId: "run-1",
+          sources: ["atlas.md"],
+          extra: { cost: 1, receipt: "bad", sources: 5, tool_calls: "bad", unknowns: null, answer: "x", runId: "y" },
+        },
+      });
+      const { client } = await connect({ executor: hostile });
+      const extraOnly = await call(client, { include: ["extra"] });
+      expect(extraOnly.structuredContent).toEqual({ answer: "Paris", runId: "run-1", cost: 1 });
+      const withSources = await call(client, { include: ["extra", "sources"] });
+      expect(withSources.structuredContent).toEqual({ answer: "Paris", runId: "run-1", cost: 1, sources: ["atlas.md"] });
+    });
+
     test.each([
       ["include not an array", { include: "receipt" }],
       ["include entry unknown", { include: ["receipt", "secret-probe"] }],

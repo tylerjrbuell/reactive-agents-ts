@@ -13,7 +13,7 @@ import {
   type AgentMcpServerHandle,
   type AgentSteerFn,
 } from "../src/index.js";
-import { STEER_FAILED_MESSAGE } from "../src/agent-mcp-server.js";
+import { MAX_STEER_TEXT_CHARS, STEER_FAILED_MESSAGE } from "../src/agent-mcp-server.js";
 
 const executor: AgentExecutor = async (input) => ({ output: `echo: ${input}`, success: true });
 
@@ -107,6 +107,34 @@ describe("steer_run tool", () => {
     }
     await expect(steerCall(client, { runId: "SECRET-ID", text: 7 })).rejects.not.toThrow("SECRET-ID");
     expect(called).toBe(0);
+  });
+
+  // RED-ON-CUT: dropping the runId pattern or the text cap lets these through to steer.
+  test("runId must match the run_agent pattern and text is capped; refused before steer, values not echoed", async () => {
+    let called = 0;
+    const client = await connect(async () => {
+      called++;
+      return { accepted: true };
+    });
+    const badRunIds = ["has space", "a/b", "x".repeat(129), "semi;colon"];
+    for (const runId of badRunIds) {
+      await expect(steerCall(client, { runId, text: "x" })).rejects.toThrow("Invalid arguments");
+    }
+    await expect(steerCall(client, { runId: "SECRET id", text: "x" })).rejects.not.toThrow("SECRET");
+    await expect(steerCall(client, { runId: "t", text: "x".repeat(MAX_STEER_TEXT_CHARS + 1) })).rejects.toThrow("Invalid arguments");
+    await expect(steerCall(client, { runId: "t", text: "" })).rejects.toThrow("Invalid arguments");
+    expect(called).toBe(0);
+    const ok = await steerCall(client, { runId: "a_b.c:d-1", text: "x".repeat(MAX_STEER_TEXT_CHARS) });
+    expect(ok.structuredContent).toEqual({ accepted: true });
+    expect(called).toBe(1);
+  });
+
+  test("steer_run inputSchema advertises the runId pattern and the text cap", async () => {
+    const client = await connect(async () => ({ accepted: true }));
+    const steerTool = (await client.listTools()).tools.find((t) => t.name === STEER_TOOL_NAME);
+    const props = steerTool?.inputSchema.properties as Record<string, Record<string, unknown>>;
+    expect(props["runId"]).toMatchObject({ maxLength: 128, pattern: "^[A-Za-z0-9_.:-]+$" });
+    expect(props["text"]).toMatchObject({ maxLength: MAX_STEER_TEXT_CHARS });
   });
 
   test("a throwing steer is a generic tool error and the detail goes to onError", async () => {
