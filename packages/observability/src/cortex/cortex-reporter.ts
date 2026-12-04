@@ -2,6 +2,8 @@ import { Context, Data, Effect, Layer, Ref } from "effect";
 import { EventBus } from "@reactive-agents/core";
 import type { AgentEvent } from "@reactive-agents/core";
 import { emitErrorSwallowed, errorTag } from "@reactive-agents/core";
+import { redactSecrets } from "../redaction/redactor.js";
+import { defaultRedactors } from "../redaction/default-patterns.js";
 
 /** Aligns with Cortex server `CORTEX_LOG` (error | warn | info | debug | off). Default: info. */
 type ReporterLogFloor = "error" | "warn" | "info" | "debug" | "off";
@@ -75,7 +77,33 @@ const toWebSocketIngestUrl = (cortexUrl: string): string => {
   return parsed.toString();
 };
 
-export const CortexReporterLive = (cortexUrl: string) =>
+/** `value` with every string leaf (and key) passed through the default secret redactors. */
+const redactLeaves = (value: unknown): unknown => {
+  if (typeof value === "string") return redactSecrets(value, defaultRedactors);
+  if (Array.isArray(value)) return value.map(redactLeaves);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => [redactSecrets(k, defaultRedactors), redactLeaves(v)]),
+    );
+  }
+  return value;
+};
+
+/**
+ * A `RunReceiptRecorded` event leaves the process carrying the run's receipt, which can echo
+ * a secret (a tool name or deliverable spec). Pattern-redact its receipt first. When that
+ * changes anything the event is marked `redacted: true`, since a signed receipt no longer
+ * matches its signature. Every other event passes through unchanged. Cortex ingest adds its own
+ * pass for the global secrets it knows; this one covers a run Cortex did not start.
+ */
+const scrubReceiptEvent = (event: AgentEvent): AgentEvent => {
+  if (event._tag !== "RunReceiptRecorded") return event;
+  const receipt = redactLeaves(event.receipt) as typeof event.receipt;
+  if (JSON.stringify(receipt) === JSON.stringify(event.receipt)) return event;
+  return { ...event, receipt, redacted: true };
+};
+
+export const CortexReporterLive =(cortexUrl: string) =>
   Layer.effect(
     CortexReporter,
     Effect.gen(function* () {
@@ -141,7 +169,8 @@ export const CortexReporterLive = (cortexUrl: string) =>
           Effect.catchAll((err) => emitErrorSwallowed({ site: "observability/src/cortex/cortex-reporter.ts:140", tag: errorTag(err) })),
         );
 
-      const toIngestMessage = (event: AgentEvent): CortexIngestMessage => {
+      const toIngestMessage = (rawEvent: AgentEvent): CortexIngestMessage => {
+        const event = scrubReceiptEvent(rawEvent);
         const taskId =
           "taskId" in event && typeof event.taskId === "string"
             ? event.taskId
@@ -191,8 +220,11 @@ export const CortexReporterLive = (cortexUrl: string) =>
             }
             return;
           }
-          yield* Effect.sync(() => {
-            socket.send(JSON.stringify(toIngestMessage(event)));
+          yield* Effect.try({
+            try: () => {
+              socket.send(JSON.stringify(toIngestMessage(event)));
+            },
+            catch: (err) => new CortexReporterError({ message: `send failed: ${String(err)}` }),
           }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "observability/src/cortex/cortex-reporter.ts:195", tag: errorTag(err) })));
         }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "observability/src/cortex/cortex-reporter.ts:196", tag: errorTag(err) }))),
       );

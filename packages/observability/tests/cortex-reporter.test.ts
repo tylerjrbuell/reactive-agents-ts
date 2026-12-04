@@ -3,6 +3,11 @@ import { Effect, Layer } from "effect";
 import { EventBus } from "@reactive-agents/core";
 import { CortexReporter, CortexReporterLive } from "../src/cortex/cortex-reporter.js";
 
+/** Install a minimal WebSocket double as the global; the one cast for every test below. */
+const installWebSocket = (ctor: new (url: string) => object): void => {
+  globalThis.WebSocket = ctor as unknown as typeof WebSocket; // boundary: minimal WebSocket double
+};
+
 describe("CortexReporter", () => {
   const originalWebSocket = globalThis.WebSocket;
   const prevCortexLog = process.env.CORTEX_LOG;
@@ -46,7 +51,7 @@ describe("CortexReporter", () => {
       }
     }
 
-    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket; // boundary: minimal WebSocket double
+    installWebSocket(FakeWebSocket);
 
     const listeners: Array<(event: unknown) => Effect.Effect<void, never>> = [];
     const mockEventBus = Layer.succeed(EventBus, {
@@ -85,6 +90,88 @@ describe("CortexReporter", () => {
     expect(sentPayloads[0]).toContain('"taskId":"task-forward-1"');
   });
 
+  const runWithSocket = async (
+    send: (payload: string) => void,
+    events: ReadonlyArray<unknown>,
+  ): Promise<void> => {
+    class Sock {
+      static OPEN = 1;
+      readyState = Sock.OPEN;
+      onopen: ((event: unknown) => void) | null = null;
+      onclose: ((event: unknown) => void) | null = null;
+      onerror: ((event: unknown) => void) | null = null;
+      constructor(_url: string) {
+        queueMicrotask(() => this.onopen?.({}));
+      }
+      send(payload: string) {
+        send(payload);
+      }
+      close() {}
+    }
+    installWebSocket(Sock);
+    const listeners: Array<(event: unknown) => Effect.Effect<void, never>> = [];
+    const bus = Layer.succeed(EventBus, {
+      publish: () => Effect.void,
+      subscribe: (listener: (event: unknown) => Effect.Effect<void, never>) =>
+        Effect.sync(() => {
+          listeners.push(listener);
+          return () => {};
+        }),
+      on: () => Effect.succeed(() => {}),
+    } as any);
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* CortexReporter;
+        yield* Effect.sleep("10 millis");
+        for (const e of events) yield* Effect.forEach(listeners, (l) => l(e));
+        yield* Effect.sleep("10 millis");
+      }).pipe(Effect.provide(CortexReporterLive("http://localhost:4321").pipe(Layer.provide(bus)))),
+    );
+  };
+
+  const receiptEvent = (receipt: Record<string, unknown>) => ({
+    _tag: "RunReceiptRecorded",
+    taskId: "task-receipt-1",
+    agentId: "agent-receipt-1",
+    receipt,
+    timestamp: 1,
+  });
+
+  it("forwards RunReceiptRecorded unchanged when the receipt holds no secret", async () => {
+    const sent: string[] = [];
+    await runWithSocket((p) => sent.push(p), [receiptEvent({ verdict: "grounded", tool: "web-search" })]);
+    expect(sent.length).toBe(1);
+    const msg = JSON.parse(sent[0]!);
+    expect(msg.runId).toBe("task-receipt-1");
+    expect(msg.agentId).toBe("agent-receipt-1");
+    expect(msg.event._tag).toBe("RunReceiptRecorded");
+    expect(msg.event.receipt).toEqual({ verdict: "grounded", tool: "web-search" });
+    expect(msg.event.redacted).toBeUndefined();
+  });
+
+  it("redacts a secret in the receipt before it leaves the process and marks the event redacted", async () => {
+    const sent: string[] = [];
+    const secret = "sk-proj-" + "a1B2c3D4e5F6g7H8i9J0k1L2";
+    await runWithSocket((p) => sent.push(p), [receiptEvent({ verdict: "grounded", tool: `lookup ${secret}` })]);
+    expect(sent.length).toBe(1);
+    expect(sent[0]).not.toContain(secret);
+    const msg = JSON.parse(sent[0]!);
+    expect(msg.event.redacted).toBe(true);
+    expect(msg.event.receipt.tool).toContain("[redacted-openai-key]");
+  });
+
+  it("a send that throws does not fail the run", async () => {
+    let calls = 0;
+    await runWithSocket(
+      () => {
+        calls += 1;
+        throw new Error("socket closed");
+      },
+      [receiptEvent({ verdict: "grounded" })],
+    );
+    expect(calls).toBe(1);
+  });
+
   it("stays non-fatal and disconnected when websocket is offline", async () => {
     class FailingWebSocket {
       static OPEN = 1;
@@ -100,7 +187,7 @@ describe("CortexReporter", () => {
       close() {}
     }
 
-    globalThis.WebSocket = FailingWebSocket as unknown as typeof WebSocket; // boundary: minimal WebSocket double
+    installWebSocket(FailingWebSocket);
 
     const listeners: Array<(event: unknown) => Effect.Effect<void, never>> = [];
     const mockEventBus = Layer.succeed(EventBus, {
@@ -160,7 +247,7 @@ describe("CortexReporter", () => {
       close() {}
     }
 
-    globalThis.WebSocket = RetrySocket as unknown as typeof WebSocket; // boundary: minimal WebSocket double
+    installWebSocket(RetrySocket);
 
     const mockEventBus = Layer.succeed(EventBus, {
       publish: () => Effect.void,
