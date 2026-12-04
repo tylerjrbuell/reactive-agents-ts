@@ -74,6 +74,20 @@ const payloadOf = (e: RunEvent): Record<string, unknown> => {
 };
 
 /**
+ * The task a run was given, read from its first `AgentStarted` event. This is the case input for a run
+ * Cortex did not launch (an externally reported run has events but no launch snapshot). Undefined when the
+ * event is absent, has no task, or marks the task as clipped at the publisher cap (a clipped input would
+ * pin a different task than the run got). Pure.
+ */
+export function taskOfRunEvents(events: readonly RunEvent[]): string | undefined {
+  const started = events.find((e) => e.type === "AgentStarted");
+  if (!started) return undefined;
+  const p = payloadOf(started);
+  if (p.taskTruncated === true) return undefined;
+  return typeof p.task === "string" && p.task.trim() !== "" ? p.task.trim() : undefined;
+}
+
+/**
  * What a grader needs from a finished run. The answer is the last `AgentCompleted.output`, else the last
  * `FinalAnswerProduced.answer`; a run a guardrail blocked after its answer has no answer here (the model's
  * text is withheld from the person, so it is withheld from the check too). Tools are every

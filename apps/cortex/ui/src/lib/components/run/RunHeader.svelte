@@ -16,6 +16,7 @@
   import RunLineageChips from "./RunLineage.svelte";
   import IconButton from "$lib/components/kit/IconButton.svelte";
   import type { RunChild, RunLineage } from "$lib/rerun-lineage.js";
+  import type { EvalCaseAction } from "$lib/run-eval-case.js";
   import { continuedFromLink } from "$lib/run-continuation.js";
   import type { RunStatus } from "$lib/stores/run-store.js";
   import { safetyCountLabel, type SafetyBadgeTone } from "$lib/run-safety.js";
@@ -45,6 +46,9 @@
     onRename: (label: string) => void;
     onCancelRename: () => void;
     onContinueInChat: () => void;
+    /** "Add eval case": whether it is offered and why not (`lib/run-eval-case.ts`); opens the shared save drawer. */
+    evalCase: EvalCaseAction;
+    onSaveEvalCase: () => void;
     onEditAndRerun: () => void;
     /** Rerun with the saved config as is (one click). */
     onRerunAsIs: () => void;
@@ -173,6 +177,11 @@
     {#if p.controlApplied}<span class="ctl-note" role="status" data-testid="run-control-applied">{p.controlApplied}</span>{/if}
     {#if p.status !== "live" && p.status !== "loading"}
       <Button icon="chat" disabled={p.busy.chat} onclick={p.onContinueInChat}>{p.busy.chat ? "Opening…" : "Continue in chat"}</Button>
+    {/if}
+    {#if p.status !== "live" && p.status !== "loading"}
+      <span use:tooltip={p.evalCase.reason}>
+        <Button icon="checklist" disabled={p.evalCase.disabled} onclick={p.onSaveEvalCase}>Add eval case</Button>
+      </span>
     {/if}
     {#if p.canRerun && p.status !== "live" && p.status !== "loading"}
       <!-- Split button: Rerun repeats the saved config as is; the chevron opens the drawer to change one thing first. -->

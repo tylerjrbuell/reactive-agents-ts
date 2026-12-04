@@ -10,7 +10,7 @@ import { createCortexRuntime } from "../runtime.js";
 import { CortexRunnerService } from "../services/runner-service.js";
 import { evalsRouter } from "../api/evals.js";
 import { defaultCortexConfig } from "../types.js";
-import { factsOfRun, launchSnapshotOf, redactExpectations, suggestedExpectations } from "../services/eval-case-source.js";
+import { factsOfRun, launchSnapshotOf, redactExpectations, suggestedExpectations, taskOfRunEvents } from "../services/eval-case-source.js";
 import type { RubricJudge } from "../services/eval-expectations.js";
 import { rmDbFiles, rmTmpDirs, tmpDbPath } from "./helpers/tmp-db.js";
 
@@ -82,6 +82,18 @@ describe("launchSnapshotOf: a case never stores a secret", () => {
   });
 });
 
+describe("taskOfRunEvents", () => {
+  const ev = (type: string, payload: Record<string, unknown>) => ({ type, payload: JSON.stringify(payload) });
+  it("reads the first AgentStarted task, trimmed", () => {
+    expect(taskOfRunEvents([ev("AgentStarted", { task: "  do it  " })])).toBe("do it");
+  });
+  it("is undefined with no event, no task, or a clipped task", () => {
+    expect(taskOfRunEvents([])).toBeUndefined();
+    expect(taskOfRunEvents([ev("AgentStarted", { task: "  " })])).toBeUndefined();
+    expect(taskOfRunEvents([ev("AgentStarted", { task: "abc", taskTruncated: true })])).toBeUndefined();
+  });
+});
+
 describe("factsOfRun", () => {
   const ev = (type: string, payload: Record<string, unknown>) => ({ type, payload: JSON.stringify(payload) });
   const run = { iterationCount: 2, cost: 0.5 };
@@ -130,6 +142,20 @@ describe("saved eval cases through the API", () => {
     await until(async () => status(runId) === "completed" && !(await Effect.runPromise(runner.getActive())).has(runId));
     return runId;
   }
+
+  it("drafts a case from a run with no launch snapshot (reported from outside Cortex) using its recorded task", async () => {
+    const run = await finishedRun("Name the capital of France.", "Paris");
+    runtime.rawDb.prepare("UPDATE cortex_runs SET launch_params_json = NULL WHERE run_id = ?").run(run);
+    const draft = await call(app, "GET", `/api/evals/draft?runId=${run}`);
+    expect(draft.status, JSON.stringify(draft.json)).toBe(200);
+    expect(draft.json.task).toBe("Name the capital of France.");
+    expect(draft.json.output).toBe("Paris");
+    // No task on record: refused in words.
+    runtime.rawDb.prepare("DELETE FROM cortex_events WHERE run_id = ? AND type = 'AgentStarted'").run(run);
+    const none = await call(app, "GET", `/api/evals/draft?runId=${run}`);
+    expect(none.status).toBe(400);
+    expect(String(none.json.error)).toContain("no task input");
+  });
 
   it("saves a case from a run, runs it (pass and fail per expectation), keeps history and a trend, and stores no secret", async () => {
     const sourceRun = await finishedRun("What is six times seven?", "42");

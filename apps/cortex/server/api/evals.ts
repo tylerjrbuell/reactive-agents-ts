@@ -20,7 +20,7 @@ import type { CortexRunnerService } from "../services/runner-service.js";
 import { knownChoices } from "./run-lineage-routes.js";
 import { parseRunChanges, launchOf } from "../services/run-lineage.js";
 import { evalSuiteOf, parseExpectations, type Expectation, type RunFacts, type RubricJudge } from "../services/eval-expectations.js";
-import { caseNameOf, factsOfRun, launchSnapshotOf, redactExpectations, suggestedExpectations } from "../services/eval-case-source.js";
+import { caseNameOf, factsOfRun, launchSnapshotOf, redactExpectations, suggestedExpectations, taskOfRunEvents } from "../services/eval-case-source.js";
 import { EvalRunService, MAX_ACTIVE_BATCHES, MAX_EVAL_CONCURRENCY } from "../services/eval-runner.js";
 import { getChatSession, getChatTurns } from "../db/chat-queries.js";
 import {
@@ -72,9 +72,19 @@ export const evalsRouter = (
       const run = await runStore((s) => s.getRun(src.runId));
       if (Option.isNone(run)) return { ok: false, status: 404, error: "Run not found" };
       const launch = launchOf(await runStore((s) => s.getLaunchParams(src.runId)));
-      if (!launch) return { ok: false, status: 400, error: "This run has no saved config to pin (it was recorded as a trace only)." };
       const events = await runStore((s) => s.getRunEvents(src.runId));
-      return { ok: true, task: launch.prompt, config: { ...launch }, sourceRunId: src.runId, facts: factsOfRun(run.value, events) };
+      const facts = factsOfRun(run.value, events);
+      if (launch) return { ok: true, task: launch.prompt, config: { ...launch }, sourceRunId: src.runId, facts };
+      // No launch snapshot (a run reported from outside Cortex): the case input is the run's own task,
+      // and the config is what the run row recorded, so the case runs with framework defaults otherwise.
+      const task = taskOfRunEvents(events);
+      if (!task) return { ok: false, status: 400, error: "This run has no task input to pin (no saved config and no recorded task, or the task was clipped)." };
+      const config: Record<string, unknown> = {
+        ...(run.value.provider ? { provider: run.value.provider } : {}),
+        ...(run.value.model ? { model: run.value.model } : {}),
+        ...(run.value.strategy ? { strategy: run.value.strategy } : {}),
+      };
+      return { ok: true, task, config, sourceRunId: src.runId, facts };
     }
     const session = getChatSession(db, src.sessionId);
     if (!session) return { ok: false, status: 404, error: "Chat session not found" };

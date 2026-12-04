@@ -60,6 +60,7 @@
     runTitleOf,
     type InspectorTabId,
   } from "$lib/run-view.js";
+  import { evalCaseAction } from "$lib/run-eval-case.js";
   import { runToChatSession } from "$lib/run-to-chat-session.js";
   import { deliverableCallsOf, foldJudgments, judgmentBadgeOf, safetyEntriesOf, safetySummaryOf } from "@reactive-agents/ui-core";
   import { safetyBadgeTone } from "$lib/run-safety.js";
@@ -454,9 +455,9 @@
   ]);
 
   const moreItems = $derived<readonly RunMenuItem[]>([
+  const evalCase = $derived(evalCaseAction({ settled: isRunSettled($runStore.status), events: $runStore.events, hasLaunch: $runStore.launchParams !== null }));
     ...(isRunSettled($runStore.status) && replayMax > 0 ? [{ label: `Replay (${loopsLabel(replayMax)})`, icon: "replay" as const, onSelect: enterReplay }] : []),
     { label: "Compare with…", icon: "steps", onSelect: () => (comparing = true) },
-    ...(isRunSettled($runStore.status) && $runStore.launchParams !== null ? [{ label: "Save as eval case…", icon: "checklist" as const, onSelect: () => (savingCase = true) }] : []),
     { label: "Rename", icon: "edit", onSelect: () => (renaming = true) },
     { label: "Copy run id", icon: "copy", onSelect: async () => { await navigator.clipboard.writeText(runId); toast.success("Run id copied", runId); } },
     { label: deletingRun ? "Deleting…" : "Delete run", icon: "trash", danger: true, disabled: deletingRun, onSelect: () => (showDeleteConfirm = true) },
@@ -506,6 +507,8 @@
     controlApplied={$controlApplied ? appliedNote($controlApplied) : undefined}
     approvals={approvals.length > 0
       ? approvals.map((a) => ({
+    evalCase={evalCase}
+    onSaveEvalCase={() => (savingCase = true)}
           key: `${a.approvalRunId}|${a.gateId}`,
           toolName: a.toolName,
           detail: a.detail,
