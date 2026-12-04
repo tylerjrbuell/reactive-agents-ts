@@ -23,6 +23,7 @@
   import StructuredResult from "$lib/components/StructuredResult.svelte";
   import GuardedMarkdown from "$lib/components/GuardedMarkdown.svelte";
   import RichAnswer from "$lib/components/answer/RichAnswer.svelte";
+  import ChatSteeringRows from "$lib/components/chat/ChatSteeringRows.svelte";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
 
@@ -198,6 +199,7 @@
     <!-- Ended with no recorded outcome (older rows): still a cause line and Retry, never a bare tick. -->
     <ChatRunFailedNote error={undefined} {onRetry} />
   {/if}
+  <ChatSteeringRows rows={turn.steering} />
   {#if !turn.streaming}<RunNotes notes={turn.runNotes} />{/if}
   {#if turn.structured && !turn.streaming}
     <StructuredResult object={turn.structured.object} error={turn.structured.error} report={turn.structured.report} />

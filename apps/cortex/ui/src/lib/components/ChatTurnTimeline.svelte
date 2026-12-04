@@ -6,6 +6,7 @@
   import type { ChatToolCall } from "$lib/stores/chat-store.js";
   import { groupToolNames } from "$lib/tool-groups.js";
   import ChatSubAgentCards from "$lib/components/ChatSubAgentCards.svelte";
+  import ChatSteeringRows from "$lib/components/chat/ChatSteeringRows.svelte";
   import type { TurnStep } from "@reactive-agents/ui-core";
   import Icon from "$lib/components/kit/Icon.svelte";
   import Status from "$lib/components/kit/Status.svelte";
@@ -172,3 +173,4 @@
     {/each}
   </div>
 {/if}
+{#if !embedded}<ChatSteeringRows rows={turn.steering} />{/if}

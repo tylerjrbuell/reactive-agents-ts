@@ -3,6 +3,8 @@ import { CORTEX_SERVER_URL } from "$lib/constants.js";
 import type { CortexAgentToolConfig } from "$lib/types/agent-config.js";
 import { carryContext } from "../chat-context.js";
 import { hydrateTurn } from "./chat-hydrate.js";
+import { chatSteering } from "./chat-steering.js";
+import type { SteeringRow } from "../chat-steering.js";
 import { failTurn, requestTurnStopAnswer, streamAssistantTurn } from "./chat-stream.js";
 import { friendlyChatError, interruptTurn, releaseHeldInterrupt, whenInterruptIdle } from "./chat-interrupt.js";
 import { ATTACH_ACTIVE_TURN, chatStreamEndpoint, fetchActiveTurn, resumedTurns, shouldResume } from "./chat-resume.js";
@@ -95,6 +97,8 @@ export type ChatTurn = StrategyRunHolder & {
   checklist?: ChecklistSnapshotWire;
   /** What the run reported about how it ended: to-do outcome, an answer from unread results, the terminal authority (ui-core `RunNotes`). Absent when none. */
   runNotes?: RunNotes;
+  /** Steering messages the kernel applied to this turn's run, in order (the steering rows in the thread and the Steps tab). */
+  steering?: readonly SteeringRow[];
   /** Latest non-accept decision of the shared exit gate this turn (same for every strategy). Absent when none. */
   exitGate?: { decision: "repair" | "handoff" | "accept-unfinished"; outstanding: readonly string[]; iteration: number };
   cancelled?: boolean;
@@ -655,7 +659,9 @@ function createChatStore() {
         structuredOutput,
         apply: (f) => update((s) => ({ ...s, activeTurns: f(s.activeTurns) })),
         onChecklist: (c) => update((s) => (s.activeSessionId === sessionId ? { ...s, activeTodo: todoFromChecklist(c) } : s)),
+        onSteering: (signal) => chatSteering.signal(sessionId, signal),
       });
+      chatSteering.clearChips(sessionId); // a stream that closed without its end event leaves no chip behind
       activeController = null;
       releaseHeldInterrupt(); // a Stop / Pause waiting on this stream is answered by its end
 

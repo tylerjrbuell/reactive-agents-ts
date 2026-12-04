@@ -23,6 +23,7 @@ import { chatRouter } from "./api/chat.js";
 import { chatModeRoute } from "./api/chat-mode-route.js";
 import { chatConfigReplaceRoute } from "./api/chat-config-replace-route.js";
 import { chatResumeRoute, loopStoppedRunsRouter } from "./api/loop-stop-routes.js";
+import { chatSteerRoute } from "./api/chat-steer-route.js";
 import { chatApprovalStartRoute } from "./api/chat-approval-start-route.js";
 import { chatPlanRoute } from "./api/chat-plan-route.js";
 import { ChatBtwService } from "./services/chat-btw.js";
@@ -280,7 +281,8 @@ export async function startCortexServer(
     .use(chatRouter(chatSessionService, chatScheduleService, chatGoalService, chatProposalService, new ChatBtwService(runtime.rawDb), detachedTurns, (id) => getGatewayAgent(runtime.rawDb, id)))
     .use(loopStoppedRunsRouter(runtime.rawDb, runtime.runnerLayer))
     .use(chatResumeRoute(chatSessionService, detachedTurns))
-    .use(chatApprovalStartRoute(chatSessionService, detachedTurns))
+    // One `.use` for two routers (type-depth limit).
+    .use(new Elysia().use(chatApprovalStartRoute(chatSessionService, detachedTurns)).use(chatSteerRoute(chatSessionService)))
     // One `.use` for two routers (type-depth limit).
     .use(new Elysia().use(chatModeRoute(chatSessionService)).use(chatConfigReplaceRoute(chatSessionService)))
     .use(chatPlanRoute(chatSessionService))

@@ -809,14 +809,14 @@ let tokensUsed = 0;
       let reportedInSeen = false;
       let reportedOutSeen = false;
       let done: Extract<AgentStreamEvent, { _tag: "StreamCompleted" }> | undefined;
-      const recorder = new TurnTraceRecorder();
+      const recorder = new TurnTraceRecorder((id) => this.turnStops.steering.textOf(sessionId, id));
       try {
-        for await (const streamed of withDerivedContext(entry.session.runStream(turnInput, {
+        for await (const streamed of withDerivedContext(this.turnStops.steering.track(sessionId, entry.session.runStream(turnInput, {
           density: "full",
           signal: stop.signal,
           ...(posture !== undefined ? { posture } : {}),
           ...turnSkillsOption(turnPins),
-        }))) {
+        })))) {
           // A started call shows its arguments while it runs (bus args when the stream has none).
           const event = withStartedArgs(streamed, entry.ingest?.startedArgsOf);
           recorder.record(event);

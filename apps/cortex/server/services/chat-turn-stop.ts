@@ -5,6 +5,7 @@
  * registry keeps them apart so the stored turn can say which happened.
  */
 import type { InterruptedBy, UserInterrupt } from "@reactive-agents/ui-core";
+import { ChatTurnSteering } from "./chat-turn-steering.js";
 
 /** One in-flight turn's stop handle. */
 export interface TurnStopHandle {
@@ -39,6 +40,8 @@ export const cancelReasonOf = (by: InterruptedBy, how: UserInterrupt | undefined
 /** In-flight chat turns by session id (one turn per session at a time). */
 export class ChatTurnStops {
   private readonly active = new Map<string, ActiveTurn>();
+  /** What can be sent to the same in-flight turn: steering messages for the run (`chat-turn-steering.ts`). */
+  readonly steering = new ChatTurnSteering();
 
   /** Register the session's turn; `clientSignal` (the request's) aborts it as a disconnect. */
   begin(sessionId: string, clientSignal?: AbortSignal): TurnStopHandle {

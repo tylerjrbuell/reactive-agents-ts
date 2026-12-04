@@ -2,6 +2,7 @@ import type { AttachmentMeta, ChecklistSnapshotWire, PersistedReasoningStep, Per
 import type { ClaimsFilteredCounts } from "../memory-claims-filtered.js";
 import { restoreSubAgents } from "../sub-agent-view.js";
 import { storedRunEnding, type TurnRunEnding } from "../turn-ending.js";
+import type { SteeringRow } from "../chat-steering.js";
 import type { ChatToolCall, ChatTurn } from "./chat-store.js";
 
 /** Server-persisted thinking + tool-call detail for a finished assistant turn. */
@@ -34,6 +35,8 @@ type PersistedTrace = {
   strategyRun?: StrategyRunState;
   /** How the run ended beyond success or failure: to-do outcome, unread-results note, authority (absent on older rows). */
   runNotes?: RunNotes;
+  /** Steering messages the kernel applied to the turn's run (absent on older rows and when none). */
+  steering?: readonly SteeringRow[];
 };
 
 /** Rebuild a ChatTurn from a server row, restoring reasoning steps + tool calls so history is inspectable after reload. */
@@ -73,5 +76,6 @@ export function hydrateTurn(row: ChatTurn & { trace?: PersistedTrace }): ChatTur
     ...(trace.attachments && trace.attachments.length > 0 ? { attachments: trace.attachments } : {}),
     ...(trace.strategyRun ? { strategyRun: trace.strategyRun } : {}),
     ...(trace.runNotes ? { runNotes: trace.runNotes } : {}),
+    ...(trace.steering && trace.steering.length > 0 ? { steering: trace.steering } : {}),
   };
 }

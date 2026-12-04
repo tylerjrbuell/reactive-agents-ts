@@ -113,6 +113,8 @@ export type StoredTurnTrace = Omit<TurnTrace, "outcome"> & {
   readonly attachments?: readonly AttachmentMeta[];
   /** The run this turn's run continues (`resumeRun({ newRun: true })`, Continue); absent for an ordinary turn. */
   readonly continuedFrom?: string;
+  /** Steering messages the kernel applied to this turn's run, in order (the trace's steering rows); absent when none. */
+  readonly steering?: readonly StoredSteering[];
   /**
    * The strategy's folded phases (ui-core `strategyRunForStorage`: settled, long text clipped, rows bounded),
    * so the strategy card survives the turn ending and a reload. Absent on older rows and for a strategy that reported none.
@@ -125,6 +127,16 @@ export type StoredTurnTrace = Omit<TurnTrace, "outcome"> & {
    */
   readonly runNotes?: RunNotes;
 };
+
+/**
+ * One steering message (user input sent to the running turn) the kernel applied: the model call of
+ * `iteration` was the first to see it. `text` is absent when the server no longer held it (a re-attached turn).
+ */
+export interface StoredSteering {
+  readonly id: string;
+  readonly iteration: number;
+  readonly text?: string;
+}
 
 /**
  * Outcome to persist from a turn's `StreamCompleted`: only a run that ended
@@ -264,6 +276,9 @@ export class TurnTraceRecorder {
   private state = initialTurnTrace();
   private strategy = initialStrategyRun;
   private notes: RunNotes | undefined;
+  private readonly steering: StoredSteering[] = [];
+  /** `textOfSteering` looks up what the user sent by the message id (`ChatTurnSteering.textOf`); the stream event carries only the id. */
+  constructor(private readonly textOfSteering?: (id: string) => string | undefined) {}
   /** Every non-terminal event folded, so a turn that pauses can hand its first leg to the resumed turn (`chat-paused-leg.ts`). */
   private readonly seen: Array<AgentStreamEvent | StepEvent> = [];
 
@@ -286,6 +301,10 @@ export class TurnTraceRecorder {
     const ui = event as UiStreamEvent;
     this.state = foldTurnTrace(this.state, ui);
     if (event._tag === "StreamCompleted") this.notes = runNotesOf(event);
+    if (event._tag === "SteeringApplied") {
+      const text = this.textOfSteering?.(event.id);
+      this.steering.push({ id: event.id, iteration: event.iteration, ...(text !== undefined ? { text } : {}) });
+    }
     // StepEvent is in the ui-core wire union; the runtime's own event type does not list it.
     if (ui._tag === "StepEvent") {
       const step = strategyStepFromWire(ui.step);
@@ -311,10 +330,13 @@ export class TurnTraceRecorder {
   finish(): StoredTurnTrace | undefined {
     const trace = finishTurnTrace(this.state, { resultCap: STORED_RESULT_CAP });
     const strategyRun = strategyRunForStorage(this.strategy);
-    const runNotes = this.notes !== undefined ? { runNotes: this.notes } : {};
-    // A strategy card or the run's notes are worth keeping even for a turn with no thinking or tool calls.
+    const runNotes = {
+      ...(this.notes !== undefined ? { runNotes: this.notes } : {}),
+      ...(this.steering.length > 0 ? { steering: [...this.steering] } : {}),
+    };
+    // A strategy card, the run's notes or a steering row are worth keeping even for a turn with no thinking or tool calls.
     if (trace === undefined) {
-      return strategyRun || this.notes ? { reasoningSteps: [], toolCalls: [], ...(strategyRun ? { strategyRun } : {}), ...runNotes } : undefined;
+      return strategyRun || this.notes || this.steering.length > 0 ? { reasoningSteps: [], toolCalls: [], ...(strategyRun ? { strategyRun } : {}), ...runNotes } : undefined;
     }
     const { outcome, ...rest } = trace;
     return { ...rest, ...(outcome?.deliverables ? { deliverables: outcome.deliverables } : {}), ...(strategyRun ? { strategyRun } : {}), ...runNotes };
@@ -324,6 +346,20 @@ export class TurnTraceRecorder {
 /** A user row's trace carrying only the message's attachment metadata. */
 export function withTurnAttachments(attachments: readonly AttachmentMeta[]): StoredTurnTrace {
   return { reasoningSteps: [], toolCalls: [], attachments: [...attachments] };
+}
+
+/** Stored steering rows read back from JSON (well-formed entries only). */
+export function readStoredSteering(raw: unknown): readonly StoredSteering[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const list = raw.flatMap((r): StoredSteering[] => {
+    if (r === null || typeof r !== "object") return [];
+    const o = r as Readonly<Record<string, unknown>>;
+    const id = o["id"];
+    const iteration = o["iteration"];
+    if (!str(id) || typeof iteration !== "number") return [];
+    return [{ id, iteration, ...(str(o["text"]) ? { text: o["text"] } : {}) }];
+  });
+  return list.length > 0 ? list : undefined;
 }
 
 const ATTACHMENT_KINDS: ReadonlySet<string> = new Set(["image", "audio", "text", "workspace-file"]);

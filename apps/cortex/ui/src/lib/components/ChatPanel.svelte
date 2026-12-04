@@ -1,6 +1,6 @@
 <script lang="ts">
   import { chatStore, type ChatTurn } from "$lib/stores/chat-store.js";
-  import { toast } from "$lib/stores/toast-store.js"; import { composerNotice } from "$lib/stores/chat-composer-notice.js"; import { resumeOnBareContinue } from "$lib/stores/chat-resume-offer.js";
+  import { toast } from "$lib/stores/toast-store.js"; import { followUpFor, steerMessage } from "$lib/stores/chat-steering.js"; import { composerNotice } from "$lib/stores/chat-composer-notice.js"; import { resumeOnBareContinue } from "$lib/stores/chat-resume-offer.js";
   import { promptStore } from "$lib/stores/prompt-store.js"; import { requestPromptPick } from "$lib/stores/prompt-pick-request.js";
   import ChatDocumentFailures from "$lib/components/ChatDocumentFailures.svelte";
   import ChatTodoDock from "$lib/components/ChatTodoDock.svelte";
@@ -155,8 +155,7 @@
   let atBottom = $state(true);
 
   // ── Typing during a run ───────────────────────────────────────────────────
-  // The composer stays editable while a run goes. Enter during a run parks the text in
-  // one pending slot (chat-queue.ts); it is sent when the run ends normally.
+  // The composer stays editable during a run: Enter steers it (chat-steering.ts); other input waits in one slot until it ends.
   let queued = $state<QueuedMessage>(null);
   let stopRequested = false;
   let wasSending = false;
@@ -170,6 +169,7 @@
         stopRequested = false;
         return;
       }
+      if (was) queued = followUpFor(sessionId, queued); // steering the run did not apply goes out as the next turn
       const action = queuedAfterRun({ wasSending: was, sending: now, queued, aborted: stopRequested || error !== null || lastRunFailed(turns) });
       stopRequested = false;
       if (action !== "send" || queued === null) return;
@@ -185,8 +185,8 @@
     if (!text) return;
     const route = routeComposerInput(text, skillNames);
     if (submitRoute({ sending, command: route.kind === "command" ? route.command?.name : undefined }) === "queue") {
-      queued = queueMessage(queued, text);
       message = "";
+      if (route.kind === "message") /* steers the running turn; a command or skills-only draft waits for the run to end */ void steerMessage(sessionId, route.prompt, { park: (t) => (queued = queueMessage(queued, t)), restore: (t) => { if (message === "") message = t; } }); else queued = queueMessage(queued, text);
       return;
     }
     if (route.kind === "message") message = "";

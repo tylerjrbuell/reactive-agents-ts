@@ -33,6 +33,7 @@ import { cancelledEnding, completionEnding, failedBeforeStream } from "../turn-e
 import { liveApprovalAfter, type LiveApproval } from "../chat-live-approval.js";
 import { liveInteractionAfter, type LiveInteraction } from "../chat-live-interaction.js";
 import { controlFactsOfStreamEvent, onChatControlEvent } from "./chat-control.js";
+import { rowsAfter, steeringSignalOf, type SteeringRow, type SteeringSignal } from "../chat-steering.js";
 
 /**
  * Single SSE → ChatTurn reduction shared by the desk Chat store and the run-view
@@ -81,6 +82,8 @@ export interface StreamTurnOptions {
   readonly apply: TurnsUpdater;
   /** Called with each NEW live checklist snapshot (stale ones are dropped by the fold), so the host can keep conversation-level state such as the to-do list. */
   readonly onChecklist?: (snapshot: ChecklistSnapshotWire) => void;
+  /** Called with each steering message the kernel applied and with the turn's end (the messages it left unapplied); see `chat-steering.ts`. */
+  readonly onSteering?: (signal: SteeringSignal) => void;
   /** Clock for the live output-speed estimate; `Date.now` by default (tests pass a fake). */
   readonly now?: () => number;
 }
@@ -225,6 +228,8 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
   let liveInteraction: LiveInteraction | undefined;
   // The strategy's live phases (reflexion rounds, ToT levels, plan steps ...), drawn by `StrategyCard`.
   let strategyRun: StrategyRunState = initialStrategyRun;
+  // Steering messages the kernel applied to this turn, in order.
+  let steeringRows: readonly SteeringRow[] = [];
 
   for await (const event of connectRunStream({
     endpoint: opts.endpoint,
@@ -237,6 +242,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
     trackLiveApproval(event);
     trackLiveInteraction(event);
     trackStrategy(event);
+    trackSteering(event);
     reduceEvent(event);
   }
   // Flush any coalesced text deltas before persistence / return.
@@ -304,6 +310,21 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
     const next = strategyRun;
     flushPending();
     apply((turns) => patchTurn(turns, id, (t) => ({ ...t, strategyRun: next })));
+  }
+
+  /**
+   * Steering messages (chat-steering.ts): the host hears each applied one and the turn's end with what
+   * was left unapplied; an applied one becomes a row on the turn.
+   */
+  function trackSteering(event: UiStreamEvent): void {
+    const signal = steeringSignalOf(event);
+    if (signal === null) return;
+    opts.onSteering?.(signal);
+    const next = rowsAfter(steeringRows, signal);
+    if (next === steeringRows) return;
+    steeringRows = next;
+    flushPending();
+    apply((turns) => patchTurn(turns, id, (t) => ({ ...t, steering: next })));
   }
 
   /** Set or clear the turn's live approval wait (chat-live-approval.ts). */

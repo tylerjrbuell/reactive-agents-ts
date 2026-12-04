@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { generateTaskId } from "@reactive-agents/core";
 import { runNotesFromStorage, strategyRunFromStorage } from "@reactive-agents/ui-core";
-import { readStoredAttachments, readStoredDeliverables, readStoredOutcome, type StoredTurnTrace } from "../services/chat-turn-trace.js";
+import { readStoredAttachments, readStoredDeliverables, readStoredOutcome, readStoredSteering, type StoredTurnTrace } from "../services/chat-turn-trace.js";
 import { migrateLegacyCliToolsInConfig } from "../services/legacy-cli-tools.js";
 
 /**
@@ -281,6 +281,7 @@ export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
           const attachments = readStoredAttachments(parsed.attachments);
           const strategyRun = strategyRunFromStorage(parsed.strategyRun);
           const runNotes = runNotesFromStorage(parsed.runNotes);
+          const steering = readStoredSteering(parsed.steering);
           trace = {
             reasoningSteps: parsed.reasoningSteps,
             toolCalls: parsed.toolCalls,
@@ -311,6 +312,8 @@ export function getChatTurns(db: Database, sessionId: string): ChatTurnRow[] {
             ...(strategyRun ? { strategyRun } : {}),
             // How the run ended beyond success or failure: to-do outcome, unread-results note, authority (ui-core run-notes).
             ...(runNotes ? { runNotes } : {}),
+            // Steering messages the kernel applied to the turn (the trace's steering rows).
+            ...(steering ? { steering } : {}),
           };
         }
       } catch {
