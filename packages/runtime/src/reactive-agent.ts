@@ -819,7 +819,7 @@ export class ReactiveAgent<TOut = unknown> {
     serveMCP(options?: ServeMcpOptions | ServeMcpStdioOptions): Promise<ServeMcpHandle | ServeMcpStdioHandle> { return serveMcpFacade(this.serveDeps(), options) }
 
     private serveDeps(): ServeDeps {
-        return { run: (input, options) => this.run(input, options), steer: (id, text) => this.steer(id, text), isRunLive: (id) => this._steerable.ids().includes(id), name: this._name ?? this.agentId, a2aDefaultPort: this._a2aDefaultPort, a2aDefaultBasePath: this._a2aDefaultBasePath }
+        return { run: (input, options) => this.run(input, options), runStream: (input, options) => this.runStream(input, options), steer: (id, text) => this.steer(id, text), isRunLive: (id) => this._steerable.ids().includes(id), name: this._name ?? this.agentId, a2aDefaultPort: this._a2aDefaultPort, a2aDefaultBasePath: this._a2aDefaultBasePath }
     }
 
     /**
@@ -1107,7 +1107,7 @@ export class ReactiveAgent<TOut = unknown> {
         input: TaskInput,
         options?: {
             density?: StreamDensity
-            signal?: AbortSignal
+            signal?: AbortSignal; /** Stable task id for the run: `agent.steer(taskId, text)` reaches it. Defaults to a minted id. */ taskId?: string
             history?: readonly ChatMessage[]
             /**
              * Agentic-UI kit (Task 13): fired once with the durable runId before
@@ -1140,7 +1140,7 @@ export class ReactiveAgent<TOut = unknown> {
         input: TaskInput,
         options: {
             density?: StreamDensity
-            signal?: AbortSignal
+            signal?: AbortSignal; taskId?: string
             history?: readonly ChatMessage[]
             onRunId?: (runId: string) => void
             identity?: { userId: string; orgId?: string }
@@ -1165,7 +1165,7 @@ export class ReactiveAgent<TOut = unknown> {
         this._setTaskDescription?.(taskInputText(input).slice(0, 500))
 
         const task: Task = {
-            id: generateTaskId(),
+            id: options.taskId !== undefined ? Schema.decodeSync(TaskId)(options.taskId) : generateTaskId(),
             agentId: Schema.decodeSync(AgentId)(this.agentId),
             type: 'query' as const,
             input: toTaskInputPayload(input),

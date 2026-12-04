@@ -112,6 +112,79 @@ describe("seam: serveMCP steering opt-in", () => {
     expect(exchanges.some((m) => m.includes("STEER-SERVED"))).toBe(true);
   }, 60_000);
 
+  // The served run itself is steerable: run_agent with a caller runId runs as a
+  // streamed run under that id, so steer_run with the same id is applied.
+  it("run_agent with a caller runId is steerable by that id over MCP", async () => {
+    let steerCall: Promise<unknown> | undefined;
+    let fired = false;
+    const holder: { client?: Client } = {};
+    const agent = await buildAgent(async () => {
+      if (!fired) {
+        fired = true;
+        steerCall = holder.client?.callTool({ name: "steer_run", arguments: { runId: "caller-run-steer", text: "STEER-SERVED" } });
+        await steerCall;
+      }
+    });
+    const hostToServer = new PassThrough();
+    const serverToHost = new PassThrough();
+    handles.push(await agent.serveMCP({ transport: "stdio", stdin: hostToServer, stdout: serverToHost, steering: true }));
+    const client = new Client({ name: "steer-served-run-client", version: "0.0.0" });
+    await client.connect(new StdioServerTransport(serverToHost, hostToServer));
+    clients.push(client);
+    holder.client = client;
+    const exchanges: string[] = [];
+    await agent.subscribe("LLMExchangeEmitted" as never, ((e: { messages?: unknown }) => { exchanges.push(JSON.stringify(e.messages)); }) as never);
+
+    const served = (await client.callTool({
+      name: "run_agent",
+      arguments: { input: "use the probe tool twice", runId: "caller-run-steer" },
+    })) as { isError?: boolean; structuredContent?: { runId?: string } };
+    const steered = (await steerCall) as { structuredContent?: { accepted?: boolean } } | undefined;
+
+    expect(steered?.structuredContent).toMatchObject({ accepted: true });
+    expect(served.isError).not.toBe(true);
+    expect(served.structuredContent?.runId).toBe("caller-run-steer");
+    // SteeringApplied is a stream event, not an EventBus event; the model exchange carrying the text proves the run applied it.
+    expect(exchanges.some((m) => m.includes("STEER-SERVED"))).toBe(true);
+  }, 60_000);
+
+  it("a streamed served run reports the same outcome fields as a plain run", async () => {
+    const executor = mcpExecutor(
+      async () => ({ success: true, output: "plain", taskId: "x" } as AgentResult),
+      () => undefined,
+      () => false,
+      async function* () {
+        yield { _tag: "TextDelta", text: "hi" } as const;
+        yield {
+          _tag: "StreamCompleted", output: "streamed", success: true, taskId: "r-1",
+          metadata: { toolCalls: [{ name: "probe-tool" }] },
+        } as never;
+      },
+    );
+    const outcome = await executor("t", { runId: "r-1" } as never);
+    expect(outcome).toMatchObject({ output: "streamed", success: true, structured: { runId: "r-1", tool_calls: ["probe-tool"] } });
+  });
+
+  it("a streamed served run reports StreamError generically and a decline as success false", async () => {
+    const seen: unknown[] = [];
+    const failing = mcpExecutor(
+      async () => ({ success: true, output: "x", taskId: "x" } as AgentResult),
+      (e) => seen.push(e),
+      () => false,
+      async function* () { yield { _tag: "StreamError", cause: "boom" } as const; },
+    );
+    expect(await failing("t", { runId: "r-2" } as never)).toEqual({ output: "Agent run failed", success: false });
+    expect(seen).toEqual(["boom"]);
+    const declined = mcpExecutor(
+      async () => ({ success: true, output: "x", taskId: "x" } as AgentResult),
+      (e) => seen.push(e),
+      () => false,
+      async function* () { yield { _tag: "StreamCompleted", output: "", success: false, error: "veto", metadata: {} } as never; },
+    );
+    expect(await declined("t", { runId: "r-3" } as never)).toEqual({ output: "Agent run failed", success: false });
+    expect(seen).toEqual(["boom", "veto"]);
+  });
+
   it("the executor passes a caller-chosen runId to run() as the task id", async () => {
     const seen: (string | undefined)[] = [];
     const executor = mcpExecutor(async (_i, o) => {

@@ -22,6 +22,7 @@ import type { Readable, Writable } from 'node:stream'
 import type { AgentExecutor, McpOAuthOptions, McpResponseFormat } from '@reactive-agents/mcp-server'
 import type { AgentResult } from '../builder/types.js'
 import type { SteeringReceipt } from '../engine/steering-queue.js'
+import type { AgentStreamEvent } from '../stream-types.js'
 import { a2aResultToEffect } from './a2a-executor.js'
 import { RUN_FAILED_MESSAGE, declineMessage, reportRunError, serveRunErrorLogger } from './decline-message.js'
 
@@ -32,6 +33,14 @@ export interface ServeDeps {
         input: string,
         options?: { readonly taskId?: string; readonly signal?: AbortSignal },
     ) => Promise<AgentResult>
+    /**
+     * The agent's `runStream()`, narrowed likewise. A served call with a caller run id runs
+     * through it, because only a streamed run registers a steerable controller.
+     */
+    readonly runStream?: (
+        input: string,
+        options?: { readonly taskId?: string; readonly signal?: AbortSignal },
+    ) => AsyncIterable<AgentStreamEvent>
     /** The agent's `steer()`: queue a steering message onto a live run by id. Needed for `serveMCP({ steering: true })`. */
     readonly steer?: (runId: string, text: string) => SteeringReceipt
     /** Whether a run with this id is live now. Lets `serveMCP` refuse a caller-chosen run id that is already in use. */
@@ -137,8 +146,9 @@ export interface ServeMcpRunOptions {
      * The runtime does no authentication of its own: whoever can call the server can steer
      * any live run, so enable it only behind `token` or `oauth` (HTTP) or a trusted stdio host.
      * Only a steerable run (`runStream()` or a durable run) accepts steering; a plain `run()`
-     * answers `no-live-run`. A served `run_agent` call is a plain `run()` today, so
-     * `steer_run` reaches it only once the run path is steerable.
+     * answers `no-live-run`. A served `run_agent` call that carries a caller `runId` runs as a
+     * streamed run under that id, so `steer_run` with the same id reaches it. A call without a
+     * `runId` is a plain `run()` and cannot be steered.
      */
     readonly steering?: boolean
     /**
@@ -220,7 +230,7 @@ const jsonObjectOf = (value: unknown): Readonly<Record<string, unknown>> | undef
  * The run result carries no source list, so `sources` is not reported. The
  * server sends the heavy fields only when the call asks for them with `include`.
  */
-export const mcpStructuredOf = (result: AgentResult): NonNullable<Awaited<ReturnType<AgentExecutor>>['structured']> => {
+export const mcpStructuredOf = (result: McpRunView): NonNullable<Awaited<ReturnType<AgentExecutor>>['structured']> => {
     const unknowns = result.abstention?.missing ?? result.metadata?.outstandingCriteria
     const toolCalls = result.metadata?.toolCalls
     const receipt = jsonObjectOf(result.receipt)
@@ -244,6 +254,7 @@ export const mcpExecutor =
         run: ServeDeps['run'],
         onError: (error: unknown) => void = defaultMcpOnError,
         isRunLive: (id: string) => boolean = () => false,
+        runStream?: ServeDeps['runStream'],
     ): AgentExecutor => {
         // Ids claimed by in-flight calls, so two calls with one id cannot both pass the liveness check.
         const reserved = new Set<string>()
@@ -259,8 +270,10 @@ export const mcpExecutor =
             if (reserved.has(requested) || isRunLive(requested)) return { output: 'runId is already in use by a live run.', success: false }
             reserved.add(requested)
             try {
-                const result = await run(input, { taskId: requested, ...(context?.signal ? { signal: context.signal } : {}) })
-                return mcpOutcomeOf(result, onError)
+                const runOptions = { taskId: requested, ...(context?.signal ? { signal: context.signal } : {}) }
+                // A streamed run registers the steering controller a plain run() does not.
+                if (runStream !== undefined) return await streamedOutcomeOf(runStream(input, runOptions), requested, onError)
+                return mcpOutcomeOf(await run(input, runOptions), onError)
             } finally {
                 reserved.delete(requested)
             }
@@ -276,10 +289,42 @@ const CALLER_RUN_ID = /^[A-Za-z0-9_.:-]{1,128}$/
  */
 type McpExecutorContext = { readonly signal?: AbortSignal; readonly runId?: string } | undefined
 
-const mcpOutcomeOf = (result: AgentResult, onError: (error: unknown) => void): Awaited<ReturnType<AgentExecutor>> => {
+/** The fields of a run result an MCP outcome reads; a run result and a `StreamCompleted` event both fit. */
+type McpRunView = Pick<AgentResult, 'output' | 'success' | 'error' | 'receipt'> & {
+    readonly runId?: string
+    readonly taskId?: string
+    readonly metadata?: Pick<AgentResult['metadata'], 'toolCalls' | 'outstandingCriteria' | 'runId'>
+    readonly abstention?: { readonly reason: string; readonly missing?: readonly string[] }
+}
+
+const mcpOutcomeOf = (result: McpRunView, onError: (error: unknown) => void): Awaited<ReturnType<AgentExecutor>> => {
     if (result.success) return { output: result.output, success: true, structured: mcpStructuredOf(result) }
     if (result.error !== undefined) reportRunError(onError, result.error)
     return { output: declineMessage(result), success: false }
+}
+
+/**
+ * Drive a streamed run to its terminal event and report it as `mcpOutcomeOf` reports
+ * a `run()` result: `StreamCompleted` carries the same fields, `StreamError` is the
+ * generic failure (detail to `onError`), `StreamCancelled` a decline.
+ */
+const streamedOutcomeOf = async (
+    events: AsyncIterable<AgentStreamEvent>,
+    runId: string,
+    onError: (error: unknown) => void,
+): Promise<Awaited<ReturnType<AgentExecutor>>> => {
+    for await (const event of events) {
+        if (event._tag === 'StreamCompleted') {
+            return mcpOutcomeOf({ ...event, success: event.success ?? true, taskId: event.taskId ?? runId }, onError)
+        }
+        if (event._tag === 'StreamError') {
+            reportRunError(onError, event.cause)
+            return { output: RUN_FAILED_MESSAGE, success: false }
+        }
+        if (event._tag === 'StreamCancelled') return { output: 'Agent run cancelled', success: false }
+    }
+    reportRunError(onError, 'run stream ended without a terminal event')
+    return { output: RUN_FAILED_MESSAGE, success: false }
 }
 
 /**
@@ -376,7 +421,7 @@ export async function serveMcpFacade(
     const name = options?.name ?? deps.name
     const description = options?.description ?? defaultMcpDescription(name)
     const onError = options?.onError ?? defaultMcpOnError
-    const executor = mcpExecutor(deps.run, onError, deps.isRunLive)
+    const executor = mcpExecutor(deps.run, onError, deps.isRunLive, deps.runStream)
     const steerDep = deps.steer
     const steer = options?.steering === true && steerDep !== undefined
         ? async (runId: string, text: string) => steerDep(runId, text)

@@ -24,7 +24,9 @@ export const RUN_FAILED_MESSAGE = 'Agent run failed'
  * carries an `error`, else the partial output, else a generic decline
  * sentence. Internal error text never reaches a remote caller.
  */
-export const declineMessage = (result: AgentResult): string =>
+export const declineMessage = (
+    result: Pick<AgentResult, 'output' | 'error'> & { readonly abstention?: { readonly reason: string } },
+): string =>
     result.abstention
         ? `Agent declined to complete the task: ${result.abstention.reason}`
         : result.error !== undefined
