@@ -386,10 +386,22 @@ export type HarnessAgentEvent =
       readonly terminal: boolean;
       readonly verified: boolean;
       readonly summary: string;
+      /**
+       * Worst severity among the verdict's checks (`escalate` > `reject` > `warn` > `pass`).
+       * `verified: false` with `severity: "warn"` means "verified with warnings, never gated":
+       * readers must NOT treat it as a failure. Absent on events from producers that predate
+       * this field; then fall back to `verified`.
+       */
+      readonly severity?: "pass" | "warn" | "reject" | "escalate";
       readonly checks: readonly {
         readonly name: string;
         readonly passed: boolean;
         readonly reason?: string;
+        /**
+         * This check's severity. A `warn` check has `passed: false` but is advisory only.
+         * Absent when the producer predates the field; then derive from `passed`.
+         */
+        readonly severity?: "pass" | "warn" | "reject" | "escalate";
       }[];
       readonly timestamp: number;
     }
