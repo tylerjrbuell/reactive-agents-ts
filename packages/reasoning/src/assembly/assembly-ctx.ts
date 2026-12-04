@@ -32,6 +32,14 @@ export interface AssemblyInput {
    */
   readonly priorContext?: string;
   /**
+   * The text the system prompt's `Goal:` line renders instead of the goal event,
+   * set only when a chat run's task inlines the conversation history and the
+   * producer typed the current turn (`KernelInput.currentTurnText`, contained in
+   * the task). The history stays once, in the first user message; the goal event
+   * and everything else read the full goal. Absent: `Goal:` renders the goal.
+   */
+  readonly systemGoal?: string;
+  /**
    * D1 (Projector): the upstream meta-loop DAG nodes the projector RENDERS from.
    * All optional — absent → byte-identical pre-D1 behavior. The projector reads
    * them (never mutates): `ledger` supplies handoff entries (audit 03-F5) +

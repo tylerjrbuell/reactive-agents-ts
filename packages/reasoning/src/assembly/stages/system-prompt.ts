@@ -110,7 +110,8 @@ export const systemPromptStage = (c: AssemblyCtx): AssemblyCtx => {
     }
     add("skills", skillParts.join("\n"));
   }
-  if (goal) add("goal", `\nGoal: ${goal}`);
+  const renderedGoal = c.systemGoal ?? goal;
+  if (renderedGoal) add("goal", `\nGoal: ${renderedGoal}`);
   // F10: the standing frame and the remaining-steps line used to be pushed
   // here. They change every iteration, and everything in this string is inside
   // Anthropic's cached system block, so emitting them here invalidated the

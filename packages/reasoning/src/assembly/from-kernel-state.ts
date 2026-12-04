@@ -89,6 +89,13 @@ export function fromKernelState(
   remainingGoals?: readonly string[],
   /** `KernelInput.posture`: under `"plan"` the rendered goal is framed as plan-only (policy/plan-task-frame.ts). */
   posture?: RunPosture,
+  /**
+   * `KernelInput.currentTurnText`: the producer-typed current chat turn. When
+   * non-blank and contained in `task` (same guard as strategy-contract.ts), the
+   * system prompt's Goal line carries only this turn; the inlined history stays
+   * once in the first user message.
+   */
+  currentTurnText?: string,
 ): AssemblyInput {
   // ── 1. Seed ResultStore from scratchpad ──────────────────────────────────
   //
@@ -277,6 +284,11 @@ export function fromKernelState(
     ...(state.meta.horizonProfile === "long" ? { longHorizon: true } : {}),
   };
 
+  const systemGoal =
+    currentTurnText !== undefined && currentTurnText.trim().length > 0 && (task ?? "").includes(currentTurnText)
+      ? contentText(frameGoalForPosture(currentTurnText, posture))
+      : undefined;
+
   return {
     log,
     capability,
@@ -285,6 +297,7 @@ export function fromKernelState(
     ...(state.skillsContext ? { skillsContext: state.skillsContext } : {}),
     tools: toolsWithPolicy,
     ...(priorContext?.trim() ? { priorContext } : {}),
+    ...(systemGoal !== undefined ? { systemGoal } : {}),
     ...(harness ? { harness } : {}),
     ...dagInputs,
   };
