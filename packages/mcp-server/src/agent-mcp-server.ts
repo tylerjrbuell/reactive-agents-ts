@@ -122,7 +122,35 @@ export interface AgentMcpServerOptions {
    * to writing one line to stderr (`console.error`).
    */
   readonly onError?: (error: unknown) => void;
+  /**
+   * Opt-in. When set, the server also lists a `steer_run` tool (`{ runId, text }`) that calls this
+   * function and returns its receipt as `structuredContent`. Absent by default: the tool list is
+   * then exactly `run_agent`. Steering text becomes a user message the run acts on, so the
+   * transport's authentication (bearer or OAuth on HTTP, process trust on stdio) is the only gate;
+   * enable it only where every authenticated caller may direct the agent. Steer calls do not take a
+   * run slot.
+   */
+  readonly steer?: AgentSteerFn;
 }
+
+/**
+ * What a steer attempt reports back. Mirrors the runtime's steering receipt: `accepted: true` with
+ * the queued message `id`, or `accepted: false` with a `reason` (the runtime names them, for example
+ * `queue-full`, `too-long`, `empty`, `no-live-run`). This package passes the reason through; it does
+ * not own the list.
+ */
+export interface SteerReceipt {
+  readonly accepted: boolean;
+  readonly id?: string;
+  readonly reason?: string;
+}
+
+/**
+ * Queues a steering message (user input the live run applies at its next iteration boundary) onto
+ * the run with the given id. The runtime enforces the text length cap and the queue bound and says so
+ * in the receipt. A throw is reported to `onError`; the caller sees the generic {@link STEER_FAILED_MESSAGE}.
+ */
+export type AgentSteerFn = (runId: string, text: string) => Promise<SteerReceipt>;
 
 /** A configured MCP server exposing one agent tool. Connect it to any MCP transport. */
 export interface AgentMcpServerHandle {
@@ -136,6 +164,12 @@ export interface AgentMcpServerHandle {
 
 /** Default name of the single tool the server advertises. */
 export const DEFAULT_TOOL_NAME = "run_agent";
+
+/** Name of the optional steering tool. See {@link AgentMcpServerOptions.steer}. */
+export const STEER_TOOL_NAME = "steer_run";
+
+/** Tool error text when the steer function throws. The detail goes to `onError`. */
+export const STEER_FAILED_MESSAGE = "Steering failed";
 
 /** Default for {@link AgentMcpServerOptions.maxConcurrentRuns}. */
 export const DEFAULT_MAX_CONCURRENT_RUNS = 4;
@@ -319,6 +353,35 @@ function inputOf(args: Record<string, unknown> | undefined): string {
   return input;
 }
 
+const STEER_OUTPUT_SCHEMA: NonNullable<Tool["outputSchema"]> = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    accepted: { type: "boolean", description: "True when the message was queued for the run." },
+    id: { type: "string", description: "Id of the queued steering message, when accepted." },
+    reason: { type: "string", description: "Why the message was not queued, when rejected." },
+  },
+  required: ["accepted"],
+};
+
+/** `runId` and `text` when both are non-blank strings; otherwise an `InvalidParams` error that never echoes values. */
+function steerArgsOf(args: Record<string, unknown> | undefined): { runId: string; text: string } {
+  const runId = args?.["runId"];
+  const text = args?.["text"];
+  if (typeof runId !== "string" || runId.trim() === "") throw invalidArguments("`runId` must be a non-empty string");
+  if (typeof text !== "string" || text.trim() === "") throw invalidArguments("`text` must be a non-empty string");
+  return { runId, text };
+}
+
+/** The receipt reduced to its three known fields, so a steer function cannot leak extra data to the caller. */
+function steerStructuredOf(receipt: SteerReceipt): Record<string, unknown> {
+  return {
+    accepted: receipt.accepted === true,
+    ...(typeof receipt.id === "string" ? { id: receipt.id } : {}),
+    ...(typeof receipt.reason === "string" ? { reason: receipt.reason } : {}),
+  };
+}
+
 /**
  * One tool call's run, bounded by `runTimeoutMs`. The run's `signal` aborts when the
  * caller cancels or disconnects, and again when the budget elapses. The run slot is
@@ -455,6 +518,28 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
     },
     outputSchema: OUTPUT_SCHEMA,
   };
+  const { steer } = options;
+  if (steer !== undefined && toolName === STEER_TOOL_NAME) {
+    throw new McpServerConfigError(`toolName must not be "${STEER_TOOL_NAME}" when steer is set`);
+  }
+  const steerTool: Tool = {
+    name: STEER_TOOL_NAME,
+    title: `${options.name} steer`,
+    description:
+      "Send a steering message to a run that is still in progress. The agent reads it as a user message " +
+      "at its next iteration boundary. runId is the id of the live run. Returns accepted, plus the queued " +
+      "message id, or a reason when the message was not queued.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        runId: { type: "string", minLength: 1, description: "Id of the live run to steer." },
+        text: { type: "string", minLength: 1, description: "The steering message, in plain language." },
+      },
+      required: ["runId", "text"],
+    },
+    outputSchema: STEER_OUTPUT_SCHEMA,
+  };
+  const tools: Tool[] = steer === undefined ? [tool] : [tool, steerTool];
   const cardResource: Resource = {
     uri: AGENT_CARD_URI,
     name: "agent-card",
@@ -468,7 +553,7 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
     { capabilities: { tools: {}, resources: {} } },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [tool] }));
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
   server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: [cardResource] }));
   server.setRequestHandler(ReadResourceRequestSchema, (request) => {
     // The requested URI is caller input: never echo it back.
@@ -476,6 +561,20 @@ export function buildAgentMcpServer(options: AgentMcpServerOptions, slots: RunSl
     return { contents: [{ uri: AGENT_CARD_URI, mimeType: "application/json", text: JSON.stringify(card) }] };
   });
   server.setRequestHandler(CallToolRequestSchema, async (request, extra): Promise<CallToolResult> => {
+    if (steer !== undefined && request.params.name === STEER_TOOL_NAME) {
+      const { runId, text } = steerArgsOf(request.params.arguments);
+      try {
+        const structuredContent = steerStructuredOf(await steer(runId, text));
+        return { content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent };
+      } catch (error) {
+        try {
+          onError(error);
+        } catch {
+          // A throwing reporter must not turn a failed steer into a protocol error.
+        }
+        return textResult(STEER_FAILED_MESSAGE, true);
+      }
+    }
     // The requested name is caller input: never echo it back.
     if (request.params.name !== toolName) throw new McpError(ErrorCode.InvalidParams, "Unknown tool");
     const input = inputOf(request.params.arguments);

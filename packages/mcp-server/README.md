@@ -9,6 +9,18 @@
 
 The agent arrives as an injected executor function, so this package depends on neither the runtime nor the reasoning layer. The host sees one tool, `run_agent`, with a single `input` string argument. Its description ends with the run limits (input length, `maxConcurrentRuns`, `runTimeoutMs`). Each run is bounded by `runTimeoutMs` (default 5 minutes); a run past it gets an `Agent run timed out` tool error. The server also serves an `agent://card` resource (the `card` option, or name, description, version, tool and limits). A successful run's result is minimal by default: `structuredContent` is `answer` (plus `runId` when the executor reports it) next to the unchanged text. The caller asks for more per call with the optional `include` argument, an array of `receipt`, `tool_calls`, `sources`, `unknowns` and `extra` (the executor's `extra` record of further JSON fields; named fields win over `extra`). Only fields the executor reported appear. The optional `format` argument (`"text"` or `"json"`) overrides the server's `responseFormat` (default `"text"`) for that call: `"json"` makes the text block the JSON of `structuredContent`, so a host that reads only text can pipe it to `jq`. A bad `include` or `format` is an `InvalidParams` error. Error results stay plain text.
 
+## Steering a live run (opt-in)
+
+Pass `steer` to also list a second tool, `steer_run` with `{ runId, text }`. It calls your function and returns its receipt as `structuredContent`: `{ accepted: true, id }` or `{ accepted: false, reason }`. A refused message (for example `queue-full`, `too-long`, `empty`, `no-live-run`) is a normal result, not a tool error; the runtime owns the reasons and the length cap. A throw gives the generic "Steering failed" tool error and the detail goes to `onError`. Bad arguments are `InvalidParams`. Without `steer`, `listTools` is exactly `run_agent`.
+
+```ts
+createAgentMcpServer({ name, description, executor, steer: (runId, text) => agent.steer(runId, text) });
+```
+
+The text becomes a user message the run acts on at its next iteration boundary, and the transport's authentication (bearer or OAuth on HTTP, process trust on stdio) is the only gate. Enable it only where every authenticated caller may direct the agent. Steer calls take no run slot.
+
+Limit today: `run_agent` blocks until the run ends, and the run's id is reported only in its final `structuredContent.runId`. A caller cannot yet learn the id of a live run, so `steer_run` is useful to a host that already knows it (same process, or an id the host chose). Closing that needs the executor to accept a caller-supplied run id or report the id early.
+
 ## Install
 
 ```bash
