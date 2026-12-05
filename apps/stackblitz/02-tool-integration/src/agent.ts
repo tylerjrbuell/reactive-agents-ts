@@ -16,6 +16,11 @@
  * ToolCallCompleted event is visible: you watch the harness dispatch
  * work, not just the final answer.
  *
+ * No key? It runs keyless on the framework's built-in `test` provider:
+ * the model's turns are scripted (clearly labelled), but the crypto-price
+ * tool call is real and fetches live prices. For a real model, paste a
+ * key into .env and restart the terminal.
+ *
  * Note: all async work lives inside main() (no top-level await) so the
  * entry also loads under StackBlitz WebContainer module evaluation.
  */
@@ -24,12 +29,30 @@ import { ReactiveAgents } from "reactive-agents";
 import {
   createFinisher,
   hasKeyFor,
+  printKeylessNotice,
   printSetupGuide,
   resolveProvider,
 } from "./env-setup.ts";
 
-const provider = resolveProvider("gemini");
+// With no key in .env, the demo falls back to the keyless `test` provider.
+const provider = resolveProvider("test");
 const model = process.env.MODEL?.trim() || undefined;
+const keyless = provider === "test";
+
+/**
+ * The keyless run's model turns: one real crypto-price call, then a
+ * scripted answer that says it is scripted (it cannot read the live
+ * prices; a real model computes the portfolio from them with code-execute).
+ */
+const KEYLESS_SCENARIO = [
+  { toolCall: { name: "crypto-price", args: { coins: ["BTC", "ETH"] } } },
+  {
+    text:
+      "(Scripted answer from the keyless test provider.) The crypto-price call above " +
+      "fetched live BTC and ETH prices. With a real model, the agent now runs " +
+      "code-execute to value 2 BTC + 5 ETH and saves the result with recall.",
+  },
+];
 
 const task =
   process.env.TASK ??
@@ -43,12 +66,14 @@ async function main(): Promise<void> {
     printSetupGuide();
     return;
   }
+  if (keyless) printKeylessNotice();
 
   let builder = ReactiveAgents.create()
     .withName("tool-integration-demo")
     .withProvider(provider);
 
   if (model) builder = builder.withModel(model);
+  if (keyless) builder = builder.withTestScenario(KEYLESS_SCENARIO);
 
   const agent = await builder
     .withObservability({ verbosity: "minimal" }) // quiet framework logs - the streamed tool events below are the show
@@ -58,7 +83,7 @@ async function main(): Promise<void> {
     .build();
 
   console.log(
-    `\nProvider: ${provider}${model ? ` (${model})` : " (provider default)"}`
+    `\nProvider: ${provider}${keyless ? " (keyless, scripted answers)" : model ? ` (${model})` : " (provider default)"}`
   );
   console.log(`Task: ${task}\n`);
   console.log("Watch the harness dispatch each tool call live:\n");
@@ -116,7 +141,11 @@ async function main(): Promise<void> {
 
   await agent.dispose();
 
-  console.log(`\nTry changing TASK in Secrets to give the agent a different challenge!`);
+  console.log(
+    keyless
+      ? "\nThat was keyless mode. Paste a key into .env and restart the terminal to run a real model."
+      : "\nTry changing TASK in .env to give the agent a different challenge!"
+  );
 }
 
 main().catch((error: unknown) => {

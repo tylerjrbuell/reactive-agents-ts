@@ -7,7 +7,14 @@ type DemoName =
   | "01-hello-agent"
   | "02-tool-integration"
   | "03-strategy-demo";
-type DemoFile = "src/agent.ts" | "src/env-setup.ts" | ".env.example" | ".stackblitzrc";
+type DemoFile =
+  | "src/agent.ts"
+  | "src/env-setup.ts"
+  | ".env.example"
+  | ".stackblitzrc"
+  | "README.md"
+  | "package.json"
+  | "tsconfig.json";
 
 const DEMOS: readonly DemoName[] = [
   "01-hello-agent",
@@ -54,7 +61,70 @@ describe("StackBlitz demo defaults", () => {
 
     expect(setup).toContain("detectProvider");
     expect(setup).toContain("GOOGLE_API_KEY");
-    expect(source).toContain('const provider = resolveProvider("gemini");');
+    expect(source).toContain('const provider = resolveProvider("test");');
+  }, 15000);
+
+  // New-user audit 2026-12-05, P5-1: with no key the embed ran nothing.
+  for (const demo of DEMOS) {
+    it(`${demo} runs keyless on the test provider, labelled as scripted`, () => {
+      const source = readDemoFile(demo, "src/agent.ts");
+
+      expect(source).toContain('const provider = resolveProvider("test");');
+      expect(source).toContain('const keyless = provider === "test";');
+      expect(source).toContain("if (keyless) printKeylessNotice();");
+      expect(source).toMatch(/if \(keyless\) builder = builder\.withTestScenario\(/);
+      expect(source).toContain("(Scripted answer from the keyless test provider.)");
+    }, 15000);
+  }
+
+  it("keeps the shared setup module identical across demos, with the keyless notice", () => {
+    const first = readDemoFile("01-hello-agent", "src/env-setup.ts");
+    for (const demo of DEMOS) expect(readDemoFile(demo, "src/env-setup.ts")).toBe(first);
+    expect(first).toContain('if (provider === "test") return true;');
+    expect(first).toContain("KEYLESS MODE");
+    expect(first).toContain("SCRIPTED");
+  }, 15000);
+
+  // P5-2/P5-3: one key instruction (.env, created by prestart), no "Secrets"
+  // panel, and the embed does not open a .env that does not exist yet.
+  it("gives one key instruction: .env, never StackBlitz Secrets", () => {
+    for (const demo of DEMOS) {
+      for (const file of ["src/agent.ts", "src/env-setup.ts", ".env.example", "README.md"] as const) {
+        expect({ demo, file, secrets: readDemoFile(demo, file).includes("Secrets") }).toEqual({
+          demo,
+          file,
+          secrets: false,
+        });
+      }
+      const config = JSON.parse(readDemoFile(demo, ".stackblitzrc")) as { openFile?: string };
+      expect(config.openFile?.split(",")).not.toContain(".env");
+    }
+  }, 15000);
+
+  // P5-6/P5-7: editor typecheck needs node types; .env loads in code, so no
+  // Node 22.9+ `--env-file-if-exists` flag; npm-only deps (never workspace:*).
+  it("package.json: @types/node, no env-file flag, no workspace deps", () => {
+    for (const demo of DEMOS) {
+      const raw = readDemoFile(demo, "package.json");
+      const pkg = JSON.parse(raw) as {
+        scripts: Record<string, string>;
+        devDependencies: Record<string, string>;
+      };
+      expect(pkg.devDependencies["@types/node"]).toBeDefined();
+      expect(pkg.scripts.start).toBe("npx tsx src/agent.ts");
+      expect(raw).not.toContain("workspace:");
+      expect(JSON.parse(readDemoFile(demo, "tsconfig.json")).compilerOptions.types).toEqual(["node"]);
+    }
+    expect(readDemoFile("01-hello-agent", "src/env-setup.ts")).toContain("loadDotEnv();");
+  }, 15000);
+
+  // P5-5: IterationProgress arrives after an iteration ends; the hello demo
+  // prints the iteration header before the first token, once.
+  it("hello demo prints the iteration header before the tokens", () => {
+    const hello = readDemoFile("01-hello-agent", "src/agent.ts");
+
+    expect(hello).toContain("if (!headerShown) {");
+    expect(hello).not.toContain("] ${event.status}");
   }, 15000);
 
   it("streams live execution instead of a blocking run", () => {
@@ -143,7 +213,7 @@ describe("StackBlitz demo defaults", () => {
 
   it("uses explicit .ts import extensions so plain node can run the entry", () => {
     // Lets the demos run under Node's native type-stripping
-    // (node --env-file-if-exists=.env src/agent.ts) as a tsx fallback.
+    // (node src/agent.ts; env-setup.ts loads .env) as a tsx fallback.
     // (The shared-setup assertion above already pins the .ts extension;
     // this guards against a bare "./env-setup" slipping back in.)
     for (const demo of DEMOS) {

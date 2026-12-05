@@ -6,12 +6,16 @@ that grades *how* the answer was produced.
 
 ## Run it
 
-1. Open the **`.env`** tab.
+It starts on its own. With no key it runs in **keyless mode**: the
+framework's built-in `test` provider gives scripted answers (no model is
+called, and the output says so), while the agent, stream and receipt are real.
+
+To run a real model:
+
+1. Open **`.env`** in the file tree (the first start creates it from `.env.example`).
 2. Paste a key (any one works, Gemini is free-tier): `GOOGLE_API_KEY=...`
    from <https://ai.google.dev>. The demo auto-detects the provider.
 3. Click the **restart** (arrow) button in the terminal.
-
-No key? It prints setup instructions and exits cleanly -- nothing breaks.
 
 ## What you're watching
 

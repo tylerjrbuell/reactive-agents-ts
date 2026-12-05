@@ -1,5 +1,5 @@
 {
   "installDependencies": true,
   "startCommand": "npm start",
-  "openFile": "README.md,.env,src/agent.ts"
+  "openFile": "README.md,src/agent.ts"
 }

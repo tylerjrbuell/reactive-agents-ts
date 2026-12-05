@@ -3,9 +3,31 @@
  *
  * Each StackBlitz demo is a standalone npm project, so this file is
  * copied into every demo rather than shared via a workspace dependency.
+ * The copies stay byte-identical (pinned by tests/stackblitz-defaults.test.ts).
  */
 
+import { existsSync, readFileSync } from "node:fs";
+
+/**
+ * Load `.env` (created from .env.example by `npm start`'s prestart step)
+ * into process.env. Done in code rather than with Node's
+ * `--env-file-if-exists` flag, which needs Node 22.9+. Variables already
+ * set in the environment win over the file.
+ */
+function loadDotEnv(path = ".env"): void {
+  if (!existsSync(path)) return;
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (!match || line.trimStart().startsWith("#")) continue;
+    const [, name, raw] = match;
+    const value = raw.replace(/^(["'])(.*)\1$/, "$2");
+    if (process.env[name] === undefined) process.env[name] = value;
+  }
+}
+loadDotEnv();
+
 export type ProviderName =
+  | "test"
   | "gemini"
   | "anthropic"
   | "openai"
@@ -29,6 +51,7 @@ const PROVIDER_KEYS: ReadonlyArray<readonly [ProviderName, string]> = [
 ];
 
 const KNOWN_PROVIDERS: readonly string[] = [
+  "test",
   "gemini",
   "anthropic",
   "openai",
@@ -63,17 +86,41 @@ export function resolveProvider(fallback: ProviderName): ProviderName {
 
 /** True when the selected provider can actually run. */
 export function hasKeyFor(provider: ProviderName): boolean {
+  if (provider === "test") return true; // keyless: scripted answers, no model call
   if (provider === "ollama") return true; // local tunnel: no key needed
   const varName = PROVIDER_KEYS.find(([name]) => name === provider)?.[1];
   return varName !== undefined && realKey(process.env[varName]);
 }
 
-/** Friendly banner shown when no usable provider is configured. */
+/** The one place to put a key: `.env` (created from .env.example on first start). */
+const KEY_STEPS = `  Open .env in the file tree, paste ONE key after the =, e.g.
+    GOOGLE_API_KEY=...   (free tier at ai.google.dev)
+  then restart the terminal (the circular-arrow icon).
+  .env.example lists every supported key.`;
+
+/**
+ * Printed before a keyless run: no key was found, so the demo runs the
+ * framework's built-in `test` provider with scripted answers.
+ */
+export function printKeylessNotice(): void {
+  console.log(`
+================================================
+  KEYLESS MODE: no API key found, so this run uses the
+  built-in \`test\` provider. Its answers are SCRIPTED (no
+  model is called); the agent, its tool calls, the stream
+  and the receipt are real.
+
+  To run a real model:
+${KEY_STEPS}
+================================================`);
+}
+
+/** Shown when PROVIDER names a provider whose key is missing. */
 export function printSetupGuide(): void {
   console.log(`
 ================================================
-  No provider configured. Add ONE of these in
-  StackBlitz Secrets (Settings icon, left sidebar):
+  PROVIDER=${process.env.PROVIDER ?? ""} is set, but its key is missing.
+${KEY_STEPS}
 
   GOOGLE_API_KEY     -> ai.google.dev         (free tier, recommended)
   ANTHROPIC_API_KEY  -> console.anthropic.com
@@ -82,8 +129,8 @@ export function printSetupGuide(): void {
   XAI_API_KEY        -> console.x.ai
   LITELLM_BASE_URL   -> any OpenAI-compatible endpoint (40+ models)
 
-  The demo auto-detects which provider you set. Force one with
-  PROVIDER= if you have several keys in your environment.
+  Or remove the PROVIDER line: the demo then detects the key
+  you set, or runs keyless.
 
   Local Ollama (Chrome) needs an HTTPS tunnel - WebContainer
   localhost is NOT your machine. On your host run:

@@ -1,11 +1,10 @@
 # Stackblitz projects resolve from npm registry — local installs are dev-only
 node_modules/
 
-# Re-include the placeholder .env so it ships in the GitHub repo the
-# Stackblitz embed imports (root .gitignore excludes all .env). These
-# contain blank keys only — never paste real keys into a tracked .env.
-!.env
-!*/.env
+# No .env is tracked (the root .gitignore excludes it and the pre-commit
+# hook refuses any staged .env). `npm start`'s prestart step creates each
+# demo's .env from its tracked .env.example, so a local .env may hold a
+# real key: keep it ignored.
 package-lock.json
 yarn.lock
 pnpm-lock.yaml

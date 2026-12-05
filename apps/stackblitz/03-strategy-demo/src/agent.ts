@@ -14,8 +14,11 @@
  * with the REMAINING budget). A run that crosses its limit stops launching
  * work and ships an honest partial instead of silently overspending.
  *
- * Setup: add a key in StackBlitz Secrets (GOOGLE_API_KEY recommended -
- * free tier at ai.google.dev). See .env.example for all options.
+ * No key? It runs keyless on the framework's built-in `test` provider
+ * (scripted model turns, clearly labelled): the strategies, budgets and
+ * comparison are real, the answers are not. For a real model, open .env,
+ * paste a key (GOOGLE_API_KEY recommended - free tier at ai.google.dev)
+ * and restart the terminal. See .env.example for all options.
  *
  * Note: all async work lives inside main() (no top-level await) so the
  * entry also loads under StackBlitz WebContainer module evaluation.
@@ -25,6 +28,7 @@ import { ReactiveAgents } from "reactive-agents";
 import {
   createFinisher,
   hasKeyFor,
+  printKeylessNotice,
   printSetupGuide,
   resolveProvider,
 } from "./env-setup.ts";
@@ -36,8 +40,31 @@ type Strategy =
   | "reflexion"
   | "adaptive";
 
-const provider = resolveProvider("gemini");
+// With no key in .env, the demo falls back to the keyless `test` provider.
+const provider = resolveProvider("test");
 const model = process.env.MODEL?.trim() || undefined;
+const keyless = provider === "test";
+
+const SCRIPTED_ANSWER =
+  "(Scripted answer from the keyless test provider.) 1. Roll back the deploy: " +
+  "if timeouts stop, the cause is in the change. 2. Diff config and env between " +
+  "builds. 3. Check the slowest downstream call in the traces.";
+
+/**
+ * The keyless run's model turns for one strategy. plan-execute-reflect
+ * (and adaptive, which routes this task there) first asks the model for a
+ * JSON plan, so their script starts with one.
+ */
+function keylessScenario(strategy: Strategy) {
+  const plan = {
+    json: {
+      steps: [{ title: "Draft the plan", instruction: "Write the 3-step debugging plan", type: "analysis" }],
+    },
+  };
+  return strategy === "plan-execute-reflect" || strategy === "adaptive"
+    ? [plan, { text: SCRIPTED_ANSWER }]
+    : [{ text: SCRIPTED_ANSWER }];
+}
 
 const STRATEGIES: Strategy[] = ["reactive", "plan-execute-reflect", "adaptive"];
 const strategies: Strategy[] = process.env.STRATEGIES?.trim()
@@ -75,6 +102,7 @@ async function runWithStrategy(strategy: Strategy): Promise<RunResult> {
     .withProvider(provider);
 
   if (model) builder = builder.withModel(model);
+  if (keyless) builder = builder.withTestScenario(keylessScenario(strategy));
 
   const agent = await builder
     .withObservability({ verbosity: "minimal" }) // three parallel runs - keep the shared terminal readable
@@ -119,9 +147,10 @@ async function main(): Promise<void> {
     printSetupGuide();
     return;
   }
+  if (keyless) printKeylessNotice();
 
   console.log(
-    `\nProvider: ${provider}${model ? ` (${model})` : " (provider default)"}`
+    `\nProvider: ${provider}${keyless ? " (keyless, scripted answers)" : model ? ` (${model})` : " (provider default)"}`
   );
   console.log(`Task: ${task}`);
   console.log(`Comparing: ${strategies.join(" vs ")}`);
@@ -162,7 +191,9 @@ async function main(): Promise<void> {
     `Most token-efficient: ${cheapest.strategy} (${cheapest.tokens.toLocaleString()} tokens)`
   );
   console.log(
-    "\nTry STRATEGIES=reactive,tree-of-thought or BUDGET_TOKENS=10000 in Secrets."
+    keyless
+      ? "\nThat was keyless mode. Paste a key into .env and restart the terminal to run a real model."
+      : "\nTry STRATEGIES=reactive,tree-of-thought or BUDGET_TOKENS=10000 in .env."
   );
 }
 
