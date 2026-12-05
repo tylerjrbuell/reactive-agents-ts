@@ -17,7 +17,7 @@
 ## What's different about Reactive Agents
 
 - **The same code runs on a local or a hosted model.** A 4B Ollama model or Claude, GPT or Gemini: only the model line changes. Per-model context profiles, tool-call healing ([`packages/tools/src/healing`](https://github.com/tylerjrbuell/reactive-agents-ts/tree/main/packages/tools/src/healing)), output verification and a single exit gate ([`terminate.ts`](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/packages/reasoning/src/kernel/loop/terminate.ts)) do the adapting. [See the demo](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/local-vs-frontier.ts).
-- **A receipt for every run.** Each run returns a record of what it used and did (tools called, deliverables, what the harness changed, how it ended) with a verdict on its evidence trail. Ed25519 signing is off by default: add `.withReceiptSigning()` or set `RA_RECEIPT_KEY`. [Receipt schema](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/packages/core/src/types/receipt.ts).
+- **A receipt for every run.** Each run returns a record of what it used and did (tools called, deliverables, what the harness changed, how it ended) with a verdict on its evidence trail. Ed25519 signing is off by default: add `.withReceiptSigning({ privateKeyJwk })` or set `RA_RECEIPT_KEY`. [Receipt schema](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/packages/core/src/types/receipt.ts).
 - **Failed runs explain themselves.** Every run writes a trace, and `rax diagnose cause <runId>` names why it failed. Each of the 12 lifecycle phases of a run ([`packages/runtime/src/engine`](https://github.com/tylerjrbuell/reactive-agents-ts/tree/main/packages/runtime/src/engine)) has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax diagnose](https://docs.reactiveagents.dev/reference/cli/diagnose/) · [Snapshot & replay](https://docs.reactiveagents.dev/features/snapshot-replay/).
 - **Runs can survive a crash.** Opt in with `.withDurableRuns()`: the run checkpoints each step and a fresh process resumes it. [Durable execution](https://docs.reactiveagents.dev/guides/durable-execution/) · [demo](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/apps/examples/src/demos/durable-resume.ts).
 - **Quiet and private by default.** No telemetry unless you opt in (`DO_NOT_TRACK` always wins), and output is quiet when piped. Memory, guardrails, cost routing and durability run only when you add them with a `.with*()` call ([builder](https://github.com/tylerjrbuell/reactive-agents-ts/blob/main/packages/runtime/src/builder.ts)). Reactive Intelligence, the harness layer that watches entropy and progress signals and intervenes, is on by default and sends no data anywhere. [Observability](https://docs.reactiveagents.dev/features/observability/).
@@ -31,7 +31,15 @@ Bun >= 1.1.0 is recommended (native SQLite, subprocess and HTTP APIs). Node.js 2
 
 ```bash
 bun add reactive-agents
-# or: npm install reactive-agents
+```
+
+Or with Node.js 22.5+:
+
+```bash
+npm init -y
+npm pkg set type=module    # the example uses top-level await
+npm install reactive-agents
+npm install -D tsx typescript   # run a file with: npx tsx index.ts
 ```
 
 ## Quick start
@@ -55,10 +63,11 @@ const agent = await createAgent({
 const result = await agent.run("Summarize the latest research on retrieval-augmented generation");
 
 console.log(result.output);
-console.log(result.metadata); // { duration, cost, tokensUsed, stepsCount, strategyUsed }
+const { duration, cost, tokensUsed, stepsCount, strategyUsed } = result.metadata;
+console.log({ duration, cost, tokensUsed, stepsCount, strategyUsed });
 ```
 
-`effect` is a dependency. If you import from `effect` in your own code, install it explicitly: `bun add effect`.
+`effect` is a peer dependency. If you import from `effect` in your own code, install it explicitly: `bun add effect` (or `npm install effect`).
 
 Run a local model with the same code:
 
