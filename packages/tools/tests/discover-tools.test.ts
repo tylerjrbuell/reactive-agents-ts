@@ -260,6 +260,37 @@ describe("discover-tools handler — disclosure budget", () => {
     expect([...discovered].sort()).toEqual(["svc-op-4", "svc-op-7"]);
   });
 
+  it("a sanitized wire name (/ became _) loads the canonical tool", async () => {
+    const mcp: DiscoverableTool = { name: "srv/do-thing", description: "Does the thing remotely.", parameters: [] };
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({ getAllToolDefinitions: () => [...BIG, mcp], discoveredRef });
+    const out = String(await Effect.runPromise(handler({ query: "srv_do-thing" })));
+    expect(out).toStartWith('Top 1 TOOLS matching "srv_do-thing"');
+    expect([...(await Effect.runPromise(Ref.get(discoveredRef)))]).toEqual(["srv/do-thing"]);
+  });
+
+  it("an exactly named tool larger than schemaBudget still loads in full", async () => {
+    const huge: DiscoverableTool = {
+      name: "srv/huge",
+      description: "Huge schema. " + "x".repeat(2000),
+      parameters: [{ name: "p", type: "string", required: true }],
+    };
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({
+      getAllToolDefinitions: () => [...BIG, huge],
+      discoveredRef,
+      schemaBudget: 10,
+      getTaskRelevantTools: () => [BIG[0]!.name, BIG[1]!.name],
+    });
+    const out = String(await Effect.runPromise(handler({ query: "srv_huge svc-op-3" })));
+    const discovered = await Effect.runPromise(Ref.get(discoveredRef));
+    expect(discovered.has("srv/huge")).toBe(true);
+    expect(discovered.has("svc-op-3")).toBe(true);
+    expect(out).toContain("- srv/huge(p: string)");
+    // budget still bounds ranked extras
+    expect(discovered.has(BIG[0]!.name)).toBe(false);
+  });
+
   // The kernel catalog carries the offered meta tools, so one outside the
   // catalog is not offered this run: the answer must say it cannot be called.
   it("a query naming a meta tool the run does not offer: 'cannot be called', no catalog dump", async () => {

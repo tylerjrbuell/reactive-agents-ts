@@ -282,7 +282,7 @@ export const makeDiscoverToolsHandler =
 
       const matches = confident.map((r) => r.tool);
       const appendix = taskRelevantAppendix(state, all, matches);
-      const loaded = yield* disclose(state, [...matches, ...appendix]);
+      const loaded = yield* disclose(state, [...matches, ...appendix], exactlyNamed(all, query));
       const loadedAppendix = appendix.filter((t) => loaded.has(t.name));
       const lines = [
         `Top ${matches.length} TOOLS matching "${query}" (callable functions — invoke by name with arguments):`,
@@ -326,21 +326,55 @@ function estimateSchemaTokens(t: DiscoverableTool): number {
 function disclose(
   state: DiscoverToolsState,
   candidates: readonly DiscoverableTool[],
+  exact: ReadonlySet<string> = new Set(),
 ): Effect.Effect<ReadonlySet<string>> {
   const cap = disclosureCap(state);
   const picked: DiscoverableTool[] = [];
   const names = new Set<string>();
   let spent = 0;
-  for (const t of candidates) {
+  // Tools the query names exactly load first and in full: the model asked for
+  // them by name, so the schema budget bounds only the ranked extras.
+  const ordered = [
+    ...candidates.filter((t) => exact.has(t.name)),
+    ...candidates.filter((t) => !exact.has(t.name)),
+  ];
+  for (const t of ordered) {
     if (names.has(t.name)) continue;
     if (picked.length >= cap) break;
-    const cost = estimateSchemaTokens(t);
-    if (state.schemaBudget !== undefined && picked.length > 0 && spent + cost > state.schemaBudget) break;
+    if (!exact.has(t.name)) {
+      const cost = estimateSchemaTokens(t);
+      if (state.schemaBudget !== undefined && picked.length > 0 && spent + cost > state.schemaBudget) break;
+      spent += cost;
+    }
     picked.push(t);
     names.add(t.name);
-    spent += cost;
   }
   return Effect.as(markDiscovered(state, picked), names);
+}
+
+/**
+ * Wire form of a tool name: providers reject characters outside
+ * `[a-zA-Z0-9_-]`, so the model sees `server/tool` as `server_tool`. Same rule
+ * as the kernel's sanitizeToolName (tools cannot import reasoning).
+ */
+function wireName(name: string): string {
+  return name.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+/** Query pieces: whole query plus whitespace/comma separated tokens, lowercased. */
+function queryPieces(query: string): readonly string[] {
+  const q = query.toLowerCase();
+  return [q, ...q.split(/[\s,]+/).filter((t) => t.length > 0)];
+}
+
+/** Names of catalog tools the query names exactly, by canonical or wire name. */
+function exactlyNamed(tools: readonly DiscoverableTool[], query: string): ReadonlySet<string> {
+  const pieces = new Set(queryPieces(query));
+  return new Set(
+    tools
+      .filter((t) => pieces.has(t.name.toLowerCase()) || pieces.has(wireName(t.name).toLowerCase()))
+      .map((t) => t.name),
+  );
 }
 
 /** A loaded tool with its parameters, any other as one index line with no schema. */
@@ -431,6 +465,8 @@ function rankByQuery(
     // A query token that IS the tool name ("notion-search notion-fetch")
     // loads it like a whole-query name hit.
     else if (tokens.includes(name)) score += 5;
+    // The wire form (`/` -> `_`) is what the model sees and echoes back.
+    else if (tokens.includes(wireName(name)) || q === wireName(name)) score += 5;
     if (desc.includes(q)) score += 3;
     for (const tok of tokens) {
       if (name.includes(tok) || desc.includes(tok)) score += 1;
