@@ -25,6 +25,7 @@ import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { isThinkingRunawayRetry } from "./thinking-runaway.js";
 import { sanitizeToolName } from "../attend/context-utils.js";
 import { buildContextAttribution, buildToolSchemaManifest, newLlmCallId, type ThinkAttribution } from "./context-attribution.js";
+import { shippedMcpTools, toolTraceFields } from "./tool-surface-change.js";
 import type { CompletionRequest, LLMMessage } from "@reactive-agents/llm-provider";
 
 /** Meta-tools the harness depends on — never shed by the head-truncation ladder. */
@@ -280,6 +281,14 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
     // computed above — the SAME ones the request is built from.
     const shippedTools = wireTools.length > 0 && context.toolCallingDriver.mode !== "text-parse" ? wireTools : [];
     const shippedNames = shippedTools.map((t) => t.name);
+    // Tool-surface trace fields: computed BEFORE emitWireRequest overwrites lastShippedTools.
+    const toolTrace = yield* toolTraceFields({
+      previous: state.meta.lastShippedTools,
+      current: shippedNames,
+      provenance: params.toolProvenance ?? new Map(),
+      previousMcp: state.meta.lastShippedMcpTools,
+      toolIndexText: params.attribution?.systemParts.find((p) => p.section === "tool-index")?.text,
+    });
     state = yield* emitWireRequest(state, {
       provider: input.providerName,
       numCtxSent: demandNumCtx,
@@ -304,7 +313,7 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
     const attribution = params.attribution
       ? buildContextAttribution(firstRequest ? params.attribution : { ...params.attribution, changes: [] }, wireMessages, wireTokenizerFamily)
       : undefined;
-    state = transitionState(state, { meta: { ...state.meta, llmCallId: callId, lastToolSchemaHash: toolSchemas.hash } });
+    state = transitionState(state, { meta: { ...state.meta, llmCallId: callId, lastToolSchemaHash: toolSchemas.hash, lastShippedMcpTools: shippedMcpTools(shippedNames, params.toolProvenance ?? new Map()) } });
 
     const llmStreamEffect = gatewayStream(llm, gatewayIntent, {
       messages: wireMessages,
@@ -320,6 +329,7 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
         callId,
         toolSchemas,
         ...(attribution ? { context: attribution } : {}),
+        ...toolTrace,
       },
       ...(demandNumCtx !== undefined ? { numCtx: demandNumCtx } : {}),
       // TextParseDriver: pass empty tools array — constrained providers (Anthropic/OpenAI)

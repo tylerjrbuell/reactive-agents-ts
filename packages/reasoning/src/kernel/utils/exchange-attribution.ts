@@ -11,7 +11,7 @@ import type { LLMTraceContext } from "@reactive-agents/llm-provider";
 export const newLlmCallId = (): string => ulid();
 
 /** The `traceContext` fields an exchange carries verbatim. */
-export type ExchangeAttribution = Pick<LLMTraceContext, "callId" | "contextWindow" | "toolSchemas" | "context">;
+export type ExchangeAttribution = Pick<LLMTraceContext, "callId" | "contextWindow" | "toolSchemas" | "context" | "toolIndex" | "toolSurfaceChange">;
 
 /**
  * The present attribution fields of `src`, for spreading onto the published
@@ -24,5 +24,7 @@ export function exchangeAttribution(src: ExchangeAttribution): ExchangeAttributi
     ...(src.contextWindow !== undefined ? { contextWindow: src.contextWindow } : {}),
     ...(src.toolSchemas !== undefined ? { toolSchemas: src.toolSchemas } : {}),
     ...(src.context !== undefined ? { context: src.context } : {}),
+    ...(src.toolIndex !== undefined ? { toolIndex: src.toolIndex } : {}),
+    ...(src.toolSurfaceChange !== undefined ? { toolSurfaceChange: src.toolSurfaceChange } : {}),
   };
 }
