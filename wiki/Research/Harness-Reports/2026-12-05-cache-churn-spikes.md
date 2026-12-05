@@ -95,3 +95,17 @@ Not separated here: whether `discover-tools` explicit loads vs allocator re-sele
 5. Cheap pre-ablation fixes with no tool-order change: raise the 4000-char `systemPrompt` recording cap or record `toolIndexText` separately, and record the change trigger with `toolSchemaNames`, so the next spike can name causes instead of inferring.
 
 Ollama: no cache fields exist, so Ollama KV-prefix reuse cannot be measured from these traces; its churn counts (63 of 73 insert-mid) show the same pattern but their cost is prefill time, a separate question.
+
+## Decision (2026-12-05)
+
+- C1 as append-only order: dropped. Pure appends cached 0.140 (n=9 cloud pairs) against 0.711 on an unchanged tool surface and 0.077 on a changed one. Order alone does not recover the cache.
+- Loading discovered tool schemas through the message thread: rejected. Native function calling only accepts calls to tools declared in the tools array, so an undeclared schema cannot be called.
+- Stable per-run tool set (with tool choice or masking instead of removal on withheld calls): deferred to 0.20.3+. It fights discovery, and its ceiling is +7.9pp of cloud cached share (0.632 to 0.711), from an association only (n=27 changed vs n=221 unchanged pairs), not a causal measurement.
+- Order of work: instrument first, so a later A/B can attribute cost to a cause.
+
+### Instrument fixes status
+
+- (a) Gemini absent cache count: `cachedInputTokens` in `packages/trace/src/context-attribution.ts` now reads an absent `cacheReadTokensIn` as 0 for provider `gemini` when `tokensIn` is reported. Evidence: the Gemini caching guide reads `usage_metadata.cached_content_token_count or 0`, and the API reference types it as an optional integer. No page states "omitted on a miss" in those words, so the omission is inferred from that plus proto3 JSON omitting zero. Ollama stays undefined (never reports). Done, tested.
+- (b) tool index recorded separately from the 4000-char `systemPrompt` cap: the producer is `packages/reasoning/src/kernel/utils/diagnostics.ts` (`truncate(args.systemPrompt, SYSTEM_PROMPT_MAX)` in the llm-exchange builder, about line 576), not trace. Needs the reasoning owner. Not done.
+- (c) `toolSurfaceChange` trigger beside `toolSchemaNames`: the trigger is known only in the kernel where the tool surface resolves (`think.ts`, discover-tools, allocator, MCP load), not derivable in the reader. Needs the reasoning owner to emit it; then trace adds the optional field and reader. Not done: a trace field with no producer would be write-only.
+- `buildToolIndexText` (`packages/reasoning/src/kernel/capabilities/reason/tool-index-disclosure.ts`, called at `think.ts:544`): YES, it changes the system prompt when the tool surface changes. `toolIndexText` is pushed into the system prompt parts whenever the allocator's `index` set is non-empty and no index stubs are used, so an allocator change rewrites the system string and invalidates the cache beyond the tools array.

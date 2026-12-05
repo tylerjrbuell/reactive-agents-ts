@@ -138,10 +138,21 @@ export function exchangePurpose(e: LLMExchangeEvent): LlmCallPurpose | "unknown"
  * Input tokens served from the provider's prompt cache. `undefined` means the
  * provider did not report a cache count (Ollama never does), which is NOT the
  * same as 0 hits: callers must not default it to 0 in a billed-token sum.
+ *
+ * Exception: Gemini. Its `usageMetadata.cachedContentTokenCount` is an
+ * integer field that the API leaves out when nothing was served from cache
+ * (proto3 JSON omits zero; the official caching guide reads it as
+ * `usage_metadata.cached_content_token_count or 0`). So for provider
+ * `"gemini"` with a reported `tokensIn`, an absent count is a real 0 miss,
+ * not "unreported". Without this, cache-miss calls drop out of a cached-share
+ * denominator and inflate the share.
+ * https://ai.google.dev/gemini-api/docs/caching
  */
 export function cachedInputTokens(e: LLMExchangeEvent): number | undefined {
   const n = e.response.cacheReadTokensIn
-  return typeof n === "number" ? n : undefined
+  if (typeof n === "number") return n
+  if (e.provider === "gemini" && typeof e.response.tokensIn === "number") return 0
+  return undefined
 }
 
 /** Section sizes after {@link apportionSectionTokens}. */

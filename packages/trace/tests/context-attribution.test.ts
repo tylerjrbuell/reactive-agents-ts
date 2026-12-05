@@ -162,6 +162,13 @@ describe("context attribution readers", () => {
     expect(cachedInputTokens(ex({}))).toBeUndefined();
   }, 15000);
 
+  it("cachedInputTokens counts an absent Gemini count as 0, but never for Ollama or a missing tokensIn", () => {
+    expect(cachedInputTokens(ex({ provider: "gemini", response: { content: "", tokensIn: 100 } }))).toBe(0);
+    expect(cachedInputTokens(ex({ provider: "gemini", response: { content: "", tokensIn: 100, cacheReadTokensIn: 40 } }))).toBe(40);
+    expect(cachedInputTokens(ex({ provider: "gemini", response: { content: "" } }))).toBeUndefined();
+    expect(cachedInputTokens(ex({ provider: "ollama", response: { content: "", tokensIn: 100 } }))).toBeUndefined();
+  }, 15000);
+
   it("exchangePurpose returns the stamped purpose", () => {
     expect(exchangePurpose(ex({ purpose: "think" }))).toBe("think");
   }, 15000);
