@@ -11,8 +11,10 @@ import {
 } from "../src/providers/ollama-ctx-preflight.js";
 
 const target = { model: "qwen3:14b", endpoint: "http://localhost:11434/" };
-const psResponse = (models: unknown[], ok = true): typeof fetch =>
-  (async () => ({ ok, json: async () => ({ models }) }) as Response) as unknown as typeof fetch;
+type FetchDouble = (input: string, init?: RequestInit) => Promise<Response>;
+const jsonResponse = (body: unknown, ok = true): Response =>
+  new Response(JSON.stringify(body), { status: ok ? 200 : 500 });
+const psResponse = (models: unknown[], ok = true): FetchDouble => async () => jsonResponse({ models }, ok);
 
 type Warn = Record<string, string | number>;
 
@@ -45,20 +47,20 @@ describe("Ollama loaded-context preflight", () => {
 
   it("re-probes until the model is loaded", async () => {
     let calls = 0;
-    const f = (async () => {
+    const f: FetchDouble = async () => {
       calls += 1;
       const models = calls < 2 ? [] : [{ name: "qwen3:14b", context_length: 2048 }];
-      return { ok: true, json: async () => ({ models }) } as Response;
-    }) as unknown as typeof fetch;
+      return jsonResponse({ models });
+    };
     const r = await runOllamaCtxPreflight(8192, target, { fetchImpl: f, delaysMs: [0, 0, 0], onWarn: () => {} });
     expect(r).toBe("mismatch");
     expect(calls).toBe(2);
   });
 
   it("never throws: fetch failure, non-OK and missing context_length give 'unknown'", async () => {
-    const boom = (async () => {
+    const boom: FetchDouble = async () => {
       throw new Error("refused");
-    }) as unknown as typeof fetch;
+    };
     expect(await runOllamaCtxPreflight(8192, target, { fetchImpl: boom, delaysMs: [0] })).toBe("unknown");
     expect(await runOllamaCtxPreflight(8192, target, { fetchImpl: psResponse([], false), delaysMs: [0] })).toBe("unknown");
     expect(
@@ -68,10 +70,10 @@ describe("Ollama loaded-context preflight", () => {
 
   it("watchOllamaLoadedCtx passes num_ctx through and checks once per triple", async () => {
     let calls = 0;
-    const f = (async () => {
+    const f: FetchDouble = async () => {
       calls += 1;
-      return { ok: true, json: async () => ({ models: [{ name: "qwen3:14b", context_length: 99999 }] }) } as Response;
-    }) as unknown as typeof fetch;
+      return jsonResponse({ models: [{ name: "qwen3:14b", context_length: 99999 }] });
+    };
     const opts = { fetchImpl: f, delaysMs: [0] };
     expect(watchOllamaLoadedCtx(4096, target, opts)).toBe(4096);
     expect(watchOllamaLoadedCtx(4096, target, opts)).toBe(4096);

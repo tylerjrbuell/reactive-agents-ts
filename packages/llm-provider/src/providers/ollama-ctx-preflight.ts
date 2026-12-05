@@ -26,7 +26,7 @@ export interface OllamaCtxPreflightTarget {
 
 /** Test seams; production callers pass none. */
 export interface OllamaCtxPreflightOptions {
-    readonly fetchImpl?: typeof fetch
+    readonly fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>
     /** Waits (ms) before each /api/ps probe; a not-yet-loaded model is re-probed. */
     readonly delaysMs?: ReadonlyArray<number>
     /** Per-probe timeout (ms). */
