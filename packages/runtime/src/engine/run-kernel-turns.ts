@@ -47,12 +47,21 @@ export type PassTurnsOptions = {
 
 /** The slice of a pass's metadata the resumed count reads. */
 export interface PassTurnsSourceWithCalls extends PassTurnsSource {
+  /** The pass's steps; a `pending-batch` intervention marks a dropped final tool batch. */
+  readonly steps?: ReadonlyArray<{ readonly metadata?: object }>;
   readonly metadata?: {
     readonly kernelIterations?: number;
     readonly llmCalls?: number;
     readonly awaitingApprovalFor?: unknown;
     readonly awaitingInteractionFor?: unknown;
   };
+}
+
+/** True when a step's metadata carries the kernel's `pending-batch` intervention. */
+function stepIsPendingBatch(metadata: object | undefined): boolean {
+  if (metadata === undefined) return false;
+  const intervention: unknown = Reflect.get(metadata, "intervention");
+  return typeof intervention === "object" && intervention !== null && Reflect.get(intervention, "actor") === "pending-batch";
 }
 
 /**
@@ -71,7 +80,10 @@ export function passKernelTurns(
   const calls = pass?.metadata?.llmCalls;
   // A pass that paused at a gate has also made a call its `iteration` has not counted.
   const paused = pass?.metadata?.awaitingApprovalFor !== undefined || pass?.metadata?.awaitingInteractionFor !== undefined;
-  const countCalls = options?.resumed === true || paused;
+  // A pass whose last think proposed a tool batch that was dropped (the kernel's
+  // `pending_batch` rule) made a model call that `iteration` never counted.
+  const dropped = pass?.steps?.some((s) => stepIsPendingBatch(s.metadata)) === true;
+  const countCalls = options?.resumed === true || paused || dropped;
   return countCalls && typeof calls === "number" && Number.isFinite(calls) ? Math.max(base, calls) : base;
 }
 

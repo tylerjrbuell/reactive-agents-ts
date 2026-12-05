@@ -39,6 +39,14 @@ describe("seam: iteration count across approval resumes", () => {
     expect(passKernelTurns({ metadata: { kernelIterations: 0, llmCalls: 1, awaitingApprovalFor: {} } })).toBe(1);
   });
 
+  test("a pass whose last tool batch was dropped counts that final model call", () => {
+    const droppedStep = { metadata: { intervention: { actor: "pending-batch" } } };
+    // 10 model calls, kernel iteration 9: the 10th think's batch never ran.
+    expect(passKernelTurns({ steps: [droppedStep], metadata: { kernelIterations: 9, llmCalls: 10 } })).toBe(10);
+    // Without the dropped-batch marker the kernel count stands.
+    expect(passKernelTurns({ steps: [{}], metadata: { kernelIterations: 9, llmCalls: 10 } })).toBe(9);
+  });
+
   test("a run paused twice then capped reports the iterations its cap counted", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ra-iter-count-"));
     try {
