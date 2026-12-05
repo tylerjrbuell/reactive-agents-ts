@@ -55,7 +55,7 @@ const agent = await ReactiveAgents.create()
 </Tabs>
 
 This creates a minimal agent with:
-- LLM provider (Anthropic, Claude Sonnet 4)
+- LLM provider (Anthropic, Claude Sonnet 4.6)
 - Direct LLM loop (no reasoning strategy, no memory, no tools)
 
 ## Adding Memory
@@ -120,6 +120,8 @@ The reasoning layer gives your agent structured thinking:
 <Tabs>
   <TabItem label="Declarative">
 ```typescript
+import { createAgent } from "reactive-agents";
+
 const agent = await createAgent({
   name: "research-assistant",
   provider: "anthropic",
@@ -131,6 +133,8 @@ const agent = await createAgent({
   </TabItem>
   <TabItem label="Builder">
 ```typescript
+import { ReactiveAgents } from "reactive-agents";
+
 const agent = await ReactiveAgents.create()
   .withName("research-assistant")
   .withProvider("anthropic")
@@ -156,6 +160,8 @@ Guardrails protect against prompt injection, PII leakage, and toxic content:
 <Tabs>
   <TabItem label="Declarative">
 ```typescript
+import { createAgent } from "reactive-agents";
+
 const agent = await createAgent({
   name: "research-assistant",
   provider: "anthropic",
@@ -169,6 +175,8 @@ const agent = await createAgent({
   </TabItem>
   <TabItem label="Builder">
 ```typescript
+import { ReactiveAgents } from "reactive-agents";
+
 const agent = await ReactiveAgents.create()
   .withName("research-assistant")
   .withProvider("anthropic")
@@ -191,8 +199,11 @@ const result = await agent.run("Explain the difference between TCP and UDP");
 
 console.log(result.output);       // The agent's response
 console.log(result.success);      // true
-console.log(result.metadata);     // { duration, cost, tokensUsed, stepsCount }
+const { duration, cost, tokensUsed, stepsCount } = result.metadata;
+console.log({ duration, cost, tokensUsed, stepsCount });
 ```
+
+`result.metadata` holds much more than these four fields (every reasoning step, token splits, the trace path), so logging the whole object can print hundreds of lines. Pick the fields you need.
 
 ## Reading the result
 
@@ -200,32 +211,40 @@ console.log(result.metadata);     // { duration, cost, tokensUsed, stepsCount }
 when the run is interrupted (`agent.terminate()` / a kill-switch), plus one
 legacy asymmetry noted at the end. Read the fields in this order:
 
-1. **`result.status`** — `"awaiting-approval"` / `"awaiting-interaction"` means
-   the run **paused**, not finished. Handle the gate (`approveRun()` /
-   `denyRun()` / `respondToInteraction()`, or pass `onApproval` to `run()`);
-   `"failed"` means the run ended without an accepted outcome.
-2. **`result.success`** — whether the run terminated with an accepted outcome.
+1. **`result.status`** — absent on a run that finished. It is set only when a
+   durable run (`.withDurableRuns()`) **paused**: `"awaiting-approval"` /
+   `"awaiting-interaction"`. Handle the gate (`approveRun()` / `denyRun()` /
+   `respondToInteraction()`, or pass `onApproval` to `run()`).
+2. **`result.outcome`** — one readout for a finished run: `"success"`,
+   `"partial"` (the model wrote a draft but the run fell short), `"failed"`
+   (nothing usable; the cause is on `result.error`) or `"abstained"` (the agent
+   declined instead of guessing; `result.abstention` says why).
+3. **`result.success`** — `true` exactly when `outcome` is `"success"`.
    `false` is not an exception: read `result.error` and `result.terminatedBy`
    off the result.
-3. **`result.terminatedBy`** — how the loop ended: `final_answer_tool`,
+4. **`result.terminatedBy`** — how the loop ended: `final_answer_tool`,
    `final_answer`, `max_iterations`, `guard_stop`, `end_turn`, `llm_error`, or
    `abstained`. `guard_stop` means a harness guard (loop, stall, low progress)
    stopped a failed run before the iteration cap; the guard's own reason is the
-   `AgentCompleted` event's `terminationReason` (or run `rax diagnose cause`). When `abstained`, `result.abstention`
-   carries the reason and what was missing.
-4. **`result.goalAchieved`** — the semantic readout: `true` delivered a final
-   answer, `false` exhausted/errored/declined, `null` ambiguous (the model
-   stopped its turn without signaling — treat as "maybe").
-5. **`result.receipt?.verdict`** — an evidence grade for *how* the answer was
+   `AgentCompleted` event's `terminationReason` (or run `rax diagnose cause`).
+5. **`result.goalAchieved`** — `true` when the model signaled a final answer,
+   `false` when the run was capped, errored or declined. It is `null` when the
+   model simply ended its turn without that signal (`terminatedBy: "end_turn"`),
+   which is the normal ending for a plain question with no tools: a clean
+   answer to "Explain TCP vs UDP" reads `success: true`, `goalAchieved: null`.
+   Declared deliverables override it: all produced turns `null` into `true`,
+   any missing makes it `false`.
+6. **`result.receipt?.verdict`** — an evidence grade for *how* the answer was
    produced (`"tool-grounded"` … `"failed"`), not a truth certificate for the
-   answer itself.
+   answer itself. A plain question answered from the model's own knowledge
+   grades `"ungrounded"`: no tool evidence, which is not the same as wrong.
 
 The one asymmetry: a **bare builder** — an agent created without enabling
 reasoning (no `.withReasoning()`, no declarative `reasoning` config) — **throws**
 instead of returning a result when a run hits `llm_error`, `max_iterations` or
 `guard_stop`.
-The same faults on a reasoning-enabled builder return
-`{ success: false, status: "failed" }`. Unifying the two contracts is deferred
+The same faults on a reasoning-enabled builder return a result with
+`success: false` and `outcome` `"partial"` or `"failed"`. Unifying the two contracts is deferred
 to a future breaking release; until then, wrap `run()` in `try/catch` whenever
 the builder might be bare. The full ordered procedure, with code anchors for
 every field, is in the
@@ -259,6 +278,8 @@ Observe and modify agent behavior at any phase. Hooks take functions, so they ar
 registered on the builder (no declarative config equivalent):
 
 ```typescript
+import { ReactiveAgents } from "reactive-agents";
+
 const agent = await ReactiveAgents.create()
   .withName("research-assistant")
   .withProvider("anthropic")

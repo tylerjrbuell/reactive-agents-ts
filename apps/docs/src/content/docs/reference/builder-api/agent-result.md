@@ -115,7 +115,7 @@ source it was verified against (`packages/runtime/src/reactive-agent.ts`,
      `ExecutionError` instead of returning a result**
      (`reactive-agent.ts` — `BARE_BUILDER_THROWS_ON`). The *same two faults on a
      builder with reasoning enabled* come back as a graceful result
-     (`success: false`, `status: "failed"`) — that is the kernel's tested
+     (`success: false`, `outcome` `"partial"` or `"failed"`) — that is the kernel's tested
      contract (`reactive-agent.ts` — the B1 comment above the throw). Every
      *other* `success: false` outcome — abstention, fabrication-guard rejection,
      empty output with no verified deliverable — returns a result on **both**
@@ -140,8 +140,8 @@ source it was verified against (`packages/runtime/src/reactive-agent.ts`,
    `approveRun()` / `denyRun()` (or pass `onApproval` to `run()` and the
    pause→decide→resume loop is driven for you — `reactive-agent.ts`).
    `"awaiting-interaction"` → `pendingInteraction` + `respondToInteraction()`.
-   `"failed"` → graceful failure; go to step 2. `"completed"` or absent →
-   normal path.
+   Absent → the run finished (the case for every non-durable run); go to
+   step 2. `run()` sets `status` only for these two durable pauses.
    **Shortcut:** `result.outcome` (`"success"` | `"partial"` | `"failed"` |
    `"abstained"`) folds steps 2–5 into one readout. `"abstained"` is an
    honest decline, not a failure. Failed and abstained runs ship `output: ""`

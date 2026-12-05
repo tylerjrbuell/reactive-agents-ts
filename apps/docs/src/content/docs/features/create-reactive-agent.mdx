@@ -16,7 +16,7 @@ related:
 
 import { Aside, Tabs, TabItem, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-`create-reactive-agent` scaffolds a ready-to-run Reactive Agents project. One command — you get a typed TypeScript starter with the right provider wired up, an `.env.example`, a `README`, an `AGENTS.md` for coding agents, and a working `start` script.
+`create-reactive-agent` scaffolds a ready-to-run Reactive Agents project. One command — you get a typed TypeScript starter with the right provider wired up, an `.env.example` (a `.dev.vars` stub for the Worker template), a `README`, an `AGENTS.md` for coding agents, and a working `start` script.
 
 ## Quickstart
 
@@ -75,6 +75,8 @@ Next steps
 • Using a coding agent? AGENTS.md and .mcp.json point it at the current docs and skills.
 ```
 
+This run picked `anthropic`. The provider prompt's default is the provider whose API key is already in your environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY` or `GEMINI_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`, checked in that order), else `ollama` (local, no key).
+
 ## Templates
 
 | Name | Description |
@@ -89,14 +91,17 @@ Next steps
 
 ### Cloudflare Workers
 
-The `cloudflare-worker` template scaffolds an edge-ready Worker entry point, a `wrangler.toml` with the required `nodejs_compat` flag, a git-ignored `.dev.vars` secret stub, and `dev`/`deploy` scripts. It is pinned to OpenAI because that adapter is fetch-based and verified on the edge. Workers have no ambient `process.env`; the generated handler reads `OPENAI_API_KEY` from the Worker `env` binding. Persistent SQLite memory and shell/filesystem tools are intentionally omitted.
+The `cloudflare-worker` template scaffolds an edge-ready Worker entry point, a `wrangler.toml` with the required `nodejs_compat` flag, a git-ignored `.dev.vars` secret stub, `start` and `dev` scripts (both run `wrangler dev`; wrangler 4 is a dev dependency) and a `deploy` script. It writes no `.env.example`: Workers read local secrets from `.dev.vars`, not `.env`. It is pinned to OpenAI because that adapter is fetch-based and verified on the edge. Workers have no ambient `process.env`; the generated handler reads `OPENAI_API_KEY` from the Worker `env` binding. Persistent SQLite memory and shell/filesystem tools are intentionally omitted.
 
 ```bash
 npm create reactive-agent my-edge-agent -- --template=cloudflare-worker --pm=bun --yes
 cd my-edge-agent
 bun install
-bun run dev
+# replace your-key-here in .dev.vars with your OpenAI key
+bun start
 ```
+
+Until you replace the `your-key-here` placeholder, the Worker answers with an error that names this fix instead of calling OpenAI.
 
 For production, add the secret with `wrangler secret put OPENAI_API_KEY` and run `bun run deploy`.
 
@@ -155,7 +160,7 @@ for await (const event of stream) {
 | `xai` | `XAI_API_KEY` | `grok-4.7` |
 | `ollama` | _(none — local)_ | `qwen3:4b` |
 
-Ollama runs locally with no API key. The scaffolded `.env.example` reflects the correct variable for the chosen provider. Run `cp .env.example .env`, then replace the `your-key-here` placeholder with your key. The generated project treats an unedited placeholder as a missing key: it prints one line and exits 1.
+Without `--provider`, the scaffolder picks the provider whose API key is set in your environment, else `ollama`; it never defaults to a provider you have no key for. Ollama runs locally with no API key. The scaffolded `.env.example` reflects the correct variable for the chosen provider. Run `cp .env.example .env`, then replace the `your-key-here` placeholder with your key. The generated project treats an unedited placeholder as a missing key: it prints one line and exits 1.
 
 ## Non-interactive (CI)
 
@@ -174,7 +179,7 @@ npm create reactive-agent my-agent -- \
 | Flag | Description |
 |------|-------------|
 | `--template=<name>` | `minimal` \| `with-tools` \| `streaming` \| `with-structured-output` \| `with-approval-gates` \| `with-memory` \| `cloudflare-worker` |
-| `--provider=<name>` | `anthropic` \| `openai` \| `google` \| `groq` \| `xai` \| `ollama` |
+| `--provider=<name>` | `anthropic` \| `openai` \| `google` \| `groq` \| `xai` \| `ollama` (default: the provider whose API key is set, else `ollama`) |
 | `--pm=<manager>` | `bun` \| `npm` \| `pnpm` \| `yarn` |
 | `--yes` | Skip prompts, accept defaults |
 | `--help` | Show help |
@@ -192,7 +197,7 @@ my-agent/
 │   └── index.ts        ← your agent (provider + model pre-wired)
 ├── package.json        ← reactive-agents dep, start + typecheck scripts
 ├── tsconfig.json       ← strict, Bundler module resolution
-├── .env.example        ← provider API key hint
+├── .env.example        ← provider API key hint (not written for cloudflare-worker)
 ├── .gitignore
 ├── README.md
 ├── AGENTS.md           ← for coding agents (Claude Code, Cursor, Codex)

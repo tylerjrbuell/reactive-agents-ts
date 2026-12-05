@@ -30,7 +30,7 @@ Give Claude Code, Cursor, VS Code or Codex these docs as tools with the [docs MC
 The fastest path through this guide is the `rax` workflow (`Rax` = Reactive Agents Executable).
 
 <Aside type="tip" title="In a hurry?">
-The minimum viable agent is **3 lines**. Skip to step 3 if you've already got Bun or Node + an API key.
+The minimum viable agent is an import, a `createAgent()` call and `agent.run()`. Skip to step 3 if you've already got Bun or Node + an API key (or Ollama).
 </Aside>
 
 <ol class="ra-steps">
@@ -43,19 +43,19 @@ The minimum viable agent is **3 lines**. Skip to step 3 if you've already got Bu
 
 <li>
 
-**Set up your environment** — add at least one provider API key to `.env`.
+**Set up your environment** — add a provider API key to `.env`, or pull a local Ollama model (no key).
 
 </li>
 
 <li>
 
-**Build an agent** — three lines gets you a working agent.
+**Build an agent** — a few lines get you a working agent.
 
 </li>
 
 <li>
 
-**Run it** — `bun run src/agent.ts` (on Node: `npx tsx --env-file=.env src/agent.ts`).
+**Run it** — `bun start` / `npm run start` in a scaffolded project; `bun run src/agent.ts` or `npx tsx src/agent.ts` in a manual one.
 
 </li>
 
@@ -88,7 +88,7 @@ npm install
   </TabItem>
 </Tabs>
 
-(Once `reactive-agents` is installed in a project, the shorter `rax` alias works: `rax init my-agent-app --template with-tools`.) The scaffold follows the runner you launched it with: under `npx`, the project's `start` script runs through `tsx` on Node instead of Bun.
+(The shorter `rax` alias works through your package runner: `bunx rax init my-agent-app --template with-tools` or `npx rax init ...`. A bare `rax` command is on your PATH only if you installed the CLI globally.) The scaffold follows the runner you launched it with: under `npx`, the project's `start` script runs through `tsx` on Node instead of Bun.
 
 `rax init --template with-tools` scaffolds:
 
@@ -132,17 +132,20 @@ npm install -D tsx typescript
 
 ## 2. Set Up Environment
 
-Set at least one provider key. Pick whichever you have access to.
+Set one provider key, or use a local Ollama model and no key at all.
 
-If you scaffolded with `rax init`, copy the generated template and set your key:
+**If you scaffolded** (`reactive-agents init` or `npm create reactive-agent`) without `--provider`: the scaffold picks its provider from the API keys already in your environment, and falls back to Ollama (local, no key) when it finds none. Pass `--provider anthropic` (or `openai`, `google`, `groq`, `xai`, `ollama`) to choose. The scaffold's output names the provider it picked.
 
-```bash
-cp .env.example .env   # then replace `your-key-here` with your real key
-```
+- **Ollama scaffold:** no key to set. Pull the model it uses: `ollama pull qwen3:4b`.
+- **Cloud-provider scaffold:** copy the template and set your key:
 
-The scaffold treats the `your-key-here` placeholder as a missing key: it prints one line and exits 1 instead of sending a bad key to the provider.
+  ```bash
+  cp .env.example .env   # then replace `your-key-here` with your real key
+  ```
 
-If you set up manually, create `.env` and put one real key in it (replace each value below before you run the line):
+  The scaffold treats the `your-key-here` placeholder as a missing key: it prints one line and exits 1 instead of sending a bad key to the provider.
+
+**If you set up manually**, create `.env` and put one real key in it (replace each value below before you run the line):
 
 ```bash
 # Pick at least one; replace the value with your real key
@@ -166,7 +169,9 @@ echo 'KEENABLE_API_KEY=...'    >> .env   # Web search (Keenable backend)
 
 ## 3. Build an Agent
 
-Create `src/agent.ts`:
+**Scaffolded project:** your agent is already in `src/index.ts`. Read it, then go to [step 4](#4-run-it). The blocks below are the same API, for comparison.
+
+**Manual setup:** create `src/agent.ts`:
 
 <Tabs>
 <TabItem label="Anthropic">
@@ -251,7 +256,9 @@ To pin a specific model or add a name:
 
 <Tabs syncKey="syntax">
   <TabItem label="Declarative">
-```typescript title="src/agent.ts" {2-4}
+```typescript title="src/agent.ts" {4-6}
+import { createAgent } from "reactive-agents";
+
 const agent = await createAgent({
   name: "my-first-agent",
   provider: "anthropic",
@@ -265,7 +272,9 @@ console.log("Steps:", result.metadata.stepsCount);
 ```
   </TabItem>
   <TabItem label="Builder">
-```typescript title="src/agent.ts" {2-5}
+```typescript title="src/agent.ts" {4-6}
+import { ReactiveAgents } from "reactive-agents";
+
 const agent = await ReactiveAgents.create()
   .withName("my-first-agent")
   .withProvider("anthropic")
@@ -286,15 +295,35 @@ Always dispose agents that use MCP servers or other subprocess-based tools — o
 
 ## 4. Run It
 
+**Scaffolded project:**
+
 <Tabs syncKey="pkg">
   <TabItem label="bun">
 ```bash
-bun run src/agent.ts
+bun start
 ```
   </TabItem>
   <TabItem label="npm">
 ```bash
-# Node does not load .env itself; --env-file does (.env must exist)
+npm run start
+```
+  </TabItem>
+</Tabs>
+
+**Manual setup:**
+
+<Tabs syncKey="pkg">
+  <TabItem label="bun">
+```bash
+bun run src/agent.ts   # Bun loads .env by itself
+```
+  </TabItem>
+  <TabItem label="npm">
+```bash
+# Ollama (no key): no .env needed
+npx tsx src/agent.ts
+
+# Cloud provider: Node does not load .env by itself, so pass it (the file must exist)
 npx tsx --env-file=.env src/agent.ts
 ```
   </TabItem>
@@ -354,7 +383,9 @@ win (this example is builder-only — `.compose()` takes functions,
 which aren't serializable into a config; the memory override itself
 is available declaratively as `memory: { tier: "enhanced" }`):
 
-```typescript {6-7}
+```typescript {8-9}
+import { ReactiveAgents, HarnessProfile } from "reactive-agents";
+
 const agent = await ReactiveAgents.create()
   .withName("research-agent")
   .withProvider("anthropic")

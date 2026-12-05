@@ -70,7 +70,8 @@ Once built, run it the same way either way:
 ```typescript
 const result = await agent.run("Explain quantum entanglement in two sentences.");
 console.log(result.output);
-console.log(result.metadata); // { duration, cost, tokensUsed, stepsCount }
+const { duration, cost, tokensUsed, stepsCount } = result.metadata;
+console.log({ duration, cost, tokensUsed, stepsCount });
 ```
 
 That's a working agent. Everything below is **opt-in** — you add capabilities one `.with()` call (or one config key) at a time, and only pay for what you enable. See the [Quickstart](/guides/quickstart/) for a guided version.

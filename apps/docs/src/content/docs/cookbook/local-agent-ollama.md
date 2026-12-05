@@ -37,7 +37,7 @@ The historical downside was quality: small open models were unreliable at tool c
   ollama pull qwen3:4b
   ```
   For tool-heavy work, `qwen3:14b` is the most reliable local model at its size (see [Local Models](/guides/local-models/) for the full comparison).
-- **[Bun](https://bun.sh)** ≥ 1.1.0 (or Node ≥ 22.5). This guide uses Bun.
+- **[Bun](https://bun.sh)** ≥ 1.1.0 (or Node ≥ 22.5). This guide uses Bun; the Node commands are in the [Quickstart's npm tabs](/guides/quickstart/#1-create-a-project) (`npm pkg set type=module`, then run files with `npx tsx src/agent.ts`).
 
 Confirm Ollama is serving on its default port (`http://localhost:11434`):
 
@@ -77,11 +77,13 @@ Run it:
 bun run src/agent.ts
 ```
 
-The agent talks to your local Ollama server — the prompt never leaves the machine. `result.output` holds the model's answer; `result.metadata` carries `{ duration, cost, tokensUsed, stepsCount }`, and `cost` is `0` because there's no API meter.
+On Node: `npx tsx src/agent.ts`.
+
+The agent talks to your local Ollama server — the prompt never leaves the machine. `result.output` holds the model's answer. `result.metadata` is a large object (token counts, every reasoning step, the trace path); its headline fields are `duration`, `cost`, `tokensUsed` and `stepsCount`, and `cost` is `0` because there's no API meter.
 
 ## Step 3 — Give the agent tools and reasoning
 
-A model that only chats isn't an agent. Add `.withReasoning()` to enable the Think → Act → Observe loop and `.withTools()` to reach the built-in toolset (file read/write, HTTP, code execution, crypto prices, git, and more). Naming tools in `allowedTools` (below) opts them into the model's schema directly, which also keeps the surface small for a local model:
+A model that only chats isn't an agent. Add `.withReasoning()` to enable the Think → Act → Observe loop and `.withTools()` to reach the built-in toolset (file read/write, HTTP, code execution, crypto prices and more; shell commands such as `git` need `.withTools({ terminal: true })`). Naming tools in `allowedTools` (below) opts them into the model's schema directly, which also keeps the surface small for a local model:
 
 ```typescript title="src/agent.ts"
 import { ReactiveAgents } from "reactive-agents";
@@ -109,9 +111,20 @@ Scope tools with `.withTools({ allowedTools: [...] })`. A 4B model picks the rig
 
 Small models need leaner prompts and a sized context window. Two methods do the heavy lifting.
 
-**[Context profile](/concepts/how-it-fits/#context-profile)** — `.withContextProfile({ tier: "local" })` switches on lean prompts, aggressive history compaction, and 800-character tool-result truncation. Without it the framework defaults to the verbose `"large"` tier, which wastes tokens and confuses small models.
+**[Context profile](/concepts/how-it-fits/#context-profile)** — the framework picks the tier from the model, and `qwen3:4b` already resolves to `"local"`: tool schemas cut to names and types, and a lower sampling temperature. `.withContextProfile({ tier: "local" })` writes that choice out, so it stays the same if you swap in a model the framework would place in another tier.
 
 **Context window** — pass the object form of `.withModel()` to set Ollama's `num_ctx` exactly. The profile tunes *how* the prompt is built; `numCtx` sets *how much* context Ollama allocates.
+
+This agent reads a `notes.md` file, so create one first in the project folder (the folder you run the script from):
+
+```bash
+cat > notes.md <<'EOF'
+# Team sync, Monday
+- The v2 API ships Friday; the docs need a migration page first.
+- Login errors rose 3% after the cache change; Sam is rolling it back.
+- Hiring: two backend interviews this week, one design interview next week.
+EOF
+```
 
 ```typescript title="src/agent.ts"
 import { ReactiveAgents } from "reactive-agents";
@@ -130,14 +143,17 @@ const result = await agent.run(
   "Read notes.md, summarize the key points, and write the summary to summary.md",
 );
 console.log(result.output);
-console.log(result.metadata); // { duration, cost: 0, tokensUsed, stepsCount }
+const { duration, cost, tokensUsed, stepsCount } = result.metadata; // cost is 0 on Ollama
+console.log({ duration, cost, tokensUsed, stepsCount });
 ```
+
+Then open `summary.md` and check what it says: `success: true` tells you how the run ended, not that the summary is right.
 
 Stick with the `"reactive"` (ReAct) strategy on local models. Heavier strategies like Plan-Execute or Tree-of-Thought rely on structured generation that's fragile below ~14B parameters.
 
 ## Step 5 — Swap to a frontier model in one line
 
-Here's the parity payoff. Nothing about the agent's logic, tools, or prompts is tied to Ollama. To run the exact same agent on a frontier API, change the provider and model — and add the relevant API key to your environment:
+Here's the parity payoff. Nothing about the agent's logic, tools, or prompts is tied to Ollama. To run the exact same agent on a frontier API, change the provider and model — and add the relevant API key to your environment. It reads the same `notes.md` from Step 4:
 
 ```typescript title="src/agent.ts" {5-6}
 import { ReactiveAgents } from "reactive-agents";
@@ -175,7 +191,7 @@ Develop and iterate locally for free, then ship the same code against a frontier
 
 **The agent loops without making progress** — the circuit breaker catches most loops, but you can tighten the cap with `.withMaxIterations(5)` and simplify the prompt.
 
-**Out of memory / Ollama crashes** — use a smaller model or a quantized build, e.g. `ollama pull qwen3:14b-q4_K_M` (~60% less memory, minimal quality loss).
+**Out of memory / Ollama crashes** — use a smaller model (`qwen3:4b` instead of `qwen3:14b`) or a smaller `numCtx`. The default `qwen3` tags are already 4-bit (`Q4_K_M`), so a `-q4_K_M` tag saves nothing.
 
 ## Next steps
 

@@ -26,7 +26,7 @@ An open-source TypeScript framework for building agents, built on a controllable
 ## What's different about Reactive Agents
 
 - **The same code runs on a local or a hosted model.** A 4B Ollama model or Claude, GPT or Gemini: only the model line changes. Per-model context profiles, tool-call healing ([`packages/tools/src/healing`](packages/tools/src/healing)), output verification and a single exit gate ([`terminate.ts`](packages/reasoning/src/kernel/loop/terminate.ts)) do the adapting. [See the demo](apps/examples/src/demos/local-vs-frontier.ts).
-- **A receipt for every run.** Each run returns a record of what it used and did (tools called, deliverables, what the harness changed, how it ended) with a verdict on its evidence trail. Ed25519 signing is off by default: add `.withReceiptSigning()` or set `RA_RECEIPT_KEY`. [Receipt schema](packages/core/src/types/receipt.ts).
+- **A receipt for every run.** Each run returns a record of what it used and did (tools called, deliverables, what the harness changed, how it ended) with a verdict on its evidence trail. Ed25519 signing is off by default: add `.withReceiptSigning({ privateKeyJwk })` or set `RA_RECEIPT_KEY`. [Receipt schema](packages/core/src/types/receipt.ts).
 - **Failed runs explain themselves.** Every run writes a trace, and `rax diagnose cause <runId>` names why it failed. Each of the 12 lifecycle phases of a run ([`packages/runtime/src/engine`](packages/runtime/src/engine)) has `before`, `after` and `on-error` hooks, and replay re-runs a trace with tool results held fixed (model calls stay live). [rax diagnose](https://docs.reactiveagents.dev/reference/cli/diagnose/) · [Snapshot & replay](https://docs.reactiveagents.dev/features/snapshot-replay/).
 - **Runs can survive a crash.** Opt in with `.withDurableRuns()`: the run checkpoints each step and a fresh process resumes it. [Durable execution](https://docs.reactiveagents.dev/guides/durable-execution/) · [demo](apps/examples/src/demos/durable-resume.ts).
 - **Quiet and private by default.** No telemetry unless you opt in (`DO_NOT_TRACK` always wins), and output is quiet when piped. Memory, guardrails, cost routing and durability run only when you add them with a `.with*()` call ([builder](packages/runtime/src/builder.ts)). Reactive Intelligence, the harness layer that watches entropy and progress signals and intervenes, is on by default (experimental) and sends no data anywhere. [Observability](https://docs.reactiveagents.dev/features/observability/).
@@ -51,12 +51,31 @@ An open-source TypeScript framework for building agents, built on a controllable
 
 Install and run your first agent in 5 minutes. [Bun](https://bun.sh) (recommended) or Node.js 22.5+, same code on both.
 
-```bash
-bun add reactive-agents        # Bun (recommended)
-npm install reactive-agents    # Node.js 22.5+
+**1. Create a project.** With Bun:
 
-export ANTHROPIC_API_KEY=sk-ant-...   # or put it in .env; no key? use provider 'ollama'
+```bash
+mkdir my-agent && cd my-agent
+bun init -y
+bun add reactive-agents
 ```
+
+Or with Node.js 22.5+:
+
+```bash
+mkdir my-agent && cd my-agent
+npm init -y
+npm pkg set type=module    # the example uses top-level await
+npm install reactive-agents
+npm install -D tsx typescript
+```
+
+**2. Set a key.** No key? Run `ollama pull qwen3:4b` and use `provider: 'ollama'`, `model: 'qwen3:4b'` below instead.
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+```
+
+**3. Save this as `index.ts`:**
 
 ```typescript
 import { createAgent } from 'reactive-agents'
@@ -69,8 +88,11 @@ const agent = await createAgent({
 
 const result = await agent.run('Explain quantum entanglement')
 console.log(result.output)
-console.log(result.metadata) // { duration, cost, tokensUsed, stepsCount }
+const { duration, cost, tokensUsed, stepsCount } = result.metadata
+console.log({ duration, cost, tokensUsed, stepsCount })
 ```
+
+**4. Run it:** `bun run index.ts` on Bun, `npx tsx index.ts` on Node.
 
 No Effect knowledge needed for the basics. `effect` is a peer dependency; if you import from `effect` yourself, add it with `bun add effect`. Next: [Quickstart guide](https://docs.reactiveagents.dev/guides/quickstart/) · [Installation and environment variables](https://docs.reactiveagents.dev/guides/installation/) · [Your first agent](https://docs.reactiveagents.dev/guides/your-first-agent/).
 

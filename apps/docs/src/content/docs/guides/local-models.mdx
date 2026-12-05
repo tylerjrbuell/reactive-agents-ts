@@ -27,9 +27,9 @@ The framework includes 4 layers specifically for small-model viability:
 - **Healing Pipeline** — `ToolNameHealer` + `ParamNameHealer` + `PathResolver` + `TypeCoercer` correct malformed tool calls before they fail
 - **TextParseDriver** — 3-tier XML/JSON/pseudo-code cascade for models without native FC
 - **Calibration system** — per-model profiles (`toolCallDialect`, `parallelCallCapability`, `classifierReliability`, `actOrAnswer`). A model with no shipped profile can learn one from your own runs (after 5 recorded runs) with `.withCalibration("auto", { learned: true })`, which is opt-in. See [Model Calibration](/features/llm-providers/#model-calibration). A model rated `parallelCallCapability: "reliable"` also gets the [parallel tool hint](/features/harness-control/) by default, which asks it to batch independent tool calls in one reply
-- **Model-adaptive context profiles** — lean prompts, aggressive compaction, 800-char truncation for `tier: "local"`
+- **Model-adaptive context profiles** — small local models such as qwen3 resolve to the `"local"` tier: tool schemas cut to names and types, and a lower sampling temperature
 
-Without these, a 4B model is unusable for tool-calling agents. With them, qwen3:4b runs the same agent loop as Claude — locally, with no API cost.
+Small models are where malformed tool calls happen most, and these layers exist to repair or prevent them. With them, qwen3:4b runs the same agent loop as Claude — locally, with no API cost.
 :::
 
 
@@ -54,19 +54,21 @@ const agent = await createAgent({
   model: "qwen3:14b",
   reasoning: {},
   tools: { builtins: true },
-  // .withContextProfile({ tier: "local" }) is builder-only — the context
-  // profile is a cross-field overlay with no declarative config key.
+  // The context profile is picked from the model (qwen3:14b -> "local").
+  // Overriding it (.withContextProfile) is builder-only: no declarative key.
 });
 ```
   </TabItem>
   <TabItem label="Builder">
 ```typescript
+import { ReactiveAgents } from "reactive-agents";
+
 const agent = await ReactiveAgents.create()
   .withProvider("ollama")
   .withModel("qwen3:14b")
   .withReasoning()
   .withTools({ builtins: true })
-  .withContextProfile({ tier: "local" })
+  .withContextProfile({ tier: "local" }) // what qwen3:14b resolves to anyway
   .build();
 ```
   </TabItem>
@@ -77,6 +79,8 @@ const agent = await ReactiveAgents.create()
 Use `.withLlmTimeout(ms)` to bound local-provider waits. On `complete()`, it bounds the full request. On `stream()`, it bounds setup through the first response and each idle gap between chunks; each arriving chunk renews the idle window. When the deadline expires, the Ollama SDK fetch is aborted so generation does not continue after the agent has stopped waiting.
 
 ```typescript
+import { ReactiveAgents } from "reactive-agents";
+
 const agent = await ReactiveAgents.create()
   .withProvider("ollama")
   .withModel("qwen3:14b")
@@ -117,17 +121,18 @@ Or set `OLLAMA_API_KEY` (and `OLLAMA_ENDPOINT`) in the environment. An `OLLAMA_A
 
 ### Model Comparison
 
-| Model | Params | Context | Native FC | Instruction Following | Speed | Memory |
+| Model | Params | Max context | Native FC | Instruction Following | Speed | Memory |
 |-------|--------|---------|:---------:|:--------------------:|-------|--------|
-| `qwen3:4b` | 4B | 32K | Fair | Fair | Fast | ~3GB |
+| `qwen3:4b` | 4B | 256K | Fair | Fair | Fast | ~3GB |
 | `llama3.1:8b` | 8B | 128K | Good | Good | Medium | ~5GB |
-| `qwen3:8b` | 8B | 32K | Good | Good | Medium | ~5GB |
-| `phi-4:14b` | 14B | 16K | Good | Fair | Medium | ~9GB |
-| `qwen3:14b` | 14B | 32K | Best | Best | Slower | ~9GB |
-| `cogito:14b` | 14B | 32K | Good | Good | Slower | ~9GB |
+| `qwen3:8b` | 8B | 40K | Good | Good | Medium | ~5GB |
+| `phi4:14b` | 14B | 16K | Good | Fair | Medium | ~9GB |
+| `qwen3:14b` | 14B | 40K | Best | Best | Slower | ~9GB |
+| `cogito:14b` | 14B | 128K | Good | Good | Slower | ~9GB |
 | `llama3.1:70b` | 70B | 128K | Excellent | Excellent | Slow | ~40GB |
 
 **Legend:**
+- **Max context**: the `context length` that `ollama show <model>` reports for the default tag (checked 2026-12-05 for the qwen3, cogito and `llama3.1:8b` rows; `phi4` and `llama3.1:70b` from their model cards). Ollama allocates a smaller window unless you raise it; see [`numCtx`](#pinning-the-context-window-numctx).
 - **Native FC**: How reliably the model generates valid native function call (tool_use) responses
 - **Instruction Following**: How well the model follows system prompt instructions and multi-step tasks
 - **Speed**: Tokens per second on typical hardware (relative)
@@ -135,29 +140,33 @@ Or set `OLLAMA_API_KEY` (and `OLLAMA_ENDPOINT`) in the environment. An `OLLAMA_A
 
 ## Context Profile Tiers
 
-Always set the [context profile](/concepts/how-it-fits/#context-profile) to match your model (`withContextProfile` is a
-builder-side cross-field overlay — it has no declarative `AgentConfig` key):
+The [context profile](/concepts/how-it-fits/#context-profile) is picked from
+the model when you build the agent: its capability entry when it has one,
+otherwise a match on the model name. `qwen3:4b`, `qwen3:14b` and `cogito:14b`
+resolve to `"local"`; some other Ollama models (for example `llama3.1:8b`)
+resolve to `"mid"`. Set the tier yourself to force it (`withContextProfile` is
+a builder-side cross-field overlay; it has no declarative `AgentConfig` key):
 
 {/* docs-skip-typecheck */}
 ```typescript
-// Small models (<=8B params)
+// Small models
 .withContextProfile({ tier: "local" })
-// → Lean prompts, aggressive compaction after 6 steps, 800-char truncation
+// → tool schemas cut to names and types, temperature 0.3
 
-// Medium models (8B-30B params)
+// Medium models
 .withContextProfile({ tier: "mid" })
-// → Balanced prompts, moderate compaction
+// → full tool schemas, temperature 0.5
 
 // Large cloud models
 .withContextProfile({ tier: "large" })
-// → Full context, standard compaction
 
-// Frontier models (Claude Opus, GPT-4, Gemini Pro)
+// Frontier models (Claude Opus, GPT, Gemini Pro)
 .withContextProfile({ tier: "frontier" })
-// → Maximum context, minimal compaction
 ```
 
-**Important:** If you skip `.withContextProfile()`, the framework uses `"large"` tier defaults — which wastes tokens and confuses smaller models with verbose prompts.
+The per-tier values live in `CONTEXT_PROFILES`
+(`packages/reasoning/src/context/context-profile.ts`); see
+[Context Engineering](/guides/context-engineering/).
 
 ### Pinning the context window (`numCtx`)
 
@@ -177,12 +186,14 @@ const agent = await createAgent({
   model: "qwen3:14b",
   numCtx: 32768, // exact num_ctx sent to Ollama
   reasoning: {},
-  // .withContextProfile({ tier: "local" }) is builder-only (see above)
+  // context profile: picked from the model; overriding it is builder-only
 });
 ```
   </TabItem>
   <TabItem label="Builder">
 ```typescript
+import { ReactiveAgents } from "reactive-agents";
+
 const agent = await ReactiveAgents.create()
   .withProvider("ollama")
   .withModel({ model: "qwen3:14b", numCtx: 32768 }) // exact num_ctx sent to Ollama
@@ -249,20 +260,21 @@ For multi-step local runs, ICS classifies task phase and injects a short synthes
 
 ### 4. Out of memory
 **Symptom:** Ollama crashes or becomes unresponsive.
-**Fix:** Use a smaller model or enable quantization: `ollama pull qwen3:14b-q4_K_M`. The q4 quantization uses ~60% less memory with minimal quality loss.
+**Fix:** Use a smaller model (`qwen3:8b` or `qwen3:4b`), or lower `numCtx`: the context window takes memory on top of the weights. The default `qwen3` tags are already 4-bit (`Q4_K_M`), so pulling a `-q4_K_M` tag saves nothing.
 
 ### 5. Sub-agents perform poorly
 **Symptom:** Spawned sub-agents hallucinate or loop.
-**Fix:** Known limitation — small models struggle with sub-agent tasks. Disable dynamic sub-agents (`.withDynamicSubAgents()`) for local models. Use static sub-agents with explicit task descriptions instead.
+**Fix:** Known limitation — small models struggle with sub-agent tasks. Don't call `.withDynamicSubAgents()` (it turns dynamic sub-agents on) for local models. Use static sub-agents with explicit task descriptions instead.
 
 ## Cost Comparison
 
-| Setup | Monthly Cost | Latency | Quality |
-|-------|-------------|---------|---------|
-| Ollama + qwen3:14b (local) | $0 (electricity only) | 1-5s/response | Good for most tasks |
-| Anthropic claude-haiku | ~$5-15/month | 0.5-2s | Better quality |
-| Anthropic claude-sonnet | ~$15-50/month | 1-3s | Best quality |
-| Ollama + llama3.1:70b (beefy local) | $0 | 3-10s | Near cloud quality |
+| Setup | Cost | What you trade |
+|-------|------|----------------|
+| Ollama + qwen3:14b (local) | $0 per token (your hardware and electricity) | Slower and less capable than hosted models; needs ~9GB of memory |
+| Ollama + llama3.1:70b (large local) | $0 per token | Needs ~40GB of memory; slow on consumer hardware |
+| Hosted API (Anthropic, OpenAI, Gemini, ...) | Per-token pricing, scales with usage | Network dependency and a provider account |
+
+Your spend on a hosted API depends on the model and on how many tokens your runs use. `result.metadata.cost` reports each run's cost; see [Cost Tracking](/features/cost-tracking/).
 
 ## Full Example
 
@@ -280,7 +292,7 @@ const agent = await createAgent({
   execution: { maxIterations: 8 },
   memory: {},
   observability: { verbosity: "normal" },
-  // .withContextProfile({ tier: "local" }) is builder-only (see above)
+  // context profile: picked from the model; overriding it is builder-only
 });
 ```
   </TabItem>
@@ -308,8 +320,14 @@ Then run it the same way either way:
 ```typescript
 const result = await agent.run("Research TypeScript testing frameworks and write a summary");
 console.log(result.output);
-console.log(result.metadata); // { duration, cost: 0, tokensUsed, stepsCount }
+const { duration, cost, tokensUsed, stepsCount } = result.metadata; // cost is 0 on Ollama
+console.log({ duration, cost, tokensUsed, stepsCount });
 ```
+
+Two things to know before you run it:
+
+- **`web-search` needs a search key for real results.** Set `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`, `SERPER_API_KEY` or `KEENABLE_API_KEY` in `.env`. Without one it falls back to DuckDuckGo instant answers, which cover few research queries; when a search comes back empty, the model answers from what it already knows. The run can still report `success: true`, so read the answer before trusting it.
+- **`verbosity: "normal"` prints a live dashboard** of every step (a few hundred lines for this run). Leave the `observability` line out if you don't want it.
 
 ## What's Next
 

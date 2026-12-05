@@ -292,7 +292,8 @@ const agent = await ReactiveAgents.create()
 
 const result = await agent.run("What are the latest TypeScript best practices?");
 console.log(result.output);
-console.log(result.metadata);  // { cost: 0, tokensUsed, duration }
+const { cost, tokensUsed, duration } = result.metadata; // cost is 0 on Ollama
+console.log({ cost, tokensUsed, duration });
 ```
 
 ### For More Detail
