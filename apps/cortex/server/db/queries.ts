@@ -376,12 +376,15 @@ export function getRunById(db: Database, runId: string): RunSummary | null {
 }
 
 /**
- * Whether Cortex itself started the run: a desk or gateway launch (a launch snapshot or a saved agent's
- * config) or a chat turn. A run only an external process reported, or one Cortex has no row for, is not.
+ * Whether Cortex itself started the run: a desk or gateway launch wrote its own launch snapshot
+ * (`launch_params_json`, written only by the Cortex server, never by ingest). Nothing an external
+ * reporter controls counts: not the event's `agentId` (it joins to a saved agent), and not an event
+ * `sessionId` (ingest stores whatever the reporter sends). So a chat turn's run, which has no launch
+ * snapshot, is also treated as unvetted and goes through the consent flow.
  */
 export function runStartedByCortex(db: Database, runId: string): boolean {
-  const run = getRunById(db, runId);
-  return run !== null && (run.launchParams !== undefined || run.chatSessionId !== undefined || run.agentRecordName !== undefined);
+  const row = db.prepare("SELECT launch_params_json FROM cortex_runs WHERE run_id = ?").get(runId) as { launch_params_json: string | null } | null;
+  return parseLaunchParams(row?.launch_params_json ?? null) !== undefined;
 }
 
 export function getRunDebrief(db: Database, runId: string): string | null {

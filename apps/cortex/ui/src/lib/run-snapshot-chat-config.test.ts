@@ -77,12 +77,11 @@ describe("loadSnapshotChatConfig", () => {
       model: "claude-sonnet-4",
       strategy: "plan-execute-reflect",
       maxIterations: 14,
-      tools: ["web-search", "file-read"],
-      memory: { working: true, episodic: true, semantic: false },
     });
-    // Capability-widening groups never ride in `config`: they wait for the user's confirm.
-    for (const k of ["systemPrompt", "terminalTools", "workspace", "mcpServerIds"]) expect(out?.config[k]).toBeUndefined();
-    expect(out?.withheld.map((g) => g.label)).toEqual(["terminal", "workspace", "MCP servers", "system prompt"]);
+    // Allowlist: only provider/model/maxIterations/strategy ride in `config`; the rest waits for the user's confirm.
+    for (const k of ["systemPrompt", "terminalTools", "workspace", "mcpServerIds", "tools", "memory", "persona", "guardrails"]) expect(out?.config[k]).toBeUndefined();
+    expect(out?.withheld.map((g) => g.label)).toEqual(["terminal", "workspace", "MCP servers", "system prompt", "other settings"]);
+    expect(out?.withheld.find((g) => g.label === "other settings")?.config).toMatchObject({ tools: ["web-search", "file-read"], memory: { working: true, episodic: true, semantic: false } });
   });
 
   it("a redacted MCP marker never reaches the request or the chat config, and 'MCP secrets' needs attention", async () => {
@@ -152,8 +151,8 @@ describe("runToChatSession with a config snapshot", () => {
     expect(plan.report.source).toBe("snapshot");
     // Unconfirmed: terminal, workspace, MCP and prompt stay out of the body and are named as not carried over.
     for (const k of ["systemPrompt", "terminalTools", "workspace", "mcpServerIds", "confirmExternalRunCapabilities"]) expect(plan.body[k]).toBeUndefined();
-    expect(plan.withheld).toEqual(["terminal", "workspace", "MCP servers", "system prompt"]);
-    expect(plan.report.defaulted.map((d) => d.field)).toEqual(["terminal", "workspace", "MCP servers", "system prompt"]);
+    expect(plan.withheld).toEqual(["terminal", "workspace", "MCP servers", "system prompt", "other settings"]);
+    expect(plan.report.defaulted.map((d) => d.field)).toEqual(["terminal", "workspace", "MCP servers", "system prompt", "other settings"]);
     expect(plan.report.inherited).not.toContain("workspace");
   });
 

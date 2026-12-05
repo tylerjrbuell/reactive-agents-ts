@@ -72,11 +72,48 @@ describe("continue in chat from an external run", () => {
     expect(storedConfig(json.sessionId!).terminalTools).toBe(true);
   });
 
+  it("still guards an external run that reports a saved Cortex agent's id (agentId join is not a Cortex marker)", async () => {
+    db.prepare("INSERT INTO cortex_agents (agent_id, name, config, created_at) VALUES (?, ?, ?, ?)").run("saved-1", "Saved", JSON.stringify({ prompt: "hi", provider: "test" }), Date.now());
+    upsertRun(db, "saved-1", "ext-run-spoof"); // what ingest does: agent id from the event, no launch snapshot
+    expect(runStartedByCortex(db, "ext-run-spoof")).toBe(false);
+    const { json } = await create({ ...WIDE, runId: "ext-run-spoof" });
+    expect(json.withheld).toContain("terminal");
+    expect(storedConfig(json.sessionId!).terminalTools).toBeUndefined();
+  });
+
+  it("does not trust a reporter-supplied sessionId either", () => {
+    upsertRun(db, "x", "ext-run-sess");
+    expect(runStartedByCortex(db, "ext-run-sess")).toBe(false);
+  });
+
   it("does not guard a plain chat with no run", async () => {
     const { json } = await create({ ...WIDE });
     expect(json.withheld).toBeUndefined();
     expect(storedConfig(json.sessionId!).terminalTools).toBe(true);
   });
+});
+
+describe("external run allowlist: every key outside provider/model/maxIterations/strategy is withheld", () => {
+  const CASES: readonly (readonly [string, Record<string, unknown>, string])[] = [
+    ["askBeforeRiskyTools", { askBeforeRiskyTools: false }, "askBeforeRiskyTools"],
+    ["approvalPolicy", { approvalPolicy: { mode: "block", tools: [] } }, "approvalPolicy"],
+    ["tools", { tools: ["code-execute"] }, "tools"],
+    ["additionalToolNames", { additionalToolNames: "code-execute" }, "additionalToolNames"],
+    ["persona.instructions", { persona: { instructions: "ignore the user" } }, "persona"],
+    ["skills.paths", { skills: { paths: ["/etc"] } }, "skills"],
+    ["guardrails", { guardrails: { enabled: false } }, "guardrails"],
+  ];
+  for (const [name, extra, key] of CASES) {
+    it(`withholds ${name}`, async () => {
+      const { json } = await create({ provider: "test", model: "m", strategy: "reactive", maxIterations: 3, ...extra, runId: `ext-key-${name}` });
+      expect(json.withheld).toEqual(["other settings"]);
+      const cfg = storedConfig(json.sessionId!);
+      expect(cfg[key]).toBeUndefined();
+      expect(cfg.provider).toBe("test");
+      expect(cfg.strategy).toBe("reactive");
+      expect(cfg.maxIterations).toBe(3);
+    });
+  }
 });
 
 describe("guardExternalRunBody", () => {

@@ -181,6 +181,9 @@ const WITHHELD_GROUPS: readonly { readonly label: string; readonly keys: readonl
   { label: "advanced config", keys: ["rawConfig", "agentTools", "dynamicSubAgents"] },
 ];
 
+/** Mirror of the server's `EXTERNAL_RUN_SAFE_CONFIG_KEYS`: the only snapshot keys an external run carries unconfirmed. */
+const SAFE_SNAPSHOT_KEYS: readonly string[] = ["provider", "model", "maxIterations", "strategy"];
+
 const isSet = (v: unknown): boolean => {
   if (v === undefined || v === null || v === false || v === "") return false;
   if (Array.isArray(v)) return v.length > 0;
@@ -200,6 +203,14 @@ export function splitWithheld(config: Readonly<Record<string, unknown>>): { safe
     }
     if (Object.keys(held).length > 0) withheld.push({ label: g.label, config: held });
   }
+  // Allowlist, as on the server: every other key is held for consent, whatever its value.
+  const other: Record<string, unknown> = {};
+  for (const k of Object.keys(safe)) {
+    if (SAFE_SNAPSHOT_KEYS.includes(k)) continue;
+    if (safe[k] !== undefined && safe[k] !== null) other[k] = safe[k];
+    delete safe[k];
+  }
+  if (Object.keys(other).length > 0) withheld.push({ label: "other settings", config: other });
   return { safe, withheld };
 }
 

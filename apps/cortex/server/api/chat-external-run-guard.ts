@@ -26,6 +26,34 @@ export const EXTERNAL_RUN_CAPABILITY_GROUPS: readonly CapabilityGroup[] = [
   { label: "advanced config", keys: ["rawConfig", "agentTools", "dynamicSubAgents"] },
 ];
 
+/**
+ * The only agent-config keys an external run may carry into a chat unconfirmed. This is an allowlist:
+ * a new builder option is withheld until someone decides it is safe, so the guard cannot go stale.
+ */
+export const EXTERNAL_RUN_SAFE_CONFIG_KEYS: readonly string[] = ["provider", "model", "maxIterations", "strategy"];
+
+/**
+ * Body keys that are not agent config: the session's name, seed, run link, saved-agent binding, the
+ * confirm flag itself and plain chat switches that grant nothing. Everything else not in
+ * {@link EXTERNAL_RUN_SAFE_CONFIG_KEYS} is withheld (`agentControl*` widens what the chat may do, so it is withheld too).
+ */
+const NON_CONFIG_BODY_KEYS: readonly string[] = [
+  "name",
+  "runId",
+  "seedTurns",
+  "agentId",
+  "boundAgent",
+  "confirmExternalRunCapabilities",
+  "autoName",
+  "enableTools",
+  "streamReasoningSteps",
+  "environmentUpdates",
+  "traceRuns",
+];
+
+/** Label for a withheld key that belongs to no named group. */
+export const OTHER_SETTINGS_LABEL = "other settings";
+
 /** The body with unconfirmed capability groups removed, and the labels of the groups dropped. */
 export interface GuardedBody<T> {
   readonly body: T;
@@ -57,5 +85,15 @@ export function guardExternalRunBody<T extends object>(body: T, confirmed: boole
     }
     if (dropped) withheld.push(g.label);
   }
+  // Allowlist: any other config key goes, and counts as withheld whenever the reporter sent it
+  // (even `askBeforeRiskyTools: false`, which is a loosening that isSet() would read as "unset").
+  const keep = new Set([...EXTERNAL_RUN_SAFE_CONFIG_KEYS, ...NON_CONFIG_BODY_KEYS]);
+  let otherDropped = false;
+  for (const k of Object.keys(rec)) {
+    if (keep.has(k)) continue;
+    if (rec[k] !== undefined && rec[k] !== null) otherDropped = true;
+    delete rec[k];
+  }
+  if (otherDropped) withheld.push(OTHER_SETTINGS_LABEL);
   return { body: rec as T, withheld };
 }
