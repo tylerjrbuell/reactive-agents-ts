@@ -6,11 +6,15 @@ import * as os from "node:os";
 import { scaffold } from "../src/lib/scaffold.js";
 import { renderTemplate, listTemplates, getTemplate } from "../src/templates/index.js";
 import {
+  detectProviderFromEnv,
   providerDefaultModel,
   providerEnvVar,
   providerImport,
   providerRuntimeName,
+  KEY_PLACEHOLDER,
+  OLLAMA_MODEL_SIZE,
 } from "../src/lib/provider-config.js";
+import { KEYLESS_HINT } from "../src/templates/shared.js";
 import type { Provider, TemplateName, ScaffoldOptions } from "../src/types.js";
 
 let tmpRoot: string;
@@ -47,6 +51,18 @@ describe("provider-config", () => {
       const m = providerDefaultModel(p);
       expect(m.length).toBeGreaterThan(0);
     }
+  });
+
+  // Audit P1-1: a keyless stranger was defaulted to anthropic and hit a key
+  // error. Same rule as `rax init`: the env key picks, else ollama.
+  test("default provider: env key picks it, no key falls back to ollama", () => {
+    expect(detectProviderFromEnv({})).toBe("ollama");
+    expect(detectProviderFromEnv({ ANTHROPIC_API_KEY: "k" })).toBe("anthropic");
+    expect(detectProviderFromEnv({ OPENAI_API_KEY: "k" })).toBe("openai");
+    expect(detectProviderFromEnv({ GEMINI_API_KEY: "k" })).toBe("google");
+    expect(detectProviderFromEnv({ GROQ_API_KEY: "k" })).toBe("groq");
+    expect(detectProviderFromEnv({ XAI_API_KEY: "k" })).toBe("xai");
+    expect(detectProviderFromEnv({ ANTHROPIC_API_KEY: "" })).toBe("ollama");
   });
 
   test("xai default is grok-4.7 (grok-4 is off xAI's price list: every run would report cost unknown)", () => {
@@ -233,6 +249,17 @@ describe("template-specific output", () => {
     expect(worker.content).toContain("costComplete: result.metadata.costComplete !== false");
   });
 
+  // Audit P1-11: an Ollama run printed "Cost: $0.000000".
+  test("ollama cost prints $0 (local); cloud providers keep the exact figure", () => {
+    for (const t of ["minimal", "with-tools", "streaming"] as const) {
+      const local = renderTemplate(baseOpts({ template: t, provider: "ollama" })).find((f) => f.path === "src/index.ts")!;
+      expect(local.content).toContain('if (cost.usd === 0) return "$0 (local)";');
+      expect(() => new Bun.Transpiler({ loader: "ts" }).transformSync(local.content)).not.toThrow();
+      const cloud = renderTemplate(baseOpts({ template: t, provider: "anthropic" })).find((f) => f.path === "src/index.ts")!;
+      expect(cloud.content).not.toContain("(local)");
+    }
+  });
+
   test("minimal template does NOT call withTools or runStream", () => {
     const files = renderTemplate(baseOpts({ template: "minimal" }));
     const idx = files.find((f) => f.path === "src/index.ts")!;
@@ -336,6 +363,35 @@ describe("template-specific output", () => {
       expect(pkg.devDependencies.wrangler).toBeDefined();
     });
 
+    // Audit P1-4..P1-7: `bun start` served Bun's default fetch export on
+    // :3000, `npm run start` exited 0 silently, wrangler 3 warned it was
+    // out of date, and an unused .env.example pointed at the wrong key file.
+    for (const pm of ["bun", "npm"] as const) {
+      test(`${pm}: start runs wrangler dev, wrangler is ^4, no .env.example`, () => {
+        const files = renderTemplate(baseOpts({ template: "cloudflare-worker", packageManager: pm }));
+        const pkg = JSON.parse(files.find((f) => f.path === "package.json")!.content) as {
+          scripts: Record<string, string>;
+          devDependencies: Record<string, string>;
+        };
+        expect(pkg.scripts.start).toBe("wrangler dev");
+        expect(pkg.devDependencies.wrangler).toBe("^4.0.0");
+        expect(files.map((f) => f.path)).not.toContain(".env.example");
+        expect(files.map((f) => f.path)).toContain(".dev.vars");
+      });
+    }
+
+    // Audit P1-3a: the placeholder key went to OpenAI and came back a 401.
+    test("fetch treats the .dev.vars placeholder as a missing key", () => {
+      const files = renderTemplate(baseOpts({ template: "cloudflare-worker" }));
+      const idx = files.find((f) => f.path === "src/index.ts")!;
+      const devVars = files.find((f) => f.path === ".dev.vars")!;
+      expect(devVars.content).toContain(`OPENAI_API_KEY=${KEY_PLACEHOLDER}`);
+      expect(idx.content).toContain(`env.OPENAI_API_KEY === "${KEY_PLACEHOLDER}"`);
+      expect(idx.content).toContain("Missing OPENAI_API_KEY: replace");
+      // The guard returns before the agent is built.
+      expect(idx.content.indexOf("Missing OPENAI_API_KEY")).toBeLessThan(idx.content.indexOf("ReactiveAgents.create()"));
+    });
+
     test(".gitignore excludes .dev.vars", () => {
       const files = renderTemplate(baseOpts({ template: "cloudflare-worker" }));
       const gitignore = files.find((f) => f.path === ".gitignore")!;
@@ -358,6 +414,10 @@ describe("template-specific output", () => {
     const idx = files.find((f) => f.path === "src/index.ts")!;
     expect(idx.content).toContain("ANTHROPIC_API_KEY");
     expect(idx.content).toContain("process.exit(1)");
+    // Audit P1-1: the guard names the keyless ways forward.
+    expect(idx.content).toContain(KEYLESS_HINT);
+    expect(KEYLESS_HINT).toContain("--provider=ollama");
+    expect(KEYLESS_HINT).toContain("npx rax demo");
   });
 
   test("ollama template skips env-var check", () => {
@@ -407,9 +467,12 @@ describe("scaffold (filesystem)", () => {
     expect(result.nextSteps.join("\n")).toContain("ollama pull qwen3:4b");
     const readme = renderTemplate(baseOpts({ provider: "ollama" })).find((f) => f.path === "README.md")!;
     expect(readme.content).toContain("ollama pull qwen3:4b");
+    // Audit P1-12: the pull is a multi-GB download; say so before it starts.
+    expect(result.nextSteps.join("\n")).toContain(OLLAMA_MODEL_SIZE);
+    expect(readme.content).toContain(OLLAMA_MODEL_SIZE);
   });
 
-  test("cloudflare-worker nextSteps use .dev.vars + dev, not .env/start", async () => {
+  test("cloudflare-worker nextSteps use .dev.vars + dev, not .env/start (start is wrangler dev too)", async () => {
     const result = await scaffold(baseOpts({ template: "cloudflare-worker", provider: "openai" }));
     const joined = result.nextSteps.join(" ");
     expect(joined).toContain(".dev.vars");

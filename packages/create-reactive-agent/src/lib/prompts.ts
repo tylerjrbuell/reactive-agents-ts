@@ -57,7 +57,10 @@ export async function promptSelect<T extends string>(
       return options[n - 1]!.value;
     }
     const byValue = options.find((o) => o.value === t);
-    return byValue ? byValue.value : fallback;
+    if (byValue) return byValue.value;
+    // An unknown answer used to fall back silently; say what was picked.
+    io.output.write(`Unknown choice "${t}", using ${fallback}.\n`);
+    return fallback;
   } finally {
     rl.close();
   }

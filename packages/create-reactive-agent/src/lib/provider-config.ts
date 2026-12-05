@@ -24,6 +24,26 @@ export function isProvider(value: string): value is Provider {
   return (PROVIDERS as readonly string[]).includes(value);
 }
 
+/**
+ * The provider a project gets when the user names none: the first cloud
+ * provider whose key is in the environment, else `ollama` (local, no key).
+ *
+ * Same rule as `rax init` (`detectProviderFromEnv` in apps/cli init.ts), so
+ * `npm create reactive-agent` and `rax init` scaffold the same default. The
+ * rule is currently written in both places (rax init could import this
+ * export instead): change both together.
+ *
+ * @param env - The environment to read, usually `process.env`.
+ */
+export function detectProviderFromEnv(env: Readonly<Record<string, string | undefined>>): Provider {
+  if (env.ANTHROPIC_API_KEY) return "anthropic";
+  if (env.OPENAI_API_KEY) return "openai";
+  if (env.GOOGLE_API_KEY || env.GEMINI_API_KEY) return "google";
+  if (env.GROQ_API_KEY) return "groq";
+  if (env.XAI_API_KEY) return "xai";
+  return "ollama";
+}
+
 export function providerEnvVar(p: Provider): string | null {
   switch (p) {
     case "anthropic":
@@ -65,10 +85,14 @@ export function providerDefaultModel(p: Provider): string {
       return "grok-4.7";
     case "ollama":
       // Same model the docs quickstart pulls (`ollama pull qwen3:4b`): a
-      // ~2.5 GB first download, and the README / next steps name it.
+      // ~2.5 GB first download, and the README / next steps name it
+      // (with OLLAMA_MODEL_SIZE).
       return "qwen3:4b";
   }
 }
+
+/** Download size of the default Ollama model, shown next to `ollama pull`. */
+export const OLLAMA_MODEL_SIZE = "~2.5 GB";
 
 export function providerImport(p: Provider): Provider {
   return p;

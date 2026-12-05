@@ -1,4 +1,5 @@
 import type { ScaffoldOptions, Template, TemplateFile } from "../types.js";
+import { KEY_PLACEHOLDER } from "../lib/provider-config.js";
 
 // Cloudflare Workers run on the workerd edge runtime, not Node/Bun. Two facts
 // shape this template (both confirmed by bundling the facade for workerd):
@@ -11,16 +12,21 @@ import type { ScaffoldOptions, Template, TemplateFile } from "../types.js";
 export const cloudflareWorkerTemplate: Template = {
   name: "cloudflare-worker",
   description: "Deployable Cloudflare Worker (edge) agent on OpenAI. Includes wrangler config + one-command deploy.",
-  extraDevDependencies: { wrangler: "^3.90.0" },
-  extraScripts: { dev: "wrangler dev", deploy: "wrangler deploy" },
+  // wrangler 3 prints an "out-of-date" warning on every `wrangler dev`.
+  extraDevDependencies: { wrangler: "^4.0.0" },
+  // `start` overrides the shared `bun run src/index.ts` / `tsx src/index.ts`:
+  // a Worker module has no top-level run, so those served Bun's default
+  // fetch export on :3000 (bun) or exited 0 with no output (tsx).
+  extraScripts: { start: "wrangler dev", dev: "wrangler dev", deploy: "wrangler deploy" },
+  // Workers read local secrets from .dev.vars; a .env.example points at the
+  // wrong file.
+  omitSharedFiles: [".env.example"],
   gitignoreLines: [".dev.vars", ".wrangler/"],
   render: (opts: ScaffoldOptions): readonly TemplateFile[] => {
     return [
       { path: "src/index.ts", content: renderWorker() },
       { path: "wrangler.toml", content: renderWrangler(opts) },
       { path: ".dev.vars", content: renderDevVars() },
-      // Override the shared .env.example: Workers use .dev.vars, not .env.
-      { path: ".env.example", content: renderEnvExample() },
       // Override the shared README with edge-specific dev/deploy steps.
       { path: "README.md", content: renderReadme(opts) },
     ];
@@ -41,6 +47,19 @@ export default {
     const question =
       new URL(request.url).searchParams.get("q") ??
       "What is the capital of France?";
+
+    // The .dev.vars stub ships "${KEY_PLACEHOLDER}": treat it as missing and
+    // name the fix instead of sending it to OpenAI for a 401.
+    if (!env.OPENAI_API_KEY || env.OPENAI_API_KEY === "${KEY_PLACEHOLDER}") {
+      return Response.json(
+        {
+          question,
+          error:
+            "Missing OPENAI_API_KEY: replace ${KEY_PLACEHOLDER} in .dev.vars with your key and restart wrangler dev (in production: wrangler secret put OPENAI_API_KEY).",
+        },
+        { status: 500 },
+      );
+    }
 
     // Pinned to OpenAI: its adapter is fetch-based and runs on workerd. The key
     // is injected from the Worker binding above.
@@ -91,13 +110,7 @@ function renderDevVars(): string {
   return `# Local secrets for \`wrangler dev\` — git-ignored, never committed.
 # Add the same key to production with:
 #   wrangler secret put OPENAI_API_KEY
-OPENAI_API_KEY=your-key-here
-`;
-}
-
-function renderEnvExample(): string {
-  return `# Cloudflare Workers load local secrets from .dev.vars, not .env.
-# See .dev.vars (git-ignored) for OPENAI_API_KEY.
+OPENAI_API_KEY=${KEY_PLACEHOLDER}
 `;
 }
 

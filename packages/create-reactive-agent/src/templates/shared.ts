@@ -1,5 +1,11 @@
 import type { ScaffoldOptions, Template, TemplateFile } from "../types.js";
-import { KEY_PLACEHOLDER, providerDefaultModel, providerEnvVar, providerDisplayName } from "../lib/provider-config.js";
+import {
+  KEY_PLACEHOLDER,
+  OLLAMA_MODEL_SIZE,
+  providerDefaultModel,
+  providerEnvVar,
+  providerDisplayName,
+} from "../lib/provider-config.js";
 import { ownPackageVersionRange } from "../lib/own-version.js";
 import { renderAgentsMd, renderMcpJson } from "./agents-md.js";
 
@@ -112,6 +118,13 @@ export function renderSharedFiles(
  * it there would fail the generated `typecheck`). One seam, every template:
  * change the message here, not in seven files.
  */
+/**
+ * The keyless options the missing-key guard names: a recorded demo that needs
+ * nothing, or a re-scaffold on local Ollama.
+ */
+export const KEYLESS_HINT =
+  "No key? See an agent run with `npx rax demo`, or scaffold again with --provider=ollama (local, no key).";
+
 export function renderEnvGuard(opts: ScaffoldOptions): string {
   const envVar = providerEnvVar(opts.provider);
   if (!envVar) {
@@ -134,6 +147,7 @@ export function renderEnvGuard(opts: ScaffoldOptions): string {
 `;
   return `${envLoad}if (!process.env.${envVar} || process.env.${envVar} === "${KEY_PLACEHOLDER}") {
   console.error("Missing ${envVar}: copy .env.example to .env and replace ${KEY_PLACEHOLDER} with your key (or export the variable), then run the start script again.");
+  console.error("${KEYLESS_HINT}");
   process.exit(1);
 }`;
 }
@@ -164,10 +178,18 @@ function fail(err: unknown): never {
  * on `run()` results, or `metadata.cost` + `metadata.costComplete` on a
  * `StreamCompleted` event.
  */
-export function renderCostHelper(): string {
+export function renderCostHelper(opts: ScaffoldOptions): string {
+  // A local Ollama model has no per-token bill: print "$0 (local)" rather
+  // than "$0.000000", which reads like an unpriced cloud call.
+  const localLine =
+    opts.provider === "ollama"
+      ? `
+  // Ollama runs on this machine: no per-token bill.
+  if (cost.usd === 0) return "$0 (local)";`
+      : "";
   return `// Print a run's cost. \`complete\` is false when a model had no known price:
 // the total then leaves those calls out, so it is a lower bound.
-function formatCost(cost: { usd: number; complete: boolean }): string {
+function formatCost(cost: { usd: number; complete: boolean }): string {${localLine}
   const usd = \`$\${cost.usd.toFixed(6)}\`;
   return cost.complete ? usd : \`>= \${usd} (some prices unknown)\`;
 }`;
@@ -187,7 +209,7 @@ ${
         ? "bun loads `.env` automatically at startup - no flag or export needed."
         : "The start script loads `.env` automatically (the generated entry reads it via `process.loadEnvFile` on Node >= 22.5). Exporting the variable in your shell also works."
     }`
-    : `Ollama runs locally. Install and start it from <https://ollama.com>, then pull the model this project uses:
+    : `Ollama runs locally. Install and start it from <https://ollama.com>, then pull the model this project uses (a ${OLLAMA_MODEL_SIZE} download, once):
 
 \`\`\`bash
 ollama pull ${providerDefaultModel(opts.provider)}

@@ -47,23 +47,22 @@ export function renderAgentsMd(
   scripts: Readonly<Record<string, string>>,
 ): string {
   const isWorker = opts.template === "cloudflare-worker";
-  // A Worker runs through wrangler (`dev`/`deploy`); its shared `start` script
-  // is not the way to run it, so it is left out of the list.
+  // Every script is listed: the Worker's `start` is `wrangler dev`, like `dev`.
   const runLines = Object.entries(scripts)
-    .filter(([name]) => !(isWorker && name === "start"))
     .map(([name, cmd]) => `${opts.packageManager} run ${name}  # ${cmd}`)
     .join("\n");
   const secretsRule = isWorker
     ? "Keep API keys in `.dev.vars` locally and `wrangler secret put` in production. Never hardcode them."
     : "Keep API keys in `.env` (see `.env.example`). Never hardcode them.";
-  // `.withTracing()` writes JSONL to the local filesystem, which the Workers
-  // runtime does not have, so the Worker gets no trace-based debugging section.
+  // Runs record a local JSONL trace by default (no `.withTracing()` needed).
+  // The Workers runtime has no local filesystem to write it to, so the Worker
+  // gets no trace-based debugging section.
   const failSection = isWorker
     ? ""
     : `
 ## When a run fails
 
-Add \`.withTracing()\` to the builder, run again, then explain the run from its trace:
+Every run records a local trace by default; nothing to add to the builder. Explain the last run from its trace:
 
 \`\`\`bash
 npx rax diagnose cause latest

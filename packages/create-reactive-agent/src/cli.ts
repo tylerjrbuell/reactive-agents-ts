@@ -17,7 +17,11 @@ import * as path from "node:path";
 import { scaffold } from "./lib/scaffold.js";
 import { ownPackageVersion } from "./lib/own-version.js";
 import { validateProjectName } from "./lib/project-name.js";
-import { isProvider as isValidProvider, listProviders } from "./lib/provider-config.js";
+import {
+  detectProviderFromEnv,
+  isProvider as isValidProvider,
+  listProviders,
+} from "./lib/provider-config.js";
 import { listTemplates } from "./templates/index.js";
 import { AGENTS_MD_HINT, DOCS_URL } from "./templates/agents-md.js";
 import {
@@ -88,6 +92,7 @@ Usage:
 Options:
   --template=<name>     One of the templates below (default: minimal)
   --provider=<name>     ${listProviders().join(" | ")}
+                        (default: the provider whose API key is set, else ollama)
   --pm=<manager>        bun | npm | pnpm | yarn
   --yes                 Accept all defaults, skip prompts
   --version             Print version
@@ -206,10 +211,14 @@ async function main(): Promise<void> {
       logInfo("cloudflare-worker pins the provider to OpenAI (edge-compatible).");
     }
   } else {
+    // No --provider: a key already in the environment picks its provider,
+    // else Ollama (local, no key), so a keyless first run is not defaulted
+    // into a "Missing ANTHROPIC_API_KEY" error. Same rule as `rax init`.
+    const defaultProvider = detectProviderFromEnv(process.env);
     provider = providerFlag && isValidProvider(providerFlag)
       ? providerFlag
       : skipPrompts
-        ? "anthropic"
+        ? defaultProvider
         : await promptSelect<Provider>(
             "Which LLM provider?",
             [
@@ -220,7 +229,7 @@ async function main(): Promise<void> {
               { value: "xai", label: "xAI (Grok)" },
               { value: "ollama", label: "Ollama (local, no key)" },
             ],
-            "anthropic",
+            defaultProvider,
           );
   }
 

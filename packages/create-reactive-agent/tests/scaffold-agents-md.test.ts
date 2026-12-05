@@ -48,6 +48,10 @@ describe("AGENTS.md in every scaffolded project", () => {
         } else {
           expect(md).toContain("npx rax diagnose cause latest");
           expect(md).toContain(".env.example");
+          // Runs record a trace by default; telling users to add
+          // .withTracing() first was stale (audit P1-10).
+          expect(md).not.toContain(".withTracing()");
+          expect(md).toContain("records a local trace by default");
         }
         expect(md.split("\n").length).toBeLessThanOrEqual(60);
         expect(md).toContain(`\`${DOCS_MCP_SERVER}\` MCP server`);
@@ -76,7 +80,8 @@ describe("AGENTS.md in every scaffolded project", () => {
         expect(listed).toContain("typecheck");
         if (tpl.name === "cloudflare-worker") {
           expect(listed).toContain("dev");
-          expect(listed).not.toContain("start");
+          // The Worker's start is wrangler dev, so it is listed as a real way to run.
+          expect(pkg.scripts.start).toBe("wrangler dev");
         } else {
           expect(listed).toContain("start");
         }

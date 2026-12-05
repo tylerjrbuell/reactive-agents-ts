@@ -28,7 +28,8 @@ export function listTemplates(): readonly Template[] {
 
 export function renderTemplate(opts: ScaffoldOptions): readonly TemplateFile[] {
   const tpl = getTemplate(opts.template);
-  const shared = renderSharedFiles(opts, tpl);
+  const omit = new Set(tpl.omitSharedFiles ?? []);
+  const shared = renderSharedFiles(opts, tpl).filter((f) => !omit.has(f.path));
   const specific = tpl.render(opts);
   // Template-specific files override shared ones at the same path (last wins),
   // keeping the shared slot's position. Lets a template replace e.g. README.md

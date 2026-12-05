@@ -18,5 +18,6 @@ export {
   providerRuntimeName,
   listProviders,
   isProvider,
+  detectProviderFromEnv,
 } from "./lib/provider-config.js";
 export { validateProjectName } from "./lib/project-name.js";

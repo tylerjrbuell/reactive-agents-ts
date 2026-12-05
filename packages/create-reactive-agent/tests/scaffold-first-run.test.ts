@@ -101,6 +101,34 @@ describe.skipIf(!READY)("first run, keyless, every template", () => {
       90_000,
     );
 
+    if (isWorker) {
+      // Audit P1-3a: `wrangler dev` with the untouched .dev.vars sent
+      // "your-key-here" to OpenAI and answered 502 with a 401. The handler now
+      // answers with the remedy before building an agent (no network).
+      test(`${name}: the .dev.vars placeholder key gets the remedy, not a provider call`, async () => {
+        const dir = path.join(root, `${name}-placeholder`);
+        await scaffold({ dir, projectName: name, template: name, provider: "openai", packageManager: "bun" });
+        symlinkSync(WORKSPACE_MODULES, path.join(dir, "node_modules"), "dir");
+        writeFileSync(
+          path.join(dir, "run-placeholder.ts"),
+          `import worker from "./src/index.ts";
+const res = await worker.fetch(new Request("http://localhost/?q=hi"), { OPENAI_API_KEY: "your-key-here" });
+console.log(res.status, JSON.stringify(await res.json()));
+`,
+        );
+        const run = spawnSync(BUN, ["run", "run-placeholder.ts"], {
+          encoding: "utf8",
+          cwd: dir,
+          env: cleanEnv(root),
+          timeout: 30_000,
+        });
+        expect(run.status).toBe(0);
+        expect(run.stdout).toContain("500");
+        expect(run.stdout).toContain("Missing OPENAI_API_KEY: replace your-key-here in .dev.vars");
+        expect(run.stdout).not.toContain("Authentication");
+      }, 45_000);
+    }
+
     if (!isWorker) {
       test(`${name}: no key prints the named fix, not a stack trace`, async () => {
         const dir = path.join(root, `${name}-nokey`);
@@ -121,6 +149,9 @@ describe.skipIf(!READY)("first run, keyless, every template", () => {
         });
         expect(run.status).toBe(1);
         expect(run.stderr).toContain(`Missing ${KEY_VAR}`);
+        // The keyless ways forward (audit P1-1).
+        expect(run.stderr).toContain("--provider=ollama");
+        expect(run.stderr).toContain("npx rax demo");
         expect(run.stderr).not.toMatch(/\n\s+at /);
       }, 45_000);
 

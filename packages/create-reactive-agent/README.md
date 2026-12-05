@@ -51,7 +51,7 @@ cd my-agent
 cp .env.example .env   # then set the provider key (for example ANTHROPIC_API_KEY) in .env
 ```
 
-The stub holds a `your-key-here` placeholder. The generated project treats that placeholder as a missing key: it prints one line and exits 1 instead of sending it to the provider. Ollama needs no key.
+The stub holds a `your-key-here` placeholder. The generated project treats that placeholder as a missing key: it prints the fix and exits 1 instead of sending it to the provider. The message also names the keyless options: `npx rax demo`, or scaffold again with `--provider=ollama`. Ollama needs no key; its default model (`qwen3:4b`) is a ~2.5 GB download the first time.
 
 ### Coding agents
 
@@ -74,11 +74,13 @@ Claude Code reads `.mcp.json` from the project root. Setup for other clients: [U
 | `with-memory` | SQLite-backed cross-session memory. |
 | `cloudflare-worker` | Deployable Cloudflare Worker (edge) agent on OpenAI. |
 
-The `cloudflare-worker` project ships a `wrangler.toml` with `compatibility_flags = ["nodejs_compat"]` (the framework uses Node built-ins the edge runtime must polyfill) and a `.dev.vars` secret stub. It is pinned to OpenAI (fetch-based, edge-safe); persistent memory and shell or filesystem tools are not available on the edge. Run the `dev` script (`wrangler dev`) locally and the `deploy` script (`wrangler deploy`) to ship, with the package manager you chose: `npm run dev` and `npm run deploy`, or `bun run dev` and `bun run deploy`.
+The `cloudflare-worker` project ships a `wrangler.toml` with `compatibility_flags = ["nodejs_compat"]` (the framework uses Node built-ins the edge runtime must polyfill) and a `.dev.vars` secret stub (no `.env.example`: Workers read local secrets from `.dev.vars`). Until you replace the `your-key-here` placeholder there, the Worker answers each request with the fix instead of calling OpenAI. It is pinned to OpenAI (fetch-based, edge-safe); persistent memory and shell or filesystem tools are not available on the edge. Run the `dev` script (`wrangler dev`; `start` runs the same) locally and the `deploy` script (`wrangler deploy`) to ship, with the package manager you chose: `npm run dev` and `npm run deploy`, or `bun run dev` and `bun run deploy`.
 
 ### Providers
 
 `anthropic` · `openai` · `google` · `groq` · `xai` · `ollama` (local, no key). The `cloudflare-worker` template always uses `openai`.
+
+Without `--provider`, the default is the provider whose API key is already set in your environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY` or `GEMINI_API_KEY`, `GROQ_API_KEY`, `XAI_API_KEY`, checked in that order), else `ollama`. `rax init` uses the same rule.
 
 ### Flags
 

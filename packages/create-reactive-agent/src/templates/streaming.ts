@@ -60,7 +60,7 @@ for await (const event of agent.runStream(task)) {
   }
 }
 
-${renderCostHelper()}
+${renderCostHelper(opts)}
 
 ${renderFailHelper()}
 `;

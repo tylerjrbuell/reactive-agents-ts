@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { validateProjectName } from "../src/lib/project-name.js";
@@ -22,11 +22,12 @@ afterAll(() => {
   rmSync(cwd, { recursive: true, force: true });
 });
 
-function runCli(args: readonly string[]) {
+function runCli(args: readonly string[], extraEnv: Record<string, string> = {}) {
   return spawnSync(process.execPath, [CLI, ...args], {
     encoding: "utf8",
     cwd,
-    env: { PATH: process.env.PATH ?? "", HOME: cwd },
+    // No provider keys unless a test passes them: the default provider reads env.
+    env: { PATH: process.env.PATH ?? "", HOME: cwd, ...extraEnv },
     timeout: 20_000,
   });
 }
@@ -101,5 +102,31 @@ describe("create-reactive-agent flag validation", () => {
     expect(r.stderr).toBe("");
     expect(r.status).toBe(0);
     expect(readdirSync(path.join(cwd, "ok-project"))).toContain("package.json");
+  });
+});
+
+// Audit P1-1: with no --provider, a keyless user was scaffolded onto anthropic
+// and their first run died on "Missing ANTHROPIC_API_KEY". The default now
+// follows `rax init`: the provider whose key is set, else ollama.
+describe("default provider without --provider", () => {
+  function defaultProviderOf(dir: string, extraEnv: Record<string, string>) {
+    const r = runCli([dir, "--template=minimal", "--pm=bun", "--yes"], extraEnv);
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+    return /Provider: (\S+)/.exec(r.stdout)?.[1];
+  }
+
+  test("no provider key in the environment -> ollama", () => {
+    expect(defaultProviderOf("default-keyless", {})).toBe("ollama");
+    const entry = readFileSync(path.join(cwd, "default-keyless", "src", "index.ts"), "utf8");
+    expect(entry).toContain('.withProvider("ollama")');
+  });
+
+  test("ANTHROPIC_API_KEY set -> anthropic", () => {
+    expect(defaultProviderOf("default-anthropic", { ANTHROPIC_API_KEY: "sk-test" })).toBe("anthropic");
+  });
+
+  test("OPENAI_API_KEY set -> openai", () => {
+    expect(defaultProviderOf("default-openai", { OPENAI_API_KEY: "sk-test" })).toBe("openai");
   });
 });

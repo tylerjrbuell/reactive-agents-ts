@@ -35,6 +35,8 @@ export interface Template {
   readonly extraDevDependencies?: Readonly<Record<string, string>>;
   /** Extra package.json scripts (e.g. `dev`, `deploy`), merged over the shared defaults. */
   readonly extraScripts?: Readonly<Record<string, string>>;
+  /** Shared files this template does not write (e.g. `.env.example` for a Worker, which reads `.dev.vars`). */
+  readonly omitSharedFiles?: readonly string[];
   /** Extra lines appended to the generated .gitignore (e.g. `.dev.vars`). */
   readonly gitignoreLines?: readonly string[];
 }

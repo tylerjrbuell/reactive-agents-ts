@@ -44,7 +44,7 @@ console.log(result.output);
 const cost = (await result.totalCost?.()) ?? { usd: result.metadata.cost, complete: result.metadata.costComplete !== false };
 console.log(\`\\nSteps: \${result.metadata.stepsCount} | Strategy: \${result.metadata.strategyUsed ?? "default"} | Cost: \${formatCost(cost)}\`);
 
-${renderCostHelper()}
+${renderCostHelper(opts)}
 
 ${renderFailHelper()}
 `;
