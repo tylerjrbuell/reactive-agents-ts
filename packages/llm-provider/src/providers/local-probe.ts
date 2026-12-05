@@ -22,6 +22,7 @@
 import type { Capability, TokenizerFamily } from "../capability.js";
 import { CURRENT_PROBE_VERSION } from "../capability.js";
 import { getCapabilityStore } from "../capability-store.js";
+import { registerMissingModel } from "../capability-resolver.js";
 import {
   checkDigest,
   fetchOllamaDigest,
@@ -283,6 +284,10 @@ export async function probeOllamaCapability(
       signal: ctrl.signal,
     });
     clearTimeout(timer);
+    // 404 = the server answered and does not have this model (not pulled).
+    // The provider's "Run: ollama pull <model>" error is the remedy, so the
+    // capability fallback warning stays silent for it.
+    if (res.status === 404) registerMissingModel("ollama", model);
     if (!res.ok) return null;
     const data = (await res.json()) as Parameters<typeof showResponseToCapability>[1];
     const liveDigest =

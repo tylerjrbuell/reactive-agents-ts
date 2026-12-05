@@ -98,39 +98,71 @@ export function registerUserSuppliedCapability(
   if (cap.source === "user") registerProbedCapability(cap);
 }
 
-/** Test seam — clears the probed-capability registry between tests. */
+/**
+ * Models the provider said it does not serve (e.g. Ollama `/api/show` answered
+ * 404: the model is not pulled). For these the provider's own not-found error
+ * ("Run: ollama pull <model>") is the one actionable line, so the capability
+ * fallback warning stays silent instead of printing advice in front of it.
+ */
+const missingModels = new Set<string>();
+
+/**
+ * Record that the provider reported `model` as not present (probe code calls
+ * this on a definite not-found answer, never on a network failure). Silences
+ * the capability fallback warning for that (provider, model) pair.
+ */
+export function registerMissingModel(provider: string, model: string): void {
+  missingModels.add(`${provider}/${model}`);
+}
+
+/** Test seam — clears the probed-capability and missing-model registries between tests. */
 export function _resetProbedRegistryForTesting(): void {
   probedRegistry.clear();
+  missingModels.clear();
+}
+
+/** Contributor detail is shown only with REACTIVE_AGENTS_DEBUG=1 (or "true"). */
+function contributorDebugOn(): boolean {
+  const flag = process.env.REACTIVE_AGENTS_DEBUG;
+  return flag === "1" || flag === "true";
+}
+
+/**
+ * Build the user-facing fallback warning. Exported for tests only; the text
+ * says what the user can do. The static-table hint is contributor advice and
+ * appears only under REACTIVE_AGENTS_DEBUG.
+ */
+export function formatCapabilityFallbackWarning(provider: string, model: string): string {
+  const fb = fallbackCapability(provider, model);
+  const what =
+    fb.provisional === true
+      ? `using a provisional ${fb.recommendedNumCtx}-token context window until ` +
+        `the provider states the real limit.`
+      : `using conservative defaults (${fb.recommendedNumCtx}-token context window). ` +
+        `A small window can make models fail to call tools.`;
+  const endpointHint =
+    provider === "ollama"
+      ? ` Could not read this model's limits from Ollama at "${resolveOllamaEndpoint()}" ` +
+        `(set OLLAMA_HOST if that is the wrong server).`
+      : "";
+  const contributorHint = contributorDebugOn()
+    ? ` [debug] Fallback tier fired; to ship a built-in row, add "${provider}/${model}" to ` +
+      `STATIC_CAPABILITIES in @reactive-agents/llm-provider/capability.ts, or call ` +
+      `registerProbedCapability({...}) at startup.`
+    : "";
+  return (
+    `[reactive-agents] No capability data for ${provider}/${model}: ${what}${endpointHint} ` +
+    `To set the window yourself, pass { numCtx } on .withModel().${contributorHint}`
+  );
 }
 
 function warnFallbackOnce(provider: string, model: string): void {
   const key = `${provider}/${model}`;
+  if (missingModels.has(key)) return;
   if (warnedFallbacks.has(key)) return;
   warnedFallbacks.add(key);
-  const endpointHint =
-    provider === "ollama"
-      ? ` The eager probe (/api/show) either could not reach the server or does ` +
-        `not serve this model — check the endpoint: OLLAMA_ENDPOINT / OLLAMA_HOST ` +
-        `(currently "${resolveOllamaEndpoint()}"), and that \`${model}\` is pulled there.`
-      : "";
-  const fb = fallbackCapability(provider, model);
-  const what =
-    fb.provisional === true
-      ? `using a provisional hosted window (recommendedNumCtx=${fb.recommendedNumCtx}, ` +
-        `toolCallDialect="${fb.toolCallDialect}") until the provider states the real limit ` +
-        `(discovery or a context-length error).`
-      : `using conservative defaults (recommendedNumCtx=${fb.recommendedNumCtx}, ` +
-        `toolCallDialect="${fb.toolCallDialect}"). Local models with 2048 num_ctx ` +
-        `commonly fail to call tools because the system prompt + tool schema ` +
-        `overflows the context window.`;
   // eslint-disable-next-line no-console
-  console.warn(
-    `[reactive-agents] Capability fallback fired for ${provider}/${model}: ` +
-      `${what}${endpointHint} ` +
-      `Otherwise: register the capability yourself at startup via ` +
-      `registerProbedCapability({...}), pass { numCtx } on .withModel(), or add ` +
-      `${model} to STATIC_CAPABILITIES in @reactive-agents/llm-provider/capability.ts.`,
-  );
+  console.warn(formatCapabilityFallbackWarning(provider, model));
 }
 
 /**

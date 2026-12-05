@@ -82,7 +82,7 @@ describe("Gemini discovery (models.get)", () => {
       await primeCapability("gemini", "gemini-9-radon", { apiKey: "k" });
       expect(resolveCapability("gemini", "gemini-9-radon").source).toBe("fallback");
       const fallbackWarnings = warn.mock.calls.filter((c) =>
-        String(c[0]).includes("Capability fallback fired for gemini/gemini-9-radon"),
+        String(c[0]).includes("No capability data for gemini/gemini-9-radon"),
       );
       expect(fallbackWarnings.length).toBe(1);
     } finally {
