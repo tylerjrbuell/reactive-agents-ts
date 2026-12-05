@@ -232,6 +232,22 @@ export interface WithProviderOptions {
      */
     keepAlive?: string | number
     /**
+     * OpenAI only: sent as `prompt_cache_key` on every request so calls that
+     * share a long prefix route to the same prompt cache. Ignored by every
+     * other provider.
+     *
+     * @default undefined (field omitted)
+     */
+    openaiPromptCacheKey?: string
+    /**
+     * Anthropic only: `"1h"` requests the 1-hour prompt cache (billed at a
+     * higher write rate than the 5-minute one). `"5m"` or unset keeps the
+     * default. Ignored by every other provider.
+     *
+     * @default "5m"
+     */
+    anthropicCacheTtl?: '5m' | '1h'
+    /**
      * Opt in to the per-user key store (`~/.reactive-agents/keys`, shared with
      * `rax keys` and Cortex). Default off: without it the builder never reads the
      * store. Precedence: `apiKey` > the provider's env variable (for example

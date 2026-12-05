@@ -247,7 +247,7 @@ SIZE_BASELINE=(
   "reasoning/src/strategies/plan-execute.ts:735"
   "benchmarks/src/runner.ts:937"
   "core/src/services/event-bus.ts:188"
-  "runtime/src/runtime.ts:1105"
+  "runtime/src/runtime.ts:1100"
   "benchmarks/src/tasks/real-world.ts:1481"
   "reasoning/src/kernel/state/kernel-state.ts:1257"
   "llm-provider/src/providers/local.ts:1078"

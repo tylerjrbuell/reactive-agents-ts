@@ -125,7 +125,7 @@ export function resolveReactiveIntelligenceOptions(
  */
 export interface BuilderRuntimeStateView {
   readonly _provider: ProviderName;
-  readonly _providerConfig?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string>; keepAlive?: string | number };
+  readonly _providerConfig?: import("../../provider-config.js").ProviderConfig;
   /** `.withDocuments()` accumulator — presence turns `find` on by default (its retrieval surface). */
   readonly _documents: ReadonlyArray<unknown>;
   readonly _model?: string;

@@ -13,6 +13,7 @@ import { CapabilityRegistryLive } from "./capabilities/registry.js";
 import { defaultReactiveAgentsConfig, type ReactiveAgentsConfig, type ReasoningOptions } from "./types.js";
 import { DEFAULT_MAX_ITERATIONS } from "./run-defaults.js";
 import { CoreServicesLive, EventBusLive, EventBus } from "@reactive-agents/core";
+import { providerModelParams } from "./provider-config.js";
 import {
   createLLMProviderLayer,
   getProviderDefaultModel,
@@ -398,10 +399,7 @@ export const createRuntime = (options: RuntimeOptions) => {
       maxTokens: options.maxTokens,
       numCtx: options.numCtx,
       ollamaTimeoutMs: options.ollamaTimeoutMs,
-      ollamaKeepAlive: options.providerConfig?.keepAlive,
-      baseUrl: options.providerConfig?.baseUrl,
-      apiKey: options.providerConfig?.apiKey,
-      headers: options.providerConfig?.headers,
+      ...providerModelParams(options.providerConfig),
     },
     options.circuitBreakerConfig,
     options.pricingRegistry,
@@ -931,10 +929,7 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
       temperature: options.temperature,
       maxTokens: options.maxTokens,
       numCtx: options.numCtx,
-      ollamaKeepAlive: options.providerConfig?.keepAlive,
-      baseUrl: options.providerConfig?.baseUrl,
-      apiKey: options.providerConfig?.apiKey,
-      headers: options.providerConfig?.headers,
+      ...providerModelParams(options.providerConfig),
     }, // observable-wrapped like the root: the child's run meter and LLM events see every call
   ).pipe((p) => makeObservableLLM({ userNumCtx: options.numCtx }).pipe(Layer.provide(p as Layer.Layer<LLMService, never, never>))) as Layer.Layer<LLMService>;
 

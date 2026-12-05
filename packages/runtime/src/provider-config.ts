@@ -1,0 +1,33 @@
+/**
+ * Connection and cache settings set with `.withProvider(provider, config)`.
+ * One shape shared by builder state, `RuntimeOptions.providerConfig` and the
+ * provider layer's model params.
+ */
+export interface ProviderConfig {
+  /** Base URL for an OpenAI-compatible endpoint (openai, groq, xai, litellm). */
+  baseUrl?: string;
+  /** API key; when set the environment and key store are not consulted. */
+  apiKey?: string;
+  /** Additional HTTP headers to send with requests. */
+  headers?: Record<string, string>;
+  /** Ollama only: how long the model stays loaded after each call (`keep_alive`). */
+  keepAlive?: string | number;
+  /** OpenAI only: sent as `prompt_cache_key` to improve prompt-cache routing. Unset = field omitted. */
+  openaiPromptCacheKey?: string;
+  /** Anthropic only: `"1h"` requests the 1-hour prompt cache; `"5m"` or unset keeps the default. */
+  anthropicCacheTtl?: "5m" | "1h";
+}
+
+/**
+ * Map a {@link ProviderConfig} to the `modelParams` fields of
+ * `createLLMProviderLayer`. Unset fields stay `undefined`, so the provider
+ * layer leaves the wire request unchanged.
+ */
+export const providerModelParams = (config: ProviderConfig | undefined) => ({
+  ollamaKeepAlive: config?.keepAlive,
+  openaiPromptCacheKey: config?.openaiPromptCacheKey,
+  anthropicCacheTtl: config?.anthropicCacheTtl,
+  baseUrl: config?.baseUrl,
+  apiKey: config?.apiKey,
+  headers: config?.headers,
+});

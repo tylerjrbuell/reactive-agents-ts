@@ -236,12 +236,7 @@ export interface BuilderState {
   // site via `asBuilderState`) rather than a parallel view.
   // Explicit provider intent (`.withProvider` / `.withTestScenario`).
   _providerExplicit: boolean;
-  _providerConfig?: {
-    baseUrl?: string;
-    apiKey?: string;
-    headers?: Record<string, string>;
-    keepAlive?: string | number;
-  };
+  _providerConfig?: import("../../provider-config.js").ProviderConfig;
   _mcpToolkitRequests: import("@reactive-agents/tools").MCPToolkitRequest[];
   _lazyValidation: boolean;
   _enableJudgment: boolean;

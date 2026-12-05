@@ -20,6 +20,7 @@ import type {
   MCPTokenStore,
 } from "@reactive-agents/tools";
 import type { TelemetryConfig } from "@reactive-agents/observability";
+import type { ProviderConfig } from "./provider-config.js";
 import type { KernelMetaToolsConfig } from "@reactive-agents/reasoning";
 
 /**
@@ -156,8 +157,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    * `"xai"`, and `"litellm"` (all four speak the same Chat Completions wire
    * protocol). Points the active provider at a LiteLLM proxy, a llama.cpp
    * server's `/v1` API, Deepseek, or any other OpenAI-compatible endpoint at
-   * runtime. Set via `.withProvider(provider, { baseUrl, apiKey, headers })`.
-   * Silently ignored for `"anthropic"`, `"gemini"`, `"ollama"`; `keepAlive` (Ollama `keep_alive`) applies only to `"ollama"`.
+   * runtime. Set via `.withProvider(provider, { baseUrl, apiKey, headers })`. Endpoint fields are ignored for `"anthropic"`, `"gemini"`, `"ollama"`; `keepAlive` is Ollama-only, `openaiPromptCacheKey` OpenAI-only, `anthropicCacheTtl` Anthropic-only (see `ProviderConfig`).
    *
    * NOT propagated to `fallbackConfig` providers (`runtime.ts`'s fallback-
    * layer construction) — a fallback is a different provider/endpoint by
@@ -166,7 +166,7 @@ export interface RuntimeOptions extends Pick<ToolsOptions, "riskLevels" | "maxCa
    * Default: undefined (falls back to each provider's own named field/env
    * var — e.g. `LITELLM_BASE_URL`/`LITELLM_API_KEY`, `GROQ_BASE_URL`, etc.)
    */
-  providerConfig?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string>; keepAlive?: string | number };
+  providerConfig?: ProviderConfig;
 
   /**
    * LLM model identifier (provider-specific).
@@ -970,7 +970,7 @@ export interface LightRuntimeOptions extends Pick<ToolsOptions, "maxCallsPerTool
   personaName?: string;
   provider?: "anthropic" | "openai" | "ollama" | "gemini" | "litellm" | "groq" | "xai" | "test";
   /** OpenAI-compatible endpoint override (openai/groq/xai/litellm) plus Ollama `keepAlive`. See `RuntimeOptions.providerConfig`. */
-  providerConfig?: { baseUrl?: string; apiKey?: string; headers?: Record<string, string>; keepAlive?: string | number };
+  providerConfig?: ProviderConfig;
   model?: string;
   thinking?: boolean;
   /** Rich thinking configuration (effort level, explicit budget). Authoritative over `thinking` when present. */
