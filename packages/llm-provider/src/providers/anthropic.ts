@@ -100,6 +100,18 @@ export const toAnthropicTool = (tool: {
   },
 });
 
+/**
+ * The top-level `cache_control` request field. Default (`anthropicCacheTtl`
+ * unset or `"5m"`) is byte-identical to `{ type: "ephemeral" }`; `"1h"` adds
+ * the 1-hour TTL.
+ */
+export const anthropicCacheControl = (config: {
+  readonly anthropicCacheTtl?: "5m" | "1h";
+}): { type: "ephemeral"; ttl?: "1h" } =>
+  config.anthropicCacheTtl === "1h"
+    ? { type: "ephemeral", ttl: "1h" }
+    : { type: "ephemeral" };
+
 // ── Prompt caching (automatic) ───────────────────────────────────────────────
 // Anthropic's automatic caching mode: a single top-level `cache_control: {
 // type: "ephemeral" }` field on the request (a sibling of `model`/`system`/
@@ -209,7 +221,7 @@ export const AnthropicProviderLive = Layer.effect(
                 ),
                 // Automatic prompt caching — see the "Prompt caching
                 // (automatic)" note above `toAnthropicMessages`.
-                cache_control: { type: "ephemeral" },
+                cache_control: anthropicCacheControl(config),
                 system: request.systemPrompt,
                 messages: wire.messages,
                 stop_sequences: request.stopSequences
@@ -326,7 +338,7 @@ export const AnthropicProviderLive = Layer.effect(
               ),
               // Automatic prompt caching — see the "Prompt caching
               // (automatic)" note above `toAnthropicMessages`.
-              cache_control: { type: "ephemeral" },
+              cache_control: anthropicCacheControl(config),
               system: request.systemPrompt,
               messages: streamWire.messages,
               tools: request.tools?.map((t) => toAnthropicTool(t)),
@@ -592,7 +604,7 @@ export const AnthropicProviderLive = Layer.effect(
                   ),
                   // Automatic prompt caching — see the "Prompt caching
                   // (automatic)" note above `toAnthropicMessages`.
-                  cache_control: { type: "ephemeral" },
+                  cache_control: anthropicCacheControl(config),
                   system: request.systemPrompt,
                   messages: anthropicMsgs,
                   ...(forcedTool ? anthropicStructuredToolFields(forcedTool) : {}),

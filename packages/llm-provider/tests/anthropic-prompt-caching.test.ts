@@ -228,3 +228,46 @@ describe("Anthropic prompt caching (automatic)", () => {
     }
   });
 });
+
+describe("Anthropic cache TTL (anthropicCacheTtl, opt-in)", () => {
+  const layerWith = (anthropicCacheTtl?: "5m" | "1h") =>
+    Layer.provide(
+      AnthropicProviderLive,
+      Layer.succeed(LLMConfig, {
+        provider: "anthropic" as const,
+        apiKey: "test-key",
+        defaultModel: "claude-sonnet-4-6",
+        defaultMaxTokens: 1024,
+        defaultTemperature: 0.5,
+        pricingRegistry: undefined,
+        ...(anthropicCacheTtl !== undefined ? { anthropicCacheTtl } : {}),
+      }),
+    );
+
+  const callBoth = async (ttl?: "5m" | "1h") => {
+    capturedCreateOpts = null;
+    capturedStreamOpts = null;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        yield* llm.complete({ messages: [{ role: "user", content: "hi" }] });
+        const s = yield* llm.stream({ messages: [{ role: "user", content: "hi" }] });
+        yield* Stream.runDrain(s);
+      }).pipe(Effect.provide(layerWith(ttl))),
+    );
+  };
+
+  it("1h sends ttl on complete() and stream()", async () => {
+    await callBoth("1h");
+    expect(capturedCreateOpts!.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    expect(capturedStreamOpts!.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+  });
+
+  it("unset and '5m' keep the default body byte-identical (no ttl key)", async () => {
+    for (const ttl of [undefined, "5m"] as const) {
+      await callBoth(ttl);
+      expect(JSON.stringify(capturedCreateOpts!.cache_control)).toBe('{"type":"ephemeral"}');
+      expect(JSON.stringify(capturedStreamOpts!.cache_control)).toBe('{"type":"ephemeral"}');
+    }
+  });
+});

@@ -18,6 +18,9 @@ import type { ProviderTimings, ResolvedParams } from '../provider-transparency.j
 import type { TokenLogprob, TokenUsage } from '../types.js'
 import { LOCAL_COST_FIELDS } from '../price-book/price-usage.js'
 
+// The loaded-context shortfall check rides on the same per-call `num_ctx` binding (./ollama-ctx-preflight.ts).
+export { watchOllamaLoadedCtx } from './ollama-ctx-preflight.js'
+
 /** The fields of a final Ollama chat response (or `done` stream chunk) read here. */
 export type OllamaCallFacts = {
     readonly prompt_eval_count?: number

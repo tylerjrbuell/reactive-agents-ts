@@ -243,6 +243,27 @@ export class LLMConfig extends Context.Tag("LLMConfig")<
     readonly ollamaKeepAlive?: string | number;
 
     /**
+     * OpenAI `prompt_cache_key`: a stable routing hint that raises prompt-cache
+     * hit rates when many requests share a long prefix. Sent as a top-level
+     * request field on complete(), stream() and completeStructured() for the
+     * `openai` provider only (OpenAI-compatible siblings such as Groq/xAI may
+     * reject unknown fields). Opt-in: when unset the request body is unchanged.
+     *
+     * @default undefined (field omitted)
+     */
+    readonly openaiPromptCacheKey?: string;
+
+    /**
+     * Anthropic prompt-cache time-to-live. `"1h"` sends
+     * `cache_control: { type: "ephemeral", ttl: "1h" }` (the 1-hour cache is
+     * billed at a higher write rate than the 5-minute one). `"5m"` or unset
+     * keeps the default `{ type: "ephemeral" }` byte-for-byte.
+     *
+     * @default "5m"
+     */
+    readonly anthropicCacheTtl?: "5m" | "1h";
+
+    /**
      * Per-call hard timeout (ms) for cloud providers
      * (Anthropic/OpenAI/Gemini/LiteLLM and OpenAI-compat siblings).
      *

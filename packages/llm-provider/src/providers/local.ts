@@ -15,7 +15,7 @@ import type {
     TokenLogprob,
 } from '../types.js'
 import { estimateTokenCount } from '../token-counter.js'
-import { ollamaLogprobs, ollamaUsage, resolveOllamaKeepAlive, withOllamaResolvedParams, withOllamaTimings } from './ollama-call-facts.js'
+import { ollamaLogprobs, ollamaUsage, resolveOllamaKeepAlive, withOllamaResolvedParams, withOllamaTimings, watchOllamaLoadedCtx } from './ollama-call-facts.js'
 import { makeLeadingReasoningSplitter, splitLeadingReasoning, thinkingOffOutcome } from '../thinking/leaked-reasoning.js'
 import { retryStreamBeforeFirstEmission, withRetryAndTimeout } from '../retry.js'
 import { getProviderDefaultModel } from '../provider-defaults.js'
@@ -380,7 +380,7 @@ export const LocalProviderLive = Layer.effect(
                     // (user override via .withModel/run) →
                     // capability.recommendedNumCtx → config.defaultNumCtx
                     // (unknown-model floor).
-                    const numCtx = resolveOllamaNumCtx(request, config, capability)
+                    const numCtx = watchOllamaLoadedCtx(resolveOllamaNumCtx(request, config, capability), { model, endpoint, headers: authHeaders })
                     const wire = toOllamaMessages(request.messages, ollamaContentPolicy(capability))
                     yield* emitContentDegradations('ollama', model, wire.degraded)
 
@@ -619,7 +619,7 @@ export const LocalProviderLive = Layer.effect(
                                 // Phase 1 S2.4 — probe-aware capability (see complete() path)
                                 const capability =
                                     await resolveOllamaCapability(model, endpoint, ollamaKey)
-                                const numCtx = resolveOllamaNumCtx(request, config, capability)
+                                const numCtx = watchOllamaLoadedCtx(resolveOllamaNumCtx(request, config, capability), { model, endpoint, headers: authHeaders })
                                 // Inside async: no caller fiber, so report on stderr (same channel as tool-schema-repaired).
                                 const wire = toOllamaMessages(request.messages, ollamaContentPolicy(capability))
                                 reportContentDegradations('ollama', model, wire.degraded)
@@ -947,7 +947,7 @@ export const LocalProviderLive = Layer.effect(
                                 )
                             )
                         )
-                        const numCtx = resolveOllamaNumCtx(request, config, capability)
+                        const numCtx = watchOllamaLoadedCtx(resolveOllamaNumCtx(request, config, capability), { model, endpoint, headers: authHeaders })
                         const wire = toOllamaMessages(llmMsgs, ollamaContentPolicy(capability))
                         yield* emitContentDegradations('ollama', model, wire.degraded)
                         const msgs = [...wire.messages]
