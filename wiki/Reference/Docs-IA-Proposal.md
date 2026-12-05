@@ -361,6 +361,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/guides/whats-new/v0-19/` | new | self | Help and releases > What's New | archive: v0.19.0 (moved from the hub 2026-11-30 when v0.20.0 became current) |
 | `/guides/whats-new/v0-19-details/` | new | self | Help and releases > What's New ("v0.19 release details") | v0.19.0 detail: harness, costs and models, CLI, channels, security and Cortex (moved from the hub 2026-11-17/19 to stay under page-too-long) |
 | `/guides/whats-new/v0-20-by-area/` | new | self | Help and releases > What's New | v0.20.0 changes grouped by area (added with the 16-changeset roll-up) |
+| `/guides/whats-new/v0-20-other-changes/` | new | self | Help and releases > What's New | v0.20.0 smaller changes moved out of the hub when the v0.20.1 section was added (page-too-long gate) |
 | `/guides/whats-new/v0-20-details/` | new | self | Help and releases > What's New ("v0.20 release details") | v0.20.0 detail: smaller API additions, CLI, fixes and the full Cortex list (split from the hub 2026-11-30 to stay under page-too-long) |
 | `/guides/whats-new/v0-5-to-v0-10/` | new | self | Help and releases > What's New | archive: v0.10.x down to v0.5.0 |
 | `/guides/your-first-agent/` | keep | self | Start here |  |
