@@ -1,6 +1,7 @@
 import { ChatEnvironment, chatEnvironmentSnapshot, type TodoSource } from "./chat-environment.js";
 import { applyChatMode, modeSwitchNeedsRebuild } from "./chat-session-mode.js";
-import { ChatSessionPlans, persistSessionPlan, planSeedOf } from "./chat-session-plan.js";
+import { ChatSessionPlans, persistSessionPlan } from "./chat-session-plan.js";
+import { clearSessionState, copySessionState, persistCarriedTools, sessionStateSeedOf } from "./chat-session-state.js";
 import { chatMetaTools } from "./chat-meta-tools.js";
 import { SessionDocumentCache, type DocumentFetcher, type DocumentIngestFailure } from "./chat-document-cache.js";
 import type { Database } from "bun:sqlite";
@@ -523,7 +524,7 @@ export class ChatSessionService {
     await this.approvals.forgetSession(sessionId);
     const removed = await this.mutateHistory(sessionId, () => {
       rotateStableAgentId(this.db, sessionId, generateTaskId());
-      setChatTodo(this.db, sessionId, []);
+      clearSessionState(this.db, sessionId); // the to-do list and the carried tools
       // A cleared chat keeps no banners of the conversation it dropped (pending ones included).
       clearProposals(this.db, sessionId);
       return clearChatTurns(this.db, sessionId);
@@ -544,7 +545,7 @@ export class ChatSessionService {
       stableAgentId: generateTaskId(),
     });
     const copied = copyChatTurns(this.db, sessionId, forkId, opts.atTurnId);
-    setChatTodo(this.db, forkId, getChatTodo(this.db, sessionId));
+    copySessionState(this.db, sessionId, forkId);
     if (opts.atTurnId !== undefined && copied === 0) {
       deleteChatSession(this.db, forkId);
       throw new Error(`Turn ${opts.atTurnId} not found in session ${sessionId}`);
@@ -948,6 +949,7 @@ let tokensUsed = 0;
     incomplete?: boolean,
   ): void {
     this.env.settle(sessionId); // the turn consumed its environment notice
+    persistCarriedTools(this.db, sessionId, this.sessions.get(sessionId)?.session); // the run reported them before its reply, on every turn path
     // A failed tool call emitted as text is not a conversation turn: persisting it would
     // re-poison the rebuilt history. Skip the whole exchange so alternation stays sane.
     if (isShapedAssistantReply(reply)) return;
@@ -1041,8 +1043,7 @@ let tokensUsed = 0;
       });
     this.env.attach(sessionId, readEnv);
     const baseline = this.env.baselineOf(sessionId);
-    const turns = getChatTurns(this.db, sessionId);
-    const initialHistory = turnsToChatMessages(turns);
+    const initialHistory = turnsToChatMessages(getChatTurns(this.db, sessionId));
     const session = agent.session({
       // Session default: every chat turn (chat/runStream) records run-started.origin = "cortex-chat".
       origin: "cortex-chat",
@@ -1053,8 +1054,7 @@ let tokensUsed = 0;
       environmentUpdates: agentConfig.environmentUpdates !== false,
       ...(baseline ? { initialEnvironment: baseline } : {}),
       ...(initialHistory.length > 0 ? { initialHistory } : {}),
-      // A rebuilt session starts from the stored to-do list and the plan's recon findings.
-      ...planSeedOf(this.db, sessionId),
+      ...sessionStateSeedOf(this.db, sessionId), // a rebuilt session resumes the stored to-do list, plan findings and carried tools
     });
     const sink = await this.resolveIngestSink();
     const ingest = sink
