@@ -143,7 +143,7 @@ export function configGroups(chips: readonly QuickBarChip[], cfg: Cfg, ctx: Pick
     {
       title: "Limits",
       rows: [
-        row("Steps per turn", "/iterations ", "steps", `${CHAT_DEFAULT_MAX_ITERATIONS} steps`, onBar),
+        row("Iterations per turn", "/iterations ", "steps", `${CHAT_DEFAULT_MAX_ITERATIONS} iterations`, onBar),
         { label: "Durable runs", value: durableRunsValue(cfg), cmd: "/durable ", icon: "retry", on: durableRunsOn(cfg) },
       ],
     },

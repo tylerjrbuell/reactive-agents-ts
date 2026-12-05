@@ -120,7 +120,7 @@ describe("turn steps: the 01M73GND umami turn", () => {
   test("summary counts steps, calls, failures, outcome and context in use", () => {
     const sum = summarizeTurn(steps, { ...(s.ended ? { ended: s.ended } : {}), ...(s.context ? { context: s.context } : {}) });
     expect(sum).toMatchObject({ steps: 6, toolCalls: 11, tools: 7, failures: 3, recovered: 3, outcome: "failed" });
-    expect(sum.line).toBe("6 steps · 11 calls (7 tools) · 3 failed, 3 fixed · failed · context 7.5k / 8.2k");
+    expect(sum.line).toBe("6 tool rounds · 11 calls (7 tools) · 3 failed, 3 fixed · failed · context 7.5k / 8.2k");
   });
 
   test("the persisted trace rebuilds the same steps after a reload", () => {

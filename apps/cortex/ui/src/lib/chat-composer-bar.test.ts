@@ -33,7 +33,7 @@ describe("composerBar", () => {
       const cfg = { maxIterations: n };
       const c = ctx();
       const chip = composerBar(quickBarChips(cfg, c), cfg, c).shown.find((x) => x.cmd === "/iterations ");
-      expect(chip?.text).toBe(`${n} steps`);
+      expect(chip?.text).toBe(`${n} iterations`);
     }
     expect(barCmds({})).toEqual(["/model "]);
     expect(barCmds({ maxIterations: 0 })).toEqual(["/model "]);

@@ -182,10 +182,10 @@ export function pickerItems(ctx: PickerContext): MenuItem[] {
       const current = effectiveIterations(cfg);
       const typed = parseIterations(slash.arg);
       const rows = ITERATION_PRESETS.filter((n) => has(String(n))).map((n) =>
-        configRow(String(n), "steps", `${n} steps`, () => ctx.apply(`Up to ${n} steps per turn`, { maxIterations: n }), { active: n === current }),
+        configRow(String(n), "steps", `${n} iterations`, () => ctx.apply(`Up to ${n} iterations per turn`, { maxIterations: n }), { active: n === current }),
       );
       if (typed !== undefined && !(ITERATION_PRESETS as readonly number[]).includes(typed)) {
-        rows.unshift(configRow(`n:${typed}`, "edit", `${typed} steps`, () => ctx.apply(`Up to ${typed} steps per turn`, { maxIterations: typed }), { active: typed === current }));
+        rows.unshift(configRow(`n:${typed}`, "edit", `${typed} iterations`, () => ctx.apply(`Up to ${typed} iterations per turn`, { maxIterations: typed }), { active: typed === current }));
       }
       return rows;
     }

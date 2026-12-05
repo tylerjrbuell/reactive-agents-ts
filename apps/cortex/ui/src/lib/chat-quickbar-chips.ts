@@ -146,7 +146,7 @@ export function quickBarChips(cfg: Record<string, unknown>, ctx: QuickBarChipCon
             on: workspace !== "",
           },
           ...(directoriesChip(cfg) ? [directoriesChip(cfg) as QuickBarChip] : []),
-          { text: `${effectiveIterations(cfg)} steps`, icon: "steps", cmd: "/iterations ", title: "Most steps one turn may take" },
+          { text: `${effectiveIterations(cfg)} iterations`, icon: "steps", cmd: "/iterations ", title: "Most iterations (model calls) one turn may take" },
         ] satisfies QuickBarChip[]
       : []),
     ...(ctx.pinnedSkillCount > 0
