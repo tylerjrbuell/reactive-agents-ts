@@ -16,7 +16,7 @@ export interface AgentControlGroup {
 /** The switchable groups (not `basics`, which Agent control itself enables). */
 export const AGENT_CONTROL_GROUPS: readonly AgentControlGroup[] = [
   { id: "tools", label: "Tools", detail: "Add or remove a tool or toolset; enable an MCP server you already configured", canAutoApply: true },
-  { id: "limits", label: "Limits and strategy", detail: "Max steps, reasoning strategy, context budget", canAutoApply: true },
+  { id: "limits", label: "Limits and strategy", detail: "Max iterations, reasoning strategy, context budget", canAutoApply: true },
   { id: "memory", label: "Memory", detail: "Turn the working, episodic or semantic memory tier on or off", canAutoApply: true },
   { id: "prompt", label: "System prompt", detail: "Propose new system prompt text", canAutoApply: false },
   { id: "approvals", label: "Approvals", detail: "Ask before risky tools; looser always needs your Apply", canAutoApply: true },

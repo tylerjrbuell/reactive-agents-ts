@@ -33,7 +33,7 @@ describe("turnSteps (ui-core step view over a chat turn)", () => {
       streaming: true,
     };
     expect(turnSteps(turn)[0]!.status).toBe("running");
-    expect(turnSummary(turn).line).toBe("1 tool round · 2 calls (1 tool) · running");
+    expect(turnSummary(turn).line).toBe("2 calls (1 tool) · running");
   });
 
   test("summary line shows the outcome and the context window in use", () => {
@@ -42,7 +42,7 @@ describe("turnSteps (ui-core step view over a chat turn)", () => {
       runFailed: { terminatedBy: "llm_error" },
       context: { tokensUsed: 7496, windowTokens: 32768 },
     });
-    expect(sum.line).toBe("0 tool rounds · failed · context 7.5k / 32.8k");
+    expect(sum.line).toBe("failed · context 7.5k / 32.8k");
   });
 
   test("turnEnding", () => {

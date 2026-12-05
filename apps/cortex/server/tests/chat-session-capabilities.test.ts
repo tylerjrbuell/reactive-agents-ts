@@ -234,7 +234,7 @@ describe("session capabilities", () => {
     const CASES: ReadonlyArray<readonly [string, Record<string, unknown>, string]> = [
       ["add-tool", { value: "file-read" }, "Tools"],
       ["enable-mcp-server", { value: "Notes" }, "MCP servers"],
-      ["set-max-iterations", { value: 6 }, "Max steps"],
+      ["set-max-iterations", { value: 6 }, "Max iterations"],
       ["set-strategy", { value: "plan-execute-reflect" }, "Strategy"],
       ["set-context-budget", { value: 8192 }, "Context budget"],
       ["set-memory", { tier: "episodic", value: "on" }, "episodic memory"],
@@ -298,7 +298,7 @@ describe("session capabilities", () => {
     it("is read-only and reports the effective config and what the agent may propose", async () => {
       enableAll({ tools: ["file-read"], maxIterations: 9, agentControlAutoApply: ["approvals"] });
       const out = await call({ action: "describe_session" });
-      expect(out).toContain("max steps: 9");
+      expect(out).toContain("max iterations: 9");
       expect(out).toContain("tools: file-read");
       expect(out).toContain("approvals: ask before risky tools");
       expect(out).toMatch(/you may propose changes in: basics, tools/);
@@ -376,7 +376,7 @@ describe("session capabilities", () => {
       expect(proposals.list(sid)[0]?.status).toBe("proposed");
     });
 
-    it("lowering max steps tightens and can auto-apply; raising it cannot", async () => {
+    it("lowering max iterations tightens and can auto-apply; raising it cannot", async () => {
       enableAll({ maxIterations: 10, agentControlAutoApply: ["limits"] });
       expect(await call({ action: "set-max-iterations", value: 4 })).toMatch(/^applied: /);
       expect(config().maxIterations).toBe(4);

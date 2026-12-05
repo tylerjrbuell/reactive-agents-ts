@@ -47,7 +47,7 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
   { name: "btw", icon: "info", summary: "Ask a side question about this run; it never changes the run", arg: "<question>", needsTurns: false },
   { name: "workspace", icon: "folder", summary: "Set the directory file tools and the shell work in", arg: "[/absolute/path]", needsTurns: false, picker: "workspace" },
   { name: "directories", icon: "folder", summary: "Extra directories the agent may use besides its workspace (read only unless you allow writes)", needsTurns: false, picker: "directories" },
-  { name: "iterations", icon: "steps", summary: "Cap the steps one turn may take", arg: "[number]", needsTurns: false, picker: "iterations" },
+  { name: "iterations", icon: "steps", summary: "Cap the iterations one turn may take", arg: "[number]", needsTurns: false, picker: "iterations" },
   { name: "approvals", icon: "pause", summary: "Choose which tools and shell commands wait for your approval", arg: "[add <command>]", needsTurns: false, picker: "approvals" },
   { name: "durable", icon: "retry", summary: "Make this chat resumable: Stop and Pause can be continued; approvals and questions pause durably", arg: "[on|off]", needsTurns: false, picker: "durable" },
   { name: "goal", icon: "goal", summary: "Pursue an objective across several turns (propose, then accept)", arg: "<objective|pause|resume|cancel|status>", needsTurns: false },

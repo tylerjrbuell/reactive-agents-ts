@@ -99,7 +99,7 @@ export interface TurnSummary {
   /** `running` until the turn ends. */
   readonly outcome: TurnEnding | "running";
   readonly context?: TurnContext;
-  /** `6 tool rounds · 11 calls (8 tools) · 3 failed, 3 fixed · failed · context 7.5k / 8.2k`. */
+  /** `11 calls (8 tools) · 3 failed, 3 fixed · failed · context 7.5k / 8.2k`. */
   readonly line: string;
 }
 
@@ -292,8 +292,7 @@ export function summarizeTurn(
   const outcome = opts.ended ?? "running";
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const parts = [
-    // A group of tool calls is a UI "tool round", not an iteration (one model call); "step" is retired.
-    plural(steps.length, "tool round"),
+    // No group count: a group of tool calls is a UI grouping, not an iteration (one model call).
     calls.length > 0 ? `${plural(calls.length, "call")} (${plural(tools, "tool")})` : undefined,
     failures.length > 0 ? `${failures.length} failed${recovered > 0 ? `, ${recovered} fixed` : ""}` : undefined,
     outcome,

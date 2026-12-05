@@ -36,7 +36,7 @@ export interface CapabilityGroup {
 export const CAPABILITY_GROUPS = [
   { id: "basics", label: "Model, skills, goals and loops", detail: "Switch model or thinking, pin a skill, add a document, propose goals, loops and schedules. On with Agent control." },
   { id: "tools", label: "Tools", detail: "Add or remove a tool or toolset; enable an MCP server you already configured." },
-  { id: "limits", label: "Limits and strategy", detail: "Max steps, reasoning strategy, context budget." },
+  { id: "limits", label: "Limits and strategy", detail: "Max iterations, reasoning strategy, context budget." },
   { id: "memory", label: "Memory", detail: "Turn the working, episodic or semantic memory tier on or off." },
   { id: "prompt", label: "System prompt", detail: "Propose new system prompt text." },
   { id: "approvals", label: "Approvals", detail: "Ask-before-risky-tools. Stricter can auto-apply when you allow it; looser always needs your Apply." },
@@ -263,8 +263,8 @@ export async function validateCapability(
       const n = num(a.value);
       if (!posInt(n) || n > 100) return bad(`set-max-iterations needs value: a whole number from 1 to 100`);
       const before = typeof cfg.maxIterations === "number" ? cfg.maxIterations : undefined;
-      return good("set-max-iterations", { value: n }, `limit the agent to ${n} steps per turn`, {
-        diff: [row("Max steps", before === undefined ? "default" : String(before), String(n))],
+      return good("set-max-iterations", { value: n }, `limit the agent to ${n} iterations per turn`, {
+        diff: [row("Max iterations", before === undefined ? "default" : String(before), String(n))],
         direction: before === undefined || n === before ? "neutral" : n < before ? "tighten" : "loosen",
       });
     }
@@ -437,7 +437,7 @@ export function describeSession(ctx: ActionContext): string {
     `model: ${text(c.model) || "default"}`,
     `thinking: ${thinking}`,
     `strategy: ${text(c.strategy) || "default"}`,
-    `max steps: ${typeof c.maxIterations === "number" ? c.maxIterations : "default"}`,
+    `max iterations: ${typeof c.maxIterations === "number" ? c.maxIterations : "default"}`,
     `context budget: ${typeof c.numCtx === "number" ? `${c.numCtx} tokens` : "default"}`,
     `tools: ${listOf(strings(c.tools))}`,
     `mcp servers enabled: ${listOf(strings(c.mcpServerIds))}`,

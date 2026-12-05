@@ -1342,7 +1342,7 @@ let tokensUsed = 0;
       // Strategy and iteration cap are reasoning settings, not tool settings: a tools-off
       // chat honours a configured value like the Lab and gateway paths do.
       ...(effectiveStrategy ? { strategy: effectiveStrategy } : {}),
-      // 16 when unset on a tool chat: a chat turn is open-ended (several tool rounds plus a
+      // 16 when unset on a tool chat: a chat turn is open-ended (several tool calls plus a
       // final answer), so it gets more headroom than the Lab builder's default of 10. A
       // tools-off chat with no value keeps the framework default. The quick bar sets an explicit value.
       ...(typeof agentConfig.maxIterations === "number" && agentConfig.maxIterations > 0
