@@ -45,6 +45,7 @@ export type {
   PreFlightWarning,
   PreFlightReport,
   CapabilityFactsForPreflight,
+  CapabilitySourcePreflightOptions,
 } from "./contracts/preflight.js";
 export {
   emptyPreFlightReport,

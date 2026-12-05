@@ -64,6 +64,52 @@ describe("PreFlight contract — capability-source", () => {
     expect(text).toMatch(/fallback/i);
   }, 15000);
 
+  it("default remedy is user-actionable and omits the STATIC_CAPABILITIES hint", () => {
+    const v = capabilitySourcePreflight(
+      { provider: "ollama", model: "nosuchmodel:1b", source: "fallback", recommendedNumCtx: 2048 },
+      { debug: false },
+    )!;
+    expect(v.remedy).toContain("nosuchmodel:1b");
+    expect(v.remedy).toContain("pulled");
+    expect(v.remedy).toContain("{ numCtx }");
+    expect(v.remedy).not.toContain("STATIC_CAPABILITIES");
+    expect(v.message).not.toContain("STATIC_CAPABILITIES");
+    expect(v.message).toContain(v.remedy);
+  }, 15000);
+
+  it("debug remedy appends the STATIC_CAPABILITIES contributor hint", () => {
+    const v = capabilitySourcePreflight(
+      { provider: "ollama", model: "nosuchmodel:1b", source: "fallback", recommendedNumCtx: 2048 },
+      { debug: true },
+    )!;
+    expect(v.remedy).toContain("{ numCtx }");
+    expect(v.remedy).toContain("STATIC_CAPABILITIES");
+    expect(v.message).toContain("STATIC_CAPABILITIES");
+  }, 15000);
+
+  it("debug defaults from REACTIVE_AGENTS_DEBUG (1 or true)", () => {
+    const prior = process.env.REACTIVE_AGENTS_DEBUG;
+    const facts = {
+      provider: "ollama",
+      model: "nosuchmodel:1b",
+      source: "fallback",
+      recommendedNumCtx: 2048,
+    } as const;
+    try {
+      delete process.env.REACTIVE_AGENTS_DEBUG;
+      expect(capabilitySourcePreflight(facts)!.remedy).not.toContain("STATIC_CAPABILITIES");
+      process.env.REACTIVE_AGENTS_DEBUG = "1";
+      expect(capabilitySourcePreflight(facts)!.remedy).toContain("STATIC_CAPABILITIES");
+      process.env.REACTIVE_AGENTS_DEBUG = "true";
+      expect(capabilitySourcePreflight(facts)!.remedy).toContain("STATIC_CAPABILITIES");
+      process.env.REACTIVE_AGENTS_DEBUG = "0";
+      expect(capabilitySourcePreflight(facts)!.remedy).not.toContain("STATIC_CAPABILITIES");
+    } finally {
+      if (prior === undefined) delete process.env.REACTIVE_AGENTS_DEBUG;
+      else process.env.REACTIVE_AGENTS_DEBUG = prior;
+    }
+  }, 15000);
+
   it("emptyPreFlightReport has empty violations and warnings", () => {
     expect(emptyPreFlightReport.violations).toEqual([]);
     expect(emptyPreFlightReport.warnings).toEqual([]);

@@ -73,21 +73,50 @@ export interface CapabilityFactsForPreflight {
   readonly recommendedNumCtx: number;
 }
 
+/** Options for {@link capabilitySourcePreflight}. */
+export interface CapabilitySourcePreflightOptions {
+  /**
+   * Append the contributor hint (the `STATIC_CAPABILITIES` table and the live
+   * capability probe) to the remedy. When absent, it is read from the
+   * `REACTIVE_AGENTS_DEBUG` environment variable (`"1"` or `"true"` turn it on),
+   * the same flag the runtime uses to show internal error detail.
+   */
+  readonly debug?: boolean;
+}
+
+/** True when `REACTIVE_AGENTS_DEBUG` is `"1"` or `"true"`; false where no `process` exists. */
+function debugFlagFromEnv(): boolean {
+  const flag = typeof process === "undefined" ? undefined : process.env.REACTIVE_AGENTS_DEBUG;
+  return flag === "1" || flag === "true";
+}
+
 /**
  * THE single decision: a capability resolved from `source: "fallback"` (no
  * probe/cache/static-table entry) silently under-sizes every downstream context
  * budget, so any measurement under it is a misconfigured-budget artifact, not a
  * model result. Returns a violation in that case; `null` for any trusted source.
  *
+ * The remedy names what a user can do (check the model is pulled or served;
+ * pass `{ numCtx }` on `.withModel()`). The contributor hint about the built-in
+ * capability table appears only in debug mode (see
+ * {@link CapabilitySourcePreflightOptions.debug}).
+ *
  * Both `agent.build()` and the bench runner call this exact function.
  */
 export function capabilitySourcePreflight(
   cap: CapabilityFactsForPreflight,
+  options?: CapabilitySourcePreflightOptions,
 ): PreFlightViolation | null {
   if (cap.source !== "fallback") return null;
+  const debug = options?.debug ?? debugFlagFromEnv();
+  const contributorHint = debug
+    ? ` [debug] To ship a built-in row, add "${cap.model}" to STATIC_CAPABILITIES ` +
+      `in @reactive-agents/llm-provider, or enable a live capability probe.`
+    : "";
   const remedy =
-    `Add "${cap.model}" to STATIC_CAPABILITIES in @reactive-agents/llm-provider, ` +
-    `or enable a live capability probe.`;
+    `Check that "${cap.model}" is pulled (Ollama) or served by the provider; ` +
+    `to set the context window yourself, pass { numCtx } on .withModel().` +
+    contributorHint;
   return {
     kind: "capability-source",
     provider: cap.provider,
