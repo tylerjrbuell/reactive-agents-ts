@@ -361,10 +361,14 @@ function wireName(name: string): string {
   return name.replace(/[^a-zA-Z0-9_-]/g, "_");
 }
 
-/** Query pieces: whole query plus whitespace/comma separated tokens, lowercased. */
+/** Lowercased query tokens, split on whitespace and commas. One splitter for naming and ranking. */
+function queryTokens(query: string): readonly string[] {
+  return query.toLowerCase().split(/[\s,]+/).filter((t) => t.length > 0);
+}
+
+/** Query pieces: whole query plus its tokens, lowercased. */
 function queryPieces(query: string): readonly string[] {
-  const q = query.toLowerCase();
-  return [q, ...q.split(/[\s,]+/).filter((t) => t.length > 0)];
+  return [query.toLowerCase(), ...queryTokens(query)];
 }
 
 /** Names of catalog tools the query names exactly, by canonical or wire name. */
@@ -456,7 +460,7 @@ function rankByQuery(
   query: string,
 ): readonly ScoredTool[] {
   const q = query.toLowerCase();
-  const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
+  const tokens = queryTokens(query).filter((t) => t.length >= 2);
   const scored = tools.map((t) => {
     const name = t.name.toLowerCase();
     const desc = t.description.toLowerCase();

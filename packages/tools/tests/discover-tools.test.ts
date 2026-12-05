@@ -269,6 +269,17 @@ describe("discover-tools handler — disclosure budget", () => {
     expect([...(await Effect.runPromise(Ref.get(discoveredRef)))]).toEqual(["srv/do-thing"]);
   });
 
+  it("a comma-separated query without spaces loads every named tool", async () => {
+    const tools: DiscoverableTool[] = [
+      { name: "x/a", description: "Alpha.", parameters: [] },
+      { name: "x/b", description: "Beta.", parameters: [] },
+    ];
+    const discoveredRef = await Effect.runPromise(Ref.make(new Set<string>()));
+    const handler = makeDiscoverToolsHandler({ getAllToolDefinitions: () => [...BIG, ...tools], discoveredRef });
+    await Effect.runPromise(handler({ query: "x/a,x/b" }));
+    expect([...(await Effect.runPromise(Ref.get(discoveredRef)))].sort()).toEqual(["x/a", "x/b"]);
+  });
+
   it("an exactly named tool larger than schemaBudget still loads in full", async () => {
     const huge: DiscoverableTool = {
       name: "srv/huge",
