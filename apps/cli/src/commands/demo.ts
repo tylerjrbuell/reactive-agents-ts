@@ -1,4 +1,6 @@
 import * as readline from 'node:readline'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import chalk from 'chalk'
 import { Effect, Schema } from 'effect'
 import { ReactiveAgents, type ProviderName } from '@reactive-agents/runtime'
@@ -96,10 +98,51 @@ function renderModelColumns(models: string[]): void {
     }
 }
 
-async function pickOllamaModel(models: string[]): Promise<string | null> {
+/** A pulled Ollama model as `/api/tags` lists it (`size` in bytes). */
+export interface PulledOllamaModel {
+    readonly name: string
+    readonly size?: number
+    /** Listed by newer Ollama versions, e.g. `["completion", "tools"]`. */
+    readonly capabilities?: ReadonlyArray<string>
+}
+
+/** Embedding-only models cannot answer, so the demo never picks one itself. */
+const canChat = (m: PulledOllamaModel): boolean =>
+    !/embed/i.test(m.name) &&
+    (m.capabilities === undefined || m.capabilities.includes('completion'))
+
+/**
+ * The model the demo uses when nobody picks one: the scaffolder's default
+ * Ollama model (`qwen3:4b`) when it is pulled, else the smallest pulled chat
+ * model (a model with no listed size sorts last), else the first. The first
+ * listed model can be a 30+ GB model that takes a minute per answer, which
+ * is no "see an agent run" demo.
+ *
+ * @param models - Pulled models in `/api/tags` order.
+ * @returns The model name, or `null` when none is pulled.
+ */
+export function preferredOllamaModel(
+    models: ReadonlyArray<PulledOllamaModel>
+): string | null {
     if (models.length === 0) return null
-    if (models.length === 1) return models[0]!
-    if (!process.stdin.isTTY) return models[0]!
+    const fallback = providerDefaultModel('ollama')
+    if (models.some((m) => m.name === fallback)) return fallback
+    const chat = models.filter(canChat)
+    const candidates = chat.length > 0 ? chat : models
+    let best = candidates[0]!
+    for (const m of candidates) {
+        if ((m.size ?? Infinity) < (best.size ?? Infinity)) best = m
+    }
+    return best.name
+}
+
+async function pickOllamaModel(
+    pulled: ReadonlyArray<PulledOllamaModel>
+): Promise<string | null> {
+    const preferred = preferredOllamaModel(pulled)
+    if (preferred === null) return null
+    const models = pulled.map((m) => m.name)
+    if (models.length === 1 || !process.stdin.isTTY) return preferred
 
     console.log(
         chalk.hex(VIOLET).bold('🦙 Ollama models available ') +
@@ -117,13 +160,13 @@ async function pickOllamaModel(models: string[]): Promise<string | null> {
         const ask = (): void => {
             rl.question(
                 chalk.dim(
-                    `Select a model [1-${models.length}] or filter text (1): `
+                    `Select a model [1-${models.length}] or filter text (Enter: ${preferred}): `
                 ),
                 (answer) => {
                     const trimmed = answer.trim()
                     if (trimmed === '') {
                         rl.close()
-                        resolve(models[0]!)
+                        resolve(preferred)
                         return
                     }
                     const asNum = Number(trimmed)
@@ -181,12 +224,9 @@ export async function detectOllama(): Promise<ProviderInfo | null> {
         if (!response.ok) return null
 
         const data = (await response.json()) as {
-            models?: Array<{ name: string }>
+            models?: Array<PulledOllamaModel>
         }
-        const models: string[] = (data.models ?? []).map((m) => m.name)
-        if (models.length === 0) return null
-
-        const model = await pickOllamaModel(models)
+        const model = await pickOllamaModel(data.models ?? [])
         if (!model) return null
 
         return {
@@ -297,49 +337,72 @@ async function runLiveDemo(detected: ProviderInfo): Promise<void> {
     console.log()
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-
-async function runReplayDemo(): Promise<void> {
+/**
+ * The no-provider path: print a recorded example and say so. No model runs,
+ * so it prints no duration, step or token figures: invented numbers shown as
+ * if measured would break the honest-claims rule.
+ */
+function runReplayDemo(): void {
     console.log(
         chalk.hex(VIOLET)('ℹ') +
             ' ' +
             chalk.dim(
-                'No API key detected — showing recorded example output.'
-            ) +
-            ' ' +
+                'No model provider found (no API key, no local Ollama): showing a recorded example. No model is called.'
+            )
+    )
+    console.log(
+        '  ' +
             chalk.hex(CYAN)(
-                'Configure Ollama or set ANTHROPIC_API_KEY, OPENAI_API_KEY, ' +
-                    'or GOOGLE_API_KEY and re-run for a live agent.'
+                'For a live run: start Ollama (ollama pull qwen3:4b) or set ANTHROPIC_API_KEY, ' +
+                    'OPENAI_API_KEY or GOOGLE_API_KEY, then run rax demo again.'
             )
     )
     console.log()
 
     console.log(chalk.hex(VIOLET).bold('🎯 Task'))
     console.log(kv('Prompt', DEMO_TASK))
-    console.log(kv('Mode', muted('example output (recorded)')))
+    console.log(kv('Mode', muted('recorded example (not a live run)')))
     console.log()
 
+    console.log(muted('  Recorded steps:'))
     for (const step of [
-        'Calling get-hn-posts to fetch the current HN front page',
-        'Tool returned 5 stories — formatting as numbered list',
-        'Synthesizing one-paragraph summary of trending themes',
+        'Calls get-hn-posts to fetch the Hacker News front page',
+        'Formats the 5 stories as a numbered list',
+        'Writes a one-paragraph summary of the themes',
     ]) {
         console.log(`  ${chalk.hex(VIOLET)('💭')} ${chalk.dim(step)}`)
-        await sleep(420)
     }
     console.log()
 
     agentResponse(demoResponses['fetch the top 5 stories on Hacker News'])
     console.log()
-
-    metricsSummary({
-        duration: 4200,
-        steps: 3,
-        tokens: 412,
-        tools: 1,
-        success: true,
-    })
+    console.log(
+        muted(
+            '  Recorded example: the stories above are not today’s front page, and no timing or token figures are shown because no model ran.'
+        )
+    )
     console.log()
+}
+
+/**
+ * Whether the project in `cwd` already depends on the framework, so the demo
+ * footer can skip the install line (exported for tests).
+ *
+ * @param cwd - Directory whose `package.json` is read.
+ */
+export function projectHasReactiveAgents(cwd: string): boolean {
+    try {
+        const pkg = JSON.parse(
+            readFileSync(join(cwd, 'package.json'), 'utf8')
+        ) as {
+            dependencies?: Record<string, string>
+            devDependencies?: Record<string, string>
+        }
+        const deps = { ...pkg.dependencies, ...pkg.devDependencies }
+        return 'reactive-agents' in deps || '@reactive-agents/runtime' in deps
+    } catch {
+        return false
+    }
 }
 
 const HELP = `
@@ -348,9 +411,11 @@ const HELP = `
   Run one demo task: an agent fetches the top Hacker News stories and
   summarizes them.
 
-  With a provider key set (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY)
-  or a local Ollama running, the demo calls that model live. With neither, it
-  prints recorded example output and calls no model.
+  With a local Ollama running, the demo calls it live (qwen3:4b when pulled,
+  else the smallest pulled model; on a terminal you can pick one). Else a
+  provider key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY) runs it live.
+  With neither, it prints a recorded example, labelled as such, and calls no
+  model.
 
   Options:
     --help, -h         Show this help
@@ -377,15 +442,19 @@ export async function runDemo(argv: string[]): Promise<void> {
     if (detected) {
         await runLiveDemo(detected)
     } else {
-        await runReplayDemo()
+        runReplayDemo()
     }
 
     divider()
     console.log()
     console.log(chalk.hex(VIOLET).bold('🚀 Liked what you saw?'))
     console.log()
-    console.log(kv('Install', chalk.hex(CYAN)(installCommand(detectPackageManager(), 'reactive-agents'))))
+    // Inside a project that already has the framework, the install line is noise.
+    if (!projectHasReactiveAgents(process.cwd())) {
+        console.log(kv('Install', chalk.hex(CYAN)(installCommand(detectPackageManager(), 'reactive-agents'))))
+    }
     console.log(kv('Scaffold', chalk.hex(CYAN)('rax init my-agent')))
+    console.log(kv('Keyless run', chalk.hex(CYAN)('rax run "Say hello" --provider test')))
     console.log(kv('Docs', muted('https://docs.reactiveagents.dev/')))
     console.log(
         kv(

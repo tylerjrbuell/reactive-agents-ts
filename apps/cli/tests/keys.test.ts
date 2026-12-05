@@ -128,6 +128,9 @@ describe("missingProviderKeyError", () => {
     expect(e?.message).toContain("ANTHROPIC_API_KEY");
     expect(e?.detail).toContain("export ANTHROPIC_API_KEY=<your-key>");
     expect(e?.detail).toContain("rax keys set anthropic");
+    // A keyless newcomer learns both ways to run without a key.
+    expect(e?.detail).toContain("--provider test");
+    expect(e?.detail).toContain("--provider ollama");
   });
 
   it("is undefined when a key is stored, and for keyless providers", () => {

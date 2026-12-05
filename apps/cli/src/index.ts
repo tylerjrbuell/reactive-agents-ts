@@ -28,11 +28,18 @@ import { fail, info } from "./ui.js";
 import { isEntrypoint } from "./runtime.js";
 
 /**
- * Top-level `rax --help` text. Quick start lists only commands that work from
- * an npm install with no API key (pinned by tests/first-run-help.test.ts).
+ * Top-level `rax --help` text. Quick start comes first and lists only commands
+ * that work from an npm install with no API key; the repo-checkout-only
+ * commands (`bench`, `examples`) are left out, since they fail from an npm
+ * install (pinned by tests/first-run-help.test.ts).
  */
 export const HELP = `
   Usage: rax <command> [options]
+
+  Quick start:
+    rax demo                                          See an agent run (no API key needed)
+    rax init my-agent                                 Scaffold a project
+    rax run "Say hello" --provider test               Run an agent on the keyless test provider
 
   Commands:
     init <name> [--template <t>] [--provider <p>]     Scaffold a new project (default template: ${DEFAULT_TEMPLATE})
@@ -47,10 +54,7 @@ export const HELP = `
     playground [--provider ...] [--stream] [--memory] [--memory-tier 1|2]
                                                       Launch interactive agent REPL
     inspect <agent-id> [--logs-tail <n>]              Inspect local deployment signals/logs
-    bench [--provider ...] [--model ...] [--tier ...] [--output ...]
-                                                      Run benchmark suite against an LLM provider (repo checkout only)
     demo                                              Run a zero-config demo (no API key needed)
-    examples <sub> [...]                              Run examples/demos (repo checkout only)
     deploy up [--target local|fly|railway|render|cloudrun|digitalocean] [--mode daemon|sdk] [--dry-run]
                                                       Build + deploy agent container
     deploy down [--target ...]                        Stop deployment (auto-detects target)
@@ -77,11 +81,6 @@ export const HELP = `
     attach <runId> [--db <path>]                      Poll a durable run's status until terminal
     help                                              Show this help
     version                                           Show version
-
-  Quick start:
-    rax demo                                          See an agent run (no API key needed)
-    rax init my-agent                                 Scaffold a project
-    rax run "Say hello" --provider test               Run an agent on the keyless test provider
 `.trimEnd();
 
 export function main(argv: string[] = process.argv.slice(2)) {

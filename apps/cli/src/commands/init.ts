@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import {
   AGENTS_MD_HINT,
+  detectProviderFromEnv,
   scaffold,
   isProvider,
   listProviders,
@@ -124,22 +125,11 @@ export function parseInitArgs(args: readonly string[]): InitRequest {
 }
 
 /**
- * Detect the provider from environment variables, returning the ENGINE's
- * `Provider` names (note: Gemini maps to `"google"`; the engine renders the
- * framework runtime name itself). Kept in init.ts because the engine exposes
- * no env detector to reuse - (its CLI defaults to "anthropic" instead) - this
- * is the one detector, not a fork of a second one.
+ * The provider a project gets when the user names none: the scaffolder's own
+ * detector (first cloud key in the env, else `ollama`), so `rax init` and
+ * `npm create reactive-agent` cannot drift apart. Re-exported for tests.
  */
-export function detectProviderFromEnv(
-  env: Readonly<Record<string, string | undefined>>,
-): Provider {
-  if (env.ANTHROPIC_API_KEY) return "anthropic";
-  if (env.OPENAI_API_KEY) return "openai";
-  if (env.GOOGLE_API_KEY || env.GEMINI_API_KEY) return "google";
-  if (env.GROQ_API_KEY) return "groq";
-  if (env.XAI_API_KEY) return "xai";
-  return "ollama";
-}
+export { detectProviderFromEnv };
 
 /** Package-manager detection lives in runtime.ts (shared with `rax demo`). */
 export { detectPackageManager };

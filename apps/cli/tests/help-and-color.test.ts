@@ -35,20 +35,21 @@ describe("rax --help", () => {
     for (const sub of DIAGNOSE_SUBCOMMANDS) expect(r.stdout).toMatch(new RegExp(`\\n {4}${sub} `));
   });
 
-  test("off a TTY, banner and help carry no ANSI escapes", () => {
+  test("off a TTY, help (no banner) and version carry no ANSI escapes", () => {
     const r = rax(["--help"]);
-    expect(r.stdout).toContain("Reactive Agents eXecutable");
+    // The banner prints on a terminal only (audit P2-1, quiet by default).
+    expect(r.stdout).not.toContain("Reactive Agents eXecutable");
     expect(r.stdout).not.toContain(ESC);
     const v = rax(["--version"]);
     expect(v.stdout).toContain("rax v");
     expect(v.stdout).not.toContain(ESC);
   });
 
-  test("the banner follows the shared color decision (FORCE_COLOR turns it on)", () => {
+  test("version follows the shared color decision (FORCE_COLOR turns it on)", () => {
     // spawnSync stdout is a pipe, so this cannot exercise NO_COLOR on a real
-    // TTY; it pins that the banner no longer hardcodes ANSI and instead
+    // TTY; it pins that the palette does not hardcode ANSI and instead
     // follows chalk's level, which ui.ts zeroes under NO_COLOR.
-    expect(rax(["--help"], { FORCE_COLOR: "1" }).stdout).toContain(ESC);
+    expect(rax(["--version"], { FORCE_COLOR: "1" }).stdout).toContain(ESC);
   });
 });
 

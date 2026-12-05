@@ -64,7 +64,9 @@ export function missingProviderKeyError(
         : "";
   return {
     message: `Missing API key: ${envName} is not set and no ${provider} key is stored.${why}`,
-    detail: `Set it with: export ${envName}=<your-key>  or save it once: rax keys set ${provider}`,
+    detail:
+      `Set it with: export ${envName}=<your-key>  or save it once: rax keys set ${provider}\n` +
+      `  No key? --provider test answers with canned text (no model call); --provider ollama runs a local model.`,
   };
 }
 

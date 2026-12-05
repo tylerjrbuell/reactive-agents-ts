@@ -9,7 +9,7 @@
  */
 export const demoResponses: Record<string, string> = {
   "fetch the top 5 stories on Hacker News":
-    `## Hacker News — Top 5 (snapshot)
+    `## Hacker News — Top 5 (recorded example)
 
 1. **Show HN: I built a search engine for arXiv papers** — 412 points
    https://news.ycombinator.com/item?id=39024716

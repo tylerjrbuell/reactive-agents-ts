@@ -1,6 +1,8 @@
 import { describe, it, expect } from "bun:test";
 import { ReactiveAgents, ReactiveAgent } from "@reactive-agents/runtime";
-import { resolve } from "path";
+import { resolve, join } from "path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { listTemplates } from "create-reactive-agent";
 import { formatCost } from "../src/ui.js";
 
@@ -109,6 +111,40 @@ describe("CLI Run Command — Agent Integration", () => {
     const line = r.err.split("\n").find((l) => l.includes("Cost"));
     expect(line).toContain("$0.000000");
     expect(line).not.toContain("some prices unknown");
+  }, TEST_TIMEOUT_MS);
+
+  // New-user audit 2026-12-05, P2-5: `cause latest` resolved to another
+  // process's trace, so the run names itself and the next command.
+  it("prints the runId and `rax-diagnose cause <runId>` on stderr, not stdout", async () => {
+    const r = await runPiped();
+    expectExitZero(r);
+    const runId = /rax-diagnose cause ([0-9A-HJKMNP-TV-Z]{26})/.exec(r.err)?.[1];
+    expect(runId).toBeDefined();
+    expect(r.err).toContain(`Run: ${runId}`);
+    expect(r.out).not.toContain("rax-diagnose");
+    expect(r.out.trim()).toBe("Test response.");
+  }, TEST_TIMEOUT_MS);
+
+  it("--quiet prints no runId line", async () => {
+    const r = await runPiped("--quiet");
+    expectExitZero(r);
+    expect(r.out + r.err).not.toContain("rax-diagnose");
+  }, TEST_TIMEOUT_MS);
+
+  // P2-7: off a TTY the framework's live error line and the CLI's failure line
+  // both printed the model error.
+  it("a failed piped run prints its error once", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rax-run-error-"));
+    try {
+      const scenario = join(dir, "scenario.json");
+      writeFileSync(scenario, JSON.stringify([{ error: "unique-model-error-7Q" }]));
+      const r = await runPiped("--test-scenario", scenario);
+      expect(r.code).toBe(1);
+      expect((r.out + r.err).split("unique-model-error-7Q").length - 1).toBe(1);
+      expect(r.err).toContain("rax-diagnose cause");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, TEST_TIMEOUT_MS);
 
   it("formatCost marks a partial total as a lower bound, never as exact", () => {

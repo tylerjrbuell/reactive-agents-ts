@@ -8,7 +8,13 @@
 import { describe, it, expect, afterEach } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { AGENTS_MD_HINT, LLMS_TXT_URL, listProviders, listTemplates } from "create-reactive-agent";
+import {
+  AGENTS_MD_HINT,
+  LLMS_TXT_URL,
+  detectProviderFromEnv as engineDetectProviderFromEnv,
+  listProviders,
+  listTemplates,
+} from "create-reactive-agent";
 import {
   createProject,
   detectPackageManager,
@@ -178,6 +184,10 @@ describe("rax init env detection (engine Provider names)", () => {
 
   it("falls back to ollama with no keys", () => {
     expect(detectProviderFromEnv({})).toBe("ollama");
+  });
+
+  it("is the scaffolder's own detector, not a second copy", () => {
+    expect(detectProviderFromEnv).toBe(engineDetectProviderFromEnv);
   });
 
   it("prefers bun under Bun, npm otherwise (matches engine CLI defaulting)", () => {

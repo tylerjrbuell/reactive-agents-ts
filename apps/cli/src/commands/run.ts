@@ -408,9 +408,13 @@ export async function runAgent(args: string[]): Promise<void> {
 
   // `--verbose` promises phase-by-phase detail. Off a TTY the framework is
   // quiet unless a verbosity is set, so state it explicitly.
+  // Off a TTY with no verbosity set, the framework still prints warning and
+  // error lines live; `reportEnd` prints the run's failure on stderr too, so a
+  // failed run showed its error twice. The CLI owns the end-of-run report, so
+  // it sets "minimal" there; `--verbose` brings the live lines back.
   if (opts.verbose) {
     builder = builder.withObservability({ verbosity: "verbose" });
-  } else if (quiet) {
+  } else if (quiet || !process.stdout.isTTY) {
     builder = builder.withObservability({ verbosity: "minimal" });
   }
 
@@ -577,5 +581,15 @@ function reportEnd(
     if (opts.verbose && end.metadata.strategyUsed) {
       console.error(kv("Strategy", end.metadata.strategyUsed));
     }
+  }
+
+  // Name this run so the user diagnoses it, not whichever trace is newest
+  // (`cause latest` picks another process's run on a busy machine). Stderr
+  // like the rest of the chrome, so piped stdout stays the answer alone.
+  // `metadata.runId` is present only when the trace file was written.
+  const runId = end.metadata.runId;
+  if (!quiet && runId) {
+    console.error(kv("Run", runId));
+    console.error(hint(`Explain this run: rax-diagnose cause ${runId}`));
   }
 }

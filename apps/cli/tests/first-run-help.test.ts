@@ -128,7 +128,7 @@ describe("command --help returns before the command does any work", () => {
 describe("rax --help Quick start", () => {
   const quickStart = INDEX_SOURCE.slice(
     INDEX_SOURCE.indexOf("Quick start:"),
-    INDEX_SOURCE.indexOf("`.trimEnd()"),
+    INDEX_SOURCE.indexOf("  Commands:"),
   );
   const quickStartCommands = [...quickStart.matchAll(/^\s+rax (\S+)/gm)].map((m) => m[1]!);
   const registered = new Set([...INDEX_SOURCE.matchAll(/^\s+case "([^"]+)":/gm)].map((m) => m[1]!));
@@ -138,19 +138,30 @@ describe("rax --help Quick start", () => {
     for (const command of quickStartCommands) expect(registered.has(command)).toBe(true);
   });
 
-  test("names only commands that work from an npm install", () => {
-    // `examples` runs the repo's example sources; `bench` needs the private
-    // benchmarks package. Both stay listed under Commands, marked as such.
-    expect(quickStartCommands).not.toContain("examples");
-    expect(quickStartCommands).not.toContain("bench");
+  test("comes first and names only commands that work from an npm install", () => {
+    expect(INDEX_SOURCE.indexOf("Quick start:")).toBeLessThan(INDEX_SOURCE.indexOf("  Commands:"));
     expect(quickStartCommands).toEqual(["demo", "init", "run"]);
-    const lines = INDEX_SOURCE.split("\n");
+  });
+
+  test("user help hides the repo-checkout-only commands (they still run)", () => {
+    // `examples` runs the repo's example sources; `bench` needs the private
+    // benchmarks package. Neither works from an npm install (audit P2-1).
+    const help = INDEX_SOURCE.slice(INDEX_SOURCE.indexOf("export const HELP"), INDEX_SOURCE.indexOf("`.trimEnd()"));
     for (const command of ["bench", "examples"]) {
-      const row = lines.findIndex((line) => line.startsWith(`    ${command} `));
-      expect(row).toBeGreaterThan(-1);
-      // The row, plus the line below it when the description wraps.
-      expect(`${lines[row]}\n${lines[row + 1]}`).toContain("(repo checkout only)");
+      expect(help).not.toMatch(new RegExp(`^ {4}${command} `, "m"));
+      expect(registered.has(command)).toBe(true);
     }
+  });
+
+  test("off a TTY, help prints no banner", () => {
+    const r = spawnSync(process.execPath, [ENTRY, "--help"], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" },
+      timeout: 30_000,
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout).not.toContain("Reactive Agents eXecutable");
+    expect(r.stdout.trimStart().startsWith("Usage: rax")).toBe(true);
   });
 
   test("command descriptions start in one column", () => {

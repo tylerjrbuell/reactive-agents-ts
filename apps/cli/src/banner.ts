@@ -35,8 +35,14 @@ ${PURPLE}  ╚══════════════════════
 
 export const VERSION = pkg.version;
 
-export function printBanner() {
-  console.log(renderBanner());
+/**
+ * Print the banner on a terminal only: piped help (`rax --help | less`, CI,
+ * an agent reading the output) gets the text alone (quiet by default).
+ *
+ * @param isTTY - Whether stdout is a terminal; injected by tests.
+ */
+export function printBanner(isTTY: boolean = Boolean(process.stdout.isTTY)) {
+  if (isTTY) console.log(renderBanner());
 }
 
 export function printVersion() {
