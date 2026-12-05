@@ -17,10 +17,16 @@
  * and referenced here, never copied.
  */
 import type {
+  AgentEvent,
   ContextAttribution,
   ContextWindowSize,
   ToolSchemaManifest,
 } from "@reactive-agents/core";
+
+/** Cause of a wire tools-array change; the core `LLMExchangeEmitted` shape, referenced not copied. */
+export type ToolSurfaceChange = NonNullable<
+  Extract<AgentEvent, { readonly _tag: "LLMExchangeEmitted" }>["toolSurfaceChange"]
+>;
 
 /** Run correlation and per-call context attribution for one LLM request. */
 export interface LLMTraceContext {
@@ -41,4 +47,14 @@ export interface LLMTraceContext {
   readonly toolSchemas?: ToolSchemaManifest;
   /** Per-section sizes and items lost this iteration. Kernel think calls only. */
   readonly context?: ContextAttribution;
+  /**
+   * Tool index text shipped this call, recorded apart from the capped system
+   * prompt. Copied onto `LLMExchangeEmitted.toolIndex`. Observability only.
+   */
+  readonly toolIndex?: string;
+  /**
+   * Why the wire tools array differs from the previous call's in this run.
+   * Copied onto `LLMExchangeEmitted.toolSurfaceChange`. Observability only.
+   */
+  readonly toolSurfaceChange?: ToolSurfaceChange;
 }

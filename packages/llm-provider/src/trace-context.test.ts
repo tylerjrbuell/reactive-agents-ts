@@ -40,6 +40,19 @@ describe("trace-context seam", () => {
     expect(request.traceContext?.context).toEqual(context);
   });
 
+  it("traceContext carries toolIndex and toolSurfaceChange", () => {
+    const traceContext: LLMTraceContext = {
+      toolIndex: "web-search: find pages",
+      toolSurfaceChange: { trigger: "discover-tools", added: ["web-search"], removed: [] },
+    };
+    const request: CompletionRequest = {
+      messages: [{ role: "user", content: "hi" }],
+      traceContext,
+    };
+    expect(request.traceContext?.toolIndex).toBe("web-search: find pages");
+    expect(request.traceContext?.toolSurfaceChange?.trigger).toBe("discover-tools");
+  });
+
   it("every field stays optional so existing callers compile unchanged", () => {
     const legacy: CompletionRequest = {
       messages: [{ role: "user", content: "hi" }],
