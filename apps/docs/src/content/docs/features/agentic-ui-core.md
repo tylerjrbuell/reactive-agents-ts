@@ -236,7 +236,7 @@ None of it fetches: the host (your server route) owns the requests, except `crea
 
 ### Steer a live run
 
-The stream events gain `SteeringApplied` (`{ id, iteration }`) and `unconsumedSteering` on `StreamCompleted` and `StreamCancelled`, mirroring the runtime. `useRun` (React, Vue), `createRun` (Svelte) and `useAgentStream` / `createAgentStream` take an optional `steer` adapter (for example `handle.steer`) or a `steerUrl`, and return `steer(text)`. With neither option it answers `no-live-run`. The framework ships no steering route. Only `runStream()` and durable runs are steerable, and steering is verified for the ReAct and plan-execute strategies. See [Steer a live run](/guides/web-integration/#steer-a-live-run).
+The stream events gain `SteeringApplied` (`{ id, iteration }`) and `unconsumedSteering` on `StreamCompleted`, `StreamCancelled` and `StreamError`, mirroring the runtime. `useRun` (React, Vue), `createRun` (Svelte) and `useAgentStream` / `createAgentStream` take an optional `steer` adapter (for example `handle.steer`) or a `steerUrl`, and return `steer(text)`. With neither option it answers `no-live-run`. `createSteer` answers `unreachable` (a `SteeringRejection` reason) for a network error, a 5xx or a reply that is not JSON. The framework ships no steering route. Only `runStream()` and durable runs are steerable, and steering works on the reactive kernel only. See [Steer a live run](/guides/web-integration/#steer-a-live-run).
 
 ### Svelte blocks
 

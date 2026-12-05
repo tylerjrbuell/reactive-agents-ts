@@ -119,13 +119,15 @@ Ask a live durable run of this agent to stop now. A model call in flight is cut;
 
 ## `steer(runId: string, text: string): SteeringReceipt` / `RunHandle.steer(text)`
 
-Queue a steering message onto a live run: user input the kernel applies before its next model call, at the next iteration boundary that precedes one. It adds no iteration and does not cancel an exit gate decision. `agent.steer(runId, text)` takes the run's task id (or durable run id); `RunHandle.steer(text)` is the same verb on the handle `runStream()` returns. Both are synchronous and return a `SteeringReceipt`:
+Queue a steering message onto a live run: user input the kernel applies before its next model call, at the next iteration boundary that precedes one. It adds no iteration and does not cancel an exit gate decision. `agent.steer(runId, text)` takes the run's task id (or durable run id) and reaches a live run started by any agent in the same process, not only this one: live runs sit in one process-wide registry, so a per-request agent, a gateway or a channel handler can steer a run by id. If two live runs share an id, the first keeps it. `RunHandle.steer(text)` is the same verb on the handle `runStream()` returns. Both are synchronous and return a `SteeringReceipt`:
 
 ```ts
 type SteeringReceipt =
   | { accepted: true; id: string }
   | { accepted: false; reason: "queue-full" | "too-long" | "empty" | "no-live-run" };
 ```
+
+The reasons are the `SteeringRejection` type, exported from `@reactive-agents/core`. `UserSteeringQueued.text` is user content on the event bus, so every subscriber and exporter sees it.
 
 | Rejection | Meaning |
 |-----------|---------|
@@ -137,10 +139,11 @@ type SteeringReceipt =
 What is steerable, and what is not:
 
 - Only `runStream()` and a durable `run()` (`.withDurableRuns()`) register a steerable run. A plain `run()` is not steerable: `agent.steer()` answers `no-live-run` for it.
-- Steering is verified for the ReAct and plan-execute strategies. In plan-execute, a drained message reaches only the plan step that drained it. Other strategies are unverified.
+- Steering works on the reactive kernel only. For plan-execute, plan-execute-reflect, reflexion and tree-of-thought, whose passes start with fresh kernel state, the message stays queued, no `UserSteeringApplied` is published, and it comes back as `unconsumedSteering` when the run ends.
+- A steering message drained between a thinking-runaway recovery turn and its retry does not turn thinking back on for the retry.
 - The kernel appends each message to the conversation as a user turn, in the order queued; compaction never drops it. A stop leaves the queue unconsumed, and a paused run keeps its queue.
 
-Events: `UserSteeringQueued` (`runId`, `id`, `text`, `timestamp`) is published when a message is accepted, and `UserSteeringApplied` (`runId`, `id`, `iteration`, `timestamp`) when the kernel applies it. A `runStream()` also yields `SteeringApplied { id, iteration }` at both densities. A message still queued when the run ends comes back as `unconsumedSteering` (an array of `{ id, text, queuedAt }`) on `StreamCompleted`, `StreamCancelled` and, for a durable `run()`, `AgentResult`. Each applied message is also a `user-steering` fact in the run's trace, so `rax-diagnose` can attribute behavior to it.
+Events: `UserSteeringQueued` (`runId`, `id`, `text`, `timestamp`) is published when a message is accepted, and `UserSteeringApplied` (`runId`, `id`, `iteration`, `timestamp`) when the kernel applies it. A `runStream()` also yields `SteeringApplied { id, iteration }` at both densities. A message still queued when the run ends comes back as `unconsumedSteering` (an array of `{ id, text, queuedAt }`) on `StreamCompleted`, `StreamCancelled`, `StreamError` and, for a durable `run()`, `AgentResult`. Each applied message is also a `user-steering` fact in the run's trace, so `rax-diagnose` can attribute behavior to it.
 
 ```ts
 const handle = agent.runStream("Summarise the open issues");

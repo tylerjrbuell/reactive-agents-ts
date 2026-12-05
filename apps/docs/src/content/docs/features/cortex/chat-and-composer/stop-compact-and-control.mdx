@@ -31,9 +31,9 @@ The composer stays usable while a turn runs. Enter on a plain message sends it t
 - **A message the run ended without applying** (the stream's `unconsumedSteering`) goes out as the next chat turn, in the order you sent them, ahead of anything already waiting.
 - **Slash commands and skill-only drafts** still wait for the run to end.
 - **No take-backs.** A queued message cannot be cancelled or edited.
-- **Limits.** Only a plain streamed chat turn is steerable. Steering is verified for the ReAct and plan-execute strategies in the framework; other strategies are unverified. The queue holds 8 messages of at most 4000 characters.
+- **Limits.** Only a plain streamed chat turn is steerable. Steering works on the reactive kernel only; a turn on plan-execute, reflexion or tree-of-thought never applies it, and the message goes out as the next turn. The queue holds 8 messages of at most 4000 characters.
 
-The route behind it is `POST /api/chat/sessions/:id/chat/steer` with `{ text }`. It answers `200 { accepted: true, id }`, `409` when no turn is running or the run's queue is full, and `422` for an empty or too-long message.
+The route behind it is `POST /api/chat/sessions/:id/chat/steer` with `{ text, runId? }`. The composer sends the `runId` the stream announced, so a request that races a turn boundary answers `409` instead of landing on the next turn. It answers `200 { accepted: true, id }`, `409` when no turn is running, the named run is not the live one, or the run's queue is full, and `422` for an empty or too-long message. A late answer no longer leaves a stuck "Queued" chip. A parked slash command is sent first, ahead of unapplied steering text.
 
 A run that reached its iteration limit ends with a **Ran out of budget** card: the reason, the tools already done, **Retry** and **Adjust**.
 

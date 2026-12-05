@@ -765,6 +765,7 @@ export default defineConfig({
                                 { label: 'Latest', link: 'guides/whats-new/' },
                                 { label: 'v0.20 release details', link: 'guides/whats-new/v0-20-details/' },
                                 { label: 'v0.20 changes by area', link: 'guides/whats-new/v0-20-by-area/' },
+                                { label: 'v0.20 other changes', link: 'guides/whats-new/v0-20-other-changes/' },
                                 { label: 'v0.19', link: 'guides/whats-new/v0-19/' },
                                 { label: 'v0.19 release details', link: 'guides/whats-new/v0-19-details/' },
                                 { label: 'v0.18', link: 'guides/whats-new/v0-18/' },

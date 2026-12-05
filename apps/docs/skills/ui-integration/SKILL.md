@@ -336,15 +336,16 @@ const { events } = useAgentStream("/api/agent");
 
 ### Steer a live run
 
-`useRun` (React, Vue), `createRun` (Svelte) and `useAgentStream` / `createAgentStream` return `steer(text): Promise<SteeringReceipt>`. A steering message is user input the kernel applies before its next model call. Pass a `steer` adapter (for example `handle.steer` from an in-process `agent.runStream()`) or a `steerUrl` your server hosts; the binding then sends `POST { text, runId }` and expects a receipt as JSON. With neither, `steer` answers `no-live-run`. The framework ships no steering route and does not authenticate: your route calls `agent.steer(runId, text)` on the agent instance that started the run, after checking the caller owns the run.
+`useRun` (React, Vue), `createRun` (Svelte) and `useAgentStream` / `createAgentStream` return `steer(text): Promise<SteeringReceipt>`. A steering message is user input the kernel applies before its next model call. Pass a `steer` adapter (for example `handle.steer` from an in-process `agent.runStream()`) or a `steerUrl` your server hosts; the binding then sends `POST { text, runId }` and expects a receipt as JSON. With neither, `steer` answers `no-live-run`. The framework ships no steering route and does not authenticate: your route calls `agent.steer(runId, text)` (any agent in the process can reach a live run by id), after checking the caller owns the run.
 
 ```ts
 const { state, run, steer } = useRun({ endpoint: "/api/agent", steerUrl: "/api/agent/steer" });
 const receipt = await steer("Only the ones labelled bug");
-// { accepted: true, id } | { accepted: false, reason: "queue-full" | "too-long" | "empty" | "no-live-run" }
+// { accepted: true, id } | { accepted: false, reason: "queue-full" | "too-long" | "empty" | "no-live-run" | "unreachable" }
+// "unreachable" is the binding's own answer for a network error, a 5xx or a non-JSON reply
 ```
 
-Stream events: `SteeringApplied { id, iteration }` when the kernel applies a message; `unconsumedSteering` on `StreamCompleted` and `StreamCancelled` for messages the run ended without applying. ui-core also exports `createSteer`, `parseSteeringReceipt` and `iterationsLabel` ("10 of 10 iterations"). Limits: only `runStream()` and durable runs are steerable (plain `run()` is not); steering is verified for the ReAct and plan-execute strategies, other strategies are unverified. Reference: `/reference/builder-api/agent-sessions-and-control/`.
+Stream events: `SteeringApplied { id, iteration }` when the kernel applies a message; `unconsumedSteering` on `StreamCompleted`, `StreamCancelled` and `StreamError` for messages the run ended without applying. ui-core also exports `createSteer`, `parseSteeringReceipt` and `iterationsLabel` ("10 of 10 iterations"). Limits: only `runStream()` and durable runs are steerable (plain `run()` is not); steering works on the reactive kernel only. Reference: `/reference/builder-api/agent-sessions-and-control/`.
 
 ### Multimodal input (server route)
 

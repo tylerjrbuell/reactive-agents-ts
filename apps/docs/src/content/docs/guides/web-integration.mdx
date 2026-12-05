@@ -378,10 +378,10 @@ interface AgentStreamState {
 
 ## Steer a live run
 
-`useRun` (React, Vue), `createRun` (Svelte), and `useAgentStream` / `createAgentStream` return `steer(text)`, which sends a steering message to the run in flight: user input the kernel applies before its next model call. It resolves with the framework's `SteeringReceipt`, `{ accepted: true, id }` or `{ accepted: false, reason }` (`queue-full`, `too-long`, `empty`, `no-live-run`). Enable it with one of two options:
+`useRun` (React, Vue), `createRun` (Svelte), and `useAgentStream` / `createAgentStream` return `steer(text)`, which sends a steering message to the run in flight: user input the kernel applies before its next model call. It resolves with the framework's `SteeringReceipt`, `{ accepted: true, id }` or `{ accepted: false, reason }` (`queue-full`, `too-long`, `empty`, `no-live-run`; a binding also answers `unreachable` when the request fails, the server answers 5xx or the reply is not JSON, so `no-live-run` always means the server said so). Enable it with one of two options:
 
 - `steer`: an adapter function, for example `handle.steer` from an in-process `agent.runStream()`.
-- `steerUrl`: an endpoint your server hosts. The binding sends `POST { text, runId }` and expects a `SteeringReceipt` as JSON. `useAgentStream` follows no run id, so it sends `{ text }` only (Vue), and `useRun` is the one to use when the route needs the id.
+- `steerUrl`: an endpoint your server hosts. The binding sends `POST { text, runId }` and expects a `SteeringReceipt` as JSON. `useAgentStream` follows no run id, so it sends `{ text }` only (Vue), and `useRun` is the one to use when the route needs the id. Vue's `useAgentStream` sends the stream's `requestInit` headers with the steering request, as React and Svelte do.
 
 With neither option, `steer(text)` answers `no-live-run`. The framework ships no steering route and the bindings do not authenticate for you. A minimal route calls `agent.steer(runId, text)` and returns its receipt; authenticate the session owner before it does:
 
@@ -389,13 +389,13 @@ With neither option, `steer(text)` answers `no-live-run`. The framework ships no
 // POST /api/agent/steer
 export async function POST(req: Request) {
   const { text, runId } = await req.json();
-  // `agent` must be the instance that started the run: the live-run registry is per agent.
-  // Check the caller owns this run before steering it.
+  // Live runs share one process-wide registry, so any agent in this process can steer by id.
+  // That makes the ownership check yours: confirm the caller owns this run before steering it.
   return Response.json(agent.steer(runId, text));
 }
 ```
 
-The run stream gains a `SteeringApplied { id, iteration }` event when the kernel applies a message, and `unconsumedSteering` on `StreamCompleted` and `StreamCancelled` lists messages the run ended without applying. Only `runStream()` and durable runs are steerable, and steering is verified for the ReAct and plan-execute strategies. Details: [`steer`](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext).
+The run stream gains a `SteeringApplied { id, iteration }` event when the kernel applies a message, and `unconsumedSteering` on `StreamCompleted`, `StreamCancelled` and `StreamError` lists messages the run ended without applying. Only `runStream()` and durable runs are steerable, and steering works on the reactive kernel only (not plan-execute, plan-execute-reflect, reflexion or tree-of-thought). Details: [`steer`](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext).
 
 ## Passing Extra Body Parameters
 

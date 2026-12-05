@@ -140,6 +140,7 @@ It returns `{ port, url, stop() }`. `port` is the bound port, the real one when 
 | `runTimeoutMs` | `300000` (five minutes) | Wall-clock budget for one run, a positive integer up to `2147483647`. A run past it gets the tool error `Agent run timed out`, its abort signal fires and its slot is freed. The detail goes to `onError`. See [Bounded work](#bounded-work) |
 | `responseFormat` | `"text"` | `"text"` returns the plain answer in the text block. `"json"` puts the JSON of `structuredContent` there, so a text-only host can pipe it to `jq`. See [What the host gets back](#what-the-host-gets-back) |
 | `steering` | `false` | List a `steer_run` tool beside `run_agent`. See [Steer a live run](#steer-a-live-run) and read its authentication warning first |
+| `allowUnauthenticatedSteering` | `false` | With `steering: true` over HTTP and no `token` or `oauth`, accepts an open endpoint instead of throwing `McpServerConfigError`. `rax serve` sets it from `--allow-unauthenticated-steering` |
 | `onError` | one line on stderr | Receives the detail of a failed run. The caller sees only `Agent run failed`. See [What the host gets back](#what-the-host-gets-back) |
 
 These options configure the streamable HTTP server. For stdio, call `agent.serveMCP({ transport: "stdio" })` (options: `name`, `description`, `toolName`, `maxConcurrentRuns`, `runTimeoutMs`, `responseFormat`, `steering`, `onError`, and optional `stdin`/`stdout` streams; it returns `{ stop() }`), or use `rax serve --protocol mcp --transport stdio`. Over stdio, stdout carries the protocol, so keep your own logging on stderr. `reactive-agents` (and `@reactive-agents/runtime`) exports the type of the two options both transports share as `ServeMcpRunOptions`.
@@ -177,7 +178,11 @@ The `run_agent` description ends with the run limits (input length, `maxConcurre
 
 With `agent.serveMCP({ steering: true })` the server lists a second tool, `steer_run`, beside `run_agent`. It takes `{ runId, text }` and sends a steering message (user input the live run applies at its next iteration boundary) to that run. The receipt comes back as `structuredContent`: `{ accepted: true, id }` or `{ accepted: false, reason }`, with the reasons from [`steer`](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext).
 
-To steer a run you must name it. Give `run_agent` an optional `runId` argument (1 to 128 characters of letters, digits, `_`, `.`, `:`, `-`). A call that carries a `runId` runs as a streamed run under that id, so `steer_run` with the same id reaches it, and the run applies the message before its next model call. A malformed id, or one a live run already uses, is refused and never overwrites another run. A call without a `runId` is a plain run and cannot be steered: `steer_run` answers `no-live-run` for it. The `runId` is echoed in `structuredContent.runId`.
+To steer a run you must name it. Give `run_agent` an optional `runId` argument (1 to 128 characters of letters, digits, `_`, `.`, `:`, `-`). A call that carries a `runId` runs as a streamed run under that id, so `steer_run` with the same id reaches it, and the run applies the message before its next model call. A malformed id, or one a live run already uses anywhere in the process, is refused as `Invalid runId.` and never overwrites another run; the same answer for both means a caller cannot learn which runs exist. A call without a `runId` is a plain run and cannot be steered: `steer_run` answers `no-live-run` for it. The `runId` is echoed in `structuredContent.runId`.
+
+Remote steering is narrower than in-process `agent.steer()`. `steer_run` reaches only the runs this server started (`run_agent` calls that carried a `runId`); any other id, including a live run another agent in the process started, answers `no-live-run`.
+
+`steer_run` checks its input at the MCP edge, in the advertised input schema and in the handler: `runId` follows the same pattern as in `run_agent`, and `text` is at most 4000 characters. A bad value is an `InvalidParams` error that never echoes the value. At most 8 messages are queued per run; more answer `queue-full`.
 
 ```ts
 const server = await agent.serveMCP({
@@ -187,10 +192,10 @@ const server = await agent.serveMCP({
 ```
 
 :::caution[Steering has no authentication of its own]
-The runtime adds no check beyond the transport's. Anyone who can call the server can steer any live run it holds. Enable `steering` only behind `token` or `oauth` (HTTP), or on a trusted stdio host, and only where every authenticated caller may direct the agent. `steer_run` is off by default. `rax serve --protocol mcp --steering` turns it on; over HTTP the CLI refuses it unless `RA_MCP_TOKEN` is set or you also pass `--allow-unauthenticated-steering`.
+The runtime adds no check beyond the transport's. Anyone who can call the server can steer any run it started, if they know its id. Enable `steering` only behind `token` or `oauth` (HTTP), or on a trusted stdio host, and only where every authenticated caller may direct the agent. `steer_run` is off by default. Over HTTP, `serveMCP({ steering: true })` without `token` or `oauth` throws `McpServerConfigError` at construction; pass `allowUnauthenticatedSteering: true` to accept an open endpoint (stdio is unaffected). `rax serve --protocol mcp --steering` turns the tool on; over HTTP the CLI refuses it unless `RA_MCP_TOKEN` is set (an empty value counts as unset) or you also pass `--allow-unauthenticated-steering`, which sets `allowUnauthenticatedSteering` for you.
 :::
 
-Steering is verified for the ReAct and plan-execute strategies; other strategies are unverified. `createAgentMcpServer()` and `serveAgentMcpHttp()` enable the tool when you pass a `steer` function, such as `agent.steer`; without it the tool list is exactly `run_agent`, and `toolName` must not be `steer_run`.
+Steering works on the reactive kernel only. For plan-execute, plan-execute-reflect, reflexion and tree-of-thought the message is accepted but never applied. `createAgentMcpServer()` and `serveAgentMcpHttp()` enable the tool when you pass a `steer` function, such as `agent.steer`; without it the tool list is exactly `run_agent`, and `toolName` must not be `steer_run`.
 
 ## Security
 

@@ -78,7 +78,7 @@ MCP only. Also lists the `steer_run` tool, which queues a message onto a live ru
 
 #### `--allow-unauthenticated-steering`
 
-Accepts `--steering` over HTTP without `RA_MCP_TOKEN`. Any caller that reaches the endpoint can then steer any live run whose id it knows. Needs `--steering`, else exits `2`
+Accepts `--steering` over HTTP without `RA_MCP_TOKEN`. Any caller that reaches the endpoint can then steer any run the server started whose id it knows. The flag reaches the runtime as `allowUnauthenticatedSteering`. Needs `--steering`, else exits `2`
 
 #### `--port`
 
