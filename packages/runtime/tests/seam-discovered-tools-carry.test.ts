@@ -145,6 +145,79 @@ describe("seam: discovered tools carry across chat turns", () => {
   }, 20000);
 });
 
+// Tool-schema allocator spec rule 1 (2026-12-01): tools a turn USED, not only
+// the ones it discovered, are carried, and a host that rebuilds the session
+// (Cortex) restores them through `initialCarriedTools` / `carriedTools()`.
+// RED-ON-CUT:
+//   - discovered-tools-carry.ts: report the discovered set only (drop the used
+//     names) -> the used-tool pins fail (turn 2 hides the tool again).
+//   - reactive-agent.ts / chat/engine.ts: drop `initialCarriedTools` -> the
+//     rebuilt-session pin fails (iteration 0 hides the restored tool).
+const USE_HIDDEN: TestTurn = { text: "Raising it.", toolCall: { name: CATALOG_ONLY, args: { input: "billing" } } } as TestTurn;
+
+describe("seam: used tools and restored names carry across chat turns", () => {
+  for (const [label, send] of [["buffered", buffered], ["streamed", streamed]] as const) {
+    it(`${label} turns: a tool used (not discovered) in turn 1 is offered on turn 2's first request`, async () => {
+      const r = await twoTurns([USE_HIDDEN, DONE, DONE], send as never);
+      // Vacuity guard: the tool is hidden on turn 1's first request and never discovered.
+      expect(r.turn1).not.toContain(CATALOG_ONLY);
+      expect(r.turn2).toContain(CATALOG_ONLY);
+    }, 20000);
+  }
+
+  it("a rebuilt session restores carried tools: visible at iteration 0 of its first run, readable back", async () => {
+    const captured: CompletionRequest[] = [];
+    const agent = await makeAgent([DONE], captured);
+    try {
+      const session = agent.session({ initialCarriedTools: [CATALOG_ONLY] });
+      expect(session.carriedTools()).toEqual([CATALOG_ONLY]);
+      await session.chat("Raise it again.", { useTools: true });
+      expect(names(captured[0])).toContain(CATALOG_ONLY);
+      expect(session.carriedTools()).toEqual([CATALOG_ONLY]);
+    } finally {
+      await agent.dispose();
+    }
+  }, 20000);
+
+  it("a session without restored names offers no carried tool (vacuity guard for the rebuild pin)", async () => {
+    const captured: CompletionRequest[] = [];
+    const agent = await makeAgent([DONE], captured);
+    try {
+      const session = agent.session();
+      expect(session.carriedTools()).toEqual([]);
+      await session.chat("Raise it again.", { useTools: true });
+      expect(names(captured[0])).not.toContain(CATALOG_ONLY);
+    } finally {
+      await agent.dispose();
+    }
+  }, 20000);
+
+  it("carriedTools() after a turn holds the used tool and no meta-tool", async () => {
+    const captured: CompletionRequest[] = [];
+    const agent = await makeAgent([USE_HIDDEN, DONE], captured);
+    try {
+      const session = agent.session();
+      await session.chat("Raise a PagerDuty alert.", { useTools: true });
+      expect(session.carriedTools()).toEqual([CATALOG_ONLY]);
+    } finally {
+      await agent.dispose();
+    }
+  }, 20000);
+
+  it("a restored name the run may not use is pruned: not offered, not carried on (permission unchanged)", async () => {
+    const captured: CompletionRequest[] = [];
+    const agent = await makeAgent([DONE], captured, { allowedTools: ["sql-query", "slack-post"] });
+    try {
+      const session = agent.session({ initialCarriedTools: [CATALOG_ONLY, "slack-post"] });
+      await session.chat("Say hello.", { useTools: true });
+      expect(names(captured[0])).not.toContain(CATALOG_ONLY);
+      expect(session.carriedTools()).toEqual(["slack-post"]);
+    } finally {
+      await agent.dispose();
+    }
+  }, 20000);
+});
+
 describe("seam: discovered-tools carry primitives", () => {
   it("a forbidden carried name is pruned from the run's set; allowed ones stay", async () => {
     const out = await Effect.runPromise(

@@ -3,20 +3,25 @@
  *
  * Each chat turn is a new root run, and every root run starts with an empty
  * discovered set (tools `runToolStoresSlot`). Without a carry the model has to
- * rediscover, every turn, a tool it already found. This module is the runtime side:
+ * rediscover, every turn, a tool it already found or used. The carry also holds
+ * tools a turn used without discovering them. This module is the runtime side:
  *
  *  - {@link DiscoveredToolsOption}  — the per-run seed + report port (`run()`, `runStream()`).
  *  - {@link discoveredToolsBinding} — `startRun` seeds the run's discovered set with it.
  *  - {@link pruneDiscoveredTools}   — the engine drops seeded names the run may not use.
- *  - {@link reportDiscoveredTools}  — at run end, inside the run scope, hands the set back.
+ *  - {@link reportCarriedTools}     — at run end, inside the run scope, hands back the
+ *                                     discovered set plus the tools the run used.
  *  - {@link DiscoveredToolsCarry}   — the session's held names (newest {@link DISCOVERED_TOOLS_CARRY_LIMIT}).
+ *  - {@link InitialCarriedToolsOption} — names a host restores into a rebuilt session.
  *
  * No seed and no report port ⇒ nothing is bound or read (bytes identical).
  */
-import { Effect, Ref } from "effect";
+import { Effect, Exit, Ref } from "effect";
+import { META_TOOLS } from "@reactive-agents/core";
 import { bindRun, currentRunContext, type RunBinding } from "@reactive-agents/core/internal/run-scope";
 import { currentDiscoveredToolsStore } from "@reactive-agents/tools";
 import { makeRunToolStoresSync, runToolStoresSlot } from "@reactive-agents/tools/internal/run-slots";
+import { deriveMetadataToolCalls } from "../engine/finalize/derive-outcome.js";
 
 /** Most discovered tool names a session carries into the next turn (newest kept). */
 export const DISCOVERED_TOOLS_CARRY_LIMIT = 20;
@@ -30,8 +35,24 @@ export interface DiscoveredToolsOption {
    * forbidden) are dropped before the first model call.
    */
   readonly discoveredTools?: readonly string[];
-  /** Called once at run end with the run's discovered tool names (seed first, then new ones). */
+  /**
+   * Called once at run end with the tool names to carry: the run's discovered
+   * set (seed first, then new ones), then the non-meta tools it used without
+   * discovering them. A failed or interrupted run reports its discovered set only.
+   */
   readonly onDiscoveredTools?: (names: readonly string[]) => void;
+}
+
+/** Session option: tool names a host restores into a rebuilt chat session. */
+export interface InitialCarriedToolsOption {
+  /**
+   * Tool names an earlier turn of this conversation discovered or used, as read
+   * back from `session.carriedTools()` before the session was dropped. They seed
+   * the first turn's run so those tools are visible at its first iteration
+   * (newest {@link DISCOVERED_TOOLS_CARRY_LIMIT} kept). Presentation only: a name
+   * the run may not use is dropped before the first model call.
+   */
+  readonly initialCarriedTools?: readonly string[];
 }
 
 /** Spread-ready forwarder: the seed (when non-empty) and the report port of `o` when present, `{}` otherwise. */
@@ -88,15 +109,40 @@ export const pruneDiscoveredTools = (policy: DiscoveredToolsPolicy): Effect.Effe
         ),
   );
 
-/** Read the run's discovered set and hand it to `report`. Run inside the run scope, at run end. No port ⇒ no read. */
-export const reportDiscoveredTools = (report: DiscoveredToolsOption["onDiscoveredTools"]): Effect.Effect<void> =>
-  report === undefined
-    ? Effect.void
-    : Effect.flatMap(currentDiscoveredToolsStore, (ref) => Effect.map(Ref.get(ref), (set) => report([...set])));
+/**
+ * The non-meta tool names a finished run called, in call order (first call
+ * wins), read from its result's `metadata.reasoningSteps`. A run that failed
+ * or was interrupted has no result, so it contributes no used names (its
+ * discovered set, seed included, is still reported).
+ */
+export const usedToolNamesOfExit = (exit: Exit.Exit<unknown, unknown>): string[] => {
+  if (!Exit.isSuccess(exit)) return [];
+  const value = exit.value;
+  const metadata = typeof value === "object" && value !== null ? (value as { metadata?: unknown }).metadata : undefined;
+  const steps = typeof metadata === "object" && metadata !== null ? (metadata as { reasoningSteps?: unknown }).reasoningSteps : undefined;
+  if (!Array.isArray(steps)) return [];
+  return [...new Set(deriveMetadataToolCalls(steps).map((c) => c.name).filter((n) => !META_TOOLS.has(n)))];
+};
 
 /**
- * The session's held discovered tool names. Each turn seeds the run from it and
- * the run's report replaces it, so it holds the last turn's discovered set,
+ * Run-end report, for `Effect.onExit` inside the run scope: hands `report` the
+ * run's discovered set (seed first, then new ones) followed by the tools the
+ * run used that it never discovered (tool-schema allocator spec rule 1: tools
+ * used or discovered this run are carried across chat turns). Success or
+ * failure alike; no port ⇒ nothing is read.
+ */
+export const reportCarriedTools =
+  (report: DiscoveredToolsOption["onDiscoveredTools"]) =>
+  <A, E>(exit: Exit.Exit<A, E>): Effect.Effect<void> =>
+    report === undefined
+      ? Effect.void
+      : Effect.flatMap(currentDiscoveredToolsStore, (ref) =>
+          Effect.map(Ref.get(ref), (set) => report([...new Set([...set, ...usedToolNamesOfExit(exit)])])),
+        );
+
+/**
+ * The session's held carried tool names. Each turn seeds the run from it and
+ * the run's report replaces it, so it holds the last turn's discovered and used tools,
  * capped to the newest {@link DISCOVERED_TOOLS_CARRY_LIMIT} names.
  */
 export class DiscoveredToolsCarry {

@@ -98,7 +98,7 @@ import type { AgentDebrief } from '../debrief.js'
 import { safeParseJson } from './_json.js'
 import { observationsFromSteps, type ObservationStep } from '../chat/last-run-context.js'
 import { resolveWorkspaceDir, startRun, type RunStateSpec } from '../engine/start-run.js'
-import { reportDiscoveredTools, type DiscoveredToolsOption } from '../chat/discovered-tools-carry.js'
+import { reportCarriedTools, type DiscoveredToolsOption } from '../chat/discovered-tools-carry.js'
 import { settleFromExit, withLiveApprover, type LiveApprovalCallback } from '../engine/human-gate.js'
 
 /** Options of `buildRunTaskEffect` — mirrors the class method's inline options type verbatim. */
@@ -640,9 +640,9 @@ export const buildRunTaskEffect = (
         // whoever answered it (`approveRun`), success or failure alike.
         Effect.onExit((exit) => settleFromExit(String(taskId), exit)),
         withLiveApprover(String(taskId), options?.onApproval),
-        // Chat carry: the run's discovered tools go back to the session, read
-        // inside the run scope (success or failure alike).
-        Effect.ensuring(reportDiscoveredTools(options?.onDiscoveredTools)),
+        // Chat carry: the run's discovered and used tools go back to the
+        // session, read inside the run scope (success or failure alike).
+        Effect.onExit(reportCarriedTools(options?.onDiscoveredTools)),
         // The run's root entry (engine/start-run.ts): built synchronously here,
         // so run(), runEffect() and runDurable capture the file root active
         // where they were called (facades pass theirs as options.fileRoot).

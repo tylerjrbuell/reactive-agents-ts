@@ -24,6 +24,7 @@ import { DiscoveredToolsCarry, discoveredToolsCarry, type DiscoveredToolsOption 
 
 /** Re-exported for the turn entries that forward the carry next to the other turn options. */
 export { discoveredToolsCarry };
+export type { InitialCarriedToolsOption } from "./discovered-tools-carry.js";
 
 /**
  * One to-do row persisted between turns. Structurally identical to the
@@ -165,11 +166,11 @@ export class TodoCarry {
   #items: readonly TodoSeedItem[];
   #findings: readonly PlanFinding[] = [];
   readonly #onChange: ((before: readonly TodoSeedItem[], after: readonly TodoSeedItem[]) => void) | undefined;
-  /** Tool names the conversation discovered with `discover-tools`; each turn seeds its run from them. */
+  /** Tool names the conversation discovered with `discover-tools` or used; each turn seeds its run from them. */
   readonly discovered: DiscoveredToolsCarry;
   /**
    * @param onChange called with the list before and after each turn-driven update (not on `replace`).
-   * @param initialDiscoveredTools discovered tool names restored from storage (newest 20 kept).
+   * @param initialDiscoveredTools carried tool names restored from storage (newest 20 kept).
    */
   constructor(initial?: readonly TodoSeedItem[], onChange?: (before: readonly TodoSeedItem[], after: readonly TodoSeedItem[]) => void, initialFindings?: unknown, initialDiscoveredTools?: readonly string[]) {
     this.#items = initial ?? [];

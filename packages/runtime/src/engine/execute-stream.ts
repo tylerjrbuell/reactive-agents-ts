@@ -51,7 +51,7 @@ import { resolveReceiptSigningKey, signReceipt } from "../receipt-signing.js";
 import type { TrustReceipt } from "@reactive-agents/core";
 import { readPosture } from "../chat/todo-seed.js";
 import { resolveWorkspaceDir, startRun, type RunStateSpec } from "./start-run.js";
-import { reportDiscoveredTools, type DiscoveredToolsOption } from "../chat/discovered-tools-carry.js";
+import { reportCarriedTools, type DiscoveredToolsOption } from "../chat/discovered-tools-carry.js";
 import { watchRunTerminal } from "./stream-abort-terminal.js";
 import { questionsOfSchema, watchLiveGate } from "./human-gate.js";
 import { holdTextUntilScreened, outputScreenActive } from "./answer-release-gate.js";
@@ -544,9 +544,9 @@ export const makeExecuteStream =
       }
 
       const producerFiber = yield* execute(task).pipe(
-        // Chat carry: hand the run's discovered tools back inside the run scope,
-        // before StreamCompleted is offered (so the next turn sees them).
-        Effect.ensuring(reportDiscoveredTools(options?.onDiscoveredTools)),
+        // Chat carry: hand the run's discovered and used tools back inside the
+        // run scope, before StreamCompleted is offered (so the next turn sees them).
+        Effect.onExit(reportCarriedTools(options?.onDiscoveredTools)),
         Effect.tap((taskResult) => {
           // Durable HITL: detect if the run paused for approval.
           const gate = (taskResult as { awaitingApprovalFor?: { gateId: string; toolName: string; args: unknown } }).awaitingApprovalFor;

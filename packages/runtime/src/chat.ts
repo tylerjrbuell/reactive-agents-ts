@@ -263,6 +263,15 @@ export interface SessionOptions {
   /** The conversation's stored plan findings (recon facts), seeded with `initialTodo` so `session.plan.findings` and the next Execute turn carry them after a rebuild. Malformed rows are dropped. */
   initialPlanFindings?: readonly PlanFinding[];
   /**
+   * Tool names an earlier turn of this conversation discovered or used, read
+   * back from `session.carriedTools()` before the session was dropped. The first
+   * turn's run starts with them visible, so a rebuilt session does not hide a
+   * tool the conversation already used. Presentation only: a name the run may
+   * not use (unregistered, outside `allowedTools`, forbidden) is dropped before
+   * the first model call. Newest 20 kept.
+   */
+  initialCarriedTools?: readonly string[];
+  /**
    * Live environment facts (model, tools, skills, docs, goal...) read at each turn
    * boundary. When supplied, a change between two turns publishes one
    * `EnvironmentChanged` event and tells the model what changed. Absent ⇒ no
@@ -504,6 +513,17 @@ export class AgentSession {
    */
   todo(): readonly TodoSeedItem[] {
     return this.engine?.todo() ?? [];
+  }
+
+  /**
+   * Tool names the conversation carries into its next turn: the last turn's
+   * discovered tools plus the tools it used (oldest first, newest 20 kept).
+   * Persist them and pass them back as `initialCarriedTools` when rebuilding the
+   * session, so the next turn still sees those tools at its first iteration.
+   * Empty for legacy (non-engine) sessions.
+   */
+  carriedTools(): readonly string[] {
+    return this.engine?.carry.discovered.names ?? [];
   }
 
   private _planMeta?: SessionPlanMeta;
