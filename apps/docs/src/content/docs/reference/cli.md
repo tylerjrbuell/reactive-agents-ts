@@ -130,17 +130,17 @@ rax run --tools --workspace ./my-app --terminal --approve ask "Fix the failing t
 
 ### `rax demo`
 
-Run the live demo with the first detected provider: local Ollama, then an
-Anthropic, OpenAI, or Google API key. Google Gemini is selected as the `gemini`
-provider. If no provider is configured, Rax displays the recorded example
-output instead.
+Run one demo task (an agent fetches the top Hacker News stories and summarizes them) with the first detected provider: local Ollama, then an Anthropic, OpenAI, or Google API key. Google Gemini is selected as the `gemini` provider.
+
+- **Ollama:** the demo uses `qwen3:4b` when it is pulled, else the smallest pulled chat model. On a terminal with several models pulled, you can pick one; Enter keeps that default.
+- **No provider:** with no API key and no local Ollama, `rax demo` prints a recorded example, labelled as such, and calls no model. It prints no duration, step or token figures, because no model ran. For a live run, start Ollama (`ollama pull qwen3:4b`) or set a key and run `rax demo` again.
 
 ```bash
 rax demo
 rax demo --help
 ```
 
-`--help` (or `-h`) prints the help and exits without running the demo or calling a model.
+`--help` (or `-h`) prints the help and exits without running the demo or calling a model. The closing lines suggest next steps: the install command (left out inside a project that already depends on `reactive-agents`), `rax init my-agent`, and the keyless run `rax run "Say hello" --provider test`.
 
 ### `rax examples`
 
@@ -437,3 +437,5 @@ rax help
 rax --help
 rax -h
 ```
+
+The help opens with a **Quick start** of three commands that work from an npm install with no API key (`rax demo`, `rax init my-agent`, `rax run "Say hello" --provider test`), then lists the commands. The repository-checkout-only commands, [`rax bench`](#rax-bench) and [`rax examples`](#rax-examples), still run but are not listed. The Rax banner prints only on a terminal, so piped help (`rax --help | less`, CI, a coding agent reading the output) is the text alone.

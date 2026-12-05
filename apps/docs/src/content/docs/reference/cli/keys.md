@@ -73,6 +73,7 @@ When a provider that needs a key (`anthropic`, `openai`, `gemini`, `groq`, `xai`
 ```text
 Missing API key: ANTHROPIC_API_KEY is not set and no anthropic key is stored.
 Set it with: export ANTHROPIC_API_KEY=<your-key>  or save it once: rax keys set anthropic
+  No key? --provider test answers with canned text (no model call); --provider ollama runs a local model.
 ```
 
 If a saved key cannot be decrypted, the message says so; save the key again. `rax playground` prints the same message as a warning and starts anyway.

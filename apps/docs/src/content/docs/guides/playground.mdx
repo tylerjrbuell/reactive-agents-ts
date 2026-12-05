@@ -25,11 +25,15 @@ This page embeds each scenario at a fixed height. For a real full-viewport edito
 
 ## Quick setup
 
-<Aside type="tip" title="Edit .env directly in the editor">
-Each playground has a `.env` file open in the editor. Paste your key after
-the `=` (for example `GOOGLE_API_KEY=AIza...`), then click the terminal
-**restart** button (↺).
-</Aside>
+Each scenario starts on its own, with no key. Without a key it runs in **keyless mode**: the framework's built-in `test` provider gives scripted model turns, and the output labels them as scripted. No model is called, but the agent, its tools, the stream and the run report are real.
+
+To run a real model:
+
+<Steps>
+1. Open **`.env`** in the file tree. The first start creates it from `.env.example`.
+2. Paste one key after the `=`, for example `GOOGLE_API_KEY=AIza...`. The demo detects the provider from the key.
+3. Click the terminal **restart** button (↺).
+</Steps>
 
 Get a free Gemini API key at [ai.google.dev](https://ai.google.dev) — no credit card required.
 
@@ -42,10 +46,6 @@ Get a free Gemini API key at [ai.google.dev](https://ai.google.dev) — no credi
 | xAI (Grok) | ❌ Pay-as-you-go | `XAI_API_KEY` |
 | Local Ollama | ✅ Free | `PROVIDER=ollama` + `OLLAMA_ENDPOINT` (HTTPS tunnel — see below) |
 
-<Aside type="note">
-**Why not Secrets?** The embedded iframe hides the Stackblitz Secrets panel. Editing `.env` directly in the editor is the reliable alternative — keys stay in your browser session only.
-</Aside>
-
 ---
 
 ## Scenarios
@@ -55,10 +55,10 @@ Get a free Gemini API key at [ai.google.dev](https://ai.google.dev) — no credi
 
     **The simplest possible agent.** One question, one answer. Start here to see the core API in action.
 
-    Set `QUESTION` in Secrets to ask anything you like.
+    Set `QUESTION=...` in `.env` to ask anything you like.
 
     <iframe
-      src="https://stackblitz.com/github/tylerjrbuell/reactive-agents-ts/tree/main/apps/stackblitz/01-hello-agent?embed=1&file=README.md,.env,src%2Fagent.ts&terminal=start&theme=dark&view=editor"
+      src="https://stackblitz.com/github/tylerjrbuell/reactive-agents-ts/tree/main/apps/stackblitz/01-hello-agent?embed=1&file=README.md,src%2Fagent.ts&terminal=start&theme=dark&view=editor"
       style="width:100%;height:600px;border:0;border-radius:8px"
       credentialless={true}
       allow="cross-origin-isolated"
@@ -69,12 +69,12 @@ Get a free Gemini API key at [ai.google.dev](https://ai.google.dev) — no credi
   </TabItem>
   <TabItem label="Tool Integration">
 
-    **Agent with built-in tools.** The agent uses `crypto-price` and `code-execute` — a live crypto quote plus math in a code subprocess — then saves the result with the `recall` meta-tool. No extra API keys needed.
+    **Agent with built-in tools.** The agent uses `crypto-price` and `code-execute` — a live crypto quote plus math in a code subprocess — then saves the result with the `recall` meta-tool. No extra API keys needed. In keyless mode the `crypto-price` call is still real and fetches live prices; only the model's turns are scripted.
 
-    Set `TASK` in Secrets to give the agent a custom challenge.
+    Set `TASK=...` in `.env` to give the agent a custom challenge.
 
     <iframe
-      src="https://stackblitz.com/github/tylerjrbuell/reactive-agents-ts/tree/main/apps/stackblitz/02-tool-integration?embed=1&file=README.md,.env,src%2Fagent.ts&terminal=start&theme=dark&view=editor"
+      src="https://stackblitz.com/github/tylerjrbuell/reactive-agents-ts/tree/main/apps/stackblitz/02-tool-integration?embed=1&file=README.md,src%2Fagent.ts&terminal=start&theme=dark&view=editor"
       style="width:100%;height:600px;border:0;border-radius:8px"
       credentialless={true}
       allow="cross-origin-isolated"
@@ -85,10 +85,10 @@ Get a free Gemini API key at [ai.google.dev](https://ai.google.dev) — no credi
   </TabItem>
   <TabItem label="Strategy Demo">
 
-    **Three strategies, same task.** See how `reactive`, `plan-execute-reflect`, and `adaptive` differ in steps, tokens, and style. Set `STRATEGIES=reactive,tree-of-thought` to try any other combination.
+    **Three strategies, same task.** See how `reactive`, `plan-execute-reflect`, and `adaptive` differ in steps, tokens, and style. Set `STRATEGIES=reactive,tree-of-thought` in `.env` to try any other combination.
 
     <iframe
-      src="https://stackblitz.com/github/tylerjrbuell/reactive-agents-ts/tree/main/apps/stackblitz/03-strategy-demo?embed=1&file=README.md,.env,src%2Fagent.ts&terminal=start&theme=dark&view=editor"
+      src="https://stackblitz.com/github/tylerjrbuell/reactive-agents-ts/tree/main/apps/stackblitz/03-strategy-demo?embed=1&file=README.md,src%2Fagent.ts&terminal=start&theme=dark&view=editor"
       style="width:100%;height:600px;border:0;border-radius:8px"
       credentialless={true}
       allow="cross-origin-isolated"
@@ -136,7 +136,7 @@ run the scenario on your own machine, outside the browser sandbox.
    ```
    Copy the `https://…` URL it prints.
 
-4. In the `.env` tab, set:
+4. In `.env`, set:
    ```
    PROVIDER        = ollama
    OLLAMA_ENDPOINT = https://YOUR-TUNNEL.trycloudflare.com
@@ -147,8 +147,8 @@ run the scenario on your own machine, outside the browser sandbox.
 </Steps>
 
 <Aside type="note">
-This tunnel hop is the gap the v0.12 browser-extension Ollama bridge will
-close. Until then, the zero-setup path is a cloud key (Gemini free tier).
+The tunnel is the only way the hosted playground reaches your local Ollama.
+The zero-setup paths are keyless mode or a cloud key (Gemini free tier).
 </Aside>
 
 ---
@@ -191,8 +191,9 @@ for the same failure and confirmation that a fresh profile resolves it.
 
 ### Other issues
 
-- **No API key message** — expected; paste a key into the `.env` tab (see
-  [Quick setup](#quick-setup) above) and click the terminal restart (↺) button.
+- **Output says the answers are scripted** — expected without a key: the demo
+  runs in keyless mode. Paste a key into `.env` (see [Quick setup](#quick-setup)
+  above) and click the terminal restart (↺) button to run a real model.
 - **Model returns no tool calls** — set `MODEL` in `.env` to a tool-calling
   model for your provider (for example `MODEL=gemini-2.5-flash`), or clear it
   to fall back to the provider default.

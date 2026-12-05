@@ -22,12 +22,16 @@ Every model has different context capacity, latency characteristics, and instruc
 
 ### Tiers
 
-| Tier | Models | Compaction | Tool Result Size | Rules |
-|------|--------|-----------|-----------------|-------|
-| `local` | Ollama, llama, phi, qwen | Every 4 steps | 400 chars | Simplified |
-| `mid` | haiku, mini, flash | Every 6 steps | 800 chars | Standard |
-| `large` | sonnet, gpt-4o | Every 8 steps | 1,200 chars | Standard |
-| `frontier` | opus, o1, o3 | Every 12 steps | 2,000 chars | Detailed |
+The defaults per tier, from `CONTEXT_PROFILES` in `@reactive-agents/reasoning`:
+
+| Tier | `toolResultMaxChars` | `toolResultPreviewItems` | `toolSchemaDetail` | `maxIterations` | `temperature` | `maxTokens` | `toolDisclosureMode` |
+|------|------|------|------|------|------|------|------|
+| `local` | 1,200 | 8 | `names-and-types` | 8 | 0.3 | 32,768 | `auto` |
+| `mid` | 1,200 | 5 | `full` | 10 | 0.5 | 32,768 | `auto` |
+| `large` | 800 | 5 | `full` | 10 | 0.5 | 32,768 | `discover` |
+| `frontier` | 600 | 3 | `full` | 12 | 0.6 | 128,000 | `discover` |
+
+The tier comes from the model's capability entry; when the registry has no entry for the model, it is a guess from the model name. With no tier at all, the kernel uses `local` on Ollama and `mid` otherwise. Name a tier with `.withContextProfile({ tier })` to pick one yourself.
 
 ### Using Context Profiles
 
@@ -88,7 +92,7 @@ const agent2 = await ReactiveAgents.create()
 | `maxTokens` | Context-window ceiling used by the pressure gates |
 | `maxIterations` | Maximum kernel iterations before failing |
 | `toolSchemaDetail` | `"names-only" \| "names-and-types" \| "full"`: the tool reference in the system prompt (not the `tools` array) |
-| `toolDisclosureMode` | `"auto" \| "full" \| "discover"`: how tools are shown; unset = `"auto"` |
+| `toolDisclosureMode` | `"auto" \| "full" \| "discover"`: how tools are shown; unset = the tier default (table above) |
 | `toolSchemaBudget` | Tokens for the `tools` array per turn under `"auto"`; unset = 4,000 |
 
 Tool schemas are often most of each request. Their size is set by `.withTools({ disclosure, schemaBudget })`; see [Disclosure](/guides/tools/scoping-and-policy/#disclosure-how-permitted-tools-are-shown).

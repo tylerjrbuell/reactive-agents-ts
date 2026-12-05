@@ -136,7 +136,16 @@ rax run --tools --workspace ./my-app --terminal --allow-command gh --approve ask
 
 ## stdout and stderr
 
-stdout carries only the answer, or the token stream with `--stream`, or the event lines with `--events jsonl`. Status, warnings, errors and the metrics summary go to stderr, so `rax run "..." > answer.txt` captures the answer alone.
+stdout carries only the answer, or the token stream with `--stream`, or the event lines with `--events jsonl`. Status, warnings, errors and the metrics summary go to stderr, so `rax run "..." > answer.txt` captures the answer alone. Off a terminal, a failed run prints its error once.
+
+When the run's trace was written, stderr ends by naming the run and the command that explains it:
+
+```text
+  Run: <runId>
+  tip: Explain this run: rax-diagnose cause <runId>
+```
+
+Use that id rather than `rax-diagnose cause latest`, which picks the newest trace on the machine and can be another process's run. `--quiet` (and `--events jsonl`, which implies it) leaves these lines out. See [rax-diagnose](/reference/cli/diagnose/).
 
 ## Signals
 
@@ -190,7 +199,7 @@ The code comes from the run's typed outcome, never from the answer text.
 
 ## API keys
 
-`rax run` reads the provider's key from its environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, ...) first, else from the key saved with [`rax keys set <provider>`](/reference/cli/keys/). With neither, it exits `2` and names both fixes.
+`rax run` reads the provider's key from its environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, ...) first, else from the key saved with [`rax keys set <provider>`](/reference/cli/keys/). With neither, it exits `2`, names both fixes, and names the keyless options: `--provider test` answers with canned text (no model call) and `--provider ollama` runs a local model. See [Missing keys](/reference/cli/keys/).
 
 ## Run an agent file
 
