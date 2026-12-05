@@ -621,6 +621,17 @@ describe("act-or-answer — pure rules", () => {
     expect(lastToolCallFailed([])).toBe(false);
   });
 
+  it("a guard refusal of a resend is no tool result: the scan looks past it to the failure it answered", () => {
+    const refusal = makeStep("observation", "You have already called web-search 2 times, every one failed.", {
+      frameworkInstrumentation: "harness-guard",
+      observationResult: makeObservationResult("web-search", true, "refused"),
+    });
+    const resend = [makeStep("thought", "search again"), makeStep("action", "web-search({})"), refusal];
+    expect(lastToolCallFailed([...failedSearch(), ...resend])).toBe(true);
+    expect(lastToolCallFailed([...failedSearch(), ...resend, makeStep("thought", "I give up")])).toBe(false);
+    expect(lastToolCallFailed([refusal])).toBe(false);
+  });
+
   it("step tools: outstanding until one of them is called; a missing required step tool is listed once", () => {
     const state = startState({ on: true });
     const input = context(stepArm(true, { stepTools: ["web-search", "http-get"] })).input;

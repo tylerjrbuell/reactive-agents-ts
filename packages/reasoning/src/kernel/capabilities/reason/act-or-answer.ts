@@ -97,6 +97,7 @@ import { ACT_OR_ANSWER_STAND_DOWN, adaptiveStandDown } from "./act-or-answer-ada
 import type { ContextProfile } from "../../../context/context-profile.js";
 import { declineSettlesOutstanding } from "../../loop/honest-decline-exit.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
+import { GUARD_OBSERVATION_TAG } from "../../state/kernel-constants.js";
 import { resolveAssistantTurn, type AssistantTurnMeta } from "./assistant-turn.js";
 import { prepareThinkGatewayCall, type PrepareThinkGatewayCallParams } from "./prepare-think-gateway-call.js";
 import { consumeThinkStream } from "./consume-think-stream.js";
@@ -348,13 +349,26 @@ export function forcedRequest(
 /**
  * True when the last tool result before this turn failed: scanning back, a
  * failed tool observation comes before any thought (no turn has answered it
- * yet). A tool-gate refusal is not a failure (the call never ran).
+ * yet). A tool-gate refusal is not a failure (the call never ran). A harness
+ * guard refusal (repetition guard turning back a resend of a call that failed)
+ * is no tool result either: the scan looks past it to the result it answered,
+ * so a refused resend of a failing call still counts as after a failed call.
  */
 export function lastToolCallFailed(steps: readonly ReasoningStep[]): boolean {
+  // The refused call's own thought sits between the refusal and the result it answered.
+  let skipOwnThought = false;
   for (let i = steps.length - 1; i >= 0; i--) {
     const step = steps[i];
     if (step === undefined) continue;
-    if (step.type === "thought") return false;
+    if (step.type === "thought") {
+      if (!skipOwnThought) return false;
+      skipOwnThought = false;
+      continue;
+    }
+    if (step.type === "observation" && step.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) {
+      skipOwnThought = true;
+      continue;
+    }
     if (step.type === "observation" && step.metadata?.observationResult !== undefined) return isFailedToolObservation(step);
   }
   return false;
