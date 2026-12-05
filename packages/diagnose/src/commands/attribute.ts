@@ -18,6 +18,9 @@ import {
   classifyProvenance,
   mechanismActivity,
   runSegmentNote,
+  cachedShareByToolSurfaceChange,
+  type CachedShareBucket,
+  type SurfaceChangeBucket,
   type Attribution,
   type AttributionTally,
   type MechanismActivity,
@@ -45,6 +48,48 @@ export interface CohortAttribution {
   readonly runSegment?: RunSegmentRef;
   readonly attribution: Attribution;
   readonly activity: MechanismActivity;
+  /** The run's cached input share split by tool-surface-change trigger; empty when it had no llm-exchange. */
+  readonly surfaceCache: readonly CachedShareBucket[];
+}
+
+/**
+ * Sum per-run {@link CachedShareBucket}s across a cohort (exported for tests).
+ * Buckets keep the trace package's order; a bucket with no measured input has
+ * `share` undefined, which renders as `n/a`, never 0%.
+ */
+export function mergeSurfaceCache(runs: readonly (readonly CachedShareBucket[])[]): readonly CachedShareBucket[] {
+  const order: readonly SurfaceChangeBucket[] = ["none", "discover-tools", "mcp-load", "mcp-drop", "allocator", "unknown"];
+  const acc = new Map<SurfaceChangeBucket, { calls: number; measuredCalls: number; cachedTokens: number; tokensIn: number }>();
+  for (const buckets of runs) {
+    for (const b of buckets) {
+      const a = acc.get(b.bucket) ?? { calls: 0, measuredCalls: 0, cachedTokens: 0, tokensIn: 0 };
+      acc.set(b.bucket, {
+        calls: a.calls + b.calls,
+        measuredCalls: a.measuredCalls + b.measuredCalls,
+        cachedTokens: a.cachedTokens + b.cachedTokens,
+        tokensIn: a.tokensIn + b.tokensIn,
+      });
+    }
+  }
+  return order.flatMap((bucket) => {
+    const a = acc.get(bucket);
+    return a === undefined ? [] : [{ bucket, ...a, share: a.tokensIn > 0 ? a.cachedTokens / a.tokensIn : undefined }];
+  });
+}
+
+/**
+ * Render the cached-share-by-surface-change section. Producer limits apply:
+ * trigger `allocator` is never emitted (reads `unknown`), and `discover-tools`
+ * can be misattributed when a previously discovered tool is re-added.
+ */
+export function renderSurfaceCache(buckets: readonly CachedShareBucket[]): string[] {
+  if (buckets.length === 0) return ["  cached share by tool-surface change: no llm-exchange events"];
+  const L = ["  cached share by tool-surface change (calls, measured, cached/in tokens):"];
+  for (const b of buckets) {
+    const share = b.share === undefined ? "n/a" : `${(100 * b.share).toFixed(0)}%`;
+    L.push(`    ${b.bucket.padEnd(15)} ${String(b.calls).padStart(5)} calls ${String(b.measuredCalls).padStart(5)} measured  ${String(b.cachedTokens)}/${String(b.tokensIn)}  ${share}`);
+  }
+  return L;
 }
 
 /** Run counts per activity key across a cohort, most frequent first (exported for tests). */
@@ -79,6 +124,7 @@ export async function attributeDirectories(
           ...(run.ref !== undefined ? { runSegment: run.ref } : {}),
           attribution: attributeFailure(run.trace),
           activity: mechanismActivity(run.trace),
+          surfaceCache: cachedShareByToolSurfaceChange(run.trace.events),
         });
       }
     }
@@ -112,12 +158,14 @@ export async function attributeCommand(target: string | undefined, opts: Attribu
     const cohort = await attributeDirectories(dirs, { real: opts.real });
     const tally = tallyAttributions(cohort.map((c) => c.attribution));
     const activity = tallyActivity(cohort.map((c) => c.activity));
+    const surfaceCache = mergeSurfaceCache(cohort.map((c) => c.surfaceCache));
     console.log(
       opts.json
         ? JSON.stringify({
             dirs,
             tally,
             activity: Object.fromEntries(activity),
+            surfaceCache,
             runs: cohort.map((c) => ({
               path: c.path,
               ...(c.runSegment ? { runSegment: c.runSegment } : {}),
@@ -132,6 +180,7 @@ export async function attributeCommand(target: string | undefined, opts: Attribu
             renderAttributionTally(tally, `Attribution across ${dirs.join(", ")}${opts.real ? " (real traces only)" : ""}`),
             `  mechanisms that acted (runs):`,
             ...(activity.length > 0 ? activity.map(([k, n]) => `    ${String(n).padStart(5)}  ${k}`) : ["        none"]),
+            ...renderSurfaceCache(surfaceCache),
           ].join("\n"),
     );
     return;

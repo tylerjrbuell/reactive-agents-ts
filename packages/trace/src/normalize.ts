@@ -44,7 +44,7 @@ import type {
   StructuredOutputReportedTraceEvent,
   RunCostFinalizedEvent,
 } from "./events.js";
-import { isContextAttribution, isContextWindowSize, isToolSchemaManifest, isToolSurfaceAllocation } from "./context-attribution.js";
+import { isContextAttribution, isContextWindowSize, isToolSchemaManifest, isToolSurfaceAllocation, isToolSurfaceChange } from "./context-attribution.js";
 
 /**
  * Context-economy fields (2026-12-01) the producers will stamp before core's
@@ -389,6 +389,7 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
     case "LLMExchangeEmitted": {
       const econ = raw as typeof raw & ContextEconomyFields
       const callId = nonEmpty(econ.callId)
+      const toolIndex = nonEmpty(raw.toolIndex)
       const ev: LLMExchangeEvent = {
         kind: "llm-exchange",
         runId: raw.taskId,
@@ -416,6 +417,8 @@ export function toTraceEvent(raw: AgentEvent, seq: number): TraceEvent | null {
         ...(isContextWindowSize(econ.contextWindow) ? { contextWindow: econ.contextWindow } : {}),
         ...(isToolSchemaManifest(econ.toolSchemas) ? { toolSchemas: econ.toolSchemas } : {}),
         ...(isContextAttribution(econ.context) ? { context: econ.context } : {}),
+        ...(toolIndex !== undefined ? { toolIndex } : {}),
+        ...(isToolSurfaceChange(raw.toolSurfaceChange) ? { toolSurfaceChange: raw.toolSurfaceChange } : {}),
         response: raw.response,
       }
       return ev

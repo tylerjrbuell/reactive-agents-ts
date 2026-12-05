@@ -1,7 +1,7 @@
 // packages/trace/src/events.ts
 
 import type { Rationale } from "./rationale.js"
-import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest, ToolSurfaceAllocation } from "./context-attribution.js"
+import type { ContextAttribution, ContextWindowSize, ToolSchemaManifest, ToolSurfaceAllocation, ToolSurfaceChange } from "./context-attribution.js"
 import type { RunContext, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, StructuredOutputReport, RunAbortReason, ProviderTimingsReport } from "@reactive-agents/core"
 import type { HarnessSignalInjectedEvent, SignalRenderedEvent, SignalEffectEvent, RunSignalTally } from "./signal-events.js"
 
@@ -528,6 +528,20 @@ export interface LLMExchangeEvent extends TraceEventBase {
   readonly toolSchemas?: ToolSchemaManifest
   /** Per-section sizes and items lost this iteration (kernel think calls only). */
   readonly context?: ContextAttribution
+  /**
+   * The tool index text shown to the model, recorded apart from the capped
+   * `systemPrompt`. Absent when the call carried none or on older traces.
+   */
+  readonly toolIndex?: string
+  /**
+   * Why the wire tools array differs from the previous call's in this run.
+   * Absent on the first call, when the surface did not change, on older
+   * traces, or when the producer does not track it. Known limits: trigger
+   * `"allocator"` is never emitted today (such a change reads `"unknown"`);
+   * `"discover-tools"` can be misattributed when a previously discovered tool
+   * is re-added.
+   */
+  readonly toolSurfaceChange?: ToolSurfaceChange
   readonly response: {
     readonly content: string
     readonly truncated?: boolean

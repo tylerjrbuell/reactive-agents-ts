@@ -115,6 +115,23 @@ export function isToolSurfaceAllocation(v: unknown): v is ToolSurfaceAllocation 
   return v.budget === undefined || (isNum(v.budget) && v.budget >= 0)
 }
 
+/** What changed the wire tools array between two calls (mirrors core's `LLMExchangeEmitted.toolSurfaceChange`). */
+export interface ToolSurfaceChange {
+  readonly trigger: "discover-tools" | "allocator" | "mcp-load" | "mcp-drop" | "unknown"
+  readonly added?: readonly string[]
+  readonly removed?: readonly string[]
+}
+
+const SURFACE_TRIGGERS = keysOf<ToolSurfaceChange["trigger"]>({
+  "discover-tools": true, allocator: true, "mcp-load": true, "mcp-drop": true, unknown: true,
+})
+const isNameList = (v: unknown): boolean => v === undefined || (Array.isArray(v) && v.every((n) => typeof n === "string"))
+
+/** True when `v` is a well-formed {@link ToolSurfaceChange}. */
+export function isToolSurfaceChange(v: unknown): v is ToolSurfaceChange {
+  return isRec(v) && typeof v.trigger === "string" && SURFACE_TRIGGERS.has(v.trigger) && isNameList(v.added) && isNameList(v.removed)
+}
+
 // ─── Readers ──────────────────────────────────────────────────────────────────
 
 /**
@@ -218,4 +235,58 @@ export function resolveToolSchemaBodies(
 /** The `llm-exchange` with this `callId`, the join target of `llmCallId` on tool calls and rendered signals. */
 export function exchangeByCallId(events: readonly TraceEvent[], callId: string): LLMExchangeEvent | undefined {
   return events.find((x): x is LLMExchangeEvent => x.kind === "llm-exchange" && x.callId === callId)
+}
+
+/** Bucket key of {@link cachedShareByToolSurfaceChange}: the change trigger, or `"none"` when the surface did not change. */
+export type SurfaceChangeBucket = "none" | ToolSurfaceChange["trigger"]
+
+/** Cached-share totals for the calls whose wire tools array changed for one reason. */
+export interface CachedShareBucket {
+  readonly bucket: SurfaceChangeBucket
+  /** Calls in the bucket, including those that reported no cache count. */
+  readonly calls: number
+  /** Calls with a cache count (Gemini: implied 0) and a `tokensIn`; only these enter the share. */
+  readonly measuredCalls: number
+  readonly cachedTokens: number
+  readonly tokensIn: number
+  /** `cachedTokens / tokensIn` over measured calls; `undefined` when nothing was measured (never 0 by default). */
+  readonly share: number | undefined
+}
+
+/**
+ * Cached share of input tokens, split by why the wire tools array changed on
+ * that call (`toolSurfaceChange.trigger`, or `"none"`). Lets a cache-loss
+ * analysis say which trigger cost the cache. Uses {@link cachedInputTokens},
+ * so Gemini's absent count is a 0 miss and providers that never report a count
+ * (Ollama) are left out of the share rather than counted as 0.
+ *
+ * Known limits of the producer, carried into this reading: trigger
+ * `"allocator"` is never emitted today, so an allocator-driven change lands in
+ * `"unknown"`; `"discover-tools"` can be misattributed when a previously
+ * discovered tool is re-added. Buckets are ordered none, discover-tools,
+ * mcp-load, mcp-drop, allocator, unknown; empty buckets are omitted.
+ */
+export function cachedShareByToolSurfaceChange(events: readonly TraceEvent[]): readonly CachedShareBucket[] {
+  const order: readonly SurfaceChangeBucket[] = ["none", "discover-tools", "mcp-load", "mcp-drop", "allocator", "unknown"]
+  const acc = new Map<SurfaceChangeBucket, { calls: number; measured: number; cached: number; input: number }>()
+  for (const e of events) {
+    if (e.kind !== "llm-exchange") continue
+    const key: SurfaceChangeBucket = e.toolSurfaceChange?.trigger ?? "none"
+    const a = acc.get(key) ?? { calls: 0, measured: 0, cached: 0, input: 0 }
+    a.calls += 1
+    const cached = cachedInputTokens(e)
+    const input = e.response.tokensIn
+    if (cached !== undefined && typeof input === "number" && input > 0) {
+      a.measured += 1
+      a.cached += cached
+      a.input += input
+    }
+    acc.set(key, a)
+  }
+  return order.flatMap((bucket) => {
+    const a = acc.get(bucket)
+    return a === undefined
+      ? []
+      : [{ bucket, calls: a.calls, measuredCalls: a.measured, cachedTokens: a.cached, tokensIn: a.input, share: a.input > 0 ? a.cached / a.input : undefined }]
+  })
 }

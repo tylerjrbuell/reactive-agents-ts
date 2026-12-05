@@ -67,6 +67,8 @@ export type { CohortStats, CohortDelta } from "./cohort.js"
 export {
   apportionSectionTokens,
   cachedInputTokens,
+  cachedShareByToolSurfaceChange,
+  isToolSurfaceChange,
   exchangeByCallId,
   exchangePurpose,
   isContextAttribution,
@@ -78,6 +80,9 @@ export {
 } from "./context-attribution.js"
 export type {
   ApportionedSection,
+  CachedShareBucket,
+  SurfaceChangeBucket,
+  ToolSurfaceChange,
   ContextAttribution,
   ContextItemChange,
   ContextItemChangeKind,

@@ -14,6 +14,7 @@ import { parseTrace } from "../src/replay.js";
 import {
   apportionSectionTokens,
   cachedInputTokens,
+  cachedShareByToolSurfaceChange,
   exchangeByCallId,
   exchangePurpose,
   resolveToolSchemaBodies,
@@ -86,6 +87,32 @@ describe("context attribution back-compat", () => {
     expect(
       isTraceEvent({ ...OLD_EXCHANGE, callId: "c1", contextWindow: { tokens: 32768, source: "provider" }, toolSchemas: manifest, context }),
     ).toBe(true);
+  }, 15000);
+});
+
+describe("tool surface fields (toolIndex, toolSurfaceChange)", () => {
+  it("carries both from the event; an exchange without them stays free of the keys", () => {
+    const withBoth = asExchange(toTraceEvent(bus({ toolIndex: "idx", toolSurfaceChange: { trigger: "mcp-load", added: ["a"] } }), 4));
+    expect(withBoth.toolIndex).toBe("idx");
+    expect(withBoth.toolSurfaceChange).toEqual({ trigger: "mcp-load", added: ["a"] });
+    const without = asExchange(toTraceEvent(bus({}), 4));
+    expect("toolIndex" in without).toBe(false);
+    expect("toolSurfaceChange" in without).toBe(false);
+  }, 15000);
+
+  it("drops a malformed change and an empty index", () => {
+    const ev = asExchange(toTraceEvent(bus({ toolIndex: "", toolSurfaceChange: { trigger: "bogus" } }), 4));
+    expect("toolIndex" in ev).toBe(false);
+    expect("toolSurfaceChange" in ev).toBe(false);
+  }, 15000);
+
+  it("cachedShareByToolSurfaceChange buckets none and a trigger", () => {
+    const events = [
+      toTraceEvent(bus({ response: { content: "", tokensIn: 100, cacheReadTokensIn: 80 } }), 1),
+      toTraceEvent(bus({ toolSurfaceChange: { trigger: "mcp-drop" }, response: { content: "", tokensIn: 100, cacheReadTokensIn: 0 } }), 2),
+    ].filter((e): e is TraceEvent => e !== null);
+    const out = cachedShareByToolSurfaceChange(events);
+    expect(out.map((b) => [b.bucket, b.share])).toEqual([["none", 0.8], ["mcp-drop", 0]]);
   }, 15000);
 });
 
