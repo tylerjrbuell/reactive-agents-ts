@@ -1,6 +1,6 @@
 {
   "name": "@reactive-agents/docs-mcp",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "description": "MCP server that gives coding agents (Claude Code, Cursor, Codex) the Reactive Agents docs, skills and examples for this exact version, offline",
   "keywords": [
     "ai",

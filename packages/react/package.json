@@ -1,6 +1,6 @@
 {
   "name": "@reactive-agents/react",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "description": "React hooks + components for Reactive Agents agentic UI — runs, durable interactions, inbox, dynamic render",
   "keywords": [
     "ai",
@@ -66,7 +66,7 @@
     "dist"
   ],
   "dependencies": {
-    "@reactive-agents/ui-core": "0.20.0"
+    "@reactive-agents/ui-core": "0.20.1"
   },
   "peerDependencies": {
     "react": ">=18.0.0",

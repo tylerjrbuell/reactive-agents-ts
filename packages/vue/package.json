@@ -1,6 +1,6 @@
 {
   "name": "@reactive-agents/vue",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "description": "Vue composables and drop-in components for Reactive Agents agentic UI: streaming runs, composer, approval and question cards, context charts, markdown",
   "keywords": [
     "ai",
@@ -57,7 +57,7 @@
     "dist"
   ],
   "dependencies": {
-    "@reactive-agents/ui-core": "0.20.0"
+    "@reactive-agents/ui-core": "0.20.1"
   },
   "peerDependencies": {
     "vue": ">=3.2.0",

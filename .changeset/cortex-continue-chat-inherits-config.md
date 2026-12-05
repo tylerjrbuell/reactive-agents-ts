@@ -1,5 +1,0 @@
----
-"@reactive-agents/cortex": patch
----
-
-"Continue in chat" now carries over the full config of a run reported by another process (for example `rax serve` through the Cortex reporter). Such a run has no launch snapshot, so the chat used your defaults. The run-started event (`AgentStarted`) now carries `config.snapshot`, the agent's config as framework `AgentConfig` JSON, and Cortex reads it through the same mapping the agent file import uses. The chat inherits provider, model, max iterations, strategy, tools, memory, persona, system prompt, guardrails, workspace and the MCP servers that are also saved in Cortex (matched by name). Secrets arrive as `[redacted:NAME]` and never reach the chat: a saved server uses its own credentials, and the notice lists "MCP secrets" and any server not saved in Cortex. Fields the snapshot lacks (older runs, sub-agents, or a snapshot trimmed at 64 KB) fall back to the chat defaults and are the only ones the short notice lists ("Defaults: persona, prompt."). A run with everything carried shows the title alone; a run with no snapshot behaves as before (provider, model, iterations, strategy from the run-started summary).

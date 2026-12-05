@@ -1,5 +1,0 @@
----
-"@reactive-agents/runtime": minor
----
-
-A live run can be steered. `RunHandle.steer(text)` (from `agent.runStream()`) and `agent.steer(runId, text)` queue a steering message: user input the kernel applies before its next model call, at the next iteration boundary that precedes one. It adds no iteration and does not cancel an exit gate decision. Both return a `SteeringReceipt`: `{ accepted: true, id }`, or `{ accepted: false, reason }` with `reason` one of `queue-full` (8 queued), `too-long` (over 4000 characters), `empty`, or `no-live-run` (unknown, stopping or ended run). `UserSteeringQueued` is published when a message is accepted, and the stream gains a `SteeringApplied { id, iteration }` event when the kernel applies one. Messages still queued when the run ends come back as `unconsumedSteering` on `StreamCompleted`, `StreamCancelled` and (durable `run()`) `AgentResult`. A paused run keeps its queue. Steering from channels or A2A is untrusted input: authenticate the session owner before calling it.

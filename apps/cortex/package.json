@@ -1,6 +1,6 @@
 {
   "name": "@reactive-agents/cortex",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "type": "module",
   "description": "Cortex companion studio — visual UI + API for inspecting and managing reactive-agents in real time",
   "keywords": [
@@ -62,20 +62,20 @@
   "dependencies": {
     "elysia": "^1.4.29",
     "effect": "^3.10.0",
-    "@reactive-agents/core": "0.20.0",
-    "@reactive-agents/eval": "0.20.0",
-    "@reactive-agents/memory": "0.20.0",
-    "@reactive-agents/runtime": "0.20.0",
-    "@reactive-agents/ui-core": "0.20.0",
-    "@reactive-agents/observability": "0.20.0",
-    "@reactive-agents/gateway": "0.20.0",
-    "@reactive-agents/channels": "0.20.0",
-    "@reactive-agents/llm-provider": "0.20.0",
-    "@reactive-agents/tools": "0.20.0",
-    "@reactive-agents/trace": "0.20.0",
-    "@reactive-agents/replay": "0.20.0",
-    "@reactive-agents/reactive-intelligence": "0.20.0",
-    "@reactive-agents/reasoning": "0.20.0"
+    "@reactive-agents/core": "0.20.1",
+    "@reactive-agents/eval": "0.20.1",
+    "@reactive-agents/memory": "0.20.1",
+    "@reactive-agents/runtime": "0.20.1",
+    "@reactive-agents/ui-core": "0.20.1",
+    "@reactive-agents/observability": "0.20.1",
+    "@reactive-agents/gateway": "0.20.1",
+    "@reactive-agents/channels": "0.20.1",
+    "@reactive-agents/llm-provider": "0.20.1",
+    "@reactive-agents/tools": "0.20.1",
+    "@reactive-agents/trace": "0.20.1",
+    "@reactive-agents/replay": "0.20.1",
+    "@reactive-agents/reactive-intelligence": "0.20.1",
+    "@reactive-agents/reasoning": "0.20.1"
   },
   "devDependencies": {
     "playwright-core": "1.61.1",

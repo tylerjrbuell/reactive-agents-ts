@@ -1,5 +1,0 @@
----
-"@reactive-agents/cortex": minor
----
-
-Cortex chat now lets you steer a turn while it runs. The composer stays usable during a run: Enter sends a plain message to the running turn as a steering message (the framework's `RunHandle.steer`) instead of waiting for the turn to end. The kernel applies it before its next model call. Each message shows as a chip under the composer, "Queued" first, then "Applied at iteration N" when the stream reports `SteeringApplied`. Applied messages stay on the turn as a steering row in the thread and the Steps tab, and in the stored trace after a reload. A message the run ended without applying (`unconsumedSteering` on the stream's end) goes out as the next chat turn, in the order you sent them, ahead of anything already waiting. Slash commands and skill-only drafts still wait for the run to end. New route: `POST /api/chat/sessions/:id/chat/steer` `{ text }` answers 200 `{ accepted: true, id }`, 409 when no turn is running or the run's queue is full, 422 for an empty or too-long message. Messages cannot be cancelled or edited once queued.

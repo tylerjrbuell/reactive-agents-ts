@@ -1,5 +1,0 @@
----
-"@reactive-agents/runtime": patch
----
-
-`build()` now fails once, with a typed error, on a provider name it does not know. A typo such as `.withProvider("antropic")` (from JavaScript, a config file or a cast) rejects with a `BuildValidationError` whose `failures` entry reads `Unknown provider "antropic". Did you mean "anthropic"?`, followed by the valid providers (`anthropic, openai, ollama, gemini, litellm, groq, xai, test`) and the `.withProvider(...)` fix. This holds in default, `.withStrictValidation()` and `.withLazyValidation()` builds alike: the provider layer cannot be built from an unknown name, so no mode defers the check, and no warning line is printed first. `"custom"` is not a provider name and fails the same way; to run on your own `LLMService`, replace the service with `.withReplayLLM(layer)`, which builds whatever the provider name is (`.withLayers(...)` does not replace the LLM service). `buildEffect()` fails with the provider layer's typed `UnknownProviderError` (`provider`, `validProviders`) in its error channel.
