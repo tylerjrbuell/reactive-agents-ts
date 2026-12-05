@@ -485,6 +485,24 @@ export type HarnessAgentEvent =
       readonly contextWindow?: ContextWindowSize;
       /** Per-tool wire sizes of the shipped schemas, with bodies on hash change. Absent when the producer does not measure the wire tools. */
       readonly toolSchemas?: ToolSchemaManifest;
+      /**
+       * The tool index text shown to the model for this call, recorded apart
+       * from `systemPrompt` so the 4000-char systemPrompt cap does not hide it.
+       * Absent when the call carried no tool index or the producer does not record it.
+       */
+      readonly toolIndex?: string;
+      /**
+       * Why the wire tools array differs from the previous call's in this run:
+       * the trigger plus the tool names added and removed. Lets a cache-loss
+       * analysis attribute a `toolSurfaceHash` change to a cause. Absent on the
+       * first call, when the surface did not change, or when the producer does
+       * not track it. `added` / `removed` are absent when empty or unknown.
+       */
+      readonly toolSurfaceChange?: {
+        readonly trigger: "discover-tools" | "allocator" | "mcp-load" | "mcp-drop" | "unknown";
+        readonly added?: readonly string[];
+        readonly removed?: readonly string[];
+      };
       /** Per-section sizes and items lost this iteration. Kernel think calls only; absent on every other call. */
       readonly context?: ContextAttribution;
       readonly response: {
