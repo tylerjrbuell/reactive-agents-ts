@@ -83,8 +83,12 @@ export function passKernelTurns(
   // A pass whose last think proposed a tool batch that was dropped (the kernel's
   // `pending_batch` rule) made a model call that `iteration` never counted.
   const dropped = pass?.steps?.some((s) => stepIsPendingBatch(s.metadata)) === true;
-  const countCalls = options?.resumed === true || paused || dropped;
-  return countCalls && typeof calls === "number" && Number.isFinite(calls) ? Math.max(base, calls) : base;
+  const hasCalls = typeof calls === "number" && Number.isFinite(calls);
+  if (!hasCalls) return base;
+  if (options?.resumed === true || paused) return Math.max(base, calls);
+  // A dropped batch is exactly one model call beyond `iteration`; the pass's other
+  // calls (classifier, plan, critique, synthesis) are not iterations, so cap at base + 1.
+  return dropped ? Math.max(base, Math.min(calls, base + 1)) : base;
 }
 
 /** The run's iterations so far, or undefined before any pass was counted. */

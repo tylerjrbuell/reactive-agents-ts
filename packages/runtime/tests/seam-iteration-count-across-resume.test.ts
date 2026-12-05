@@ -47,6 +47,12 @@ describe("seam: iteration count across approval resumes", () => {
     expect(passKernelTurns({ steps: [{}], metadata: { kernelIterations: 9, llmCalls: 10 } })).toBe(9);
   });
 
+  test("a dropped batch adds exactly one call; non-iteration calls (classifier) are not counted", () => {
+    const droppedStep = { metadata: { intervention: { actor: "pending-batch" } } };
+    // 3 iterations + 1 classifier call + 1 dropped think = 5 calls; count is base + 1.
+    expect(passKernelTurns({ steps: [droppedStep], metadata: { kernelIterations: 3, llmCalls: 5 } })).toBe(4);
+  });
+
   test("a run paused twice then capped reports the iterations its cap counted", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ra-iter-count-"));
     try {
