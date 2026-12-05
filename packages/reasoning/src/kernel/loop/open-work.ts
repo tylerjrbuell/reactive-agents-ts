@@ -74,7 +74,7 @@ import { requestedActionTools, succeededToolNames } from "../capabilities/verify
 import { rowsOwedWork } from "../capabilities/verify/checklist-evidence.js";
 import { answerTurnSlips } from "../capabilities/reason/unresolved-tool-call.js";
 import { owedTools } from "../capabilities/comprehend/owed-tools.js";
-import { primaryWriteTools } from "../capabilities/comprehend/requested-write.js";
+import { primaryWriteTools, toolEffectClass } from "../capabilities/comprehend/requested-write.js";
 import { owedCallRetriedWithChangedArgs } from "./owed-call-retries.js";
 import { isPlanPosture } from "../policy/run-posture.js";
 import { emitGuardFired } from "../utils/diagnostics.js";
@@ -249,12 +249,17 @@ function collectOpenWork(
   // write on a different object ("create the database" made by `create-pages`;
   // "add a comment" made by `create-issue`) is not the change asked for, and a
   // false completion is worse than a false outstanding item (peer review of
-  // d341690b6, 2026-12-04). Trace 01M917YZ (a correct `create-pages` row denied
-  // against the named `create-database`) cannot be told apart from those cases
-  // by tool name or schema words, so it stays a pinned block, not a closure.
+  // d341690b6, 2026-12-04). Trace 01M917YZ ("add it to the database", a correct
+  // `create-pages` row denied against `create-database`) is told apart by the
+  // request itself since 2026-12-05: "database" follows "to", so it names where
+  // the change lands and the write whose schema targets it (comprehend/requested-write.ts).
   if (named.length > 0 && !named.some((t) => ran(t.name))) {
     const tools = named.map((t) => `\`${t.name}\``).join(" or ");
-    const other = mutating.some(ran) ? "; a different write tool succeeded, which is not the change asked for" : "";
+    // Said only when a write ran (declared, or a write verb in its name): a
+    // fetch or a tool of unknown effect is not "a different write" (trace
+    // 01M929DR said it after only reads had run).
+    const wroteOther = schemas.some((t) => mutating.includes(t.name) && toolEffectClass(t) === "write" && ran(t.name));
+    const other = wroteOther ? "; a different write tool succeeded, which is not the change asked for" : "";
     const text = `make the requested change ("${change}") with ${tools}: it has not succeeded yet${other}`;
     const why =
       requestedWriteAdvisory(state, input, named.map((t) => t.name)) ??

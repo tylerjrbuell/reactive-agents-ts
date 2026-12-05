@@ -19,6 +19,12 @@
  *     one of the same verb group on a different object
  *     (`kernel/loop/open-work.ts`).
  *
+ * Live Cortex run 01M929DR (2026-12-05, "Now add bonk to the report and
+ * database"): the word "database" named `create-database`, the owed pin
+ * shipped it alone, and the run ended in a discover-tools loop. A word after a
+ * destination word ("to", "into", "in", ...) names where the change lands; the
+ * write that targets it is found by its parameter keys (`parent.database_id`).
+ *
  * Effects come from the tool's declaration first (`effect`,
  * `mutatesExternalState`). Undeclared tools (most MCP catalogs: the
  * read-only hint is untrusted by default) fall back to the verb in the tool's
@@ -32,6 +38,12 @@ export interface ToolEffectFacts {
   readonly name: string;
   readonly effect?: "read" | "write" | "unknown";
   readonly mutatesExternalState?: boolean;
+  /** The tool's parameters; their keys (nested JSON Schema keys included) say which records it targets. */
+  readonly parameters?: readonly {
+    readonly name: string;
+    readonly jsonSchema?: Readonly<Record<string, unknown>>;
+    readonly items?: { readonly properties?: Readonly<Record<string, unknown>> };
+  }[];
 }
 
 /** A tool's effect: declared, else read from the verb in its name; `unknown` when neither says. */
@@ -103,32 +115,97 @@ export function writeVerbGroupOfTool(name: string): string | undefined {
 }
 
 /**
- * The write tools a change request names: tools whose effect is not `read`,
- * whose verb is in the same group as the request's leading verb, and one of
- * whose object words the request mentions ("update that page" names
- * `update-page`, not `create-pages`; "add a comment to it" names
- * `create-comment`). `request` is core's `requestedChange` text, which starts
- * at the verb. Empty when the request names no tool this way.
+ * Words that introduce where a change lands: in "add bonk to the report and
+ * database" the words after "to" name the records the change goes into, not
+ * the thing made (trace 01M929DR: "database" named `create-database`).
+ */
+const DESTINATION_WORDS: ReadonlySet<string> = new Set(["to", "into", "onto", "in", "inside", "within", "on", "under"]);
+
+/**
+ * Words that say a destination does not exist yet: "save the summary in a new
+ * page" makes the page, so the request does not split and `create-page` stays
+ * named by its object word.
+ */
+const NEW_DESTINATION_WORDS: ReadonlySet<string> = new Set(["new", "fresh", "another", "blank"]);
+
+/** Deepest JSON Schema nesting read for parameter keys. */
+const MAX_SCHEMA_DEPTH = 6;
+
+/** Every property key in a JSON Schema value (nested objects, `anyOf`/`oneOf`/`allOf`, array `items`). */
+function schemaKeys(node: unknown, depth: number, out: Set<string>): void {
+  if (depth > MAX_SCHEMA_DEPTH || node === null || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const n of node) schemaKeys(n, depth + 1, out);
+    return;
+  }
+  const record = node as Readonly<Record<string, unknown>>;
+  const props = record["properties"];
+  if (props !== null && typeof props === "object" && !Array.isArray(props)) {
+    for (const [key, value] of Object.entries(props)) {
+      out.add(key);
+      schemaKeys(value, depth + 1, out);
+    }
+  }
+  for (const k of ["anyOf", "oneOf", "allOf", "items"]) schemaKeys(record[k], depth + 1, out);
+}
+
+/** The words of a tool's parameter keys, nested keys included (`parent.database_id` -> parent, database, id), stemmed. */
+function parameterWords(ts: ToolEffectFacts): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const p of ts.parameters ?? []) {
+    keys.add(p.name);
+    schemaKeys(p.jsonSchema, 0, keys);
+    schemaKeys(p.items, 0, keys);
+  }
+  return new Set([...keys].flatMap((k) => tokenizeToolName(k)).map(stem));
+}
+
+/**
+ * The write tools a change request names. The request (core's
+ * `requestedChange` text, which starts at the verb) splits at its first
+ * destination word into the thing made and the records it goes into, unless
+ * the destination is new ("in a new page": no split, the page is made). A tool
+ * is named when its effect is not `read`, its verb is in the same group as the
+ * request's leading verb, and either:
+ *   - one of its name's object words is the thing made ("update that page"
+ *     names `update-page`, not `create-pages`; "add a comment to issue 12"
+ *     names `create-comment`, not `create-issue`); or, when no tool is named
+ *     that way,
+ *   - one of its parameter keys names a record the change goes into ("add bonk
+ *     to the database" names the create whose `parent.database_id` targets a
+ *     database, never `create-database`: a tool that makes the destination is
+ *     not the change).
+ * Empty when the request names no tool this way. Pure, schema-only.
  */
 export function requestedWriteTools<T extends ToolEffectFacts>(request: string, tools: readonly T[]): readonly T[] {
   const words = request.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 0);
   const group = WRITE_GROUP_OF.get(words[0] ?? "");
   if (group === undefined) return [];
-  const mentioned = new Set(words.map(stem));
-  return tools.filter((ts) => {
+  const at = words.findIndex((w, i) => i > 0 && DESTINATION_WORDS.has(w));
+  // A new destination is part of the thing made: no split.
+  const cut = at >= 0 && words.slice(at + 1).some((w) => NEW_DESTINATION_WORDS.has(w)) ? -1 : at;
+  const made = new Set((cut < 0 ? words : words.slice(0, cut)).map(stem));
+  const into = new Set((cut < 0 ? [] : words.slice(cut + 1)).filter((w) => w.length >= 3 && !isVerb(w)).map(stem));
+  const writes = tools.filter((ts) => {
     if (toolEffectClass(ts) === "read") return false;
-    const parts = nameParts(ts.name);
-    return parts.verb !== undefined && WRITE_GROUP_OF.get(parts.verb) === group && parts.objects.some((o) => mentioned.has(o));
+    const verb = nameParts(ts.name).verb;
+    return verb !== undefined && WRITE_GROUP_OF.get(verb) === group;
   });
+  const byName = writes.filter((ts) => nameParts(ts.name).objects.some((o) => made.has(o)));
+  if (byName.length > 0 || into.size === 0) return byName;
+  return writes.filter(
+    (ts) => !nameParts(ts.name).objects.some((o) => into.has(o)) && [...parameterWords(ts)].some((w) => into.has(w)),
+  );
 }
 
 /**
  * Of the `writes` a request names, the ones that make the change itself: those
- * whose object word the request mentions FIRST. "Add a comment to issue 12"
- * names both `create-comment` and `create-issue` (it mentions "issue" too), but
- * the thing to add is the comment: only `create-comment` closes it, so a created
- * issue is not a completed request. Falls back to all `writes` when no object
- * word can be ordered. Pure.
+ * whose object word the request mentions FIRST. "Add a comment and an issue"
+ * names both `create-comment` and `create-issue`; the request's first object
+ * is the comment, so only `create-comment` closes it. ("Add a comment to issue
+ * 12" names only `create-comment`: "issue" follows a destination word, see
+ * {@link requestedWriteTools}.) Falls back to all `writes` when no object word
+ * can be ordered. Pure.
  */
 export function primaryWriteTools<T extends ToolEffectFacts>(request: string, writes: readonly T[]): readonly T[] {
   if (writes.length < 2) return writes;
