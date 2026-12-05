@@ -57,7 +57,7 @@ Extra key/value context merged into the system prompt's `Environment:` block (fr
 | `withModel`    | `(model: string, params?: Omit<ModelParams, "model">) => this`                               | Set the LLM model by name (e.g., `"claude-sonnet-4-6"`), optionally with `thinking`, `temperature`, `maxTokens`, `numCtx` |
 | `withModel`    | `(params: ModelParams) => this`                                                              | Set model with advanced parameters: `thinking`, `temperature`, `maxTokens`, `numCtx`. `model` may be omitted to keep the provider default |
 | `withThinking` | `(options?: boolean \| ThinkingOptions) => this`                                             | Enable native thinking / reasoning mode with optional effort + budget. The rich-config home for thinking; `.withModel({ thinking })` remains the quick boolean. `true` / absent enables, `false` disables, or pass `{ effort, budgetTokens }`. Off unless enabled. |
-| `withProvider` | `(provider: "anthropic" \| "openai" \| "ollama" \| "gemini" \| "groq" \| "xai" \| "litellm" \| "test", options?: WithProviderOptions) => this` | Set the LLM provider. Options: `baseUrl`, `apiKey`, `headers`, `useStoredKey`. See [Provider keys](#provider-keys) |
+| `withProvider` | `(provider: "anthropic" \| "openai" \| "ollama" \| "gemini" \| "groq" \| "xai" \| "litellm" \| "test", options?: WithProviderOptions) => this` | Set the LLM provider. Options: `baseUrl`, `apiKey`, `headers`, `keepAlive`, `openaiPromptCacheKey`, `anthropicCacheTtl`, `useStoredKey`. See [Provider keys](#provider-keys) and [Prompt cache options](#prompt-cache-options) |
 
 ### Provider keys
 
@@ -77,6 +77,25 @@ const agent = await ReactiveAgents.create()
 - A stored Ollama key is sent only to an https, non-loopback endpoint.
 
 `reactive-agents` (and `@reactive-agents/runtime`) exports the options type as `WithProviderOptions`.
+
+### Prompt cache options
+
+Two opt-in `.withProvider()` options tune provider prompt caching. Both default to unset, and an unset option leaves the request body unchanged.
+
+| Option | Type | Provider | Effect |
+| --- | --- | --- | --- |
+| `openaiPromptCacheKey` | `string` | OpenAI only | Sent as `prompt_cache_key` on every request so calls that share a long prefix route to the same prompt cache. Use one stable value per shared-prefix workload. Ignored by other providers. |
+| `anthropicCacheTtl` | `"5m" \| "1h"` | Anthropic only | `"5m"` (default, same as unset) or `"1h"` for the 1-hour prompt cache. 1-hour cache writes cost more than 5-minute writes. Ignored by other providers. |
+
+```typescript
+const agent = await ReactiveAgents.create()
+    .withProvider("openai", { openaiPromptCacheKey: "support-bot-v1" })
+    .build()
+
+const longLived = await ReactiveAgents.create()
+    .withProvider("anthropic", { anthropicCacheTtl: "1h" })
+    .build()
+```
 
 ### ModelParams
 

@@ -200,6 +200,15 @@ ignore the field. `numCtx` is also a first-class `AgentConfig` field, so it
 survives `toConfig()` / `fromJSON()` and is settable from the Cortex Studio
 agent builder.
 
+### Loaded-context warning
+
+On first use per (endpoint, model, `num_ctx`), a background check reads Ollama's
+`/api/ps`. If the model's loaded context is smaller than the `num_ctx` you
+requested, an `ollama-context-shortfall` warning is logged to stderr, because
+Ollama would silently truncate the prompt. Raise `OLLAMA_CONTEXT_LENGTH` on the
+Ollama server, or lower `num_ctx`. The check is best-effort: it never blocks a
+call, and it needs a recent Ollama that reports `context_length` in `/api/ps`.
+
 ## Images, Audio and Files <Since version="0.19" />
 
 Ollama models take images (when `/api/show` lists `vision`). Audio and file

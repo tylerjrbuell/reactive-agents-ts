@@ -285,7 +285,7 @@ Anthropic uses **manual cache hints** via `cache_control: { type: "ephemeral" }`
 - **System prompt**: Cached when `>= ~4,096 chars`; cache reads and writes bill at the model's cache rates
 - **Tool schemas**: Last tool in the array is marked, caching the full schema block
 
-Cache TTL is 5 minutes. The framework handles this transparently — no configuration required.
+Cache TTL is 5 minutes by default. Opt-in 1-hour cache (costlier writes): `anthropicCacheTtl: "1h"` ([details](/reference/builder-api/core-and-model/#prompt-cache-options)).
 
 ### Gemini — Automatic Implicit Caching
 
@@ -306,6 +306,8 @@ const agent = await ReactiveAgents.create()
 ### OpenAI — Automatic Caching
 
 OpenAI applies automatic prompt caching server-side for inputs longer than 1,024 tokens. Cached tokens are returned as `cached_tokens` in the usage object and the framework bills them at the model's cache-read rate (for example 0.1x input on `gpt-5.4`, 0.5x on `gpt-4o`).
+
+Opt-in: `openaiPromptCacheKey` ([details](/reference/builder-api/core-and-model/#prompt-cache-options)).
 
 ## Provider Adapters
 

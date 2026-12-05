@@ -114,6 +114,20 @@ const result = await agent.run(task, {
 console.log(result.metadata.cost);   // USD for this run
 ```
 
+### Prompt cache options (opt-in)
+
+Both are `.withProvider()` options; unset = request body unchanged.
+
+```ts
+// OpenAI only: sends `prompt_cache_key`; use one stable value per shared-prefix workload.
+.withProvider("openai", { openaiPromptCacheKey: "support-bot-v1" })
+
+// Anthropic only: "5m" (default) or "1h". 1-hour cache writes cost more than 5-minute writes.
+.withProvider("anthropic", { anthropicCacheTtl: "1h" })
+```
+
+Other providers ignore them.
+
 ### How calls are priced
 
 Every call is priced from the PriceBook: your `withModelPricing` rows first (they always win), then `withDynamicPricing` rows, Ollama at $0, a LiteLLM proxy's stated rates, then a bundled LiteLLM price snapshot (per-model input, output, cache read, cache write 5m/1h, long-context tiers, web search). There is no keyword guess and no fixed cache discount. A model in none of these has an **unknown** price: its calls carry no `estimatedCost` and `priceSource: "unknown"`, and the run reports `result.metadata.costComplete === false` with `cost` as a lower bound.
