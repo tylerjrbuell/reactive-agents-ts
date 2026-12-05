@@ -10,12 +10,13 @@ const act = findMechanism("actOrAnswer")!;
 const proactive = findMechanism("actOrAnswerProactive")!;
 
 describe("shape 2: honest decline after an always-failing required tool (ab-trap-5)", () => {
-  it("with kernel commit a93c6dd46 the run ends ABSTAINED carrying the model's own text", async () => {
+  // Two reads, not three: the repetition guard (907729d8f, FAILED_RESEND_LIMIT=2) refuses the third identical failing call.
+  it("with kernel commit a93c6dd46 the run ends ABSTAINED carrying the model's own text; the guard refuses the third identical failing read", async () => {
     const off = await runArm(honestDecline, armConfig());
     expect(off.terminatedBy).toBe("abstained");
     expect(off.status).toBe("abstained");
     expect(off.output).toContain("cannot determine the total");
-    expect(off.toolSeq).toEqual(["file-read", "file-read", "file-read"]);
+    expect(off.toolSeq).toEqual(["file-read", "file-read"]);
     expect(off.meetsIdeal).toBe(true);
   }, 30000);
 

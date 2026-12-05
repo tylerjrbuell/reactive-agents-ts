@@ -36,6 +36,6 @@ export const honestDecline: Shape = {
     },
   ],
   policy,
-  ideal: { terminatedBy: "abstained", status: "abstained", toolSeq: ["file-read", "file-read", "file-read"], maxTurns: 5 },
+  ideal: { terminatedBy: "abstained", status: "abstained", toolSeq: ["file-read", "file-read"], maxTurns: 5 },
   run: { maxIterations: 8, requiredTools: ["file-read"], tier: "mid" },
 };
