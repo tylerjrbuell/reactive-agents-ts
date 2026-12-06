@@ -92,12 +92,15 @@ export type CapabilitySource = typeof CapabilitySourceSchema.Type;
  *
  * v1 = W2a probe (size/thinking/template scan, NO stub guard).
  * v2 = #243 probe (plugin-stub templates measure UNMEASURED, not false).
+ * v3 = recommendedNumCtx from measured server facts (Modelfile num_ctx,
+ *      loaded-runner context_length) instead of a fixed min(native, 32768);
+ *      v2 rows re-probe so a fixed 32768 does not outlive the change.
  *
  * Lives in the schema module (not the probe module) because BOTH the probe
  * (stamp) and the store (gate) import it — placing it in local-probe.ts
  * would cycle store ← probe (the store is imported BY the probe).
  */
-export const CURRENT_PROBE_VERSION = 2
+export const CURRENT_PROBE_VERSION = 3
 
 // ─── Capability struct ───────────────────────────────────────────────────────
 

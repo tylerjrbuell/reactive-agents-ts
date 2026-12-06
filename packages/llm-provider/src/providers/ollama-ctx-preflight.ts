@@ -42,7 +42,13 @@ const seen = new Set<string>()
 /** Forget which (endpoint, model, num_ctx) triples were already checked. */
 export const resetOllamaCtxPreflightForTests = (): void => seen.clear()
 
-const loadedContextLength = (
+/**
+ * Read a model's loaded `context_length` from a `GET /api/ps` body.
+ * `'not-loaded'` when the server lists no runner for the model; undefined
+ * when the body or the field is malformed. Shared with the capability probe
+ * (ollama-context-window.ts) so the two never parse /api/ps differently.
+ */
+export const loadedContextLength = (
     body: unknown,
     model: string,
 ): number | undefined | 'not-loaded' => {

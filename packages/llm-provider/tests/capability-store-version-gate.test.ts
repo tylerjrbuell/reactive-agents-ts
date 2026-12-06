@@ -48,8 +48,9 @@ function mockShow(payload: unknown): { restore: () => void; calls: () => number 
   let n = 0;
   globalThis.fetch = fetchStub(
     mock(async (input: string | URL | Request) => {
-      // /api/tags (digest lookup) is not a /api/show probe: count probes only.
-      if (!String(input).endsWith("/api/tags")) n++;
+      // /api/tags (digest lookup) and /api/ps (loaded-runner window) are not
+      // /api/show probes: count probes only.
+      if (String(input).endsWith("/api/show")) n++;
       return new Response(JSON.stringify(payload), { status: 200 });
     }),
   );

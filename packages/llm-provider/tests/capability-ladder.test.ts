@@ -84,8 +84,9 @@ function mockShowResponse(payload: unknown | (() => unknown)): {
   let fetchCount = 0;
   globalThis.fetch = fetchStub(
     mock(async (input: string | URL | Request) => {
-      // /api/tags (digest lookup) is not a /api/show probe: count probes only.
-      if (!String(input).endsWith("/api/tags")) fetchCount++;
+      // /api/tags (digest lookup) and /api/ps (loaded-runner window) are not
+      // /api/show probes: count probes only.
+      if (String(input).endsWith("/api/show")) fetchCount++;
       const body = typeof payload === "function" ? (payload as () => unknown)() : payload;
       return new Response(JSON.stringify(body), { status: 200 });
     }),

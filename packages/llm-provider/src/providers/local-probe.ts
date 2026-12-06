@@ -29,6 +29,12 @@ import {
   registerLiveDigest,
   reportModelDigestStale,
 } from "../model-digest.js";
+import {
+  fetchLoadedContextLength,
+  loadedRunnerCanRaise,
+  parseModelfileNumCtx,
+  resolveOllamaRecommendedNumCtx,
+} from "./ollama-context-window.js";
 
 // ─── Module-scope cache (in-memory layer over the persistent store) ─────────
 
@@ -157,39 +163,42 @@ export function tokenizerFamilyFromGgufFamily(
  *
  * Pure / no I/O. Caller does the fetch.
  */
+interface ShowResponse {
+  capabilities?: readonly string[];
+  details?: { family?: string; parameter_size?: string };
+  model_info?: Record<string, unknown>;
+  parameters?: string;
+  template?: string;
+  digest?: string;
+}
+
+/** Native window from model_info `<arch>.context_length`; 8192 when absent (older models). */
+function nativeContextLength(show: ShowResponse): number {
+  // Family-prefixed key, e.g. "gemma4.context_length", "qwen3.context_length".
+  const ctxKey = show.model_info
+    ? Object.keys(show.model_info).find((k) => k.endsWith(".context_length"))
+    : undefined;
+  const v = ctxKey ? show.model_info?.[ctxKey] : undefined;
+  return typeof v === "number" && v > 0 ? v : 8192;
+}
+
 function showResponseToCapability(
   model: string,
-  show: {
-    capabilities?: readonly string[];
-    details?: { family?: string; parameter_size?: string };
-    model_info?: Record<string, unknown>;
-    template?: string;
-    digest?: string;
-  },
+  show: ShowResponse,
   digest?: string,
+  loadedContextLength?: number,
 ): Capability {
   const caps = new Set(show.capabilities ?? []);
-  const family = show.details?.family;
+  const contextLength = nativeContextLength(show);
 
-  // Find the family-prefixed context_length key. Examples:
-  //   "gemma4.context_length", "llama.context_length", "qwen3.context_length"
-  let contextLength = 0;
-  if (show.model_info) {
-    const ctxKey = Object.keys(show.model_info).find((k) =>
-      k.endsWith(".context_length"),
-    );
-    if (ctxKey) {
-      const v = show.model_info[ctxKey];
-      if (typeof v === "number") contextLength = v;
-    }
-  }
-  // Fallback when /api/show didn't give us a context_length key (older models)
-  if (contextLength <= 0) contextLength = 8192;
-
-  // Recommended num_ctx is conservative: cap at 32K even when the model
-  // supports 128K+, because local GPU memory is the real constraint.
-  // Users override per-request via { numCtx: N } when they have headroom.
-  const recommendedNumCtx = Math.min(contextLength, 32_768);
+  // Working window from measured server facts (Modelfile num_ctx, a loaded
+  // runner's context_length); min(native, 32768) only when none is measured.
+  // See ollama-context-window.ts for the rule and what Ollama exposes.
+  const { numCtx: recommendedNumCtx } = resolveOllamaRecommendedNumCtx({
+    nativeContextLength: contextLength,
+    modelfileNumCtx: parseModelfileNumCtx(show.parameters),
+    ...(loadedContextLength !== undefined ? { loadedContextLength } : {}),
+  });
 
   return {
     provider: "ollama",
@@ -289,13 +298,20 @@ export async function probeOllamaCapability(
     // capability fallback warning stays silent for it.
     if (res.status === 404) registerMissingModel("ollama", model);
     if (!res.ok) return null;
-    const data = (await res.json()) as Parameters<typeof showResponseToCapability>[1];
+    const data = (await res.json()) as ShowResponse;
     const liveDigest =
       typeof data.digest === "string" && data.digest.length > 0
         ? data.digest
         : await fetchOllamaDigest(model, baseUrl, apiKey);
     if (liveDigest !== undefined) registerLiveDigest("ollama", model, liveDigest);
-    const cap = showResponseToCapability(model, data, liveDigest);
+    // /api/ps only when a loaded runner could raise the window.
+    const loadedCtx = loadedRunnerCanRaise({
+      nativeContextLength: nativeContextLength(data),
+      modelfileNumCtx: parseModelfileNumCtx(data.parameters),
+    })
+      ? await fetchLoadedContextLength(model, baseUrl, apiKey)
+      : undefined;
+    const cap = showResponseToCapability(model, data, liveDigest, loadedCtx);
     probeCache.set(key, cap);
     // S2.4 write-through — persist per model + endpoint so future processes
     // skip the probe.
