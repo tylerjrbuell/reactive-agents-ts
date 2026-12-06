@@ -296,7 +296,8 @@ export function summarizeTurn(
     calls.length > 0 ? `${plural(calls.length, "call")} (${plural(tools, "tool")})` : undefined,
     failures.length > 0 ? `${failures.length} failed${recovered > 0 ? `, ${recovered} fixed` : ""}` : undefined,
     outcome,
-    opts.context ? `context ${kTokens(opts.context.peakTokens)} / ${kTokens(opts.context.windowTokens)}` : undefined,
+    // A guessed window reads `~`: it is the framework's fallback, not the model's confirmed window.
+    opts.context ? `context ${kTokens(opts.context.peakTokens)} / ${opts.context.windowEstimated ? "~" : ""}${kTokens(opts.context.windowTokens)}` : undefined,
   ].filter((p): p is string => p !== undefined);
   return {
     steps: steps.length,

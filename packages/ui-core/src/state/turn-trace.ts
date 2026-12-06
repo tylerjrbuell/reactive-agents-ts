@@ -1,4 +1,5 @@
 import type { ChecklistSnapshotWire, ExitGateDecision, SubAgentRunInfoWire, UiStreamEvent } from "../protocol/events.js";
+import { pressureWindowOf } from "../context/context-pressure.js";
 import { foldSubAgentActivity, type SubAgentFolder, type SubAgentTrace } from "./sub-agent-fold.js";
 import { foldStructured, type TurnStructured } from "./structured-output.js";
 import { summarizeUsage, type TurnUsage } from "./token-usage.js";
@@ -83,6 +84,8 @@ export interface TurnContext {
   readonly peakTokens: number;
   /** Total window (used + remaining) on the latest call: the `num_ctx` / context size actually in use. */
   readonly windowTokens: number;
+  /** Set when `windowTokens` is the framework's fallback guess (`windowSource: "estimated"`), not a confirmed window. */
+  readonly windowEstimated?: true;
 }
 
 /** One iteration of a persisted trace. `thought` is the legacy combined text; new traces also split it. */
@@ -221,10 +224,14 @@ export function foldTurnTrace(s: TurnTraceState, event: UiStreamEvent): TurnTrac
       return { ...s, thinking: { ...s.thinking, [s.iteration]: prev ? `${prev}\n${text}` : text } };
     }
     case "ContextPressure": {
-      const windowTokens = event.tokensUsed + event.tokensAvailable;
-      if (!(windowTokens > 0)) return s;
+      // No window, or a guessed one the prompt already disproved: nothing to show against.
+      const w = pressureWindowOf(event);
+      if (!w) return s;
       const peakTokens = Math.max(s.context?.peakTokens ?? 0, event.tokensUsed);
-      return { ...s, context: { tokensUsed: event.tokensUsed, peakTokens, windowTokens } };
+      return {
+        ...s,
+        context: { tokensUsed: event.tokensUsed, peakTokens, windowTokens: w.tokens, ...(w.estimated ? { windowEstimated: true as const } : {}) },
+      };
     }
     case "StreamError":
       return { ...s, ended: "errored" };

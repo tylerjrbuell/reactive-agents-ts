@@ -159,6 +159,10 @@ describe("compactionContextEstimate", () => {
     expect(ctx.utilizationPct).toBe(Math.round((ctx.tokensUsed / 1000) * 100));
     expect(ctx.level).toBeDefined();
   });
+  it("carries a guessed window's mark forward; a confirmed window stays unmarked", () => {
+    expect(compactionContextEstimate([{ content: "a".repeat(400) }], 4096, true).windowEstimated).toBe(true);
+    expect(compactionContextEstimate([{ content: "a".repeat(400) }], 4096)).not.toHaveProperty("windowEstimated");
+  });
   it("omits the window numbers entirely when the window is unknown (no fake percentage)", () => {
     const ctx = compactionContextEstimate([{ content: "hello there" }], undefined);
     expect(ctx.estimated).toBe(true);

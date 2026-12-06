@@ -27,6 +27,7 @@ import {
 } from "@reactive-agents/ui-core";
 import type { ChatContext, ChatTurn, LiveTokenSplit, ReasoningStep } from "./chat-store.js";
 import { projectSubAgents } from "../sub-agent-view.js";
+import { contextOfPressure } from "../chat-pressure-context.js";
 import { effectiveBound } from "../plan-budget.js";
 import { CORTEX_SERVER_URL } from "../constants.js";
 import { cancelledEnding, completionEnding, failedBeforeStream } from "../turn-ending.js";
@@ -205,6 +206,8 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
   // Context-window reading state for the streaming turn.
   let basePromptTokens = 0;
   let windowTokens = 0;
+  // The window is the framework's fallback guess (`windowSource: "estimated"`).
+  let windowEstimated = false;
   let hasContext = false;
   // Prompt tokens of the most recent call in this turn (the basis for the live
   // context growth estimate) and characters streamed since that call reported.
@@ -458,6 +461,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
       utilizationPct: pct,
       level: contextLevel(pct),
       estimated: true,
+      ...(windowEstimated ? { windowEstimated: true } : {}),
     };
   }
 
@@ -504,10 +508,13 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
       }
       case "ContextPressure": {
         flushPending();
-        const { tokensUsed, tokensAvailable, utilizationPct, level } = event;
+        const { tokensUsed } = event;
+        // A guessed window stays, marked; a disproven guess leaves tokens only (windowTokens 0).
+        const context = contextOfPressure(event);
         basePromptTokens = tokensUsed;
         contextPromptTokens = tokensUsed;
-        windowTokens = tokensUsed + tokensAvailable;
+        windowTokens = context.windowTokens ?? 0;
+        windowEstimated = context.windowEstimated === true;
         hasContext = true;
         // Publish an input estimate immediately so the counters appear before
         // the first text delta rather than waiting for a reported call.
@@ -516,7 +523,7 @@ export async function streamAssistantTurn(opts: StreamTurnOptions): Promise<Stre
           patchTurn(turns, id, (t) => ({
             ...t,
             ...(liveUsage ? livePatch(liveUsage) : {}),
-            context: { tokensUsed, windowTokens, utilizationPct, level },
+            context,
           })),
         );
         return;

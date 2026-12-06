@@ -70,7 +70,7 @@ import { attachChatIngest, withStartedArgs, type ChatIngestHandle, type ChatInge
 import type { TurnAssessmentRecorder } from "./turn-assessments.js";
 import { CortexIngestService } from "./ingest-service.js";
 import { buildRunTaskContext } from "./chat-run-context.js";
-import { withDerivedContext } from "./chat-context-fallback.js";
+import { storedContextOfPressure, withDerivedContext } from "./chat-context-fallback.js";
 import { getEnabledMcpConfigsByIds } from "../db/mcp-queries.js";
 import { chatToolParams, resolveEnableTools, templateChatParams } from "./chat-tool-params.js";
 import { DEFAULT_CHAT_NAME, cleanChatTitle, fallbackChatTitle } from "./chat-title.js";
@@ -574,7 +574,7 @@ export class ChatSessionService {
     // The estimate is read under the guard too: the kept rows must be the ones compacted.
     const { collapsed, context } = await this.mutateHistory(sessionId, () => {
       const window = latestWindowedContext(this.db, sessionId);
-      const context = compactionContextEstimate(compactedTranscript(this.db, sessionId, keepLast, summary), window?.windowTokens);
+      const context = compactionContextEstimate(compactedTranscript(this.db, sessionId, keepLast, summary), window?.windowTokens, window?.windowEstimated === true);
       // Settled banners belonged to the folded turns; pending ones still need an answer.
       deleteSettledProposals(this.db, sessionId);
       return { collapsed: compactChatTurns(this.db, sessionId, keepLast, summary, context), context };
@@ -822,8 +822,8 @@ let tokensUsed = 0;
           yield* this.turnStops.steering.announce(sessionId, entry.ingest?.liveRootRunId()); // the page names this run when it steers
           recorder.record(event);
           if (event._tag === "ContextPressure") {
-            const { tokensUsed: used, tokensAvailable, utilizationPct, level } = event;
-            context = { tokensUsed: used, windowTokens: used + tokensAvailable, utilizationPct, level };
+            // A guessed window is stored marked (windowEstimated) so a reload still reads it as unconfirmed.
+            context = storedContextOfPressure(event);
           } else if (event._tag === "TextDelta") {
             replyText += event.text;
           } else if (event._tag === "IterationProgress") {

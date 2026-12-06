@@ -52,6 +52,12 @@ describe("buildSessionContext", () => {
     expect(m.estimated).toBe(true);
   });
 
+  test("a guessed window is flagged; a confirmed one is not", () => {
+    const ctx = { tokensUsed: 1000, windowTokens: 4096, utilizationPct: 24, level: "low" as const };
+    expect(buildSessionContext({ turns: [], latestContext: { ...ctx, windowEstimated: true } }).windowEstimated).toBe(true);
+    expect(buildSessionContext({ turns: [], latestContext: ctx }).windowEstimated).toBe(false);
+  });
+
   test("missing context yields null limit and no percentage", () => {
     const m = buildSessionContext({ turns: [] });
     expect(m.contextLimit).toBeNull();

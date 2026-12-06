@@ -68,6 +68,7 @@ export type ChatContext = {
   level?: "low" | "medium" | "high" | "critical";
   /** True when the numerator is an estimate (output counted, or a text-delta estimate). */
   estimated?: boolean;
+  windowEstimated?: boolean; // `windowTokens` is the framework's fallback guess (`windowSource: "estimated"`): shown unconfirmed, never alarmed on.
 };
 
 export interface LiveTokenSplit {

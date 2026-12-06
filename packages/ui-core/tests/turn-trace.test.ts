@@ -225,4 +225,18 @@ describe("token usage fold", () => {
     expect(s.usage?.calls.map((c) => c.callId)).toEqual(["parent"]);
     expect(s.subAgents.a1?.trace.usage?.calls.map((c) => c.callId)).toEqual(["child"]);
   });
+
+  test("context on a guessed window is marked; a confirmed one is not; a disproven guess is dropped", () => {
+    const pressure = (tokensUsed: number, tokensAvailable: number, windowSource?: "provider" | "estimated"): UiStreamEvent => ({
+      _tag: "ContextPressure",
+      tokensUsed,
+      tokensAvailable,
+      utilizationPct: 0,
+      level: "low",
+      ...(windowSource ? { windowSource } : {}),
+    });
+    expect(run([pressure(400, 3696, "estimated")]).context).toEqual({ tokensUsed: 400, peakTokens: 400, windowTokens: 4096, windowEstimated: true });
+    expect(run([pressure(400, 3696, "provider")]).context).toEqual({ tokensUsed: 400, peakTokens: 400, windowTokens: 4096 });
+    expect(run([pressure(623_100, 0, "estimated")]).context).toBeUndefined();
+  });
 });

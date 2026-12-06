@@ -15,6 +15,8 @@
  * `recorded` with no UI change.
  */
 
+import type { ContextWindowSource } from "../protocol/events.js";
+
 /** Characters per token for the estimate. Rough for English; code and non-Latin text run denser (more tokens). */
 export const ESTIMATE_CHARS_PER_TOKEN = 4;
 
@@ -103,7 +105,8 @@ export interface RecordedSection {
 /** The window a call ran under, with where the number came from. */
 export interface ContextWindowReading {
   readonly tokens: number;
-  readonly source: "provider" | "capability" | "declared";
+  /** `estimated` = the framework's fallback guess for a model with no known window. */
+  readonly source: ContextWindowSource;
 }
 
 /** One model call, as the context view models read it. Every field but the ids is optional. */
@@ -145,8 +148,15 @@ export interface ContextAttribution {
   readonly usedSource: "recorded" | "estimated";
   /** The model's window; `undefined` degrades to absolute tokens. */
   readonly window?: number | undefined;
-  /** Where `window` came from: the call's recorded window, or `inferred` from context-pressure events / the host. */
-  readonly windowSource?: "provider" | "capability" | "declared" | "inferred" | undefined;
+  /**
+   * Where `window` came from: the call's recorded window source, or `inferred` when the host
+   * supplied the window (from context-pressure events or its own config) because the call
+   * recorded none. Never `estimated`: a guessed window is not used as the window here (the
+   * attribution degrades to absolute tokens), so no share or pressure finding rests on a guess.
+   * `inferred` says which record the number came from; `estimated` would say the number itself
+   * is a guess. Different axes, so they are not merged.
+   */
+  readonly windowSource?: Exclude<ContextWindowSource, "estimated"> | "inferred" | undefined;
   /** Input tokens served from the provider's prompt cache; `undefined` when not reported (not 0). */
   readonly cachedIn?: number | undefined;
   /** Provenance of the slices that hold tokens: all recorded, all estimated, or a mix. */
@@ -230,19 +240,33 @@ function recordedSections(rows: readonly RecordedSection[]): ContextSection[] {
   return finishSections(raw);
 }
 
-/** The call's window with its source: its recorded window, else the host-supplied fallback. */
+/** A recorded window that is a measurement, not the framework's fallback guess. */
+function confirmedWindow(rec: ContextWindowReading | undefined): (ContextWindowReading & { source: Exclude<ContextWindowSource, "estimated"> }) | undefined {
+  if (!rec) return undefined;
+  const { source } = rec;
+  return source === "estimated" ? undefined : { tokens: rec.tokens, source };
+}
+
+/**
+ * The call's window with its source: its recorded window, else the host-supplied fallback.
+ * A recorded guess (`estimated`) counts as no recorded window.
+ */
 function windowFor(call: ContextCall, fallback: number | undefined): { window: number | undefined; source: ContextAttribution["windowSource"] } {
-  const rec = call.recordedWindow;
+  const rec = confirmedWindow(call.recordedWindow);
   if (rec) return { window: rec.tokens, source: rec.source };
   const w = validWindow(fallback);
   return { window: w, source: w !== undefined ? "inferred" : undefined };
 }
 
-/** The latest main call's recorded window, which beats one inferred from pressure events. */
+/**
+ * The latest main call's recorded window, which beats one inferred from pressure events.
+ * A recorded guess (`estimated`) is skipped: it must not stand in as the run's window.
+ */
 export function recordedWindowOf(calls: readonly ContextCall[]): ContextWindowReading | undefined {
   for (let i = calls.length - 1; i >= 0; i -= 1) {
     const c = calls[i];
-    if (c && c.lane === "main" && c.recordedWindow) return c.recordedWindow;
+    const rec = c && c.lane === "main" ? confirmedWindow(c.recordedWindow) : undefined;
+    if (rec) return rec;
   }
   return undefined;
 }

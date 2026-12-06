@@ -4,6 +4,7 @@
   import { formatTokens, splitTokens } from "@reactive-agents/ui-core";
   import RollingNumber from "$lib/components/RollingNumber.svelte";
   import Meter from "$lib/components/kit/Meter.svelte";
+  import { contextMeterView } from "$lib/context-meter-view.js";
 
   interface Props {
     /** Latest context-window reading; absent until a run reports one. */
@@ -43,8 +44,9 @@
   }: Props = $props();
 
   // Without a known window (a compaction estimate on a fresh session) there is no percentage: tokens only.
-  const pct = $derived(context?.utilizationPct === undefined ? 0 : Math.min(100, Math.max(0, Math.round(context.utilizationPct))));
-  const filling = $derived(context?.level === "high" || context?.level === "critical");
+  // A reading on the framework's guessed window reads as an estimate and never alarms (context-meter-view.ts).
+  const view = $derived(contextMeterView(context));
+  const filling = $derived(view.filling);
 
   // Opens on hover/focus for a quick peek and stays open on click.
   let hover = $state(false);
@@ -54,12 +56,7 @@
   const lastSplit = $derived(last ? splitTokens(last.tokensIn, last.tokensOut, last.tokens) : null);
 
   const rows = $derived([
-    ...(context
-      ? [
-          ["Context used", `${context.estimated ? "~" : ""}${context.tokensUsed.toLocaleString()}${context.windowTokens !== undefined ? ` of ${context.windowTokens.toLocaleString()}` : ""} tokens`],
-          ...(context.utilizationPct !== undefined ? [["Window", `${pct}% full`]] : []),
-        ]
-      : [["Context", "No reading yet. It appears after the next reply."]]),
+    ...view.rows,
     ["Session tokens", sessionTokens.toLocaleString()],
     ...(sessionTokens > 0
       ? [
@@ -116,15 +113,16 @@
     <!-- Linear context meter (kit Meter): the signal fill only while a reply streams. -->
     <span class="ctx-meter">
       <Meter
-        value={context?.utilizationPct ?? 0}
+        value={view.fill}
         max={100}
         label="Context window in use"
         live={streaming}
-        tone={context?.level === "critical" ? "bad" : context?.level === "high" ? "warn" : "neutral"}
+        tone={view.tone}
       />
+      <!-- No native title: hovering opens the details popover, which carries the unconfirmed-window note. -->
       <span class="ctx-data">
-        <span>{context?.utilizationPct !== undefined ? `context ${pct}%` : context ? "context" : "no reading yet"}</span>
-        {#if context}<span>{context.estimated ? "~" : ""}{formatTokens(context.tokensUsed)}{context.windowTokens !== undefined ? ` / ${formatTokens(context.windowTokens)}` : ""}</span>{:else if sessionTokens > 0}<span><RollingNumber value={sessionTokens} format={formatTokens} /> tok</span>{/if}
+        <span>{view.head}</span>
+        {#if view.tokens !== undefined && context}<span>{view.tokens}</span>{:else if sessionTokens > 0}<span><RollingNumber value={sessionTokens} format={formatTokens} /> tok</span>{/if}
       </span>
     </span>
     {#if sessionCost > 0 || ((!costKnown || local) && sessionTokens > 0)}
@@ -147,6 +145,9 @@
           </div>
         {/each}
       </dl>
+      {#if view.windowNote}
+        <p class="note">{view.windowNote}</p>
+      {/if}
       {#if filling}
         <p class="filling">Context is filling up. Run /compact to summarise older messages.</p>
       {/if}
@@ -197,4 +198,5 @@
   dt { color: var(--cortex-text-2); }
   dd { margin: 0; text-align: right; font-family: var(--cortex-font-data); font-variant-numeric: tabular-nums; color: var(--cortex-text); }
   .filling { margin: 8px 0 0; color: var(--cortex-warn); }
+  .note { margin: 8px 0 0; color: var(--cortex-text-2); }
 </style>

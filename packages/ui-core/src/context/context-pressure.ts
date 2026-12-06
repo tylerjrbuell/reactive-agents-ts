@@ -97,14 +97,44 @@ export function contextPressureOf(events: readonly ContextEventLike[]): ContextP
   return { utilizationPct, level, tokensUsed, tokensAvailable: undefined, isFallback: true, iteration, maxIterations };
 }
 
+/** The window behind one `ContextPressure` reading, and whether it is only the framework's guess. */
+export interface PressureWindow {
+  /** Total window in tokens (`tokensUsed + tokensAvailable`). */
+  readonly tokens: number;
+  /** `true` when the window is the fallback guess for a model with no known window (`windowSource: "estimated"`). */
+  readonly estimated: boolean;
+}
+
+/**
+ * The window a `ContextPressure` reading stands on, or `undefined` when there is none worth
+ * showing. A guessed (`estimated`) window that the prompt already filled is disproven (the model
+ * took more than the guess), so it yields `undefined`: show tokens alone, never "100% of a guess".
+ * A confirmed window is returned even when full: that is real pressure.
+ */
+export function pressureWindowOf(p: {
+  readonly tokensUsed: number;
+  readonly tokensAvailable: number;
+  readonly windowSource?: string | undefined;
+}): PressureWindow | undefined {
+  const tokens = p.tokensUsed + p.tokensAvailable;
+  if (!Number.isFinite(tokens) || tokens <= 0) return undefined;
+  const estimated = p.windowSource === "estimated";
+  if (estimated && p.tokensAvailable <= 0) return undefined;
+  return { tokens, estimated };
+}
+
 /**
  * The model's window as the framework reported it: the latest `ContextPressure` event carries
  * `tokensUsed` and `tokensAvailable` (window minus used). `undefined` when none reported it.
+ * A reading on a guessed window (`windowSource: "estimated"`) is skipped: this number is used as
+ * a confirmed fallback window, and a guess must not pass as one. A call's recorded window
+ * (`ContextCall.recordedWindow`) carries the guess with its `estimated` source instead.
  */
 export function contextWindowOf(events: readonly ContextEventLike[]): number | undefined {
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const e = events[i];
     if (e?.type !== "ContextPressure") continue;
+    if (e.payload.windowSource === "estimated") continue;
     const used = e.payload.tokensUsed;
     const avail = e.payload.tokensAvailable;
     if (typeof used === "number" && typeof avail === "number" && Number.isFinite(used + avail) && used + avail > 0) return used + avail;

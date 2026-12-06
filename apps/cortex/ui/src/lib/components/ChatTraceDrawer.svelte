@@ -350,8 +350,8 @@
               ["Session", sessionContext.sessionName],
               ["Provider", sessionContext.provider],
               ["Model", sessionContext.model],
-              ["Context limit", sessionContext.contextLimit ? sessionContext.contextLimit.toLocaleString() : "–"],
-              ["Usage", sessionContext.usagePct === null ? "–" : `${sessionContext.estimated ? "~" : ""}${sessionContext.usagePct}%`],
+              ["Context limit", sessionContext.contextLimit ? `${sessionContext.windowEstimated ? "~" : ""}${sessionContext.contextLimit.toLocaleString()}${sessionContext.windowEstimated ? " (not confirmed)" : ""}` : "–"],
+              ["Usage", sessionContext.usagePct === null ? "–" : `${sessionContext.estimated || sessionContext.windowEstimated ? "~" : ""}${sessionContext.usagePct}%`],
               ["Total tokens", fmtNum(sessionContext.totalTokens)],
               ["Input tokens", `${sessionContext.inputEstimated ? "~" : ""}${sessionContext.inputTokens.toLocaleString()}`],
               ["Output tokens", `${sessionContext.outputEstimated ? "~" : ""}${sessionContext.outputTokens.toLocaleString()}`],
@@ -383,7 +383,7 @@
             <div class="rounded-lg border border-[color:var(--cortex-line)] bg-[var(--cortex-surface-2)]/50 px-3 py-2.5">
               <div class="mb-1.5 flex items-baseline justify-between text-[12px]">
                 <span class="text-[var(--cortex-text-2)]">Used</span>
-                <span class="tabular-nums text-[var(--cortex-text)]">{sessionContext.usagePct ?? 0}%{sessionContext.estimated ? " ~" : ""}</span>
+                <span class="tabular-nums text-[var(--cortex-text)]">{sessionContext.usagePct ?? 0}%{sessionContext.estimated || sessionContext.windowEstimated ? " ~" : ""}{sessionContext.windowEstimated ? " (window not confirmed)" : ""}</span>
               </div>
               <div class="h-1.5 overflow-hidden rounded-full bg-[var(--cortex-surface-3)]" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={sessionContext.usagePct ?? 0} aria-label="Context window used">
                 <div class="h-full rounded-full bg-accent-fill" style="width: {Math.min(100, Math.max(0, sessionContext.usagePct ?? 0))}%"></div>

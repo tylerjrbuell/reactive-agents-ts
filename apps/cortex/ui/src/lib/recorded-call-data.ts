@@ -41,7 +41,8 @@ export interface RecordedContextChange {
 /** The window as resolved for the call, with where the number came from. */
 export interface RecordedWindow {
   readonly tokens: number;
-  readonly source: "provider" | "capability" | "declared";
+  /** Mirrors core `ContextWindowSize["source"]`; `estimated` = the framework's fallback guess (ui-core does not use it as the window). */
+  readonly source: "provider" | "capability" | "declared" | "estimated";
 }
 
 /** One tool schema as shipped, with its recorded wire size and (when resolvable) its full body. */
@@ -79,7 +80,7 @@ const isRec = (v: unknown): v is Loose => typeof v === "object" && v !== null &&
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const TOKEN_SOURCES: ReadonlySet<string> = new Set(["provider", "tokenizer", "estimate"]);
 const CHANGE_KINDS: ReadonlySet<string> = new Set(["dropped", "compacted", "compressed", "spilled"]);
-const WINDOW_SOURCES: ReadonlySet<string> = new Set(["provider", "capability", "declared"]);
+const WINDOW_SOURCES: ReadonlySet<string> = new Set(["provider", "capability", "declared", "estimated"]);
 
 function readSections(raw: unknown): RecordedSectionSize[] | undefined {
   if (!isRec(raw) || !Array.isArray(raw.sections)) return undefined;

@@ -118,6 +118,22 @@ describe("chat-stream token usage", () => {
     expect(t.context?.windowTokens).toBe(4000);
   });
 
+  it("ContextPressure on a guessed window keeps the window marked, through later deltas", async () => {
+    const t = await run([
+      top({ _tag: "ContextPressure", tokensUsed: 1000, tokensAvailable: 3096, utilizationPct: 24, level: "low", windowSource: "estimated" }),
+      top({ _tag: "TextDelta", text: "abcdefgh" }),
+    ]);
+    expect(t.context?.windowTokens).toBe(4096);
+    expect(t.context?.windowEstimated).toBe(true);
+  });
+
+  it("ContextPressure on a guess the prompt disproved shows tokens only", async () => {
+    const t = await run([
+      top({ _tag: "ContextPressure", tokensUsed: 623_100, tokensAvailable: 0, utilizationPct: 100, level: "critical", windowSource: "estimated" }),
+    ]);
+    expect(t.context).toEqual({ tokensUsed: 623_100 });
+  });
+
   it("TokenUsage after a measured context counts output and marks it estimated", async () => {
     const t = await run([
       top({ _tag: "ContextPressure", tokensUsed: 1000, tokensAvailable: 3000, utilizationPct: 25, level: "low" }),

@@ -245,6 +245,18 @@ describe("contextFindings", () => {
     expect(f[0]!.severity).toBe("info");
   });
 
+  test("a recorded guessed (estimated) window is not used as the window: no share, no pressure alarm", () => {
+    const calls = [call(1, { systemPrompt: text(980), recordedWindow: { tokens: 1000, source: "estimated" } })];
+    const a = attributeContext(calls[0]!);
+    expect(a.window).toBeUndefined();
+    expect(a.windowShare).toBeUndefined();
+    expect(recordedWindowOf(calls)).toBeUndefined();
+    expect(contextTimeline(calls).window).toBeUndefined();
+    expect(contextFindings(calls).filter((x) => x.rule === "pressure")).toEqual([]);
+    // A confirmed window the host supplies still applies, labelled inferred.
+    expect(attributeContext(calls[0]!, 2000)).toMatchObject({ window: 2000, windowSource: "inferred" });
+  });
+
   test("findings are ordered loudest first and empty input is empty", () => {
     expect(contextFindings([call(1, { systemPrompt: text(990), systemPromptTruncated: true })], 1000).map((f) => f.rule)).toEqual(["pressure", "clipped-prompt"]);
     expect(contextFindings([])).toEqual([]);

@@ -21,6 +21,8 @@ export interface SessionContextModel {
   readonly contextLimit: number | null;
   readonly usagePct: number | null;
   readonly estimated: boolean;
+  /** `contextLimit` is the framework's fallback guess (the model's window is not known), not a confirmed window. */
+  readonly windowEstimated: boolean;
   readonly totalTokens: number;
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -120,6 +122,7 @@ export function buildSessionContext(input: BuildSessionContextInput): SessionCon
     contextLimit: latestContext?.windowTokens ?? null,
     usagePct: latestContext?.utilizationPct !== undefined ? Math.round(latestContext.utilizationPct) : null,
     estimated: latestContext?.estimated === true,
+    windowEstimated: latestContext?.windowEstimated === true && latestContext.windowTokens !== undefined,
     totalTokens,
     inputTokens: (totals?.tokensIn ?? 0) + liveInput,
     outputTokens: (totals?.tokensOut ?? 0) + liveOutput,

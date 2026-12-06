@@ -92,6 +92,11 @@ describe("readRecordedCallData", () => {
     expect(r?.window).toEqual({ tokens: 32768, source: "provider" });
   });
 
+  test("a guessed (estimated) window is read with its source, not dropped", () => {
+    const [r] = readRecordedCallData([ex("c", { contextWindow: { tokens: 4096, source: "estimated" } })]);
+    expect(r?.window).toEqual({ tokens: 4096, source: "estimated" });
+  });
+
   test("tool schema bodies are inherited across calls and match the framework resolver; hash change is flagged", () => {
     const events = [
       ex("a", { toolSchemas: { hash: "h1", tools, bodies } }),

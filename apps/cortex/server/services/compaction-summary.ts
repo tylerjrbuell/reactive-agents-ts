@@ -143,14 +143,16 @@ export function structureCompactionSummary(raw: string): string {
 /**
  * Context reading for the transcript the next turn will see. Tokens are estimated from
  * the text. Window numbers come only from a known window; without one the reading
- * carries tokens alone (no fake percentage).
+ * carries tokens alone (no fake percentage). `windowEstimated` carries forward that the
+ * window is the framework's fallback guess, so the estimate stays marked unconfirmed.
  */
 export function compactionContextEstimate(
   transcript: ReadonlyArray<{ content: string }>,
   windowTokens: number | undefined,
+  windowEstimated = false,
 ): StoredContext {
   const tokensUsed = transcript.reduce((sum, t) => sum + estimateTokens(t.content), 0);
   if (windowTokens === undefined || windowTokens <= 0) return { tokensUsed, estimated: true };
   const utilizationPct = Math.round((tokensUsed / windowTokens) * 100);
-  return { tokensUsed, windowTokens, utilizationPct, level: contextLevel(utilizationPct), estimated: true };
+  return { tokensUsed, windowTokens, utilizationPct, level: contextLevel(utilizationPct), estimated: true, ...(windowEstimated ? { windowEstimated: true } : {}) };
 }

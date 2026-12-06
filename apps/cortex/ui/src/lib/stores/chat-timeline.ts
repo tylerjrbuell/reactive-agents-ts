@@ -119,7 +119,14 @@ export function turnSummary(
   return summarizeTurn(steps, {
     ...(ended ? { ended } : {}),
     ...(turn.context && window
-      ? { context: { tokensUsed: turn.context.tokensUsed, peakTokens: turn.context.tokensUsed, windowTokens: window } }
+      ? {
+          context: {
+            tokensUsed: turn.context.tokensUsed,
+            peakTokens: turn.context.tokensUsed,
+            windowTokens: window,
+            ...(turn.context.windowEstimated ? { windowEstimated: true as const } : {}),
+          },
+        }
       : {}),
   });
 }

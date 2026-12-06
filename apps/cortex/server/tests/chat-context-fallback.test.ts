@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { AgentStreamEvent } from "@reactive-agents/runtime";
-import { knownWindowTokens, makeContextFallback } from "../services/chat-context-fallback.js";
+import { knownWindowTokens, makeContextFallback, storedContextOfPressure } from "../services/chat-context-fallback.js";
 
 const usage = (provider: string, model: string, tokensIn?: number): AgentStreamEvent => ({
   _tag: "TokenUsage",
@@ -37,9 +37,29 @@ describe("chat context fallback (hosted providers send no ContextPressure)", () 
     expect(fb.observe(usage("openai", "gpt-4o-mini", 1_000))).toBeUndefined();
   });
 
+  it("a derived reading says its window is the capability row", () => {
+    expect(makeContextFallback().observe(usage("openai", "gpt-4o-mini", 12_800))).toMatchObject({ windowSource: "capability" });
+  });
+
   it("covers the other hosted families the framework has rows for", () => {
     expect(knownWindowTokens("anthropic", "claude-haiku-4-5")).toBe(200_000);
     expect(knownWindowTokens("gemini", "gemini-2.5-flash")).toBe(1_000_000);
     expect(knownWindowTokens("openai", "gpt-5.4-mini")).toBe(400_000);
+  });
+});
+
+describe("storedContextOfPressure", () => {
+  const p = { _tag: "ContextPressure" as const, tokensUsed: 400, tokensAvailable: 3_696, utilizationPct: 10, level: "low" as const };
+
+  it("a confirmed window stores as is", () => {
+    expect(storedContextOfPressure({ ...p, windowSource: "provider" })).toEqual({ tokensUsed: 400, windowTokens: 4_096, utilizationPct: 10, level: "low" });
+  });
+
+  it("a guessed window stores marked windowEstimated", () => {
+    expect(storedContextOfPressure({ ...p, windowSource: "estimated" })).toEqual({ tokensUsed: 400, windowTokens: 4_096, utilizationPct: 10, level: "low", windowEstimated: true });
+  });
+
+  it("a guess the prompt disproved stores tokens only", () => {
+    expect(storedContextOfPressure({ ...p, tokensUsed: 623_100, tokensAvailable: 0, utilizationPct: 100, level: "critical", windowSource: "estimated" })).toEqual({ tokensUsed: 623_100 });
   });
 });

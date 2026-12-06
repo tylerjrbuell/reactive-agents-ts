@@ -213,6 +213,16 @@ export interface ThinkingEmitted {
   readonly truncated?: boolean;
 }
 /**
+ * Where a context-window size came from. Wire mirror of core `ContextWindowSize["source"]`
+ * (ui-core has no dependencies, so it carries its own copy; keep the members in step).
+ * `provider` = the exact window the provider received; `capability` = the framework's model
+ * row; `declared` = the window the agent declared (`.withModel({ numCtx })`); `estimated` =
+ * the framework's fallback window for a model with no known window: a guess, not a
+ * measurement, so a reading built on it renders as unconfirmed.
+ */
+export type ContextWindowSource = "provider" | "capability" | "declared" | "estimated";
+
+/**
  * How full the model's context window is, per LLM call (the prompt actually sent, not
  * cumulative spend). `tokensAvailable` is the window REMAINING after `tokensUsed`; the
  * total window is `tokensUsed + tokensAvailable`.
@@ -224,6 +234,12 @@ export interface ContextPressure {
   readonly utilizationPct: number;
   readonly level: "low" | "medium" | "high" | "critical";
   readonly iteration?: number;
+  /**
+   * Where the window behind `tokensAvailable` and `utilizationPct` came from. `estimated`
+   * means both rest on a guessed window: render the reading as unconfirmed. Absent from
+   * producers that do not record it.
+   */
+  readonly windowSource?: ContextWindowSource;
 }
 /**
  * Token usage for one completed LLM call. Mirrors the runtime `TokenUsage` stream

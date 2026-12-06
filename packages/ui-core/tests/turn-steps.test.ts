@@ -123,6 +123,11 @@ describe("turn steps: the 01M73GND umami turn", () => {
     expect(sum.line).toBe("11 calls (7 tools) · 3 failed, 3 fixed · failed · context 7.5k / 8.2k");
   });
 
+  test("a guessed window reads with ~ in the summary line", () => {
+    const sum = summarizeTurn([], { context: { tokensUsed: 900, peakTokens: 900, windowTokens: 4096, windowEstimated: true } });
+    expect(sum.line).toContain("context 900 / ~4.1k");
+  });
+
   test("the persisted trace rebuilds the same steps after a reload", () => {
     const persisted = finishTurnTrace(s)!;
     expect(persisted.context).toEqual({ tokensUsed: 7496, peakTokens: 7496, windowTokens: 8192 });

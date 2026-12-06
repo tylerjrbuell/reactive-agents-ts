@@ -15,6 +15,11 @@ export type StoredContext = {
   level?: "low" | "medium" | "high" | "critical";
   /** Set on compaction estimates (computed from text, not reported by the provider). */
   estimated?: boolean;
+  /**
+   * Set when `windowTokens` is the framework's fallback guess for a model with no known
+   * window (`ContextPressure.windowSource: "estimated"`), so a reload still shows it as unconfirmed.
+   */
+  windowEstimated?: boolean;
 };
 
 const CONTEXT_LEVELS = ["low", "medium", "high", "critical"];
@@ -29,6 +34,7 @@ function parseStoredContext(raw: string | null): StoredContext | undefined {
     if (typeof p.utilizationPct === "number") out.utilizationPct = p.utilizationPct;
     if (typeof p.level === "string" && CONTEXT_LEVELS.includes(p.level)) out.level = p.level as NonNullable<StoredContext["level"]>;
     if (p.estimated === true) out.estimated = true;
+    if (p.windowEstimated === true && out.windowTokens !== undefined) out.windowEstimated = true;
     // A reading must say how full it is or carry tokens alone; a half-window reading is corrupt.
     if ((out.windowTokens === undefined) !== (out.utilizationPct === undefined)) return undefined;
     return out;

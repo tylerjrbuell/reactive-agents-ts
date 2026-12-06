@@ -48,4 +48,23 @@ describe("chat turn context persistence", () => {
       cleanup();
     }
   });
+
+  it("a reading on a guessed window persists marked, so a reload still shows it unconfirmed", async () => {
+    const { db, svc, cleanup } = setup();
+    try {
+      const id = await svc.createSession({ agentConfig: { provider: "test", model: "test-model", enableTools: true } });
+      await svc.chat(id, "warm");
+      (svc as unknown as Internal).sessions.get(id)!.session.runStream = async function* (): AsyncGenerator<FakeEvent> {
+        yield { _tag: "ContextPressure", taskId: "t", utilizationPct: 10, tokensUsed: 400, tokensAvailable: 3696, level: "low", windowSource: "estimated" };
+        yield { _tag: "TextDelta", text: "hi" };
+        yield { _tag: "StreamCompleted", output: "hi", metadata: { tokensUsed: 10, cost: 0, stepsCount: 1, duration: 1 } };
+      };
+      for await (const _ of svc.chatStream(id, "go")) void _;
+      const last = getChatTurns(db, id).filter((t) => t.role === "assistant").at(-1)!;
+      expect(last.context).toEqual({ tokensUsed: 400, windowTokens: 4096, utilizationPct: 10, level: "low", windowEstimated: true });
+      await svc.disposeAll();
+    } finally {
+      cleanup();
+    }
+  });
 });

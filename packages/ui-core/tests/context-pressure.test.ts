@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { contextPressureOf, contextWindowOf, pressureTone, type ContextEventLike } from "../src/index.js";
+import { contextPressureOf, contextWindowOf, pressureTone, pressureWindowOf, type ContextEventLike } from "../src/index.js";
 
 const ev = (type: string, payload: Record<string, unknown>): ContextEventLike => ({ type, ts: 0, payload });
 
@@ -49,5 +49,31 @@ describe("contextWindowOf", () => {
     expect(contextWindowOf([e(100, 900), e(500, 7692)])).toBe(8192);
     expect(contextWindowOf([])).toBeUndefined();
     expect(contextWindowOf([ev("ContextPressure", { tokensUsed: { total: 3 } })])).toBeUndefined();
+  });
+
+  test("a reading on a guessed window is skipped: a guess never passes as a confirmed window", () => {
+    const guess = ev("ContextPressure", { tokensUsed: 500, tokensAvailable: 3596, windowSource: "estimated" });
+    expect(contextWindowOf([guess])).toBeUndefined();
+    const real = ev("ContextPressure", { tokensUsed: 100, tokensAvailable: 900, windowSource: "capability" });
+    expect(contextWindowOf([real, guess])).toBe(1000);
+  });
+});
+
+describe("pressureWindowOf", () => {
+  test("a confirmed window is returned, even when full", () => {
+    expect(pressureWindowOf({ tokensUsed: 100, tokensAvailable: 900 })).toEqual({ tokens: 1000, estimated: false });
+    expect(pressureWindowOf({ tokensUsed: 1000, tokensAvailable: 0, windowSource: "provider" })).toEqual({ tokens: 1000, estimated: false });
+  });
+
+  test("a guessed window is marked estimated", () => {
+    expect(pressureWindowOf({ tokensUsed: 400, tokensAvailable: 3696, windowSource: "estimated" })).toEqual({ tokens: 4096, estimated: true });
+  });
+
+  test("a guessed window the prompt already filled is disproven: no window", () => {
+    expect(pressureWindowOf({ tokensUsed: 623_100, tokensAvailable: 0, windowSource: "estimated" })).toBeUndefined();
+  });
+
+  test("no window at all is undefined", () => {
+    expect(pressureWindowOf({ tokensUsed: 0, tokensAvailable: 0 })).toBeUndefined();
   });
 });
