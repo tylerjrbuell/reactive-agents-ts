@@ -192,6 +192,10 @@ export interface ContextAttribution {
 export interface ContextWindowSize {
   /** Window size in tokens (positive). */
   readonly tokens: number;
-  /** `provider` = the exact num_ctx the provider received; `capability` = the framework's model row; `declared` = `.withModel({ numCtx })`. */
-  readonly source: "provider" | "capability" | "declared";
+  /**
+   * `provider` = the exact num_ctx the provider received; `capability` = the framework's model row; `declared` = `.withModel({ numCtx })`;
+   * `estimated` = the framework's fallback window for a model with no known window: a guess, not a measurement.
+   * Consumers should label a reading built on an `estimated` window as unconfirmed.
+   */
+  readonly source: "provider" | "capability" | "declared" | "estimated";
 }

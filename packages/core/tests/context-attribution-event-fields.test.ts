@@ -2,8 +2,9 @@
 // LLMExchangeEmitted, and `llmCallId` joins on tool calls and rendered signals.
 // Type-level pins: old producers still compile, new fields are typed.
 import { describe, it, expect } from "bun:test";
-import type { AgentEvent, ContextAttribution, ToolSchemaManifest } from "../src/index.js";
+import type { AgentEvent, ContextAttribution, ContextWindowSize, ToolSchemaManifest } from "../src/index.js";
 
+type Pressure = Extract<AgentEvent, { _tag: "ContextPressure" }>;
 type Exchange = Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }>;
 type ToolStarted = Extract<AgentEvent, { _tag: "ToolCallStarted" }>;
 type ToolCompleted = Extract<AgentEvent, { _tag: "ToolCallCompleted" }>;
@@ -72,5 +73,28 @@ describe("context attribution event fields", () => {
       timestamp: 1,
     };
     expect([started.llmCallId, completed.llmCallId, signal.llmCallId]).toEqual(["c1", "c1", "c1"]);
+  });
+
+  it("a window can be flagged estimated (fallback guess, not a measurement)", () => {
+    const w: ContextWindowSize = { tokens: 128_000, source: "estimated" };
+    expect(w.source).toBe("estimated");
+  });
+
+  it("ContextPressure carries an optional windowSource; older producers still compile", () => {
+    const old: Pressure = {
+      _tag: "ContextPressure",
+      taskId: "t1",
+      utilizationPct: 9,
+      tokensUsed: 11_520,
+      tokensAvailable: 116_480,
+      level: "low",
+    };
+    const flagged: Pressure = { ...old, windowSource: "estimated" };
+    expect(old.windowSource).toBeUndefined();
+    expect(flagged.windowSource).toBe("estimated");
+    // Same union as ContextWindowSize.source, so a resolved window passes straight through.
+    const w: ContextWindowSize = { tokens: 8192, source: "provider" };
+    const fromWindow: Pressure = { ...old, windowSource: w.source };
+    expect(fromWindow.windowSource).toBe("provider");
   });
 });

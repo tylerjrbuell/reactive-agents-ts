@@ -1,4 +1,5 @@
 import type { TrustReceipt } from "./receipt.js";
+import type { ContextWindowSize } from "./context-attribution.js";
 
 export type DebriefPayload = {
   /** `"abstained"`: the agent declined honestly (not counted as a failure). */
@@ -65,6 +66,13 @@ export type ContextPressure = {
   readonly tokensUsed: number;
   readonly tokensAvailable: number;
   readonly level: "low" | "medium" | "high" | "critical";
+  /**
+   * Where the window behind `tokensAvailable` and `utilizationPct` came from
+   * (same members as `ContextWindowSize.source`). `estimated` means both rest
+   * on a guessed window (the model has no known window), so render the reading
+   * as unconfirmed. Absent on older producers that did not record it.
+   */
+  readonly windowSource?: ContextWindowSize["source"];
 };
 
 export type ChatTurnEvent = {
