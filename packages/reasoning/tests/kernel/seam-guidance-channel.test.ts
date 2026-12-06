@@ -23,6 +23,7 @@ import {
   GUIDANCE_RENDER_ORDER,
   LOOP_DETECTED_DEFAULT,
   appendGuidanceText,
+  asHarnessStatus,
   contributeGuidance,
   guidanceFieldHasText,
   guidanceOf,
@@ -388,7 +389,8 @@ describe("guidance channel — per-turn accounting in think", () => {
   it("records the sent Guidance: message's deterministic token estimate and kinds", async () => {
     const pending: PendingGuidance = { requiredToolsPending: ["web-search"], errorRecovery: "Try another query." };
     const { out, last } = await runThink(state0(pending));
-    const expectedText = renderedText(pending)!;
+    // The sent message (and so its accounting) opens with the harness-status label line.
+    const expectedText = asHarnessStatus(renderedText(pending)!);
     expect(last).toEqual({ role: "user", content: expectedText });
     const expectedTokens = Effect.runSync(estimateTokenCount([{ role: "user", content: expectedText }]));
     expect(out.meta.guidanceCost).toEqual([

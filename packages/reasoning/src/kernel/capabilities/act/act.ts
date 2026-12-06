@@ -67,7 +67,7 @@ import { blockingCompletionGaps } from "../verify/completion-gap.js";
 import { evidenceOfSteps } from "../../ledger/step-projection.js";
 import { assembleConversation } from "./conversation-assembly.js";
 import { syncRoundScratchpad } from "./scratchpad-sync.js";
-import { checkToolCall, activeGuards } from "./guard.js"; import { withRoundReadFirst } from "./batch-read-first.js"; import { refuseGuardedCall } from "./guard-refusal.js";
+import { checkToolCall, activeGuards } from "./guard.js"; import { isWorkspaceWrite } from "./workspace-writes.js"; import { withRoundReadFirst } from "./batch-read-first.js"; import { refuseGuardedCall } from "./guard-refusal.js";
 import { META_TOOLS, INTROSPECTION_META_TOOLS } from "../../../kernel/state/kernel-constants.js";
 import { emitErrorSwallowed, errorTag, type KernelMessageLike } from "@reactive-agents/core";
 
@@ -936,7 +936,7 @@ export function handleActing(
           toolName: tc.name,
           args: tc.arguments as Record<string, unknown> | undefined,
           toolCallId: tc.id,
-        })),
+        })), (name) => isWorkspaceWrite(context.input, name),
       );
       const dedupNudge = buildDedupNudge(duplicateGathers);
       const dedupSignals = dedupSignalEntries(duplicateGathers, state.iteration + 1);

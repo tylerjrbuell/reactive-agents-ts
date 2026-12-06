@@ -16,7 +16,8 @@
 //      a call to a tool DECLARED to write; a distinct call runs; a tool's name
 //      never decides.
 //   F3 `repetition_guard` (act/guard.ts): an identical repeat of a call that
-//      succeeded is answered with the cached result, not refused with no data.
+//      succeeded is answered with the cached result, not refused with no data;
+//      since 2026-12-05 it runs fresh when a workspace write came after it.
 //   F4 paths quoted inside a fenced `[File: ...]` attachment block (ui-core
 //      `fileContextBlock`) never become owed writes: the zero-token check was
 //      red for a write verb inside the file ("Write the plan to
@@ -231,24 +232,34 @@ describe("F2: side_effect_guard refuses only an identical repeat of a declared w
   });
 });
 
-describe("F3: an identical repeat of a succeeded call is answered from the cache, not refused empty", () => {
-  it("cogito 01M8TG3D0B1DD7 shape: notes-4 read, out-3 written, notes-4 re-read past the threshold: replayed with its content", () => {
-    const dir = "/w";
-    const steps = [
-      ...ranCall("file-read", { path: `${dir}/notes-1.txt` }, "11"),
-      ...ranCall("file-read", { path: `${dir}/notes-2.txt` }, "8"),
-      ...ranCall("file-read", { path: `${dir}/notes-3.txt` }, "63"),
-      ...ranCall("file-read", { path: `${dir}/notes-4.txt` }, "NOTES-4 VALUE 42"),
-      ...ranCall("file-write", { path: `${dir}/out-3.txt`, content: "126" }, "Wrote out-3.txt"),
-    ];
-    const input = inputWith([FILE_READ, FILE_WRITE], "Read notes-1.txt to notes-4.txt and write double each value to out-N.txt.");
+// 2026-12-05: after a workspace write the identical re-read runs fresh instead of
+// replaying the pre-write result marked "may be out of date" (qwen4 run
+// 01M94N20KBZXPEPF9SWPAXRF0A: a re-read of src/agent.ts after a successful
+// file-edit got the pre-edit content and the model redid the edit). Either way
+// it is never refused empty, the F3 intent.
+describe("F3: an identical repeat of a succeeded call is never refused empty", () => {
+  const dir = "/w";
+  const reads = [
+    ...ranCall("file-read", { path: `${dir}/notes-1.txt` }, "11"),
+    ...ranCall("file-read", { path: `${dir}/notes-2.txt` }, "8"),
+    ...ranCall("file-read", { path: `${dir}/notes-3.txt` }, "63"),
+    ...ranCall("file-read", { path: `${dir}/notes-4.txt` }, "NOTES-4 VALUE 42"),
+  ];
+  const input = inputWith([FILE_READ, FILE_WRITE], "Read notes-1.txt to notes-4.txt and write double each value to out-N.txt.");
+
+  it("cogito 01M8TG3D0B1DD7 shape: notes-4 read, out-3 written, notes-4 re-read past the threshold: it runs fresh", () => {
+    const steps = [...reads, ...ranCall("file-write", { path: `${dir}/out-3.txt`, content: "126" }, "Wrote out-3.txt")];
+    const outcome = checkToolCall(defaultGuards)(tc("file-read", { path: `${dir}/notes-4.txt` }), acting(steps), input);
+    expect(outcome.pass).toBe(true);
+  });
+
+  it("no write since: the re-read past the threshold is replayed with its content", () => {
+    const steps = [...reads, ...ranCall("file-read", { path: `${dir}/notes-1.txt` }, "11")];
     const outcome = checkToolCall(defaultGuards)(tc("file-read", { path: `${dir}/notes-4.txt` }), acting(steps), input);
     expect(outcome.pass).toBe(false);
     if (outcome.pass) return;
-    expect(outcome.guard).toBe("repetition_guard");
     expect(outcome.replay).toBe(true);
     expect(outcome.observation).toContain("NOTES-4 VALUE 42");
-    expect(outcome.observation).toContain("may be out of date");
     expect(outcome.observation).not.toContain("Stop repeating");
   });
 });
@@ -352,7 +363,7 @@ describe("scripted test-provider runs", () => {
     expect(created).toEqual(["Probe", "Weekly report"]);
   }, 30000);
 
-  it("F3: an identical re-read after a write past the threshold is answered with the cached content", async () => {
+  it("F3: an identical re-read after a write past the threshold runs fresh (never refused empty)", async () => {
     const reads: string[] = [];
     const notes: Record<string, string> = { "notes-1.txt": "11", "notes-2.txt": "8", "notes-3.txt": "63", "notes-4.txt": "NOTES-4 VALUE 42" };
     const result = await scripted(
@@ -377,9 +388,9 @@ describe("scripted test-provider runs", () => {
         { text: "Done: out-1 to out-4 hold 22, 16, 126 and 84." },
       ],
     );
-    expect(reads.filter((p) => p === "notes-4.txt")).toHaveLength(1);
+    expect(reads.filter((p) => p === "notes-4.txt")).toHaveLength(2);
     expect(guardBlocks(result.steps, "Stop repeating this tool")).toBe(0);
-    const replay = result.steps.filter((s) => s.type === "observation" && s.content.includes("NOTES-4 VALUE 42") && s.content.includes("may be out of date"));
-    expect(replay).toHaveLength(1);
+    const fresh = result.steps.filter((s) => s.type === "observation" && s.content.includes("NOTES-4 VALUE 42"));
+    expect(fresh).toHaveLength(2);
   }, 30000);
 });

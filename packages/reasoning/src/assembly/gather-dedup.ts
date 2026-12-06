@@ -22,6 +22,7 @@ import {
   type RunLedger,
 } from "../kernel/ledger/run-ledger.js";
 import { recallHintIfCallable } from "./ref-grammar.js";
+import { isWorkspaceWrite } from "../kernel/capabilities/act/workspace-writes.js";
 
 // ─── Argument normalization ──────────────────────────────────────────────────
 
@@ -88,8 +89,18 @@ function keyOf(toolName: string, argsHash: string): string {
  * successful gathering `tool-result`, join back to its `tool-invocation` (by
  * toolCallId) to recover the args, and index the storedKey as the reusable ref.
  * Only the FIRST occurrence of a key is kept (the original fetch).
+ *
+ * Workspace-write epoch: a successful write (`isWrite`, the guard's rule
+ * `isWorkspaceWrite`) makes every earlier gather stale, so the index restarts
+ * after it. Pointing the model at the pre-edit result after a successful
+ * file-edit sent it back to stale content (qwen4 run 01M94N20KBZXPEPF9SWPAXRF0A,
+ * iteration 8). Without `input` only the built-in workspace tools count; pass
+ * the run's classifier to count tools declared to write too.
  */
-export function buildGatherIndex(ledger: RunLedger | undefined): ReadonlyMap<string, string | undefined> {
+export function buildGatherIndex(
+  ledger: RunLedger | undefined,
+  isWrite: (toolName: string) => boolean = (name) => isWorkspaceWrite(undefined, name),
+): ReadonlyMap<string, string | undefined> {
   const invocations = entriesOfKind(ledger, "tool-invocation");
   // A guard-blocked call never fetched anything: never index it as a prior fetch.
   const results = executedToolResults(ledger);
@@ -101,6 +112,10 @@ export function buildGatherIndex(ledger: RunLedger | undefined): ReadonlyMap<str
   for (const r of results) {
     if (!r.success) continue;
     const toolName = r.toolName;
+    if (toolName && isWrite(toolName)) {
+      index.clear();
+      continue;
+    }
     if (!toolName || !isGatheringTool(toolName)) continue;
     const args = r.toolCallId ? argsByCallId.get(r.toolCallId) : undefined;
     if (args === undefined) continue; // no recoverable args → cannot dedup safely
@@ -118,8 +133,9 @@ export function buildGatherIndex(ledger: RunLedger | undefined): ReadonlyMap<str
 export function detectDuplicateGathers(
   ledger: RunLedger | undefined,
   roundCalls: readonly RoundCall[],
+  isWrite?: (toolName: string) => boolean,
 ): readonly DuplicateGather[] {
-  const index = buildGatherIndex(ledger);
+  const index = buildGatherIndex(ledger, isWrite);
   const seenThisRound = new Set<string>();
   const dups: DuplicateGather[] = [];
   for (const call of roundCalls) {

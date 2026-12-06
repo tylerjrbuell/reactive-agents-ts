@@ -54,7 +54,7 @@ import { adapterCalibrationArg, emitCalibrationEffect } from "../../utils/calibr
 import { emitContentPartsDegraded } from "../../utils/content-part-degraded.js";
 import { recordCompactionMarker, recordCompactionNoShrink, recordResultTruncation } from "../../ledger/emit.js";
 import { filterRecallByOverflow, recallGateEnabled } from "./think-guards.js";
-import { LOOP_DETECTED_DEFAULT, guidanceFieldHasText, guidanceTurnCost, renderGuidance, type PendingGuidance } from "../../state/guidance-channel.js";
+import { LOOP_DETECTED_DEFAULT, asHarnessStatus, endsWithHarnessStatus, guidanceFieldHasText, joinRequestTail, guidanceTurnCost, renderGuidance, type PendingGuidance } from "../../state/guidance-channel.js";
 import { emitToolRecoveryRendered } from "../reflect/signal-injection.js";
 import { emitPostureApplied, isPlanPosture, planPostureGuidanceParts, registerPostureSignal, stampPostureRendered, toolIndexUniverse } from "../../policy/run-posture.js";
 import { buildPlanProducerContext } from "../../policy/plan-producer-context.js";
@@ -612,8 +612,16 @@ export function handleThinking(
           })
         )
       : defaultGuidanceText;
+    // The guidance rides labelled as harness status (models read a bare user
+    // turn as the human); `joinRequestTail` folds it into the labelled request
+    // tail when the thread ends with one, so a turn carries one label.
+    const guidanceTail: LLMMessage[] = guidanceText ? [{ role: "user", content: asHarnessStatus(guidanceText) }] : [];
+    // The guidance bytes actually sent: unlabelled (after a blank line) when folded into the tail.
+    const sentGuidance = !guidanceText
+      ? null
+      : endsWithHarnessStatus(conversationMessages) ? `\n\n${guidanceText}` : asHarnessStatus(guidanceText);
     // Guidance accounting (Plan 8 T3): measured and recorded, never enforced.
-    const cost = yield* guidanceTurnCost(state.iteration, guidanceText,
+    const cost = yield* guidanceTurnCost(state.iteration, sentGuidance,
       planPosture || guidanceText !== defaultGuidanceText ? [] : rendered.lines.map((l) => l.kind));
     if (cost) state = transitionState(state, { meta: { ...state.meta, guidanceCost: [...(state.meta.guidanceCost ?? []), cost] } });
     // The turn's one tool-recovery decision, recorded with its branch when sent.
@@ -651,9 +659,7 @@ export function handleThinking(
     // request only — conversationMessages (and therefore state.messages)
     // stays untouched, so guidance never becomes part of persisted
     // conversation history that gets replayed/compacted/traced.
-    const messagesForRequest: LLMMessage[] = guidanceText
-      ? [...conversationMessages, { role: "user" as const, content: guidanceText }]
-      : conversationMessages;
+    const messagesForRequest: LLMMessage[] = joinRequestTail(conversationMessages, guidanceTail);
 
     // ── Control-plane invariant: the FC array is DOMAIN-ONLY on native-FC ────
     // (2026-08-08-control-plane-vs-meta-tools). A harness-scope tool
@@ -701,7 +707,7 @@ export function handleThinking(
     state = finalThinking.state;
     const taken = takeContextChanges(state, trace);
     state = taken.state;
-    const attribution = { systemParts: thinkSystemParts(trace, { driver: driverInstructions, rationale: rationaleInstructions, toolIndex: toolIndexText, checklist: checklistLine, parallelHint }), standingFrame: standingFrameText(trace), guidanceText, changes: taken.changes };
+    const attribution = { systemParts: thinkSystemParts(trace, { driver: driverInstructions, rationale: rationaleInstructions, toolIndex: toolIndexText, checklist: checklistLine, parallelHint }), standingFrame: standingFrameText(trace), guidanceText: sentGuidance, changes: taken.changes };
     const prepare = { state, context, h, llmTools, systemPromptWithDriver, messagesForRequest, toolProvenance: provenanceBySanitizedName(wireToolSchemas), callId: llmCallId, attribution, ...(leanThinking || lean.taken || finalThinking.off ? { thinking: false as const } : {}), ...(lean.taken ? { answerOnlyBudget: true as const } : {}) };
     // Act-or-answer (harness switch, default OFF → both calls below are no-ops
     // around callThinkWithRecovery): "proactive" forces the first request
@@ -711,7 +717,7 @@ export function handleThinking(
     const firstCall = yield* callThinkActOrAnswer({
       prepare,
       reproject: (window) => toLLMMessages(requestAt(projectedState, { ...profile, explicitNumCtx: window }).request.messages),
-      requestTail: messagesForRequest.slice(conversationMessages.length),
+      requestTail: guidanceTail,
     }, planProactiveActOrAnswer(prepare, actOrAnswer));
     const firstStream = firstCall.stream;
     if (firstStream._tag === "failed") return keepLedger(firstStream.state);

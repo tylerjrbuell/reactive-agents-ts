@@ -21,6 +21,7 @@ import { isInputRead, isTargetWritten } from "../verify/post-conditions.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import { isThinkGuardId, repetitionBackstopCalls, type GuardId, type IterationGuardId, type ResolvedHarness, type ThinkGuardId } from "../../../harness-config.js";
 import { toolResultBudget } from "../attend/tool-formatting.js";
+import { FILE_WRITE_TOOLS, WORKSPACE_MUTATING_TOOLS, declaresWrite, isExecutionTool, isWorkspaceWrite } from "./workspace-writes.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -160,10 +161,28 @@ const TARGET_ARG_KEYS = ["path", "file", "target", "url", "id", "command"] as co
  *  that matters is the subcommand (`repo view` vs `repo log`), not the whole
  *  string — two calls varying only their trailing positional/flag args (e.g.
  *  `keep notes get x` vs `keep notes get y`) are the SAME unit of work, not
- *  distinct targets, and must still hit the repetition ceiling. */
-function commandTargetValue(key: string, value: string): string {
+ *  distinct targets, and must still hit the repetition ceiling. `shell-execute`
+ *  is the exception: its whole command (leading `cd <dir> &&` stripped) is the
+ *  target. */
+function commandTargetValue(toolName: string, key: string, value: string): string {
   if (key !== "command") return value;
-  return value.trim().split(/\s+/).slice(0, 2).join(" ");
+  const command = stripLeadingCd(value.trim().replace(/\s+/g, " "));
+  // A shell command is a whole program, not one CLI's subcommand: `cd /proj &&
+  // npm run typecheck` and `cd /proj && npx vite build` are different work.
+  // Keying it by its first two tokens made every `cd <dir> && ...` one target
+  // and refused build/check commands mid-task (qwen4 runs 01M944NA6E4K7SHCGR86P7MJV8,
+  // 01M94MFFH1JD5776P8D9YW0XMR).
+  if (toolName === "shell-execute") return command;
+  return command.split(" ").slice(0, 2).join(" ");
+}
+
+/** A leading `cd <dir> &&` / `cd <dir>;` only sets the directory; the work is what follows. */
+const LEADING_CD = /^cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*/;
+
+function stripLeadingCd(command: string): string {
+  let rest = command;
+  while (LEADING_CD.test(rest)) rest = rest.replace(LEADING_CD, "");
+  return rest === "" ? command : rest;
 }
 
 /**
@@ -186,7 +205,7 @@ function targetSignature(toolName: string, args: Record<string, unknown> | undef
   }
   const targetKey = TARGET_ARG_KEYS.find((k) => typeof args?.[k] === "string");
   if (!targetKey) return undefined;
-  return commandTargetValue(targetKey, args![targetKey] as string);
+  return commandTargetValue(toolName, targetKey, args![targetKey] as string);
 }
 
 function hasDistinctTarget(tc: ToolCallSpec, state: KernelState): boolean {
@@ -242,17 +261,6 @@ function hasDistinctArguments(tc: ToolCallSpec, state: KernelState): boolean {
   return true;
 }
 
-/**
- * True when the tool DECLARED that its call changes something outside the run
- * (`effect: "write"` or `mutatesExternalState: true` on its schema). Never
- * guessed from the tool's name: a name-word list (`send`, `create`, `update`,
- * ...) refused distinct calls to any tool so named, and spared writes named
- * otherwise (guard no-harm audit 2026-12-02, F2).
- */
-function declaresWrite(input: KernelInput, name: string): boolean {
-  const schema = (input.allToolSchemas ?? input.availableToolSchemas ?? []).find((t) => t.name === name);
-  return schema !== undefined && (schema.effect === "write" || schema.mutatesExternalState === true);
-}
 
 /** Canonical identity of one call: tool name plus canonical arguments. */
 const callSignature = (name: string, args: unknown): string =>
@@ -455,20 +463,37 @@ export const availableToolGuard: Guard = (tc, _state, input) => {
   };
 };
 
-/** Tools whose success changes the workspace a later identical call would observe. */
-const WORKSPACE_MUTATING_TOOLS: ReadonlySet<string> = new Set([
-  "file-write",
-  "file-edit",
-  "shell-execute",
-  "code-execute",
-]);
-
-/** True when a mutating call that ran and succeeded sits after step `afterIdx`. */
-function mutatedSince(state: KernelState, afterIdx: number): boolean {
+/** True when a workspace write (`isWorkspaceWrite`, workspace-writes.ts) ran and succeeded after step `afterIdx`. */
+function mutatedSince(state: KernelState, input: KernelInput, afterIdx: number): boolean {
   return ranActions(state.steps).some(({ step, index }) => {
     if (index <= afterIdx) return false;
     const name = (step.metadata?.toolCall as { name?: string } | undefined)?.name;
-    if (!name || !WORKSPACE_MUTATING_TOOLS.has(name)) return false;
+    if (!name || !isWorkspaceWrite(input, name)) return false;
+    return observationForAction(state.steps, index)?.metadata?.observationResult?.success === true;
+  });
+}
+
+/**
+ * True when `tc` is an execution call (shell / code) identical to one that ran
+ * (any outcome) and a file write succeeded after the latest such run: the model
+ * changed the workspace and re-runs its check, the fix-and-verify loop. Only a
+ * file write counts: another shell command in between does not, so alternating
+ * identical commands with no edit stays refused (qwen4 run 01M944NA6E4K7SHCGR86P7MJV8:
+ * `npm run typecheck` after two file-edits was refused).
+ */
+function verificationRerun(tc: ToolCallSpec, state: KernelState): boolean {
+  if (!isExecutionTool(tc.name)) return false;
+  const sig = callSignature(tc.name, tc.arguments);
+  let latest = -1;
+  for (const { step, index } of ranActions(state.steps)) {
+    const stepTc = step.metadata?.toolCall as { name?: string; arguments?: unknown } | undefined;
+    if (stepTc?.name === tc.name && callSignature(stepTc.name, stepTc.arguments) === sig) latest = index;
+  }
+  if (latest < 0) return false;
+  return ranActions(state.steps).some(({ step, index }) => {
+    if (index <= latest) return false;
+    const name = (step.metadata?.toolCall as { name?: string } | undefined)?.name;
+    if (!name || !FILE_WRITE_TOOLS.has(name)) return false;
     return observationForAction(state.steps, index)?.metadata?.observationResult?.success === true;
   });
 }
@@ -493,16 +518,17 @@ export const duplicateGuard: Guard = (tc, state, input) => {
   if (prior === undefined) return { pass: true };
   // Workspace epoch: a successful mutating call after the prior result makes it
   // stale (re-running tests after writing the test file), so the call executes.
-  if (mutatedSince(state, prior.index)) return { pass: true };
-  return replayOutcome(tc, state, input, prior, "duplicate_guard", "");
+  if (mutatedSince(state, input, prior.index)) return { pass: true };
+  return replayOutcome(tc, state, input, prior, "duplicate_guard");
 };
 
 /**
  * The cached replay of an earlier successful identical call: its result (the
  * full stored copy when it was compacted) plus the `Already done` note naming
- * the work still outstanding. `staleNote` is appended when the workspace
- * changed after that result. Shared by `duplicateGuard` and the repetition
- * guard's identical-repeat path (one home for the replay).
+ * the work still outstanding. Only replayed while the workspace is unchanged
+ * since that result (both callers run the call fresh after a write). Shared by
+ * `duplicateGuard` and the repetition guard's identical-repeat path (one home
+ * for the replay).
  */
 function replayOutcome(
   tc: ToolCallSpec,
@@ -510,7 +536,6 @@ function replayOutcome(
   input: KernelInput,
   prior: { readonly obs: ReasoningStep; readonly index: number },
   guard: string,
-  staleNote: string,
 ): GuardOutcome {
   const priorObs = prior.obs;
   const priorIdx = prior.index;
@@ -568,7 +593,7 @@ function replayOutcome(
     if (full.length <= toolResultBudget("recall", 0, input.contextProfile?.maxTokens)) replayed = full;
     else storedNote = ` The full result is stored: read it with recall("${storedKey}", full: true).`;
   }
-  const replayNote = ` Already fetched at step ${priorIdx + 1}; this is that result.${staleNote}`;
+  const replayNote = ` Already fetched at step ${priorIdx + 1}; this is that result.`;
   const dupContent = `${replayed} [${DUPLICATE_REFUSAL_TAG}${replayNote}${storedNote} ${nextHint}]`;
 
   return {
@@ -621,6 +646,10 @@ export const sideEffectGuard: Guard = (tc, state, input) => {
 export const repetitionGuard: Guard = (tc, state, input) => {
   if (META_TOOL_NAMES.has(tc.name)) return { pass: true };
   if (isDelegationTool(tc.name)) return { pass: true };
+  // Re-running a check after a file write is verification, not repetition. It
+  // comes before the failed-resend backstop: a typecheck that failed, then an
+  // edit, then the same typecheck is the fix-and-verify loop.
+  if (verificationRerun(tc, state)) return { pass: true };
 
   // A failed call is a failed attempt, not a repeat: it neither counts toward the
   // ceiling nor feeds the no-yield streak (`resultHistory`), so a model correcting
@@ -744,11 +773,15 @@ export const repetitionGuard: Guard = (tc, state, input) => {
   // succeeded is answered with that result, marked as possibly out of date,
   // never refused empty. Writes are excluded: replaying "written" for a write
   // that must run again would claim work that did not happen.
+  // A workspace write after that result makes it stale, so the call runs fresh
+  // (the epoch rule `duplicateGuard` applies). Replaying it served a file-read
+  // of src/agent.ts its pre-edit content after a successful file-edit, and the
+  // model redid the edit (qwen4 run 01M94N20KBZXPEPF9SWPAXRF0A, iterations 6-9).
   if (!WORKSPACE_MUTATING_TOOLS.has(tc.name) && !declaresWrite(input, tc.name)) {
     const prior = latestSucceededIdentical(tc, state);
     if (prior !== undefined) {
-      const stale = mutatedSince(state, prior.index) ? " A write ran after it, so it may be out of date." : "";
-      return replayOutcome(tc, state, input, prior, "repetition_guard", stale);
+      if (mutatedSince(state, input, prior.index)) return { pass: true };
+      return replayOutcome(tc, state, input, prior, "repetition_guard");
     }
   }
 
@@ -781,7 +814,11 @@ export const repetitionGuard: Guard = (tc, state, input) => {
         const actual = successfulCounts[t] ?? 0;
         return `${t} (${actual}/${needed} calls done)`;
       }).join(", ")}. Do that now instead of repeating ${tc.name}.`
-    : " Use final-answer if you already have what you need; otherwise try a different tool or different arguments.";
+    : isExecutionTool(tc.name)
+      // A refused build/check command is mid-task work: name the way on, not
+      // a final answer (qwen4 runs 01M944NA6E4K7SHCGR86P7MJV8, 01M94MFFH1JD5776P8D9YW0XMR).
+      ? " Run a different command, or change a file first and then re-run this one."
+      : " Use final-answer if you already have what you need; otherwise try a different tool or different arguments.";
   const stallSuffix = stalledRequirement && feedsStall
     ? ` The harness has shown you everything it has on requirement "${stalledRequirement[0]}"; this line of evidence is exhausted.`
     : "";

@@ -27,7 +27,7 @@
  * renderer as its oracle). Deterministic (golden rule 5): no LLM, no clock.
  */
 import { Effect } from "effect";
-import { estimateTokenCount } from "@reactive-agents/llm-provider";
+import { estimateTokenCount, messageContentToString, type LLMMessage } from "@reactive-agents/llm-provider";
 import type { TextPart } from "@reactive-agents/core";
 import type { PendingSignalRef } from "./signal-ledger.js";
 import type { ToolRecoveryDecision } from "./tool-recovery.js";
@@ -252,6 +252,57 @@ export function guidanceBlockParts(lines: readonly string[]): readonly TextPart[
     { type: "text", text: "Guidance:\n" },
     ...lines.map((s, i): TextPart => ({ type: "text", text: `${i === 0 ? "" : "\n"}- ${s}` })),
   ];
+}
+
+/**
+ * The label that opens every harness-written user-role message (the standing
+ * frame in the request tail, the `Guidance:` block). Both ride as role `user`
+ * (chat templates need it; the system prompt stays byte-stable for the prompt
+ * cache), so without a label models read them as the human speaking: qwen4 run
+ * 01M94N20KBZXPEPF9SWPAXRF0A thought "The user repeated the question" and "The
+ * user is requesting completion" on 7 of 24 turns. One stable line, the same
+ * for every model; the block headers below it keep their bytes, so consumers
+ * matching `^Guidance:` / `^Outstanding requirements:` per line still match.
+ * Kept short (owner decision 2026-12-05): it rides once per turn, about 8
+ * tokens; `joinRequestTail` keeps it to one per turn.
+ */
+export const HARNESS_STATUS_LABEL = "[Harness status; not the user]";
+
+/** `text` as a harness-written user-role message: the label line, then the text. */
+export const asHarnessStatus = (text: string): string => `${HARNESS_STATUS_LABEL}\n${text}`;
+
+const LABEL_LINE = `${HARNESS_STATUS_LABEL}\n`;
+
+/** True when `thread` ends with a user message that already carries the harness-status label (the request tail). */
+export const endsWithHarnessStatus = (thread: readonly LLMMessage[]): boolean => {
+  const last = thread[thread.length - 1];
+  return last?.role === "user" && messageContentToString(last.content).includes(HARNESS_STATUS_LABEL);
+};
+
+/**
+ * THE place the turn's trailing harness messages meet the thread: append the
+ * request-only `tail` (the Guidance message, a forced tool line) to `thread`.
+ * One harness-status message per turn, labelled once: when the thread already
+ * ends with the labelled request tail (the standing frame, alone or merged into
+ * the task message) and the tail opens with a labelled message, that message
+ * joins the trailing one without its label. Otherwise the tail is appended as
+ * is. Section bytes (`Outstanding requirements:`, `Guidance:`) are unchanged.
+ */
+export function joinRequestTail(thread: readonly LLMMessage[], tail: readonly LLMMessage[]): LLMMessage[] {
+  const [head, ...rest] = tail;
+  const last = thread[thread.length - 1];
+  if (
+    head === undefined || last === undefined || last.role !== "user" ||
+    head.role !== "user" || typeof head.content !== "string" || !head.content.startsWith(LABEL_LINE) ||
+    !endsWithHarnessStatus(thread)
+  ) {
+    return [...thread, ...tail];
+  }
+  const body = `\n\n${head.content.slice(LABEL_LINE.length)}`;
+  const content = typeof last.content === "string"
+    ? `${last.content}${body}`
+    : [...last.content, { type: "text" as const, text: body }];
+  return [...thread.slice(0, -1), { ...last, content }, ...rest];
 }
 
 /** THE renderer: every guidance kind reaches the model through here. */

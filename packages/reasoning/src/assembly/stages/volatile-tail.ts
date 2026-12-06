@@ -1,6 +1,8 @@
 import type { AssemblyCtx } from "../assembly-ctx.js";
 import { pushStage, recordContextParts } from "../trace.js";
 import { renderStandingFrame, type StandingFrameSection } from "../standing-frame.js";
+import { asHarnessStatus } from "../../kernel/state/guidance-channel.js";
+import { ownRowsOpen } from "../../kernel/capabilities/reflect/checklist-reminder.js";
 
 /**
  * F10 — put per-iteration content where it cannot break the cache.
@@ -42,6 +44,7 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
     assessment: c.assessment,
     longHorizon: c.longHorizon,
     ...(c.toolsWithheld ? { toolsWithheld: true } : {}),
+    ...(ownRowsOpen(c.ledger) ? { holdAnswer: true } : {}),
   });
 
   const parts: string[] = [];
@@ -65,7 +68,9 @@ export const volatileTailStage = (c: AssemblyCtx): AssemblyCtx => {
   // Section texts carry a leading blank line so they read as their own block
   // inside the system prompt. At the head of a message that leading newline is
   // just noise, so it is stripped; every byte after it is unchanged.
-  const text = parts.join("\n").replace(/^\n+/, "");
+  // The tail is harness-written: it opens with the harness-status label so a
+  // model does not read it as the user speaking (guidance-channel.ts).
+  const text = asHarnessStatus(parts.join("\n").replace(/^\n+/, ""));
   const messages = appendToTail(c.messages, text);
 
   return {

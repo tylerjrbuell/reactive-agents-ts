@@ -77,6 +77,7 @@ import {
   UNSTATED_OVERFLOW,
 } from "./context-overflow-retry.js";
 import { transitionState } from "../../state/kernel-state.js";
+import { joinRequestTail } from "../../state/guidance-channel.js";
 
 /** The same error class is retried at most this many times in a row. */
 export const MAX_SAME_CLASS_STREAK = 2;
@@ -245,7 +246,7 @@ export interface ThinkCallParams {
   readonly prepare: PrepareThinkGatewayCallParams;
   /** Re-project the conversation thread through `project()` at `window` tokens. */
   readonly reproject: (window: number) => LLMMessage[];
-  /** Request-only messages that ride after the projected thread (the guidance tail). */
+  /** Request-only messages that ride after the projected thread (the guidance tail), joined by `joinRequestTail`. */
   readonly requestTail: readonly LLMMessage[];
 }
 
@@ -351,7 +352,7 @@ export function callThinkWithRecovery(params: ThinkCallParams) {
         ledger.shrinkSpent = true;
         const overflow = contextOverflowOf(stream.cause) ?? UNSTATED_OVERFLOW;
         const window = overflowRetryWindow(context.profile, overflow, failure.errorClass);
-        messagesForRequest = [...params.reproject(window), ...params.requestTail];
+        messagesForRequest = joinRequestTail(params.reproject(window), params.requestTail);
         compaction = {
           ...overflow,
           retryWindow: window,

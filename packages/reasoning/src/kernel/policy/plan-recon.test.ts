@@ -17,6 +17,7 @@ import type { KernelInput, KernelRunOptions } from "../state/kernel-state.js";
 import { evaluateToolPolicy, toolPolicyFromInput } from "../capabilities/act/tool-observe.js";
 import { resolveHarnessConfig } from "../../harness-config.js";
 import { PLAN_POSTURE_GUIDANCE } from "./run-posture.js";
+import { HARNESS_STATUS_LABEL } from "../state/guidance-channel.js";
 import { planToolCatalogLine } from "./plan-steps.js";
 import {
   PLAN_ASK_GUIDANCE,
@@ -103,8 +104,14 @@ const run = (turns: Turns, input: KernelInput, posture: "plan" | "execute" = "pl
     ),
   );
 
+// The Guidance block rides inside the turn's one harness-status message (after
+// the label line, and after the standing frame when there is one), always last.
+const guidanceBlock = (s: string): string => {
+  const at = s.search(/^Guidance:/m);
+  return at < 0 || !s.includes(HARNESS_STATUS_LABEL) ? "" : s.slice(at);
+};
 const guidanceOf = (ex: Exchange): string =>
-  ex.messages.filter((m) => m.role === "user" && m.content.startsWith("Guidance:")).map((m) => m.content).join("\n");
+  ex.messages.filter((m) => m.role === "user" && guidanceBlock(m.content) !== "").map((m) => guidanceBlock(m.content)).join("\n");
 const findings = (pass: Awaited<ReturnType<typeof run>>["pass"]) =>
   (pass.state.ledger ?? []).flatMap((e) => (e.kind === "plan-finding" ? [e] : []));
 const obsOf = (pass: Awaited<ReturnType<typeof run>>["pass"], tool: string) =>

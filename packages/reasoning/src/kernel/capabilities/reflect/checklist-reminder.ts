@@ -110,6 +110,19 @@ export function ownItems(ledger: RunLedger | undefined): readonly AdvisoryItem[]
   return foldAdvisory(own);
 }
 
+/**
+ * True while the model's own todo list has an open row (pending or in
+ * progress): the run is still working by its own account. The one predicate
+ * that holds back "finish now" pushes mid-task: the completion nudge
+ * (act/conversation-assembly.ts) and the `[answer]` line of the standing frame's
+ * outstanding requirements (assembly/standing-frame.ts). qwen4 runs
+ * 01M93JJ61V60W6R6ZC0BMJ4245 and 01M94N20KBZXPEPF9SWPAXRF0A read both as an
+ * order to stop with rows still open.
+ */
+export function ownRowsOpen(ledger: RunLedger | undefined): boolean {
+  return ownItems(ledger).some((i) => i.status === "pending" || i.status === "in_progress");
+}
+
 export interface ChecklistReminderStep {
   readonly reminder?: string;
   readonly signalLedger?: SignalLedger;

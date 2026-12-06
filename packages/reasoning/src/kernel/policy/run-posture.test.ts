@@ -17,6 +17,7 @@ import type { KernelInput, KernelRunOptions } from "../state/kernel-state.js";
 import { evaluateToolPolicy } from "../capabilities/act/tool-observe.js";
 import { resolveHarnessConfig } from "../../harness-config.js";
 import { FOLLOW_PLAN_GUIDANCE } from "./plan-steps.js";
+import { HARNESS_STATUS_LABEL } from "../state/guidance-channel.js";
 import { PLAN_TASK_FRAME } from "./plan-task-frame.js";
 import {
   PLAN_POSTURE_GUIDANCE,
@@ -24,6 +25,13 @@ import {
   POSTURE_APPLIED_GUARD,
   blockedPostureCalls,
 } from "./run-posture.js";
+
+// The Guidance block rides inside the turn's one harness-status message (after
+// the label line, and after the standing frame when there is one), always last.
+const guidanceBlock = (s: string): string => {
+  const at = s.search(/^Guidance:/m);
+  return at < 0 || !s.includes(HARNESS_STATUS_LABEL) ? "" : s.slice(at);
+};
 
 const SCHEMAS = [
   { name: "crypto-price", description: "price", parameters: [{ name: "coin", type: "string", required: true }] },
@@ -175,10 +183,10 @@ describe("run posture: plan (kernel) — planning meta tools only, durable check
       expect(ex.toolSchemaNames.every((n) => PLAN_POSTURE_TOOLS.has(n))).toBe(true);
       expect(ex.toolSchemaNames).not.toContain("crypto-price");
       expect(ex.toolSchemaNames).not.toContain("file-write");
-      const userGuidance = ex.messages.filter((m) => m.role === "user" && m.content.startsWith("Guidance:"));
+      const userGuidance = ex.messages.filter((m) => m.role === "user" && guidanceBlock(m.content) !== "");
       expect(userGuidance.length).toBe(1);
       // The default-on tool catalog may follow the one posture line.
-      expect(userGuidance[0]?.content.startsWith(`Guidance:\n- ${PLAN_POSTURE_GUIDANCE}`)).toBe(true);
+      expect(guidanceBlock(userGuidance[0]?.content ?? "").startsWith(`Guidance:\n- ${PLAN_POSTURE_GUIDANCE}`)).toBe(true);
     }
     // No execute-oriented nudge anywhere in what the model was shown.
     const everything = exchanges.flatMap((e) => e.messages.map((m) => m.content)).join("\n");
@@ -270,7 +278,7 @@ describe("run posture: plan (kernel) — planning meta tools only, durable check
     const guidanceOf = async (harness: KernelInput["harness"]) => {
       const { events } = await run([SUMMARY], "plan", baseInput({ ...(harness ? { harness } : {}) }));
       const ex = events.find((e) => e._tag === "LLMExchangeEmitted") as Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }>;
-      return ex.messages.filter((m) => m.role === "user" && m.content.startsWith("Guidance:")).map((m) => m.content);
+      return ex.messages.filter((m) => m.role === "user" && guidanceBlock(m.content) !== "").map((m) => guidanceBlock(m.content));
     };
     const off = await guidanceOf(resolveHarnessConfig({ planToolCatalog: false }));
     expect(off).toEqual([`Guidance:\n- ${PLAN_POSTURE_GUIDANCE}`]);
@@ -288,7 +296,7 @@ describe("run posture: plan (kernel) — planning meta tools only, durable check
     const guidanceOf = async (posture: "plan" | undefined, over: Partial<KernelInput>) => {
       const { events } = await run([SUMMARY], posture, baseInput({ harness: resolveHarnessConfig(), ...over }));
       const ex = events.find((e) => e._tag === "LLMExchangeEmitted") as Extract<AgentEvent, { _tag: "LLMExchangeEmitted" }>;
-      return ex.messages.filter((m) => m.role === "user" && m.content.startsWith("Guidance:")).map((m) => m.content).join("\n");
+      return ex.messages.filter((m) => m.role === "user" && guidanceBlock(m.content) !== "").map((m) => guidanceBlock(m.content)).join("\n");
     };
     const g = await guidanceOf("plan", {
       availableToolSchemas: [{ name: "todo", description: "checklist", parameters: [] }],

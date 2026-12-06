@@ -162,9 +162,11 @@ export function buildContextAttribution(
   }
   wireMessages.forEach((m, i) => {
     let text = messageContentToString(m.content);
-    if (i === last && a.guidanceText !== null && m.role === "user" && text === a.guidanceText) {
-      add("guidance", text);
-      return;
+    if (i === last && a.guidanceText !== null && m.role === "user" && text.endsWith(a.guidanceText)) {
+      add("guidance", a.guidanceText);
+      // Folded into the labelled request tail (guidance-channel.ts joinRequestTail): the rest is that message.
+      if (text === a.guidanceText) return;
+      text = text.slice(0, text.length - a.guidanceText.length);
     }
     if (i === frameAt) text = text.replace(a.standingFrame, "");
     if (m.role === "tool" || hasToolResultBlock(m)) add("tool-results", text);

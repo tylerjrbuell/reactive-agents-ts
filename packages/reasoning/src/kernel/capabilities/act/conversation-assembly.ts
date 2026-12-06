@@ -38,6 +38,7 @@ import { evidenceOfSteps } from "../../ledger/step-projection.js";
 import { refusedCallsOfTurn, refusalResults } from "../decide/tool-call-refusals.js";
 import { isFailedToolObservation } from "../../utils/observation-helpers.js";
 import { toolResultMessageContent } from "./tool-result-content.js";
+import { ownRowsOpen } from "../reflect/checklist-reminder.js";
 const REQUIRED_TOOLS_SATISFIED_PREFIX = "Required tool calls are satisfied";
 
 /** Observation is a compressed preview that points at scratchpad storage — model must recall before synthesizing. */
@@ -241,11 +242,16 @@ function assembleConversationBase(args: {
   // without touching the missing-required-tools mandatory push above, which
   // still only fires when a real contract exists.
   const hasNoContractButUsedTools = reqTools.length === 0 && usedSoFar.length > 0;
+  // Held while the model's own todo rows are open: "give your final answer now"
+  // after the first tool round ended a run with 3 of its 4 rows unresolved
+  // (qwen4 run 01M93JJ61V60W6R6ZC0BMJ4245). Not marked sent, so it fires once
+  // the rows are closed; the todo wrap-up turn covers a finish with rows open.
+  const rowsOpen = ownRowsOpen(state.ledger);
   if (reqTools.length > 0 || hasNoContractButUsedTools) {
     const hasMultiQuantity = Object.values(reqQuantities ?? {}).some((n) => n > 1);
     const alreadySentCompletion = state.meta.completionNudgeSent === true;
 
-    if (!alreadySentCompletion) {
+    if (!alreadySentCompletion && !rowsOpen) {
       const overflowPreview = toolResultMessages.some(
         (m) => observationReferencesStoredOverflow(contentText(m.content)),
       );
@@ -266,7 +272,7 @@ function assembleConversationBase(args: {
     }
 
     // Completion gate already sent but this turn had errors — nudge to retry or finish.
-    if (hasMultiQuantity) {
+    if (hasMultiQuantity && alreadySentCompletion) {
       const thisRoundHadErrors = newStepsThisTurn.some(isFailedToolObservation);
       if (thisRoundHadErrors) {
         const retryText = "One or more tool calls above failed. If you used a wrong tool name, retry with the correct tool name shown in the system prompt. If you have enough data, give your FINAL ANSWER now.";

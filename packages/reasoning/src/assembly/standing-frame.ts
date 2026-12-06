@@ -69,6 +69,15 @@ export interface StandingFrameInput {
    * a call directive with nothing callable contradicts the plain-text instruction.
    */
   readonly toolsWithheld?: boolean;
+  /**
+   * The run is still working by its own account (the model's todo list has an
+   * open row, `ownRowsOpen`). The answer requirement (`question-answered`) is
+   * then left out of the outstanding section: only the final answer satisfies
+   * it, so reciting it every turn read as "finish now" mid-task (qwen4 run
+   * 01M94N20KBZXPEPF9SWPAXRF0A). Other requirements still show; the exit
+   * gate's answer floor is unchanged.
+   */
+  readonly holdAnswer?: boolean;
 }
 
 // ─── Render profiles keyed by run phase (spec §3) ─────────────────────────────
@@ -253,7 +262,8 @@ export function renderStandingFrame(input: StandingFrameInput): StandingFrame {
     const byId = new Map(input.contract.requirements.map((r) => [r.id, r]));
     const items = ids
       .map((id) => byId.get(id))
-      .filter((r): r is NonNullable<typeof r> => r !== undefined);
+      .filter((r): r is NonNullable<typeof r> => r !== undefined)
+      .filter((r) => !(input.holdAnswer === true && r.kind === "question-answered"));
     if (items.length > 0) {
       const shown = items.slice(0, MAX_OUTSTANDING_ITEMS);
       const more = items.length - shown.length;
