@@ -827,6 +827,15 @@ export function executeNativeToolCall(
             .replace(/✓ Preview (?:covers|includes)[^\n]*/g, "")
             .replace(/\n{3,}/g, "\n\n")
             .trim();
+          // A cut preview keeps ONE way to the rest (`CompressResult.continuation`;
+          // trace 01M94N20KBZXPEPF9SWPAXRF0A: with no key the model re-read files
+          // through code-execute). `recall` is named only when it is in the toolbox.
+          if (compressed.continuation !== undefined && storedKey !== undefined) {
+            content +=
+              config.exposedToolNames?.has("recall") === true
+                ? `\n[preview only; full result stored as "${storedKey}". Read the rest with ${compressed.continuation}]`
+                : `\n[preview only; full result stored as "${storedKey}"]`;
+          }
         }
 
         // The tool's own report that nothing ran (open-work.ts owes no work for it).

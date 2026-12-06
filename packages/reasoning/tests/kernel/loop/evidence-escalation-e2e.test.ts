@@ -12,7 +12,7 @@
 // render under the base budget, then reads the ACTUAL rendered `tool_result`
 // content the model received on each turn — the observable, not a computed
 // intermediate.
-import { describe, it, expect } from "bun:test";
+import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { Effect, Layer } from "effect";
 import { LLMService, TestLLMService } from "@reactive-agents/llm-provider";
 import type { LLMMessage } from "@reactive-agents/llm-provider";
@@ -112,6 +112,20 @@ async function driveRun() {
 }
 
 describe("Evidence Escalation — real loop (FM-17 layers 1-3)", () => {
+  // Escalation widens a ref the per-result cap cut. With window headroom an
+  // older result renders whole and nothing is cut (result-headroom.ts), so the
+  // cap is pinned at the mid-tier value (1200, the explicit override path) to
+  // keep the base-budget cut this test drives.
+  let prevBudget: string | undefined;
+  beforeAll(() => {
+    prevBudget = process.env.RA_TOOL_RESULT_BUDGET_CHARS;
+    process.env.RA_TOOL_RESULT_BUDGET_CHARS = "1200";
+  });
+  afterAll(() => {
+    if (prevBudget === undefined) delete process.env.RA_TOOL_RESULT_BUDGET_CHARS;
+    else process.env.RA_TOOL_RESULT_BUDGET_CHARS = prevBudget;
+  });
+
   it("PRECONDITION: the task compiles an enumeration-hinted answer requirement", () => {
     const contract = compileRunContract(TASK);
     const answer = contract.requirements.find((r) => r.id === "answer");

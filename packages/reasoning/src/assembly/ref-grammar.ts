@@ -56,11 +56,11 @@ export type RecallMode = "full" | "segment";
  * `recall("…")` pointer the projector puts into a prompt comes from here, so the
  * gate matcher below always matches it (round-trip invariant).
  *   - "full"    → `recall("<ref>", full: true)`
- *   - "segment" → `recall("<ref>", start: 0, maxChars: 2000)`
+ *   - "segment" → `recall("<ref>", start: <start>, maxChars: 2000)` (start defaults to 0)
  */
-export const renderRecallHint = (ref: string, mode: RecallMode = "full"): string =>
+export const renderRecallHint = (ref: string, mode: RecallMode = "full", start = 0): string =>
   mode === "segment"
-    ? `recall("${ref}", start: 0, maxChars: 2000)`
+    ? `recall("${ref}", start: ${start}, maxChars: 2000)`
     : `recall("${ref}", full: true)`;
 
 /**
@@ -76,8 +76,10 @@ export const recallHintIfCallable = (
   ref: string,
   mode: RecallMode,
   recallCallable: boolean,
+  /** "segment" only: the char offset the read starts at (where shown text ended). */
+  start = 0,
 ): string | undefined =>
-  recallCallable && isRecallableRef(ref) ? renderRecallHint(ref, mode) : undefined;
+  recallCallable && isRecallableRef(ref) ? renderRecallHint(ref, mode, start) : undefined;
 
 /**
  * Prefix of the harness compaction stub (compaction.ts). The stub is a `user`

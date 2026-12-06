@@ -43,8 +43,19 @@ export interface ResolvedCapability {
    * linearly across iters. Separating "total recency" from "per-result cap"
    * recovers the legacy compression invariant without re-introducing the
    * legacy code path. Env override: `RA_TOOL_RESULT_BUDGET_CHARS`.
+   *
+   * Since 2026-12-05 the tier value is a floor for context PRESSURE: an older
+   * result renders whole while the projected prompt fits the window minus the
+   * output reserve (`assembly/result-headroom.ts`), and is cut to this cap only
+   * when it would not.
    */
   readonly toolResultPreserveBudget: number;
+  /**
+   * `toolResultPreserveBudget` came from an explicit override
+   * (`toolResultBudgetChars` / `RA_TOOL_RESULT_BUDGET_CHARS`): it is then a fixed
+   * cap and window headroom never keeps an older result whole.
+   */
+  readonly toolResultBudgetPinned?: true;
 }
 
 const BUCKETS = [8192, 16384, 32768, 65536, 131072] as const;
@@ -112,14 +123,13 @@ export function resolveCapability(input: CapabilityInput): ResolvedCapability {
   // the legacy CONTEXT_PROFILES tier table so canonical project() collapses
   // raw tool results at the same threshold legacy curate() did.
   const envPreserve = h.toolResultBudgetChars;
-  const toolResultPreserveBudget =
-    envPreserve !== undefined && Number.isFinite(envPreserve) && envPreserve > 0
-      ? envPreserve
-      : TIER_TOOL_RESULT_PRESERVE[input.tier];
+  const pinned = envPreserve !== undefined && Number.isFinite(envPreserve) && envPreserve > 0;
+  const toolResultPreserveBudget = pinned ? envPreserve : TIER_TOOL_RESULT_PRESERVE[input.tier];
 
   return {
     ...input,
     recencyBudgetChars,
     toolResultPreserveBudget,
+    ...(pinned ? { toolResultBudgetPinned: true as const } : {}),
   };
 }

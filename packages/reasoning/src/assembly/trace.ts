@@ -13,6 +13,11 @@ export interface MessageTrace {
   readonly budget?: number;
   /** R4: the result_ref this message projects — the curator-decision target. */
   readonly ref?: string;
+  /**
+   * Rendered whole although it exceeds `budget`: the window had room for it
+   * (`result-headroom.ts`). `budget` is then the pressure floor, not a limit.
+   */
+  readonly headroom?: true;
 }
 
 /**

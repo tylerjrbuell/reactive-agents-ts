@@ -602,6 +602,12 @@ const SURFACED_RECALL_KEY = SURFACED_RECALL_REF;
  * `tool_result`, or the compaction stub (a `user` message that lists the
  * dropped results' recall pointers, truth item 3). An assistant turn merely
  * mentioning recall does not count.
+ *
+ * A tool result is `tool_result` in the projection and `tool` on the wire
+ * (`toLLMMessages`), and think.ts gates on the wire messages. Matching only
+ * `tool_result` hid recall on every think call while previews told the model to
+ * call it (trace 01M94N20KBZXPEPF9SWPAXRF0A: "hidden: recall-overflow gate" on
+ * all 25 calls, recall pointers in the window throughout).
  */
 export function recallKeyVisibleInWindow(
   windowMessages: readonly { readonly role: string; readonly content: unknown }[],
@@ -609,7 +615,9 @@ export function recallKeyVisibleInWindow(
   return windowMessages.some(
     (m) =>
       typeof m.content === "string" &&
-      (m.role === "tool_result" || (m.role === "user" && m.content.startsWith(COMPACTION_STUB_PREFIX))) &&
+      (m.role === "tool_result" ||
+        m.role === "tool" ||
+        (m.role === "user" && m.content.startsWith(COMPACTION_STUB_PREFIX))) &&
       SURFACED_RECALL_KEY.test(m.content),
   );
 }

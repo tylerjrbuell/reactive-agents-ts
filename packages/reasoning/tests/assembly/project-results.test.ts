@@ -108,7 +108,9 @@ describe("projectResults — full | preview+ref | cleared", () => {
       store,
       persona: { system: "" },
       tools: { schemas: [] },
-      systemPrompt: "",
+      // Window pressure: a system prompt filling the window leaves no headroom,
+      // so the older result takes the preserve floor (result-headroom.ts).
+      systemPrompt: "p ".repeat(cap.window * 2),
       messages: [],
       toolSchemas: [],
       trace: emptyTrace(cap),
@@ -352,7 +354,10 @@ describe("projectResults — a refused call never takes the latest-result slot",
   };
   const project = (state: KernelState) => {
     const input = fromKernelState(state, CONTEXT_PROFILES.local, { system: "" }, { schemas: [] }, "goal");
-    return projectResultsStage({ ...input, systemPrompt: "", messages: [], toolSchemas: [], trace: emptyTrace(input.capability) });
+    // Window pressure (a system prompt filling the window): an older result takes
+    // the preserve floor, so which result holds the latest slot stays observable.
+    const systemPrompt = "p ".repeat(input.capability.window * 2);
+    return projectResultsStage({ ...input, systemPrompt, messages: [], toolSchemas: [], trace: emptyTrace(input.capability) });
   };
 
   it("tool-gate refusal (refused: true) after a real result: the real result renders in full", () => {

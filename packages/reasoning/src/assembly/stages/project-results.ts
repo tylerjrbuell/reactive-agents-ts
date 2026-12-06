@@ -1,9 +1,10 @@
 import type { AssemblyCtx } from "../assembly-ctx.js";
 import type { AgentEvent } from "../event-log.js";
-import { pushStage, recordMessage, recordPairing } from "../trace.js";
-import { resolveHarnessConfig } from "../../harness-config.js";
+import { pushStage, recordMessage, recordPairing, type AssemblyTrace } from "../trace.js";
 import { offersRecall, offersWriteByRef } from "../result-store.js";
 import { contentChars } from "../content-chars.js";
+import { keepWithinHeadroom, textTokens, threadTokens, type CutResult } from "../result-headroom.js";
+import type { ProviderRequest } from "../types.js";
 import type { MessageContent } from "@reactive-agents/core";
 
 /**
@@ -23,20 +24,47 @@ import type { MessageContent } from "@reactive-agents/core";
  * model can summarize from the preview AND act on the full data by reference.
  * Full data stays recoverable system-side via the ResultStore.
  *
+ * Window headroom (trace 01M94N20KBZXPEPF9SWPAXRF0A): the older-result cap
+ * (`toolResultPreserveBudget`) is a floor for context pressure. While the
+ * projected prompt fits the window minus the output reserve, an older result
+ * the floor cut renders whole instead, newest first (`result-headroom.ts`). An
+ * explicit `toolResultBudgetChars` override pins the cap and turns this off.
+ *
  * Walks `log.events` in order (NOT byKind, which loses cross-kind ordering) so
  * turns are reconstructed faithfully.
  */
 export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
-  const h = c.harness ?? resolveHarnessConfig();
   const writeByRef = offersWriteByRef(c.tools.schemas);
   // Truth item 3: a preview's recall hint renders only when recall is offered.
   // When it does render, the recall-overflow gate sees it in the tool_result
   // and keeps recall callable, so hint and surface agree.
   const recallCallable = offersRecall(c.tools.schemas);
-  let messages = [...c.messages];
-  let trace = c.trace;
+
+  const first = renderThread(c, new Set(), writeByRef, recallCallable);
+  if (c.capability.toolResultBudgetPinned === true || first.cut.length === 0) return first.ctx;
+
+  // Headroom: the window minus the output reserve, the tool schemas and the
+  // system prompt, minus the thread as the floor rendered it. Same reserve and
+  // schema bill compaction uses (`messageLimitChars`), in estimated tokens.
+  const inputBudget = c.capability.window - c.capability.outputBudget - (c.tools.schemaTokens ?? 0);
+  const headroom = inputBudget - textTokens(c.systemPrompt) - threadTokens(first.ctx.messages);
+  const keepWhole = keepWithinHeadroom(first.cut, headroom);
+  return keepWhole.size === 0 ? first.ctx : renderThread(c, keepWhole, writeByRef, recallCallable).ctx;
+};
+
+/** One render of the thread. `keepWhole` names older results the window has room for. */
+function renderThread(
+  c: AssemblyCtx,
+  keepWhole: ReadonlySet<AgentEvent>,
+  writeByRef: boolean,
+  recallCallable: boolean,
+): { readonly ctx: AssemblyCtx; readonly cut: readonly CutResult<AgentEvent>[] } {
+  let messages: ProviderRequest["messages"] = [...c.messages];
+  let trace: AssemblyTrace = c.trace;
   let full = 0;
   let summarized = 0;
+  // Older results the floor cut, in thread order (the headroom candidates).
+  const cut: CutResult<AgentEvent>[] = [];
 
   // Aggregate escalation cap (2026-08-14): the per-ref escalation cap
   // (ESCALATION_FACTOR × MAX_ESCALATION_LEVEL below, ≈7x a ref's base budget)
@@ -84,6 +112,8 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
   //   • Older tool_results   → FULL if ≤ toolResultPreserveBudget (tight legacy
   //                            cap, tier-aware). Otherwise preview+ref so the
   //                            thread doesn't bloat with stale full payloads.
+  //                            Since 2026-12-05 that cap applies only under
+  //                            window pressure (see projectResultsStage).
   //
   // Phase-A 2026-06-02 measurement: a flat per-result preserve cap (legacy's
   // 4000-chars for local tier) regressed transcribe 100→0% and recall 100→33%
@@ -173,13 +203,16 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
       let budget = baseBudget;
       if (escalationLevel > 0) {
         const requestedExtra = Math.round(baseBudget * ESCALATION_FACTOR * escalationLevel);
+        // A ref kept whole still spends its grant, so every other ref's budget
+        // (and preview) matches the render the headroom was measured on.
         const grantedExtra = Math.max(0, Math.min(requestedExtra, aggregateEscalationCap - escalationCharsGranted));
         budget = baseBudget + grantedExtra;
         escalationCharsGranted += grantedExtra;
       }
       let content: string;
       let projection: "full" | "preview+ref";
-      if (fullText.length <= budget) {
+      const headroom = keepWhole.has(e);
+      if (fullText.length <= budget || headroom) {
         content = fullText;
         projection = "full";
         full++;
@@ -187,6 +220,7 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
         content = c.store.preview(e.ref, budget, { writeByRef, recallCallable });
         projection = "preview+ref";
         summarized++;
+        if (!isLatest) cut.push({ key: e, fullText, preview: content });
       }
       // Typed parts (Plan 9 Phase 4 stage E): media parts follow the projected text.
       const rendered: MessageContent = e.parts
@@ -204,6 +238,7 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
         rawChars: fullText.length,
         budget,
         ref: e.ref,
+        ...(headroom ? { headroom: true as const } : {}),
       });
     }
   }
@@ -213,5 +248,8 @@ export const projectResultsStage = (c: AssemblyCtx): AssemblyCtx => {
   if (unpairedCallIds.length > 0 || recoveredRefs.length > 0) {
     trace = recordPairing(trace, { unpairedCallIds, recoveredRefs });
   }
-  return { ...c, messages, trace: pushStage(trace, "projectResults", `${full} full, ${summarized} preview+ref`) };
-};
+  return {
+    ctx: { ...c, messages, trace: pushStage(trace, "projectResults", `${full} full, ${summarized} preview+ref`) },
+    cut,
+  };
+}

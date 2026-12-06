@@ -138,26 +138,51 @@ export class ResultStore {
     const fullText = renderValue(s.value, "bullets", { compact: true });
     if (fullText.length <= budgetChars) return fullText;
 
-    // H2: recall read-hint in the gate-matched vocabulary (see summarize()).
-    const pointer = s.recallable ? recallHintIfCallable(ref, "segment", opts?.recallCallable ?? true) : undefined;
-    const readHint = pointer !== undefined ? ` Re-read any section with ${pointer}.` : "";
-    const actHint = opts?.writeByRef
-      ? `act on the complete data by reference (e.g. ${WRITE_BY_REF_TOOL}(result_ref="${ref}", path)). `
-      : "";
-    const footer =
-      `\n\n[content truncated — ${fullText.length} chars total; full data held ` +
-      `system-side as result_ref="${ref}". Summarize from the sections shown above; ` +
-      actHint +
-      `Do not retype it.${readHint}]`;
-    const body = Math.max(0, budgetChars - footer.length);
-
     const lines = fullText.split("\n");
     const headingIdx = lines.reduce<number[]>((acc, l, i) => {
       if (/^#{1,6}\s/.test(l)) acc.push(i);
       return acc;
     }, []);
+    const skeleton = headingIdx.length >= 2;
+    // A head cut of a text value shows a prefix of the stored entry itself
+    // (renderValue returns a string unchanged), so the read that continues it
+    // is `recall(ref, start: <chars shown>)`. Trace 01M94N20KBZXPEPF9SWPAXRF0A:
+    // the hint said `start: 0` (a re-read of what was shown) and the model
+    // re-read files line by line through code-execute instead. Structured
+    // values render differently from the stored entry, so offsets would not
+    // line up: the hint reads them whole. A heading skeleton shows scattered
+    // sections, so it keeps the read-from-the-top section hint.
+    const contiguous = !skeleton && typeof s.value === "string";
+    const actHint = opts?.writeByRef
+      ? `act on the complete data by reference (e.g. ${WRITE_BY_REF_TOOL}(result_ref="${ref}", path)). `
+      : "";
+    const footerFrom = (start: number): string => {
+      // H2: recall read-hint in the gate-matched vocabulary (see summarize()).
+      const mode = skeleton || contiguous ? "segment" : "full";
+      const pointer = s.recallable
+        ? recallHintIfCallable(ref, mode, opts?.recallCallable ?? true, contiguous ? start : 0)
+        : undefined;
+      const readHint =
+        pointer === undefined
+          ? ""
+          : skeleton
+            ? ` Re-read any section with ${pointer}.`
+            : contiguous
+              ? ` Read the rest with ${pointer}.`
+              : ` Read it whole with ${pointer}.`;
+      return (
+        `\n\n[content truncated — ${fullText.length} chars total; full data held ` +
+        `system-side as result_ref="${ref}". Summarize from the sections shown above; ` +
+        actHint +
+        `Do not retype it.${readHint}]`
+      );
+    };
+    // Size the body against a footer whose offset has at least as many digits
+    // as the real one (body < budgetChars), so the final footer never outgrows it.
+    const body = Math.max(0, budgetChars - footerFrom(budgetChars).length);
+    const footer = footerFrom(body);
 
-    if (headingIdx.length >= 2) {
+    if (skeleton) {
       // Prefer heading + lead line; degrade to headings-only; then hard slice.
       const withLead = headingIdx
         .map((i) => {

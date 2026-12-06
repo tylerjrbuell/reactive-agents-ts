@@ -75,7 +75,9 @@ function make30IterState(): KernelState {
 
 const persona = { system: "You are a long-horizon research agent." };
 const tools = { schemas: [{ name: "recall" }] as readonly unknown[] };
-const profile = CONTEXT_PROFILES.mid;
+// An 8K window: the ~16K-char iter-3 fact does not fit beside the thread, so the
+// projector cuts it to preview+ref (with room it renders whole, result-headroom.ts).
+const profile = { ...CONTEXT_PROFILES.mid, maxTokens: 8192 };
 
 describe("iteration-30 read-back — iter-3 fact resolvable at iter 30 via the ONE grammar", () => {
   it("the fact stored at iteration 3 survives to iteration 30 in the store", () => {

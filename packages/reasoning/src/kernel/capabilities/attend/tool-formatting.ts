@@ -438,7 +438,18 @@ export function rankToolsByRelevance(
 export interface CompressResult {
   content: string;
   stored?: { key: string; value: string };
+  /**
+   * The `recall` call that returns what the preview left out, derived from the
+   * stored value's shape (next line, next array item, or the whole entry).
+   * Present only when the preview is partial. The native function-calling path
+   * strips the verbose hints from `content` and keeps this one line, so a cut
+   * result always names a way to the rest (trace 01M94N20KBZXPEPF9SWPAXRF0A).
+   */
+  continuation?: string;
 }
+
+/** A `recall` read of stored entry `key` with `args` (the gate-matched `recall("<key>"` shape). */
+const recallCall = (key: string, args: string): string => `recall("${key}", ${args})`;
 
 const TOOL_RESULT_KEY_RE = /^_tool_result_(\d+)$/;
 
@@ -578,7 +589,11 @@ export function compressToolResult(
         const prefix =
           `[${toolName}${command ? `: ${command}` : ""}` +
           `${exitCode !== undefined ? ` (exit ${exitCode})` : ""}]\n`;
-        return { content: prefix + inner.content, stored: inner.stored };
+        return {
+          content: prefix + inner.content,
+          stored: inner.stored,
+          ...(inner.continuation !== undefined ? { continuation: inner.continuation } : {}),
+        };
       }
     }
 
@@ -649,7 +664,11 @@ export function compressToolResult(
           moreStr +
           coverageHint;
 
-        return { content, stored: { key, value: result } };
+        return {
+          content,
+          stored: { key, value: result },
+          continuation: recallCall(key, `arrayStart: ${shownCount}, arrayCount: ${remaining}`),
+        };
       }
 
       // Schema: inspect first item keys, flatten one level of nesting
@@ -730,7 +749,11 @@ export function compressToolResult(
         moreStr +
         coverageHint;
 
-      return { content, stored: { key, value: result } };
+      return {
+        content,
+        stored: { key, value: result },
+        continuation: recallCall(key, `arrayStart: ${shownCount}, arrayCount: ${remaining}`),
+      };
     }
 
     // JSON object
@@ -738,7 +761,9 @@ export function compressToolResult(
       // An envelope around a list of records (find, web-search, gh api search,
       // HTTP APIs) previews the records, not `Array(n)` — see envelope-preview.ts.
       const envelopePreview = renderRecordEnvelopePreview(parsed, key, toolName, budget, previewItems);
-      if (envelopePreview !== undefined) return { content: envelopePreview, stored: { key, value: result } };
+      if (envelopePreview !== undefined) {
+        return { content: envelopePreview, stored: { key, value: result }, continuation: recallCall(key, "full: true") };
+      }
 
       // Budget-scaled key count + per-value slice length — previously a fixed
       // 8 keys x 80 chars regardless of `budget`, so a fetched http-get page
@@ -779,7 +804,7 @@ export function compressToolResult(
         (omitted > 0 ? `\n  (${omitted} url/id fields omitted)` : "") +
         `\n  — full object is stored. Use recall("${key}", start: 0, maxChars: 1200), recall("${key}", query: "keyword"), or | transform: for focused extraction.`;
 
-      return { content, stored: { key, value: result } };
+      return { content, stored: { key, value: result }, continuation: recallCall(key, "full: true") };
     }
   } catch {
     // Not JSON — plain text preview
@@ -806,7 +831,12 @@ export function compressToolResult(
     `\n  — full text is stored. For terminal/CLI output use recall("${key}", full: true) first; ` +
     `or segmented recall("${key}", lineStart: ${previewStart + shownLineCount}, lineCount: 40) or recall("${key}", start: 0, maxChars: 1200).`;
 
-  return { content, stored: { key, value: result } };
+  // The next unseen line; a preview that skipped no line count (one long line) reads the whole entry.
+  const continuation =
+    remaining > 0
+      ? recallCall(key, `lineStart: ${previewStart + shownLineCount}, lineCount: 40`)
+      : recallCall(key, "full: true");
+  return { content, stored: { key, value: result }, continuation };
 }
 
 /** Box-drawing and block characters used in CLI banners / tables */
