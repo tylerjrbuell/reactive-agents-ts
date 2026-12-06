@@ -139,6 +139,16 @@ describe("toTraceEvent context economy mapping", () => {
     expect(ev.context).toEqual(context);
   }, 15000);
 
+  it("keeps an estimated window (fallback guess for a model with no known window)", () => {
+    const ev = asExchange(toTraceEvent(bus({ contextWindow: { tokens: 128000, source: "estimated" } }), 4));
+    expect(ev.contextWindow).toEqual({ tokens: 128000, source: "estimated" });
+  }, 15000);
+
+  it("drops a window whose source is not a known member", () => {
+    const ev = asExchange(toTraceEvent(bus({ contextWindow: { tokens: 128000, source: "guessed" } }), 4));
+    expect("contextWindow" in ev).toBe(false);
+  }, 15000);
+
   it("drops malformed values instead of passing them to readers", () => {
     const ev = asExchange(
       toTraceEvent(

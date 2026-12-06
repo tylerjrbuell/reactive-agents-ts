@@ -55,7 +55,13 @@ const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v)
 const TOKEN_SOURCES: ReadonlySet<string> = new Set(["provider", "tokenizer", "estimate"])
 const CHANGE_KINDS: ReadonlySet<string> = new Set(["dropped", "compacted", "compressed", "spilled"])
-const WINDOW_SOURCES: ReadonlySet<string> = new Set(["provider", "capability", "declared"])
+// Vocabulary as runtime sets (a type cannot be iterated). Keyed by
+// `Record<Union, true>`, so a member added to or removed from core's union is a
+// compile error here, not a silent drop of every record that carries it.
+const keysOf = <K extends string>(r: Record<K, true>): ReadonlySet<string> => new Set(Object.keys(r))
+// "estimated": the window is a fallback guess, not a provider, capability or
+// declared figure. Kept so the trace still records the reading and says so.
+const WINDOW_SOURCES = keysOf<ContextWindowSize["source"]>({ provider: true, capability: true, declared: true, estimated: true })
 
 const isSectionSize = (v: unknown): v is ContextSectionSize =>
   isRec(v) &&
@@ -86,10 +92,7 @@ export function isContextWindowSize(v: unknown): v is ContextWindowSize {
   return isRec(v) && isNum(v.tokens) && v.tokens > 0 && typeof v.source === "string" && WINDOW_SOURCES.has(v.source)
 }
 
-// Allocator vocabulary as runtime sets (a type cannot be iterated). Keyed by
-// `Record<Union, true>`, so a member added to or removed from core's union is a
-// compile error here, not a silent drop of every new allocation.
-const keysOf = <K extends string>(r: Record<K, true>): ReadonlySet<string> => new Set(Object.keys(r))
+// Allocator vocabulary, built with `keysOf` above (same compile-time pin).
 const PRESENTATIONS = keysOf<ToolPresentation>({ full: true, compact: true, index: true })
 const ALLOCATION_REASONS = keysOf<ToolAllocationReason>({
   pinned: true, promoted: true, ranked: true, budget: true, index: true, floor: true, all: true, disclosed: true,
