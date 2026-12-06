@@ -29,6 +29,8 @@ import { isThinkingRunaway, recoverThinkingRunaway } from "./thinking-runaway.js
 import { addCost } from "@reactive-agents/core";
 import { addKnown, contributedHalf } from "../../utils/known-count.js";
 import { escalatedOutputBudget, resolveOutputBudget } from "../../llm-gateway.js";
+import { contributeGuidance } from "../../state/guidance-channel.js";
+import { cutOffToolCallGuidance } from "./cut-off-tool-call.js";
 
 /**
  * The FC thread as `{role, content: string}` for the thought event's prompt
@@ -186,6 +188,19 @@ export function normalizeThinkResponse(params: NormalizeThinkResponseParams) {
         const truncatedAt = Math.max(accumulatedUsage.outputTokens ?? 0, thinkBudget);
         return { _tag: "handled" as const, state: transitionState(state, {
           maxOutputTokensOverride: escalatedOutputBudget(truncatedAt),
+        }) };
+      } else if (recoveryCount < 3 && accumulatedToolCalls.length > 0) {
+        // Stage 2, cut off inside a tool call: the partial call never runs and
+        // never enters the thread. A call cannot be resumed mid-arguments, so
+        // the guidance channel names the cut-off and asks for smaller calls
+        // (cut-off-tool-call.ts) instead of the prose "resume" message.
+        const cutAt = Math.max(accumulatedUsage.outputTokens ?? 0, state.maxOutputTokensOverride ?? 0);
+        return { _tag: "handled" as const, state: transitionState(state, {
+          pendingGuidance: contributeGuidance(state.pendingGuidance, [{
+            kind: "errorRecovery",
+            text: cutOffToolCallGuidance(accumulatedToolCalls.map((tc) => tc.name), cutAt),
+          }]),
+          maxOutputTokensRecoveryCount: recoveryCount + 1,
         }) };
       } else if (recoveryCount < 3) {
         // Stage 2: inject recovery message, continue conversation (no iteration bump)

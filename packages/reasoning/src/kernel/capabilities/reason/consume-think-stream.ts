@@ -163,7 +163,8 @@ export function consumeThinkStream(params: ConsumeThinkStreamParams) {
         } else if (event.type === "tool_use_start") {
           // Native FC: start accumulating a new tool call
           accumulatedToolCalls.push({ id: event.id, name: event.name, input: "" });
-          accumulatedStopReason = "tool_use";
+          // A cut-off already reported wins: the call may be partial.
+          if (accumulatedStopReason !== "max_tokens") accumulatedStopReason = "tool_use";
         } else if (event.type === "tool_use_delta") {
           // Native FC: accumulate JSON input for the current tool call
           const currentTC = accumulatedToolCalls[accumulatedToolCalls.length - 1];
