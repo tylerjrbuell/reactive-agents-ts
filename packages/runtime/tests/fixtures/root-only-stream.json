@@ -28,6 +28,11 @@
       "iteration": 0
     },
     {
+      "_tag": "ContextPressure",
+      "level": "low",
+      "windowSource": "estimated"
+    },
+    {
       "_tag": "LedgerEntry",
       "entry": {
         "kind": "requirement",
@@ -102,6 +107,11 @@
       "model": "test-model",
       "provider": "test",
       "iteration": 1
+    },
+    {
+      "_tag": "ContextPressure",
+      "level": "low",
+      "windowSource": "estimated"
     },
     {
       "_tag": "ThoughtEmitted",

@@ -28,6 +28,18 @@ describe("toContextPressureStreamEvent", () => {
   test("carries iteration when present", () => {
     expect(toContextPressureStreamEvent({ ...bus, iteration: 2 }, "t1")).toMatchObject({ iteration: 2 });
   });
+  test("forwards a known windowSource and drops an unknown one", () => {
+    expect(toContextPressureStreamEvent({ ...bus, windowSource: "estimated" }, "t1")).toMatchObject({
+      windowSource: "estimated",
+    });
+    expect(toContextPressureStreamEvent({ ...bus, windowSource: "declared" }, "t1")).toMatchObject({
+      windowSource: "declared",
+    });
+    const unknown = toContextPressureStreamEvent({ ...bus, windowSource: "inferred" }, "t1");
+    expect(unknown).toBeDefined();
+    expect(unknown).not.toHaveProperty("windowSource");
+    expect(toContextPressureStreamEvent({ ...bus, windowSource: "toString" }, "t1")).not.toHaveProperty("windowSource");
+  });
   test("other taskId or malformed payload yields nothing", () => {
     expect(toContextPressureStreamEvent(bus, "t2")).toBeUndefined();
     expect(toContextPressureStreamEvent({ ...bus, level: "bogus" }, "t1")).toBeUndefined();

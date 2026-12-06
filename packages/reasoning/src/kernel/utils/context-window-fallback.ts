@@ -3,23 +3,24 @@
  *
  * Only Ollama's provider surfaces the exact resolved window
  * (`resolvedParams.contextWindow`). For hosted providers the framework's own
- * capability table is the honest source: used only when a real row resolves
- * (`source !== "fallback"`), never a made-up window.
+ * capability table is the next source. A model with no row resolves the
+ * conservative capability fallback: that window is a guess, so it is returned
+ * with `source: "estimated"` and readers that must not trust a guess filter on
+ * the source ({@link resolveContextWindow} does).
  */
 import { resolveCapability } from "@reactive-agents/llm-provider";
 import type { ContextWindowSize } from "@reactive-agents/core";
 
 /**
- * Resolve the context window for a call.
+ * Resolve a TRUSTED context window for a call, in tokens.
  *
- * Provider-set window wins. Otherwise a non-Ollama provider with a real
- * capability row supplies `maxContextTokens`. Ollama is excluded: its real
- * `num_ctx` may differ from the table, so a missing reading stays missing.
+ * {@link resolveContextWindowSize} without the guessed (`estimated`) window: a
+ * model with no capability row stays unknown here.
  *
  * @param userNumCtx - the window this agent declared (`.withModel({ numCtx })`).
  *   Passed per call to `resolveCapability`, so a fallback model id resolves a
  *   `source: "user"` row for this agent only; no process-wide registry row.
- * @returns window in tokens, or 0 when unknown.
+ * @returns window in tokens, or 0 when unknown or only estimated.
  */
 export function resolveContextWindow(
   providerSet: number | undefined,
@@ -27,14 +28,19 @@ export function resolveContextWindow(
   model: string | undefined,
   userNumCtx?: number,
 ): number {
-  return resolveContextWindowSize(providerSet, provider, model, userNumCtx)?.tokens ?? 0;
+  const size = resolveContextWindowSize(providerSet, provider, model, userNumCtx);
+  return size === undefined || size.source === "estimated" ? 0 : size.tokens;
 }
 
 /**
- * {@link resolveContextWindow} with the input that won (context attribution
- * §8): `provider` = the provider's own resolved window, `declared` = a
- * user-declared row (`.withModel({ numCtx })`), `capability` = the framework's
- * model row. Undefined when unknown.
+ * The context window for a call with the input that won (context attribution
+ * §8). Precedence: `provider` = the provider's own resolved window, then
+ * `declared` = a user-declared row (`.withModel({ numCtx })`), then
+ * `capability` = the framework's model row, then `estimated` = the
+ * capability fallback window for a model with no row (a guess; render it as
+ * unconfirmed). Ollama and an unknown provider never fall back: Ollama's real
+ * `num_ctx` may differ from any table, so a missing reading stays missing.
+ * Undefined when unknown.
  */
 export function resolveContextWindowSize(
   providerSet: number | undefined,
@@ -46,8 +52,9 @@ export function resolveContextWindowSize(
   if (!provider || !model || provider === "ollama" || provider === "unknown") return undefined;
   try {
     const cap = resolveCapability(provider, model, { userNumCtx });
-    if (cap.source === "fallback" || cap.maxContextTokens <= 0) return undefined;
-    return { tokens: cap.maxContextTokens, source: cap.source === "user" ? "declared" : "capability" };
+    if (cap.maxContextTokens <= 0) return undefined;
+    const source = cap.source === "fallback" ? "estimated" : cap.source === "user" ? "declared" : "capability";
+    return { tokens: cap.maxContextTokens, source };
   } catch {
     return undefined;
   }

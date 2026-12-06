@@ -238,10 +238,11 @@ function emitForRequestWith(
   // paths flow through here, including eventBus-less plan-execute/reflexion
   // sub-kernels) when the call is correlated to a real run (traceContext.taskId
   // present — filters out aux calls like the intent classifier), the provider
-  // reported prompt tokens, AND surfaced the exact resolved context window.
-  // The provider-set resolvedParams.contextWindow wins (Ollama). Absent that,
-  // a hosted provider falls back to its framework capability row, only when a
-  // real row resolves (never the conservative fallback window).
+  // reported prompt tokens, and a window resolves. The provider-set
+  // resolvedParams.contextWindow wins (Ollama). Absent that, a hosted provider
+  // falls back to its framework capability row; a model with no row uses the
+  // conservative fallback window, published with windowSource "estimated" so
+  // the reading renders as unconfirmed instead of not at all.
   const taskId = request.traceContext?.taskId ?? ambientTaskId;
   const tokensUsed = fullResponse?.usage?.inputTokens ?? 0;
   const windowSize = resolveContextWindowSize(
@@ -253,7 +254,7 @@ function emitForRequestWith(
   const contextWindow = windowSize?.tokens ?? 0;
   const contextPressure =
     taskId !== undefined && taskId.length > 0 && tokensUsed > 0 && contextWindow > 0
-      ? emitContextPressure({ taskId, tokensUsed, contextWindow })
+      ? emitContextPressure({ taskId, tokensUsed, contextWindow, windowSource: windowSize?.source })
       : Effect.void;
 
   // Untruncated on purpose — see promptPrefixHash below. `request.systemPrompt`

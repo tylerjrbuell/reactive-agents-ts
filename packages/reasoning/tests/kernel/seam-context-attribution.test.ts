@@ -240,6 +240,9 @@ describe("context attribution — units", () => {
     expect(resolveContextWindowSize(32_768, "ollama", "qwen3:4b")).toEqual({ tokens: 32_768, source: "provider" });
     expect(resolveContextWindowSize(undefined, "ollama", "qwen3:4b")).toBeUndefined();
     expect(resolveContextWindowSize(undefined, "test", "not-a-known-model-xyz", 8_000)).toEqual({ tokens: 8_000, source: "declared" });
+    // No row and nothing declared: the capability fallback window, marked as a guess.
+    expect(resolveContextWindowSize(undefined, "openai", "zz-unknown-model-xyz")?.source).toBe("estimated");
+    expect(resolveContextWindowSize(undefined, "unknown", "zz-unknown-model-xyz")).toBeUndefined();
   });
 });
 

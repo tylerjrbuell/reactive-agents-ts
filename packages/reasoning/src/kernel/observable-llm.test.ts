@@ -239,15 +239,26 @@ describe("makeObservableLLM — ContextPressure capability fallback (hosted prov
     const cp = captured[0]! as Extract<AgentEvent, { _tag: "ContextPressure" }>;
     expect(cp.tokensUsed).toBe(1000);
     expect(cp.tokensAvailable).toBe(cap.maxContextTokens - 1000);
+    expect(cp.windowSource).toBe("capability");
   }, 15000);
 
-  it("emits nothing when the model has no real capability row (source fallback)", async () => {
+  // Trace 3861uq522ty49-cont-2f040d6c: a hosted model with no capability row
+  // left the gauge at "no reading yet" for the whole run. It now publishes on
+  // the fallback window, marked "estimated" so it renders as unconfirmed.
+  it("a model with no capability row publishes on the fallback window, windowSource estimated", async () => {
+    const { _resetProbedRegistryForTesting, resolveCapability } = await import("@reactive-agents/llm-provider");
+    _resetProbedRegistryForTesting();
+    const cap = resolveCapability("openai", "zz-unknown-model-xyz");
+    expect(cap.source).toBe("fallback");
     const captured = await Effect.runPromise(
       captureContextPressureWith(hostedInner("openai", usageOnlyEvents(false)))(
         cpRequest("zz-unknown-model-xyz"),
       ),
     );
-    expect(captured.length).toBe(0);
+    expect(captured.length).toBe(1);
+    const cp = captured[0]! as Extract<AgentEvent, { _tag: "ContextPressure" }>;
+    expect(cp.windowSource).toBe("estimated");
+    expect(cp.tokensAvailable).toBe(cap.maxContextTokens - 1000);
   }, 15000);
 
   it("per-agent userNumCtx gives a fallback model id the agent's window (no registry row)", async () => {
@@ -262,6 +273,7 @@ describe("makeObservableLLM — ContextPressure capability fallback (hosted prov
     expect(captured.length).toBe(1);
     const cp = captured[0]! as Extract<AgentEvent, { _tag: "ContextPressure" }>;
     expect(cp.tokensAvailable).toBe(8000 - 1000);
+    expect(cp.windowSource).toBe("declared");
     // Per call only: the process-wide registry still resolves the fallback.
     expect(resolveCapability("openai", "zz-unknown-model-xyz").source).toBe("fallback");
   }, 15000);
@@ -272,6 +284,7 @@ describe("makeObservableLLM — ContextPressure capability fallback (hosted prov
     );
     const cp = captured[0]! as Extract<AgentEvent, { _tag: "ContextPressure" }>;
     expect(cp.tokensAvailable).toBe(8_192 - 1000);
+    expect(cp.windowSource).toBe("provider");
   }, 15000);
 
   it("Ollama without a provider-set window stays silent (no table fallback)", async () => {

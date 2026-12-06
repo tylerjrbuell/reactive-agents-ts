@@ -9,7 +9,8 @@
  * context, and in the root `bun test` process it added ContextPressure chunks
  * to an unrelated stream fixture. These pins hold that:
  *  - agent A (numCtx 8000) streams ContextPressure against an 8000 window,
- *  - agent B (same model id, no numCtx) streams none (fallback window),
+ *  - agent B (same model id, no numCtx) streams readings only on the kernel's
+ *    fallback window, flagged windowSource "estimated", never A's 8000,
  *  - building A leaves no `source: "user"` row in the registry.
  */
 import { afterAll, describe, expect, it } from "bun:test";
@@ -48,10 +49,19 @@ describe(".withModel({ numCtx }) is per-agent, never process-global", () => {
   it("agent A sees its own 8000 window; agent B on the same model id does not inherit it", async () => {
     const a = await pressureChunks(8000);
     expect(a.length).toBeGreaterThan(0);
-    for (const p of a) expect(p.tokensUsed + p.tokensAvailable).toBe(8000);
+    for (const p of a) {
+      expect(p.tokensUsed + p.tokensAvailable).toBe(8000);
+      expect(p.windowSource).toBe("declared");
+    }
 
+    // B streams readings on the kernel's fallback window, flagged "estimated";
+    // A's declared 8000 window never leaks into them.
     const b = await pressureChunks(undefined);
-    expect(b).toEqual([]);
+    expect(b.length).toBeGreaterThan(0);
+    for (const p of b) {
+      expect(p.windowSource).toBe("estimated");
+      expect(p.tokensUsed + p.tokensAvailable).not.toBe(8000);
+    }
   }, 30000);
 
   it("building an agent with numCtx writes no user row to the capability registry", async () => {

@@ -2,8 +2,13 @@ import { Effect } from "effect";
 import { ReactiveAgents } from "../src/builder.js";
 import type { AgentStreamEvent } from "../src/stream-types.js";
 
-/** Volatile keys stripped so a chunk sequence can be pinned byte-for-byte. */
-const VOLATILE = new Set(["timestamp", "durationMs", "firstTokenMs","metadata", "taskId", "agentId", "receipt", "toolSummary", "runId", "callId", "tokensIn", "tokensOut", "tokensTotal", "billedTokens", "reasoningTokens", "costUsd", "priceSource"]);
+/**
+ * Volatile keys stripped so a chunk sequence can be pinned byte-for-byte.
+ * ContextPressure token counts are prompt-size estimates that shift with the
+ * process (e.g. 112 vs 115 for the same scenario), so only its tag, level and
+ * windowSource are pinned.
+ */
+const VOLATILE = new Set(["timestamp", "durationMs", "firstTokenMs","metadata", "taskId", "agentId", "receipt", "toolSummary", "runId", "callId", "tokensIn", "tokensOut", "tokensTotal", "billedTokens", "reasoningTokens", "costUsd", "priceSource", "tokensUsed", "tokensAvailable", "utilizationPct"]);
 
 const normalize = (e: AgentStreamEvent): Record<string, unknown> => {
   const base = Object.fromEntries(Object.entries(e).filter(([k]) => !VOLATILE.has(k)));

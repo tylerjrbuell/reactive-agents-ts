@@ -1,4 +1,4 @@
-import type { TrustReceipt, TerminatedBy, ChecklistSnapshot, StructuredOutputReport, InteractionQuestion, RunControlKind, UnconsumedSteering } from "@reactive-agents/core";
+import type { TrustReceipt, TerminatedBy, ChecklistSnapshot, StructuredOutputReport, InteractionQuestion, RunControlKind, UnconsumedSteering, ContextWindowSize } from "@reactive-agents/core";
 import type { AgentResultMetadata } from "./builder.js";
 import type { AgentOutcome } from "./builder/agent-result.js";
 
@@ -258,6 +258,14 @@ export type AgentStreamEvent =
       readonly utilizationPct: number;
       readonly level: "low" | "medium" | "high" | "critical";
       readonly iteration?: number;
+      /**
+       * Where the window size behind this reading came from (core
+       * `ContextWindowSize["source"]`): `provider`, `capability`, `declared`, or
+       * `estimated`. `estimated` means the framework's fallback window for a
+       * model with no known window, a guess rather than a measurement: label the
+       * reading as unconfirmed. Absent when the producer did not say.
+       */
+      readonly windowSource?: ContextWindowSize["source"];
     }
   | {
       /**

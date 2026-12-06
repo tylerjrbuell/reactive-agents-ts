@@ -22,7 +22,7 @@ import { contentHash } from "../state/signal-ledger.js";
 import { emitThinking } from "./emit-thinking.js";
 import { exchangeAttribution, type ExchangeAttribution } from "./exchange-attribution.js";
 import { EventBus, emitErrorSwallowed, errorTag } from "@reactive-agents/core";
-import type { Rationale, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, PriceSource, ToolSurfaceAllocation } from "@reactive-agents/core";
+import type { Rationale, LlmCallPurpose, ContentPartSummary, StructuredAttemptReport, PriceSource, ToolSurfaceAllocation, ContextWindowSize } from "@reactive-agents/core";
 import {
   truncateExchangeText,
   EXCHANGE_SYSTEM_PROMPT_MAX,
@@ -744,8 +744,9 @@ export function emitLLMExchange(args: ExchangeAttribution & {
 // Emitted from the observable-llm chokepoint after every correlated LLM call so
 // Cortex's context-window gauge updates in realtime for EVERY strategy path —
 // including plan-execute/reflexion sub-kernel calls that run with no per-strategy
-// EventBus hooks. The denominator is the EXACT provider-resolved context window
-// (resolvedParams.contextWindow — honors user numCtx overrides), the numerator is
+// EventBus hooks. The denominator is the resolved context window (provider-set,
+// declared, capability row, or an `estimated` fallback; `windowSource` says
+// which, so a guessed window renders as unconfirmed), the numerator is
 // the prompt (input) tokens of that call. Same Effect.serviceOption(EventBus)
 // no-op-when-absent pattern as emitLLMExchange — keeps the Layer R = never.
 
@@ -753,6 +754,8 @@ export function emitContextPressure(args: {
   readonly taskId: string;
   readonly tokensUsed: number;
   readonly contextWindow: number;
+  /** Where `contextWindow` came from; `estimated` = a guessed window (published as unconfirmed). */
+  readonly windowSource?: ContextWindowSize["source"];
 }): Effect.Effect<void, never> {
   return Effect.gen(function* () {
     const busOpt = yield* Effect.serviceOption(EventBus);
@@ -781,6 +784,7 @@ export function emitContextPressure(args: {
         tokensUsed: used,
         tokensAvailable,
         level,
+        ...(args.windowSource !== undefined ? { windowSource: args.windowSource } : {}),
       })
       .pipe(
         Effect.catchAll((err) =>
