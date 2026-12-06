@@ -37,7 +37,7 @@ import { resolveThinkingEnabled, reserveThinkingBudget } from "../thinking/index
 import { resolveCapability } from "../capability-resolver.js";
 import { clampOutputBudget } from "../params/output-budget.js";
 import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
-import { mapStopReason, reportedStopReason } from "../params/stop-reason.js";
+import { markCutOffToolCalls, reportedStopReason, resolveStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations, resolveContentPolicy } from "../content-parts.js";
 import { mapOpenAIMessages, OPENAI_INPUT_MODALITIES } from "./openai-messages.js";
 
@@ -588,6 +588,8 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
                     emit.single({
                       type: "content_complete",
                       content: fullContent,
+                      // Same rule as complete(): a cut-off wins over tool calls.
+                      stopReason: resolveStopReason(fr, "openai", streamToolCalls.size > 0),
                     });
                   }
                 }
@@ -878,11 +880,9 @@ const mapOpenAIResponse = (
 
   const hasToolCalls = rawToolCalls && rawToolCalls.length > 0;
 
-  // Shared table-driven mapping ("tool_calls" → tool_use lives in the table);
-  // the hasToolCalls override preserves the original ladder's short-circuit.
-  const stopReason = hasToolCalls
-    ? ("tool_use" as const)
-    : mapStopReason(response.choices[0]?.finish_reason, "openai");
+  // Shared rule: a cut-off ("length") wins over tool calls, then tool calls
+  // mean tool_use, then the table mapping.
+  const stopReason = resolveStopReason(response.choices[0]?.finish_reason, "openai", hasToolCalls === true);
 
   // M12 Hook 1/7 — give the calibrated/tier ProviderAdapter first crack at
   // normalizing tool calls (e.g., OpenAI nullable inputs, alternate field
@@ -977,7 +977,7 @@ const mapOpenAIResponse = (
         : {}),
     },
     model: response.model ?? model,
-    toolCalls,
+    toolCalls: markCutOffToolCalls(toolCalls, stopReason, rawToolCalls?.at(-1)?.function.arguments),
     ...(logprobs ? { logprobs } : {}),
   };
 };

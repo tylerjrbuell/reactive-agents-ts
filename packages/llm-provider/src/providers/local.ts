@@ -35,7 +35,7 @@ import {
     resolveThinking,
     widenNumPredictForThinking,
 } from './ollama-thinking.js'
-import { mapStopReason } from '../params/stop-reason.js'
+import { markCutOffToolCalls, resolveStopReason } from '../params/stop-reason.js'
 import { emitContentDegradations, reportContentDegradations } from '../content-parts.js'
 import { OLLAMA_INPUT_MODALITIES, ollamaContentPolicy, toOllamaMessages } from './ollama-messages.js'
 import { ollamaToolRequestFields, parseOllamaForcedToolCall, parseToolCalls, toOllamaTools, withOllamaForcedToolStream } from './ollama-tools.js'
@@ -491,20 +491,20 @@ export const LocalProviderLive = Layer.effect(
 
                     // Extract logprobs from Ollama response if present (./ollama-call-facts.ts).
                     const logprobs = ollamaLogprobs((response as { logprobs?: unknown }).logprobs)
-                    const stopReason = hasToolCalls ? ('tool_use' as const) : mapStopReason(response.done_reason, 'ollama')
+                    const stopReason = resolveStopReason(response.done_reason, 'ollama', hasToolCalls === true)
                     const thinkingSuppressed = thinkingOffOutcome(think, thinkingContent !== undefined, stopReason === 'max_tokens')
 
                     return {
                         content,
-                        // Shared table-driven done_reason mapping; the
-                        // hasToolCalls override preserves the original
-                        // ladder's short-circuit.
+                        // Shared rule (params/stop-reason.ts): done_reason
+                        // "length" wins over tool calls, then tool calls
+                        // mean tool_use, then the done_reason table.
                         stopReason,
                         // Usage + load/prefill/decode timings: ./ollama-call-facts.ts.
                         usage: ollamaUsage(response),
                         ...withOllamaTimings(response),
                         model: response.model ?? model,
-                        toolCalls,
+                        toolCalls: markCutOffToolCalls(toolCalls, stopReason),
                         ...(thinkingContent
                             ? { thinking: thinkingContent }
                             : {}),
@@ -809,7 +809,7 @@ export const LocalProviderLive = Layer.effect(
                                             accumulatedToolCalls.length > 0
                                         const doneReason = chunkExt
                                             .done_reason as string | undefined
-                                        const stopReason = hasToolCalls ? ('tool_use' as const) : mapStopReason(doneReason, 'ollama')
+                                        const stopReason = resolveStopReason(doneReason, 'ollama', hasToolCalls)
                                         const thinkingSuppressed = thinkingOffOutcome(think, fullThinking.length > 0, stopReason === 'max_tokens')
                                         emit.single({
                                             type: 'content_complete',

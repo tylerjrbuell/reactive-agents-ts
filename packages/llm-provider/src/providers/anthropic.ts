@@ -30,7 +30,7 @@ import {
 } from "../thinking/index.js";
 import { clampOutputBudget } from "../params/output-budget.js";
 import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
-import { mapStopReason, reportedStopReason } from "../params/stop-reason.js";
+import { mapStopReason, markCutOffToolCalls, reportedStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations, resolveContentPolicy } from "../content-parts.js";
 import { ANTHROPIC_INPUT_MODALITIES, toAnthropicMessages } from "./anthropic-messages.js";
 import { anthropicThinkingPreference, anthropicToolChoiceField } from "./tool-choice.js";
@@ -475,6 +475,9 @@ export const AnthropicProviderLive = Layer.effect(
                 type: "content_complete",
                 content,
                 ...(thinkingBlocks.length > 0 ? { thinking: thinkingBlocks } : {}),
+                // Same mapping as complete(): max_tokens stays max_tokens
+                // even after tool_use_start events.
+                stopReason: mapStopReason(msg.stop_reason, "anthropic"),
               });
               emit.single({
                 type: "usage",
@@ -846,6 +849,7 @@ const mapAnthropicResponse = (
         : {}),
     },
     model: response.model ?? model,
-    toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+    // A max_tokens stop with a tool_use block: the last call may be cut.
+    toolCalls: toolCalls.length > 0 ? markCutOffToolCalls(toolCalls, stopReason) : undefined,
   };
 };

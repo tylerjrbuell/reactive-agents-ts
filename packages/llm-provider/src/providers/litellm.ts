@@ -42,7 +42,7 @@ import { chatToolsRequireResponsesError, warnChatToolsReasoningDisabledOnce } fr
 import { openAIToolChoiceField } from "./tool-choice.js";
 import { isOpenAIMaxCompletionFamily } from "../capability.js";
 import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
-import { mapStopReason, reportedStopReason } from "../params/stop-reason.js";
+import { markCutOffToolCalls, reportedStopReason, resolveStopReason } from "../params/stop-reason.js";
 
 /**
  * Temperature field for the LiteLLM wire. Delegates to openai.ts
@@ -165,11 +165,9 @@ const mapLiteLLMResponse = (
   const rawToolCalls = message?.tool_calls;
   const hasToolCalls = rawToolCalls && rawToolCalls.length > 0;
 
-  // Shared table-driven mapping ("tool_calls" → tool_use lives in the table);
-  // the hasToolCalls override preserves the original ladder's short-circuit.
-  const stopReason = hasToolCalls
-    ? ("tool_use" as const)
-    : mapStopReason(response.choices[0]?.finish_reason, "litellm");
+  // Shared rule: a cut-off ("length") wins over tool calls, then tool calls
+  // mean tool_use, then the table mapping.
+  const stopReason = resolveStopReason(response.choices[0]?.finish_reason, "litellm", hasToolCalls === true);
 
   // M12 Hook 1/7 — give the calibrated/tier ProviderAdapter first crack at
   // normalizing tool calls. LiteLLM proxies many providers; calibration is
@@ -233,7 +231,7 @@ const mapLiteLLMResponse = (
         : {}),
     },
     model: response.model ?? model,
-    toolCalls,
+    toolCalls: markCutOffToolCalls(toolCalls, stopReason, rawToolCalls?.at(-1)?.function.arguments),
   };
 };
 
@@ -487,6 +485,8 @@ export const LiteLLMProviderLive = Layer.effect(
                 const decoder = new TextDecoder();
                 let buffer = "";
                 let fullContent = "";
+                // Last finish_reason seen; content_complete goes out at [DONE].
+                let lastFinishReason: string | undefined;
                 // Shared streamed tool-call accumulator (per-index map +
                 // adapter-normalized finish synthesis, single-shot guard
                 // included). See stream-tool-call-accumulator.ts.
@@ -523,10 +523,12 @@ export const LiteLLMProviderLive = Layer.effect(
                       // Some proxies emit [DONE] without first sending a
                       // chunk with finish_reason. Synthesize tool calls
                       // defensively before closing (idempotent).
-                      streamToolCalls.synthesize("stop");
+                      streamToolCalls.synthesize(lastFinishReason ?? "stop");
                       emit.single({
                         type: "content_complete",
                         content: fullContent,
+                        // Same rule as complete(): a cut-off wins over tool calls.
+                        stopReason: resolveStopReason(lastFinishReason, "litellm", streamToolCalls.size > 0),
                       });
                       // Usage only when the proxy sent it. Absent = not reported;
                       // a 0/0 event would present an unmeasured split as measured.
@@ -598,6 +600,7 @@ export const LiteLLMProviderLive = Layer.effect(
                       }
 
                       if (chunk.choices[0]?.finish_reason) {
+                        lastFinishReason = chunk.choices[0].finish_reason;
                         streamToolCalls.synthesize(
                           chunk.choices[0].finish_reason,
                         );

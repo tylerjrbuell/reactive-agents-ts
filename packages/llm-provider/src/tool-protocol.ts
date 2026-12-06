@@ -65,6 +65,13 @@ export const ToolCallSchema = Schema.Struct({
   name: Schema.String,
   /** Tool input parameters (arbitrary JSON-compatible object) */
   input: Schema.Unknown,
+  /**
+   * `true` when this call is the last one in a reply the provider cut off at
+   * the output budget (`stopReason: "max_tokens"`) and its arguments could not
+   * be confirmed whole: `input` may be partial or empty, so do not run it
+   * as-is. Absent on every other call. Set by `markCutOffToolCalls`.
+   */
+  truncated: Schema.optional(Schema.Boolean),
 });
 
 /**

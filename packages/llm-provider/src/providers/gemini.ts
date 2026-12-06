@@ -31,7 +31,7 @@ import { makeThoughtMarkerStripper, stripLeadingThoughtMarker } from "./gemini-t
 import { makeThinkingConfigFallback, warnThinkingConfigRetryOnce } from "./gemini-thinking-fallback.js";
 import { clampOutputBudget } from "../params/output-budget.js";
 import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
-import { mapStopReason, reportedStopReason } from "../params/stop-reason.js";
+import { markCutOffToolCalls, reportedStopReason, resolveStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations } from "../content-parts.js";
 import {
   GEMINI_INPUT_MODALITIES,
@@ -185,14 +185,14 @@ const mapGeminiResponse = (
   const outputTokens =
     candidatesTokens === undefined ? undefined : candidatesTokens + (reasoningTokens ?? 0);
 
+  // Shared rule: MAX_TOKENS (cut off at the output budget) wins over function
+  // calls, then function calls mean tool_use, else end_turn (gemini's token
+  // table is empty; non-OK reasons with no content error out earlier).
+  const stopReason = resolveStopReason(response.candidates?.[0]?.finishReason, "gemini", (toolCalls?.length ?? 0) > 0);
+
   return {
     content: stripLeadingThoughtMarker(response.text ?? ""),
-    // Shared table-driven mapping — gemini's table is intentionally empty
-    // (finishReason was never consulted here; non-OK reasons error out via
-    // the W22 guard), so this preserves the original tool_use/end_turn shape.
-    stopReason: toolCalls?.length
-      ? "tool_use"
-      : mapStopReason(response.candidates?.[0]?.finishReason, "gemini"),
+    stopReason,
     usage: {
       inputTokens,
       outputTokens,
@@ -208,7 +208,7 @@ const mapGeminiResponse = (
       ...(typeof reasoningTokens === "number" ? { reasoningTokens } : {}),
     },
     model,
-    toolCalls: toolCalls?.length ? toolCalls : undefined,
+    toolCalls: toolCalls?.length ? markCutOffToolCalls(toolCalls, stopReason) : undefined,
   };
 };
 
@@ -729,13 +729,16 @@ export const GeminiProviderLive = Layer.effect(
                 }
 
                 const hasToolCalls = accumulatedToolCalls.length > 0;
+                // Same rule as complete(): MAX_TOKENS wins over function calls.
+                const streamStop = resolveStopReason(lastFinishReason, "gemini", hasToolCalls);
                 // GH #238 — attach the accumulated thinking to the terminal
                 // event (symmetry with anthropic.ts + the thinking_delta
                 // passthrough above).
                 emit.single({
                   type: "content_complete",
                   content: fullContent,
-                  ...(hasToolCalls ? { stopReason: "tool_use", toolCalls: accumulatedToolCalls } : {}),
+                  stopReason: streamStop,
+                  ...(hasToolCalls ? { toolCalls: markCutOffToolCalls(accumulatedToolCalls, streamStop) } : {}),
                   ...(streamThinkEnabled && accumulatedThinking.length > 0
                     ? { thinking: accumulatedThinking }
                     : {}),
