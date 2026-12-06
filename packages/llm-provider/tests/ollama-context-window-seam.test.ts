@@ -14,6 +14,10 @@
 //      than the fallback, bounded by native.
 //   3. Fallback when nothing is measured: min(native, 32768).
 //
+// Also pins the probe's tier from measured parameter size (owner decision
+// 2026-12-05): under 7B -> "local", 7B and up -> "mid", unmeasured -> "local".
+// The tier selects the context profile downstream, so it is load-bearing.
+//
 // Fixtures mirror Ollama 0.40.21 responses captured read-only on 2026-12-05.
 
 import { describe, it, expect, mock, afterEach, beforeEach } from "bun:test";
@@ -28,8 +32,11 @@ import {
 import {
   _resetProbeCacheForTesting,
   probeOllamaCapability,
+  tierFromParameterSize,
+  OLLAMA_MID_TIER_MIN_PARAMETER_BILLIONS,
 } from "../src/providers/local-probe.js";
 import { setCapabilityStoreDirForTesting } from "../src/capability-store.js";
+import { CURRENT_PROBE_VERSION } from "../src/capability.js";
 import { fetchStub } from "./helpers/fetch-stub.js";
 
 // /api/show for qwen4:latest (56.4B, Q4_K_M), trimmed to the fields the probe reads.
@@ -137,6 +144,25 @@ describe("resolveOllamaRecommendedNumCtx (pure decision rule)", () => {
   });
 });
 
+describe("tierFromParameterSize (pure rule: < 7B local, >= 7B mid, unmeasured local)", () => {
+  it("boundary and both sides", () => {
+    expect(tierFromParameterSize("56.4B")).toBe("mid");
+    expect(tierFromParameterSize("7.0B")).toBe("mid");
+    expect(tierFromParameterSize("7B")).toBe("mid");
+    expect(tierFromParameterSize("6.9B")).toBe("local");
+    expect(tierFromParameterSize("1.7B")).toBe("local");
+    expect(OLLAMA_MID_TIER_MIN_PARAMETER_BILLIONS).toBe(7);
+  });
+  it("probe version is 4 so rows probed under the all-'local' rule re-probe", () => {
+    expect(CURRENT_PROBE_VERSION).toBe(4);
+  });
+  it("unparseable or missing size stays 'local'", () => {
+    expect(tierFromParameterSize("unknown")).toBe("local");
+    expect(tierFromParameterSize(undefined)).toBe("local");
+    expect(tierFromParameterSize("")).toBe("local");
+  });
+});
+
 describe("parseModelfileNumCtx", () => {
   it("reads num_ctx from the /api/show parameters block", () => {
     expect(parseModelfileNumCtx("temperature 1\nnum_ctx                        65536\ntop_k 20")).toBe(65536);
@@ -181,6 +207,30 @@ describe("probeOllamaCapability wiring (qwen4 /api/show shape)", () => {
     const calls = serve({ ...SMALL_SHOW, model_info: { "qwen3.context_length": 32768 } });
     await probeOllamaCapability("tiny:1b", "http://localhost:11434");
     expect(calls.some((u) => u.endsWith("/api/ps"))).toBe(false);
+  });
+
+  it("tier from measured size: qwen4 (56.4B) probes as 'mid'", async () => {
+    serve(QWEN4_SHOW);
+    const cap = await probeOllamaCapability("qwen4:latest", "http://localhost:11434");
+    expect(cap!.parameterSizeBillions).toBe(56.4);
+    expect(cap!.tier).toBe("mid");
+  });
+
+  it("tier from measured size: 1.7B probes as 'local'", async () => {
+    serve(SMALL_SHOW);
+    const cap = await probeOllamaCapability("small:1.7b", "http://localhost:11434");
+    expect(cap!.tier).toBe("local");
+  });
+
+  it("tier from measured size: unmeasured ('unknown' or missing) probes as 'local'", async () => {
+    serve({ ...QWEN4_SHOW, details: { family: "qwen4exp", parameter_size: "unknown" } });
+    const unknown = await probeOllamaCapability("qwen4:unknown", "http://localhost:11434");
+    expect(unknown!.parameterSizeBillions).toBeUndefined();
+    expect(unknown!.tier).toBe("local");
+    _resetProbeCacheForTesting();
+    serve({ ...QWEN4_SHOW, details: { family: "qwen4exp" } });
+    const missing = await probeOllamaCapability("qwen4:missing", "http://localhost:11434");
+    expect(missing!.tier).toBe("local");
   });
 
   it("an unreachable /api/ps never fails the probe", async () => {

@@ -69,15 +69,27 @@ export function parseParameterSizeBillions(sizeStr: string | undefined): number 
 }
 
 /**
- * Derive the informational tier bucket from a parameter size. All
- * Ollama-served models are "local" by definition — downstream consumers
- * don't yet discriminate within local-tier (see D-2026-07-30-H: the
- * PROFILE tier, resolved elsewhere, is the load-bearing classification;
- * this field stays informational).
+ * Smallest measured parameter count (in billions) that makes a probed Ollama
+ * model "mid" tier instead of "local". Owner decision 2026-12-05: under 7B
+ * is "local", 7B and up is "mid", unmeasured size stays "local". No "large"
+ * bucket for local models until a cross-tier A/B supports one. The rule
+ * adapts by measured size class, never by model id or family.
  */
-function tierFromParameterSize(sizeStr: string | undefined): Capability["tier"] {
-  if (parseParameterSizeBillions(sizeStr) === undefined) return "local";
-  return "local";
+export const OLLAMA_MID_TIER_MIN_PARAMETER_BILLIONS = 7;
+
+/**
+ * Derive a probed model's tier from Ollama's `details.parameter_size`.
+ * The tier is load-bearing: downstream it selects the context profile
+ * (reasoning's profile resolver maps a probe row's tier to
+ * CONTEXT_PROFILES[tier]) and the tier prompt adapter. Before 2026-12-05
+ * every probed model got "local", so a 56B model ran on the small-model
+ * context profile (D-2026-07-30-H assumed capable local models resolve
+ * to "mid").
+ */
+export function tierFromParameterSize(sizeStr: string | undefined): Capability["tier"] {
+  const billions = parseParameterSizeBillions(sizeStr);
+  if (billions === undefined) return "local";
+  return billions >= OLLAMA_MID_TIER_MIN_PARAMETER_BILLIONS ? "mid" : "local";
 }
 
 /**

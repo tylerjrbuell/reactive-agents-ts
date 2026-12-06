@@ -95,12 +95,14 @@ export type CapabilitySource = typeof CapabilitySourceSchema.Type;
  * v3 = recommendedNumCtx from measured server facts (Modelfile num_ctx,
  *      loaded-runner context_length) instead of a fixed min(native, 32768);
  *      v2 rows re-probe so a fixed 32768 does not outlive the change.
+ * v4 = tier from measured parameter size (under 7B "local", 7B and up
+ *      "mid"); v3 rows stamped every model "local" and re-probe.
  *
  * Lives in the schema module (not the probe module) because BOTH the probe
  * (stamp) and the store (gate) import it — placing it in local-probe.ts
  * would cycle store ← probe (the store is imported BY the probe).
  */
-export const CURRENT_PROBE_VERSION = 3
+export const CURRENT_PROBE_VERSION = 4
 
 // ─── Capability struct ───────────────────────────────────────────────────────
 
