@@ -29,7 +29,8 @@
 // anthropic (GET /v1/models/{id}), litellm (/model/info). Not possible:
 // openai (no endpoint states limits); an unknown OpenAI model runs on the
 // provisional hosted window (capability-provisional.ts) until a context-length
-// error states the real one (capability-learned.ts).
+// error states the real one (capability-learned.ts). Such a learned window is
+// stored, and every discovery first loads a stored one for its model.
 //
 // Concurrent discoveries of one (provider, model, endpoint) share one request:
 // the first caller runs the discoverer, later callers await its answer.
@@ -37,6 +38,7 @@
 import { Deferred, Duration, Effect, Exit, FiberId, Option } from "effect";
 import type { Capability } from "./capability.js";
 import { registerReportedModelMetadata, type ReportedModelMetadata } from "./capability-reported.js";
+import { hydrateLearnedWindow } from "./capability-learned.js";
 import {
   registerProbedCapability,
   resolveCapability,
@@ -148,6 +150,10 @@ export function discoverCapability(
   opts: DiscoverCapabilityOptions = {},
 ): Effect.Effect<Option.Option<DiscoveredCapability>> {
   return Effect.suspend(() => {
+    // A window an earlier process learned from a provider error comes first
+    // (every provider, with or without a discoverer); a discovery answer
+    // below replaces it in the reported tier.
+    hydrateLearnedWindow(provider, model);
     const discoverer = discoverers.get(provider);
     if (discoverer === undefined || model.length === 0) {
       return Effect.succeed(Option.none<DiscoveredCapability>());

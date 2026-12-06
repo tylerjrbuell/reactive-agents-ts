@@ -6,11 +6,17 @@
 //   - LiteLLM /model/info discovery (src/providers/litellm-discovery.ts)
 //   - limits learned from provider errors (src/capability-learned.ts, wired in
 //     src/provider-error.ts mapProviderError)
+//   - learned windows persisted in the capability store and loaded back at
+//     discovery (src/capability-learned.ts)
 //   - one in-flight discovery per (provider, model) (src/capability-discovery.ts)
 // No network: every request goes through an injected fetch.
 
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { Effect, Option } from "effect";
+import { setCapabilityStoreDirForTesting } from "../src/capability-store.js";
 import { primeCapability } from "../src/capability-prime.js";
 import {
   discoverCapability,
@@ -310,6 +316,105 @@ describe("limits learned from provider errors", () => {
     mapProviderError({ status: 400, message: "maximum context length is 1000 tokens" }, "openai", "gpt-4o");
     expect(resolveCapability("openai", "gpt-4o").recommendedNumCtx).toBe(128_000);
     expect(resolveCapability("openai", "gpt-4o").source).toBe("static-table");
+  });
+});
+
+describe("a learned window persists in the capability store", () => {
+  let storeDir = "";
+  beforeEach(() => {
+    storeDir = fs.mkdtempSync(path.join(os.tmpdir(), "ra-cap-learned-"));
+    setCapabilityStoreDirForTesting(storeDir);
+  });
+  afterEach(() => {
+    setCapabilityStoreDirForTesting(null);
+    fs.rmSync(storeDir, { recursive: true, force: true });
+  });
+
+  /** Forget everything held in memory, as a new process would. */
+  const restart = (): void => {
+    _resetReportedMetadataForTesting();
+    _resetLearnedLimitsForTesting();
+    _resetProbedRegistryForTesting();
+  };
+
+  const OPENAI_OVERFLOW = {
+    status: 400,
+    code: "context_length_exceeded",
+    message:
+      "This model's maximum context length is 96000 tokens. However, your messages resulted in 101000 tokens.",
+  };
+
+  it("an OpenAI window learned from an error resolves again after a restart, once primed", async () => {
+    mapProviderError(OPENAI_OVERFLOW, "openai", "gpt-zz-persist");
+    restart();
+    expect(resolveCapability("openai", "gpt-zz-persist").provisional).toBe(true);
+
+    await primeCapability("openai", "gpt-zz-persist");
+
+    const cap = resolveCapability("openai", "gpt-zz-persist");
+    expect(cap.recommendedNumCtx).toBe(96_000);
+    expect(cap.maxContextTokens).toBe(96_000);
+    expect(cap.source).toBe("inferred");
+    expect(cap.provisional).toBeUndefined();
+    expect(learnedCapabilityLimitFor("openai", "gpt-zz-persist")).toEqual([
+      { provider: "openai", model: "gpt-zz-persist", kind: "context-window", tokens: 96_000 },
+    ]);
+  });
+
+  it("an Anthropic window learned from an error survives a restart (discovery without a key asks nothing)", async () => {
+    mapProviderError(
+      { status: 400, message: "prompt is too long: 250000 tokens > 180000 maximum" },
+      "anthropic",
+      "claude-zz-persist",
+    );
+    restart();
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    await primeCapability("anthropic", "claude-zz-persist", { apiKey: "" });
+    warn.mockRestore();
+    expect(resolveCapability("anthropic", "claude-zz-persist").recommendedNumCtx).toBe(180_000);
+  });
+
+  it("a window discovery reported in this process is not overwritten by a stored one", async () => {
+    mapProviderError(OPENAI_OVERFLOW, "openai", "gpt-zz-fresh");
+    restart();
+    registerReportedModelMetadata("openai", "gpt-zz-fresh", { maxContextTokens: 300_000 });
+    await primeCapability("openai", "gpt-zz-fresh");
+    expect(resolveCapability("openai", "gpt-zz-fresh").recommendedNumCtx).toBe(300_000);
+  });
+
+  it("a static row still wins over a stored learned window", async () => {
+    mapProviderError(OPENAI_OVERFLOW, "openai", "gpt-4o");
+    restart();
+    await primeCapability("openai", "gpt-4o");
+    expect(resolveCapability("openai", "gpt-4o").source).toBe("static-table");
+    expect(resolveCapability("openai", "gpt-4o").recommendedNumCtx).toBe(128_000);
+  });
+
+  it("a LiteLLM window is not stored (proxy deployment names are per proxy)", async () => {
+    mapProviderError(
+      { status: 400, message: "This model's maximum context length is 8192 tokens." },
+      "litellm",
+      "zz-proxied",
+    );
+    expect(resolveCapability("litellm", "zz-proxied").recommendedNumCtx).toBe(8_192);
+    restart();
+    registerCapabilityDiscoverer("litellm", () => Effect.succeed(Option.none()));
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    await primeCapability("litellm", "zz-proxied");
+    warn.mockRestore();
+    expect(resolveCapability("litellm", "zz-proxied").source).toBe("fallback");
+  });
+
+  it("an output-only limit is not stored (only a window is)", async () => {
+    mapProviderError(
+      { status: 400, message: "This model supports at most 16384 completion tokens, whereas you provided 50000." },
+      "openai",
+      "gpt-zz-out-only",
+    );
+    restart();
+    await primeCapability("openai", "gpt-zz-out-only");
+    expect(reportedModelMetadataFor("openai", "gpt-zz-out-only")).toBeUndefined();
+    expect(resolveCapability("openai", "gpt-zz-out-only").provisional).toBe(true);
   });
 });
 

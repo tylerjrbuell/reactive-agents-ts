@@ -145,6 +145,31 @@ describe("listProviderModels per provider", () => {
     expect(resolveCapability("groq", "zz-model").maxOutputTokens).toBe(4_096);
   });
 
+  it("any OpenAI-style listing that states context_window or context_length gives an inferred row", async () => {
+    // Parsed by field shape, not by host: Groq-style `context_window`,
+    // OpenRouter-style `context_length`. An entry stating neither stays a guess.
+    const { fn } = makeFetch(() =>
+      json({
+        data: [
+          { id: "zz-cw", context_window: 262_144, max_completion_tokens: 32_000 },
+          { id: "zz-cl", context_length: 400_000 },
+          { id: "zz-none" },
+        ],
+      }),
+    );
+    const r = await run(listProviderModels("xai", { apiKey: "k", fetch: fn }));
+    expect(r._tag).toBe("Right");
+    if (r._tag !== "Right") return;
+    const byId = new Map(r.right.map((m) => [m.id, m]));
+    expect(byId.get("zz-cw")?.contextWindow).toBe(262_144);
+    expect(byId.get("zz-cl")?.contextWindow).toBe(400_000);
+    expect(byId.get("zz-cl")?.capabilitySource).toBe("inferred");
+    expect(resolveCapability("xai", "zz-cw").maxOutputTokens).toBe(32_000);
+    expect(resolveCapability("xai", "zz-cl").recommendedNumCtx).toBe(400_000);
+    expect(resolveCapability("xai", "zz-cl").provisional).toBeUndefined();
+    expect(resolveCapability("xai", "zz-none").source).toBe("fallback");
+  });
+
   it("a static-table model keeps its static row even when the listing reports other numbers", async () => {
     const { fn } = makeFetch(() =>
       json({ data: [{ id: "claude-haiku-4-5", max_input_tokens: 1 }], has_more: false }),

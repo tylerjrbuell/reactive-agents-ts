@@ -191,21 +191,19 @@ function parseOpenAIStyle(provider: string, body: unknown): Page | ModelDiscover
     if (isRec(m) && m.active === false) continue;
     const id = isRec(m) ? str(m.id) : undefined;
     if (!id || !isRec(m)) continue;
-    // Groq reports `context_window` / `max_completion_tokens` per model
-    // (console.groq.com/docs/api-reference, verified 2026-10-29). OpenAI's list
-    // carries neither, and xAI/LiteLLM are unverified, so only Groq is parsed.
-    const reported =
-      provider === "groq"
-        ? reportedOf({
-            maxContextTokens: num(m.context_window),
-            maxOutputTokens: num(m.max_completion_tokens),
-            supportsVision: undefined,
-            supportsThinkingMode: undefined,
-          })
-        : undefined;
+    // Parsed by field shape, never by host or model id: Groq reports
+    // `context_window` / `max_completion_tokens` (console.groq.com/docs/api-reference,
+    // verified 2026-10-29); OpenRouter-style hosts report `context_length`.
+    // OpenAI's own list carries none of them, so its entries report nothing.
+    const reported = reportedOf({
+      maxContextTokens: num(m.context_window) ?? num(m.context_length),
+      maxOutputTokens: num(m.max_completion_tokens),
+      supportsVision: undefined,
+      supportsThinkingMode: undefined,
+    });
     models.push({
       id,
-      ...(reported !== undefined && Object.keys(reported).length > 0
+      ...(Object.keys(reported).length > 0
         ? { reported, ...(reported.maxContextTokens !== undefined ? { contextWindow: reported.maxContextTokens } : {}) }
         : {}),
     });

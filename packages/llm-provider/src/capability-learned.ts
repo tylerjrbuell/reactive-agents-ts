@@ -30,7 +30,24 @@
 // token budget ("Limit N, Requested M") is a rate, not a model limit, and is
 // never learned (the caller passes only `context_overflow` / `invalid_param`).
 
-import { registerReportedModelMetadata, reportedModelMetadataFor } from "./capability-reported.js";
+//
+// Persistence: a learned WINDOW is also saved in the capability store
+// (capability-store.ts) under its own scope, so a new process does not start
+// over from the provisional guess. `hydrateLearnedWindow` loads it back into
+// the provider-reported tier; capability discovery calls it before asking the
+// provider (one small file read per build, none on the per-request path), so a
+// fresh discovery answer still replaces it. Not stored: output limits (no
+// window, so no row to store) and LiteLLM (a proxy's deployment names are its
+// own; the same name on another proxy can be another model). A stored window
+// is overwritten by the next stated limit for that model.
+
+import {
+  capabilityFromReported,
+  registerReportedModelMetadata,
+  reportedModelMetadataFor,
+} from "./capability-reported.js";
+import { HOSTED_PROVIDERS } from "./capability-provisional.js";
+import { getCapabilityStore } from "./capability-store.js";
 import type { LLMErrorClass } from "./error-class.js";
 
 /** A limit a provider stated in an error message. */
@@ -135,14 +152,61 @@ export function learnLimitFromProviderError(
       : { maxOutputTokens: stated.tokens }),
   });
   const entry: LearnedCapabilityLimit = { provider, model, ...stated };
-  const key = keyOf(provider, model);
-  learned.set(key, [...(learned.get(key) ?? []).filter((l) => l.kind !== stated.kind), entry]);
+  remember(entry);
+  if (stated.kind === "context-window") storeLearnedWindow(provider, model, stated.tokens);
   return entry;
 }
 
+function remember(entry: LearnedCapabilityLimit): void {
+  const key = keyOf(entry.provider, entry.model);
+  learned.set(key, [...(learned.get(key) ?? []).filter((l) => l.kind !== entry.kind), entry]);
+}
+
 /**
- * Limits learned from provider errors for `(provider, model)` in this process,
- * one per kind (the latest wins).
+ * Capability-store scope of a learned window. Keeps these rows apart from
+ * endpoint-scoped probe rows and from rows a caller saves without a scope.
+ */
+const LEARNED_WINDOW_SCOPE = "learned-from-provider-error";
+
+/** Providers whose learned window is stored: hosted, fixed model ids (see module note). */
+const STORED_PROVIDERS: ReadonlySet<string> = new Set(
+  [...HOSTED_PROVIDERS].filter((p) => p !== "litellm"),
+);
+
+function storeLearnedWindow(provider: string, model: string, tokens: number): void {
+  if (!STORED_PROVIDERS.has(provider)) return;
+  const row = capabilityFromReported(provider, model, { maxContextTokens: tokens });
+  // Best-effort like every store write: a failed write never fails the call.
+  if (row !== null) getCapabilityStore().saveCapability(row, LEARNED_WINDOW_SCOPE);
+}
+
+/**
+ * Load a window stored by an earlier process for `(provider, model)` into the
+ * provider-reported tier, so the synchronous resolver uses it. No-op when a
+ * window is already known in this process (a fresh report wins), when the
+ * provider's windows are not stored, or when nothing was stored.
+ *
+ * @param provider - provider id
+ * @param model - model id as sent to the provider
+ * @returns the loaded window in tokens, or `undefined`
+ */
+export function hydrateLearnedWindow(provider: string, model: string): number | undefined {
+  if (!STORED_PROVIDERS.has(provider) || model.length === 0) return undefined;
+  const prior = reportedModelMetadataFor(provider, model);
+  if (prior?.maxContextTokens !== undefined) return undefined;
+  const row = getCapabilityStore().loadCapability(provider, model, LEARNED_WINDOW_SCOPE);
+  // Store keys fold case and punctuation; only an exact id match is trusted.
+  if (row === null || row.provider !== provider || row.model !== model) return undefined;
+  const tokens = row.maxContextTokens;
+  registerReportedModelMetadata(provider, model, { ...prior, maxContextTokens: tokens });
+  remember({ provider, model, kind: "context-window", tokens });
+  return tokens;
+}
+
+/**
+ * Limits learned from provider errors for `(provider, model)` in this process
+ * (or loaded from the store by {@link hydrateLearnedWindow}), one per kind
+ * (the latest wins).
  *
  * @param provider - provider id
  * @param model - model id

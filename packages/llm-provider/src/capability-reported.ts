@@ -18,8 +18,10 @@
 //       capabilities.thinking.supported
 //   - Groq GET /openai/v1/models  https://console.groq.com/docs/api-reference
 //       context_window, max_completion_tokens
-// NOT reported (so nothing is parsed): OpenAI /v1/models (id/created/owned_by
-// only). Unverified, therefore not parsed: xAI /v1/models.
+// Every OpenAI-style listing (groq, xai, litellm, openai) is read by field
+// shape: `context_window` or `context_length` (OpenRouter-style hosts) and
+// `max_completion_tokens`, when present. OpenAI /v1/models states none of them
+// (id/created/owned_by only), so OpenAI entries report nothing.
 // Also written here: per-model discovery (capability-discovery.ts: Gemini
 // models.get, Anthropic GET /v1/models/{id}, LiteLLM /model/info) and limits a
 // provider stated in an error (capability-learned.ts).
