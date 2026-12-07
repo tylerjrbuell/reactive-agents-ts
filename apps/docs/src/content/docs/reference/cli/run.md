@@ -32,7 +32,7 @@ echo "List the files in this folder" | rax run --tools
 
 #### `--agent <file>`
 
-Runs an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file. See [Run an agent file](#run-an-agent-file).
+Runs an [agent file](/reference/agent-file/) (Open Agent Spec or `AgentConfig` JSON). `--provider`, `--model` and `--name` override the file. If the file sets `outputSchema`, stdout is the schema-valid value as one JSON line, and with `--events jsonl` the value is `object` (or `objectError`) on `StreamCompleted`. See [Run an agent file](#run-an-agent-file).
 
 #### `--trust-file`
 
@@ -171,7 +171,7 @@ The run completed with an answer.
 
 #### Code `1`
 
-The run failed, was cancelled, or ended without a result. Also: the agent failed to build (for example an [MCP server that cannot connect](/guides/tools/mcp-tools/#connection-failures)).
+The run failed, was cancelled, or ended without a result. Also: the agent file sets `outputSchema` and the answer did not match it (stderr says `The agent answered, but not in the agent file's outputSchema: <error>`, stdout stays empty). Also: the agent failed to build (for example an [MCP server that cannot connect](/guides/tools/mcp-tools/#connection-failures)).
 
 #### Code `2`
 
@@ -209,6 +209,8 @@ rax run --agent helper.agent.json "Plan a trip" --model gpt-4o-mini
 ```
 
 An agent file is untrusted input. Before the agent is built, `rax` checks what the file runs ([`--trust-file`](/reference/agent-file/#files-that-run-commands)) and where your API key would go ([`--allow-file-endpoint`](/reference/agent-file/#the-files-model-endpoint)). Every agent file problem exits `2` before the agent is built. Overrides, warnings and both checks: [Run a file from the CLI](/reference/agent-file/#run-a-file-from-the-cli).
+
+When the file sets `outputSchema`, `rax run` passes the schema to the run. Only the schema is passed: `outputSchemaOptions` (`mode`, `onParseFail`, `abstainBelow`) are not applied, and extraction uses the default `degrade` mode. With `--stream`, the prose tokens stream first, then the JSON line.
 
 ## Cortex
 
