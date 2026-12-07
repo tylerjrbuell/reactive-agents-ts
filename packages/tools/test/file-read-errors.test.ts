@@ -55,7 +55,7 @@ describe("a missing file is not a transient fault", () => {
   });
 
   it("the read still succeeds for a file that exists", async () => {
-    const out = await withFileRoot(root, () => Effect.runPromise(fileReadHandler({ path: "./orders.json" })));
+    const out = await withFileRoot(root, () => Effect.runPromise(fileReadHandler({ path: "./orders.json", lineNumbers: false })));
     expect(out).toBe('{"orders":[]}');
   });
 });

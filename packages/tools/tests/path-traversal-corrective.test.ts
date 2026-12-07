@@ -123,7 +123,7 @@ describe("the guard itself is unchanged", () => {
   it("legitimate relative reads inside the root still work", async () => {
     const root = await sandboxWithLogs();
     const content = await withFileRoot(root, () =>
-      Effect.runPromise(fileReadHandler({ path: "./logs.txt" })),
+      Effect.runPromise(fileReadHandler({ path: "./logs.txt", lineNumbers: false })),
     );
     expect(content).toBe("line1\n");
   });

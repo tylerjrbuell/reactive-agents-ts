@@ -180,7 +180,7 @@ describe("Built-in Tool Handlers", () => {
     await fs.writeFile(filePath, "hello from test");
 
     const result = await Effect.runPromise(
-      fileReadHandler({ path: filePath }),
+      fileReadHandler({ path: filePath, lineNumbers: false }),
     );
 
     expect(result).toBe("hello from test");

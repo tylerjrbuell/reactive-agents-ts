@@ -395,6 +395,9 @@ export {
   MAX_PARENT_CONTEXT_CHARS,
   ALWAYS_INCLUDE_TOOLS,
 } from "./adapters/agent-tool-adapter.js";
+// Spawn delegation guards: model allowlist check and requested-tools report.
+export { resolveSpawnModel, reportRequestedTools } from "./adapters/spawn-delegation-guard.js";
+export type { SpawnModelDecision, RequestedToolsReport } from "./adapters/spawn-delegation-guard.js";
 export type { RemoteAgentClient, TaskResult, SubAgentConfig, SubAgentResult, SubAgentRawResult, SubAgentChildEnvelope, ParentContext, ParentContextItem } from "./adapters/agent-tool-adapter.js";
 
 export { fetchJsonTool, HttpToolError } from "./adapters/http-tool-adapter.js";

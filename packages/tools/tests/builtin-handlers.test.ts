@@ -528,7 +528,7 @@ describe("withFileRoot sandbox (file-read / file-write confinement)", () => {
   it("file-read resolves a RELATIVE path inside the active root", async () => {
     await fs.writeFile(path.join(root, "in.txt"), "payload");
     const out = await withFileRoot(root, () =>
-      Effect.runPromise(fileReadHandler({ path: "in.txt" })),
+      Effect.runPromise(fileReadHandler({ path: "in.txt", lineNumbers: false })),
     );
     expect(out).toBe("payload");
   });

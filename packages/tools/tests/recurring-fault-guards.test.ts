@@ -64,7 +64,7 @@ describe("empty / wrong-key args on web-search and crypto-price", () => {
 
 describe("rooted-path heal for read tools (mined: doubled and foreign roots)", () => {
   const read = (root: string, path: string) =>
-    withFileRoot(root, () => Effect.runPromise(Effect.either(fileReadHandler({ path }))));
+    withFileRoot(root, () => Effect.runPromise(Effect.either(fileReadHandler({ path, lineNumbers: false }))));
 
   it("doubled absolute root (cortex README fixture) reads the file and reports the healed path", async () => {
     const base = await mkdtemp(join(tmpdir(), "rooted-heal-"));

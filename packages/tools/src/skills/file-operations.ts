@@ -23,6 +23,7 @@ import {
   stripRepeatedRootPrefix,
 } from "./file-read-heals.js";
 import { existingSuffixUnder, healRootedPath } from "./file-path-heal.js";
+import { numberLines, parseReadRange, serveRange, splitLines, wantsLineNumbers } from "./file-read-range.js";
 
 // ─── File-root sandbox ──────────────────────────────────────────────────────
 // file-read / file-write resolve RELATIVE paths against — and confine them to —
@@ -100,9 +101,12 @@ const PATH_RULE =
 export const fileReadTool: ToolDefinition = {
   name: "file-read",
   description:
-    "Read a file and return its full text content as a string. " +
-    "Use this to read existing files or to verify what was written. " +
-    "Returns the raw text content on success. " +
+    "Read a file and return its text, one numbered line per line (line number, tab, text). " +
+    "Use this to read existing files or to verify what was written, and cite these line numbers when you refer to a line. " +
+    "The numbers are display only: they are not part of the file, so never include them in file-edit's old_string or in file-write content. " +
+    "Pass offset (first line, counted from 1) and limit (how many lines) to read one range of a large file; " +
+    "a range result reports startLine, endLine, totalLines, and nextOffset when the file continues. " +
+    "Pass lineNumbers: false for the raw text. " +
     "Fails with an error if the file does not exist. " +
     "A directory path returns its listing instead.",
   parameters: [
@@ -122,8 +126,28 @@ export const fileReadTool: ToolDefinition = {
       required: false,
       default: "utf-8",
     },
+    {
+      name: "offset",
+      type: "number",
+      description: "First line to read, counted from 1. Omit to start at the top.",
+      required: false,
+    },
+    {
+      name: "limit",
+      type: "number",
+      description: "Number of lines to read from offset. Omit to read to the end of the file.",
+      required: false,
+    },
+    {
+      name: "lineNumbers",
+      type: "boolean",
+      description: "Prefix each line with its line number. Default: true. Pass false for the raw text.",
+      required: false,
+      default: true,
+    },
   ],
-  returnType: "string — the complete text content of the file",
+  returnType:
+    "string — the file's numbered lines; with offset/limit an object { content, startLine, endLine, totalLines, continues, nextOffset? }",
   category: "file",
   riskLevel: "medium",
   timeoutMs: 5_000,
@@ -152,6 +176,8 @@ export const fileReadHandler = (
       // Security: resolve RELATIVE paths against the active file root (default
       // process.cwd(); the bench/sandbox sets a temp dir via withFileRoot) and
       // confine the result to it. The rejection is corrective — see confinePath.
+      const range = parseReadRange(args);
+      const numbered = wantsLineNumbers(args.lineNumbers);
       const root = scope.fileRoot;
       const notes: string[] = [];
       let resolved: string;
@@ -201,9 +227,17 @@ export const fileReadHandler = (
         try {
           const decoded = decodeFileText(await fs.readFile(resolved), args.encoding);
           if (decoded.note !== undefined) notes.push(decoded.note);
-          return notes.length === 0
-            ? decoded.text
-            : { content: decoded.text, path: resolved, note: notes.join("; ") };
+          if (range.offset !== undefined || range.limit !== undefined) {
+            const served = serveRange(decoded.text, range, numbered);
+            const { note: rangeNote, ...rest } = served;
+            const allNotes = [...notes, ...range.notes, ...(rangeNote !== undefined ? [rangeNote] : [])];
+            return { ...rest, path: resolved, ...(allNotes.length > 0 ? { note: allNotes.join("; ") } : {}) };
+          }
+          const text = numbered ? numberLines(splitLines(decoded.text), 1) : decoded.text;
+          const allNotes = [...notes, ...range.notes];
+          return allNotes.length === 0
+            ? text
+            : { content: text, path: resolved, note: allNotes.join("; ") };
         } catch (e) {
           lastError = e instanceof Error ? e : new Error(String(e));
           if (!isTransientFsError(lastError) || attempt === 3) break;

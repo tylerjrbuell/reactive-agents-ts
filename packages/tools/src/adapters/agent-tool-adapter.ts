@@ -580,14 +580,36 @@ const deriveInputSchemaFromCapabilities = (
  * is enabled on the builder. The handler is registered separately by the
  * builder so it can capture the parent's provider/model config as a closure.
  */
-export const createSpawnAgentTool = (): ToolDefinition => ({
+/**
+ * The optional `model` parameter, present only when the developer allowed
+ * models (`allowedModels` non-empty): enumerated, so the parent picks from the
+ * list and can never name a model the developer did not allow.
+ */
+const spawnModelParameter = (allowedModels: readonly string[]): ToolParameter => ({
+  name: "model",
+  type: "string" as const,
+  description:
+    `Optional model for this sub-agent. One of: ${allowedModels.join(", ")}. ` +
+    "Omit to run it on your own model.",
+  required: false,
+  enum: [...allowedModels],
+});
+
+/**
+ * @param allowedModels Model ids the parent may assign to a sub-agent. When
+ *   non-empty the tool gains an enumerated `model` parameter; when absent or
+ *   empty the schema is unchanged. The handler must check the choice with
+ *   `resolveSpawnModel` ({@link ./spawn-delegation-guard.ts}).
+ */
+export const createSpawnAgentTool = (allowedModels?: readonly string[]): ToolDefinition => ({
   name: "spawn-agent",
   description:
     "Spawn a sub-agent to handle a self-contained subtask. The sub-agent automatically " +
     "inherits all parent capabilities (tools, MCP servers, model, reasoning, guardrails) " +
     "and runs with a fresh context window. Just describe the task — the framework handles " +
     "all infrastructure. Optionally steer the sub-agent's approach with role/instructions. " +
-    "Use 'tools' to restrict which tools the sub-agent can access.",
+    "Use 'tools' to restrict which tools the sub-agent can access." +
+    (allowedModels !== undefined && allowedModels.length > 0 ? " Use 'model' to pick which model it runs on." : ""),
   parameters: [
     {
       name: "task",
@@ -636,9 +658,11 @@ export const createSpawnAgentTool = (): ToolDefinition => ({
       description:
         "Optional whitelist of tool names the sub-agent can use. " +
         "When set, only these tools are available — all others are filtered out. " +
-        "Example: ['web-search', 'file-read']. Default: all parent tools.",
+        "Example: ['web-search', 'file-read']. Default: all parent tools. " +
+        "A name the sub-agent cannot have is reported back in the result, not silently dropped.",
       required: false,
     },
+    ...(allowedModels !== undefined && allowedModels.length > 0 ? [spawnModelParameter(allowedModels)] : []),
   ],
   returnType: "object" as const,
   category: "custom" as const,
@@ -653,7 +677,7 @@ export const createSpawnAgentTool = (): ToolDefinition => ({
  * is enabled. Dispatches N sub-agents in parallel with a single tool call.
  * The handler is registered by the builder alongside `spawn-agent`.
  */
-export const createSpawnAgentsTool = (): ToolDefinition => ({
+export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDefinition => ({
   name: "spawn-agents",
   description:
     "Dispatch multiple sub-agents in parallel with a single tool call. Each sub-agent " +
@@ -672,7 +696,13 @@ export const createSpawnAgentsTool = (): ToolDefinition => ({
     {
       name: "tasks",
       type: "array" as const,
-      items: { type: "object" as const },
+      items:
+        allowedModels !== undefined && allowedModels.length > 0
+          ? {
+              type: "object" as const,
+              properties: { model: { type: "string", enum: [...allowedModels] } },
+            }
+          : { type: "object" as const },
       description:
         "Array of sub-agent task descriptors to run in parallel. Each element: " +
         "{ task: string (required, fully self-contained), " +
@@ -680,7 +710,11 @@ export const createSpawnAgentsTool = (): ToolDefinition => ({
         "role?: string (e.g. 'researcher'), " +
         "instructions?: string (behavioral guidance), " +
         "tone?: string (e.g. 'concise'), " +
-        "tools?: string[] (whitelist of tool names — omit for all parent tools) }",
+        (allowedModels !== undefined && allowedModels.length > 0
+          ? `model?: string (one of: ${allowedModels.join(", ")} — omit to use your own model), `
+          : "") +
+        "tools?: string[] (whitelist of tool names — omit for all parent tools; " +
+        "a name the sub-agent cannot have is reported back, not silently dropped) }",
       required: true,
     },
     {

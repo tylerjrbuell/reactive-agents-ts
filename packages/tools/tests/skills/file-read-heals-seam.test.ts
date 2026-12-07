@@ -27,7 +27,7 @@ beforeAll(() => {
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 
 const read = (args: Record<string, unknown>): Promise<unknown> =>
-  withFileRoot(root, () => Effect.runPromise(fileReadHandler(args)));
+  withFileRoot(root, () => Effect.runPromise(fileReadHandler({ lineNumbers: false, ...args })));
 
 describe("file-read on a directory returns its listing", () => {
   test("listing has list-directory's shape plus a note", async () => {

@@ -50,11 +50,11 @@ describe("file tools: path docs match confinement", () => {
     await writeFile(join(root, "notes.txt"), "hello");
 
     const absInside = await withFileRoot(root, () =>
-      Effect.runPromise(fileReadHandler({ path: join(root, "notes.txt") })),
+      Effect.runPromise(fileReadHandler({ path: join(root, "notes.txt"), lineNumbers: false })),
     );
     expect(absInside).toBe("hello");
     const relative = await withFileRoot(root, () =>
-      Effect.runPromise(fileReadHandler({ path: "./notes.txt" })),
+      Effect.runPromise(fileReadHandler({ path: "./notes.txt", lineNumbers: false })),
     );
     expect(relative).toBe("hello");
     const outside = await withFileRoot(root, () =>

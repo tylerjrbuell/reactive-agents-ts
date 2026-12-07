@@ -128,7 +128,7 @@ describe("tool registry: descriptions follow the active run's roots", () => {
 
   it("file-read's repeated-root retry (confined after an await) resolves against the run's root", async () => {
     await fs.writeFile(path.join(ws, "notes.txt"), "in the run root");
-    const out = await Effect.runPromise(inRun(fileReadHandler({ path: `${path.basename(ws)}/notes.txt` }), extras()));
+    const out = await Effect.runPromise(inRun(fileReadHandler({ path: `${path.basename(ws)}/notes.txt`, lineNumbers: false }), extras()));
     expect(out).toMatchObject({ content: "in the run root", path: path.join(ws, "notes.txt") });
   });
 

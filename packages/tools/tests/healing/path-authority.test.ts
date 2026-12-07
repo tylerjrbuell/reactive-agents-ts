@@ -76,7 +76,7 @@ describe("F9 — one path authority (healer no longer pre-empts the tool's throw
         tmp,
       )
       const readContent = await Effect.runPromise(
-        fileReadHandler({ path: healedRead.healed.path as string }),
+        fileReadHandler({ path: healedRead.healed.path as string, lineNumbers: false }),
       )
       expect(readContent).toBe(content)
 
