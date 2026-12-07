@@ -28,6 +28,7 @@ import { Data } from "effect";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { isMetadataOrLinkLocalIp, isPrivateOrReservedIp } from "@reactive-agents/runtime-shim";
+import { providerFetch, proxyFetch } from "@reactive-agents/llm-provider";
 import { hasRedactor, LOOPBACK_HOSTS } from "./hardened-provider.js";
 
 /** An OAuth discovery or token request to a target the guard does not allow. No request was sent. */
@@ -77,7 +78,8 @@ const refuse = (url: URL | string, reason: string): Promise<Response> => {
 export function createGuardedAuthFetch(trustedEndpoint: string, baseFetch?: FetchLike): FetchLike {
   const trusted = parseUrl(trustedEndpoint);
   const trustedIsLoopback = trusted !== undefined && isLoopbackHostname(trusted.hostname);
-  const send: FetchLike = (url, init) => (baseFetch ?? globalThis.fetch)(url, init);
+  // Default send honours HTTPS_PROXY / NO_PROXY (pass-through when unset); the guard above it is unchanged.
+  const send: FetchLike = (url, init) => (baseFetch ?? providerFetch)(url, init);
 
   return (input, init) => {
     const url = parseUrl(String(input));
@@ -109,5 +111,8 @@ export function guardedAuthFetchFor(
   endpoint: string,
   provider: OAuthClientProvider | undefined,
 ): FetchLike | undefined {
-  return provider !== undefined && hasRedactor(provider) ? createGuardedAuthFetch(endpoint) : undefined;
+  // Without an RA-built provider the transport gets the proxy fetch alone (undefined when no proxy variable
+  // is set, so the SDK keeps the global fetch). A caller-supplied provider keeps its own network policy;
+  // routing through the proxy is transport, not policy.
+  return provider !== undefined && hasRedactor(provider) ? createGuardedAuthFetch(endpoint) : proxyFetch();
 }

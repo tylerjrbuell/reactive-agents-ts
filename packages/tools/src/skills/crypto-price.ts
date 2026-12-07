@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { providerFetch } from "@reactive-agents/llm-provider";
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError, toToolError } from "../errors.js";
 
@@ -19,7 +20,7 @@ export function setRetryBaseMs(ms: number): void { retryBaseMs = ms; }
 async function geckoFetchWithRetry(url: string): Promise<Response> {
   let last: Response | undefined;
   for (let attempt = 0; attempt < COINGECKO_RETRY_ATTEMPTS; attempt++) {
-    const response = await fetch(url, { headers: { Accept: "application/json" } });
+    const response = await providerFetch(url, { headers: { Accept: "application/json" } });
     if (response.status !== 429) return response;
     last = response;
     if (attempt < COINGECKO_RETRY_ATTEMPTS - 1) {

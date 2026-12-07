@@ -10,6 +10,7 @@
  * section, validate required env vars are present, gate on the digest-keyed
  * approval store, and build a `docker run` stdio config.
  */
+import { providerFetch } from "@reactive-agents/llm-provider";
 import { Cause, Context, Effect, Exit, Layer, Option, Schema } from "effect";
 import {
   MCPApprovalRequiredError,
@@ -88,7 +89,7 @@ export const DockerHubHttpLive: Layer.Layer<DockerHubHttp> = Layer.succeed(
     fetchRepository: (name) =>
       Effect.tryPromise({
         try: async () => {
-          const res = await fetch(`https://hub.docker.com/v2/repositories/mcp/${name}/`);
+          const res = await providerFetch(`https://hub.docker.com/v2/repositories/mcp/${name}/`);
           if (!res.ok) {
             const httpError = new Error(
               `Docker Hub repository "mcp/${name}" returned HTTP ${res.status}`,

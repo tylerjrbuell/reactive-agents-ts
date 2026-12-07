@@ -1,6 +1,7 @@
 import { Data, Duration, Effect, Redacted, Schedule } from "effect";
 import { errorMessage } from "@reactive-agents/core";
 
+import { providerFetch } from "@reactive-agents/llm-provider";
 import type { ToolDefinition } from "../types.js";
 import {
   ToolExecutionError,
@@ -243,7 +244,7 @@ const emptyWithApiError = (label: string, status: number, apiErr: string): WebSe
 const searchTavily = (query: string, maxResults: number, apiKey: string): ProviderResult =>
   Effect.gen(function* () {
   const { status, body } = yield* fetchProviderJson("Tavily", (signal) =>
-    fetch("https://api.tavily.com/search", {
+    providerFetch("https://api.tavily.com/search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, max_results: maxResults, api_key: apiKey }),
@@ -284,7 +285,7 @@ const searchBrave = (query: string, maxResults: number, apiKey: string): Provide
   url.searchParams.set("count", String(maxResults));
 
   const { status, body } = yield* fetchProviderJson("Brave Search", (signal) =>
-    fetch(url.toString(), {
+    providerFetch(url.toString(), {
       method: "GET",
       headers: { Accept: "application/json", "X-Subscription-Token": apiKey },
       signal,
@@ -322,7 +323,7 @@ const KEENABLE_SNIPPET_MAX_CHARS = 500;
 const searchKeenable = (query: string, maxResults: number, apiKey: string): ProviderResult =>
   Effect.gen(function* () {
   const { body } = yield* fetchProviderJson("Keenable", (signal) =>
-    fetch("https://api.keenable.ai/v1/search", {
+    providerFetch("https://api.keenable.ai/v1/search", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -350,7 +351,7 @@ const searchKeenable = (query: string, maxResults: number, apiKey: string): Prov
 const searchSerper = (query: string, maxResults: number, apiKey: string): ProviderResult =>
   Effect.gen(function* () {
   const { status, body } = yield* fetchProviderJson("Serper", (signal) =>
-    fetch("https://google.serper.dev/search", {
+    providerFetch("https://google.serper.dev/search", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-API-KEY": apiKey },
       body: JSON.stringify({ q: query, num: maxResults }),
@@ -416,7 +417,7 @@ const searchDuckDuckGoInstant = (query: string, maxResults: number): ProviderRes
   url.searchParams.set("no_redirect", "1");
 
   const { body } = yield* fetchProviderJson("DuckDuckGo", (signal) =>
-    fetch(url.toString(), { method: "GET", headers: { Accept: "application/json" }, signal }),
+    providerFetch(url.toString(), { method: "GET", headers: { Accept: "application/json" }, signal }),
   );
 
   const data = body as {
