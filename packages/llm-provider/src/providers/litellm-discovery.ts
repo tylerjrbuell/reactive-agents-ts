@@ -21,6 +21,7 @@ import { Effect, Option } from "effect";
 import type { ReportedModelMetadata } from "../capability-reported.js";
 import type { CapabilityDiscoverer } from "../capability-discovery.js";
 import { discoverReported, getJson, positiveInt, type DiscoveryFetch } from "./discovery-common.js";
+import { providerFetch } from "./proxy-fetch.js";
 import { registerReportedPrice } from "../price-book/price-book.js";
 import type { PriceRates } from "../price-book/schema.js";
 
@@ -111,7 +112,7 @@ export function parseLiteLLMModelInfoPrice(body: unknown, model: string): Option
  * @param fetchImpl - fetch implementation; defaults to the global `fetch`
  */
 export const makeLiteLLMCapabilityDiscoverer =
-  (fetchImpl: DiscoveryFetch = (url, init) => fetch(url, init)): CapabilityDiscoverer =>
+  (fetchImpl: DiscoveryFetch = (url, init) => providerFetch(url, init)): CapabilityDiscoverer =>
   (model, ctx) =>
     discoverReported("litellm", model, () => {
       const base = (ctx.endpoint ?? process.env.LITELLM_BASE_URL ?? "http://localhost:4000").replace(/\/+$/, "");

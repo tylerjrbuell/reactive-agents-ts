@@ -22,6 +22,7 @@
 import type { Capability, TokenizerFamily } from "../capability.js";
 import { CURRENT_PROBE_VERSION } from "../capability.js";
 import { getCapabilityStore } from "../capability-store.js";
+import { providerFetch } from "./proxy-fetch.js";
 import { registerMissingModel } from "../capability-resolver.js";
 import {
   checkDigest,
@@ -295,7 +296,7 @@ export async function probeOllamaCapability(
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
-    const res = await fetch(`${baseUrl}/api/show`, {
+    const res = await providerFetch(`${baseUrl}/api/show`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

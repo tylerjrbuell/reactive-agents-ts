@@ -18,6 +18,7 @@ import type { ReportedModelMetadata } from "../capability-reported.js";
 import type { CapabilityDiscoverer } from "../capability-discovery.js";
 import { anthropicReportedMetadata } from "../model-discovery.js";
 import { discoverReported, getJson, type DiscoveryFetch } from "./discovery-common.js";
+import { providerFetch } from "./proxy-fetch.js";
 
 const MODELS_URL = "https://api.anthropic.com/v1/models";
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -31,7 +32,7 @@ const ANTHROPIC_VERSION = "2023-06-01";
  * @param fetchImpl - fetch implementation; defaults to the global `fetch`
  */
 export const makeAnthropicCapabilityDiscoverer =
-  (fetchImpl: DiscoveryFetch = (url, init) => fetch(url, init)): CapabilityDiscoverer =>
+  (fetchImpl: DiscoveryFetch = (url, init) => providerFetch(url, init)): CapabilityDiscoverer =>
   (model, ctx) =>
     discoverReported("anthropic", model, () => {
       const apiKey = ctx.apiKey ?? process.env.ANTHROPIC_API_KEY;

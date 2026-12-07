@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { ModelPricing, PricingRow } from "./price-book/schema.js";
+import { providerFetch } from "./providers/proxy-fetch.js";
 
 export type { ModelPricing, PricingRow } from "./price-book/schema.js";
 
@@ -36,7 +37,7 @@ export const openRouterPricingProvider: PricingProvider = {
   fetchPricing: () =>
     Effect.gen(function* () {
       const res = yield* Effect.tryPromise({
-        try: () => fetch(OPENROUTER_MODELS_URL),
+        try: () => providerFetch(OPENROUTER_MODELS_URL),
         catch: (e) => new Error(`Fetch failed: ${e}`),
       });
 
@@ -110,7 +111,7 @@ export const urlPricingProvider = (url: string): PricingProvider => ({
   fetchPricing: () =>
     Effect.gen(function* () {
       const res = yield* Effect.tryPromise({
-        try: () => fetch(url),
+        try: () => providerFetch(url),
         catch: (e) => new Error(`Fetch failed: ${e}`),
       });
 

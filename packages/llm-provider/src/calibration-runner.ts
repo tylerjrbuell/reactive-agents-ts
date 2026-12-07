@@ -13,6 +13,7 @@
 import type { ModelCalibration } from "./calibration.js";
 import { isMain } from "@reactive-agents/runtime-shim";
 import { resolveOllamaEndpoint } from "./ollama-endpoint.js";
+import { ollamaSdkFetch } from "./providers/proxy-fetch.js";
 import type { Tool as OllamaTool } from "ollama";
 import {
   ATTENTION_TOKEN,
@@ -79,13 +80,8 @@ export function median(values: readonly number[]): number {
  */
 async function getOllamaClient(signal?: AbortSignal) {
   const { Ollama } = await import("ollama");
-  if (!signal) return new Ollama({ host: OLLAMA_BASE });
-  // Object.assign carries fetch's static members so the wrapper is a full `typeof fetch`.
-  const signalled = Object.assign(
-    (input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, { ...init, signal }),
-    globalThis.fetch,
-  );
-  return new Ollama({ host: OLLAMA_BASE, fetch: signalled });
+  const sdkFetch = ollamaSdkFetch(signal);
+  return new Ollama({ host: OLLAMA_BASE, ...(sdkFetch ? { fetch: sdkFetch } : {}) });
 }
 
 // Fixed context for the long probes (attention conversation, result-size

@@ -40,6 +40,7 @@ import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
 import { markCutOffToolCalls, reportedStopReason, resolveStopReason } from "../params/stop-reason.js";
 import { emitContentDegradations, resolveContentPolicy } from "../content-parts.js";
 import { mapOpenAIMessages, OPENAI_INPUT_MODALITIES } from "./openai-messages.js";
+import { proxyFetch } from "./proxy-fetch.js";
 
 // ─── Token-limit field selection ───
 // gpt-5.x / o-series reject `max_tokens` (400) and require `max_completion_tokens`
@@ -272,7 +273,7 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
       };
     };
     type OpenAIModule = {
-      default: new (opts: { apiKey?: string; baseURL?: string; defaultHeaders?: Record<string, string> }) => OpenAIClient;
+      default: new (opts: { apiKey?: string; baseURL?: string; defaultHeaders?: Record<string, string>; fetch?: typeof fetch }) => OpenAIClient;
     };
 
     let _clientPromise: Promise<OpenAIClient> | null = null;
@@ -298,11 +299,16 @@ export const makeOpenAICompatProvider = (opts: OpenAICompatOptions) =>
         }
         _clientPromise = (
           import("openai") as unknown as Promise<OpenAIModule>
-        ).then(({ default: OpenAI }) => new OpenAI({
-          apiKey,
-          ...(baseURL ? { baseURL } : {}),
-          ...(headers ? { defaultHeaders: headers } : {}),
-        }));
+        ).then(({ default: OpenAI }) => {
+          // HTTPS_PROXY/HTTP_PROXY: the SDK ignores them, so hand it a proxy fetch.
+          const sdkFetch = proxyFetch();
+          return new OpenAI({
+            apiKey,
+            ...(baseURL ? { baseURL } : {}),
+            ...(headers ? { defaultHeaders: headers } : {}),
+            ...(sdkFetch ? { fetch: sdkFetch } : {}),
+          });
+        });
       }
       return _clientPromise;
     };

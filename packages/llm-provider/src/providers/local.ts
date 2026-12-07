@@ -40,6 +40,7 @@ import { emitContentDegradations, reportContentDegradations } from '../content-p
 import { OLLAMA_INPUT_MODALITIES, ollamaContentPolicy, toOllamaMessages } from './ollama-messages.js'
 import { ollamaToolRequestFields, parseOllamaForcedToolCall, parseToolCalls, toOllamaTools, withOllamaForcedToolStream } from './ollama-tools.js'
 import { isToolCallRequired } from '../tool-protocol.js'
+import { ollamaSdkFetch } from './proxy-fetch.js'
 
 // Module-scope cache so the inline probe runs at most once per (baseUrl, model)
 // per process. CalibrationStore write-through (cross-process) lands in S2.4.
@@ -328,19 +329,12 @@ export const LocalProviderLive = Layer.effect(
         // client already abandoned (root cause of the 2026-07-01 audit finding).
         const getClient = async (signal?: AbortSignal) => {
             const { Ollama } = await import('ollama')
-            // ollama's `Config.fetch` is typed as the full global `fetch`
-            // (including its `preconnect` member), so preserve it via
-            // Object.assign rather than a bare arrow (which lacks `preconnect`).
-            const fetchWithSignal: typeof fetch = Object.assign(
-                (
-                    input: Parameters<typeof fetch>[0],
-                    init?: Parameters<typeof fetch>[1],
-                ): Promise<Response> => fetch(input, { ...init, signal }),
-                { preconnect: fetch.preconnect },
-            )
+            // fetch carries the signal and routes through HTTPS_PROXY/HTTP_PROXY
+            // when set (ollamaSdkFetch); undefined keeps the SDK's own fetch.
+            const sdkFetch = ollamaSdkFetch(signal)
             return new Ollama({
                 host: endpoint,
-                ...(signal ? { fetch: fetchWithSignal } : {}),
+                ...(sdkFetch ? { fetch: sdkFetch } : {}),
                 headers: authHeaders,
             })
         }

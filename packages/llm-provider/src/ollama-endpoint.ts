@@ -27,6 +27,7 @@
 // once made a matching localhost endpoint look foreign (2026-11-30, c33632d07).
 
 import { OllamaAuthError } from "./errors.js";
+import { providerFetch } from "./providers/proxy-fetch.js";
 
 /** Ollama's own default base URL: the last resolution rung. */
 export const DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434";
@@ -181,7 +182,7 @@ export async function checkOllamaConnection(
 ): Promise<OllamaConnectionCheck> {
   const { endpoint, headers, apiKey } = resolveOllamaTarget(opts);
   try {
-    const res = await fetch(`${endpoint}/api/tags`, {
+    const res = await providerFetch(`${endpoint}/api/tags`, {
       headers,
       redirect: "error",
       signal: AbortSignal.timeout(3000),

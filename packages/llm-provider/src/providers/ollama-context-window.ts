@@ -24,6 +24,7 @@
 //      32768 is a guess about local memory, not a measurement.
 
 import { loadedContextLength } from "./ollama-ctx-preflight.js";
+import { providerFetch } from "./proxy-fetch.js";
 
 /** Fallback ceiling applied only when no server fact measures the window. */
 export const OLLAMA_UNMEASURED_NUM_CTX_CEILING = 32_768;
@@ -92,7 +93,7 @@ export async function fetchLoadedContextLength(
   apiKey?: string,
 ): Promise<number | undefined> {
   try {
-    const res = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/ps`, {
+    const res = await providerFetch(`${baseUrl.replace(/\/+$/, "")}/api/ps`, {
       headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
       signal: AbortSignal.timeout(2_000),
     });

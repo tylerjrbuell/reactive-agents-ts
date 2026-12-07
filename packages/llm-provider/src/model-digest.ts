@@ -16,6 +16,8 @@
 //     package has no event bus; composition layers forward to theirs). Nothing
 //     is deleted: the live re-probe write-through overwrites the stale row.
 
+import { providerFetch } from "./providers/proxy-fetch.js";
+
 /** Verdict of comparing a recorded digest against the live one. */
 export interface DigestStaleness {
   readonly status: "fresh" | "stale" | "unknown";
@@ -121,7 +123,7 @@ export async function fetchOllamaDigest(
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
-    const res = await fetch(`${baseUrl}/api/tags`, {
+    const res = await providerFetch(`${baseUrl}/api/tags`, {
       headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
       signal: ctrl.signal,
     });

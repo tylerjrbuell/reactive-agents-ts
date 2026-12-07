@@ -41,6 +41,7 @@ import { buildTemperatureField, buildTokenField } from "./openai.js";
 import { chatToolsRequireResponsesError, warnChatToolsReasoningDisabledOnce } from "./chat-tools-rules.js";
 import { openAIToolChoiceField } from "./tool-choice.js";
 import { isOpenAIMaxCompletionFamily } from "../capability.js";
+import { providerFetch } from "./proxy-fetch.js";
 import { resolveCloudTimeoutMs } from "../params/cloud-timeout.js";
 import { markCutOffToolCalls, reportedStopReason, resolveStopReason } from "../params/stop-reason.js";
 
@@ -253,7 +254,7 @@ const liteLLMPost = async (
   };
   if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
 
-  const res = await fetch(`${baseURL}${path}`, {
+  const res = await providerFetch(`${baseURL}${path}`, {
     method: "POST",
     headers,
     body: JSON.stringify(body),
@@ -470,7 +471,7 @@ export const LiteLLMProviderLive = Layer.effect(
                   Object.assign(streamBody, openAIToolChoiceField(request));
                 }
 
-                const res = await fetch(`${baseURL}/chat/completions`, {
+                const res = await providerFetch(`${baseURL}/chat/completions`, {
                   method: "POST",
                   headers,
                   body: JSON.stringify(streamBody),

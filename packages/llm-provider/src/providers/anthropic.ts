@@ -41,6 +41,7 @@ import {
   structuredToolInputJson,
   toAnthropicStructuredTool,
 } from "./anthropic-structured.js";
+import { proxyFetch, providerFetch } from "./proxy-fetch.js";
 
 /**
  * The TRUE prompt size for an Anthropic response: base input plus both cache
@@ -166,7 +167,7 @@ export const AnthropicProviderLive = Layer.effect(
       };
     };
     type AnthropicModule = {
-      default: new (opts: { apiKey?: string }) => AnthropicClient;
+      default: new (opts: { apiKey?: string; fetch?: typeof fetch }) => AnthropicClient;
     };
 
     let _clientPromise: Promise<AnthropicClient> | null = null;
@@ -174,7 +175,11 @@ export const AnthropicProviderLive = Layer.effect(
       if (!_clientPromise) {
         _clientPromise = (
           import("@anthropic-ai/sdk") as unknown as Promise<AnthropicModule>
-        ).then(({ default: Anthropic }) => new Anthropic({ apiKey: key.apiKey }));
+        ).then(({ default: Anthropic }) => {
+          // HTTPS_PROXY/HTTP_PROXY: the SDK ignores them, so hand it a proxy fetch.
+          const sdkFetch = proxyFetch();
+          return new Anthropic({ apiKey: key.apiKey, ...(sdkFetch ? { fetch: sdkFetch } : {}) });
+        });
       }
       return _clientPromise;
     };
@@ -654,8 +659,10 @@ export const AnthropicProviderLive = Layer.effect(
 
             if (embProvider === "openai") {
               const { default: OpenAI } = await import("openai");
+              const sdkFetch = proxyFetch();
               const openaiClient = new OpenAI({
                 apiKey: config.openaiApiKey,
+                ...(sdkFetch ? { fetch: sdkFetch } : {}),
               });
               const batchSize = config.embeddingConfig.batchSize ?? 100;
               const results: number[][] = [];
@@ -682,7 +689,7 @@ export const AnthropicProviderLive = Layer.effect(
               config.ollamaEndpoint ?? "http://localhost:11434";
             return Promise.all(
               [...texts].map(async (text) => {
-                const res = await fetch(`${endpoint}/api/embed`, {
+                const res = await providerFetch(`${endpoint}/api/embed`, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({
