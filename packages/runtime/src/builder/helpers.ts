@@ -311,14 +311,20 @@ function deriveFromLedger(
     ledger: ReadonlyArray<RunLedgerEntryShape> | undefined,
 ): ReadonlyArray<{ readonly name: string; readonly ok: boolean; readonly target?: string }> {
     if (!ledger || ledger.length === 0) return []
+    // A delegated child's merged entries (stamped `sub-agent:<name>`, Wave C.2)
+    // are the CHILD's calls, not the parent's. Child call ids restart per run
+    // ("call-0-0"), so a child's result would also overwrite the parent's own
+    // outcome for the same id. The receipt's tool-call stats count this run's
+    // own calls; a child's outcome reaches the parent through its spawn call.
+    const own = ledger.filter((e) => !(typeof e.pass === "string" && e.pass.startsWith("sub-agent:")))
     const okByCallId = new Map<string, boolean>()
-    for (const e of ledger) {
+    for (const e of own) {
         if (e.kind === "tool-result" && typeof e.toolCallId === "string" && typeof e.success === "boolean") {
             okByCallId.set(e.toolCallId, e.success)
         }
     }
     const result: Array<{ name: string; ok: boolean; target?: string }> = []
-    for (const e of ledger) {
+    for (const e of own) {
         if (e.kind !== "tool-invocation" || !e.toolName) continue
         // Meta/termination/pseudo tools are not grounding evidence on the
         // ledger path either — mirrors deriveFromSteps's exclusion below.

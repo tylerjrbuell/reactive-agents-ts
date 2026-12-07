@@ -12,9 +12,10 @@
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import { readFileSync } from "node:fs";
-import { addRunSpend, makeRunBudgetMeter, withRunBudgetMeter } from "@reactive-agents/reasoning";
+import { addRunSpend, costSumOf, makeRunBudgetMeter, withRunBudgetMeter } from "@reactive-agents/reasoning";
 import { ReactiveAgents } from "../../src/index.js";
 import {
+  failedChildSpend,
   foldChildMeter,
   makeChildSpendProbe,
   spendOfChildResult,
@@ -97,6 +98,28 @@ describe("failed child spend folds into the parent run meter", () => {
     expect(parentMeter).toEqual({ tokens: 160, cost: 0.875, inputTokens: 125, outputTokens: 35, llmCalls: 3 });
   });
 
+  it("a failed child that reported no usage leaves the parent's cost a lower bound (#300)", async () => {
+    const parentMeter = makeRunBudgetMeter();
+    const probe = makeChildSpendProbe();
+    // Child crashed before any usage reached its meter: probe reads zero.
+    await Effect.runPromise(withRunBudgetMeter(foldChildMeter(failedChildSpend(probe.read())), parentMeter));
+    expect(costSumOf(parentMeter).complete).toBe(false);
+    // The same child reported as a `success: false` result with no usage.
+    const viaResult = makeRunBudgetMeter();
+    await Effect.runPromise(
+      withRunBudgetMeter(foldChildMeter(failedChildSpend(spendOfChildResult({ tokensUsed: 0, cost: 0 }))), viaResult),
+    );
+    expect(costSumOf(viaResult).complete).toBe(false);
+  });
+
+  it("a failed child that reported priced calls keeps the parent's cost complete", async () => {
+    const parentMeter = makeRunBudgetMeter();
+    const spend = spendOfChildResult({ tokensUsed: 40, cost: 0.25, inputTokens: 30, outputTokens: 10, llmCalls: 1 });
+    await Effect.runPromise(withRunBudgetMeter(foldChildMeter(failedChildSpend(spend)), parentMeter));
+    expect(costSumOf(parentMeter).complete).toBe(true);
+    expect(parentMeter.tokens).toBe(40);
+  });
+
   it("probe before any hook reads zero; fold with no armed meter is a no-op", async () => {
     const probe = makeChildSpendProbe();
     expect(probe.read()).toEqual({ tokens: 0, cost: 0 });
@@ -110,8 +133,8 @@ describe("failed child spend folds into the parent run meter", () => {
       "utf8",
     );
     expect(src).toContain("subEngine.registerHook(h)");
-    expect(src).toMatch(/foldChildMeter\(spendOfChildResult\(result\?\.metadata\)\)/);
-    expect(src).toMatch(/foldChildMeter\(spendProbe\.read\(\)\)/);
+    expect(src).toMatch(/spendOfChildResult\(result\?\.metadata\)/);
+    expect(src).toMatch(/foldChildMeter\(failedChildSpend\(spendProbe\.read\(\)\)\)/);
     // No second fold path: the meter is only touched through foldChildMeter.
     expect(src).not.toMatch(/addRunSpend\(/);
   });

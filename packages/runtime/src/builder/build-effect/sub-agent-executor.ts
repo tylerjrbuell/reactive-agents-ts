@@ -32,7 +32,7 @@ import type { ToolParameter } from "@reactive-agents/tools";
 import { ObservabilityService, ChildDashboardRegistry } from "@reactive-agents/observability";
 
 import { buildSubAgentLogPrefix } from "./log-prefix.js";
-import { makeChildSpendProbe, foldChildMeter, spendOfChildResult } from "./child-spend-probe.js";
+import { makeChildSpendProbe, foldChildMeter, spendOfChildResult, failedChildSpend } from "./child-spend-probe.js";
 import {
   resolveSubAgentToolNames,
   subAgentToolUniverse,
@@ -749,7 +749,8 @@ export const buildSubAgentTask = (
         // result reports them from ITS OWN run meter), so the parent's
         // inputTokens/outputTokens/llmCalls include the child exactly once.
         // `foldChildMeter` is the one fold for both exits (failure below).
-        yield* foldChildMeter(spendOfChildResult(result?.metadata));
+        const reported = spendOfChildResult(result?.metadata);
+        yield* foldChildMeter(result?.success === false ? failedChildSpend(reported) : reported);
         const delegatedToolsUsed = extractDelegatedToolsUsed(result);
         // Wave C.2 — carry the child's run-scoped ledger back to the parent,
         // stamped `sub-agent:<name>` so the parent's kernel merges it under this
@@ -809,7 +810,7 @@ export const buildSubAgentTask = (
         : `Sub-agent failed: ${String(cause)}`;
       // D-2026-10-29-CHILD-COST: fold the failed child's full meter (tokens,
       // cost, in/out, llmCalls) through the same fold as the success branch.
-      const failedSpend = yield* foldChildMeter(spendProbe.read());
+      const failedSpend = yield* foldChildMeter(failedChildSpend(spendProbe.read()));
       const failed = {
         subAgentName: t.name,
         success: false,

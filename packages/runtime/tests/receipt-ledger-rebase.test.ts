@@ -45,6 +45,25 @@ describe("receipt tool-call evidence re-bases onto the ledger", () => {
   });
 });
 
+describe("a delegated child's merged ledger entries are not the parent's calls", () => {
+  const stamp = <T extends object>(e: T) => ({ ...e, pass: "sub-agent:kid" });
+
+  test("a child's failed call (same call id as the parent's) leaks neither a phantom failed call nor an overwritten outcome", () => {
+    const out = deriveReceiptToolCalls({
+      runLedger: [
+        inv("call-0-0", "spawn-agent", { task: "x" }),
+        res("call-0-0", "spawn-agent", true),
+        // child's own first call restarts at call-0-0 and failed
+        stamp(inv("call-0-0", "spawn-agent", { task: "y" })),
+        stamp(res("call-0-0", "spawn-agent", false)),
+        stamp(inv("call-1-0", "file-read", { path: "q" })),
+        stamp(res("call-1-0", "file-read", false)),
+      ],
+    } as never);
+    expect(out).toEqual([{ name: "spawn-agent", ok: true, target: JSON.stringify([["task", "x"]]) }]);
+  });
+});
+
 describe("deliverable evidence prefers ledger artifact entries", () => {
   // NOTE: `taskContract` has no `.deliverables` field on the real TaskContract
   // shape (packages/core/src/contracts/task-contract.ts) — the RunContract's

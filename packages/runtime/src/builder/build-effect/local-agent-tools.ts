@@ -45,7 +45,7 @@ import {
   makeSpawnHandlers,
   type SpawnHandlers,
 } from "./spawn-handlers.js";
-import { foldChildMeter, spendOfChildResult } from "./child-spend-probe.js";
+import { foldChildMeter, spendOfChildResult, failedChildSpend } from "./child-spend-probe.js";
 import {
   compileSubAgentInputCheck,
   toToolParameters,
@@ -373,7 +373,8 @@ export const createLocalAgentToolRegistration = (
           // run meter), so the parent's in/out/llmCalls include the child. A
           // child that reports a total only folds no split. `foldChildMeter`
           // is the one fold shared with the spawn path (child-spend-probe.ts).
-          yield* foldChildMeter(spendOfChildResult(result.metadata));
+          const reported = spendOfChildResult(result.metadata);
+          yield* foldChildMeter(result.success === false ? failedChildSpend(reported) : reported);
           const finalized = finalizeSubAgentResult(
             { name: subName },
             {
@@ -389,6 +390,9 @@ export const createLocalAgentToolRegistration = (
         const summary = Exit.isInterrupted(exit)
           ? "Sub-agent was interrupted before completion"
           : `Sub-agent failed: ${String(exit.cause)}`;
+        // A crashed local-agent child has no result and no probe: its spend is
+        // unknown, so the parent's cost is marked a lower bound (#300).
+        yield* foldChildMeter(failedChildSpend({ tokens: 0, cost: 0 }));
         const failed = {
           subAgentName: subName,
           success: false,

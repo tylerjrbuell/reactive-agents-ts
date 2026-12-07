@@ -76,3 +76,14 @@ export const spendOfChildResult = (
  */
 export const foldChildMeter = (spend: RunBudgetSpend): Effect.Effect<RunBudgetSpend> =>
   addRunSpend(spend).pipe(Effect.as(spend));
+
+/**
+ * A FAILED child's spend. A child that fails (an error exit, an interruption,
+ * or a `success: false` result) may have a call in flight that never reported
+ * usage, so a failure that reports no LLM call cannot prove its spend is zero:
+ * the spend is a lower bound (`costComplete: false`), the same treatment
+ * `settleRunSpend` gives a run's own in-flight call (`UNKNOWN_SPEND`). A failed
+ * child that did report calls keeps whatever completeness its meter recorded.
+ */
+export const failedChildSpend = (spend: RunBudgetSpend): RunBudgetSpend =>
+  (spend.llmCalls ?? 0) === 0 ? { ...spend, costComplete: false } : spend;
