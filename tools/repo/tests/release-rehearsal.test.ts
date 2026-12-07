@@ -10,6 +10,7 @@ type Step = {
   name?: string
   uses?: string
   run?: string
+  if?: string
   with?: Record<string, string>
   env?: Record<string, string>
   "working-directory"?: string
@@ -27,6 +28,7 @@ const PREFLIGHT_RUNS = [
   "bun test",
   "bun run scripts/test-clean-install.ts",
   "bash scripts/check-packed-audit.sh",
+  "rm -rf /tmp/rax-clean-install-test",
   'bun scripts/release.ts "$VERSION" --dry-run',
 ]
 const PREFLIGHT_SHAPES = [/bun install/, /bun run build/, /bun run typecheck/, /^bun test\b/m, /test-clean-install/, /--dry-run/]
@@ -84,6 +86,15 @@ describe("release preflight is one step list shared by publish.yml and release-r
     const actionTests = actionSteps.filter((s) => s.run?.trim() === "bun test")
     expect(actionTests).toHaveLength(1)
     expect(actionTests[0]?.env ?? {}).toEqual(ciTests[0]?.env ?? {})
+  })
+
+  test("the clean-install step keeps its project for the audit step, and the script honors that", () => {
+    const smoke = actionSteps.find((s) => s.run?.trim() === "bun run scripts/test-clean-install.ts")
+    expect(smoke?.env?.KEEP_CLEAN_INSTALL).toBe("1")
+    const script = readFileSync(resolve(REPO, "scripts/test-clean-install.ts"), "utf8")
+    expect(script).toContain('process.env.KEEP_CLEAN_INSTALL !== "1"')
+    const cleanup = actionSteps.find((s) => s.run?.trim() === "rm -rf /tmp/rax-clean-install-test")
+    expect(cleanup?.["if"]).toBe("always()")
   })
 
   test("the rehearsal builds the docs at the version publish.yml dispatches them with", () => {

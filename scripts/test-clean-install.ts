@@ -436,7 +436,8 @@ const removeTestDir = (): void => rmSync(testDir, { recursive: true, force: true
 
 main().then(
   () => {
-    removeTestDir();
+    // KEEP_CLEAN_INSTALL=1: release preflight audits the installed project next, then removes it.
+    if (process.env.KEEP_CLEAN_INSTALL !== "1") removeTestDir();
     process.exit(0);
   },
   (err) => {

@@ -68,6 +68,9 @@ runs:
     # but missing from `dependencies`).
     - name: Clean-install smoke test
       shell: bash
+      env:
+        # keep the installed project on success so the audit step can read it
+        KEEP_CLEAN_INSTALL: "1"
       run: bun run scripts/test-clean-install.ts
 
     # Audit gate (#309): `npm audit --omit=dev --audit-level=high` on the tree
@@ -80,6 +83,13 @@ runs:
       env:
         REQUIRE_PACKED_AUDIT: "1"
       run: bash scripts/check-packed-audit.sh
+
+    # The kept clean-install project holds tarballs and node_modules; /tmp is
+    # RAM-backed, so remove it even when the audit fails.
+    - name: Remove clean-install project
+      if: always()
+      shell: bash
+      run: rm -rf /tmp/rax-clean-install-test
 
     # Dry-run gate: validates package discovery, topological publish order,
     # and already-published classification. Mutates nothing, publishes
