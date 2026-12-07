@@ -14,7 +14,7 @@ Coding agents know Reactive Agents only from training data, which lags the API. 
 Claude Code:
 
 ```bash
-claude mcp add reactive-agents-docs -- npx -y @reactive-agents/docs-mcp
+claude mcp add reactive-agents-docs -- npx -y @reactive-agents/docs-mcp@<version>
 ```
 
 Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`, use `"servers"` instead of `"mcpServers"`) and other JSON-configured clients:
@@ -35,7 +35,34 @@ command = "npx"
 args = ["-y", "@reactive-agents/docs-mcp"]
 ```
 
-Match your framework version with `npx -y @reactive-agents/docs-mcp@<version>`. As a project dependency: `bun add -d @reactive-agents/docs-mcp` (or: `npm install -D @reactive-agents/docs-mcp`), then run the `reactive-agents-docs-mcp` bin.
+Replace `<version>` with your `reactive-agents` version: the content is bundled per release, so a matching version serves the docs for the API you installed. Drop the `@<version>` suffix to take the latest.
+
+### No registry at start-up (project dependency)
+
+`npx` asks the npm registry every time the server starts. To avoid that, install the package into the project and point your client at the installed bin:
+
+```bash
+bun add -d @reactive-agents/docs-mcp        # or: npm install -D @reactive-agents/docs-mcp
+claude mcp add reactive-agents-docs -- ./node_modules/.bin/reactive-agents-docs-mcp
+```
+
+The content is bundled into the package and the server makes no network calls, so after the install it runs offline.
+
+## Troubleshooting
+
+### Claude Code shows `CONNECTION_CLOSED`
+
+The server never started, and the client hides the reason. One common cause: your project or user `.npmrc` sets an npm release-age cooldown (`min-release-age`), and every release of this package is younger than the cooldown. npm then finds no installable version (`ENOVERSIONS` or `ETARGET`) and `npx` exits.
+
+1. See npm's real error: from the project directory, run the exact command by hand, for example `npx -y @reactive-agents/docs-mcp@<version>`. The error prints in your terminal.
+2. If it names the cooldown, register the server with the cooldown lifted for this one process, at user scope so it applies to every project:
+
+   ```bash
+   claude mcp add -s user reactive-agents-docs -e npm_config_min_release_age=0 -- npx -y @reactive-agents/docs-mcp@<version>
+   ```
+
+   The `-e` setting reaches only this server's `npx` call; your `.npmrc` is untouched.
+3. Or skip the registry at start-up: install the package as a project dependency (section above). The install itself still goes through your package manager's cooldown rules, so a too-young release can be refused there too; the error is then visible in the install output rather than hidden by the MCP client.
 
 ## Usage
 

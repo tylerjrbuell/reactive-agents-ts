@@ -314,7 +314,7 @@ Without an `llm` parameter, only the heuristic pass runs. The LLM second pass is
 
 ## Token Tracking
 
-The execution engine accumulates token usage across every LLM call the run makes up to its result, including planner, synthesis and classifier calls and every delegated sub-agent (crashed ones too). The final `AgentResult` reports `tokensUsed`, `cost`, `inputTokens`, `outputTokens` and `llmCalls` from that one run meter:
+The execution engine accumulates token usage across every LLM call the run makes up to its result, including planner, synthesis and classifier calls and every delegated sub-agent. A sub-agent that fails without reporting any usage makes the run's `costComplete` `false`, so `cost` is a lower bound rather than a silent under-count. The final `AgentResult` reports `tokensUsed`, `cost`, `inputTokens`, `outputTokens` and `llmCalls` from that one run meter:
 
 ```typescript
 const result = await agent.run("Complex multi-step task");

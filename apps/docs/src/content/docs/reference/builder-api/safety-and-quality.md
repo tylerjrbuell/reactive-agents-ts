@@ -69,7 +69,7 @@ Opt in to an **Ed25519 provenance signature** on every trust receipt (off by def
 
 #### `withOutputSchema(schema, options?)`
 
-**Typed structured output.** Attach any Standard Schema (Zod / Valibot / ArkType) or Effect Schema; the result carries a typed `result.object` (or `result.objectError` on parse failure). Options: `{ mode?: "auto" | "grounded", onParseFail?: "lenient" | "throw" }`. Builder-only — set before `.build()`. See [Typed Structured Output](/guides/structured-output/).
+**Typed structured output.** Attach any Standard Schema (Zod / Valibot / ArkType) or Effect Schema; the result carries a typed `result.object` (or `result.objectError` on parse failure). Options: `{ mode?: "auto" | "grounded", onParseFail?: "degrade" | "throw" }`. Builder-only — set before `.build()`. See [Typed Structured Output](/guides/structured-output/).
 
 #### `withApprovalPolicy(policy)`
 

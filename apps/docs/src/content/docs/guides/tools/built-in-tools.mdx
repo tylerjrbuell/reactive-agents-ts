@@ -22,7 +22,7 @@ These tools are registered internally as soon as you call `.withTools()`, but ea
 |------|----------|-------------|----------|
 | `web-search` | search | Search the web. Tries Tavily, Brave, Serper, Keenable, then DuckDuckGo | Any one search key (optional; DuckDuckGo needs none) |
 | `http-get` | http | Make HTTP GET requests | — |
-| `file-read` | file | Read file contents (path-traversal protected) | — |
+| `file-read` | file | Read file contents as numbered lines, or one `offset`/`limit` range (path-traversal protected). See [file-read](#file-read) | — |
 | `file-write` | file | Write file contents (requires approval) | — |
 | `file-edit` | file | Replace text in existing files (use instead of `file-write` for edits; requires approval) | — |
 | `code-execute` | code | Execute JavaScript/TypeScript (Bun, the default) or Python 3 (`language: "python"`) in a host subprocess (`cwd: "/tmp"`, minimal env). Not isolated; no shell commands. See [code-execute](#code-execute) | Python needs `python3` on the host `PATH` |
@@ -58,6 +58,20 @@ const writer = await ReactiveAgents.create()
 // Runtime ingestion by either agent is visible to both on their next run.
 await writer.ingest("Style guide: short sentences.", { source: "style.md" });
 ```
+
+### file-read
+
+`file-read` returns the file's lines numbered, `cat -n` style (the number right-aligned, a tab, then the text), so a model that cites a line cites the right one. Numbers are display only: `file-edit` matches on the text, never on a number.
+
+| Parameter | Meaning |
+|---|---|
+| `offset` | First line to read, counted from 1. |
+| `limit` | How many lines to read from `offset`. Omit to read to the end. |
+| `lineNumbers` | `false` returns the raw text with no numbers. Default `true`. |
+
+With `offset` or `limit`, the result is an object `{ content, startLine, endLine, totalLines, continues, nextOffset? }`. `startLine` and `endLine` are the first and last line served (inclusive), `continues` is `true` when the file has more lines after `endLine`, and `nextOffset` is the `offset` that reads the next lines (absent when the file ends). An `offset` past the end returns empty `content`, `startLine` and `endLine` of `0`, and a `note`. A value that is not a positive whole number is refused with a message that says how to fix it.
+
+A model that passes `start_line` / `end_line` (also `startLine`, `line_start`, `from_line` and `endLine`, `line_end`, `to_line`) is healed: they read as `offset` and `limit` (the end line is inclusive), and the result says so. An explicit `offset` or `limit` wins over an alias.
 
 ### code-execute
 
@@ -226,7 +240,7 @@ Shared pure helpers live in `packages/tools/src/skills/arg-healing.ts` (`healEnu
 
 ## Web Search Configuration
 
-`web-search` tries each configured provider in order and uses the first that returns results:
+`web-search` tries each configured provider in order and uses the first that returns results. `web-search` and `crypto-price` honour `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`; `http-get` does not (see [Outbound Proxy](/guides/security-hardening/#outbound-proxy-https_proxy-http_proxy-no_proxy)).
 
 | Order | Provider | Key |
 |-------|----------|-----|

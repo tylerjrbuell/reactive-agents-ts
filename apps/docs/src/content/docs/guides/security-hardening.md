@@ -49,6 +49,28 @@ Transports, auth and Docker options are documented in [MCP Support](/guides/tool
 - Always use deterministic cleanup (`await using` or `runOnce()`).
 - Know which MCP tools an approval policy gates. A tool the server annotates `destructiveHint: true` or `readOnlyHint: false` is gated automatically. A tool with no annotation (effect `unknown`) is not: name it in the policy as `"server/tool"`, or match it with `requireFor`. See [What a policy gates](/guides/durable-hitl/#what-a-policy-gates).
 
+## Outbound Proxy (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`)
+
+On a network whose only route out is a forward proxy (a container with an egress allow-list), set the standard proxy variables, in either case. The harness routes these through the proxy:
+
+- Provider calls: Anthropic, OpenAI-compatible providers, Ollama and LiteLLM, plus their model-discovery and pricing fetches.
+- MCP servers over `sse` and `streamable-http`, and the Docker Hub registry lookup for registry-resolved MCP servers.
+- The `web-search` providers and the `crypto-price` tool.
+
+Rules:
+
+- `https:` targets use `HTTPS_PROXY` and fall back to `HTTP_PROXY`; `http:` targets use `HTTP_PROXY`. `NO_PROXY` accepts hosts, domain suffixes (`.example.com`), `host:port` and `*`. With no variable set, requests go direct exactly as before.
+- The proxy URL must use the `http:` scheme. Credentials in the URL (`http://user:pass@proxy:3128`) are sent only as a `Proxy-Authorization` header and never appear in error messages or logs.
+- On Node the proxy is reached with a built-in CONNECT tunnel; on Bun, with fetch's native `proxy` option. Neither adds a dependency.
+
+Not covered, so plan egress around them:
+
+- `stdio` and Docker MCP servers are separate processes and do not inherit the proxy. Pass the variables to the server yourself: through the server's `env` for a `stdio` server, or with `-e HTTPS_PROXY=...` in `args` for a Docker container (see [MCP Support](/guides/tools/mcp-tools/#per-server-environment-variables)).
+- The `http-get` tool keeps its own DNS-pinned SSRF guard and connects directly; it does not use the proxy.
+- Gemini on Node: the `@google/genai` SDK offers no fetch hook, so it connects directly. Bun honours the variables natively.
+
+SDK clients are cached, so a provider client picks up the variables when it is first built; set them before the agent starts.
+
 ## Secret Management
 
 - Never embed secrets in docs examples committed to source control.

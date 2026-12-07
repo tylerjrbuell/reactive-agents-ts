@@ -222,7 +222,7 @@ Sub-agents are depth-limited to 3 levels (`MAX_RECURSION_DEPTH`) to prevent infi
 
 ### Dynamic Sub-Agent Spawning
 
-For ad-hoc delegation where you don't know ahead of time what sub-tasks the agent will need to delegate, use `.withDynamicSubAgents()`. This registers the built-in `spawn-agent` tool, which the model can invoke freely at runtime. Like `.withAgentTool()`, this is builder-only (no declarative config key):
+For ad-hoc delegation where you don't know ahead of time what sub-tasks the agent will need to delegate, use `.withDynamicSubAgents()`. This registers the built-in `spawn-agent` tool, which the model can invoke freely at runtime. It also has a declarative config key, `dynamicSubAgents` (`maxIterations`, `maxRecursionDepth`), so the same setup works in an `AgentConfig` file. (`.withAgentTool()` is different: it takes live agent configs and is builder-only.)
 
 ```typescript
 const agent = await ReactiveAgents.create()

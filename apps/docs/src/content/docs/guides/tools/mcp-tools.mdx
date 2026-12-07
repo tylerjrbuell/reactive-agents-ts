@@ -282,6 +282,10 @@ await using agent = await ReactiveAgents.create()
   </TabItem>
 </Tabs>
 
+## Behind a proxy
+
+SSE and streamable HTTP connections, and the Docker Hub registry lookup, honour `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` (either case). With none set, they connect directly. `stdio` and Docker servers are separate processes and do not inherit the proxy: if the server itself needs a proxy, pass the variables through its `env` (stdio) or with `-e HTTPS_PROXY=...` in `args` (Docker). Proxy credentials are sent only as `Proxy-Authorization`, never in errors or logs. Rules, the full list of covered calls and the gaps are in [Security Hardening](/guides/security-hardening/#outbound-proxy-https_proxy-http_proxy-no_proxy).
+
 ## Connection failures
 
 An agent with MCP servers connects them during `build()` (and `buildEffect()`), for every transport: stdio, docker, SSE and streamable HTTP. If a server cannot connect (an unreachable URL, a stdio command that does not start, a server that answers 401), `build()` rejects with the typed `MCPConnectionError`. Servers that did connect are closed first. An agent without MCP servers builds as before.
