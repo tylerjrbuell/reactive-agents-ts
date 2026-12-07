@@ -43,6 +43,7 @@ import type { ToolCallSpec } from "@reactive-agents/tools";
 import { emitErrorSwallowed, emitLoadBearingFailure, errorTag, type ContentPart, type ToolCallFailureKind } from "@reactive-agents/core";
 import { toolContentView } from "./tool-result-content.js";
 import { getRecoveryHint } from "./recovery-hint.js";
+import { delegationChildFailed } from "./delegation-result.js";
 
 // ── Result type ──────────────────────────────────────────────────────────────
 
@@ -573,7 +574,7 @@ export function executeToolCall(
               ? { content: r.result, ok: true }
               : stringifyToolResultSafe(toolRequest.tool, r.result, r.success === false);
           const resultOk =
-            r.success !== false && stringified.ok && !codeDidNotExecute(toolRequest.tool, r.result);
+            r.success !== false && stringified.ok && !codeDidNotExecute(toolRequest.tool, r.result) && !delegationChildFailed(r.result);
           const normalized = normalizeObservation(toolRequest.tool, stringified.content, config?.exposedToolNames);
           // Wave 5.3: child completion envelopes ride the observation (NOT the
           // display text) so the parent terminal can join them worst-of. Empty
@@ -758,7 +759,7 @@ export function executeNativeToolCall(
         let content = stringified.content;
         if (config?.preprocess) content = config.preprocess(content);
         const success =
-          r.success !== false && stringified.ok && !codeDidNotExecute(toolCall.name, r.result);
+          r.success !== false && stringified.ok && !codeDidNotExecute(toolCall.name, r.result) && !delegationChildFailed(r.result);
 
         // Apply tool-specific normalization (HTML stripping for http-get, etc.)
         content = normalizeObservation(toolCall.name, content, config?.exposedToolNames);
