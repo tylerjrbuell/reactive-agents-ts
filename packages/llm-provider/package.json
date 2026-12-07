@@ -17,7 +17,7 @@
   },
   "optionalDependencies": {
     "@anthropic-ai/sdk": "^0.30.0",
-    "openai": "^4.70.0",
+    "openai": "^7.71.0",
     "@google/genai": "^1.0.0",
     "ollama": "^0.6.3"
   },
