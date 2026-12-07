@@ -3,7 +3,7 @@
  * Edit & Rerun prefill from a run snapshot, and loading a saved agent's config.
  */
 import { normalizeVariables } from "./template/normalize-variables.js";
-import { type AgentConfig, type CortexAgentToolConfig, defaultConfig, hydrateAgentConfig, personaFrom } from "./types/agent-config.js";
+import { type AgentConfig, type CortexAgentToolConfig, type CortexDynamicSubAgents, defaultConfig, hydrateAgentConfig, personaFrom } from "./types/agent-config.js";
 import { formatRelativeTime } from "@reactive-agents/ui-core";
 import { approvalPolicyFrom, asksBeforeRiskyToolsFrom } from "./approval-policy.js";
 
@@ -17,7 +17,7 @@ export type BuilderAgentConfig = AgentConfig & {
   observabilityVerbosity: "off" | "minimal" | "normal" | "verbose";
   mcpServerIds: string[];
   agentTools: CortexAgentToolConfig[];
-  dynamicSubAgents: { enabled: boolean; maxIterations: number; maxRecursionDepth?: number };
+  dynamicSubAgents: CortexDynamicSubAgents;
 };
 
 /** Base config for Builder / forms: static defaults + Cortex Settings default provider/model. */

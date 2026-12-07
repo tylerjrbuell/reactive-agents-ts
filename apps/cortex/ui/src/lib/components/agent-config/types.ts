@@ -1,4 +1,4 @@
-import type { AgentConfig, CortexAgentToolConfig } from "$lib/types/agent-config.js";
+import type { AgentConfig, CortexAgentToolConfig, CortexDynamicSubAgents } from "$lib/types/agent-config.js";
 
 /** The config AgentConfigPanel and its section components edit. */
 export type PanelAgentConfig = AgentConfig & {
@@ -12,7 +12,7 @@ export type PanelAgentConfig = AgentConfig & {
   observabilityVerbosity: "off" | "minimal" | "normal" | "verbose";
   mcpServerIds: string[];
   agentTools: CortexAgentToolConfig[];
-  dynamicSubAgents: { enabled: boolean; maxIterations: number; maxRecursionDepth?: number };
+  dynamicSubAgents: CortexDynamicSubAgents;
   skills: { paths: string[]; activate?: string[]; global?: boolean; workspace?: false };
 };
 

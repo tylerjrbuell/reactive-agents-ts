@@ -103,7 +103,7 @@ const fixture = (): Record<string, unknown> => ({
   additionalToolNames: "http-get",
   mcpServerIds: ["mcp-parity"],
   agentTools: [{ kind: "local", toolName: "researcher", agent: { name: "Research", tools: ["web-search"], maxIterations: 4 } }],
-  dynamicSubAgents: { enabled: true, maxIterations: 3, maxRecursionDepth: 2 },
+  dynamicSubAgents: { enabled: true, maxIterations: 3, maxRecursionDepth: 2, model: "haiku-sub", allowedModels: ["haiku-sub"], tools: { deny: ["file-write"] } },
   strategy: "plan-execute-reflect",
   maxIterations: 7,
   minIterations: 2,

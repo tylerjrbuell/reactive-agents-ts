@@ -96,7 +96,7 @@ function richLabConfig(mcpServerIds: string[]): BuilderAgentConfig {
       { kind: "local", toolName: "researcher", agent: { name: "Research", tools: ["web-search"], maxIterations: 5 } },
       { kind: "remote", toolName: "remote-helper", remoteUrl: "https://agents.example.com/helper" },
     ],
-    dynamicSubAgents: { enabled: true, maxIterations: 6, maxRecursionDepth: 2 },
+    dynamicSubAgents: { enabled: true, maxIterations: 6, maxRecursionDepth: 2, model: "haiku-sub", allowedModels: ["haiku-sub"], tools: { allow: [], deny: ["file-write"] } },
     memory: { working: true, episodic: true, semantic: false },
     contextSynthesis: "llm",
     guardrails: { ...d.guardrails, enabled: true, injection: true, pii: false, toxicity: true, customBlocklist: ["secret"] },

@@ -6,6 +6,21 @@ import { rootsFrom, type ExtraRoot } from "../additional-roots.js";
 import type { ChannelEntry } from "../channels.js";
 import type { GatewayBlock } from "../channel-access.js";
 
+/**
+ * `.withDynamicSubAgents(options)`; matches server `CortexDynamicSubAgentsConfig`.
+ * `maxRecursionDepth` unset = spawned agents cannot spawn their own (framework default).
+ * `model`/`allowedModels` unset = children run on the parent's model and the parent's LLM cannot pick.
+ * `tools`: deny always wins, an `allow` list narrows what a child may use.
+ */
+export type CortexDynamicSubAgents = {
+  enabled: boolean;
+  maxIterations: number;
+  maxRecursionDepth?: number;
+  model?: string;
+  allowedModels?: string[];
+  tools?: { allow?: string[]; deny?: string[] };
+};
+
 /** Matches server `CortexAgentToolEntry` for POST /api/runs and saved gateway config. */
 export type CortexAgentToolConfig =
   | {
@@ -174,7 +189,7 @@ export interface AgentConfig {
   mcpServerIds: string[];
   agentTools: CortexAgentToolConfig[];
   /** `.withDynamicSubAgents`: `maxRecursionDepth` unset = spawned agents cannot spawn their own (framework default). */
-  dynamicSubAgents: { enabled: boolean; maxIterations: number; maxRecursionDepth?: number };
+  dynamicSubAgents: CortexDynamicSubAgents;
   memory: { working: boolean; episodic: boolean; semantic: boolean };
   contextSynthesis: "auto" | "template" | "llm" | "none";
   guardrails: {

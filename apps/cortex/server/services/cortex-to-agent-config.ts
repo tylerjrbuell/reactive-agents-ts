@@ -287,10 +287,20 @@ export function cortexParamsToAgentConfig(
     );
   }
   if (params.dynamicSubAgents?.enabled) {
-    const { maxIterations, maxRecursionDepth } = params.dynamicSubAgents;
+    const { maxIterations, maxRecursionDepth, model, allowedModels, tools } = params.dynamicSubAgents;
     draft.dynamicSubAgents = {
       ...(maxIterations ? { maxIterations } : {}),
       ...(maxRecursionDepth && maxRecursionDepth > 0 ? { maxRecursionDepth } : {}),
+      ...(model ? { model } : {}),
+      ...(allowedModels && allowedModels.length > 0 ? { allowedModels: [...allowedModels] } : {}),
+      ...(tools
+        ? {
+            tools: {
+              ...(tools.allow ? { allow: [...tools.allow] } : {}),
+              ...(tools.deny && tools.deny.length > 0 ? { deny: [...tools.deny] } : {}),
+            },
+          }
+        : {}),
     };
   }
 

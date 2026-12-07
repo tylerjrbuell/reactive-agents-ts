@@ -22,6 +22,7 @@
 import type { AgentConfig } from "@reactive-agents/runtime";
 import { parseCortexPersona, peelLegacyInstructions } from "./cortex-persona.js";
 import { parseCortexAdditionalRoots } from "./cortex-additional-roots.js";
+import { parseSubAgentPolicy } from "./cortex-agent-config.js";
 
 /** A saved Cortex MCP server, as far as matching a file's server needs. */
 export interface SavedMcpServerRef {
@@ -252,9 +253,13 @@ export function agentConfigToCortexFields(config: AgentConfig, savedMcp: readonl
       enabled: true,
       maxIterations: typeof dyn.maxIterations === "number" ? dyn.maxIterations : 0,
       ...(typeof dyn.maxRecursionDepth === "number" ? { maxRecursionDepth: dyn.maxRecursionDepth } : {}),
+      ...parseSubAgentPolicy(dyn),
     };
     delete dyn.maxIterations;
     delete dyn.maxRecursionDepth;
+    delete dyn.model;
+    delete dyn.allowedModels;
+    delete dyn.tools;
     keep(raw, "dynamicSubAgents", dyn);
   } else fields.dynamicSubAgents = { enabled: false, maxIterations: 8 };
 

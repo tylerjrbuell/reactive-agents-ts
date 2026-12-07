@@ -325,6 +325,7 @@ export function normalizeCortexAgentConfig(raw: Record<string, unknown>): Record
         enabled: true,
         ...(typeof o.maxIterations === "number" && o.maxIterations > 0 ? { maxIterations: o.maxIterations } : {}),
         ...(typeof o.maxRecursionDepth === "number" && o.maxRecursionDepth > 0 ? { maxRecursionDepth: o.maxRecursionDepth } : {}),
+        ...parseSubAgentPolicy(o),
       };
     }
   }
@@ -667,7 +668,38 @@ export type CortexDynamicSubAgentsConfig = {
    * further, up to this depth.
    */
   readonly maxRecursionDepth?: number;
+  /** `.withDynamicSubAgents({ model })`: model a spawned agent runs on when the spawn call names none. Unset = the parent's. */
+  readonly model?: string;
+  /** `.withDynamicSubAgents({ allowedModels })`: models the parent's LLM may pick per spawn. Unset = it cannot choose. */
+  readonly allowedModels?: readonly string[];
+  /** `.withDynamicSubAgents({ tools })`: deny always wins; an `allow` list narrows (an empty one = no tools). */
+  readonly tools?: { readonly allow?: readonly string[]; readonly deny?: readonly string[] };
 };
+
+const stringList = (v: unknown): string[] | undefined =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()) : undefined;
+
+/**
+ * The delegation-policy keys of `.withDynamicSubAgents` (model, allowedModels, tools.allow/deny),
+ * read from a loose object. Unset stays unset; an `allow: []` is kept, since the framework reads
+ * it as "no tools". Shared by body normalization and agent-file import.
+ */
+export function parseSubAgentPolicy(o: Record<string, unknown>): Pick<CortexDynamicSubAgentsConfig, "model" | "allowedModels" | "tools"> {
+  const model = typeof o.model === "string" && o.model.trim() !== "" ? o.model.trim() : undefined;
+  const allowedModels = stringList(o.allowedModels);
+  const t = o.tools && typeof o.tools === "object" && !Array.isArray(o.tools) ? (o.tools as Record<string, unknown>) : {};
+  const allow = stringList(t.allow);
+  const deny = stringList(t.deny);
+  const tools = {
+    ...(allow ? { allow } : {}),
+    ...(deny && deny.length > 0 ? { deny } : {}),
+  };
+  return {
+    ...(model ? { model } : {}),
+    ...(allowedModels && allowedModels.length > 0 ? { allowedModels } : {}),
+    ...(Object.keys(tools).length > 0 ? { tools } : {}),
+  };
+}
 
 export type CortexAllowedToolsExtras = {
   /** Parent-callable tool names from {@link ReactiveAgents.withAgentTool} / {@link ReactiveAgents.withRemoteAgent}. */

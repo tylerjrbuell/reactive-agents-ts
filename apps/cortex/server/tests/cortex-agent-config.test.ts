@@ -92,6 +92,26 @@ describe("normalizeCortexAgentConfig", () => {
     expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, maxRecursionDepth: 0 } }).dynamicSubAgents).toEqual({ enabled: true });
   });
 
+  test("normalizes the dynamicSubAgents delegation policy (model, allowedModels, tools)", () => {
+    const out = normalizeCortexAgentConfig({
+      dynamicSubAgents: {
+        enabled: true,
+        model: " haiku-sub ",
+        allowedModels: ["haiku-sub", "", 3, "sonnet-sub"],
+        tools: { allow: ["web-search"], deny: [] },
+      },
+    });
+    expect(out.dynamicSubAgents).toEqual({
+      enabled: true,
+      model: "haiku-sub",
+      allowedModels: ["haiku-sub", "sonnet-sub"],
+      tools: { allow: ["web-search"] },
+    });
+    // `allow: []` means "no tools" to the framework, so it is kept; empty deny/models are unset.
+    expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, tools: { allow: [] }, allowedModels: [], model: "" } }).dynamicSubAgents)
+      .toEqual({ enabled: true, tools: { allow: [] } });
+  });
+
   test("preserves strategySwitching only when explicitly provided", () => {
     const absent = normalizeCortexAgentConfig({ provider: "test" });
     expect(absent.strategySwitching).toBeUndefined();

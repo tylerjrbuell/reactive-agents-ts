@@ -1,5 +1,6 @@
 <script lang="ts">
   import ConfigSection from "../ConfigSection.svelte";
+  import ListField from "$lib/components/ListField.svelte";
   import Button from "$lib/components/kit/Button.svelte";
   import { defaultConfig, type CortexAgentToolConfig } from "$lib/types/agent-config.js";
   import type { PanelAgentConfig } from "../types.js";
@@ -58,6 +59,17 @@
     const n = parseInt(raw, 10);
     patchDynamic({ maxRecursionDepth: Number.isFinite(n) && n > 0 ? n : undefined });
   }
+
+  /** Empty = unset (children run on the parent's model). */
+  function setSpawnModel(raw: string) {
+    patchDynamic({ model: raw.trim() || undefined });
+  }
+
+  /** `allow` / `deny` for the tools a spawned agent may use; both empty drops `tools` entirely. */
+  function setToolPolicy(key: "allow" | "deny", next: string[] | undefined) {
+    const tools = { ...dynamic.tools, [key]: next };
+    patchDynamic({ tools: tools.allow || tools.deny ? tools : undefined });
+  }
 </script>
 
 <ConfigSection id="subagents" icon="agents" title="Sub-agents" {open} {onToggle}>
@@ -98,6 +110,34 @@
             <p class="acp-hint">
               Empty: spawned agents cannot spawn their own. A number lets them hand work on, up to that many levels deep (<code>maxRecursionDepth</code>).
             </p>
+            <div>
+              <label for="dyn-sub-model" class="config-label">Spawn model</label>
+              <input id="dyn-sub-model" class="config-input acp-mono" placeholder="the parent's model"
+                value={dynamic.model ?? ""}
+                oninput={(e) => setSpawnModel((e.target as HTMLInputElement).value)} />
+              <p class="acp-hint">Model a spawned agent runs on when the spawn call names none (<code>model</code>).</p>
+            </div>
+            <div>
+              <label for="dyn-sub-allowed-models" class="config-label">Models the agent may pick</label>
+              <ListField id="dyn-sub-allowed-models" mode="list" value={dynamic.allowedModels}
+                placeholder="A model name, then Enter"
+                onChange={(next) => patchDynamic({ allowedModels: Array.isArray(next) ? next : undefined })} />
+              <p class="acp-hint">Empty: the parent's LLM cannot choose a model per spawn (<code>allowedModels</code>).</p>
+            </div>
+            <div>
+              <label for="dyn-sub-tools-allow" class="config-label">Tools a spawned agent may use</label>
+              <ListField id="dyn-sub-tools-allow" mode="list" value={dynamic.tools?.allow}
+                placeholder="A tool name, then Enter"
+                onChange={(next) => setToolPolicy("allow", Array.isArray(next) ? next : undefined)} />
+              <p class="acp-hint">Empty: no narrowing (<code>tools.allow</code>).</p>
+            </div>
+            <div>
+              <label for="dyn-sub-tools-deny" class="config-label">Tools a spawned agent may never use</label>
+              <ListField id="dyn-sub-tools-deny" mode="list" value={dynamic.tools?.deny}
+                placeholder="A tool name, then Enter"
+                onChange={(next) => setToolPolicy("deny", Array.isArray(next) ? next : undefined)} />
+              <p class="acp-hint">Deny always wins over allow (<code>tools.deny</code>).</p>
+            </div>
           {/if}
         </div>
         <span class="config-label mb-0">Named sub-agents</span>

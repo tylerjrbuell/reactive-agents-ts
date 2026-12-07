@@ -93,7 +93,7 @@ const FULL = {
   additionalToolNames: "my-tool",
   mcpServerIds: ["srv-1"],
   agentTools: [{ kind: "local", toolName: "r", agent: { name: "R", tools: [], maxIterations: 3 } }],
-  dynamicSubAgents: { enabled: true, maxIterations: 4, maxRecursionDepth: 2 },
+  dynamicSubAgents: { enabled: true, maxIterations: 4, maxRecursionDepth: 2, model: "haiku-sub", allowedModels: ["haiku-sub"], tools: { deny: ["file-write"] } },
   memory: { working: false, episodic: true, semantic: true },
   contextSynthesis: "llm",
   guardrails: { enabled: true, injection: false, pii: true, toxicity: true, customBlocklist: ["x"], injectionThreshold: 0.8, piiThreshold: 0.9, toxicityThreshold: 0.7 },

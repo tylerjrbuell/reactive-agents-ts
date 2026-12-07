@@ -1,6 +1,6 @@
 import { get, writable } from "svelte/store";
 import { CORTEX_SERVER_URL } from "$lib/constants.js";
-import type { CortexAgentToolConfig } from "$lib/types/agent-config.js";
+import type { CortexAgentToolConfig, CortexDynamicSubAgents } from "$lib/types/agent-config.js";
 import { carryContext } from "../chat-context.js";
 import { hydrateTurn } from "./chat-hydrate.js";
 import { chatSteering } from "./chat-steering.js";
@@ -290,7 +290,7 @@ type ChatSessionConfigInput = {
   terminalShellAllowedCommands?: string;
   mcpServerIds?: string[];
   agentTools?: CortexAgentToolConfig[];
-  dynamicSubAgents?: { enabled: boolean; maxIterations?: number; maxRecursionDepth?: number };
+  dynamicSubAgents?: Omit<CortexDynamicSubAgents, "maxIterations"> & { maxIterations?: number };
   additionalToolNames?: string;
   terminalTools?: boolean;
   skills?: { paths: string[] };
