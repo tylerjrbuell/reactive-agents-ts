@@ -26,6 +26,7 @@ const PREFLIGHT_RUNS = [
   "bun run typecheck",
   "bun test",
   "bun run scripts/test-clean-install.ts",
+  "bash scripts/check-packed-audit.sh",
   'bun scripts/release.ts "$VERSION" --dry-run',
 ]
 const PREFLIGHT_SHAPES = [/bun install/, /bun run build/, /bun run typecheck/, /^bun test\b/m, /test-clean-install/, /--dry-run/]

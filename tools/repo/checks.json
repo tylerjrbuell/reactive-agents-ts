@@ -457,6 +457,23 @@
       ]
     },
     {
+      "id": "check-packed-audit",
+      "script": "scripts/check-packed-audit.sh",
+      "scope": [
+        "packages/*/package.json",
+        "apps/*/package.json",
+        "package.json",
+        "bun.lock",
+        "scripts/check-packed-audit.sh",
+        "scripts/test-clean-install.ts"
+      ],
+      "stages": [
+        "ci"
+      ],
+      "owner": "release-warden",
+      "reviewBy": "2027-02-03"
+    },
+    {
       "id": "check-version-sync",
       "script": "scripts/check-version-sync.sh",
       "scope": [

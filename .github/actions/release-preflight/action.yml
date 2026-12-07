@@ -70,6 +70,17 @@ runs:
       shell: bash
       run: bun run scripts/test-clean-install.ts
 
+    # Audit gate (#309): `npm audit --omit=dev --audit-level=high` on the tree
+    # the clean-install step just npm-installed from the packed tarballs, i.e.
+    # what `npm install reactive-agents` gives a user. Moderate findings print,
+    # only high/critical fail. REQUIRE_PACKED_AUDIT=1 makes a missing project or
+    # an unreachable registry a failure instead of a skip.
+    - name: Packed umbrella audit
+      shell: bash
+      env:
+        REQUIRE_PACKED_AUDIT: "1"
+      run: bash scripts/check-packed-audit.sh
+
     # Dry-run gate: validates package discovery, topological publish order,
     # and already-published classification. Mutates nothing, publishes
     # nothing. Fails the run before any release if the plan is broken.
