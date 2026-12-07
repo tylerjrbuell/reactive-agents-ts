@@ -451,6 +451,16 @@ export type {
   ExperienceSummary,
 } from "./calibration.js";
 
+/**
+ * ─── Proxy-aware fetch ───
+ * Honour HTTPS_PROXY / HTTP_PROXY / NO_PROXY. `proxyFetch()` returns a fetch
+ * that tunnels through the proxy named by the environment, or undefined when
+ * none is set; `providerFetch` is a drop-in for the global fetch that does the
+ * same per call; `resolveProxyFor(url)` returns the proxy URL a request to
+ * `url` must use, or undefined for a direct connection.
+ */
+export { proxyFetch, providerFetch, resolveProxyFor } from "./providers/proxy-fetch.js";
+
 export { checkDigest, onModelDigestStale } from "./model-digest.js";
 export type { DigestStaleness, ModelDigestStaleEvent } from "./model-digest.js";
 
