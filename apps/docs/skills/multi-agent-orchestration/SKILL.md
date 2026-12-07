@@ -85,6 +85,20 @@ The sub-agent runs as a tool call — the LLM calls it with a task description a
 
 Tools of a spawned child: a `spawn-agent` / `spawn-agents` call **without** `tools` inherits what the parent may use (the parent's `allowedTools` when set, else its `builtins` opt-in plus its registered tools, including custom tools and `shell-execute` when the parent has `terminal` on; MCP tools come through the parent's connections). Parent-only tools run through the parent's tool service, so the parent's shell command policy applies. Never inherited: meta tools, delegation tools (`spawn-agent`, `spawn-agents`, `.withAgentTool()` agents) and `request_user_input`. A `tools` list on the spawn call narrows the child. Delegation is flat unless `.withDynamicSubAgents({ maxRecursionDepth })` opts in.
 
+Model and tool policy (same keys in an agent file's `dynamicSubAgents`):
+
+```ts
+.withDynamicSubAgents({
+  model: "claude-haiku-4-5",                                  // default child model (same provider)
+  allowedModels: ["claude-haiku-4-5", "claude-sonnet-4-5"],   // parent LLM may pick one per spawn
+  tools: { allow: ["web", "file-read"], deny: ["shell-execute"] },
+})
+```
+
+- Child model = spawn call `model`, else configured `model`, else the parent's. `spawn-agent` / `spawn-agents` get an enumerated `model` parameter only when `allowedModels` is set; a model outside the list (or any `model` with no list) is refused with the allowed list in the result and no child starts.
+- Tools: `deny` always wins; `allow` only narrows (empty `allow` = no tools); toolset aliases like `web` work in both; the parent LLM's per-spawn `tools` can only narrow further. Meta-tools are not governed. Requested tools the child cannot have are named in the result; none permitted = no child starts.
+- A child is offered `spawn-agent` / `spawn-agents` only when it really has them (needs `maxRecursionDepth` and policy permission).
+
 ### Remote agent via A2A
 
 ```ts

@@ -24,7 +24,7 @@ Two delegation modes exist:
 - **Static sub-agents** — configured at build time via `.withAgentTool()`. The sub-agent is always available as a named tool.
 - **Dynamic sub-agents** — spawned at runtime via the `spawn-agent` tool. The parent LLM decides when to spawn and what configuration to use.
 
-Sub-agent registration has no declarative `createAgent` config key yet, so every example on this page is builder-only.
+Static sub-agents have no declarative `createAgent` config key yet, so their examples are builder-only. Dynamic sub-agents do: `dynamicSubAgents` in an agent file takes the same keys as `.withDynamicSubAgents()` (see [Model and tool policy](#model-and-tool-policy-for-dynamic-sub-agents)).
 
 Both modes run fully within the parent's execution context: as of v0.14, a child forks into the **parent's fiber tree** rather than running as a detached worker. The child agent executes, produces a result, and that result is returned to the parent as a tool call observation. See [Lifecycle, cancellation, and supervision](#lifecycle-cancellation-and-supervision) for what that buys you.
 
@@ -132,6 +132,72 @@ The parent's MCP tools reach the child through the parent's connections, as befo
 This applies to dynamic `spawn-agent` children. A `.withAgentTool()` sub-agent uses the `tools` you configure for it.
 
 Implementation reference: `buildParentContextPrefix()`, `MAX_PARENT_CONTEXT_CHARS = 2000`, and `ALWAYS_INCLUDE_TOOLS` in `packages/tools/src/adapters/agent-tool-adapter.ts`.
+
+---
+
+## Model and tool policy for dynamic sub-agents
+
+By default a dynamic child runs on the parent's model and may use whatever the parent may use. `.withDynamicSubAgents()` takes three optional keys to control that. With none set, spawning is unchanged.
+
+```typescript
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withModel("claude-sonnet-4-5")
+  .withDynamicSubAgents({
+    model: "claude-haiku-4-5",                            // default child model
+    allowedModels: ["claude-haiku-4-5", "claude-sonnet-4-5"], // what the parent LLM may pick per spawn
+    tools: { allow: ["web", "file-read"], deny: ["shell-execute"] },
+  })
+  .build();
+```
+
+The same keys work in an agent file, under `dynamicSubAgents`:
+
+```json
+{
+  "dynamicSubAgents": {
+    "maxIterations": 5,
+    "model": "claude-haiku-4-5",
+    "allowedModels": ["claude-haiku-4-5", "claude-sonnet-4-5"],
+    "tools": { "allow": ["web", "file-read"], "deny": ["shell-execute"] }
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `model` | The model a child runs on when the spawn call names none. Same provider as the parent. |
+| `allowedModels` | The models the parent's LLM may choose per spawn. Unset: it cannot choose. |
+| `tools.allow` | Narrows what a child may use. An empty list allows no tools. Toolset aliases such as `web` expand as in `builtins`. |
+| `tools.deny` | Tools a child never gets. Deny always wins over `allow` and over the parent's own tool surface. |
+
+### Which model a child runs on
+
+The order is: the spawn call's `model`, then the configured `model`, then the parent's model.
+
+- `spawn-agent` and `spawn-agents` get an enumerated `model` parameter only when `allowedModels` is set. The parent's LLM sees the list and can pick only from it.
+- A model outside the list is refused, and so is any `model` argument when `allowedModels` is unset. The refusal is returned to the parent's LLM as a failed spawn result naming the model and the allowed list, so it can retry. No child starts and nothing is thrown.
+- Match is exact (case-sensitive). The configured `model` need not appear in `allowedModels`.
+- A child that is itself allowed to delegate gets the same `allowedModels` list.
+
+### Which tools a child may use
+
+- Deny always wins. `allow` can only narrow what the parent permits, never widen it.
+- The `tools` list the parent's LLM passes on a spawn call can only narrow further.
+- Kernel meta-tools (`final-answer`, `recall`, and the other meta-tools) are not governed by the policy, so a child can always finish.
+- A requested tool that is unavailable is named in the spawn result instead of being dropped silently. If some requested tools are permitted, the child starts with those and the result notes what was dropped. If none are permitted, no child starts and the result says so.
+- A child is offered `spawn-agent` and `spawn-agents` only when it really has them: nesting needs `maxRecursionDepth`, and the policy must permit the tools. A request for a delegation tool the child does not have is dropped with a note, rather than failing later with "Tool not found".
+
+To keep children read-only on the web, for example, deny the toolsets you do not want:
+
+```typescript
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withDynamicSubAgents({ tools: { deny: ["web", "shell-execute"] } })
+  .build();
+```
+
+Implementation reference: `DynamicSubAgentOptions` and `toolPolicyGate()` in `packages/runtime/src/builder/build-effect/sub-agent-delegation-policy.ts`, `resolveSpawnModel()` and `reportRequestedTools()` in `packages/tools/src/adapters/spawn-delegation-guard.ts`.
 
 ---
 
@@ -277,7 +343,7 @@ Sub-agent delegation adds overhead. Understand the costs before adopting this pa
 
 - **Delegation overhead** — delegate mode runs approximately 4x more expensive than a solo agent for simple tasks. Each delegation involves additional LLM calls for spawning and a full sub-agent execution cycle.
 - **Small model limitations** — models smaller than ~8B parameters often struggle with sub-agent tasks. They tend to hallucinate results or fail tool calls when operating as a sub-agent. Use capable models (7B+ instruction-tuned, or hosted providers) for sub-agent roles.
-- **`maxIterations` for sub-agents** — defaults to `3` when not set; the configured value is fully honored with no internal cap. Recommended range is 3–7: sub-agent tasks should be narrow and focused. A high iteration count on a sub-agent signals the task scope is too broad.
+- **`maxIterations` for sub-agents** — defaults to `3` for `.withAgentTool()` sub-agents and `4` for dynamic ones when not set; the configured value is fully honored with no internal cap. Recommended range is 3–7: sub-agent tasks should be narrow and focused. A high iteration count on a sub-agent signals the task scope is too broad.
 - **When not to use sub-agents**:
   - Single-step lookups (one tool call is sufficient)
   - Tasks where the parent already has all required context

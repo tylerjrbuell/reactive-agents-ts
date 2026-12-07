@@ -18,7 +18,7 @@ import AgentPrompt from '../../../components/AgentPrompt.astro';
 <AgentPrompt />
 
 <Aside type="tip" title="Build with your coding agent">
-Give Claude Code, Cursor, VS Code or Codex these docs as tools with the [docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server): `claude mcp add reactive-agents-docs -- npx -y @reactive-agents/docs-mcp`. The **Copy page** menu at the top of each docs page has one-click installs and a ready prompt. [Quickstart for agents](#quickstart-for-agents) lists the exact commands and the outdated APIs agents tend to invent.
+Give Claude Code, Cursor, VS Code or Codex these docs as tools with the [docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server): `claude mcp add reactive-agents-docs -- npx -y @reactive-agents/docs-mcp@<version>` (use your `reactive-agents` version). The **Copy page** menu at the top of each docs page has one-click installs and a ready prompt. [Quickstart for agents](#quickstart-for-agents) lists the exact commands and the outdated APIs agents tend to invent.
 </Aside>
 
 ## Prerequisites
@@ -413,7 +413,7 @@ This section is for coding agents (Claude Code, Cursor, Codex and similar) setti
 
 - Read [`/llms.txt`](https://docs.reactiveagents.dev/llms.txt). It indexes every page as markdown: add `.md` to any page path, for example `https://docs.reactiveagents.dev/reference/builder-api.md`.
 - Install the agent skills: `npx skills add https://docs.reactiveagents.dev`
-- Or register the docs MCP server, which serves these docs, the skills and the examples as tools: `claude mcp add reactive-agents-docs -- npx -y @reactive-agents/docs-mcp` (Claude Code; other clients in [Use the docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server)).
+- Or register the docs MCP server, which serves these docs, the skills and the examples as tools: `claude mcp add reactive-agents-docs -- npx -y @reactive-agents/docs-mcp@<version>` (Claude Code, with your `reactive-agents` version; other clients in [Use the docs MCP server](/guides/agent-skills/#use-the-docs-mcp-server)).
 - Runtime: Bun 1.1+ (recommended) or Node.js 22.5+.
 
 **Scaffold a project** (non-interactive; `--provider` is one of `anthropic`, `openai`, `google`, `groq`, `xai`, `ollama`):

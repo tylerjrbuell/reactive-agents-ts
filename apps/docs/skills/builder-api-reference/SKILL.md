@@ -168,7 +168,7 @@ const agent = await ReactiveAgents.create()
 | `.withStreaming(opts?)` | `{ density?: "tokens"\|"full" }` | Streaming output |
 | `.withAgentTool(name, cfg)` | name + `{ agent }` | Local agent registered as a tool. `parameters` (an array of tool parameters, or a JSON Schema) gives the parent model typed per-call arguments instead of one free-form `input` string |
 | `.withDebrief(enabled?)` | `boolean` (default `true`) | Post-run debrief, independent of memory. Unset it follows `.withMemory()`; `.withDebrief(false)` turns it off with memory on |
-| `.withDynamicSubAgents(opts?)` | `{ maxIterations? }` | Dynamic sub-agent spawning |
+| `.withDynamicSubAgents(opts?)` | `{ maxIterations?, maxRecursionDepth?, model?, allowedModels?, tools?: { allow?, deny? } }` | Dynamic sub-agent spawning. `model` = default child model; `allowedModels` = what the parent LLM may pick per spawn (unset = it cannot choose); `tools` deny wins, allow narrows only |
 | `.withRemoteAgent(name, url)` | name + A2A URL | Remote A2A agent as callable tool |
 | `.withCortex(url?)` | optional URL | Cortex desk server integration |
 | `.withHealthCheck()` | — | Self-monitoring health endpoint |

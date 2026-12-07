@@ -149,6 +149,8 @@ output) caps a `completed` parent claim at `partial` rather than laundering it
 into a success. Child spend also folds into the parent's `.withBudget()` meter,
 so the run total the budget gates on includes delegation.
 
+To control which model children run on and which tools they may use, pass `model`, `allowedModels` and `tools: { allow, deny }` to `.withDynamicSubAgents()`; see [Model and tool policy](/guides/sub-agents/#model-and-tool-policy-for-dynamic-sub-agents).
+
 Sub-agent persona can be specified via the `spawn-agent` tool parameters:
 - `role`: string — e.g., "Data Analyst", "Code Reviewer"
 - `instructions`: string — specific behavior instructions

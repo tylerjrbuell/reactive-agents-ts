@@ -467,7 +467,7 @@ Conductor suite; pass `false` to disable defaults
 |--------|---------|-------------|
 | `.withA2A(options?)` | `{ port: 3000 }` | Configures A2A server defaults (`port`, `basePath`); call `agent.serveA2A()` to serve |
 | `.withAgentTool(name, config)` | none | Register a static sub-agent as a tool. Optional `agent.parameters` (a `ToolParameter` array, or a JSON Schema object that is saved in `AgentConfig` as `agentTools[].agent.parameters`) lets the parent LLM pass structured per-invocation arguments (e.g. `repo`, `prNumber`) alongside the free-form `input`. A JSON Schema is checked on every call; a violation fails the call with `SubAgentInputError`. |
-| `.withDynamicSubAgents(options?)` | disabled | Allow LLM to spawn sub-agents at runtime |
+| `.withDynamicSubAgents(options?)` | disabled | Allow LLM to spawn sub-agents at runtime; options `maxIterations`, `maxRecursionDepth`, `model`, `allowedModels`, `tools: { allow, deny }` |
 | `.withRemoteAgent(name, url)` | none | Connect to a remote agent via A2A protocol |
 
 ### Gateway
