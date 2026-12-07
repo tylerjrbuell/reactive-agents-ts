@@ -417,9 +417,11 @@ export const createLocalAgentToolRegistration = (
  */
 export interface DynamicSpawnDeps {
   readonly toolsMod: {
-    readonly createSpawnAgentTool: () => ToolDefinition;
-    readonly createSpawnAgentsTool: () => ToolDefinition;
+    readonly createSpawnAgentTool: (allowedModels?: readonly string[]) => ToolDefinition;
+    readonly createSpawnAgentsTool: (allowedModels?: readonly string[]) => ToolDefinition;
   };
+  /** `.withDynamicSubAgents({ allowedModels })`: shown to the parent's LLM as the `model` choices and enforced per spawn. */
+  readonly allowedModels?: readonly string[];
   /**
    * Pre-bound sub-agent task executor — the call site wraps
    * `buildSubAgentTask` (T4) with parent closure refs and passes the
@@ -439,12 +441,15 @@ export interface DynamicSpawnDeps {
 export const createDynamicSpawnRegistrations = (
   deps: DynamicSpawnDeps,
 ): readonly LocalAgentToolRegistration[] => {
-  const { toolsMod, buildSubAgentTask } = deps;
-  const spawnToolDef = toolsMod.createSpawnAgentTool();
+  const { toolsMod, buildSubAgentTask, allowedModels } = deps;
+  const spawnToolDef = toolsMod.createSpawnAgentTool(allowedModels);
 
-  const handlers: SpawnHandlers = makeSpawnHandlers({ buildSubAgentTask });
+  const handlers: SpawnHandlers = makeSpawnHandlers({
+    buildSubAgentTask,
+    ...(allowedModels !== undefined ? { allowedModels } : {}),
+  });
 
-  const spawnAgentsToolDef = toolsMod.createSpawnAgentsTool();
+  const spawnAgentsToolDef = toolsMod.createSpawnAgentsTool(allowedModels);
   return [
     { def: spawnToolDef, handler: handlers.spawnHandler },
     { def: spawnAgentsToolDef, handler: handlers.spawnAgentsHandler },

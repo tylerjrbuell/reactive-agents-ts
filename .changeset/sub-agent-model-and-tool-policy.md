@@ -1,0 +1,5 @@
+---
+"@reactive-agents/runtime": minor
+---
+
+`.withDynamicSubAgents()` takes a model and tool policy for the sub-agents the harness spawns (the same keys work in an agent file's `dynamicSubAgents`). `model` is the default model a sub-agent runs on (else the parent's; same provider). `allowedModels` lists the models the parent's LLM may pick with `spawn-agent` / `spawn-agents` `model`; without it the LLM cannot choose, and a model outside the list is refused. `tools: { allow, deny }` controls what a sub-agent may use: deny always wins, allow narrows the parent's permitted set (an empty allow means no tools), and the tools the parent's LLM names per spawn can only narrow further. Every refusal comes back to the parent's LLM as the spawn result, never silently dropped: a refused model starts no child, a partly-denied tool list starts the child and names what was dropped, a fully-denied list starts none. A sub-agent that was not given `spawn-agent` / `spawn-agents` (nesting needs `maxRecursionDepth`, and the policy must permit them) is no longer required to call them; the old behaviour ended in "Tool not found". With no policy set, spawning is unchanged.

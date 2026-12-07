@@ -15,6 +15,8 @@ import type { ReactiveAgentBuilder } from "./builder.js";
 import type { AuthoredApprovalPolicy } from "@reactive-agents/reasoning";
 import { HarnessConfigSchema, StallPolicySchema } from "./harness-schema.js";
 import { PersonaConfigSchema } from "./builder/persona.js";
+import { DynamicSubAgentsConfigSchema } from "./agent-config-sub-agents.js";
+export { DynamicSubAgentsConfigSchema };
 import { AdditionalRootSchema } from "./builder/withers/additional-roots.js";
 import { ReasoningOptionsJsonSchema } from "./reasoning-options-schema.js";
 import { agentConfigToBuilderCalls, applyBuilderCall } from "./builder/config-calls.js";
@@ -216,12 +218,6 @@ export const AgentToolConfigSchema = Schema.Struct({
   ),
   /** Base URL of a remote A2A agent (mutually exclusive with `agent`). */
   remoteUrl: Schema.optional(Schema.String),
-});
-
-/** `.withDynamicSubAgents(options)`. Present (even `{}`) = enabled. */
-export const DynamicSubAgentsConfigSchema = Schema.Struct({
-  maxIterations: Schema.optional(Schema.Number),
-  maxRecursionDepth: Schema.optional(Schema.Number),
 });
 
 /** `.withVerificationStep(config)`: one post-answer reflect pass. */

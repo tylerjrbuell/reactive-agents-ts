@@ -1,0 +1,24 @@
+/**
+ * Agent-file schema for `dynamicSubAgents`, the `.withDynamicSubAgents(options)`
+ * keys. Kept out of agent-config.ts so that file stays under the giant-file
+ * bar. The option type is `DynamicSubAgentOptions` in
+ * `builder/build-effect/sub-agent-delegation-policy.ts`; keep them in step.
+ */
+import { Schema } from "effect";
+
+/** `.withDynamicSubAgents(options)`. Present (even `{}`) = enabled. */
+export const DynamicSubAgentsConfigSchema = Schema.Struct({
+  maxIterations: Schema.optional(Schema.Number),
+  maxRecursionDepth: Schema.optional(Schema.Number),
+  /** Model sub-agents run on when the spawn call names none (default: the parent's). */
+  model: Schema.optional(Schema.String),
+  /** Models the parent's LLM may pick per spawn. Unset: it cannot choose. */
+  allowedModels: Schema.optional(Schema.Array(Schema.String)),
+  /** Tool access for sub-agents: deny always wins, allow narrows (empty = none). */
+  tools: Schema.optional(
+    Schema.Struct({
+      allow: Schema.optional(Schema.Array(Schema.String)),
+      deny: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
+});

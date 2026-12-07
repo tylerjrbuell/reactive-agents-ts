@@ -72,8 +72,12 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `durableRuns.retention.compactCheckpoints` | `boolean` | no |  |
 | `durableRuns.retention.keepCompleted` | `number` | no |  |
 | `durableRuns.retention.maxAgeDays` | `number` | no |  |
+| `dynamicSubAgents.allowedModels` | `array` | no |  |
 | `dynamicSubAgents.maxIterations` | `number` | no |  |
 | `dynamicSubAgents.maxRecursionDepth` | `number` | no |  |
+| `dynamicSubAgents.model` | `string` | no |  |
+| `dynamicSubAgents.tools.allow` | `array` | no |  |
+| `dynamicSubAgents.tools.deny` | `array` | no |  |
 | `execution.llmTimeoutMs` | `number` | no |  |
 | `execution.maxIterations` | `number` | no |  |
 | `execution.minIterations` | `number` | no |  |

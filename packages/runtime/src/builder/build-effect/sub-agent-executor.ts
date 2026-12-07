@@ -84,6 +84,15 @@ import type {
 } from "@reactive-agents/reasoning";
 import { mergePassLedger } from "@reactive-agents/reasoning";
 import { makeSpawnHandlers } from "./spawn-handlers.js";
+import {
+  checkRequestedTools,
+  dropUnregisteredDelegation,
+  policyChildAllowed,
+  refusedSpawnResult,
+  toolPolicyGate,
+  withNote,
+  type SubAgentToolPolicy,
+} from "./sub-agent-delegation-policy.js";
 
 // ─── Sub-agent meta-tool blacklist for delegated-tools-used computation ───
 //
@@ -109,6 +118,8 @@ export interface SubAgentTaskArgs {
   instructions?: string;
   tone?: string;
   tools?: string[];
+  /** Model for this child, already checked against `allowedModels` by the spawn handler. */
+  model?: string;
 }
 
 /** Tool definition shape proxied from the parent's ToolService (MCP or the parent's own tools). */
@@ -162,6 +173,12 @@ export interface SubAgentExecutorDeps extends ParentSafetyRails {
   readonly parentProvider: ProviderName;
   /** Inherited model id (parent's) — optional, mirrors builder field. */
   readonly parentModel: string | undefined;
+  /** `.withDynamicSubAgents({ model })`: the model a child runs on when the spawn call names none. */
+  readonly subAgentModel?: string;
+  /** `.withDynamicSubAgents({ allowedModels })`: models the parent's LLM may pick; children that sub-delegate get the same list. */
+  readonly allowedModels?: readonly string[];
+  /** `.withDynamicSubAgents({ tools })`: allow / deny for the tools a child may use. */
+  readonly subAgentToolPolicy?: SubAgentToolPolicy;
   /** Default max iterations for spawned sub-agents. */
   readonly defaultMaxIter: number;
   /**
@@ -375,6 +392,9 @@ export const buildSubAgentTask = (
       const {
         parentProvider,
         parentModel,
+        subAgentModel,
+        allowedModels,
+        subAgentToolPolicy,
         defaultMaxIter,
         maxRecursionDepth,
         getParentToolService,
@@ -475,6 +495,24 @@ export const buildSubAgentTask = (
       }
       const proxiedToolDefs = [...parentMcpToolDefs, ...parentOwnToolDefs];
 
+      // Developer tool policy (`withDynamicSubAgents({ tools })`): `undefined`
+      // when none is set, and then every `permits` call below is true, so the
+      // default path is unchanged. A denied tool is not registered in the child
+      // at all (a proxied MCP tool would otherwise join its allowlist).
+      const gate = toolPolicyGate(subAgentToolPolicy);
+      const permits = (name: string): boolean => gate === undefined || gate(name);
+      const proxyToRegister = proxiedToolDefs.filter((m) => permits(m.name));
+      const scopedMcpDefs = parentMcpToolDefs.filter((m) => permits(m.name));
+
+      // Delegation the child is actually given: nesting is opt-in (an explicit
+      // `maxRecursionDepth` below the cap) and the policy must permit the tool.
+      // A child is only ever told about delegation tools it really has.
+      const nestingOpen = maxRecursionDepth !== undefined && childCtx.depth < maxDepth;
+      const childSpawnToolNames = nestingOpen
+        ? (["spawn-agent", "spawn-agents"] as const).filter(permits)
+        : [];
+      const registerChildSpawn = childSpawnToolNames.length > 0;
+
       // Resolve the requested names against the tools the child will have
       // (`umami_get_website_stats` → `umami/get_website_stats`) before they
       // become its allowlist and required tools. Nothing resolves ⇒ do not
@@ -488,17 +526,41 @@ export const buildSubAgentTask = (
         return unresolvedSubAgentToolsResult(t.name, toolResolution, childUniverse);
       }
 
+      // The parent's per-spawn `tools` can only narrow: drop delegation tools
+      // the child was not given (a required-but-unregistered tool fails as
+      // "Tool not found"), then drop what the policy denies. Both tell the
+      // parent's model what went, and a request left with nothing starts no child.
+      const requestedTools = toolResolution?.tools ?? t.tools;
+      const delegation =
+        requestedTools !== undefined
+          ? dropUnregisteredDelegation(requestedTools, childSpawnToolNames)
+          : undefined;
+      const policyCheck =
+        delegation !== undefined ? checkRequestedTools(delegation.tools, gate) : undefined;
+      const requestNote = [delegation?.note, policyCheck?.note].filter((n) => n !== undefined).join(" ") || undefined;
+      if (
+        requestedTools !== undefined &&
+        requestedTools.length > 0 &&
+        (policyCheck?.granted.length ?? 0) === 0
+      ) {
+        return refusedSpawnResult(
+          t.name,
+          `Sub-agent not started: none of the requested tools can be used. ${requestNote ?? ""}`.trim(),
+        );
+      }
+      const grantedTools = policyCheck?.granted;
+
       // Auto-scope: when no explicit whitelist was given, filter MCP tools by
       // task relevance so the sub-agent doesn't see all 40+ tools.
-      let subAllowed = toolsMod.computeEffectiveTools(toolResolution?.tools ?? t.tools);
+      let subAllowed = toolsMod.computeEffectiveTools(grantedTools);
       if (
         (!subAllowed || subAllowed.length === 0) &&
-        parentMcpToolDefs.length > 0
+        scopedMcpDefs.length > 0
       ) {
         const { filterToolsByRelevance } = yield* Effect.promise(
           () => import("@reactive-agents/reasoning"),
         );
-        const mcpSchemas = parentMcpToolDefs.map((m) => ({
+        const mcpSchemas = scopedMcpDefs.map((m) => ({
           name: m.name,
           description: m.description ?? "",
           parameters: m.parameters ?? [],
@@ -517,14 +579,10 @@ export const buildSubAgentTask = (
         subAllowed?.filter(
           (tn) => !toolsMod.ALWAYS_INCLUDE_TOOLS.includes(tn as never),
         ) ?? [];
-      const subRequiredTools =
-        subRequiredToolNames.length > 0
-          ? { tools: subRequiredToolNames, adaptive: false, maxRetries: 2 }
-          : undefined;
 
       // No `tools` on the spawn call ⇒ the child inherits the parent's tool
       // surface (allowed, never required). An explicit list narrows instead.
-      const childAllowed =
+      const inheritedAllowed =
         t.tools === undefined && parentToolSurface !== undefined
           ? inheritedChildAllowedTools({
               scoped: subAllowed,
@@ -535,13 +593,30 @@ export const buildSubAgentTask = (
               ],
             })
           : subAllowed;
+      // Policy narrows the inherited surface (an explicit `tools` list was
+      // already checked above). A policy that leaves nothing runs the child
+      // with tools off: an empty allowlist would mean "unrestricted".
+      const policyAllowed =
+        gate !== undefined && t.tools === undefined
+          ? policyChildAllowed(
+              inheritedAllowed,
+              [...proxyToRegister.map((m) => m.name), ...childSpawnToolNames],
+              gate,
+            )
+          : undefined;
+      const childHasNoTools = policyAllowed !== undefined && policyAllowed.length === 0;
+      const childAllowed = policyAllowed !== undefined && !childHasNoTools ? policyAllowed : inheritedAllowed;
+      const subRequiredTools =
+        subRequiredToolNames.length > 0 && !childHasNoTools
+          ? { tools: subRequiredToolNames, adaptive: false, maxRetries: 2 }
+          : undefined;
 
       const childReasoning = childReasoningOptions(
         parentReasoningOptions,
         childHasDiscoverableTools({
-          allowedTools: childAllowed,
-          proxiedToolCount: proxiedToolDefs.length,
-          hasSpawnTools: maxRecursionDepth !== undefined && childCtx.depth < maxDepth,
+          allowedTools: childHasNoTools ? undefined : childAllowed,
+          proxiedToolCount: childHasNoTools ? 0 : proxyToRegister.length,
+          hasSpawnTools: registerChildSpawn && !childHasNoTools,
         }),
       );
       const subRuntime = createLightRuntime({
@@ -555,12 +630,14 @@ export const buildSubAgentTask = (
         // Memory identity is stable per (parent, name); `agentId` stays unique.
         memoryAgentId: subAgentMemoryId(parentAgentId, t.name),
         provider: parentProvider ?? "test",
-        model: parentModel,
+        // Spawn call's model (checked against `allowedModels`), else the
+        // developer's `model` default, else the parent's.
+        model: t.model ?? subAgentModel ?? parentModel,
         maxIterations: defaultMaxIter,
         systemPrompt: composedSystemPrompt,
         enableReasoning: true,
-        enableTools: true,
-        allowedTools: childAllowed,
+        enableTools: !childHasNoTools,
+        allowedTools: childHasNoTools ? undefined : childAllowed,
         requiredTools: subRequiredTools,
         reasoningOptions: childReasoning,
         enableGuardrails: parentEnableGuardrails,
@@ -606,9 +683,9 @@ export const buildSubAgentTask = (
       // the child is still below the cap. Default configs give children no spawn
       // tools — matching the documented behavior and keeping flat delegations
       // free of any nested-spawn side effects.
-      const registerChildSpawn =
-        maxRecursionDepth !== undefined && childCtx.depth < maxDepth;
-      const needsProxy = proxiedToolDefs.length > 0 && parentToolServiceRef;
+      // (`registerChildSpawn` is decided above, with the tool policy applied.)
+      const needsProxy = proxyToRegister.length > 0 && parentToolServiceRef && !childHasNoTools;
+      const registerSpawn = registerChildSpawn && !childHasNoTools;
 
       // D-2026-10-29-CHILD-COST: captures the child's run meter so a child
       // that FAILS (no result to read) still folds its full spend.
@@ -620,7 +697,7 @@ export const buildSubAgentTask = (
         const subEngine = yield* ExecutionEngine;
         yield* Effect.forEach(spendProbe.hooks, (h) => subEngine.registerHook(h), { discard: true });
 
-        if (needsProxy || registerChildSpawn) {
+        if (needsProxy || registerSpawn) {
           const subToolsMod = yield* Effect.promise(
             () => import("@reactive-agents/tools"),
           );
@@ -638,7 +715,7 @@ export const buildSubAgentTask = (
             >);
 
           if (needsProxy) {
-            for (const toolDef of proxiedToolDefs) {
+            for (const toolDef of proxyToRegister) {
               // Proxy handler routes calls to the parent's live tool (MCP
               // connection or own handler), in the child's fiber.
               const proxyHandler = (
@@ -663,23 +740,29 @@ export const buildSubAgentTask = (
             }
           }
 
-          if (registerChildSpawn) {
+          if (registerSpawn) {
             // Give the child its own spawn tools so it can sub-delegate. The
             // recursive buildSubAgentTask runs in the CHILD's fiber, where the
             // run scope's RunContext is childCtx — so a grandchild derives
             // at childCtx.depth + 1 and the recursion cap advances honestly.
+            // Same `allowedModels` as the parent: the model list is one policy.
             const childHandlers = makeSpawnHandlers({
               buildSubAgentTask: (childArgs, childShared) =>
                 buildSubAgentTask(childArgs, deps, childShared),
+              ...(allowedModels !== undefined ? { allowedModels } : {}),
             });
-            yield* subTs.register(
-              subToolsMod.createSpawnAgentTool(),
-              childHandlers.spawnHandler,
-            );
-            yield* subTs.register(
-              subToolsMod.createSpawnAgentsTool(),
-              childHandlers.spawnAgentsHandler,
-            );
+            if (childSpawnToolNames.includes("spawn-agent")) {
+              yield* subTs.register(
+                subToolsMod.createSpawnAgentTool(allowedModels),
+                childHandlers.spawnHandler,
+              );
+            }
+            if (childSpawnToolNames.includes("spawn-agents")) {
+              yield* subTs.register(
+                subToolsMod.createSpawnAgentsTool(allowedModels),
+                childHandlers.spawnAgentsHandler,
+              );
+            }
           }
         }
 
@@ -796,7 +879,7 @@ export const buildSubAgentTask = (
         };
 
         const finalized = toolsMod.finalizeSubAgentResult({ name: t.name }, raw);
-        return withSubAgentToolNote(finalized, toolResolution);
+        return withNote(withSubAgentToolNote(finalized, toolResolution), requestNote);
       }
 
       // Failure or interruption — contained, never rethrown to the parent.
@@ -819,6 +902,6 @@ export const buildSubAgentTask = (
         stepsCompleted: 0,
         completionStatus: "failed",
       } satisfies SubAgentResult;
-      return withSubAgentToolNote(failed, toolResolution);
+      return withNote(withSubAgentToolNote(failed, toolResolution), requestNote);
     }),
   );

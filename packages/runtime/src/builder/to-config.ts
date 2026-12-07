@@ -16,6 +16,7 @@
 import type { AgentConfig } from "../agent-config.js";
 import { parametersToJsonSchema } from "./build-effect/sub-agent-parameters.js";
 import { redactMcpServer } from "./secrets.js";
+import type { DynamicSubAgentOptions } from "./build-effect/sub-agent-delegation-policy.js";
 import type { ReasoningOptions } from "../types.js";
 import type {
   ToolsOptions,
@@ -115,7 +116,7 @@ export interface BuilderStateForSerialization {
   _metaTools?: import("../types.js").MetaToolsConfig | false;
   _agentTools: readonly import("./types.js").AgentToolOptions[];
   _allowDynamicSubAgents: boolean;
-  _dynamicSubAgentOptions?: { maxIterations?: number; maxRecursionDepth?: number };
+  _dynamicSubAgentOptions?: DynamicSubAgentOptions;
   _verificationStep?: { mode: "reflect"; prompt?: string };
   _documents: readonly import("../context-ingestion.js").DocumentSpec[];
   _modelRouting?: import("./types.js").ModelRoutingOptions;

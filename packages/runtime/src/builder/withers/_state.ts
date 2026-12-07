@@ -20,6 +20,7 @@
  * assertions and production helpers share the same cast site.
  */
 import type { Layer } from "effect";
+import type { DynamicSubAgentOptions } from "../build-effect/sub-agent-delegation-policy.js";
 import type { ReactiveAgentBuilder } from "../../builder.js";
 import type {
   LifecycleHook,
@@ -158,7 +159,7 @@ export interface BuilderState {
   _agentTools: AgentToolOptions[];
   _contextProfile?: Partial<ContextProfile>;
   _allowDynamicSubAgents: boolean;
-  _dynamicSubAgentOptions?: { maxIterations?: number; maxRecursionDepth?: number };
+  _dynamicSubAgentOptions?: DynamicSubAgentOptions;
   _enableKillSwitch: boolean;
   _enableBehavioralContracts: boolean;
   _behavioralContract?: import("@reactive-agents/guardrails").BehavioralContract;

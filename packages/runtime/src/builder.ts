@@ -152,6 +152,7 @@ import { unwrapError } from './errors.js'
 import type { ContextProfile, HarnessConfig } from '@reactive-agents/reasoning'
 import type { StrategySynthesisFields } from './reasoning-synthesis-fields.js'
 import type { CalibrationMode } from './types.js'
+import type { DynamicSubAgentOptions } from './builder/build-effect/sub-agent-delegation-policy.js'
 import { applyWithCalibration, type CalibrationOptions } from './builder/withers/calibration.js'
 import type { ResultCompressionConfig } from '@reactive-agents/tools'
 import type { RemoteAgentClient } from '@reactive-agents/tools'
@@ -503,7 +504,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
     private _agentTools: AgentToolOptions[] = []
     private _contextProfile?: Partial<ContextProfile>
     private _allowDynamicSubAgents: boolean = false
-    private _dynamicSubAgentOptions?: { maxIterations?: number; maxRecursionDepth?: number }
+    private _dynamicSubAgentOptions?: DynamicSubAgentOptions
     private _persona?: AgentPersona
     private _enableKillSwitch: boolean = false
     private _enableBehavioralContracts: boolean = false
@@ -826,10 +827,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
      * Delegates to `applyWithDynamicSubAgents` in `builder/withers/identity-surface.ts` (#218 decomp) —
      * full public-contract JSDoc moved verbatim there.
      */
-    withDynamicSubAgents(options?: {
-        maxIterations?: number
-        maxRecursionDepth?: number
-    }): this {
+    withDynamicSubAgents(options?: DynamicSubAgentOptions): this {
         applyWithDynamicSubAgents(asBuilderState(this), options)
         return this
     }

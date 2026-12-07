@@ -42,6 +42,7 @@ import { buildToolInitLayer } from "./tool-init-layer.js";
 import { approvalCommandsOf } from "./approval-autofeed.js";
 import { webSearchRegistration } from "./web-search-registration.js";
 import type { ProviderName } from "../types.js";
+import type { DynamicSubAgentOptions } from "./sub-agent-delegation-policy.js";
 
 /**
  * Inputs for the tool / MCP / agent-tool registration block. The parent's
@@ -60,10 +61,7 @@ export interface ToolMcpRegistrationsDeps extends ParentSafetyRails {
   readonly requiredTools?: readonly string[];
   readonly agentTools: readonly AgentToolOptions[];
   readonly allowDynamicSubAgents: boolean;
-  readonly dynamicSubAgentOptions?: {
-    maxIterations?: number;
-    maxRecursionDepth?: number;
-  };
+  readonly dynamicSubAgentOptions?: DynamicSubAgentOptions;
   readonly agentId: string;
   readonly getParentContext: () => ParentContext | undefined;
   /**
@@ -188,6 +186,7 @@ export const buildToolMcpRegistrations = (
         instructions?: string;
         tone?: string;
         tools?: string[];
+        model?: string;
       };
 
       // Register the built-in spawn-agent tool when dynamic sub-agents are enabled.
@@ -195,6 +194,7 @@ export const buildToolMcpRegistrations = (
         const defaultMaxIter = deps.dynamicSubAgentOptions?.maxIterations ?? 4;
         const maxRecursionDepth =
           deps.dynamicSubAgentOptions?.maxRecursionDepth;
+        const allowedModels = deps.dynamicSubAgentOptions?.allowedModels;
 
         const buildSingleSubAgentTask = (
           t: SubAgentTaskArgs,
@@ -209,6 +209,13 @@ export const buildToolMcpRegistrations = (
             {
               parentProvider: deps.parentProvider,
               parentModel: deps.parentModel,
+              ...(deps.dynamicSubAgentOptions?.model !== undefined
+                ? { subAgentModel: deps.dynamicSubAgentOptions.model }
+                : {}),
+              ...(allowedModels !== undefined ? { allowedModels } : {}),
+              ...(deps.dynamicSubAgentOptions?.tools !== undefined
+                ? { subAgentToolPolicy: deps.dynamicSubAgentOptions.tools }
+                : {}),
               defaultMaxIter,
               maxRecursionDepth,
               getParentToolService: () => parentToolServiceRef,
@@ -255,6 +262,7 @@ export const buildToolMcpRegistrations = (
             createSpawnAgentsTool: toolsMod.createSpawnAgentsTool,
           },
           buildSubAgentTask: buildSingleSubAgentTask,
+          ...(allowedModels !== undefined ? { allowedModels } : {}),
         })) {
           registrations.push(reg);
         }

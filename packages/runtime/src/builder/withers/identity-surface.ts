@@ -13,6 +13,7 @@ import type { BuilderState } from './_state.js'
 import { invalidMaxCallsPerTool } from './tools.js'
 import { validatePersona } from '../persona.js'
 import { compileSubAgentInputCheck } from '../build-effect/sub-agent-parameters.js'
+import type { DynamicSubAgentOptions } from '../build-effect/sub-agent-delegation-policy.js'
 import type { JsonSchemaObject } from '../../engine/finalize/json-schema-contract.js'
 import { isKeyedProvider, resolveProviderKey } from '@reactive-agents/llm-provider'
 import { emitBuilderNotice } from '../builder-notice.js'
@@ -329,12 +330,13 @@ export const applyWithAgentTool = (
  * @param options - Optional configuration
  * @param options.maxIterations - Max iterations for spawned agents (default: inherits parent's cap)
  * @param options.maxRecursionDepth - Max recursion depth for nested spawning (default: 3)
+ * @param options.model - Model sub-agents run on when the spawn call names none (default: the parent's; same provider)
+ * @param options.allowedModels - Models the parent's LLM may pick per spawn via a `model` argument. Unset: it cannot choose; a model outside the list is refused and the refusal is returned to the parent's LLM
+ * @param options.tools - `{ allow, deny }` tool access for sub-agents. Deny always wins; allow narrows the parent's permitted set (empty allow = no tools); the parent LLM's per-spawn `tools` can only narrow further. A refused or dropped tool is reported to the parent's LLM
+ * Children are only told about `spawn-agent`/`spawn-agents` when they are really registered for them (nesting needs `maxRecursionDepth`, and the policy must permit them).
  * @returns `this` for chaining
  */
-export const applyWithDynamicSubAgents = (state: BuilderState, options?: {
-    maxIterations?: number
-    maxRecursionDepth?: number
-}) => {
+export const applyWithDynamicSubAgents = (state: BuilderState, options?: DynamicSubAgentOptions) => {
     state._allowDynamicSubAgents = true
     state._dynamicSubAgentOptions = options
 }

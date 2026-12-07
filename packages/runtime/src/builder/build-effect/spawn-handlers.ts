@@ -9,11 +9,12 @@
 import { Effect, Option } from "effect";
 import { EventBus } from "@reactive-agents/core";
 import { ChildDashboardRegistry } from "@reactive-agents/observability";
-import type { SubAgentResult } from "@reactive-agents/tools";
+import { resolveSpawnModel, type SubAgentResult } from "@reactive-agents/tools";
 import type {
   SubAgentTaskArgs,
   SubAgentRuntimeShared,
 } from "./sub-agent-executor.js";
+import { refusedSpawnResult } from "./sub-agent-delegation-policy.js";
 
 // Derive a descriptive kebab-case name from a task description.
 // Extracts the primary action verb + object from the task text.
@@ -67,6 +68,12 @@ export interface SpawnHandlerDeps {
     args: SubAgentTaskArgs,
     runtimeShared?: SubAgentRuntimeShared,
   ) => Effect.Effect<SubAgentResult, never, never>;
+  /**
+   * Models the parent's LLM may pick per spawn (`.withDynamicSubAgents({ allowedModels })`).
+   * A `model` argument outside it, or any `model` when this is unset, is refused
+   * as a failed result the parent's model reads; no child starts.
+   */
+  readonly allowedModels?: readonly string[];
 }
 
 export interface SpawnHandlers {
@@ -79,7 +86,22 @@ export interface SpawnHandlers {
 }
 
 export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
-  const { buildSubAgentTask } = deps;
+  const { buildSubAgentTask, allowedModels } = deps;
+
+  /** Run one task unless its `model` is refused; a refusal is a failed result, never a throw. */
+  const runTask = (
+    ta: SubAgentTaskArgs,
+    requestedModel: unknown,
+    runtimeShared: SubAgentRuntimeShared,
+  ): Effect.Effect<SubAgentResult, never, never> => {
+    const decision = resolveSpawnModel(allowedModels, requestedModel);
+    return decision.ok
+      ? buildSubAgentTask(
+          decision.model !== undefined ? { ...ta, model: decision.model } : ta,
+          runtimeShared,
+        )
+      : Effect.succeed(refusedSpawnResult(ta.name, decision.refusal));
+  };
 
   const spawnHandler = (args: Record<string, unknown>) =>
     // Resolve the parent's EventBus from ambient context (the tool handler runs
@@ -108,7 +130,7 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
           : deriveSubAgentName(task);
       // Forked into THIS fiber's tree by the executor — parent interruption
       // reaches the child. No detached runPromise.
-      return yield* buildSubAgentTask(
+      return yield* runTask(
         {
           task,
           name: subName,
@@ -124,6 +146,7 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
               )
             : undefined,
         },
+        args.model,
         runtimeShared,
       );
     });
@@ -176,8 +199,8 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
       // child failure is already a `SubAgentResult{success:false}` — no cascade.
       // failFast aborts remaining children on the first FAILED result.
       const results: SubAgentResult[] = yield* Effect.all(
-        taskArgs.map((ta) =>
-          buildSubAgentTask(ta, runtimeShared).pipe(
+        taskArgs.map((ta, i) =>
+          runTask(ta, (rawTasks[i] as Record<string, unknown>).model, runtimeShared).pipe(
             Effect.flatMap((r) =>
               failFast && !r.success
                 ? Effect.fail(r)
