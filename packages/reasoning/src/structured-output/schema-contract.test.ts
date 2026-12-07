@@ -92,6 +92,18 @@ describe("toSchemaContract — Zod JSON Schema (zod-to-json-schema)", () => {
   });
 });
 
+import { z as z4 } from "zod/v4";
+describe("toSchemaContract — Zod 4 JSON Schema (native toJSONSchema)", () => {
+  it("renders a JSON schema for a Zod 4 schema", () => {
+    const Invoice = z4.object({ vendor: z4.string(), total: z4.number() });
+    const js = toSchemaContract(Invoice as never).toJsonSchema();
+    expect(js).toBeDefined();
+    const s = JSON.stringify(js);
+    expect(s).toContain("vendor");
+    expect(s).toContain("total");
+  });
+});
+
 import * as vb from "valibot";
 import { type as arkType } from "arktype";
 describe("toSchemaContract — Valibot + ArkType JSON Schema", () => {

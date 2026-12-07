@@ -1,6 +1,6 @@
 import { Schema, JSONSchema, ParseResult, Either } from "effect";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { createRequire } from "node:module";
 import { toJsonSchema as valibotToJsonSchema } from "@valibot/to-json-schema";
 
 // ── Public types ────────────────────────────────────────────────────────────
@@ -96,7 +96,41 @@ function normalizePathSegment(
  * place the reinterpretation happens, replacing the three scattered vendor
  * `as unknown as` casts in `toJsonSchema` with a single concentration point.
  */
-const asVendorSchema = <T>(std: StandardSchemaV1<unknown, unknown>): T =>
+const optionalRequire = createRequire(import.meta.url);
+
+/**
+ * Convert a Zod schema to JSON Schema using the user's own zod install. The
+ * framework declares no zod dependency: Zod 4 schemas convert through zod's
+ * native `toJSONSchema`; Zod 3 schemas through `zod-to-json-schema`, an
+ * optional peer the user installs next to zod 3. Either missing -> undefined
+ * (the caller degrades to prompt+heal).
+ */
+function zodToJsonSchemaOptional(
+  std: StandardSchemaV1<unknown, unknown>,
+): Record<string, unknown> | undefined {
+  const schema = asVendorSchema<object>(std);
+  try {
+    if ("_zod" in schema) {
+      type ZodV4 = { toJSONSchema?: (s: object) => unknown };
+      // zod >=4 root exports it; zod 3.25 carries v4 under the `zod/v4` subpath.
+      let zod = optionalRequire("zod") as ZodV4;
+      if (typeof zod.toJSONSchema !== "function") zod = optionalRequire("zod/v4") as ZodV4;
+      return typeof zod.toJSONSchema === "function"
+        ? (zod.toJSONSchema(schema) as Record<string, unknown>)
+        : undefined;
+    }
+    const mod = optionalRequire("zod-to-json-schema") as {
+      zodToJsonSchema?: (s: object) => unknown;
+    };
+    return typeof mod.zodToJsonSchema === "function"
+      ? (mod.zodToJsonSchema(schema) as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const asVendorSchema =<T>(std: StandardSchemaV1<unknown, unknown>): T =>
   std as unknown as T;
 
 function fromStandardSchema<A>(std: StandardSchemaV1<unknown, A>): SchemaContract<A> {
@@ -171,11 +205,9 @@ function fromStandardSchema<A>(std: StandardSchemaV1<unknown, A>): SchemaContrac
       // vendor === "zod" (the Standard Schema interface is layered onto the schema
       // object itself). Without this, the extraction prompt is blind to the shape.
       if (props.vendor === "zod") {
-        try {
-          return zodToJsonSchema(asVendorSchema<Parameters<typeof zodToJsonSchema>[0]>(std)) as Record<string, unknown>;
-        } catch {
-          // fall through — degrade to prompt+heal
-        }
+        const converted = zodToJsonSchemaOptional(std);
+        if (converted !== undefined) return converted;
+        // else fall through — degrade to prompt+heal
       }
       // Valibot (Standard Schema vendor) has no JSON-schema emitter on the schema;
       // convert via the official @valibot/to-json-schema. `std` is the Valibot schema.
