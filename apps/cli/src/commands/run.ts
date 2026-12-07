@@ -482,7 +482,11 @@ export async function runAgent(args: string[]): Promise<void> {
       quiet || opts.stream || frameworkStatusLine || asksOnTerminal ? null : createSpinner("Executing...");
     // Until the run ends, an emptied event loop must not read as success.
     process.exitCode = EXIT_CODES.failed;
+    // `runStream` ignores the agent's own `.withOutputSchema()`: a streamed turn
+    // takes its schema per call. Pass the agent file's schema here, or the
+    // run drops it silently.
     const handle = agent.runStream(prompt, {
+      ...(fileConfig?.outputSchema !== undefined ? { outputSchema: fileConfig.outputSchema } : {}),
       density: opts.events ? "full" : "tokens",
       onRunId: (runId) => {
         if (opts.durable) console.error(info(`Durable run ${runId} (rax attach ${runId})`));
@@ -504,6 +508,16 @@ export async function runAgent(args: string[]): Promise<void> {
       contract.dispose();
     }
     exitCode = exitCodeFor(end, contract.hardStopCode());
+    // A schema was asked for and no schema-valid value came back: the run
+    // failed for a headless caller (exit 1); `reportEnd` says why on stderr.
+    if (
+      fileConfig?.outputSchema !== undefined &&
+      exitCode === EXIT_CODES.completed &&
+      end?._tag === "StreamCompleted" &&
+      end.object === undefined
+    ) {
+      exitCode = EXIT_CODES.failed;
+    }
     if (exitCode === EXIT_CODES.completed) execSpin?.stop("Execution complete");
     else execSpin?.fail("Execution did not complete");
 
@@ -554,8 +568,10 @@ function reportEnd(
     return;
   }
 
-  // The answer: stdout, unless it already went there as tokens or events.
-  if (exitCode === EXIT_CODES.completed && !opts.stream && !opts.events) {
+  // A schema-valid value is the answer: stdout carries it as JSON.
+  if (exitCode === EXIT_CODES.completed && end.object !== undefined) {
+    if (!opts.events) console.log(JSON.stringify(end.object));
+  } else if (exitCode === EXIT_CODES.completed && !opts.stream && !opts.events) {
     if (quiet) console.log(end.output || "");
     else {
       console.error(section("Output"));
@@ -568,6 +584,8 @@ function reportEnd(
     console.error(warn(`Agent abstained: ${end.abstention?.reason ?? "no reason given"}${missing}`));
   } else if (exitCode === EXIT_CODES.paused) {
     console.error(warn(`Run paused (${end.status}).${end.runId ? ` Resume it with: rax attach ${end.runId}` : ""}`));
+  } else if (exitCode !== EXIT_CODES.completed && end.success !== false && end.outcome !== "failed" && end.objectError !== undefined) {
+    console.error(fail(`The agent answered, but not in the agent file's outputSchema: ${end.objectError}`));
   } else if (exitCode !== EXIT_CODES.completed) {
     console.error(fail(`Agent execution failed.${end.error ? ` ${end.error}` : ""}`));
   }

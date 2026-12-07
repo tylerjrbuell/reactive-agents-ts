@@ -403,3 +403,56 @@ describe("rax run --agent: signals", () => {
     expect(parseLines(r.out).at(-1)?.["output"]).toBe("The answer is 4.");
   }, TEST_TIMEOUT_MS);
 });
+
+// ─── outputSchema in the agent file (issue #303) ─────────────────────────────
+
+describe("rax run --agent: outputSchema", () => {
+  const schemaAgent = (): string => {
+    const path = join(scratch, "schema.config.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        name: "rax-schema-helper",
+        provider: "test",
+        model: "test-model",
+        execution: { maxIterations: 5 },
+        outputSchema: {
+          type: "object",
+          properties: { city: { type: "string" } },
+          required: ["city"],
+        },
+      }),
+    );
+    return path;
+  };
+  const scenario = (text: string): string => {
+    const path = join(scratch, `schema-${text.length}.scenario.json`);
+    writeFileSync(path, JSON.stringify([{ text }]));
+    return path;
+  };
+
+  it("prints the schema-valid value as JSON on stdout, exit 0", async () => {
+    const r = await spawnRax(["run", "--agent", schemaAgent(), "Where?", "--quiet", "--test-scenario", scenario('{"city":"Oslo"}')]).finish();
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toEqual({ city: "Oslo" });
+  }, TEST_TIMEOUT_MS);
+
+  it("--events jsonl: StreamCompleted carries object", async () => {
+    const r = await spawnRax(["run", "--agent", schemaAgent(), "Where?", "--events", "jsonl", "--test-scenario", scenario('{"city":"Oslo"}')]).finish();
+    expect(r.code).toBe(0);
+    expect(parseLines(r.out).at(-1)?.["object"]).toEqual({ city: "Oslo" });
+  }, TEST_TIMEOUT_MS);
+
+  it("an answer outside the schema exits 1 with objectError, never prose on stdout", async () => {
+    const prose = scenario("Paris is lovely, no JSON here");
+    const quiet = await spawnRax(["run", "--agent", schemaAgent(), "Where?", "--quiet", "--test-scenario", prose]).finish();
+    expect(quiet.code).toBe(1);
+    expect(quiet.out.trim()).toBe("");
+    expect(quiet.err).toContain("outputSchema");
+    const events = await spawnRax(["run", "--agent", schemaAgent(), "Where?", "--events", "jsonl", "--test-scenario", prose]).finish();
+    expect(events.code).toBe(1);
+    const last = parseLines(events.out).at(-1);
+    expect(last?.["object"]).toBeUndefined();
+    expect(typeof last?.["objectError"]).toBe("string");
+  }, TEST_TIMEOUT_MS);
+});
