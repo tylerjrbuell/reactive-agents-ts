@@ -70,6 +70,42 @@ export const META_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Meta tools that end a run: the model calls one to deliver its answer. Subset
+ * of {@link META_TOOLS}. Consumers that treat bookkeeping meta tools as churn
+ * (stall detection) exempt every meta tool EXCEPT these.
+ */
+export const TERMINAL_META_TOOLS: ReadonlySet<string> = new Set(["final-answer", "task-complete"]);
+
+/**
+ * Introspection-only meta tools: the model reads harness or memory state with
+ * them and nothing changes, so a consecutive repeat is a loop worth catching
+ * (consecutive-call dedup). Subset of {@link META_TOOLS}; excludes the
+ * terminal tools and the catalog/skill tools (`discover-tools`,
+ * `activate-skill`, `context-status`), which the dedup does not cover today.
+ */
+export const INTROSPECTION_META_TOOLS: ReadonlySet<string> = new Set([
+  "brief",
+  "pulse",
+  "todo",
+  "find",
+  "recall",
+  "checkpoint",
+]);
+
+/**
+ * Meta tools whose output is already compact, so the kernel skips the LLM
+ * fact-extraction pass over their results. Subset of {@link META_TOOLS}.
+ */
+export const EXTRACTION_SKIP_META_TOOLS: ReadonlySet<string> = new Set([
+  "brief",
+  "pulse",
+  "todo",
+  "recall",
+  "find",
+  "final-answer",
+]);
+
+/**
  * Pseudo tool names the harness stamps on injected observations (guard
  * redirects, quality-check nudges, legitimacy verdicts). They are harness
  * feedback, not model-initiated tool executions: grounding checks and

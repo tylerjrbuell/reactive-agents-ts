@@ -20,6 +20,7 @@
 // Exception: `evidenceProgress` and the low_delta step are default on every path
 // (2026-12-01, forced-finish census); the env seam below now gates stall only.
 
+import { TERMINAL_META_TOOLS } from "@reactive-agents/core";
 import type { RunAssessment } from "./assess.js";
 import { isMetaTool } from "./progress-arbiter.js";
 import { transitionState, type KernelInput, type KernelState } from "../state/kernel-state.js";
@@ -109,7 +110,6 @@ export function resetResumedStreaks(state: KernelState, input: Pick<KernelInput,
  * churn, so a pass that only attempts to finish is not exempt from the stall
  * count (a model repeatedly proposing a rejected finish is genuinely stalled).
  */
-const TERMINAL_META_TOOLS: ReadonlySet<string> = new Set(["final-answer", "task-complete"]);
 
 /**
  * Is one tool call stall-EXEMPT — a non-terminal META tool (bookkeeping churn

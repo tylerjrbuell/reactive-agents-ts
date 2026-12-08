@@ -51,17 +51,10 @@ export const TOOL_GATE_ACTOR = "tool-gate";
 
 /**
  * Introspection-only meta-tools subject to consecutive-call dedup detection.
- * Subset of META_TOOLS — excludes final-answer and task-complete which are
- * termination tools, not introspection tools.
+ * Defined in @reactive-agents/core (contracts/action-grounding.ts) next to
+ * META_TOOLS; re-exported here for kernel consumers.
  */
-export const INTROSPECTION_META_TOOLS = new Set([
-  "brief",
-  "pulse",
-  "todo",
-  "find",
-  "recall",
-  "checkpoint",
-]) as ReadonlySet<string>;
+export { INTROSPECTION_META_TOOLS } from "@reactive-agents/core";
 
 /**
  * Strategies whose thoughts are scored by the kernel observer.

@@ -28,6 +28,7 @@
 //   - Just: did the action achieve its purpose? Pass/fail with reasons.
 
 import { Effect } from "effect";
+import { META_TOOLS } from "@reactive-agents/core";
 import type { ReasoningStep } from "../../../types/index.js";
 import type { ObservationResult } from "../../../types/observation.js";
 import { isSatisfied, detectContinuationIntent } from "./quality-utils.js";
@@ -439,18 +440,7 @@ export const defaultVerifier: Verifier = {
       // declared `requiredTools`, enforce. Otherwise, the agent is free to
       // answer from knowledge. The p01b case is preserved because that
       // scenario has explicit `requiredTools: ["search-orders"]`.
-      const META_TOOL_SET = new Set([
-        "final-answer",
-        "task-complete",
-        "context-status",
-        "brief",
-        "pulse",
-        "find",
-        "recall",
-        "checkpoint",
-        "activate-skill",
-        "discover-tools",
-      ]);
+      const META_TOOL_SET = META_TOOLS;
       const requiredDataTools = (ctx.requiredTools ?? []).filter(
         (t) => !META_TOOL_SET.has(t),
       );

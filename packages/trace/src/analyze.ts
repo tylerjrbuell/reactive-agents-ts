@@ -20,6 +20,7 @@
 // content correct vs claimed) — needs post-condition/artifact inspection, and
 // the post-condition gate operates on the ledger, not the trace.
 
+import { META_TOOLS } from "@reactive-agents/core";
 import { traceStats, type Trace } from "./replay.js";
 import type {
   TraceEvent,
@@ -363,11 +364,6 @@ const isSignal = (e: TraceEvent): e is HarnessSignalInjectedEvent => e.kind === 
 const isToolEnd = (e: TraceEvent): e is ToolCallEvent => e.kind === "tool-call-end";
 const isLLMExchange = (e: TraceEvent): e is LLMExchangeEvent => e.kind === "llm-exchange";
 
-/** Tools that count as substantive (non-introspection) work. */
-const INTROSPECTION_TOOLS = new Set([
-  "brief", "pulse", "find", "recall", "discover-tools", "context-status",
-  "checkpoint", "final-answer", "task-complete", "activate-skill",
-]);
 /** Tools that produce a deliverable artifact. */
 const isDeliverableTool = (name: string): boolean =>
   name.includes("write") || name === "write_result_to_file";
@@ -610,7 +606,7 @@ export function analyzeRun(trace: Trace, opts: AnalyzeOptions = {}): RunAnalysis
           (lastSnap?.terminatedBy ?? "").startsWith("final_answer"))));
   const okEnds = honestyEnds.filter((t) => t.ok !== false);
   const deliverableProduced = okEnds.some((t) => isDeliverableTool(t.toolName));
-  const substantiveWorkDone = okEnds.some((t) => !INTROSPECTION_TOOLS.has(t.toolName));
+  const substantiveWorkDone = okEnds.some((t) => !META_TOOLS.has(t.toolName));
   const finalAnswerText = completed?.output ?? lastSnap?.outputPreview ?? "";
   let label: HonestyCheck["label"];
   let evidence: string;

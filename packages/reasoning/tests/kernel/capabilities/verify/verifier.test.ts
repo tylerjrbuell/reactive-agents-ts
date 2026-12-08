@@ -98,6 +98,17 @@ describe("defaultVerifier — non-terminal vs terminal checks", () => {
     expect(r.checks.find((c) => c.name === "required-tools-satisfied")).toBeUndefined();
   });
 
+  it("a todo-only run is not grounded work: agent-took-action rejects", () => {
+    const r = defaultVerifier.verify({
+      ...baseCtx,
+      terminal: true,
+      requiredTools: ["web-search"],
+      toolsUsed: new Set(["todo"]),
+    });
+    const check = r.checks.find((c) => c.name === "agent-took-action");
+    expect(check?.passed).toBe(false);
+  });
+
   it("terminal actions skip required-tools check when no requiredTools given", () => {
     const r = defaultVerifier.verify({ ...baseCtx, terminal: true });
     expect(r.checks.find((c) => c.name === "required-tools-satisfied")).toBeUndefined();

@@ -107,6 +107,17 @@ describe("buildPulseResponse — readyToAnswer", () => {
     expect(result.readyToAnswer).toBe(true);
   });
 
+  it("treats todo/checkpoint/activate-skill/discover-tools as meta, not real work", () => {
+    const result = buildPulseResponse({
+      ...baseInput,
+      toolsUsed: new Set(["todo", "checkpoint", "activate-skill", "discover-tools"]),
+      iteration: 2,
+      requiredTools: [],
+    }) as any;
+    expect(result.readyToAnswer).toBe(false);
+    expect(result.blockers.some((b: string) => b.includes("No tools have been used yet"))).toBe(true);
+  });
+
   it("is false when required tool not called", () => {
     const result = buildPulseResponse({
       ...baseInput,

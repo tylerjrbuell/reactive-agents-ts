@@ -40,7 +40,7 @@ import { gatewayComplete } from "../../llm-gateway.js";
 import { extractThinkingSafeContent } from "../../utils/stream-parser.js";
 import type { ToolServiceInstance } from "../../../kernel/state/kernel-state.js";
 import type { ToolCallSpec } from "@reactive-agents/tools";
-import { emitErrorSwallowed, emitLoadBearingFailure, errorTag, type ContentPart, type ToolCallFailureKind } from "@reactive-agents/core";
+import { EXTRACTION_SKIP_META_TOOLS, emitErrorSwallowed, emitLoadBearingFailure, errorTag, type ContentPart, type ToolCallFailureKind } from "@reactive-agents/core";
 import { toolContentView } from "./tool-result-content.js";
 import { getRecoveryHint } from "./recovery-hint.js";
 import { compressOrDelegation, delegationChildFailed, renderChildResult } from "./delegation-result.js";
@@ -927,10 +927,6 @@ export function extractFactDeterministic(
 
 // ── LLM-based observation fact extraction ─────────────────────────────────────
 
-const META_TOOL_NAMES = new Set([
-  "brief", "pulse", "todo", "recall", "find", "final-answer",
-]);
-
 const EXTRACTION_INPUT_LIMIT = 2000;
 
 /**
@@ -945,7 +941,7 @@ export function extractObservationFacts(
   compressionBudget: number,
   traceContext?: { taskId?: string; iteration?: number },
 ): Effect.Effect<string | undefined, never, LLMService> {
-  if (META_TOOL_NAMES.has(toolName)) return Effect.succeed(undefined);
+  if (EXTRACTION_SKIP_META_TOOLS.has(toolName)) return Effect.succeed(undefined);
   if (rawResult.length <= compressionBudget) return Effect.succeed(undefined);
 
   const truncatedInput = rawResult.length > EXTRACTION_INPUT_LIMIT

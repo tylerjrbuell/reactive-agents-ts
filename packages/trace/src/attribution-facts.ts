@@ -7,7 +7,7 @@
 // events; the rules that turn these facts into a verdict live in attribution.ts
 // and attribution-rules.ts.
 
-import { contentText } from "@reactive-agents/core";
+import { contentText, META_TOOLS } from "@reactive-agents/core";
 import type { Trace } from "./replay.js";
 import type { CauseEvidence } from "./cause.js";
 import type { AttributionTarget } from "./attribution.js";
@@ -28,12 +28,8 @@ import type {
 
 // ─── Facts ────────────────────────────────────────────────────────────────────
 
-/** Harness bookkeeping tools: never evidence, never a deliverable. Mirrors cause.ts. */
-export const META_TOOLS: ReadonlySet<string> = new Set([
-  "brief", "pulse", "find", "recall", "discover-tools", "context-status",
-  "checkpoint", "final-answer", "task-complete", "activate-skill",
-  "get-skill-section", "todo",
-]);
+/** Harness bookkeeping tools (core `META_TOOLS`): never evidence, never a deliverable. */
+export { META_TOOLS };
 /**
  * Canonical tool identity: models emit `file_write` for the registered `file-write`,
  * and providers that allow only `[A-Za-z0-9_-]` in function names send the MCP tool

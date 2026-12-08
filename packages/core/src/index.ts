@@ -65,6 +65,9 @@ export type {
 } from "./contracts/action-grounding.js";
 export {
   META_TOOLS,
+  TERMINAL_META_TOOLS,
+  INTROSPECTION_META_TOOLS,
+  EXTRACTION_SKIP_META_TOOLS,
   HARNESS_PSEUDO_TOOLS,
   READ_ONLY_TOOLS,
   isActionTool,

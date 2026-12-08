@@ -1,3 +1,4 @@
+import { META_TOOLS } from "@reactive-agents/core";
 import type { ToolDefinition } from "../types.js";
 import { detectCompletionGaps } from "./completion-gaps.js";
 
@@ -46,11 +47,6 @@ export const pulseTool: ToolDefinition = {
   source: "function",
   category: "data",
 };
-
-const META_TOOLS = new Set([
-  "final-answer", "task-complete", "context-status",
-  "brief", "pulse", "find", "recall",
-]);
 
 export function buildPulseResponse(input: PulseInput): unknown {
   const signal = buildSignal(input.entropy);

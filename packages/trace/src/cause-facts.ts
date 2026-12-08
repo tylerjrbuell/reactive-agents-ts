@@ -5,6 +5,7 @@
 // cause.ts (2026-12-01) to keep that file under the 1,000-line ceiling; the
 // rules and their order stay in cause.ts.
 
+import { META_TOOLS } from "@reactive-agents/core";
 import type { Trace } from "./replay.js";
 import type { CauseEvidence, FailureCause } from "./cause.js";
 import type {
@@ -25,12 +26,6 @@ import type {
   EvalGradedEvent,
 } from "./events.js";
 
-/** Tools that are harness bookkeeping, not work on the task. */
-const META_TOOLS: ReadonlySet<string> = new Set([
-  "brief", "pulse", "find", "recall", "discover-tools", "context-status",
-  "checkpoint", "final-answer", "task-complete", "activate-skill",
-  "get-skill-section", "todo",
-]);
 /** True for a harness bookkeeping tool (not work on the task). */
 export const isMeta = (name: string): boolean => META_TOOLS.has(name);
 
