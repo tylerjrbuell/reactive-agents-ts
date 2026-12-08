@@ -33,6 +33,7 @@ import type {
 } from "../../../kernel/state/kernel-state.js";
 import type { ReasoningStep } from "../../../types/index.js";
 import { healBriefArgs, healPulseArgs } from "./meta-tool-arg-healing.js";
+import { applyPulseConfig } from "./pulse-config.js";
 import { changedCallIds, stageChanges, viewItems, viewOps, type ChecklistRound } from "./checklist-round.js";
 import { handleActivateSkillTool } from "./skill-activation.js";
 import type { ScratchpadSpills } from "./tool-execution.js";
@@ -126,7 +127,11 @@ function handlePulseTool(
       toolsUsed: newToolsUsed,
       requiredTools: input.requiredTools ?? [],
     };
-    const pulseContent = JSON.stringify(buildPulseResponse(pulseInput), null, 2);
+    const pulseContent = JSON.stringify(
+      applyPulseConfig(buildPulseResponse(pulseInput), input.metaTools?.pulseConfig),
+      null,
+      2,
+    );
     return {
       content: pulseContent,
       success: true,

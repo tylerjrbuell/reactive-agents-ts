@@ -194,7 +194,7 @@ export const resolveExecutableToolCapabilities = (input: {
             makeFindHandler({
               webSearchHandler,
               searchMemory,
-              config: {},
+              config: { ...input.metaTools.findConfig },
             }),
           )
           .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "reasoning/src/kernel/capabilities/act/tool-capabilities.ts:94", tag: errorTag(err) })));

@@ -39,6 +39,24 @@ export const RecallConfigSchema = Schema.Struct({
 
 export type KernelRecallConfig = typeof RecallConfigSchema.Type;
 
+/** `find`'s tunables, mirrored from the builder-level `FindConfig`. Unset fields keep the tool's defaults. */
+export const FindConfigSchema = Schema.Struct({
+  autoStoreThreshold: Schema.optional(Schema.Number),
+  minRagScore: Schema.optional(Schema.Number),
+  webFallback: Schema.optional(Schema.Boolean),
+  preferredScope: Schema.optional(Schema.Literal("documents", "web")),
+});
+
+export type KernelFindConfig = typeof FindConfigSchema.Type;
+
+/** `pulse` response sections; `false` drops the section, unset keeps it. */
+export const PulseConfigSchema = Schema.Struct({
+  includeBehavior: Schema.optional(Schema.Boolean),
+  includeControllerDecisions: Schema.optional(Schema.Boolean),
+});
+
+export type KernelPulseConfig = typeof PulseConfigSchema.Type;
+
 /**
  * Meta-tool flags + data threaded from runtime into the reasoning kernel / ReAct path.
  * (Builder-level `MetaToolsConfig` is wider; this is the resolved kernel payload.)
@@ -49,6 +67,8 @@ export const KernelMetaToolsSchema = Schema.Struct({
   pulse: Schema.optional(Schema.Boolean),
   recall: Schema.optional(Schema.Boolean),
   recallConfig: Schema.optional(RecallConfigSchema),
+  findConfig: Schema.optional(FindConfigSchema),
+  pulseConfig: Schema.optional(PulseConfigSchema),
   /**
    * `relate` — queries the memory link graph (see `AgentMemory.getRelated`,
    * `@reactive-agents/core`). Only takes effect when a memory adapter that
