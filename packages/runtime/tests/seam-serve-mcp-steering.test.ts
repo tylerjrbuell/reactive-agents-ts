@@ -210,7 +210,7 @@ describe("seam: serveMCP steering opt-in", () => {
     const first = executor("task", { runId: "dup-1" } as never);
     const second = await executor("task", { runId: "dup-1" } as never);
     expect(second.success).toBe(false);
-    expect(second.output).toContain("already in use");
+    expect(second.output).toContain("Invalid runId.");
     expect(seen).toEqual(["dup-1"]);
 
     release({ success: true, output: "ok", taskId: "dup-1" } as AgentResult);
@@ -231,5 +231,23 @@ describe("seam: serveMCP steering opt-in", () => {
     expect((await executor("t", { runId: "live-elsewhere" } as never)).success).toBe(false);
     expect((await executor("t", { runId: "bad id with spaces" } as never)).success).toBe(false);
     expect(ran).toEqual([]);
+  });
+
+  it("a runId live here, a runId live elsewhere and a malformed id all get the identical refusal", async () => {
+    let release: (r: AgentResult) => void = () => undefined;
+    const gate = new Promise<AgentResult>((resolve) => { release = resolve; });
+    const executor = mcpExecutor(
+      () => gate,
+      () => undefined,
+      (id) => id === "live-elsewhere",
+    );
+    const first = executor("t", { runId: "live-here" } as never);
+    const here = await executor("t", { runId: "live-here" } as never);
+    const elsewhere = await executor("t", { runId: "live-elsewhere" } as never);
+    const malformed = await executor("t", { runId: "bad id" } as never);
+    expect(here).toEqual(elsewhere);
+    expect(elsewhere).toEqual(malformed);
+    release({ success: true, output: "ok", taskId: "live-here" } as AgentResult);
+    await first;
   });
 });

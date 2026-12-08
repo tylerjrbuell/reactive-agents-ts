@@ -274,10 +274,11 @@ export const mcpExecutor =
             // A caller-chosen id becomes the run's task id, so the caller can steer
             // that run by it. A malformed id or one already live is refused: it must
             // never overwrite another run's steering entry.
-            if (!CALLER_RUN_ID.test(requested)) return { output: 'Invalid runId.', success: false }
-            if (reserved.has(requested)) return { output: 'runId is already in use.', success: false }
-            // A run live elsewhere in the process answers like a malformed id: no liveness leak.
-            if (isRunLive(requested)) return { output: 'Invalid runId.', success: false }
+            // Malformed, live here and live elsewhere in the process all get one identical
+            // refusal, so a caller cannot learn whether a well-formed id is live.
+            if (!CALLER_RUN_ID.test(requested) || reserved.has(requested) || isRunLive(requested)) {
+                return { output: 'Invalid runId.', success: false }
+            }
             reserved.add(requested)
             try {
                 const runOptions = { taskId: requested, ...(context?.signal ? { signal: context.signal } : {}) }
