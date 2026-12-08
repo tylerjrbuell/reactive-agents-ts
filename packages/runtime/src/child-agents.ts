@@ -109,6 +109,12 @@ export interface ChildAgents {
   readonly closeSync: () => void;
   /** Mark the live child `id` as a background child: `finish` will record it and `awaitBackground` can wait for it. */
   readonly expectBackground: (id: string) => void;
+  /**
+   * How many background children have not ended. Such a child may be mid-call
+   * with spend its run never sees (it is interrupted when the run ends), so
+   * the run's cost is a lower bound while this is above 0.
+   */
+  readonly runningBackground: () => number;
   /** Record a background child's end (bounded store); wakes its waiters. Idempotent per id. */
   readonly finish: (child: FinishedChild) => void;
   /** Ended background children, oldest first. */
@@ -186,6 +192,7 @@ export const makeChildAgents = (): ChildAgents => {
       if (h !== undefined) meta.set(id, { name: h.name, task: h.task, startedAt: h.startedAt });
     },
     finish,
+    runningBackground: () => waiting.size,
     finished: () => [...store.values()],
     awaitBackground: (id, timeoutMs) =>
       Effect.gen(function* () {

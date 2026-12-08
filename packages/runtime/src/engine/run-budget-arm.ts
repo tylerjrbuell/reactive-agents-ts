@@ -47,7 +47,8 @@ import { hasInFlightLlmCall } from "./llm-in-flight.js";
 /** Spend of a call whose usage never arrived: nothing counted, cost unknown. */
 export const UNKNOWN_SPEND = { tokens: 0, cost: 0, costComplete: false, llmCalls: 0 } as const;
 import { rootContext } from "@reactive-agents/core";
-import { ensureRunScope } from "@reactive-agents/core/internal/run-scope";
+import { ensureRunScope, getRunSlot } from "@reactive-agents/core/internal/run-scope";
+import { childAgentsSlot } from "../child-agents.js";
 
 /** Structural mirror of the runtime's `BudgetLimits` (see `builder.ts`). */
 export interface RunBudgetArmLimits {
@@ -107,6 +108,10 @@ export const settleRunSpend = <C extends Pick<ExecutionContext, "tokensUsed" | "
     // a timeout) may be billed with no usage the meter could add: the run's
     // cost is a lower bound (llm-in-flight.ts).
     if (yield* hasInFlightLlmCall) yield* addRunSpend(UNKNOWN_SPEND);
+    // A background child still running as the run settles is interrupted at run
+    // end with no spend folded back: same lower bound.
+    const children = yield* getRunSlot(childAgentsSlot);
+    if (children.runningBackground() > 0) yield* addRunSpend(UNKNOWN_SPEND);
     const meter = yield* FiberRef.get(CurrentRunBudget);
     if (meter === null) return ctx;
     settleRunMeter(meter);
