@@ -616,6 +616,8 @@ function retryActOrAnswer(params: ActOrAnswerParams, first: ConsumedThinkStream,
 
     const { schemas: forcedSchemas, prepare: forcedPrepare } = forcedRequest(prepare, params, outstanding, state);
     const prepared = yield* prepareThinkGatewayCall(forcedPrepare);
+    // A forced call a strict cost ceiling refused is not sent: the turn keeps its first stream.
+    if (prepared.refused) return tallied(first, { stall, unforcedToolWork: opportunity });
     const forced = yield* consumeThinkStream({ state: prepared.state, llmStreamEffect: prepared.llmStreamEffect, context });
     const calls = forced._tag === "consumed" ? forced.accumulatedToolCalls : [];
     const result = resultOf(calls);

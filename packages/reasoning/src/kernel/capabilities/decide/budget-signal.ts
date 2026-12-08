@@ -9,6 +9,7 @@
  */
 
 import type { KernelState } from "../../state/kernel-state.js";
+import type { StrictBudgetRefusal } from "../../loop/strict-call-budget.js";
 
 // ─── BudgetSignal: cost / token budget input for the Arbitrator (Issue #128) ─
 
@@ -28,6 +29,8 @@ export interface BudgetLimits {
    * band should be wider.
    */
   readonly warningRatio?: number;
+  /** Strict cost ceiling: price each call before it starts (see `RunBudgetLimits.strict`). */
+  readonly strict?: boolean;
 }
 
 /**
@@ -52,6 +55,8 @@ export interface BudgetSignal {
   readonly status: "ok" | "warning" | "exceeded";
   /** Human-readable explanation when status !== "ok". */
   readonly reason?: string;
+  /** Set when a strict budget refused the next call (`status` is then "exceeded"). */
+  readonly strictRefusal?: StrictBudgetRefusal;
 }
 
 /** Default ratio at or above which the BudgetSignal flips to "warning". */
@@ -110,6 +115,18 @@ export function computeBudgetSignal(args: {
 /** The slice of KernelState the budget derivation reads. */
 type BudgetStateView = Pick<KernelState, "tokens" | "cost" | "meta">;
 
+/** The signal, exceeded, when a strict budget refused the next call. */
+function withStrictRefusal(signal: BudgetSignal | undefined, refusal: StrictBudgetRefusal | undefined): BudgetSignal | undefined {
+  if (signal === undefined || refusal === undefined) return signal;
+  const why = `strict cost ceiling $${refusal.costLimit.toFixed(4)}: next call refused (${refusal.reason})`;
+  return {
+    ...signal,
+    status: "exceeded",
+    reason: signal.reason === undefined ? why : `${signal.reason}; ${why}`,
+    strictRefusal: refusal,
+  };
+}
+
 /**
  * The run's BudgetSignal, derived from kernel state — the one derivation the
  * Arbitrator's pre-guard and the terminal BudgetExhausted publish both read.
@@ -137,11 +154,29 @@ export function budgetSignalOfState(state: BudgetStateView): BudgetSignal | unde
   const effectiveLimits = meter
     ? ((state.meta.runBudgetLimits as BudgetLimits | undefined) ?? budgetLimits)
     : budgetLimits;
-  return computeBudgetSignal({
-    tokensUsed: meter ? Math.max(meter.tokens, state.tokens ?? 0) : (state.tokens ?? 0),
-    costUsd: meter ? Math.max(meter.cost, state.cost ?? 0) : (state.cost ?? 0),
-    limits: effectiveLimits,
-  });
+  return withStrictRefusal(
+    computeBudgetSignal({
+      tokensUsed: meter ? Math.max(meter.tokens, state.tokens ?? 0) : (state.tokens ?? 0),
+      costUsd: meter ? Math.max(meter.cost, state.cost ?? 0) : (state.cost ?? 0),
+      limits: effectiveLimits,
+    }),
+    state.meta.strictBudgetRefusal,
+  );
+}
+
+/**
+ * The strict cost ceiling the run declared, or `undefined` (the plain check).
+ * Same limit source as {@link budgetSignalOfState}: the run-scoped limits when a
+ * meter is armed, else the kernel's own. Needs a finite `costLimit`.
+ */
+export function strictCostLimitOfState(state: BudgetStateView): number | undefined {
+  const meter = state.meta.runBudgetMeter;
+  const limits = meter
+    ? ((state.meta.runBudgetLimits as BudgetLimits | undefined) ?? (state.meta.budgetLimits as BudgetLimits | undefined))
+    : (state.meta.budgetLimits as BudgetLimits | undefined);
+  return limits?.strict === true && limits.costLimit !== undefined && Number.isFinite(limits.costLimit)
+    ? limits.costLimit
+    : undefined;
 }
 
 /** One exhausted budget dimension: its kind, declared limit and spend. */
@@ -164,6 +199,11 @@ export function exhaustedBudgets(signal: BudgetSignal | undefined): readonly Exh
   }
   if (signal.costLimit !== undefined && signal.costUsd >= signal.costLimit) {
     out.push({ budgetType: "cost", limit: signal.costLimit, used: signal.costUsd });
+  }
+  // A strict refusal: the call, not the spend, crossed the ceiling. `used` is
+  // the projected total (spend plus the cheapest viable call).
+  if (out.length === 0 && signal.strictRefusal !== undefined && signal.costLimit !== undefined) {
+    out.push({ budgetType: "cost", limit: signal.costLimit, used: signal.strictRefusal.projectedUsd ?? signal.costUsd });
   }
   return out;
 }

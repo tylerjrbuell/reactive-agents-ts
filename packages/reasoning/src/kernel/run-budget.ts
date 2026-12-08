@@ -181,6 +181,14 @@ export interface RunBudgetLimits {
   readonly tokenLimit?: number;
   readonly costLimit?: number;
   readonly warningRatio?: number;
+  /**
+   * Strict cost ceiling (needs `costLimit`): each kernel think call is priced
+   * BEFORE it starts (input estimate + `maxTokens` at the output rate). It is
+   * lowered to fit the remaining allowance, or the run ends `budget_exceeded`.
+   * Absent / false = the plain check (spend so far, up to one call over).
+   * See `kernel/loop/strict-call-budget.ts`.
+   */
+  readonly strict?: boolean;
 }
 
 /**

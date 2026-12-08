@@ -56,6 +56,7 @@ export function withSpentBudget(
       ? { costLimit: Math.max(0, limits.costLimit - spent.cost) }
       : {}),
     ...(limits.warningRatio !== undefined ? { warningRatio: limits.warningRatio } : {}),
+    ...(limits.strict !== undefined ? { strict: limits.strict } : {}),
   };
 }
 

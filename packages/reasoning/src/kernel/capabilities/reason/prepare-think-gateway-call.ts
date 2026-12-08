@@ -25,6 +25,7 @@ import { shouldNarrowToFinalAnswerOnly } from "./context-pressure.js";
 import { isThinkingRunawayRetry } from "./thinking-runaway.js";
 import { sanitizeToolName } from "../attend/context-utils.js";
 import { buildContextAttribution, buildToolSchemaManifest, newLlmCallId, type ThinkAttribution } from "./context-attribution.js";
+import { applyStrictCallGate } from "./strict-call-gate.js";
 import { shippedMcpTools, toolTraceFields } from "./tool-surface-change.js";
 import type { CompletionRequest, LLMMessage } from "@reactive-agents/llm-provider";
 
@@ -183,12 +184,20 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
       resolveOutputBudget(thinkIntent) !== undefined
         ? guardWire.outputBudget
         : undefined;
-    const gatewayIntent: LlmCallIntent =
+    const clampedIntent: LlmCallIntent =
       clampedBudget !== undefined
         ? { ...thinkIntent, budgetTokens: clampedBudget }
         : thinkIntent;
     const wireMessages = guardWire?.messages ?? messagesForRequest;
     const wireTools = guardWire?.wireTools ?? shippedWireTools;
+    // Strict cost ceiling (strict-call-gate.ts): price the call; lower its output
+    // budget to fit or refuse it. Passes through when no strict ceiling is declared.
+    const strictGate = yield* applyStrictCallGate({
+      state, providerName: input.providerName, modelId: input.modelId, intent: clampedIntent,
+      systemPrompt: systemPromptWithDriver, messages: wireMessages, wireTools, tokenizerFamily: wireTokenizerFamily,
+    });
+    state = strictGate.state;
+    const gatewayIntent: LlmCallIntent = strictGate.intent;
     if (guardWire !== null && guardWire.fired) {
       const guardMessage =
         `⚠️ head-truncation-guard: corrected prompt (${guardWire.correctedTokensBefore} tok) ` +
@@ -350,6 +359,8 @@ export function prepareThinkGatewayCall(params: PrepareThinkGatewayCallParams) {
       llmStreamEffect,
       /** The output budget the request carries (an output-side shrink lowers it). */
       outputBudgetSent: resolveOutputBudget(gatewayIntent),
+      /** A strict cost ceiling refused the call: the stream effect must NOT be run. */
+      refused: strictGate.refused,
     };
   });
 }

@@ -23,7 +23,8 @@ import type {
   NextMovesPlanningConfig,
 } from "../../kernel/capabilities/decide/tool-gating.js";
 import type { HarnessPipeline, KernelStateLike } from "@reactive-agents/core";
-import type { RunBudgetMeter } from "../run-budget.js";
+import type { RunBudgetLimits, RunBudgetMeter } from "../run-budget.js";
+import type { StrictBudgetRefusal } from "../loop/strict-call-budget.js";
 // ── Cross-package state bridge ───────────────────────────────────────────────
 // `KernelStateLike` (core) is a deliberately loose structural type that avoids
 // a core→reasoning circular dependency: its `meta` is `Readonly<Record<string,
@@ -275,11 +276,10 @@ export interface KernelMeta {
    * cycle with the arbitrator module; the canonical type is
    * `BudgetLimits` exported from `kernel/capabilities/decide/arbitrator.ts`.
    */
-  readonly budgetLimits?: {
-    readonly tokenLimit?: number;
-    readonly costLimit?: number;
-    readonly warningRatio?: number;
-  };
+  readonly budgetLimits?: RunBudgetLimits;
+
+  /** A strict cost ceiling refused the next think call (`strict-call-gate.ts`); the next pre-call ends the run. */
+  readonly strictBudgetRefusal?: StrictBudgetRefusal;
 
   /**
    * Issue #231 / DEBT D-2026-10-05-P — the run-scoped LLM spend meter.
@@ -313,11 +313,7 @@ export interface KernelMeta {
    * arbitrator module; the canonical type is `RunBudgetLimits` from
    * `kernel/run-budget.ts`.
    */
-  readonly runBudgetLimits?: {
-    readonly tokenLimit?: number;
-    readonly costLimit?: number;
-    readonly warningRatio?: number;
-  };
+  readonly runBudgetLimits?: RunBudgetLimits;
 
   // ── PostCondition spine — derived-once state-grounded success authority ──────
   /**
@@ -863,11 +859,7 @@ export interface KernelInput {
    * Canonical type is `BudgetLimits` from
    * `kernel/capabilities/decide/arbitrator.ts`.
    */
-  readonly budgetLimits?: {
-    readonly tokenLimit?: number;
-    readonly costLimit?: number;
-    readonly warningRatio?: number;
-  };
+  readonly budgetLimits?: RunBudgetLimits;
   /** Opt-in evidence-grounding config. Absent ⇒ grounding off (default). */
   readonly grounding?: GroundingConfig;
   /**

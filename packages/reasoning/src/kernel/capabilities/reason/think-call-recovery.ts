@@ -68,6 +68,7 @@ import { emitHarnessSignalInjected } from "../../utils/diagnostics.js";
 import { describeLlmFailure } from "../../utils/llm-failure.js";
 import { llmRecoveryBudgetOf } from "../../../harness-config.js";
 import { prepareThinkGatewayCall, type PrepareThinkGatewayCallParams } from "./prepare-think-gateway-call.js";
+import { refusedStreamResult } from "./strict-call-gate.js";
 import { consumeThinkStream } from "./consume-think-stream.js";
 import {
   CONTEXT_OVERFLOW_ERROR_TAG,
@@ -261,10 +262,13 @@ export function callThinkWithRecovery(params: ThinkCallParams) {
     const { prepare } = params;
     const { context } = prepare;
     const first = yield* prepareThinkGatewayCall(prepare);
+    // A call a strict cost ceiling refused is never sent (strict-call-gate.ts).
     const consume = (call: typeof first) =>
-      consumeThinkStream({ state: call.state, llmStreamEffect: call.llmStreamEffect, context });
+      call.refused
+        ? Effect.succeed(refusedStreamResult(call.state))
+        : consumeThinkStream({ state: call.state, llmStreamEffect: call.llmStreamEffect, context });
     let stream = yield* consume(first);
-    if (stream._tag !== "failed") return stream;
+    if (stream._tag !== "failed" || first.refused) return stream;
 
     const { taskId, iteration } = first.state;
     const signal = (signalKind: "block" | "redirect", origin: string, content: string, metadata: Record<string, unknown>) =>
@@ -365,6 +369,7 @@ export function callThinkWithRecovery(params: ThinkCallParams) {
       }
       // resample / backoff re-issue the prepared request: a fresh sample.
       stream = yield* consume(call);
+      if (call.refused) return stream;
     }
 
     if (compaction !== undefined) {
