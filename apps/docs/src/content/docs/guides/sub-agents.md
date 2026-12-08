@@ -201,6 +201,113 @@ Implementation reference: `DynamicSubAgentOptions` and `toolPolicyGate()` in `pa
 
 ---
 
+## Read-only sub-agents
+
+`access: "read-only"` keeps a child to tools that are positively declared read-only. The default is `"inherit"`: the child toolset is unchanged.
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  // Dynamic children: every spawned child is read-only.
+  .withDynamicSubAgents({ tools: { access: "read-only" } })
+  // Static child: this one tool-agent is read-only.
+  .withAgentTool("auditor", {
+    name: "Auditor",
+    description: "Reads and reports; changes nothing",
+    tools: ["file-read", "web-search"],
+    access: "read-only",
+  })
+  .build();
+```
+
+Where you can set it:
+
+| Surface | Key |
+|---|---|
+| `.withDynamicSubAgents(options)` | `tools: { access: "read-only" }` |
+| Agent file, dynamic children | `dynamicSubAgents.tools.access` |
+| `spawn-agent` / `spawn-agents` call (the parent's model passes it; per task for `spawn-agents`) | `access` |
+| `.withAgentTool(name, config)` | `access` |
+| Agent file, static children | `agentTools[].agent.access` |
+
+Rules:
+
+- **Tighten only.** A spawn call's `access` can narrow the developer default, never loosen it. A read-only child's own children stay read-only.
+- **Every tool source is filtered:** the child's own built-ins, the MCP and custom tools it inherits from the parent, and the `tools` the spawn call names.
+- **An unannotated tool is excluded, never guessed.** A tool counts as read-only only when it declares `mutatesExternalState: false` and does not require approval.
+- **MCP annotations are not trusted by default.** An MCP tool's `readOnlyHint` counts only when you mark the server or tool `readOnly`, or set `trustAnnotations`, as described in [What a policy gates](/guides/durable-hitl/#what-a-policy-gates).
+- **The parent's model is told.** When the filter removes a tool the parent named, the spawn result says so. A spawn left with no usable tool starts no child.
+
+`access` limits which tools a child holds. It is a tool filter, not an OS-level sandbox.
+
+Implementation reference: `filterToolsByAccess()` in `packages/tools/src/adapters/sub-agent-access.ts`, and the runtime's `sub-agent-access.ts` in `packages/runtime/src/builder/build-effect/`.
+
+---
+
+## The child charter
+
+Every delegated child now starts with a charter in its system prompt, in place of the bare sub-agent directive. The charter tells the child:
+
+- it is a delegate of the named parent, with the parent's task (cut to 200 characters) and its own task;
+- its answer goes back to the parent as a tool result, and the parent cannot answer follow-up questions;
+- which tools it holds (the real final tool names) and whether they are read-only;
+- to reply with `FINAL ANSWER:` followed by findings with raw values and sources, then a `BLOCKED:` line naming anything it could not do (`BLOCKED: none` if nothing) and a confidence of low, medium or high.
+
+The `FINAL ANSWER:` protocol and the parent-context block are unchanged. The charter is on by default and is a prompt change. An ablation (a measured comparison on delegating tasks) is pending before release, so no lift is claimed. Treat it as a default whose effect is not yet measured.
+
+Implementation reference: `buildSubAgentCharter()` in `packages/tools/src/adapters/sub-agent-access.ts`, `composeCharterPrompt()` in `packages/runtime/src/builder/build-effect/sub-agent-access.ts`.
+
+---
+
+## Watching and steering live children
+
+A `runStream()` handle exposes the sub-agents that run has started. Children started by `spawn-agent`, `spawn-agents` and `.withAgentTool()` each register under a stable id for as long as they run.
+
+```typescript
+const handle = agent.runStream("Audit the repo and summarise findings");
+
+const timer = setInterval(() => {
+  for (const child of handle.children()) {
+    // child: { id, name, task, status, startedAt }
+    if (child.name === "auditor") handle.child(child.id)?.steer("Skip the test folder");
+  }
+}, 1000);
+
+for await (const event of handle) {
+  if (event._tag === "StreamCompleted") clearInterval(timer);
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `handle.children()` | The live children of this run, oldest first: `id`, `name`, `task`, `status`, `startedAt`. Empty when none run. |
+| `handle.child(id)` | Control one live child, or `undefined` when this run has no such live child (another run's child, or one that ended). |
+| `child.steer(text)` | Queue guidance. It reaches the child's next iteration like a top-level [steer](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext); returns a `SteeringReceipt`. |
+| `child.stop(reason?)` | Graceful stop: the child ends at its next boundary with a failed result. |
+| `child.pause()` / `child.resume()` | Pause or resume the child. |
+| `child.status()` | Current run-control status. |
+
+- Only the spawning run's handle can reach its children. A child's own children are held by that child's run.
+- A parent stop, terminate or pause still reaches its children.
+- The child's steering and control requests appear on the event bus under the child's task id (`UserSteeringQueued`, `UserSteeringApplied`, `RunControlRequested`, `RunControlApplied`).
+- The child's id is also carried on the sub-agent result object as `childId`. It is stripped from the text the parent's model sees.
+
+Not built yet: a background spawn (the spawn call still blocks until the child ends), and model-facing tools for the parent's model to check on or steer a child. Today only your code, through the handle, can steer a child.
+
+Implementation reference: `ChildAgents` in `packages/runtime/src/child-agents.ts`; `children()` / `child(id)` on `RunHandle` in `packages/runtime/src/run-controller.ts`.
+
+---
+
+## Cost ceiling across delegation
+
+With a strict ceiling, `.withBudget({ costLimit, strict: true })`, children draw on what the parent has left, not a fresh allowance. A child runs under a strict ceiling of the parent's remaining `costLimit`, shares the parent's `withModelPricing` prices, and is not started when the allowance is spent (the parent's model gets a failed spawn result it can route around). A child's unpriced spend keeps the parent's cost marked incomplete. See [Strict cost ceiling](/features/cost-tracking/#strict-cost-ceiling).
+
+Known gap: a `spawn-agents` batch reads the allowance once per child, so together a batch can pass the ceiling by up to (children - 1) allowances. Each child stays within its own.
+
+---
+
 ## Context Forwarding — Known Limitations
 
 The current context forwarding mechanism has constraints to be aware of when designing sub-agent workflows:

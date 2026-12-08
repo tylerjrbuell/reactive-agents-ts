@@ -118,6 +118,39 @@ try {
 
 `.withBudget({ tokenLimit, costLimit })` is enforced against cumulative run spend, not a fresh allowance for each kernel invocation. Multi-step strategies, direct LLM calls between kernels, structured-output retries, and continuation passes all draw from the same run-scoped meter. Compose's `budgetLimit()` kill switch reads that same spend, so builder budgets and composed budgets agree. The limit is checked before each model call, so a tool-calling run stops at most one model call past the cap (measured: a $0.08 `costLimit` stopped the run after 2 calls and $0.09; before the per-call check it allowed 10 calls and $0.45). The stopped run has `success: false`, an error carrying the `budget_exceeded` reason and one `BudgetExhausted` event; the public `terminatedBy` is still `max_iterations`. It is not a hard cap: model calls made after the run stops (non-kernel, no-tool calls) can add cost beyond the cap plus one call. `perRequest` in `withCostTracking()` is checked once before the run, not per model call. Use daily or monthly budgets as the firm control. See [Compose API](/reference/compose-api/).
 
+### Strict cost ceiling
+
+For a hard ceiling on one run, add `strict: true`:
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("anthropic")
+  .withModelPricing({ "my-model": { input: 3, output: 15 } }) // optional: your own $/1M prices
+  .withBudget({ costLimit: 0.5, strict: true })
+  .build();
+```
+
+`strict` needs `costLimit` (the wither throws without it) and also works from the agent config as `budget.strict`. Without `strict`, behavior is unchanged: the check above, at most one model call past the cap.
+
+With `strict`, the kernel prices each model call before it is sent:
+
+- The worst case is the estimated prompt tokens (plus a 10% safety margin) plus `maxTokens` billed at the output rate. It uses the dearest of the model's input, cache-write and long-context rates.
+- If the run's spend plus that worst case would pass `costLimit`, the call's `maxTokens` is lowered to what fits.
+- If fewer than 64 output tokens fit, the call is not sent. The run ends with the existing `budget_exceeded` outcome and one `BudgetExhausted` event.
+- A model with no known price is refused rather than guessed. So is every later call once one call had an unknown price.
+- Each lowering or refusal is recorded in the trace as a harness signal with `origin: "strict-cost-ceiling"`.
+
+Prices come from `.withModelPricing()` / `.withDynamicPricing()` first, then the `PriceBook`, then the bundled snapshot (see [How calls are priced](#how-calls-are-priced)). The ceiling holds to the accuracy of the prompt estimate.
+
+**Sub-agents.** `spawn-agent` and `.withAgentTool()` children run under a strict ceiling of what the parent run has left, share the parent's prices, and are not started when the allowance is spent. See [Sub-agents](/guides/sub-agents/#cost-ceiling-across-delegation).
+
+**Known gaps:**
+
+- It covers kernel think calls. Direct strategy calls (plan, reflect, critique) are still checked only against spend so far.
+- A `spawn-agents` batch reads the allowance once per child, so a batch can together overshoot by up to (children - 1) allowances; each child stays within its own.
+
 ### Budget Persistence
 
 Budget state is persisted to SQLite via `BudgetDB`, so cost tracking survives agent restarts. When an agent starts, the budget enforcer loads the most recent spend from the database and continues from where it left off — daily and monthly budgets are enforced across restarts without resetting.

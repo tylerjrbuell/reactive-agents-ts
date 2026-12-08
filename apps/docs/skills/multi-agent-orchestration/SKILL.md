@@ -99,6 +99,14 @@ Model and tool policy (same keys in an agent file's `dynamicSubAgents`):
 - Tools: `deny` always wins; `allow` only narrows (empty `allow` = no tools); toolset aliases like `web` work in both; the parent LLM's per-spawn `tools` can only narrow further. Meta-tools are not governed. Requested tools the child cannot have are named in the result; none permitted = no child starts.
 - A child is offered `spawn-agent` / `spawn-agents` only when it really has them (needs `maxRecursionDepth` and policy permission).
 
+Read-only children: `access: "read-only"` keeps a child to tools positively declared read-only. Set it with `.withDynamicSubAgents({ tools: { access: "read-only" } })` (agent file `dynamicSubAgents.tools.access`), `.withAgentTool(name, { ..., access: "read-only" })` (agent file `agentTools[].agent.access`), or the `access` argument of a `spawn-agent` / `spawn-agents` call. A spawn call can only tighten the developer default, and a read-only child's own children stay read-only. Every tool source is filtered; an unannotated tool is excluded, never guessed; an MCP `readOnlyHint` counts only when you mark the server or tool `readOnly` or set `trustAnnotations`. Default is `"inherit"`.
+
+Child charter: every child's system prompt now opens with a charter (it is a delegate of the parent, the parent task cut to 200 chars, its tool names, where its answer goes). The child ends with `FINAL ANSWER:` plus a `BLOCKED:` line (`BLOCKED: none` if nothing) and a confidence. It is on by default; an ablation is pending before release, so no measured lift is claimed.
+
+Live children: a `runStream()` handle has `handle.children()` (`id`, `name`, `task`, `status`, `startedAt`) and `handle.child(id)` with `steer(text)`, `stop(reason?)`, `pause()`, `resume()`, `status()`. Only the spawning run's handle reaches its children. Not built yet: background spawn (spawn still blocks) and model-facing tools to check or steer a child.
+
+Cost: under `.withBudget({ costLimit, strict: true })` children draw on the parent's remaining allowance; a `spawn-agents` batch can overshoot by up to (children - 1) allowances.
+
 ### Remote agent via A2A
 
 ```ts

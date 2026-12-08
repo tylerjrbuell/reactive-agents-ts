@@ -151,6 +151,7 @@ const agent = await ReactiveAgents.create()
 | Method | Params | Notes |
 |--------|--------|-------|
 | `.withCostTracking(opts?)` | `{ perRequest?, perSession?, daily?, monthly? }` | USD budgets; throws on breach |
+| `.withBudget(limits)` | `{ tokenLimit?, costLimit?, strict?, warningRatio?, maxIterations?, minIterations?, timeout?, llmTimeout? }` | In-loop run cap. `strict: true` (needs `costLimit`, else the wither throws) prices each model call at its worst case first, lowers `maxTokens` to fit or refuses, and ends the run `budget_exceeded`; a model with no known price is refused. Children draw on the parent's remaining allowance |
 
 ### Observability & logging
 
@@ -166,9 +167,9 @@ const agent = await ReactiveAgents.create()
 | `.withGateway(opts?)` | `GatewayOptions` | Persistent agent with heartbeats/crons/webhooks. `queue: { capacity?, overflow?: "drop-oldest" \| "drop-newest" }` bounds the inbound queue so overlapping events are queued, not dropped. Crons are durable: list them with `agent.schedules()` |
 | `.withA2A(opts?)` | `{ port?, basePath? }` | A2A server (JSON-RPC 2.0 + SSE) |
 | `.withStreaming(opts?)` | `{ density?: "tokens"\|"full" }` | Streaming output |
-| `.withAgentTool(name, cfg)` | name + `{ agent }` | Local agent registered as a tool. `parameters` (an array of tool parameters, or a JSON Schema) gives the parent model typed per-call arguments instead of one free-form `input` string |
+| `.withAgentTool(name, cfg)` | name + `{ agent }` | Local agent registered as a tool. `parameters` (an array of tool parameters, or a JSON Schema) gives the parent model typed per-call arguments instead of one free-form `input` string. `access: "read-only"` keeps the sub-agent to tools declared read-only |
 | `.withDebrief(enabled?)` | `boolean` (default `true`) | Post-run debrief, independent of memory. Unset it follows `.withMemory()`; `.withDebrief(false)` turns it off with memory on |
-| `.withDynamicSubAgents(opts?)` | `{ maxIterations?, maxRecursionDepth?, model?, allowedModels?, tools?: { allow?, deny? } }` | Dynamic sub-agent spawning. `model` = default child model; `allowedModels` = what the parent LLM may pick per spawn (unset = it cannot choose); `tools` deny wins, allow narrows only |
+| `.withDynamicSubAgents(opts?)` | `{ maxIterations?, maxRecursionDepth?, model?, allowedModels?, tools?: { allow?, deny?, access? } }` | Dynamic sub-agent spawning. `model` = default child model; `allowedModels` = what the parent LLM may pick per spawn (unset = it cannot choose); `tools` deny wins, allow narrows only; `tools.access: "read-only"` keeps children to tools declared read-only (a spawn call can only tighten it) |
 | `.withRemoteAgent(name, url)` | name + A2A URL | Remote A2A agent as callable tool |
 | `.withCortex(url?)` | optional URL | Cortex desk server integration |
 | `.withHealthCheck()` | — | Self-monitoring health endpoint |
