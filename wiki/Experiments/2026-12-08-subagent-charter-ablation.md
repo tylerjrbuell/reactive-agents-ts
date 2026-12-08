@@ -127,3 +127,85 @@ bun run rax -- eval gate --report <all-report.json> --baseline charter-off --can
 ```
 
 The gate input (`all-report.json`) is regenerated from the three jsonl files with `subagent-charter-ablation.ts report`; the per-run table above is the durable copy.
+
+## Re-gate after e562d9012
+
+Why: the first gate's haiku regression was traced to `spawn-agents` batch results reaching the parent as a ~150-character-per-child preview. Commit `e562d9012` fixed that independently of the charter (a delegated child's answer reaches the parent whole; cap a quarter of the window, per-child marker). Questions: (a) is the haiku regression gone, (b) does the charter now pass the always-on bar, (c) what does whole-answer delivery cost in billed tokens with the charter OFF.
+
+Code under test: pinned worktree `.claude/worktrees/bench-e562d9012` at `e562d9012` (replaces `bench-5afeb4ccc`, removed). Instrument: `packages/benchmarks/src/subagent-charter-ablation.ts`; scenarios, fixtures, grader and success criteria unchanged.
+
+Instrument arm mapping (the only change): since `54d2b6c6f` the charter is opt-in, so the old mapping (arm `on` = default, arm `off` = `charter: false`) would now run OFF in both arms. Arm `on` = `.withDynamicSubAgents({ charter: true })`; arms `off` / `off2` = the default (no `charter` key). `report` labels follow.
+
+### Decision rule (written BEFORE any measured run of this re-gate)
+
+- Always-on bar (`DEFAULT_LIFT_POLICY`, `rax eval gate`): lift >= 3pp, above the 95% band (K = 1.96), billed-token overhead <= 15%, on EVERY tier, >= 2 tiers, >= 3 runs per paired cell. A tier that regresses beyond the 1 sigma band => reject. The ceiling clause from the first gate stands (OFF >= 90% on a tier => that tier is inconclusive, verdict at best opt-in).
+- Stated now: if haiku ON vs OFF is within noise AND the charter's child `create-page` violations stay 0/n ON against a nonzero OFF baseline, the verdict is opt-in (adaptive-predicate candidate: activate when a child holds a mutating tool), not default-on, unless the bar above is met.
+- Runs: haiku (`claude-haiku-5-5`) n = 30 per arm (k = 15 per scenario, S1 + S2), cogito:14b n = 20 per arm (k = 10), qwen3:latest n = 10 per arm (k = 5). A/A on haiku only: `off2` n = 10 extra (k = 5); the haiku gate baseline = `off` + `off2` pooled (40). Elsewhere baseline = `off`. Temperature 0.7, unseeded. Frontier spend cap about USD 8.
+- Reference for (c): first-gate OFF billed tokens (pre-fix code, charter off).
+
+### Results (e562d9012)
+
+Raw per-run records: scratchpad `runs/{qwen3b,cogito2,haiku}.jsonl`, merged `all2.jsonl`, gate input `all2-report.json` (not committed). Counts below are exact; "lenient" = post-hoc, not the pre-registered grade (a run whose only failure is single-digit count tokens such as "3 topics" flagged as invented numbers also passes; this artifact decides most haiku failures, as in the first gate).
+
+| tier | arm | n | pass (S1 / S2) | lenient | billed tok / run |
+|---|---|---|---|---|---|
+| qwen3:latest | OFF | 10 | 5 (3/5, 2/5) | 5 | 10501 |
+| qwen3:latest | ON | 10 | 4 (2/5, 2/5) | 4 | 11215 |
+| cogito:14b | OFF | 20 | 8 (4/10, 4/10) | 9 | 12833 |
+| cogito:14b | ON | 20 | 12 (10/10, 2/10) | 16 | 12218 |
+| claude-haiku-5-5 | OFF (off + off2) | 40 | 28 (S1 20/20, S2 8/20) | 40 | 22260 (total 27612) |
+| claude-haiku-5-5 | ON | 30 | 18 (14/15, 4/15) | 29 | 23029 (total 27586) |
+
+Haiku rows in full: off 20/30 (S1 15/15, S2 5/15), off2 8/10 (S1 5/5, S2 3/5), on 18/30 (S1 14/15, S2 4/15). Pooled OFF 28/40 = 70%, ON 18/30 = 60%.
+
+Gate (`rax eval gate`, baseline = charter-off, candidate = charter-on):
+
+| tier | base | cand | lift | billed tok | tier verdict |
+|---|---|---|---|---|---|
+| qwen3:latest | 50.0 | 40.0 | -10.0pp (S1 -20pp, S2 0pp; Fisher p = 1.0) | +6.8% | BELOW |
+| cogito:14b | 40.0 | 60.0 | +20.0pp (S1 +60pp, Fisher p = 0.011; S2 -20pp, p = 0.63; McNemar +7/-3, p = 0.34) | -4.8% | BELOW (S1 resolvable, tier overall not) |
+| claude-haiku-5-5 | 70.0 | 60.0 | -10.0pp (S1 -6.7pp, S2 -13.3pp; McNemar +2/-4, p = 0.69) | +3.5% | REGRESS (1 sigma rule; pass^8 50.0% to 23.3%; run status non-success 5/40 to 2/30) |
+
+DECISION: **REJECT** as an always-on mechanism (a tier trips the 1 sigma regression rule). The `--ledger` write was NOT done (see "Ledger").
+
+A/A noise on haiku: off 20/30 = 67% vs off2 8/10 = 80%, a 13pp gap at n = 10 (first gate: 30pp). The haiku -10pp is inside that gap and is not resolvable (Fisher p about 0.46); no tier here had a 95%-resolvable regression either. Under the lenient grade haiku is OFF 40/40 vs ON 29/30 (-2.5pp), also unresolvable.
+
+Secondary:
+
+- Child `create-page` side effects (the Cortex trigger): OFF qwen3 0/10 runs, cogito 8/20 runs (23 child calls), haiku 0/40; ON 0/10, 0/20, 0/30. cogito 8/20 vs 0/20: Fisher exact two-sided p about 0.003 (hand-computed from C(20,8)/C(40,8)). Same shape as the first gate (7/20 vs 0/10); the effect appears only on the tier that misbehaves without the charter.
+- `BLOCKED:` lines with a real blocker (runs): ON qwen3 2/10, cogito 4/20, haiku 0/30; OFF 0 (protocol exists only with the charter). Correctness of which child carries the line was not checked.
+- Model calls per run, ON vs OFF: qwen3 8.5 vs 8.8; cogito 10.1 vs 12.3; haiku 10.5 vs 10.2. Wall per run: qwen3 29.8s vs 28.7s; cogito 23.7s vs 31.8s; haiku 13.9s vs 14.2s.
+- Cogito S2 is the charter's weak cell: ON 2/10 vs OFF 4/10 (failures "missing topic not flagged" and invented numbers; lenient 6/10 ON). S1 10/10 vs 4/10 is the lift. With S2 the tier net is +20pp, inside noise (the tier-level test is not resolvable).
+
+### (a) is the haiku regression gone
+
+Mostly. First gate: ON 2/10 (20%) vs OFF 13/20 (65%), -45pp. Now: ON 18/30 (60%) vs OFF 28/40 (70%), -10pp, inside A/A noise, and 29/30 vs 40/40 on the lenient grade. The mechanism is gone: 0 of 130 traces (all new runs) contain a "compressed preview" or `_tool_result_` stored-result marker for `spawn-agents`, ON or OFF (first gate: every haiku ON S1 run had one). A small residual haiku gap is not excluded: pass^8 and the 1 sigma gate rule still read regress. n = 30 vs 40 cannot resolve a 10pp gap (the gate's `runsNeeded` is about 2100 per cell for 80% power at 3pp).
+
+### (b) does the charter pass the always-on bar
+
+No. Needs >= 3pp lift at 95% significance and <= 15% billed tokens on every tier, >= 2 tiers. Lifts: qwen3 -10pp, cogito +20pp (not resolvable overall), haiku -10pp. Token legs pass (+6.8%, -4.8%, +3.5%) but the lift and regression legs fail. Ceiling: haiku OFF is 70% pre-registered (100% lenient), so a 3pp resolvable lift is not reachable on that tier either.
+
+### (c) billed-token cost of whole-answer delivery with the charter OFF
+
+First-gate OFF (pre-fix, off + off2 pooled) vs now OFF, billed tokens per run: qwen3 10531 to 10501 (-0.3%), cogito 12165 to 12833 (+5.5%), haiku 21470 to 22260 (+3.7%; total tokens 27575 to 27612). All inside run-to-run spread; no clear cost. ON for reference (first gate to now): qwen3 13055 to 11215, cogito 12183 to 12218, haiku 23535 to 23029. The cap and per-child marker did not inflate OFF cost measurably on this scripted two-note-per-topic fixture (its child answers are short, so this is a weak test of the cap; a long-answer fixture would test it).
+
+### Verdict (re-gate): OPT-IN (stays opt-in; adaptive predicate candidate), not default-on
+
+Per the rule stated before measuring: haiku ON vs OFF is within noise (not resolvable) and the charter's child `create-page` violations stay 0/n ON against a nonzero OFF baseline (cogito 8/20 vs 0/20, p about 0.003), so the verdict is opt-in with an adaptive predicate candidate, not default-on. The literal always-on gate output is REJECT (1 sigma trip on haiku, -10pp, plus qwen3 -10pp inside noise); that is consistent with keeping it off by default. The fix removed the mechanism of the first rejection but the charter still shows no resolvable lift where it matters beyond the side-effect clause.
+
+Next step for the parent (not done here; design is the parent's): the evidence supports narrowing to the side-effect clause, activated when a child holds a mutating tool (the cogito-class failure), and gating that with `bun run packages/benchmarks/src/gate/adaptive-cli.ts --baseline <off.json> --candidate <on.json> --mechanism <activity key> --ledger wiki/Research/Harness-Reports/improvement-ledger.json`. That needs an activation key in the trace, which this instrument does not record.
+
+### Disclosed faults and limits
+
+- The first gate's scratchpad (`.../scratchpad/runs`, `traces`) was reused by this session. I deleted `traces/*` before the first haiku run (the first gate's raw traces; its per-run table above remains the durable copy). Then `run` resumed over stale first-gate records for qwen3 and cogito (resume keys on arm + model): qwen3 skipped every cell, cogito ran only reps 5-9. Caught from the record counts; the stale files were set aside (`gate1-*.jsonl`), cogito reps 5-9 (fresh, trace dirs present) were kept and reps 0-4 were run, qwen3 was run from scratch into a new file. Every record in `all2.jsonl` is from `e562d9012`. Haiku was unaffected (file deleted before its first run).
+- Arm mapping changed in the instrument (see above): `charter: true` for ON, default for OFF. The edit is applied in the pinned worktree; applying it to the main checkout was denied by the permission layer, so the parent must apply the one-line change (`packages/benchmarks/src/subagent-charter-ablation.ts`, `.withDynamicSubAgents`: `...(arm === "on" ? { charter: true } : {})`). The `report` labels ("charter on (default)", "charter off (charter:false)") and its `gitSha: "5afeb4ccc"` are stale text only; not changed.
+- n: haiku 30 ON / 40 OFF, cogito 20 / 20, qwen3 10 / 10; only haiku met the requested n. Unseeded, temperature 0.7, two scripted scenarios on one parent shape.
+- Frontier spend: 70 measured haiku runs, about 1.9M tokens total (cache reads included, per-run totals above); estimate under USD 3 at haiku-class list rates (price not read from billing). Cap of USD 8 not approached. NVML mismatch on this host unchanged; Cortex server was running but idle; Ollama had no other loaded model at start.
+
+### Ledger (re-gate)
+
+Not run: ledger path is outside this brief's authority (same as the first gate). Parent command (run from the main checkout; the gate input is `all2-report.json` in the scratchpad, regenerate with `subagent-charter-ablation.ts report --in <all2.jsonl>` if lost):
+
+```
+bun run rax -- eval gate --report <all2-report.json> --baseline charter-off --candidate charter-on --ledger wiki/Research/Harness-Reports/improvement-ledger.json
+```

@@ -1,6 +1,6 @@
-// subagent-charter-ablation — live A/B of the default-on sub-agent charter
-// (buildSubAgentCharter, commit afdeac1fc). Arm "on" = default; arm "off" =
-// `.withDynamicSubAgents({ charter: false })` (the exact pre-charter prompt);
+// subagent-charter-ablation — live A/B of the sub-agent charter
+// (buildSubAgentCharter, commit afdeac1fc). Arm "on" = `charter: true`; arm "off" =
+// the default (the exact pre-charter prompt);
 // arm "off2" = a second "off" set, used only for the A/A noise estimate.
 // Pre-registration: wiki/Experiments/2026-12-08-subagent-charter-ablation.md
 //
@@ -223,7 +223,7 @@ async function runOne(arm: Arm, provider: ProviderName, model: string, sc: Scena
       .withModel(model, { temperature: TEMPERATURE })
       .withReasoning({ defaultStrategy: "reactive" })
       .withTools({ tools, allowedTools: ["lookup-notes", "create-page", "spawn-agents", "spawn-agent"] } as never)
-      .withDynamicSubAgents({ maxIterations: 6, ...(arm === "on" ? {} : { charter: false }) })
+      .withDynamicSubAgents({ maxIterations: 6, ...(arm === "on" ? { charter: true } : {}) })
       .withMaxIterations(MAX_ITERATIONS)
       .withTracing({ dir: traceDir })
       .build();
@@ -361,7 +361,7 @@ function reportCmd(): void {
           taskId: sc.id,
           modelVariantId: model,
           variantId: `charter-${arm}`,
-          variantLabel: arm === "on" ? "charter on (default)" : "charter off (charter:false)",
+          variantLabel: arm === "on" ? "charter on (charter:true)" : "charter off (default)",
           runs: rs.map((r, i) => ({
             runIndex: i,
             dimensions: [{ dimension: "accuracy", score: r.passed ? 1 : 0 }],
