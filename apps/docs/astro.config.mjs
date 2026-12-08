@@ -625,7 +625,21 @@ export default defineConfig({
                     items: [
                         { label: 'Overview', link: 'guides/connect-and-extend/' },
                         { label: 'Agent Skills', link: 'guides/agent-skills/' },
-                        { label: 'Sub-Agents', link: 'guides/sub-agents/' },
+                        {
+                            label: 'Sub-Agents',
+                            collapsed: true,
+                            items: [
+                                { label: 'Overview', link: 'guides/sub-agents/' },
+                                {
+                                    label: 'Tools and Charter',
+                                    link: 'guides/sub-agent-tools-and-charter/',
+                                },
+                                {
+                                    label: 'Background and Steering',
+                                    link: 'guides/sub-agent-background-and-steering/',
+                                },
+                            ],
+                        },
                         { label: 'Lifecycle Hooks', link: 'guides/hooks/' },
                         {
                             label: 'A2A Protocol',

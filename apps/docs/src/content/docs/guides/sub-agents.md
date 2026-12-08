@@ -10,7 +10,8 @@ sidebar:
 topic: agents
 updated: "0.19"
 related:
-  - features/a2a-protocol
+  - guides/sub-agent-tools-and-charter
+  - guides/sub-agent-background-and-steering
   - cookbook/multi-agent-patterns
   - reference/builder-api/integrations
 ---
@@ -24,7 +25,7 @@ Two delegation modes exist:
 - **Static sub-agents** — configured at build time via `.withAgentTool()`. The sub-agent is always available as a named tool.
 - **Dynamic sub-agents** — spawned at runtime via the `spawn-agent` tool. The parent LLM decides when to spawn and what configuration to use.
 
-Static sub-agents have no declarative `createAgent` config key yet, so their examples are builder-only. Dynamic sub-agents do: `dynamicSubAgents` in an agent file takes the same keys as `.withDynamicSubAgents()` (see [Model and tool policy](#model-and-tool-policy-for-dynamic-sub-agents)).
+Static sub-agents have no declarative `createAgent` config key yet, so their examples are builder-only. Dynamic sub-agents do: `dynamicSubAgents` in an agent file takes the same keys as `.withDynamicSubAgents()` (see [Model and tool policy](/guides/sub-agent-tools-and-charter/#model-and-tool-policy-for-dynamic-sub-agents)).
 
 Both modes run fully within the parent's execution context: as of v0.14, a child forks into the **parent's fiber tree** rather than running as a detached worker. The child agent executes, produces a result, and that result is returned to the parent as a tool call observation. See [Lifecycle, cancellation, and supervision](#lifecycle-cancellation-and-supervision) for what that buys you.
 
@@ -125,187 +126,22 @@ Implementation reference: `buildParentContextPrefix()`, `MAX_PARENT_CONTEXT_CHAR
 
 ---
 
-## Model and tool policy for dynamic sub-agents
+## Model, tool and charter policy
 
-By default a dynamic child runs on the parent's model and may use whatever the parent may use. `.withDynamicSubAgents()` takes three optional keys to control that. With none set, spawning is unchanged.
+A dynamic child runs on the parent's model and may use whatever the parent may use, unless you set `model`, `allowedModels`, `tools` or `charter` on `.withDynamicSubAgents()`. See [Control a sub-agent's tools and charter](/guides/sub-agent-tools-and-charter/):
 
-```typescript
-const agent = await ReactiveAgents.create()
-  .withProvider("anthropic")
-  .withModel("claude-sonnet-4-5")
-  .withDynamicSubAgents({
-    model: "claude-haiku-4-5",                            // default child model
-    allowedModels: ["claude-haiku-4-5", "claude-sonnet-4-5"], // what the parent LLM may pick per spawn
-    tools: { allow: ["web", "file-read"], deny: ["shell-execute"] },
-  })
-  .build();
-```
-
-The same keys work in an agent file, under `dynamicSubAgents`:
-
-```json
-{
-  "dynamicSubAgents": {
-    "maxIterations": 5,
-    "model": "claude-haiku-4-5",
-    "allowedModels": ["claude-haiku-4-5", "claude-sonnet-4-5"],
-    "tools": { "allow": ["web", "file-read"], "deny": ["shell-execute"] }
-  }
-}
-```
-
-| Key | Meaning |
-|---|---|
-| `model` | The model a child runs on when the spawn call names none. Same provider as the parent. |
-| `allowedModels` | The models the parent's LLM may choose per spawn. Unset: it cannot choose. |
-| `tools.allow` | Narrows what a child may use. An empty list allows no tools. Toolset aliases such as `web` expand as in `builtins`. |
-| `tools.deny` | Tools a child never gets. Deny always wins over `allow` and over the parent's own tool surface. |
-
-### Which model a child runs on
-
-The order is: the spawn call's `model`, then the configured `model`, then the parent's model.
-
-- `spawn-agent` and `spawn-agents` get an enumerated `model` parameter only when `allowedModels` is set. The parent's LLM sees the list and can pick only from it.
-- A model outside the list is refused, and so is any `model` argument when `allowedModels` is unset. The refusal is returned to the parent's LLM as a failed spawn result naming the model and the allowed list, so it can retry. No child starts and nothing is thrown.
-- Match is exact (case-sensitive). The configured `model` need not appear in `allowedModels`.
-- A child that is itself allowed to delegate gets the same `allowedModels` list.
-
-### Which tools a child may use
-
-- Deny always wins. `allow` can only narrow what the parent permits, never widen it.
-- The `tools` list the parent's LLM passes on a spawn call can only narrow further.
-- Kernel meta-tools (`final-answer`, `recall`, and the other meta-tools) are not governed by the policy, so a child can always finish.
-- A requested tool that is unavailable is named in the spawn result instead of being dropped silently. If some requested tools are permitted, the child starts with those and the result notes what was dropped. If none are permitted, no child starts and the result says so.
-- A child is offered `spawn-agent` and `spawn-agents` only when it really has them: nesting needs `maxRecursionDepth`, and the policy must permit the tools. A request for a delegation tool the child does not have is dropped with a note, rather than failing later with "Tool not found".
-
-To keep children read-only on the web, for example, deny the toolsets you do not want:
-
-```typescript
-const agent = await ReactiveAgents.create()
-  .withProvider("anthropic")
-  .withDynamicSubAgents({ tools: { deny: ["web", "shell-execute"] } })
-  .build();
-```
-
-Implementation reference: `DynamicSubAgentOptions` and `toolPolicyGate()` in `packages/runtime/src/builder/build-effect/sub-agent-delegation-policy.ts`, `resolveSpawnModel()` and `reportRequestedTools()` in `packages/tools/src/adapters/spawn-delegation-guard.ts`.
+- [Model and tool policy for dynamic sub-agents](/guides/sub-agent-tools-and-charter/#model-and-tool-policy-for-dynamic-sub-agents)
+- [Read-only sub-agents](/guides/sub-agent-tools-and-charter/#read-only-sub-agents)
+- [The child charter](/guides/sub-agent-tools-and-charter/#the-child-charter)
 
 ---
 
-## Read-only sub-agents
+## Watching, steering and background children
 
-`access: "read-only"` keeps a child to tools that are positively declared read-only. The default is `"inherit"`: the child toolset is unchanged.
+A `runStream()` handle lists live children (`handle.children()`) and steers, stops, pauses or resumes one (`handle.child(id)`). `spawn-agent` takes `background: true`, and the parent's model manages those children with `manage-agents`. See [Run sub-agents in the background and steer them](/guides/sub-agent-background-and-steering/):
 
-```typescript
-import { ReactiveAgents } from "reactive-agents";
-
-const agent = await ReactiveAgents.create()
-  .withProvider("anthropic")
-  // Dynamic children: every spawned child is read-only.
-  .withDynamicSubAgents({ tools: { access: "read-only" } })
-  // Static child: this one tool-agent is read-only.
-  .withAgentTool("auditor", {
-    name: "Auditor",
-    description: "Reads and reports; changes nothing",
-    tools: ["file-read", "web-search"],
-    access: "read-only",
-  })
-  .build();
-```
-
-Where you can set it:
-
-| Surface | Key |
-|---|---|
-| `.withDynamicSubAgents(options)` | `tools: { access: "read-only" }` |
-| Agent file, dynamic children | `dynamicSubAgents.tools.access` |
-| `spawn-agent` / `spawn-agents` call (the parent's model passes it; per task for `spawn-agents`) | `access` |
-| `.withAgentTool(name, config)` | `access` |
-| Agent file, static children | `agentTools[].agent.access` |
-
-Rules:
-
-- **Tighten only.** A spawn call's `access` can narrow the developer default, never loosen it. A read-only child's own children stay read-only.
-- **Every tool source is filtered:** the child's own built-ins, the MCP and custom tools it inherits from the parent, and the `tools` the spawn call names.
-- **An unannotated tool is excluded, never guessed.** A tool counts as read-only only when it declares `mutatesExternalState: false` and does not require approval.
-- **MCP annotations are not trusted by default.** An MCP tool's `readOnlyHint` counts only when you mark the server or tool `readOnly`, or set `trustAnnotations`, as described in [What a policy gates](/guides/durable-hitl/#what-a-policy-gates).
-- **The parent's model is told.** When the filter removes a tool the parent named, the spawn result says so. A spawn left with no usable tool starts no child.
-
-`access` limits which tools a child holds. It is a tool filter, not an OS-level sandbox.
-
-Implementation reference: `filterToolsByAccess()` in `packages/tools/src/adapters/sub-agent-access.ts`, and the runtime's `sub-agent-access.ts` in `packages/runtime/src/builder/build-effect/`.
-
----
-
-## The child charter
-
-With `charter: true`, a delegated child starts with a charter in its system prompt, in place of the bare sub-agent directive. The charter tells the child:
-
-- it is a delegate of the named parent, with the parent's task (cut to 200 characters) and its own task;
-- its answer returns to the parent as a tool result, with no follow-up;
-- which tools it holds (the real final tool names) and whether they are read-only;
-- to reply with `FINAL ANSWER:` followed by findings with raw values and sources, then a `BLOCKED:` line naming anything it could not do (`BLOCKED: none` if nothing) and a confidence of low, medium or high.
-
-The charter is opt-in: `.withDynamicSubAgents({ charter: true })` (agent file `dynamicSubAgents.charter`). Across three model tiers it showed no resolvable lift, so it is not default. Its one clear effect: on cogito:14b, children stopped calling write tools (8 of 20 runs without, 0 of 20 with). To stop child side effects, use `tools: { access: "read-only" }`.
-Implementation reference: `buildSubAgentCharter()` in `packages/tools/src/adapters/sub-agent-access.ts`, `composeCharterPrompt()` in `packages/runtime/src/builder/build-effect/sub-agent-access.ts`.
-
----
-
-## Watching and steering live children
-
-A `runStream()` handle exposes the sub-agents that run has started. Children started by `spawn-agent`, `spawn-agents` and `.withAgentTool()` each register under a stable id for as long as they run.
-
-```typescript
-const handle = agent.runStream("Audit the repo and summarise findings");
-
-const timer = setInterval(() => {
-  for (const child of handle.children()) {
-    // child: { id, name, task, status, startedAt }
-    if (child.name === "auditor") handle.child(child.id)?.steer("Skip the test folder");
-  }
-}, 1000);
-
-for await (const event of handle) {
-  if (event._tag === "StreamCompleted") clearInterval(timer);
-}
-```
-
-| Call | Meaning |
-|---|---|
-| `handle.children()` | The live children of this run, oldest first: `id`, `name`, `task`, `status`, `startedAt`. Empty when none run. |
-| `handle.child(id)` | Control one live child, or `undefined` when this run has no such live child (another run's child, or one that ended). |
-| `child.steer(text)` | Queue guidance. It reaches the child's next iteration like a top-level [steer](/reference/builder-api/agent-sessions-and-control/#steerrunid-string-text-string-steeringreceipt--runhandlesteertext); returns a `SteeringReceipt`. |
-| `child.stop(reason?)` | Graceful stop: the child ends at its next boundary with a failed result. |
-| `child.pause()` / `child.resume()` | Pause or resume the child. |
-| `child.status()` | Current run-control status. |
-
-- Only the spawning run's handle can reach its children. A child's own children are held by that child's run.
-- A parent stop, terminate or pause still reaches its children.
-- The child's steering and control requests appear on the event bus under the child's task id (`UserSteeringQueued`, `UserSteeringApplied`, `RunControlRequested`, `RunControlApplied`).
-- The child's id is its run id, `<parentRunId>.<name>-<8hex>`. It is the `runId` on its `AgentStarted` / `AgentCompleted` events and in the run tree, and what `handle.children()` returns. The result object also carries it as `childId`, stripped from the text the parent's model sees.
-- No new child-lifecycle events were added: `AgentStarted` and `AgentCompleted` already carry `parentRunId`, `rootRunId` and `depth`.
-
-Not built yet: a Cortex live-children view. The parent's model gets the same controls through `manage-agents` (next section).
-
-Implementation reference: `ChildAgents` in `packages/runtime/src/child-agents.ts`; `children()` / `child(id)` on `RunHandle` in `packages/runtime/src/run-controller.ts`.
-
-### Background sub-agents and `manage-agents`
-
-`spawn-agent` and each `spawn-agents` task take `background: true`. The call returns at once with `{ childId, name, status: "running" }` and the child keeps running while the parent continues. A blocking spawn is unchanged and still hides `childId`.
-
-The parent's model controls its children with one tool, `manage-agents`, with an `action`:
-
-| Action | Meaning |
-|---|---|
-| `list` | This run's children: `id`, `name`, `status`, `task`, `elapsedMs`, `done`. Running and finished; the last 32 finished are kept. |
-| `steer` | Send a message a running child reads at its next iteration. |
-| `stop` | End a child. |
-| `await` | Wait for one `id`, or for all background children when `id` is omitted, up to `timeoutMs` (default 60000, max 300000). Results come in the blocking spawn shape. On timeout the child keeps running. |
-
-- Only this run's own children are reachable. A child cannot see its parent's children.
-- A run that ends interrupts its unfinished background children, so the parent should `await` before it answers.
-- A background spawn is refused under a strict cost ceiling (`.withBudget({ strict: true })`).
-- If you set `allowedTools` and name `spawn-agent`, name `manage-agents` too.
-- Steering and stopping use the existing `UserSteering*` and `RunControl*` events. No new events were added.
+- [Watching and steering live children](/guides/sub-agent-background-and-steering/#watching-and-steering-live-children)
+- [Background sub-agents and `manage-agents`](/guides/sub-agent-background-and-steering/#background-sub-agents-and-manage-agents)
 
 ---
 
@@ -466,6 +302,8 @@ Sub-agent delegation adds overhead. Understand the costs before adopting this pa
 
 ## What's Next
 
+- [Control a sub-agent's tools and charter](/guides/sub-agent-tools-and-charter/) — model and tool policy, read-only access, the delegate charter
+- [Run sub-agents in the background and steer them](/guides/sub-agent-background-and-steering/) — live children and `manage-agents`
 - [Multi-Agent Patterns](/cookbook/multi-agent-patterns/) — specialization, coordination, and dynamic spawning patterns built on sub-agents
 - [A2A Protocol](/features/a2a-protocol/) — cross-machine agent delegation, for when sub-agents outgrow a single process
 - [Agent Skills](/guides/agent-skills/) — persona and instruction injection, complementary to persona control here

@@ -343,7 +343,9 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/guides/reasoning/` | split | self | Build > Foundations | 3760 words; see section e |
 | `/guides/security-hardening/` | keep | self | Run in production > Safety and control |  |
 | `/guides/structured-output/` | keep | self | Build > Capabilities | fix 4 slashless links |
-| `/guides/sub-agents/` | keep | self | Build > Capabilities |  |
+| `/guides/sub-agents/` | keep | self | Build > Capabilities | split (DONE 2026-12-08); hub about 2350 words |
+| `/guides/sub-agent-background-and-steering/` | new | self | Build > Capabilities | live children, background spawn, manage-agents |
+| `/guides/sub-agent-tools-and-charter/` | new | self | Build > Capabilities | model and tool policy, read-only access, charter |
 | `/guides/tools/` | split (DONE 2026-11-17) | self (hub) | Build > Foundations > Tools | hub 685 words; children below |
 | `/guides/tools/built-in-tools/` | new | self | Build > Foundations > Tools | built-in registry, web search, git/GitHub CLIs, document stores, meta-tools |
 | `/guides/tools/custom-tools/` | new | self | Build > Foundations > Tools | defineTool, ToolBuilder, function adapter, rich results, agent-as-tool |
