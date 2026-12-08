@@ -8,6 +8,7 @@
 // the model actually needs.
 import { describe, it, expect } from "bun:test";
 import { subAgentResultForDisplay, subAgentChildLedgerEntries } from "./agent-tool-adapter.js";
+import type { SubAgentResult } from "./agent-tool-adapter.js";
 
 describe("subAgentResultForDisplay", () => {
   it("drops childRunLedger but keeps the model-facing fields", () => {
@@ -32,6 +33,16 @@ describe("subAgentResultForDisplay", () => {
   it("passes a result with no carrier through unchanged (byte-identical)", () => {
     const clean = { subAgentName: "x", success: true, summary: "s", tokensUsed: 1 };
     expect(subAgentResultForDisplay(clean)).toBe(clean);
+  });
+
+  it("childId never reaches the model: serialized text identical with and without it", () => {
+    const base = { subAgentName: "w", success: true, summary: "s", tokensUsed: 1 };
+    const withId: SubAgentResult = { ...base, childId: "child-w-deadbeef" };
+    expect(JSON.stringify(subAgentResultForDisplay(withId))).toBe(JSON.stringify(subAgentResultForDisplay(base)));
+    // Retained on the raw result for runtime/tools; batch children stripped too.
+    expect(withId.childId).toBe("child-w-deadbeef");
+    const batch = { summary: { total: 1 }, results: [withId] };
+    expect(JSON.stringify(subAgentResultForDisplay(batch))).not.toContain("child-w-deadbeef");
   });
 
   it("passes non-object results through (string output, arrays)", () => {

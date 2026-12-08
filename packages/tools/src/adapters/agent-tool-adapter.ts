@@ -171,12 +171,19 @@ export interface SubAgentResult {
   readonly budgetTerminalPartial?: boolean;
   /** Advisory warning from the child's terminal verification. */
   readonly verificationWarning?: string;
+  /**
+   * Registry id of the child (`child-<name>-<8hex>`), stamped by the runtime when
+   * it registers the child. Out-of-band carrier for later check/steer/stop tools;
+   * like `childRunLedger` it is stripped by {@link subAgentResultForDisplay}, so
+   * the model-facing observation text is unchanged.
+   */
+  readonly childId?: string;
 }
 
-/** Drop the `childRunLedger` carrier from one result object (no-op if absent). */
+/** Drop the `childRunLedger` and `childId` carriers from one result object (no-op if absent). */
 const stripChildLedger = (obj: Record<string, unknown>): Record<string, unknown> => {
-  if (!("childRunLedger" in obj)) return obj;
-  const { childRunLedger: _dropped, ...rest } = obj;
+  if (!("childRunLedger" in obj) && !("childId" in obj)) return obj;
+  const { childRunLedger: _ledger, childId: _id, ...rest } = obj;
   return rest;
 };
 
