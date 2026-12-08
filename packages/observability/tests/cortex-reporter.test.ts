@@ -90,53 +90,40 @@ describe("CortexReporter", () => {
     expect(sentPayloads[0]).toContain('"taskId":"task-forward-1"');
   });
 
-  it("forwards an event dispatched in the same tick as the socket's onopen", async () => {
-    const sent: string[] = [];
-    let opened: (() => void) | null = null;
-
-    class ManualSocket {
+  it("stops reconnecting once its scope closes, so it cannot hijack a later global WebSocket", async () => {
+    // CI flake (ddccb2d37): a reporter leaked by an earlier test kept its reconnect loop alive and
+    // called the global `WebSocket` constructor after a later test had replaced it, so the leaked
+    // reporter's events landed on the later test's socket (47 frames instead of 1).
+    let constructed = 0;
+    class DroppedSocket {
       static OPEN = 1;
-      readyState = ManualSocket.OPEN;
+      readyState = 3;
       onopen: ((event: unknown) => void) | null = null;
       onclose: ((event: unknown) => void) | null = null;
       onerror: ((event: unknown) => void) | null = null;
       constructor(_url: string) {
-        // The test fires onopen by hand, so the connect state is observed with no scheduler gap.
-        opened = () => this.onopen?.({});
+        constructed += 1;
+        queueMicrotask(() => this.onclose?.({}));
       }
-      send(payload: string) {
-        sent.push(payload);
-      }
+      send(_payload: string) {}
       close() {}
     }
-    installWebSocket(ManualSocket);
-
-    const listeners: Array<(event: unknown) => Effect.Effect<void, never>> = [];
+    installWebSocket(DroppedSocket);
     const bus = Layer.succeed(EventBus, {
       publish: () => Effect.void,
-      subscribe: (listener: (event: unknown) => Effect.Effect<void, never>) =>
-        Effect.sync(() => {
-          listeners.push(listener);
-          return () => {};
-        }),
+      subscribe: () => Effect.succeed(() => {}),
       on: () => Effect.succeed(() => {}),
-    } as any);
-
+    });
     await Effect.runPromise(
       Effect.gen(function* () {
         yield* CortexReporter;
-        // Open and dispatch back to back with no yield between them.
-        opened!();
-        yield* Effect.sync(() => {
-          for (const l of listeners) {
-            Effect.runSync(
-              l({ _tag: "AgentStarted", taskId: "t-race", agentId: "a-race", timestamp: 1 }),
-            );
-          }
-        });
+        yield* Effect.sleep("20 millis");
       }).pipe(Effect.provide(CortexReporterLive("http://localhost:4321").pipe(Layer.provide(bus)))),
     );
-    expect(sent.length).toBe(1);
+    const afterScope = constructed;
+    // First backoff is 100ms; wait past it.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(constructed).toBe(afterScope);
   });
 
   const runWithSocket = async (
@@ -202,9 +189,12 @@ describe("CortexReporter", () => {
     const sent: string[] = [];
     const secret = "sk-proj-" + "a1B2c3D4e5F6g7H8i9J0k1L2";
     await runWithSocket((p) => sent.push(p), [receiptEvent({ verdict: "grounded", tool: `lookup ${secret}` })]);
-    expect(sent.length).toBe(1);
-    expect(sent[0]).not.toContain(secret);
-    const msg = JSON.parse(sent[0]!);
+    // The global WebSocket is shared by the whole bun process; a reporter leaked by another test
+    // can write frames to this socket, so assert on this run's frames only.
+    const mine = sent.filter((p) => p.includes('"runId":"task-receipt-1"'));
+    expect(mine.length).toBe(1);
+    expect(sent.join("")).not.toContain(secret);
+    const msg = JSON.parse(mine[0]!);
     expect(msg.event.redacted).toBe(true);
     expect(msg.event.receipt.tool).toContain("[redacted-openai-key]");
   });

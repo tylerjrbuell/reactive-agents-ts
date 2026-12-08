@@ -124,7 +124,7 @@ const scrubReceiptEvent = (event: AgentEvent): AgentEvent => {
 };
 
 export const CortexReporterLive = (cortexUrl: string) =>
-  Layer.effect(
+  Layer.scoped(
     CortexReporter,
     Effect.gen(function* () {
       const eventBus = yield* EventBus;
@@ -214,7 +214,7 @@ export const CortexReporterLive = (cortexUrl: string) =>
       };
 
       // Subscribe immediately so forwarding can be enabled regardless of connection state.
-      yield* eventBus.subscribe((event) =>
+      const unsubscribe = yield* eventBus.subscribe((event) =>
         Effect.gen(function* () {
           const socket = yield* Ref.get(socketRef);
           const connected = yield* Ref.get(connectedRef);
@@ -249,6 +249,25 @@ export const CortexReporterLive = (cortexUrl: string) =>
         }).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "observability/src/cortex/cortex-reporter.ts:196", tag: errorTag(err) }))),
       );
 
+      const disconnect = (): Effect.Effect<void, never> =>
+        Effect.gen(function* () {
+          yield* Ref.set(reconnectEnabledRef, false);
+          yield* clearRetryTimer;
+          const socket = yield* Ref.get(socketRef);
+          if (socket) {
+            yield* Effect.sync(() => socket.close()).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "observability/src/cortex/cortex-reporter.ts:219", tag: errorTag(err) })));
+          }
+          yield* Ref.set(socketRef, null);
+          yield* Ref.set(connectedRef, false);
+        });
+
+      // When the layer's scope closes, stop forwarding and stop the reconnect loop. Without this a
+      // reporter nobody disconnected kept reconnecting forever and kept writing to whatever the
+      // global `WebSocket` constructor produced later.
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(unsubscribe).pipe(Effect.zipRight(disconnect())),
+      );
+
       yield* Ref.set(reconnectEnabledRef, true);
       yield* connectSocket();
 
@@ -263,17 +282,7 @@ export const CortexReporterLive = (cortexUrl: string) =>
               ),
             ),
           ),
-        disconnect: () =>
-          Effect.gen(function* () {
-            yield* Ref.set(reconnectEnabledRef, false);
-            yield* clearRetryTimer;
-            const socket = yield* Ref.get(socketRef);
-            if (socket) {
-              yield* Effect.sync(() => socket.close()).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "observability/src/cortex/cortex-reporter.ts:219", tag: errorTag(err) })));
-            }
-            yield* Ref.set(socketRef, null);
-            yield* Ref.set(connectedRef, false);
-          }),
+        disconnect,
         isConnected: () => Ref.get(connectedRef),
       };
     }),
