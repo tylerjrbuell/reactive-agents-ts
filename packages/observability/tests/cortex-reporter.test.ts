@@ -101,8 +101,10 @@ describe("CortexReporter", () => {
       onopen: ((event: unknown) => void) | null = null;
       onclose: ((event: unknown) => void) | null = null;
       onerror: ((event: unknown) => void) | null = null;
-      constructor(_url: string) {
-        constructed += 1;
+      constructor(url: string) {
+        // Count only this test's own reporter (unique port). Reporters leaked by other test files in
+        // the same bun process also hit the global WebSocket and must not inflate the count.
+        if (String(url).includes(":4391")) constructed += 1;
         queueMicrotask(() => this.onclose?.({}));
       }
       send(_payload: string) {}
@@ -118,7 +120,7 @@ describe("CortexReporter", () => {
       Effect.gen(function* () {
         yield* CortexReporter;
         yield* Effect.sleep("20 millis");
-      }).pipe(Effect.provide(CortexReporterLive("http://localhost:4321").pipe(Layer.provide(bus)))),
+      }).pipe(Effect.provide(CortexReporterLive("http://localhost:4391").pipe(Layer.provide(bus)))),
     );
     const afterScope = constructed;
     // First backoff is 100ms; wait past it.
