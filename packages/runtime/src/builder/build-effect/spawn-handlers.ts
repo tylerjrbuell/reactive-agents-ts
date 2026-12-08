@@ -15,6 +15,7 @@ import type {
   SubAgentRuntimeShared,
 } from "./sub-agent-executor.js";
 import { refusedSpawnResult } from "./sub-agent-delegation-policy.js";
+import { parseAccess } from "./sub-agent-access.js";
 
 // Derive a descriptive kebab-case name from a task description.
 // Extracts the primary action verb + object from the task text.
@@ -145,6 +146,7 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
                 (x): x is string => typeof x === "string",
               )
             : undefined,
+          access: parseAccess(args.access),
         },
         args.model,
         runtimeShared,
@@ -191,6 +193,7 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
                 (x): x is string => typeof x === "string",
               )
             : undefined,
+          access: parseAccess(obj.access),
         };
       });
 

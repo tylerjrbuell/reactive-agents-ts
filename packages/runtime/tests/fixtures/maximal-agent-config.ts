@@ -368,6 +368,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
         requiresApproval: false,
         timeoutMs: 30_000,
         maxCallsPerTool: { "web-search": 3 },
+        access: "read-only",
       },
     },
     { name: "remote-helper", remoteUrl: "http://localhost:8000" },
@@ -377,7 +378,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
     maxRecursionDepth: 2,
     model: "claude-haiku-4-5",
     allowedModels: ["claude-haiku-4-5", "claude-sonnet-4-5"],
-    tools: { allow: ["web-search", "file-read"], deny: ["shell-execute"] },
+    tools: { allow: ["web-search", "file-read"], deny: ["shell-execute"], access: "read-only" },
   },
   verificationStep: { mode: "reflect", prompt: "Check the answer against the task." },
   documents: [

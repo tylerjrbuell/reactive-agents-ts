@@ -59,7 +59,8 @@ import {
   resolveSpawningContext,
 } from "./sub-agent-executor.js";
 import { resolveChildBudget } from "./sub-agent-strict-budget.js";
-import { refusedSpawnResult } from "./sub-agent-delegation-policy.js";
+import { refusedSpawnResult, withNote } from "./sub-agent-delegation-policy.js";
+import { composeCharterPrompt, narrowAllowedByAccess } from "./sub-agent-access.js";
 import {
   resolveSubAgentToolNames,
   subAgentToolUniverse,
@@ -98,6 +99,8 @@ export interface LocalAgentToolDeps extends ParentSafetyRails {
   };
   /** Parent agent id — propagated as `parentAgentId` in the sub-task metadata. */
   readonly agentId: string;
+  /** The parent agent's name; the child's charter calls its parent by it (falls back to `agentId`). */
+  readonly parentName?: string;
   /** Lazy reader for the parent's execution context (forwarded to the sub-agent). */
   readonly getParentContext: () => ParentContext | undefined;
   /**
@@ -134,6 +137,8 @@ export interface LocalAgentCall {
   readonly systemPrompt?: string;
   /** Per-call `tools` arg (like spawn-agent's). Absent: the static `agent.tools` allowlist applies. */
   readonly perCallTools?: readonly string[];
+  /** Read-only access left the child no tool: run it with tools off. */
+  readonly toolsOff?: boolean;
   /** Parent's EventBus, so child lifecycle events reach the parent (G1). */
   readonly sharedEventBus?: LightRuntimeOptions["sharedEventBus"];
   /** Strict child ceiling (the parent's remaining allowance); absent = the child runs unbudgeted as before. */
@@ -172,8 +177,9 @@ export const localAgentRuntimeOptions = (
     maxIterations: agentCfg.maxIterations,
     systemPrompt: call.systemPrompt,
     enableReasoning: true,
-    enableTools: true,
-    allowedTools: effectiveAllowed,
+    // An access level that emptied the allowlist turns tools off (an empty one means unrestricted).
+    enableTools: call.toolsOff !== true,
+    allowedTools: call.toolsOff === true ? undefined : effectiveAllowed,
     requiredTools: effectiveRequired,
     sharedEventBus: call.sharedEventBus,
     ...(call.budgetLimits !== undefined ? { budgetLimits: call.budgetLimits } : {}),
@@ -215,11 +221,7 @@ export const createLocalAgentToolRegistration = (
   deps: LocalAgentToolDeps,
 ): LocalAgentToolRegistration => {
   const { toolsMod, agentId, getParentContext, parentScratchpadWriter } = deps;
-  const {
-    createAgentTool,
-    composeSubAgentDirectivePrompt,
-    finalizeSubAgentResult,
-  } = toolsMod;
+  const { createAgentTool, finalizeSubAgentResult } = toolsMod;
   const subName = agentTool.agent!.name;
 
   // Local agent tool — real sub-agent delegation
@@ -306,15 +308,6 @@ export const createLocalAgentToolRegistration = (
         );
         const interpolatedPersona = localAgentPersona(agentCfg.persona, customArgs);
 
-        const composedSystemPrompt = buildSubAgentSystemPrompt(
-          interpolatedPersona,
-          composeSubAgentDirectivePrompt(
-            interpolatedSystemPrompt,
-            getParentContext(),
-          ),
-          subName,
-        );
-
         // Per-call tools override (like spawn-agent's `tools` param). Falls
         // back to the static `agent.tools` allowlist when not provided.
         // Resolved against the child's real tools (built-ins + meta-tools; a
@@ -329,7 +322,29 @@ export const createLocalAgentToolRegistration = (
         if (toolResolution && toolResolution.tools.length === 0 && toolResolution.unresolved.length > 0) {
           return unresolvedSubAgentToolsResult(subName, toolResolution, childUniverse);
         }
-        const perCallTools = toolResolution?.tools;
+        // Access (`agent.access`): read-only keeps only tools declared read-only.
+        // What it drops from the parent's per-call request is told to the parent.
+        const access = agentCfg.access ?? "inherit";
+        const narrowed = narrowAllowedByAccess(toolResolution?.tools ?? agentCfg.tools, access);
+        const perCallTools = access === "read-only" ? narrowed.allowed : toolResolution?.tools;
+        const droppedByAccess = narrowed.dropped.filter((n) => toolResolution?.tools.includes(n));
+        const accessNote =
+          droppedByAccess.length > 0
+            ? `Read-only sub-agent: not given ${droppedByAccess.join(", ")} (not declared read-only).`
+            : undefined;
+        const composedSystemPrompt = buildSubAgentSystemPrompt(
+          interpolatedPersona,
+          composeCharterPrompt({
+            parentName: deps.parentName ?? agentId,
+            childTask: task,
+            toolNames: narrowed.toolsOff ? [] : (perCallTools ?? agentCfg.tools ?? []),
+            access,
+            steerable: true,
+            configSystemPrompt: interpolatedSystemPrompt,
+            parentCtx: getParentContext(),
+          }),
+          subName,
+        );
         const busOpt = yield* Effect.serviceOption(EventBus);
         const sharedEventBus = busOpt._tag === "Some" ? busOpt.value : undefined;
 
@@ -339,6 +354,7 @@ export const createLocalAgentToolRegistration = (
             memoryAgentId: subAgentMemoryId(agentId, subName),
             systemPrompt: composedSystemPrompt,
             ...(perCallTools !== undefined ? { perCallTools } : {}),
+            ...(narrowed.toolsOff ? { toolsOff: true } : {}),
             sharedEventBus,
             ...(childBudget.budgetLimits !== undefined ? { budgetLimits: childBudget.budgetLimits } : {}),
           }),
@@ -397,7 +413,7 @@ export const createLocalAgentToolRegistration = (
             },
             parentScratchpadWriter,
           );
-          return { ...withSubAgentToolNote(finalized, toolResolution), childId: started.id };
+          return { ...withNote(withSubAgentToolNote(finalized, toolResolution), accessNote), childId: started.id };
         }
         const summary = Exit.isInterrupted(exit)
           ? "Sub-agent was interrupted before completion"
@@ -413,7 +429,7 @@ export const createLocalAgentToolRegistration = (
           // Wave 5.3 review fix: stamp the crash (see sub-agent-executor.ts).
           completionStatus: "failed",
         } satisfies SubAgentResult;
-        return { ...withSubAgentToolNote(failed, toolResolution), childId: started.id };
+        return { ...withNote(withSubAgentToolNote(failed, toolResolution), accessNote), childId: started.id };
       }),
     );
   return { def: toolDef, handler };

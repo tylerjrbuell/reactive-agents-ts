@@ -975,7 +975,7 @@ export interface AgentToolOptions {
      * Configuration for a local sub-agent (mutually exclusive with `remoteUrl`).
      * If provided, a new agent instance is created and run in this process.
      */
-    readonly agent?: {
+    readonly agent?: import('./build-effect/sub-agent-access.js').SubAgentAccessField & {
         /** Name of the sub-agent (displayed in logs). */
         readonly name: string
         /** Description of what this sub-agent does (shown to the parent LLM). Default: auto-generated from name */

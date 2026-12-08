@@ -1,0 +1,7 @@
+---
+"@reactive-agents/runtime": minor
+---
+
+Delegated children can be limited to read-only tools, and every child now learns it is a delegate. `.withDynamicSubAgents({ tools: { access: "read-only" } })` (also the agent-file key `dynamicSubAgents.tools.access`), the `spawn-agent` / `spawn-agents` call argument `access`, and `.withAgentTool(name, { access: "read-only" })` keep a child to tools positively declared read-only. The filter applies to every tool source the child can reach: its own built-ins, the parent's MCP and custom tools it inherits, and the `tools` named on a spawn call. An unannotated tool is excluded, never guessed; MCP `readOnlyHint` still counts only through the existing operator `readOnly` / `trustAnnotations` rule. A spawn call's `access` can only tighten the developer default, never loosen it, and a read-only child's own children stay read-only. When the filter removes a tool the parent named, the parent's model is told (and a spawn left with no usable tool starts no child). Default stays `"inherit"`: the child toolset is unchanged.
+
+The child's system prompt now opens with a charter in place of the bare sub-agent directive: the parent's name and task, the child's task, its real final tool names, whether those tools are read-only, where its answer goes, and what to do when blocked. The `FINAL ANSWER:` protocol and the parent-context block stay. The charter is on by default and is a prompt change; it is pending ablation (a lift measurement on delegating tasks) before release.

@@ -6,6 +6,9 @@
  */
 import { Schema } from "effect";
 
+/** Tool access for a delegated child: all it was offered, or only read-only tools (default `"inherit"`). */
+export const SubAgentAccessSchema = Schema.Literal("inherit", "read-only");
+
 /** `.withDynamicSubAgents(options)`. Present (even `{}`) = enabled. */
 export const DynamicSubAgentsConfigSchema = Schema.Struct({
   maxIterations: Schema.optional(Schema.Number),
@@ -19,6 +22,7 @@ export const DynamicSubAgentsConfigSchema = Schema.Struct({
     Schema.Struct({
       allow: Schema.optional(Schema.Array(Schema.String)),
       deny: Schema.optional(Schema.Array(Schema.String)),
+      access: Schema.optional(SubAgentAccessSchema),
     }),
   ),
 });

@@ -67,7 +67,15 @@ import type {
   ParentContext,
   SubAgentResult,
   SubAgentRawResult,
+  SubAgentToolAccess,
 } from "@reactive-agents/tools";
+import {
+  accessGate,
+  allOf,
+  composeCharterPrompt,
+  narrowRequestedTools,
+  tightenAccess,
+} from "./sub-agent-access.js";
 import { childHasDiscoverableTools, childReasoningOptions } from "./child-tool-discovery.js";
 import { createLightRuntime } from "../../runtime.js";
 import type { MCPServerConfig, LightRuntimeOptions } from "../../runtime.js";
@@ -88,7 +96,6 @@ import type {
 import { mergePassLedger } from "@reactive-agents/reasoning";
 import { makeSpawnHandlers } from "./spawn-handlers.js";
 import {
-  checkRequestedTools,
   dropUnregisteredDelegation,
   policyChildAllowed,
   refusedSpawnResult,
@@ -123,11 +130,15 @@ export interface SubAgentTaskArgs {
   tools?: string[];
   /** Model for this child, already checked against `allowedModels` by the spawn handler. */
   model?: string;
+  /** Spawn call's access request; only tightens the developer default (sub-agent-access.ts). */
+  access?: SubAgentToolAccess;
 }
 
 /** Tool definition shape proxied from the parent's ToolService (MCP or the parent's own tools). */
 interface ParentMcpToolDef {
   readonly name: string;
+  readonly mutatesExternalState?: boolean;
+  readonly requiresApproval?: boolean;
   readonly source?: string;
   readonly description?: string;
   readonly parameters?: ReadonlyArray<ToolParameter>;
@@ -181,6 +192,8 @@ export interface SubAgentExecutorDeps extends ParentSafetyRails {
   readonly parentProvider: ProviderName;
   /** Inherited model id (parent's) — optional, mirrors builder field. */
   readonly parentModel: string | undefined;
+  /** The spawning agent's name, shown to the child in its charter (falls back to `parentAgentId`). */
+  readonly parentName?: string;
   /** `.withDynamicSubAgents({ model })`: the model a child runs on when the spawn call names none. */
   readonly subAgentModel?: string;
   /** `.withDynamicSubAgents({ allowedModels })`: models the parent's LLM may pick; children that sub-delegate get the same list. */
@@ -380,9 +393,6 @@ export const childCompletionEnvelope = (
   };
 };
 
-/** A `SubAgentResult` that names the child that produced it (absent when no child started: a refusal). */
-export type SpawnedSubAgentResult = SubAgentResult & { readonly childId?: string };
-
 /**
  * A sub-agent that was started, or refused before it started. `await` settles
  * with its result and never fails; `handle` controls the live child (absent
@@ -391,7 +401,7 @@ export type SpawnedSubAgentResult = SubAgentResult & { readonly childId?: string
 export interface StartedSubAgent {
   readonly childId: string | undefined;
   readonly handle?: ChildAgentHandle;
-  readonly await: Effect.Effect<SpawnedSubAgentResult, never, never>;
+  readonly await: Effect.Effect<SubAgentResult, never, never>;
 }
 
 /** A refusal: nothing started, `await` is the result already. */
@@ -412,7 +422,7 @@ export const buildSubAgentTask = (
   t: SubAgentTaskArgs,
   deps: SubAgentExecutorDeps,
   runtimeShared?: SubAgentRuntimeShared,
-): Effect.Effect<SpawnedSubAgentResult, never, never> =>
+): Effect.Effect<SubAgentResult, never, never> =>
   Effect.scoped(Effect.flatMap(startSubAgentTask(t, deps, runtimeShared), (started) => started.await));
 
 /**
@@ -491,18 +501,6 @@ export const startSubAgentTask = (
           ? { role: t.role, instructions: t.instructions, tone: t.tone }
           : undefined;
 
-      // Compose the child's system prompt exactly as the Promise executor does:
-      // directive + parent-context prefix, then persona composition.
-      const directivePrompt = toolsMod.composeSubAgentDirectivePrompt(
-        undefined,
-        getParentContext(),
-      );
-      const composedSystemPrompt = buildSubAgentSystemPrompt(
-        persona,
-        directivePrompt,
-        t.name,
-      );
-
       // ── Collect parent's MCP tool definitions for proxy ──
       // List the parent's already-connected tools and register proxy handlers
       // that route calls through the parent's ToolService (no duplicate Docker).
@@ -513,6 +511,7 @@ export const startSubAgentTask = (
       // False while MCP servers are configured but their tools could not be
       // listed: names are then passed through, never dropped as unknown.
       let childToolNamesKnown = mcpServers.length === 0;
+      let parentListedDefs: ReadonlyArray<ParentMcpToolDef> = [];
       const parentToolServiceRef = getParentToolService();
       if (parentToolServiceRef && (mcpServers.length > 0 || parentToolSurface !== undefined)) {
         const listed = yield* Effect.either(
@@ -526,6 +525,7 @@ export const startSubAgentTask = (
           ).listTools(),
         );
         if (listed._tag === "Right") {
+          parentListedDefs = listed.right;
           parentMcpToolDefs = listed.right.filter(
             (m) => m.source === "mcp" || m.name?.includes("/"),
           );
@@ -538,11 +538,15 @@ export const startSubAgentTask = (
       }
       const proxiedToolDefs = [...parentMcpToolDefs, ...parentOwnToolDefs];
 
-      // Developer tool policy (`withDynamicSubAgents({ tools })`): `undefined`
-      // when none is set, and then every `permits` call below is true, so the
+      // Developer tool policy (`withDynamicSubAgents({ tools })`) plus tool
+      // access (`tools.access`, tightened by the spawn call): `undefined`
+      // when neither is set, and then every `permits` call below is true, so the
       // default path is unchanged. A denied tool is not registered in the child
       // at all (a proxied MCP tool would otherwise join its allowlist).
-      const gate = toolPolicyGate(subAgentToolPolicy);
+      const policyGate = toolPolicyGate(subAgentToolPolicy);
+      const access = tightenAccess(subAgentToolPolicy?.access, t.access);
+      const readOnlyGate = accessGate(access, parentListedDefs);
+      const gate = allOf(policyGate, readOnlyGate);
       const permits = (name: string): boolean => gate === undefined || gate(name);
       const proxyToRegister = proxiedToolDefs.filter((m) => permits(m.name));
       const scopedMcpDefs = parentMcpToolDefs.filter((m) => permits(m.name));
@@ -579,7 +583,7 @@ export const startSubAgentTask = (
           ? dropUnregisteredDelegation(requestedTools, childSpawnToolNames)
           : undefined;
       const policyCheck =
-        delegation !== undefined ? checkRequestedTools(delegation.tools, gate) : undefined;
+        delegation !== undefined ? narrowRequestedTools(delegation.tools, policyGate, readOnlyGate) : undefined;
       const requestNote = [delegation?.note, policyCheck?.note].filter((n) => n !== undefined).join(" ") || undefined;
       if (
         requestedTools !== undefined &&
@@ -653,6 +657,22 @@ export const startSubAgentTask = (
         subRequiredToolNames.length > 0 && !childHasNoTools
           ? { tools: subRequiredToolNames, adaptive: false, maxRetries: 2 }
           : undefined;
+
+      // The child's charter names its real, final tool set (never the offered one).
+      const composedSystemPrompt = buildSubAgentSystemPrompt(
+        persona,
+        composeCharterPrompt({
+          parentName: spawningAgentName ?? deps.parentName ?? parentAgentId,
+          childTask: t.task,
+          toolNames: childHasNoTools
+            ? []
+            : (childAllowed ?? [...proxyToRegister.map((m) => m.name), ...childSpawnToolNames]),
+          access,
+          steerable: true,
+          parentCtx: getParentContext(),
+        }),
+        t.name,
+      );
 
       const childReasoning = childReasoningOptions(
         parentReasoningOptions,
@@ -792,7 +812,16 @@ export const startSubAgentTask = (
             // Same `allowedModels` as the parent: the model list is one policy.
             const childHandlers = makeSpawnHandlers({
               buildSubAgentTask: (childArgs, childShared) =>
-                buildSubAgentTask(childArgs, { ...deps, parentBudgetLimits: childBudget.budgetLimits }, childShared),
+                buildSubAgentTask(
+                  childArgs,
+                  {
+                    ...deps,
+                    parentBudgetLimits: childBudget.budgetLimits,
+                    // A read-only child's own children stay read-only.
+                    ...(access === "read-only" ? { subAgentToolPolicy: { ...subAgentToolPolicy, access } } : {}),
+                  },
+                  childShared,
+                ),
               ...(allowedModels !== undefined ? { allowedModels } : {}),
             });
             if (childSpawnToolNames.includes("spawn-agent")) {
@@ -959,6 +988,6 @@ export const startSubAgentTask = (
       return {
         childId: started.id,
         handle: started.handle,
-        await: Effect.map(settle, (result): SpawnedSubAgentResult => ({ ...result, childId: started.id })),
+        await: Effect.map(settle, (result): SubAgentResult => ({ ...result, childId: started.id })),
       };
     });

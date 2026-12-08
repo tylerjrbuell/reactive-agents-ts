@@ -20,6 +20,7 @@ import {
   reportRequestedTools,
   resolveBuiltinSelection,
   type SubAgentResult,
+  type SubAgentToolAccess,
 } from "@reactive-agents/tools";
 import { SUBAGENT_TOOL_NAMES } from "../../subagent-telemetry.js";
 
@@ -29,6 +30,12 @@ export interface SubAgentToolPolicy {
   readonly allow?: readonly string[];
   /** Never these tools, even when `allow` or the parent's tool surface names them. */
   readonly deny?: readonly string[];
+  /**
+   * `"read-only"`: a child keeps only tools declared read-only, from every
+   * source (sub-agent-access.ts). A spawn call's `access` can only tighten this.
+   * Default `"inherit"`.
+   */
+  readonly access?: SubAgentToolAccess;
 }
 
 /** `.withDynamicSubAgents(options)`. */

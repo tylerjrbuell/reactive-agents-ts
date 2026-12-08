@@ -63,6 +63,8 @@ export interface ToolMcpRegistrationsDeps extends ParentSafetyRails {
   readonly allowDynamicSubAgents: boolean;
   readonly dynamicSubAgentOptions?: DynamicSubAgentOptions;
   readonly agentId: string;
+  /** The agent's name; sub-agent charters call their parent by it. */
+  readonly parentName?: string;
   readonly getParentContext: () => ParentContext | undefined;
   /**
    * Writer for sub-agent scratchpad entries forwarded to the parent.
@@ -164,6 +166,7 @@ export const buildToolMcpRegistrations = (
                 finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
               },
               agentId: deps.agentId,
+              ...(deps.parentName !== undefined ? { parentName: deps.parentName } : {}),
               getParentContext: deps.getParentContext,
               parentScratchpadWriter: deps.parentScratchpadWriter,
               ...parentRails,
@@ -189,6 +192,7 @@ export const buildToolMcpRegistrations = (
         tone?: string;
         tools?: string[];
         model?: string;
+        access?: import("./sub-agent-access.js").SubAgentToolAccess;
       };
 
       // Register the built-in spawn-agent tool when dynamic sub-agents are enabled.
@@ -211,6 +215,7 @@ export const buildToolMcpRegistrations = (
             {
               parentProvider: deps.parentProvider,
               parentModel: deps.parentModel,
+              ...(deps.parentName !== undefined ? { parentName: deps.parentName } : {}),
               ...(deps.dynamicSubAgentOptions?.model !== undefined
                 ? { subAgentModel: deps.dynamicSubAgentOptions.model }
                 : {}),

@@ -235,6 +235,7 @@ export const runBuilderBuildEffect = <TOut>(
                 allowDynamicSubAgents,
                 dynamicSubAgentOptions,
                 agentId,
+                parentName: state._name,
                 getParentContext,
                 parentScratchpadWriter: (key: string, value: string) => {
                   state._scratchpad.set(key, value);

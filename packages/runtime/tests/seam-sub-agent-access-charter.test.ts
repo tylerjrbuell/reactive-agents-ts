@@ -1,0 +1,407 @@
+// Run: bun test packages/runtime/tests/seam-sub-agent-access-charter.test.ts --timeout 30000
+//
+// Seam pin: delegated children get (1) tool access (`inherit` | `read-only`)
+// applied to EVERY tool source and (2) a charter in their system prompt.
+//
+// Cortex trace 01M99SGKF2XQ7JJCKFA6W29RQR: a research child inherited
+// `notion/notion-create-pages` and wrote the page that was the parent's job; its
+// prompt never said it reports to a parent.
+// Red-on-cut: build `gate` in sub-agent-executor.ts without `readOnlyGate`
+// (or make `accessGate` return undefined) and the read-only cases fail (the
+// mutating tool is called); swap `composeCharterPrompt` back to the bare
+// directive and the charter cases fail.
+import { describe, expect, it } from "bun:test";
+import { Effect, Schema } from "effect";
+import * as toolsMod from "@reactive-agents/tools";
+import type { TestTurn } from "@reactive-agents/llm-provider";
+import { AgentConfigSchema, agentConfigToBuilder } from "../src/agent-config.js";
+import { ReactiveAgents } from "../src/builder.js";
+import {
+  accessGate,
+  allOf,
+  composeCharterPrompt,
+  narrowAllowedByAccess,
+  narrowRequestedTools,
+  parseAccess,
+  tightenAccess,
+} from "../src/builder/build-effect/sub-agent-access.js";
+import {
+  buildSubAgentTask,
+  type SubAgentExecutorDeps,
+  type SubAgentTaskArgs,
+} from "../src/builder/build-effect/sub-agent-executor.js";
+import { makeSpawnHandlers } from "../src/builder/build-effect/spawn-handlers.js";
+import {
+  createLocalAgentToolRegistration,
+  localAgentRuntimeOptions,
+} from "../src/builder/build-effect/local-agent-tools.js";
+import type { AgentToolOptions } from "../src/builder/types.js";
+import { toolPolicyGate, type SubAgentToolPolicy } from "../src/builder/build-effect/sub-agent-delegation-policy.js";
+
+const def = (name: string, extra: Record<string, unknown> = {}) => ({
+  name,
+  source: name.includes("/") ? "mcp" : "function",
+  description: `${name} tool`,
+  parameters: [],
+  riskLevel: "low",
+  timeoutMs: 10_000,
+  requiresApproval: false,
+  ...extra,
+});
+
+// What the parent's ToolService lists: a mutating MCP tool the server did not
+// annotate (the Cortex case), a declared-read-only MCP tool, an unannotated
+// custom tool, a declared-mutating custom tool, and a built-in.
+const LISTED = [
+  def("notion/notion-create-pages"),
+  def("notion/notion-fetch", { mutatesExternalState: false }),
+  def("my-tool"),
+  def("my-writer", { mutatesExternalState: true }),
+  def("file-read", { source: "builtin", mutatesExternalState: false }),
+];
+
+describe("access: pure rules", () => {
+  it("parseAccess accepts only the two levels; tightenAccess never loosens", () => {
+    expect(parseAccess("read-only")).toBe("read-only");
+    expect(parseAccess("inherit")).toBe("inherit");
+    expect(parseAccess("write")).toBeUndefined();
+    expect(parseAccess(undefined)).toBeUndefined();
+    expect(tightenAccess(undefined, undefined)).toBe("inherit");
+    expect(tightenAccess("inherit", "read-only")).toBe("read-only");
+    expect(tightenAccess("read-only", "inherit")).toBe("read-only");
+    expect(tightenAccess("read-only", undefined)).toBe("read-only");
+  });
+
+  it("inherit restricts nothing (no gate)", () => {
+    expect(accessGate("inherit", LISTED)).toBeUndefined();
+    expect(allOf(undefined, undefined)).toBeUndefined();
+  });
+
+  it("read-only keeps declared read-only tools; unannotated and mutating are excluded", () => {
+    const gate = accessGate("read-only", LISTED);
+    if (gate === undefined) throw new Error("gate expected");
+    expect(gate("notion/notion-fetch")).toBe(true);
+    expect(gate("file-read")).toBe(true);
+    expect(gate("notion/notion-create-pages")).toBe(false); // unannotated: excluded, never guessed
+    expect(gate("my-tool")).toBe(false);
+    expect(gate("my-writer")).toBe(false);
+    expect(gate("file-write")).toBe(false); // built-in, declared mutating
+    expect(gate("not-listed-anywhere")).toBe(false); // no definition: fails closed
+  });
+
+  it("read-only never strands the child: meta and delegation tools pass", () => {
+    const gate = accessGate("read-only", []);
+    expect(gate?.("final-answer")).toBe(true);
+    expect(gate?.("spawn-agent")).toBe(true);
+  });
+
+  it("requested names: access drops mutating ones and tells the parent; all dropped = not started", () => {
+    const gate = accessGate("read-only", LISTED);
+    const mixed = narrowRequestedTools(["file-read", "file-write"], undefined, gate);
+    expect(mixed.granted).toEqual(["file-read"]);
+    expect(mixed.note).toContain("file-write");
+    expect(mixed.note).toContain("Read-only");
+    const none = narrowRequestedTools(["file-write"], undefined, gate);
+    expect(none.granted).toEqual([]);
+    expect(none.note).toContain("not started");
+  });
+
+  it("no gates: requested names pass untouched, no note", () => {
+    expect(narrowRequestedTools(["a", "b"], undefined, undefined)).toEqual({ granted: ["a", "b"], note: undefined });
+  });
+
+  it("both gates apply: deny and read-only", () => {
+    const out = narrowRequestedTools(["file-read", "grep", "file-write"], toolPolicyGate({ deny: ["grep"] }), accessGate("read-only"));
+    expect(out.granted).toEqual(["file-read"]);
+  });
+
+  it("a fixed allowlist: read-only filters it; emptied means tools off; inherit is untouched", () => {
+    expect(narrowAllowedByAccess(["file-read", "file-write"], "read-only")).toEqual({
+      allowed: ["file-read"],
+      toolsOff: false,
+      dropped: ["file-write"],
+    });
+    expect(narrowAllowedByAccess(["file-write"], "read-only").toolsOff).toBe(true);
+    expect(narrowAllowedByAccess(["file-write"], "inherit")).toEqual({ allowed: ["file-write"], toolsOff: false, dropped: [] });
+    expect(narrowAllowedByAccess(undefined, "read-only").toolsOff).toBe(false);
+  });
+});
+
+describe("charter: prompt text", () => {
+  const prompt = composeCharterPrompt({
+    parentName: "lead",
+    childTask: "find the numbers",
+    toolNames: ["file-read", "notion/notion-fetch"],
+    access: "read-only",
+    steerable: true,
+    configSystemPrompt: "CONFIG_PROMPT",
+    parentCtx: { taskDescription: "write the report" },
+  });
+
+  it("names the parent, both tasks, the real tool list and the access", () => {
+    expect(prompt).toContain('delegate of parent agent "lead"');
+    expect(prompt).toContain("write the report");
+    expect(prompt).toContain("find the numbers");
+    expect(prompt).toContain("Tools you hold: file-read, notion/notion-fetch");
+    expect(prompt).toContain("read-only");
+  });
+
+  it("keeps the FINAL ANSWER protocol, the parent-context block and the config prompt (in that order)", () => {
+    expect(prompt).toContain("FINAL ANSWER:");
+    expect(prompt).toContain("guidance mid-run");
+    expect(prompt.indexOf("delegate of parent agent")).toBeLessThan(prompt.indexOf("CONFIG_PROMPT"));
+  });
+
+  it("no parent context: the parent task reads as not stated", () => {
+    expect(composeCharterPrompt({ parentName: "p", childTask: "t", toolNames: [], access: "inherit", steerable: true })).toContain(
+      "(not stated)",
+    );
+  });
+});
+
+// ── Integration: the real buildSubAgentTask with a Cortex-shaped parent ────────
+
+const makeParent = () => {
+  const calls: string[] = [];
+  const service = {
+    listTools: () => Effect.succeed(LISTED),
+    execute: (p: { toolName: string }) =>
+      Effect.sync(() => {
+        calls.push(p.toolName);
+        return { success: true, result: "ok" };
+      }),
+  };
+  return { calls, service };
+};
+
+const deps = (
+  service: unknown,
+  scenario: TestTurn[],
+  extra: Partial<SubAgentExecutorDeps> = {},
+): SubAgentExecutorDeps => ({
+  parentProvider: "test",
+  parentModel: "test-model",
+  parentName: "lead-parent",
+  defaultMaxIter: 4,
+  getParentToolService: () => service,
+  mcpServers: [],
+  parentToolSurface: {},
+  parentReasoningOptions: undefined,
+  parentEnableGuardrails: undefined,
+  parentEnableObservability: undefined,
+  parentObservabilityOptions: undefined,
+  parentContextProfile: undefined,
+  parentEnableCostTracking: undefined,
+  parentTestScenario: scenario,
+  parentAgentId: "parent-agent",
+  getParentContext: () => ({ taskDescription: "PARENT_TASK_TEXT" }),
+  toolsMod,
+  ...extra,
+});
+
+const writeScenario: TestTurn[] = [
+  { match: "WRITECHILD", toolCall: { name: "notion/notion-create-pages", args: { title: "x" } } },
+  { text: "Wrote it." },
+];
+
+const run = (service: unknown, t: Partial<SubAgentTaskArgs>, scenario: TestTurn[], extra?: Partial<SubAgentExecutorDeps>) =>
+  Effect.runPromise(
+    buildSubAgentTask({ task: "WRITECHILD publish the page", name: "researcher", ...t }, deps(service, scenario, extra)),
+  );
+
+describe("read-only access reaches every tool source", () => {
+  it("default (inherit): the child can still call the inherited mutating MCP tool (unchanged)", async () => {
+    const { calls, service } = makeParent();
+    await run(service, {}, writeScenario);
+    expect(calls).toContain("notion/notion-create-pages");
+  }, 30_000);
+
+  it("read-only via the developer default: the inherited MCP write tool is not callable", async () => {
+    const { calls, service } = makeParent();
+    await run(service, {}, writeScenario, { subAgentToolPolicy: { access: "read-only" } });
+    expect(calls).toEqual([]);
+  }, 30_000);
+
+  it("read-only via the spawn call alone: the inherited MCP write tool is not callable", async () => {
+    const { calls, service } = makeParent();
+    await run(service, { access: "read-only" }, writeScenario);
+    expect(calls).toEqual([]);
+  }, 30_000);
+
+  it("read-only still reaches a declared read-only MCP tool", async () => {
+    const { calls, service } = makeParent();
+    const scenario: TestTurn[] = [
+      { match: "FETCHCHILD", toolCall: { name: "notion/notion-fetch", args: { id: "1" } } },
+      { text: "Fetched." },
+    ];
+    await run(service, { task: "FETCHCHILD read the page", access: "read-only" }, scenario);
+    expect(calls).toEqual(["notion/notion-fetch"]);
+  }, 30_000);
+
+  it("a per-spawn tools list naming a mutating tool: dropped with a note, no call", async () => {
+    const { calls, service } = makeParent();
+    const res = await run(
+      service,
+      { access: "read-only", tools: ["notion/notion-fetch", "notion/notion-create-pages"] },
+      writeScenario,
+    );
+    expect(calls).toEqual([]);
+    expect(res.summary).toContain("notion/notion-create-pages");
+    expect(res.summary).toContain("Read-only");
+  }, 30_000);
+
+  it("a per-spawn tools list that is all mutating: no child starts, the parent is told", async () => {
+    const { calls, service } = makeParent();
+    const res = await run(service, { access: "read-only", tools: ["notion/notion-create-pages"] }, writeScenario);
+    expect(res.success).toBe(false);
+    expect(res.summary).toContain("not started");
+    expect(res.childId).toBeUndefined();
+    expect(calls).toEqual([]);
+  }, 30_000);
+
+  it("the spawn call cannot loosen a read-only default", async () => {
+    const { calls, service } = makeParent();
+    await run(service, { access: "inherit" }, writeScenario, { subAgentToolPolicy: { access: "read-only" } });
+    expect(calls).toEqual([]);
+  }, 30_000);
+
+  it("unannotated custom tool is excluded; a built-in declared mutating is excluded", async () => {
+    const { calls, service } = makeParent();
+    const scenario: TestTurn[] = [
+      { match: "CUSTOMCHILD", toolCall: { name: "my-tool", args: {} } },
+      { text: "Done." },
+    ];
+    await run(service, { task: "CUSTOMCHILD run it", access: "read-only" }, scenario);
+    expect(calls).toEqual([]);
+  }, 30_000);
+
+  it("spawn handlers pass `access` from the model's arguments, and drop junk values", async () => {
+    const seen: Array<string | undefined> = [];
+    const handlers = makeSpawnHandlers({
+      buildSubAgentTask: (a) => {
+        seen.push(a.access);
+        return Effect.succeed({ subAgentName: a.name, success: true, summary: "", tokensUsed: 0 });
+      },
+    });
+    await Effect.runPromise(handlers.spawnHandler({ task: "t", name: "a", access: "read-only" }));
+    await Effect.runPromise(handlers.spawnHandler({ task: "t", name: "b", access: "root" }));
+    await Effect.runPromise(handlers.spawnAgentsHandler({ tasks: [{ task: "t", name: "c", access: "read-only" }] }));
+    expect(seen).toEqual(["read-only", undefined, "read-only"]);
+  });
+});
+
+describe("charter reaches the child's system prompt", () => {
+  // Scripted `match` guards read the system prompt too: first turn that matches wins.
+  // A child that holds required tools retries a text answer, so the matching
+  // turn repeats: whichever attempt is the final answer still carries `hit`.
+  const probe = (needle: string, hit: string, miss: string): TestTurn[] => [
+    ...Array.from({ length: 8 }, (): TestTurn => ({ match: needle, text: hit })),
+    { text: miss },
+  ];
+
+  it("the child is told its parent, the parent's task and its real (post-filter) tool list", async () => {
+    const { service } = makeParent();
+    const res = await run(
+      service,
+      { access: "read-only" },
+      probe('delegate of parent agent "lead-parent"[\\s\\S]*PARENT_TASK_TEXT[\\s\\S]*Tools you hold: [^\\n]*notion/notion-fetch', "SAW_CHARTER", "NO_CHARTER"),
+    );
+    expect(res.summary).toContain("SAW_CHARTER");
+  }, 30_000);
+
+  it("a tool the access filter removed is not in the child's tool list", async () => {
+    const { service } = makeParent();
+    const needle = "Tools you hold: [^\\n]*notion-create-pages";
+    const filtered = await run(service, { access: "read-only" }, probe(needle, "LEAK", "CLEAN"));
+    expect(filtered.summary).toContain("CLEAN");
+    const open = await run(service, {}, probe(needle, "LEAK", "CLEAN"));
+    expect(open.summary).toContain("LEAK"); // inherit lists it
+  }, 60_000);
+
+  it("the bare directive is gone from the child prompt; the FINAL ANSWER protocol stays", async () => {
+    const { service } = makeParent();
+    const bare = await run(service, {}, probe("You are a focused sub-agent", "BARE", "OK"));
+    expect(bare.summary).toContain("OK");
+    const proto = await run(service, {}, probe("FINAL ANSWER:", "PROTOCOL", "MISSING"));
+    expect(proto.summary).toContain("PROTOCOL");
+  }, 60_000);
+
+  it("a read-only default is stated to the child", async () => {
+    const { service } = makeParent();
+    const policy: SubAgentToolPolicy = { access: "read-only" };
+    const res = await run(service, {}, probe("Your tools are read-only", "SAW_READ_ONLY", "NOT_STATED"), {
+      subAgentToolPolicy: policy,
+    });
+    expect(res.summary).toContain("SAW_READ_ONLY");
+    const open = await run(service, {}, probe("Your tools are read-only", "SAW_READ_ONLY", "NOT_STATED"));
+    expect(open.summary).toContain("NOT_STATED");
+  }, 60_000);
+});
+
+describe("withAgentTool child", () => {
+  const registration = (agent: NonNullable<AgentToolOptions["agent"]>) =>
+    createLocalAgentToolRegistration(
+      { name: "scout", agent },
+      {
+        toolsMod: {
+          createAgentTool: toolsMod.createAgentTool,
+          composeSubAgentDirectivePrompt: toolsMod.composeSubAgentDirectivePrompt,
+          finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
+        },
+        agentId: "lead-id",
+        parentName: "lead-parent",
+        getParentContext: () => undefined,
+      },
+    );
+
+  it("an access level that empties the allowlist turns tools off (never unrestricted)", () => {
+    const options = (access: "inherit" | "read-only", toolsOff: boolean) =>
+      localAgentRuntimeOptions({ name: "S", tools: ["file-write"], access }, {}, { childAgentId: "c", ...(toolsOff ? { toolsOff } : {}) });
+    expect(options("read-only", true).enableTools).toBe(false);
+    expect(options("read-only", true).allowedTools).toBeUndefined();
+    // default: byte-identical to before
+    expect(options("inherit", false).enableTools).toBe(true);
+    expect(options("inherit", false).allowedTools).toEqual(["file-write"]);
+  });
+
+  it("read-only: a per-call mutating tool is dropped and the parent is told; inherit keeps it silently", async () => {
+    const run1 = async (access: "inherit" | "read-only") => {
+      const reg = registration({ name: "Scout", access, tools: ["file-read"] });
+      return (await Effect.runPromise(reg.handler({ input: "look around", tools: ["file-write"] }))) as { summary: string };
+    };
+    expect((await run1("read-only")).summary).toContain("Read-only sub-agent: not given file-write");
+    expect((await run1("inherit")).summary).not.toContain("Read-only");
+  }, 30_000);
+});
+
+describe("config: access keys round-trip", () => {
+  const decode = (input: unknown) =>
+    Schema.decodeUnknownSync(AgentConfigSchema)(input, { errors: "all", onExcessProperty: "error" });
+
+  it("dynamicSubAgents.tools.access and agentTools[].agent.access parse, rebuild and serialize", async () => {
+    const cfg = decode({
+      name: "p",
+      provider: "test",
+      dynamicSubAgents: { tools: { access: "read-only" } },
+      agentTools: [{ name: "scout", agent: { name: "Scout", access: "read-only", tools: ["file-read"] } }],
+    });
+    const out = (await agentConfigToBuilder(cfg)).toConfig();
+    expect(out.dynamicSubAgents).toEqual({ tools: { access: "read-only" } });
+    expect(out.agentTools?.[0]?.agent?.access).toBe("read-only");
+    expect(() => decode(out)).not.toThrow();
+  });
+
+  it("an unknown access level is rejected by the schema", () => {
+    expect(() => decode({ name: "p", provider: "test", dynamicSubAgents: { tools: { access: "write" } } })).toThrow();
+  });
+
+  it("builder accepts access on both openers", () => {
+    const out = ReactiveAgents.create()
+      .withName("p")
+      .withProvider("test")
+      .withDynamicSubAgents({ tools: { access: "read-only" } })
+      .withAgentTool("scout", { name: "Scout", access: "read-only" })
+      .toConfig();
+    expect(out.dynamicSubAgents?.tools?.access).toBe("read-only");
+  });
+});
