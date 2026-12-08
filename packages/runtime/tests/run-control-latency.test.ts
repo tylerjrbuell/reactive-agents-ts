@@ -107,10 +107,17 @@ describe("RunController.onInterruption()", () => {
     for (const verb of ["stop", "terminate"] as const) {
       const ctrl = new RunController(new AbortController());
       const p = interruption(ctrl);
-      const t0 = Date.now();
-      setTimeout(() => (verb === "stop" ? ctrl.stop() : ctrl.terminate()), 20);
+      // Time from the request, not from scheduling the timer: a loaded runner
+      // can delay the timer itself (134ms seen in CI) without the controller
+      // being slow to settle.
+      let requestedAt = 0;
+      setTimeout(() => {
+        requestedAt = Date.now();
+        if (verb === "stop") ctrl.stop();
+        else ctrl.terminate();
+      }, 20);
       expect(await p).toBe(verb);
-      expect(Date.now() - t0).toBeLessThan(100);
+      expect(Date.now() - requestedAt).toBeLessThan(100);
     }
   });
 
