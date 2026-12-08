@@ -194,6 +194,7 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
               )
             : undefined,
           access: parseAccess(obj.access),
+          batchSize: rawTasks.length,
         };
       });
 

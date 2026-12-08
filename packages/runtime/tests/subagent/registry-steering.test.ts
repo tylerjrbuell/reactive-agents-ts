@@ -95,6 +95,10 @@ describe("sub-agent registry and steering", () => {
       const exchanges = await subscribeExchanges(agent);
       const bus: string[] = [];
       await agent.subscribe("UserSteeringApplied" as never, ((e: { runId: string }) => { bus.push(e.runId); }) as never);
+      const started: Array<{ agentId: string; runId?: string; parentRunId?: string }> = [];
+      await agent.subscribe("AgentStarted" as never, ((e: { agentId: string; runId?: string; parentRunId?: string }) => {
+        started.push(e);
+      }) as never);
       holder.handle = agent.runStream("Delegate PARENTMARK work to a sub-agent.");
       const events = await drive(holder.handle);
 
@@ -116,7 +120,11 @@ describe("sub-agent registry and steering", () => {
       expect(completed?._tag === "StreamCompleted" && completed.unconsumedSteering).toBeFalsy();
       expect(bus.length).toBeGreaterThan(0);
       expect(events.some((e) => e._tag === "StreamCompleted" && bus.includes(String(e.taskId)))).toBe(false);
-      expect(seen.childId).toMatch(/^child-worker-/);
+      // The registry id IS the child's run id: `<parent.runId>.<name>-<8hex>`, the one its
+      // AgentStarted carries as `runId` (and its own children's `parentRunId`).
+      expect(seen.childId).toMatch(/^[^.\s]+\.worker-[0-9a-f]{8}$/);
+      expect(started.find((s) => s.agentId.includes("worker"))?.runId).toBe(seen.childId);
+      expect(started.find((s) => s.agentId.includes("worker"))?.parentRunId).toBe(seen.childId?.split(".")[0]);
       // Entry removed on completion; a late steer is refused.
       expect(holder.handle.children()).toEqual([]);
       expect(holder.handle.child(seen.childId ?? "")).toBeUndefined();
@@ -195,7 +203,7 @@ describe("startSubAgentTask: the spawn background primitive", () => {
     ).pipe(withRunScope(ctx, bindRun(childAgentsSlot, registry)));
     const out = await Effect.runPromise(program);
     expect(out.live).toEqual(["bgjob"]);
-    expect(out.id).toMatch(/^child-bgjob-/);
+    expect(out.id).toMatch(/^parent-task\.bgjob-[0-9a-f]{8}$/);
     expect(out.handleId).toBe(out.id);
     expect(out.result.childId).toBe(out.id);
     expect(out.result.subAgentName).toBe("bgjob");
@@ -229,11 +237,12 @@ describe("startChildRun: the background primitive", () => {
           name: "bg",
           task: "background work",
           taskId: "child-task",
-          context: { ...ctx, depth: 1, agentId: "bg" },
+          context: { ...ctx, depth: 1, agentId: "bg", runId: "parent-task.bg-0a1b2c3d" },
           effect: Effect.sleep("30 millis").pipe(Effect.as("child value")),
         });
         const whileRunning = registry.list().map((c) => c.name);
         const handle = registry.get(started.id);
+        expect(started.id).toBe("parent-task.bg-0a1b2c3d");
         const value = yield* started.fiber.await;
         return { whileRunning, hadHandle: handle !== undefined, value, after: registry.list(), gone: registry.get(started.id) };
       }),

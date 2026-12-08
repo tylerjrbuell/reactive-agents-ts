@@ -9,9 +9,10 @@
  * the blocking behavior awaits the fiber; a background caller keeps the handle.
  *
  * The child's controller still honors its parent's: a parent stop, terminate
- * or pause reaches the child through {@link makeChildController}, and the
- * parent's durable hooks stay the ones the child's kernel calls, exactly as
- * when the child shared the parent's controller.
+ * or pause reaches the child through {@link makeChildController}. The
+ * parent's durable hooks are NOT the child's: a child never writes the
+ * parent's checkpoints or tool-effect journal. The registry id is the child's
+ * RunContext `runId`, so it matches the run tree's ids.
  */
 import { Effect, type Fiber, type Scope } from "effect";
 import { EventBus, type RunContext, type RunControllerLike, type RunControlKind } from "@reactive-agents/core";
@@ -37,16 +38,9 @@ export const makeChildController = (
     // The child's own verbs first (a pause blocks here), then the parent's.
     checkpoint: async () => (await own.checkpoint()) ?? (await parent?.checkpoint()),
     signal,
-    // Durable hooks stay the parent's, and absent when the parent has none.
-    get onCheckpoint() {
-      return parent?.onCheckpoint?.bind(parent);
-    },
-    get onToolEffectStart() {
-      return parent?.onToolEffectStart?.bind(parent);
-    },
-    get onToolEffectEnd() {
-      return parent?.onToolEffectEnd?.bind(parent);
-    },
+    // No durable hooks (`onCheckpoint`, `onToolEffect*`): they persist the
+    // PARENT run's state under its run id, and a child's own state would
+    // overwrite it. The child's work reaches the parent as a tool result.
     noteCheckpoint: (snapshot, iteration) => {
       own.noteCheckpoint(snapshot, iteration);
       parent?.noteCheckpoint?.(snapshot, iteration);
@@ -95,7 +89,8 @@ export const startChildRun = <A, E, R>(
     const registry = yield* getRunSlot(childAgentsSlot);
     const parent = yield* getRunSlot(runControllerSlot);
     const { own, controller } = makeChildController(parent);
-    const { handle, release } = registry.register({ name: spec.name, task: spec.task, controller: own });
+    // The registry id IS the child's run id, so handle.child(id) correlates with run-tree events.
+    const { handle, release } = registry.register({ id: spec.context.runId, name: spec.name, task: spec.task, controller: own });
     const bus = yield* Effect.serviceOption(EventBus);
     const eb: EbLike | null = bus._tag === "Some" ? (bus.value as EbLike) : null;
     // The child's control and steering timeline go on the bus under its task id,

@@ -3,7 +3,7 @@
  *
  * A run owns one {@link ChildAgents} registry. Every sub-agent it starts
  * (`spawn-agent`, `spawn-agents`, `.withAgentTool()`) registers its own
- * {@link RunController} here under a stable child id and is removed when it
+ * {@link RunController} here under its RunContext `runId` and is removed when it
  * ends. The registry is the run's: `RunHandle.children()` / `child(id)` read
  * the one the run's handle owns, so only the spawning run can reach its
  * children (a different run, or a child's own children, hold other registries).
@@ -18,7 +18,11 @@ import type { RunController, RunStatus } from "./run-controller.js";
 
 /** What `RunHandle.children()` reports about one live sub-agent. */
 export interface ChildAgentInfo {
-  /** Stable id of this child within its parent run. */
+  /**
+   * Id of this child: its RunContext `runId` (`<parent.runId>.<name>-<8hex>`),
+   * the same id `AgentStarted`/`AgentCompleted` carry as `parentRunId` for its
+   * own children, so the registry correlates with the run tree.
+   */
   readonly id: string;
   /** The name the child was spawned under. */
   readonly name: string;
@@ -52,6 +56,8 @@ export interface ChildAgentHandle extends Omit<ChildAgentInfo, "status"> {
 export interface ChildAgents {
   /** Track a live child; returns its handle and its (idempotent) release. */
   readonly register: (entry: {
+    /** The child's RunContext `runId` (minted by `childContext`); becomes the registry id. */
+    readonly id: string;
     readonly name: string;
     readonly task: string;
     readonly controller: RunController;
@@ -66,8 +72,7 @@ export interface ChildAgents {
 export const makeChildAgents = (): ChildAgents => {
   const live = new Map<string, ChildAgentHandle>();
   return {
-    register: ({ name, task, controller }) => {
-      const id = `child-${name}-${crypto.randomUUID().slice(0, 8)}`;
+    register: ({ id, name, task, controller }) => {
       const startedAt = Date.now();
       const handle: ChildAgentHandle = {
         id,

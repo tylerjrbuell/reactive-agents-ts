@@ -132,6 +132,8 @@ export interface SubAgentTaskArgs {
   model?: string;
   /** Spawn call's access request; only tightens the developer default (sub-agent-access.ts). */
   access?: SubAgentToolAccess;
+  /** Children spawned together by one `spawn-agents` call; each gets 1/n of a strict budget. */
+  batchSize?: number;
 }
 
 /** Tool definition shape proxied from the parent's ToolService (MCP or the parent's own tools). */
@@ -194,6 +196,8 @@ export interface SubAgentExecutorDeps extends ParentSafetyRails {
   readonly parentModel: string | undefined;
   /** The spawning agent's name, shown to the child in its charter (falls back to `parentAgentId`). */
   readonly parentName?: string;
+  /** `.withDynamicSubAgents({ charter })`: `false` = the pre-charter prompt. */
+  readonly charter?: boolean;
   /** `.withDynamicSubAgents({ model })`: the model a child runs on when the spawn call names none. */
   readonly subAgentModel?: string;
   /** `.withDynamicSubAgents({ allowedModels })`: models the parent's LLM may pick; children that sub-delegate get the same list. */
@@ -473,7 +477,7 @@ export const startSubAgentTask = (
         return refused(toolsMod.subAgentDepthRefusal(t.name, maxDepth));
       }
       // Strict parent ceiling: the child runs under what the run has left, or is refused.
-      const childBudget = yield* resolveChildBudget(deps.parentBudgetLimits);
+      const childBudget = yield* resolveChildBudget(deps.parentBudgetLimits, t.batchSize);
       if (childBudget.refusal !== undefined) return refused(refusedSpawnResult(t.name, childBudget.refusal));
       const childCtx = childContext(spawningCtx, t.name);
       // Lineage for the rolled-up dashboard: every descendant records into the
@@ -670,6 +674,7 @@ export const startSubAgentTask = (
           access,
           steerable: true,
           parentCtx: getParentContext(),
+          charter: deps.charter,
         }),
         t.name,
       );

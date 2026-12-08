@@ -101,6 +101,8 @@ export interface LocalAgentToolDeps extends ParentSafetyRails {
   readonly agentId: string;
   /** The parent agent's name; the child's charter calls its parent by it (falls back to `agentId`). */
   readonly parentName?: string;
+  /** `.withDynamicSubAgents({ charter })`: `false` = the pre-charter prompt. */
+  readonly charter?: boolean;
   /** Lazy reader for the parent's execution context (forwarded to the sub-agent). */
   readonly getParentContext: () => ParentContext | undefined;
   /**
@@ -342,6 +344,7 @@ export const createLocalAgentToolRegistration = (
             steerable: true,
             configSystemPrompt: interpolatedSystemPrompt,
             parentCtx: getParentContext(),
+            charter: deps.charter,
           }),
           subName,
         );

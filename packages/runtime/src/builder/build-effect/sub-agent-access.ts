@@ -20,6 +20,7 @@ import {
   buildParentContextPrefix,
   buildSubAgentCharter,
   builtinTools,
+  composeSubAgentDirectivePrompt,
   filterToolsByAccess,
   type ParentContext,
   type SubAgentCharterInput,
@@ -124,6 +125,13 @@ export interface CharterPromptInput extends Omit<SubAgentCharterInput, "parentTa
   /** The sub-agent config's own system prompt, appended last. */
   readonly configSystemPrompt?: string;
   readonly parentCtx?: ParentContext;
+  /**
+   * `false` (`.withDynamicSubAgents({ charter: false })`): the pre-charter
+   * prompt, byte-identical (`SUB_AGENT_DIRECTIVE`, parent-context block,
+   * config prompt). Anything else: the charter. Exists so an A/B arm can
+   * switch the charter off.
+   */
+  readonly charter?: boolean;
 }
 
 /**
@@ -134,13 +142,15 @@ export interface CharterPromptInput extends Omit<SubAgentCharterInput, "parentTa
  * missing one reads as not stated.
  */
 export const composeCharterPrompt = (input: CharterPromptInput): string =>
-  [
-    buildSubAgentCharter({
-      ...input,
-      parentTask: input.parentCtx?.taskDescription?.slice(0, PARENT_TASK_CHARS) || "(not stated)",
-    }),
-    buildParentContextPrefix(input.parentCtx),
-    input.configSystemPrompt ?? "",
-  ]
-    .filter((p) => p.length > 0)
-    .join("\n\n");
+  input.charter === false
+    ? composeSubAgentDirectivePrompt(input.configSystemPrompt, input.parentCtx)
+    : [
+        buildSubAgentCharter({
+          ...input,
+          parentTask: input.parentCtx?.taskDescription?.slice(0, PARENT_TASK_CHARS) || "(not stated)",
+        }),
+        buildParentContextPrefix(input.parentCtx),
+        input.configSystemPrompt ?? "",
+      ]
+        .filter((p) => p.length > 0)
+        .join("\n\n");

@@ -167,6 +167,7 @@ export const buildToolMcpRegistrations = (
               },
               agentId: deps.agentId,
               ...(deps.parentName !== undefined ? { parentName: deps.parentName } : {}),
+              ...(deps.dynamicSubAgentOptions?.charter !== undefined ? { charter: deps.dynamicSubAgentOptions.charter } : {}),
               getParentContext: deps.getParentContext,
               parentScratchpadWriter: deps.parentScratchpadWriter,
               ...parentRails,
@@ -216,6 +217,7 @@ export const buildToolMcpRegistrations = (
               parentProvider: deps.parentProvider,
               parentModel: deps.parentModel,
               ...(deps.parentName !== undefined ? { parentName: deps.parentName } : {}),
+              ...(deps.dynamicSubAgentOptions?.charter !== undefined ? { charter: deps.dynamicSubAgentOptions.charter } : {}),
               ...(deps.dynamicSubAgentOptions?.model !== undefined
                 ? { subAgentModel: deps.dynamicSubAgentOptions.model }
                 : {}),

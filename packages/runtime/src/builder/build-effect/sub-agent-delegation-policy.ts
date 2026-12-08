@@ -50,6 +50,12 @@ export interface DynamicSubAgentOptions {
   allowedModels?: readonly string[];
   /** Tool access for sub-agents. */
   tools?: SubAgentToolPolicy;
+  /**
+   * Open each child's system prompt with the delegate charter (default `true`).
+   * `false` restores the bare sub-agent directive, byte-identical to before the
+   * charter existed. Applies to `spawn-agent(s)` and `.withAgentTool()` children.
+   */
+  charter?: boolean;
 }
 
 /** True when a name is permitted by the policy. */
