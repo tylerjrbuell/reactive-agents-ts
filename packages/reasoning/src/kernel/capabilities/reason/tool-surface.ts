@@ -40,7 +40,7 @@
  */
 
 import { filterToolsByRelevance, rankToolsByRelevance, type ToolSchema } from "../attend/tool-formatting.js";
-import { META_TOOLS as META_TOOL_SET, isDelegationTool } from "../../state/kernel-constants.js";
+import { DELEGATION_COMPANION, META_TOOLS as META_TOOL_SET, isDelegationTool } from "../../state/kernel-constants.js";
 import type { ResolvedHarness } from "../../../harness-config.js";
 import { classifyToolProvenance } from "./wire-facts.js";
 import {
@@ -169,9 +169,6 @@ export function computePromptSchemas(opts: {
   }
   return promptSchemas;
 }
-
-/** The tool that rides with any delegation tool on the surface (see the companion rule in `resolveToolSurface`). */
-const DELEGATION_COMPANION = "manage-agents";
 
 /**
  * Delegation companion rule, the one definition: the `manage-agents` schema(s)

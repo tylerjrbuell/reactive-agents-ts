@@ -11,12 +11,11 @@ import { compressToolResult, type CompressResult } from "../attend/tool-formatti
  * success, its failed children reach the parent through the child envelopes.
  */
 export function delegationChildFailed(value: unknown): boolean {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const payload = value as { subAgentName?: unknown; success?: unknown; results?: unknown };
-  if (Array.isArray(payload.results)) {
-    return payload.results.length > 0 && payload.results.every(delegationChildFailed);
+  if (!isRecord(value)) return false;
+  if (Array.isArray(value.results)) {
+    return value.results.length > 0 && value.results.every(delegationChildFailed);
   }
-  return typeof payload.subAgentName === "string" && payload.success === false;
+  return typeof value.subAgentName === "string" && value.success === false;
 }
 
 /** Rough chars-per-token ratio used to turn a token window into a char budget. */
@@ -89,8 +88,10 @@ function allot(lengths: readonly number[], cap: number): number[] {
 export function delegationResultForDisplay(raw: unknown, cap: number): string | undefined {
   const batch = isRecord(raw) && Array.isArray(raw.results) && raw.results.length > 0 && raw.results.every(isChildResult);
   if (!batch && !isChildResult(raw)) return undefined;
-  const shown = subAgentResultForDisplay(raw) as Record<string, unknown>;
-  const children = (batch ? shown.results : [shown]) as Array<Record<string, unknown> & { summary: string }>;
+  const shown = subAgentResultForDisplay(raw);
+  const shownRecord = isRecord(shown) ? shown : {};
+  // Stripping only removes ledger carriers, so every child still passes the guard.
+  const children = (batch ? (Array.isArray(shownRecord.results) ? shownRecord.results : []) : [shown]).filter(isChildResult);
   const room = allot(children.map((c) => c.summary.length), cap);
   const rendered = children.map((c, i) =>
     renderChildResult(
@@ -101,7 +102,7 @@ export function delegationResultForDisplay(raw: unknown, cap: number): string | 
     ),
   );
   if (!batch) return rendered[0];
-  return [typeof shown.summary === "string" ? shown.summary : undefined, ...rendered].filter((s) => s !== undefined).join("\n\n");
+  return [typeof shownRecord.summary === "string" ? shownRecord.summary : undefined, ...rendered].filter((s) => s !== undefined).join("\n\n");
 }
 
 /**

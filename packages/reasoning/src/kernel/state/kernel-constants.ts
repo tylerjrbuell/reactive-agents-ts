@@ -68,6 +68,9 @@ export {
   scoresEntropyInline,
 } from "@reactive-agents/core";
 
+/** The tool that rides with any delegation tool on the surface (the companion rule in `resolveToolSurface`). */
+export const DELEGATION_COMPANION = "manage-agents";
+
 /** Returns true when the tool is a delegation adapter (spawn-agent, spawn-agents, agent-*). */
 export function isDelegationTool(toolName: string): boolean {
   return toolName === "spawn-agent" || toolName === "spawn-agents" || toolName.startsWith("agent-");

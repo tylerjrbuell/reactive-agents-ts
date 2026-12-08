@@ -32,6 +32,9 @@ import { HARNESS_STATUS_LABEL, joinRequestTail } from "../../src/kernel/state/gu
 import { appendEntries, type LedgerEntryInput } from "../../src/kernel/ledger/run-ledger.js";
 import type { RunContract } from "../../src/kernel/contract/run-contract.js";
 import { executeReactive } from "../../src/strategies/reactive.js";
+import { reactKernel } from "../../src/kernel/loop/react-kernel.js";
+import { runPass } from "../../src/kernel/loop/run-pass.js";
+import type { KernelInput } from "../../src/kernel/state/kernel-state.js";
 import { defaultReasoningConfig } from "../../src/types/config.js";
 import { provideTestEnvelope } from "../../src/kernel/envelope/run-envelope.js";
 import { mockToolServiceLayer } from "../../src/testing/tool-service-mock.js";
@@ -110,7 +113,7 @@ describe("1: joinRequestTail folds the Guidance message into a labelled tail (on
       { role: "user", content: "Fix the build." },
       { role: "user", content: `${HARNESS_STATUS_LABEL}\nOutstanding requirements:\n- [tool:file-write] call the \`file-write\` tool` },
     ];
-    const out = joinRequestTail(thread, [guidance]);
+    const out = joinRequestTail(thread, [guidance]).messages;
     expect(out).toHaveLength(2);
     const last = out[1]!.content as string;
     expect(count(last)).toBe(1);
@@ -120,7 +123,7 @@ describe("1: joinRequestTail folds the Guidance message into a labelled tail (on
 
   it("tail merged into the task message: Guidance joins that message, labelled once", () => {
     const thread: LLMMessage[] = [{ role: "user", content: `Fix the build.\n\n${HARNESS_STATUS_LABEL}\nOutstanding requirements:\n- [answer] produce a substantive answer` }];
-    const out = joinRequestTail(thread, [guidance]);
+    const out = joinRequestTail(thread, [guidance]).messages;
     expect(out).toHaveLength(1);
     expect(count(out[0]!.content as string)).toBe(1);
     expect((out[0]!.content as string).startsWith("Fix the build.")).toBe(true);
@@ -128,9 +131,29 @@ describe("1: joinRequestTail folds the Guidance message into a labelled tail (on
 
   it("no labelled tail (thread ends with a tool result): Guidance is its own labelled message", () => {
     const thread: LLMMessage[] = [{ role: "user", content: "Fix the build." }, { role: "tool", toolCallId: "c1", toolName: "file-read", content: "ok" }];
-    const out = joinRequestTail(thread, [guidance]);
+    const out = joinRequestTail(thread, [guidance]).messages;
     expect(out).toHaveLength(3);
     expect(out[2]).toEqual(guidance);
+  });
+
+  it("a user message that only quotes the label mid-line does not count as a labelled tail", () => {
+    const thread: LLMMessage[] = [{ role: "user", content: `Explain what "${HARNESS_STATUS_LABEL}" means in this log.` }];
+    const joined = joinRequestTail(thread, [guidance]);
+    expect(joined.folded).toBe(false);
+    expect(joined.messages).toHaveLength(2);
+    expect(joined.messages[1]).toEqual(guidance);
+  });
+
+  it("`folded` reports the fold the messages carry (attribution reads the wire decision)", () => {
+    const labelled: LLMMessage[] = [{ role: "user", content: `Fix it.\n\n${HARNESS_STATUS_LABEL}\nOutstanding requirements:\n- [answer] x` }];
+    const folded = joinRequestTail(labelled, [guidance]);
+    expect(folded.folded).toBe(true);
+    // The bytes sent for the guidance are the folded message tail: blank line, then the unlabelled body.
+    const sent = `\n\n${(guidance.content as string).slice(HARNESS_STATUS_LABEL.length + 1)}`;
+    expect((folded.messages[0]!.content as string).endsWith(sent)).toBe(true);
+    const unfolded = joinRequestTail([{ role: "user", content: "Fix it." }], [guidance]);
+    expect(unfolded.folded).toBe(false);
+    expect(unfolded.messages[1]!.content).toBe(guidance.content);
   });
 });
 
@@ -176,5 +199,45 @@ describe("1: the Guidance block on the wire is labelled as harness status", () =
       expect(messages.slice(0, -1).some((m) => messageContentToString(m.content).includes(HARNESS_STATUS_LABEL))).toBe(false);
       expect(TRACE_CONSUMER.test(text)).toBe(true);
     }
+  });
+
+  it("the guidance bytes attributed (guidanceCost.chars) equal the bytes on the wire, folded or not", async () => {
+    const rh = new RegistrationHarness();
+    rh.on("prompt.guidance", () => GUIDANCE);
+    const inner = TestLLMService([{ toolCall: { name: "web-search", args: { query: "x" } } }, { text: "FINAL ANSWER: done" }]);
+    const captured: Array<readonly LLMMessage[]> = [];
+    const llm = Layer.succeed(LLMService, LLMService.of({
+      ...inner,
+      stream: (request) => {
+        captured.push(request.messages);
+        return inner.stream(request) as Effect.Effect<Stream.Stream<StreamEvent, LLMErrors>, LLMErrors>;
+      },
+    }));
+    const tools = mockToolServiceLayer({
+      execute: () => Effect.succeed({ success: true, result: { results: [{ title: "hit", url: "https://example.com", content: "data" }] } }),
+      getTool: (name: string) => Effect.succeed({ name, description: "t", parameters: [{ name: "query", type: "string", required: true }] }),
+    });
+    const pass = await Effect.runPromise(
+      runPass(
+        reactKernel,
+        {
+          task: "search and finish",
+          requiredTools: ["web-search"],
+          availableToolSchemas: [TOOL_SCHEMA],
+          harnessPipeline: new HarnessPipeline(rh._collected),
+        } as KernelInput,
+        { maxIterations: 4, strategy: "reactive", kernelType: "react", taskId: "guidance-wire" },
+      ).pipe(Effect.provide(Layer.merge(llm, tools)), provideTestEnvelope),
+    );
+    const costs = pass.state.meta.guidanceCost ?? [];
+    expect(costs.length).toBe(captured.length);
+    captured.forEach((messages, i) => {
+      const text = messageContentToString(messages.at(-1)!.content);
+      expect(text.endsWith(GUIDANCE)).toBe(true);
+      const alone = text === `${HARNESS_STATUS_LABEL}\n${GUIDANCE}`;
+      // On the wire: its own labelled message, or a blank line plus the block inside the labelled tail.
+      const wireChars = alone ? text.length : GUIDANCE.length + 2;
+      expect(costs[i]!.chars).toBe(wireChars);
+    });
   });
 });

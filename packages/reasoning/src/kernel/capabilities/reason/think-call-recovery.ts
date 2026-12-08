@@ -356,7 +356,7 @@ export function callThinkWithRecovery(params: ThinkCallParams) {
         ledger.shrinkSpent = true;
         const overflow = contextOverflowOf(stream.cause) ?? UNSTATED_OVERFLOW;
         const window = overflowRetryWindow(context.profile, overflow, failure.errorClass);
-        messagesForRequest = joinRequestTail(params.reproject(window), params.requestTail);
+        messagesForRequest = joinRequestTail(params.reproject(window), params.requestTail).messages;
         compaction = {
           ...overflow,
           retryWindow: window,

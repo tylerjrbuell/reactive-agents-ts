@@ -273,10 +273,17 @@ export const asHarnessStatus = (text: string): string => `${HARNESS_STATUS_LABEL
 
 const LABEL_LINE = `${HARNESS_STATUS_LABEL}\n`;
 
-/** True when `thread` ends with a user message that already carries the harness-status label (the request tail). */
+/**
+ * True when `thread` ends with a user message that already carries the
+ * harness-status label (the request tail). The label counts only as its own
+ * line (at the start of the message or after a newline), so a task or tool
+ * text that merely quotes it mid-line does not suppress the real label.
+ */
 export const endsWithHarnessStatus = (thread: readonly LLMMessage[]): boolean => {
   const last = thread[thread.length - 1];
-  return last?.role === "user" && messageContentToString(last.content).includes(HARNESS_STATUS_LABEL);
+  if (last?.role !== "user") return false;
+  const text = messageContentToString(last.content);
+  return text.startsWith(LABEL_LINE) || text.includes(`\n${LABEL_LINE}`);
 };
 
 /**
@@ -287,8 +294,13 @@ export const endsWithHarnessStatus = (thread: readonly LLMMessage[]): boolean =>
  * the task message) and the tail opens with a labelled message, that message
  * joins the trailing one without its label. Otherwise the tail is appended as
  * is. Section bytes (`Outstanding requirements:`, `Guidance:`) are unchanged.
+ * `folded` says which happened, so a caller attributing the bytes sent reads
+ * the decision made here instead of recomputing it.
  */
-export function joinRequestTail(thread: readonly LLMMessage[], tail: readonly LLMMessage[]): LLMMessage[] {
+export function joinRequestTail(
+  thread: readonly LLMMessage[],
+  tail: readonly LLMMessage[],
+): { readonly messages: LLMMessage[]; readonly folded: boolean } {
   const [head, ...rest] = tail;
   const last = thread[thread.length - 1];
   if (
@@ -296,13 +308,13 @@ export function joinRequestTail(thread: readonly LLMMessage[], tail: readonly LL
     head.role !== "user" || typeof head.content !== "string" || !head.content.startsWith(LABEL_LINE) ||
     !endsWithHarnessStatus(thread)
   ) {
-    return [...thread, ...tail];
+    return { messages: [...thread, ...tail], folded: false };
   }
   const body = `\n\n${head.content.slice(LABEL_LINE.length)}`;
   const content = typeof last.content === "string"
     ? `${last.content}${body}`
     : [...last.content, { type: "text" as const, text: body }];
-  return [...thread.slice(0, -1), { ...last, content }, ...rest];
+  return { messages: [...thread.slice(0, -1), { ...last, content }, ...rest], folded: true };
 }
 
 /** THE renderer: every guidance kind reaches the model through here. */

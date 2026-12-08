@@ -123,6 +123,19 @@ describe("strict cost ceiling at the kernel think call", () => {
     expect(r.pass.state.meta.strictBudgetRefusal?.reason).toBe("unknown-price-model");
   }, 20000);
 
+  // Pins the `refused` short-circuit in `callThinkWithRecovery` (think-call-recovery.ts):
+  // a refused call is consumed as a refused result, never streamed. Red-on-cut:
+  // dropping that branch makes `llm.stream` run (`sent` gets entries) for both refusals.
+  it("a refused think call never reaches llm.stream (the refused short-circuit holds)", async () => {
+    const nothingFits = await run({ costLimit: 0.00001, strict: true }, PRICED);
+    const unknownPrice = await run({ costLimit: 100, strict: true }, undefined);
+    for (const r of [nothingFits, unknownPrice]) {
+      expect(r.sent).toHaveLength(0);
+      expect(r.pass.state.meta.terminatedBy).toBe("budget_exceeded");
+      expect(r.meter.llmCalls ?? 0).toBe(0);
+    }
+  }, 20000);
+
   it("strict unset: the same tight costLimit sends the request unchanged (non-strict is byte-identical)", async () => {
     const free = await run({ costLimit: 100 }, PRICED);
     const plain = await run({ costLimit: 0.3 }, PRICED);

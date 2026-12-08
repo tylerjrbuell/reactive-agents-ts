@@ -195,6 +195,10 @@ export interface RunBudgetLimits {
    * is each direct strategy call, at the gateway (`gatewayComplete`). It is
    * lowered to fit the remaining allowance, or the run ends `budget_exceeded`.
    * Absent / false = the plain check (spend so far, up to one call over).
+   * A refusal is sticky: once one is recorded (`state.meta.strictBudgetRefusal`
+   * for a kernel call, `meter.strictRefusal` for a direct call), the next
+   * iteration's pre-call check reads it as an exceeded budget and the run ends
+   * `budget_exceeded`; a later call that would have fit does not clear it.
    * See `kernel/loop/strict-call-budget.ts`.
    */
   readonly strict?: boolean;

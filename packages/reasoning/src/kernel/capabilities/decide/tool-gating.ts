@@ -20,7 +20,7 @@
  */
 
 import { shellCallMatchesCommandRules } from "@reactive-agents/tools";
-import { META_TOOLS as META_TOOLS_SET } from "../../../kernel/state/kernel-constants.js";
+import { DELEGATION_COMPANION, META_TOOLS as META_TOOLS_SET } from "../../../kernel/state/kernel-constants.js";
 
 // ── Config / Conflict types ───────────────────────────────────────────────────
 
@@ -127,7 +127,7 @@ export function isParallelBatchSafeTool(name: string): boolean {
   const PARALLEL_SAFE_TOOLS = new Set([
     "spawn-agent",    // single subagent dispatch
     "spawn-agents",   // parallel subagent dispatch
-    "manage-agents",  // list/steer/stop/await the run's own children only; same class as spawn-agent
+    DELEGATION_COMPANION,  // manage-agents: list/steer/stop/await the run's own children only; same class as spawn-agent
     "recall",         // scratchpad read — pure, no side effect
     "find",           // index lookup — pure, no side effect
     // shell-execute is the agent's primary I/O surface. Treating it as

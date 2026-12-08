@@ -7,8 +7,8 @@ import type { KernelPulseConfig } from "../../../types/kernel-meta-tools.js";
  */
 export function applyPulseConfig(response: unknown, config: KernelPulseConfig | undefined): unknown {
   if (!config || typeof response !== "object" || response === null) return response;
-  const shaped: Record<string, unknown> = { ...(response as Record<string, unknown>) };
-  if (config.includeBehavior === false) delete shaped.behavior;
-  if (config.includeControllerDecisions === false) delete shaped.controller;
-  return shaped;
+  const dropped = new Set<string>();
+  if (config.includeBehavior === false) dropped.add("behavior");
+  if (config.includeControllerDecisions === false) dropped.add("controller");
+  return Object.fromEntries(Object.entries(response).filter(([key]) => !dropped.has(key)));
 }

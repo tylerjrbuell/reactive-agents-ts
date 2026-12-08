@@ -21,9 +21,10 @@
  * No meter, no strict ceiling, or a settled meter: the request is returned
  * as-is, so every non-strict run is byte-identical.
  */
-import { Effect, FiberRef } from "effect";
+import { Effect, FiberRef, Schema } from "effect";
 import {
   LLMError,
+  LLMProviderType,
   resolveCapability,
   type CompletionRequest,
   type LLMProvider,
@@ -35,9 +36,16 @@ import { priceStrictCall } from "./strict-call-pricing.js";
 
 type LLMServiceShape = LLMService["Type"];
 
-/** The provider a refused call reports: the typed error needs a real provider name, the test provider reads as custom. */
+const isLLMProvider = Schema.is(LLMProviderType);
+
+/**
+ * The provider a refused call reports. `LLMError.provider` is the closed
+ * `LLMProvider` union, which has no `"test"` member, so the test provider (and
+ * any name outside the union) reads as custom. The pricing lookup above keeps
+ * the raw provider name; only this error field is relabelled.
+ */
 function errorProvider(provider: string | undefined): LLMProvider {
-  return provider === undefined || provider === "test" ? "custom" : (provider as LLMProvider);
+  return provider !== undefined && isLLMProvider(provider) ? provider : "custom";
 }
 
 /**

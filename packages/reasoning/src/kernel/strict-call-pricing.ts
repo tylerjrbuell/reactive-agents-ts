@@ -4,8 +4,8 @@
  *
  * The ONE pricing rule both gates share: the kernel think-call gate
  * (`capabilities/reason/strict-call-gate.ts`, which owns the kernel state writes)
- * and the gateway's direct-call gate (`llm-gateway.ts`, for calls a strategy
- * makes outside the kernel think step). The verdict arithmetic itself is
+ * and the direct-call gate (`direct-call-strict-gate.ts`, which `llm-gateway.ts`
+ * runs for calls a strategy makes outside the kernel think step). The verdict arithmetic itself is
  * `loop/strict-call-budget.ts`; this module only gathers its inputs: the
  * prompt-size estimate and the worst-case rates from the price book.
  *

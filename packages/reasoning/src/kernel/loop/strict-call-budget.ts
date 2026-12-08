@@ -14,8 +14,9 @@
  * - no known price for the model, or earlier spend of unknown price: refuse
  *   (`unknown-price`). A ceiling cannot be stated without a price.
  *
- * Pure arithmetic. The wiring (input estimate, price lookup, state writes) is
- * `capabilities/reason/strict-call-gate.ts`.
+ * Pure arithmetic. The wiring (input estimate, price lookup, refusal write) is
+ * `capabilities/reason/strict-call-gate.ts` for the kernel think call (state)
+ * and `kernel/direct-call-strict-gate.ts` for direct calls (run meter).
  */
 
 /** Fewest output tokens worth a model call; under this the run ends instead. */
@@ -66,8 +67,9 @@ export type StrictCallVerdict =
 
 /**
  * A strict budget's refusal, recorded on `state.meta.strictBudgetRefusal` by
- * the call gate. `budgetSignalOfState` reads it as an exceeded budget, so the
- * next pass's pre-call check ends the run through the Arbitrator
+ * the kernel call gate (or on the run meter's `strictRefusal` by
+ * `direct-call-strict-gate.ts`). `budgetSignalOfState` reads it as an exceeded budget, so the
+ * next iteration's pre-call check ends the run through the Arbitrator
  * (`budget_exceeded`, `BudgetExhausted` published, one termination owner).
  */
 export interface StrictBudgetRefusal {
@@ -106,7 +108,10 @@ export function strictCallVerdict(args: StrictCallArgs): StrictCallVerdict {
   const room = remaining - worstCase(input, 0, rates);
   let affordable = rates.outputPerMillion > 0 ? Math.floor((room * PER_MILLION) / rates.outputPerMillion) : assumed;
   // Floating-point guard: step down until the priced worst case is within the allowance.
-  while (affordable > 0 && worstCase(input, affordable, rates) > remaining) affordable -= 1;
+  // A free output rate has no rounding to correct (the output term is 0), so it skips the loop.
+  if (rates.outputPerMillion > 0) {
+    while (affordable > 0 && worstCase(input, affordable, rates) > remaining) affordable -= 1;
+  }
   if (room < 0 || affordable < MIN_STRICT_OUTPUT_TOKENS) {
     return { kind: "nothing-fits", projectedUsd: spendUsd + worstCase(input, MIN_STRICT_OUTPUT_TOKENS, rates) };
   }

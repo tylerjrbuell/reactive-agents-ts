@@ -54,7 +54,7 @@ import { adapterCalibrationArg, emitCalibrationEffect } from "../../utils/calibr
 import { emitContentPartsDegraded } from "../../utils/content-part-degraded.js";
 import { recordCompactionMarker, recordCompactionNoShrink, recordResultTruncation } from "../../ledger/emit.js";
 import { filterRecallByOverflow, recallGateEnabled } from "./think-guards.js";
-import { LOOP_DETECTED_DEFAULT, asHarnessStatus, endsWithHarnessStatus, guidanceFieldHasText, joinRequestTail, guidanceTurnCost, renderGuidance, type PendingGuidance } from "../../state/guidance-channel.js";
+import { LOOP_DETECTED_DEFAULT, asHarnessStatus, guidanceFieldHasText, joinRequestTail, guidanceTurnCost, renderGuidance, type PendingGuidance } from "../../state/guidance-channel.js";
 import { emitToolRecoveryRendered } from "../reflect/signal-injection.js";
 import { emitPostureApplied, isPlanPosture, planPostureGuidanceParts, registerPostureSignal, stampPostureRendered, toolIndexUniverse } from "../../policy/run-posture.js";
 import { buildPlanProducerContext } from "../../policy/plan-producer-context.js";
@@ -624,10 +624,13 @@ export function handleThinking(
     // turn as the human); `joinRequestTail` folds it into the labelled request
     // tail when the thread ends with one, so a turn carries one label.
     const guidanceTail: LLMMessage[] = guidanceText ? [{ role: "user", content: asHarnessStatus(guidanceText) }] : [];
+    // guidanceText rides as a trailing user-role message on the OUTGOING
+    // request only — conversationMessages (and therefore state.messages)
+    // stays untouched, so guidance never becomes part of persisted
+    // conversation history that gets replayed/compacted/traced.
+    const { messages: messagesForRequest, folded } = joinRequestTail(conversationMessages, guidanceTail);
     // The guidance bytes actually sent: unlabelled (after a blank line) when folded into the tail.
-    const sentGuidance = !guidanceText
-      ? null
-      : endsWithHarnessStatus(conversationMessages) ? `\n\n${guidanceText}` : asHarnessStatus(guidanceText);
+    const sentGuidance = !guidanceText ? null : folded ? `\n\n${guidanceText}` : asHarnessStatus(guidanceText);
     // Guidance accounting (Plan 8 T3): measured and recorded, never enforced.
     const cost = yield* guidanceTurnCost(state.iteration, sentGuidance,
       planPosture || guidanceText !== defaultGuidanceText ? [] : rendered.lines.map((l) => l.kind));
@@ -663,11 +666,6 @@ export function handleThinking(
       }
     }
     const systemPromptWithDriver = parts.join("\n\n");
-    // guidanceText rides as a trailing user-role message on the OUTGOING
-    // request only — conversationMessages (and therefore state.messages)
-    // stays untouched, so guidance never becomes part of persisted
-    // conversation history that gets replayed/compacted/traced.
-    const messagesForRequest: LLMMessage[] = joinRequestTail(conversationMessages, guidanceTail);
 
     // ── Control-plane invariant: the FC array is DOMAIN-ONLY on native-FC ────
     // (2026-08-08-control-plane-vs-meta-tools). A harness-scope tool

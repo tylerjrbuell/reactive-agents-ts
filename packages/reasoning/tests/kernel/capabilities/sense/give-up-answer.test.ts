@@ -80,6 +80,23 @@ describe("isGiveUpAnswer", () => {
     expect(isGiveUpAnswer("You cannot report revenue before the quarter closes.")).toBe(false);
   });
 
+  it("does not flag an honest answer that reports a failed child result as a finding (GH #301 negatives)", () => {
+    // The failure is one finding among delivered results, in its own sentence: not the answer's status.
+    expect(
+      isGiveUpAnswer(
+        "Q3 revenue is $4.2M, from the first sub-agent. The second lookup was unreachable, so the EU split is an estimate.",
+      ),
+    ).toBe(false);
+    expect(
+      isGiveUpAnswer(
+        "Two of three sub-agents returned figures (total 391). One attempt timed out. Its share is excluded from the total.",
+      ),
+    ).toBe(false);
+    // Capability verbs near "answer" without the first-person cannot-deliver shape.
+    expect(isGiveUpAnswer("The report can provide the answer in section 3: 17 times 23 is 391.")).toBe(false);
+    expect(isGiveUpAnswer("Delegation succeeded: the helper did not need retries and returned 391.")).toBe(false);
+  });
+
   it("does not flag real answers", () => {
     expect(isGiveUpAnswer("The capital of France is Paris.")).toBe(false);
     expect(isGiveUpAnswer("You cannot divide by zero.")).toBe(false);

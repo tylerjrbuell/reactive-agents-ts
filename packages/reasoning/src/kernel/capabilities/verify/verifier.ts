@@ -440,16 +440,15 @@ export const defaultVerifier: Verifier = {
       // declared `requiredTools`, enforce. Otherwise, the agent is free to
       // answer from knowledge. The p01b case is preserved because that
       // scenario has explicit `requiredTools: ["search-orders"]`.
-      const META_TOOL_SET = META_TOOLS;
       const requiredDataTools = (ctx.requiredTools ?? []).filter(
-        (t) => !META_TOOL_SET.has(t),
+        (t) => !META_TOOLS.has(t),
       );
       // Severity: failure is `reject` — agent shipped output without any
       // required data tool call, but a retry within the same strategy can
       // recover (model often complies on the next iteration once nudged).
       if (requiredDataTools.length > 0) {
         const used = ctx.toolsUsed ?? new Set<string>();
-        const nonMetaUsed = [...used].filter((t) => !META_TOOL_SET.has(t));
+        const nonMetaUsed = [...used].filter((t) => !META_TOOLS.has(t));
         const tookAction = nonMetaUsed.length > 0;
         checks.push({
           name: "agent-took-action",
@@ -580,7 +579,7 @@ export const defaultVerifier: Verifier = {
       const availableUserToolsList = ctx.availableUserTools ?? [];
       const toolsUsed = ctx.toolsUsed ?? new Set<string>();
       const unusedUserTools = availableUserToolsList.filter(
-        (t) => !META_TOOL_SET.has(t) && !toolsUsed.has(t),
+        (t) => !META_TOOLS.has(t) && !toolsUsed.has(t),
       );
       if (giveUpMatch && unusedUserTools.length > 0) {
         checks.push({
