@@ -11,7 +11,7 @@ import type { RunLedger } from "@reactive-agents/reasoning";
 // helpers are not the sub-agent's "real work".
 
 /** Pull the successful, non-meta tools a sub-agent used from its reasoning steps. */
-export const extractDelegatedToolsUsed = (result: TaskResult): string[] => {
+export const extractDelegatedToolsUsed = (result: { readonly metadata?: unknown }): string[] => {
   const subReasoningSteps = ((
     result.metadata as { reasoningSteps?: unknown }
   ).reasoningSteps ?? []) as Array<{
