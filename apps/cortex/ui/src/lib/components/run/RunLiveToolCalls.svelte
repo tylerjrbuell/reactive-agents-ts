@@ -4,6 +4,7 @@
   // Renders nothing once no call is running or the run has settled.
   import Status from "$lib/components/kit/Status.svelte";
   import { liveToolCalls, type ToolEventLike } from "$lib/live-tool-calls.js";
+  import { subAgentToolLabel } from "$lib/tool-call-label.js";
   import { prettyArgs, previewArgs } from "$lib/stores/chat-timeline.js";
 
   interface Props {
@@ -20,7 +21,7 @@
   <section class="live-calls" data-testid="run-live-tool-calls" aria-label="Tool calls running now">
     {#each calls as call (call.callId)}
       <div class="call">
-        <p class="h"><Status tone="running" label="Running" dotOnly /><span class="tool">{call.toolName}</span></p>
+        <p class="h"><Status tone="running" label="Running" dotOnly /><span class="tool">{subAgentToolLabel(call.toolName, call.args) ?? call.toolName}</span></p>
         {#if call.args !== undefined}
           <details class="args">
             <summary data-testid="run-live-tool-args">{previewArgs(call.args, 120)}</summary>

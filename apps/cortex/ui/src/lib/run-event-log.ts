@@ -9,6 +9,7 @@
  */
 import { controlRowOf } from "@reactive-agents/ui-core";
 import { previewArgs } from "./stores/chat-timeline.js";
+import { subAgentToolLabel } from "./tool-call-label.js";
 
 /** A run event as the log holds it. */
 export interface LogEvent {
@@ -84,7 +85,9 @@ export function eventPreview(e: LogEvent): string {
     case "ToolCallStarted": {
       // The arguments the call started with (core carries them), secrets redacted.
       const args = p.args !== undefined ? previewArgs(p.args, 70) : "";
-      return [str(p.toolName), args || undefined].filter(Boolean).join(" · ");
+      // Sub-agent control calls (`manage-agents`, background spawns) lead with their action or "background".
+      const label = subAgentToolLabel(str(p.toolName), p.args);
+      return [label ?? str(p.toolName), args || undefined].filter(Boolean).join(" · ");
     }
     case "ToolCallCompleted":
       return `${str(p.toolName) ?? "tool"} ${p.success === false ? "failed" : "ok"}${num(p.durationMs) !== undefined ? ` · ${num(p.durationMs)} ms` : ""}`;

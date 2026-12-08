@@ -41,6 +41,9 @@ describe("eventPreview", () => {
     expect(eventPreview(ev("ToolCallCompleted", { toolName: "web-search", success: false }))).toBe("web-search failed");
     expect(eventPreview(ev("ToolCallStarted", { toolName: "shell-execute", args: { command: "sleep 30" } }))).toBe('shell-execute · {"command":"sleep 30"}');
     expect(eventPreview(ev("ToolCallStarted", { toolName: "web-search" }))).toBe("web-search");
+    expect(eventPreview(ev("ToolCallStarted", { toolName: "manage-agents", args: { action: "stop", id: "c-1" } }))).toBe(
+      'manage-agents · stop c-1 · {"action":"stop","id":"c-1"}',
+    );
     expect(eventPreview(ev("ReasoningIterationProgress", { iteration: 2, maxIterations: 6, toolsThisStep: ["a"] }))).toBe("Iteration 2 of 6 · a");
     expect(eventPreview(ev("EntropyScored", { composite: 0.25, trajectory: { shape: "converging" } }))).toBe("η 0.250 · converging");
   });
