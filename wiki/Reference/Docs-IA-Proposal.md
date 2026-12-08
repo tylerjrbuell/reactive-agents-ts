@@ -331,6 +331,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/guides/messaging-channels/webhook/` | new | self | Build > Connect > Messaging Channels | WebhookChannelAdapter, fail-closed signing |
 | `/guides/migrating-from-langchain/` | keep | self | Compare and migrate | add dated corrections-welcome footer |
 | `/guides/multimodal/` | keep | self | Build > Capabilities |  |
+| `/guides/ollama-tool-calling-not-working/` | new | self | Build > Models | how-to for the search "Ollama tool calling not working" (2026-12-08); links rax diagnose and the local-models guide |
 | `/guides/plan-then-execute/` | rename | self | Build > Capabilities | not in the sidebar today; retitle "Plan review: plan first, then execute" to end the name clash with the plan-execute-reflect strategy |
 | `/guides/playground/` | keep | self | Start here |  |
 | `/guides/production-checklist/` | keep | self | Run in production > Deploy | absorbs cookbook/production-deployment; first item of Run in production |
