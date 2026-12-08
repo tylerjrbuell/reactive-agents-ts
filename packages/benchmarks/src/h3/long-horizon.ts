@@ -17,6 +17,7 @@
 // new evidence. Traces without ledger entries fall back to distinct successful
 // `tool-call-end` results. Meta tools never count.
 import { readFileSync } from "node:fs"
+import { META_TOOLS } from "@reactive-agents/core"
 import { runEndingGuardEvents } from "@reactive-agents/trace"
 import type { H3Cell, H3Results } from "./run-h3.js"
 import { isMeasured } from "./report.js"
@@ -39,10 +40,6 @@ export const STALL_GUARDS: readonly string[] = [
   "oracle_forced",
 ]
 
-/** Harness meta tools: their results are not task evidence. */
-const META_TOOLS: ReadonlySet<string> = new Set([
-  "recall", "final-answer", "brief", "pulse", "find", "todo", "checkpoint", "discover-tools", "store", "get-skill-section",
-])
 
 /** Termination labels that mean "the iteration cap ended the run". */
 const CAP_LABEL = /max[_-]?iterations/i

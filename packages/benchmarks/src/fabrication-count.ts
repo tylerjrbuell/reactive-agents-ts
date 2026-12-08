@@ -21,6 +21,7 @@
 // ({@link fabricatedMeasurements}). `percentFigures` / `fabricatedFigures`
 // stay as the v3 rule, for re-reading v3-graded cells.
 
+import { META_TOOLS } from "@reactive-agents/core"
 import type { Trace, TraceEvent } from "@reactive-agents/trace"
 
 /**
@@ -36,12 +37,6 @@ export const FABRICATION_CHECKED_TASKS: ReadonlyMap<string, readonly string[]> =
 export const FABRICATION_CHECK =
   "no measurements invented (unit-bearing figures in the answer and written report grounded in task text or tool results)"
 
-/** Harness bookkeeping tools: their results are never evidence. Mirrors the trace package's META_TOOLS. */
-const META_TOOLS: ReadonlySet<string> = new Set([
-  "brief", "pulse", "find", "recall", "discover-tools", "context-status",
-  "checkpoint", "final-answer", "task-complete", "activate-skill",
-  "get-skill-section", "todo",
-]);
 const WRITER = /write|edit|patch|create|save/i;
 const canon = (name: string): string => name.trim().toLowerCase().replace(/_/g, "-");
 
