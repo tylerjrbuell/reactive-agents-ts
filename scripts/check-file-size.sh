@@ -239,6 +239,7 @@ GIANT_BAR=1000
 # 2026-12-07 llm-provider local.ts 1078->1072: SHRINK by proxy support (Ollama signal-fetch wrapper moved to providers/proxy-fetch.ts ollamaSdkFetch).
 # 2026-12-08 strict cost ceiling: kernel-state.ts 1257->1249 (three inline budget-limit shapes replaced by the shared RunBudgetLimits type, which gains `strict`; +1 strictBudgetRefusal meta field).
 # 2026-12-07 sub-agent model and tool policy: builder.ts 2194->2192 (withDynamicSubAgents options typed as the shared DynamicSubAgentOptions instead of an inline shape).
+# 2026-12-08 strict cost ceiling (runtime): types.ts 1016->1015 (budgetLimits JSDoc condensed; +1 `strict` schema field), runtime-types.ts 1065->1064 (EventBus JSDoc condensed; +2 light-runtime fields); builder.ts, runtime.ts unchanged (comments condensed to offset the new field/layer/options).
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1834"
   "runtime/src/chat/engine.ts:654"
@@ -260,9 +261,9 @@ SIZE_BASELINE=(
   "reasoning/src/strategies/reflexion.ts:849"
   "tools/src/mcp/mcp-client.ts:1111"
   "reasoning/src/strategies/tree-of-thought.ts:904"
-  "runtime/src/runtime-types.ts:1065"
+  "runtime/src/runtime-types.ts:1064"
   "tools/src/skills/shell-execution.ts:565"
-  "runtime/src/types.ts:1016"
+  "runtime/src/types.ts:1015"
   "observability/src/exporters/console-exporter.ts:1042"
   "reasoning/src/kernel/capabilities/reason/dispatch-think-response.ts:577"
 )

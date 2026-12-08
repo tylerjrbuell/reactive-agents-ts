@@ -32,6 +32,7 @@ import type { ToolParameter } from "@reactive-agents/tools";
 import { ObservabilityService, ChildDashboardRegistry } from "@reactive-agents/observability";
 
 import { buildSubAgentLogPrefix } from "./log-prefix.js";
+import { resolveChildBudget } from "./sub-agent-strict-budget.js";
 import { makeChildSpendProbe, foldChildMeter, spendOfChildResult, failedChildSpend } from "./child-spend-probe.js";
 import {
   resolveSubAgentToolNames,
@@ -146,6 +147,10 @@ export interface ParentSafetyRails {
   readonly parentGrounding?: import("../types.js").GroundingOptions;
   /** Parent's approval policy (coerced to block in the child, see buildLightRuntimeConfig). */
   readonly parentApprovalPolicy?: import("../types.js").ApprovalPolicyConfig;
+  /** Parent's user prices (`withModelPricing` / dynamic pricing): a strict child must price its calls the same. */
+  readonly parentPricingRegistry?: LightRuntimeOptions["pricingRegistry"];
+  /** The spawning agent's own run budget: a strict ceiling in it caps each child (sub-agent-strict-budget.ts). */
+  readonly parentBudgetLimits?: LightRuntimeOptions["budgetLimits"];
 }
 
 /**
@@ -155,7 +160,8 @@ export interface ParentSafetyRails {
  */
 export const inheritedSafetyRails = (
   rails: ParentSafetyRails,
-): Pick<LightRuntimeOptions, "taskContract" | "fabricationGuard" | "grounding" | "approvalPolicy"> => ({
+): Pick<LightRuntimeOptions, "taskContract" | "fabricationGuard" | "grounding" | "approvalPolicy" | "pricingRegistry"> => ({
+  ...(rails.parentPricingRegistry !== undefined ? { pricingRegistry: rails.parentPricingRegistry } : {}),
   ...(rails.parentTaskContract !== undefined ? { taskContract: rails.parentTaskContract } : {}),
   ...(rails.parentFabricationGuard !== undefined ? { fabricationGuard: rails.parentFabricationGuard } : {}),
   ...(rails.parentGrounding !== undefined ? { grounding: rails.parentGrounding } : {}),
@@ -422,6 +428,9 @@ export const buildSubAgentTask = (
         // Refusal is an observation the model can route around, never a throw.
         return toolsMod.subAgentDepthRefusal(t.name, maxDepth);
       }
+      // Strict parent ceiling: the child runs under what the run has left, or is refused.
+      const childBudget = yield* resolveChildBudget(deps.parentBudgetLimits);
+      if (childBudget.refusal !== undefined) return refusedSpawnResult(t.name, childBudget.refusal);
       const childCtx = childContext(spawningCtx, t.name);
       // Lineage for the rolled-up dashboard: every descendant records into the
       // SAME flat, root-level registry (see run-registry.ts), so without this
@@ -673,6 +682,7 @@ export const buildSubAgentTask = (
         //    Approval is coerced to block INSIDE createLightRuntime (no durable
         //    store here → detach would strand the child).
         ...inheritedSafetyRails(deps),
+        ...(childBudget.budgetLimits !== undefined ? { budgetLimits: childBudget.budgetLimits } : {}),
         ...(parentMaxCallsPerTool !== undefined ? { maxCallsPerTool: parentMaxCallsPerTool } : {}),
       });
 
@@ -748,7 +758,7 @@ export const buildSubAgentTask = (
             // Same `allowedModels` as the parent: the model list is one policy.
             const childHandlers = makeSpawnHandlers({
               buildSubAgentTask: (childArgs, childShared) =>
-                buildSubAgentTask(childArgs, deps, childShared),
+                buildSubAgentTask(childArgs, { ...deps, parentBudgetLimits: childBudget.budgetLimits }, childShared),
               ...(allowedModels !== undefined ? { allowedModels } : {}),
             });
             if (childSpawnToolNames.includes("spawn-agent")) {

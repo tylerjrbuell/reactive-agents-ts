@@ -695,6 +695,8 @@ export const BudgetConfigSchema = Schema.Struct({
   tokenLimit: Schema.optional(Schema.Number),
   costLimit: Schema.optional(Schema.Number),
   warningRatio: Schema.optional(Schema.Number),
+  /** Strict cost ceiling: price each call before it runs (needs `costLimit`). */
+  strict: Schema.optional(Schema.Boolean),
 });
 
 /**

@@ -317,7 +317,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
   },
   outputSchemaOptions: { mode: "grounded", onParseFail: "throw", abstainBelow: 0.4 },
   requiredTools: { tools: ["file-write"], adaptive: true, maxRetries: 2 },
-  budget: { tokenLimit: 100_000, costLimit: 5, warningRatio: 0.75 },
+  budget: { tokenLimit: 100_000, costLimit: 5, warningRatio: 0.75, strict: true },
   circuitBreaker: { failureThreshold: 4, cooldownMs: 20_000, halfOpenRequests: 2 },
   rateLimiting: { requestsPerMinute: 30, tokensPerMinute: 50_000, maxConcurrent: 5 },
   skillPersistence: true,

@@ -54,6 +54,8 @@ export interface RunBudgetArmLimits {
   readonly tokenLimit?: number;
   readonly costLimit?: number;
   readonly warningRatio?: number;
+  /** Strict cost ceiling (see `BudgetLimits.strict`); carried to the kernel with the limits. */
+  readonly strict?: boolean;
 }
 
 /**
@@ -70,8 +72,7 @@ export const armRunBudget = <T extends { readonly id: unknown; readonly agentId?
   budgetLimits: RunBudgetArmLimits | undefined,
 ): ((task: T) => Effect.Effect<A, E, R>) =>
   (task: T) =>
-    withRunBudgetMeter(execute(task), makeRunBudgetMeter(), budgetLimits).pipe(
-      // An engine driven directly (tests, embedders) still runs inside its own
+    withRunBudgetMeter(execute(task), makeRunBudgetMeter(), budgetLimits).pipe(      // An engine driven directly (tests, embedders) still runs inside its own
       // run scope; inside a runtime run (startRun) or a sub-agent's child
       // scope this changes nothing.
       ensureRunScope(() => rootContext(String(task.id), String(task.agentId ?? "agent"))),

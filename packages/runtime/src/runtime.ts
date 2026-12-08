@@ -19,6 +19,7 @@ import {
   getProviderDefaultModel,
   LLMService,
   makeRateLimitedProvider,
+  PriceBookLive,
 } from "@reactive-agents/llm-provider";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import { createMemoryLayer, ExperienceStoreLive, MemoryConsolidatorServiceLive, SessionStoreLive, SkillStoreServiceLive, type MemoryLLM } from "@reactive-agents/memory";
@@ -349,8 +350,7 @@ export const createRuntime = (options: RuntimeOptions) => {
           maxSwitches: options.reasoningOptions?.maxStrategySwitches,
           fallbackStrategy: options.reasoningOptions?.fallbackStrategy,
         },
-    // Issue #128 / North Star v5.0 Pillar 6 — declarative budget caps for
-    // the Arbitrator pre-intent guard. Propagated from `.withBudget()`.
+    // Budget caps (incl. `strict`) for the Arbitrator pre-intent guard, from `.withBudget()`.
     budgetLimits: options.budgetLimits,
     // Opt-in numeric evidence-grounding. Propagated from `.withGrounding()`.
     grounding: options.grounding,
@@ -478,11 +478,8 @@ export const createRuntime = (options: RuntimeOptions) => {
   );
 
   // ── Canonical composition (WS-2 RC-1) ──
-  // Build every optional layer into a local variable defaulting to `Layer.empty`
-  // when the feature is disabled. Final composition is a single declarative
-  // `Layer.mergeAll(...)` call mirroring the shape used by `createLightRuntime`
-  // (see this file ~1180). The single terminal erasure cast is the only
-  // boundary widening — no mid-chain mutations, no per-layer casts.
+  // Every optional layer is a local defaulting to `Layer.empty`; one terminal
+  // `Layer.mergeAll(...)` (same shape as `createLightRuntime`) holds the only erasure cast.
 
   // ── Guardrails ──
   const guardrailsOptLayer = options.enableGuardrails
@@ -758,6 +755,7 @@ export const createRuntime = (options: RuntimeOptions) => {
       coreLayer,
       eventBusLayer,
       observableLlmLayer,
+      PriceBookLive(options.pricingRegistry), // user prices reach the strict cost gate
       // Memory is DEFAULT-OFF: merging it unconditionally built the full stack on
       // every run, and the memory-flush phase (gated on serviceOption presence)
       // ran an extraction LLM call per non-trivial run (wire-captured 2026-07-10).
@@ -846,6 +844,7 @@ export const buildLightRuntimeConfig = (options: LightRuntimeOptions): ReactiveA
     ollamaKeepAlive: options.providerConfig?.keepAlive,
     memoryTier: "1",
     maxIterations: options.maxIterations ?? 4,
+    budgetLimits: options.budgetLimits, // a strict parent's remaining allowance (sub-agent-strict-budget.ts)
     enableGuardrails: options.enableGuardrails ?? false,
     enableVerification: false,
     enableCostTracking: options.enableCostTracking ?? false,
@@ -930,7 +929,7 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
       maxTokens: options.maxTokens,
       numCtx: options.numCtx,
       ...providerModelParams(options.providerConfig),
-    }, // observable-wrapped like the root: the child's run meter and LLM events see every call
+    }, undefined, options.pricingRegistry, // observable-wrapped like the root: the child's run meter and LLM events see every call
   ).pipe((p) => makeObservableLLM({ userNumCtx: options.numCtx }).pipe(Layer.provide(p as Layer.Layer<LLMService, never, never>))) as Layer.Layer<LLMService>;
 
   // Lightweight memory — working memory only, no SQLite, no embeddings
@@ -1076,6 +1075,7 @@ export const createLightRuntime = (options: LightRuntimeOptions) => {
       eventBusLayer,
       childDashboardRegistryLayer,
       llmLayer,
+      PriceBookLive(options.pricingRegistry),
       memoryLayer,
       hookLayer,
       engineLayer,

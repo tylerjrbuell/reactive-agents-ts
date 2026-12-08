@@ -54,6 +54,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `approvalPolicy.timeoutMs` | `number` | no |  |
 | `approvalPolicy.tools` | `array` | no |  |
 | `budget.costLimit` | `number` | no |  |
+| `budget.strict` | `boolean` | no |  |
 | `budget.tokenLimit` | `number` | no |  |
 | `budget.warningRatio` | `number` | no |  |
 | `calibration.community` | `boolean` | no |  |

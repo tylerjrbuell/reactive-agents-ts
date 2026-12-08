@@ -644,16 +644,15 @@ export const ReactiveAgentsConfigSchema = Schema.Struct({
   ),
   /**
    * Declarative budget limits consulted by the Arbitrator's pre-intent guard
-   * (Issue #128 / North Star v5.0 Pillar 6). Populated by `.withBudget()` on
-   * `ReactiveAgentBuilder`; threaded into `KernelInput.budgetLimits` at the
-   * runtime → kernel boundary. When `tokenLimit` or `costLimit` is reached,
-   * the Arbitrator returns exit-failure with `terminatedBy="budget_exceeded"`.
+   * (Issue #128). Set by `.withBudget()`; threaded into `KernelInput.budgetLimits`.
+   * At `tokenLimit` or `costLimit` the Arbitrator ends the run `budget_exceeded`.
    */
   budgetLimits: Schema.optional(
     Schema.Struct({
       tokenLimit: Schema.optional(Schema.Number),
       costLimit: Schema.optional(Schema.Number),
       warningRatio: Schema.optional(Schema.Number),
+      strict: Schema.optional(Schema.Boolean),
     })
   ),
   /**

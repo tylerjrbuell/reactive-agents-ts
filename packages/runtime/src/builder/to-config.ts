@@ -99,7 +99,7 @@ export interface BuilderStateForSerialization {
   _stableAgentId?: string;
   _minIterations?: number;
   _requiredToolsConfig?: { tools?: readonly string[]; adaptive?: boolean; maxRetries?: number };
-  _budgetLimits?: { tokenLimit?: number; costLimit?: number; warningRatio?: number };
+  _budgetLimits?: { tokenLimit?: number; costLimit?: number; warningRatio?: number; strict?: boolean };
   _circuitBreakerConfig?:
     | { failureThreshold?: number; cooldownMs?: number; halfOpenRequests?: number }
     | false;

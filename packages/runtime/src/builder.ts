@@ -238,16 +238,16 @@ export interface BudgetLimits {
     readonly tokenLimit?: number
     /** Hard cap on cumulative cost in USD (sum of `state.cost`). */
     readonly costLimit?: number
-    /**
-     * Override the warning threshold (default 0.80 = warn at ≥80% of any
-     * declared limit). Useful for tighter budgets where the warn band should
-     * be wider.
-     */
+    /** Warning threshold override (default 0.80 = warn at ≥80% of any declared limit). */
     readonly warningRatio?: number
+    /**
+     * Strict cost ceiling (needs `costLimit`): each call is priced before it runs, then lowered
+     * to fit what is left or refused (`budget_exceeded`). Sub-agents get a strict child budget.
+     */
+    readonly strict?: boolean
 
-    // ── Execution-cap folds (audit #9): the budget domain opener also carries
-    // the iteration/timeout caps. Each routes to the SAME state slot as its
-    // standalone wither (one slot, one serialization path). Absent = unchanged.
+    // ── Execution-cap folds (audit #9): the iteration/timeout caps each route to
+    // the SAME state slot as their standalone wither. Absent = unchanged.
     /** Iteration cap — equivalent to `.withMaxIterations(n)`. */
     readonly maxIterations?: number
     /** Continue until the run reaches N iterations — equivalent to `.withMinIterations(n)`. */

@@ -143,10 +143,13 @@ export const applyWithBudget = (
     limits.minIterations !== undefined ||
     limits.timeout !== undefined ||
     limits.llmTimeout !== undefined;
-  if (!hasSpendCap && !hasExecCap) {
+  const strictWithoutCost = limits.strict === true && limits.costLimit === undefined;
+  if ((!hasSpendCap && !hasExecCap) || strictWithoutCost) {
     throw new Error(
-      "withBudget() requires at least one of `tokenLimit`, `costLimit`, " +
-        "`maxIterations`, `minIterations`, `timeout`, or `llmTimeout`.",
+      strictWithoutCost
+        ? "withBudget({ strict: true }) requires `costLimit`: a strict ceiling needs a cost to hold to."
+        : "withBudget() requires at least one of `tokenLimit`, `costLimit`, " +
+            "`maxIterations`, `minIterations`, `timeout`, or `llmTimeout`.",
     );
   }
   // Spend caps — only set the budget-limits slot when a spend cap is present, so
@@ -158,6 +161,8 @@ export const applyWithBudget = (
       ...(limits.warningRatio !== undefined
         ? { warningRatio: limits.warningRatio }
         : {}),
+      // Only `true` is kept, so a non-strict config stays byte-identical.
+      ...(limits.strict === true ? { strict: true } : {}),
     };
   }
   // Execution-cap folds (audit #9) — route to the SAME slots the standalone

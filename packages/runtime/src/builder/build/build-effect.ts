@@ -256,6 +256,8 @@ export const runBuilderBuildEffect = <TOut>(
                 ...(parentFabricationGuard !== undefined ? { parentFabricationGuard } : {}),
                 ...(parentGrounding !== undefined ? { parentGrounding } : {}),
                 ...(parentApprovalPolicy !== undefined ? { parentApprovalPolicy } : {}),
+                ...(state._budgetLimits !== undefined ? { parentBudgetLimits: state._budgetLimits } : {}),
+                ...(Object.keys(state._pricingRegistry).length > 0 ? { parentPricingRegistry: state._pricingRegistry } : {}),
             })
         let fullRuntime: Layer.Layer<unknown, unknown, unknown> = fullRuntimeAfterTools
 

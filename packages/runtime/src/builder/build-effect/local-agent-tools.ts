@@ -58,6 +58,8 @@ import {
   inheritedSafetyRails,
   resolveSpawningContext,
 } from "./sub-agent-executor.js";
+import { resolveChildBudget } from "./sub-agent-strict-budget.js";
+import { refusedSpawnResult } from "./sub-agent-delegation-policy.js";
 import {
   resolveSubAgentToolNames,
   subAgentToolUniverse,
@@ -134,6 +136,8 @@ export interface LocalAgentCall {
   readonly perCallTools?: readonly string[];
   /** Parent's EventBus, so child lifecycle events reach the parent (G1). */
   readonly sharedEventBus?: LightRuntimeOptions["sharedEventBus"];
+  /** Strict child ceiling (the parent's remaining allowance); absent = the child runs unbudgeted as before. */
+  readonly budgetLimits?: LightRuntimeOptions["budgetLimits"];
 }
 
 /**
@@ -172,6 +176,7 @@ export const localAgentRuntimeOptions = (
     allowedTools: effectiveAllowed,
     requiredTools: effectiveRequired,
     sharedEventBus: call.sharedEventBus,
+    ...(call.budgetLimits !== undefined ? { budgetLimits: call.budgetLimits } : {}),
     ...(maxCallsPerTool !== undefined ? { maxCallsPerTool } : {}),
     // The parent's approval policy (coerced to block in buildLightRuntimeConfig),
     // task contract, fabrication guard and grounding: the same mapping spawn-agent
@@ -282,6 +287,9 @@ export const createLocalAgentToolRegistration = (
             : "";
         const task = taskText + extra;
 
+        // Strict parent ceiling: the child runs under what the run has left, or is refused.
+        const childBudget = yield* resolveChildBudget(deps.parentBudgetLimits);
+        if (childBudget.refusal !== undefined) return refusedSpawnResult(subName, childBudget.refusal);
         const spawningCtx = yield* resolveSpawningContext(agentId);
         const childCtx = childContext(spawningCtx, subName);
         const childAgentId = `sub-${subName}-${Date.now()}`;
@@ -332,6 +340,7 @@ export const createLocalAgentToolRegistration = (
             systemPrompt: composedSystemPrompt,
             ...(perCallTools !== undefined ? { perCallTools } : {}),
             sharedEventBus,
+            ...(childBudget.budgetLimits !== undefined ? { budgetLimits: childBudget.budgetLimits } : {}),
           }),
         );
 
