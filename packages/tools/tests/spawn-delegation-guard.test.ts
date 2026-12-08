@@ -11,7 +11,14 @@ describe("spawn tools expose `model` only when models are allowed", () => {
     expect(createSpawnAgentTool([]).parameters.map((p) => p.name)).not.toContain("model");
     expect(createSpawnAgentsTool().parameters.find((p) => p.name === "tasks")?.items).toEqual({
       type: "object",
-      properties: { access: { type: "string", enum: ["inherit", "read-only"] } },
+      properties: {
+        access: { type: "string", enum: ["inherit", "read-only"] },
+        background: {
+          type: "boolean",
+          description:
+            "start the child and return its id at once; manage it with manage-agents (await to collect the result)",
+        },
+      },
     });
   });
 

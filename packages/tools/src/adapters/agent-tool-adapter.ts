@@ -180,10 +180,16 @@ export interface SubAgentResult {
   readonly childId?: string;
 }
 
-/** Drop the `childRunLedger` and `childId` carriers from one result object (no-op if absent). */
+/**
+ * Drop the `childRunLedger` and `childId` carriers from one result object (no-op if absent).
+ * `childId` is dropped only from a blocking `SubAgentResult` (has `subAgentName`): a
+ * `BackgroundSpawnResult` ({ childId, name, status }) carries it for the model on purpose.
+ */
 const stripChildLedger = (obj: Record<string, unknown>): Record<string, unknown> => {
-  if (!("childRunLedger" in obj) && !("childId" in obj)) return obj;
-  const { childRunLedger: _ledger, childId: _id, ...rest } = obj;
+  const dropId = "childId" in obj && "subAgentName" in obj;
+  if (!("childRunLedger" in obj) && !dropId) return obj;
+  const { childRunLedger: _ledger, ...rest } = obj;
+  if (dropId) delete rest["childId"];
   return rest;
 };
 
@@ -608,6 +614,19 @@ const SPAWN_ACCESS_TEXT =
   "inspection). 'inherit' (default) keeps the tools it was offered. You can only tighten access: " +
   "if the developer's policy is already read-only, 'inherit' does not loosen it.";
 
+/** Text shared by the `background` parameter and the per-task `background` entry. */
+const SPAWN_BACKGROUND_TEXT =
+  "start the child and return its id at once; manage it with manage-agents (await to collect the result)";
+
+/** The optional `background` parameter of `spawn-agent`. */
+const spawnBackgroundParameter: ToolParameter = {
+  name: "background",
+  type: "boolean" as const,
+  description: `Optional: ${SPAWN_BACKGROUND_TEXT}`,
+  required: false,
+  default: false,
+};
+
 /** The optional `access` parameter of `spawn-agent`: enumerated, tighten-only. */
 const spawnAccessParameter: ToolParameter = {
   name: "access",
@@ -685,6 +704,7 @@ export const createSpawnAgentTool = (allowedModels?: readonly string[]): ToolDef
       required: false,
     },
     spawnAccessParameter,
+    spawnBackgroundParameter,
     ...(allowedModels !== undefined && allowedModels.length > 0 ? [spawnModelParameter(allowedModels)] : []),
   ],
   returnType: "object" as const,
@@ -726,6 +746,7 @@ export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDe
             ? { model: { type: "string", enum: [...allowedModels] } }
             : {}),
           access: { type: "string", enum: ["inherit", "read-only"] },
+          background: { type: "boolean", description: SPAWN_BACKGROUND_TEXT },
         },
       },
       description:
@@ -740,7 +761,8 @@ export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDe
           : "") +
         "tools?: string[] (whitelist of tool names — omit for all parent tools; " +
         "a name the sub-agent cannot have is reported back, not silently dropped), " +
-        `access?: 'inherit' | 'read-only' (${SPAWN_ACCESS_TEXT}) }`,
+        `access?: 'inherit' | 'read-only' (${SPAWN_ACCESS_TEXT}), ` +
+        `background?: boolean (${SPAWN_BACKGROUND_TEXT}) }`,
       required: true,
     },
     {

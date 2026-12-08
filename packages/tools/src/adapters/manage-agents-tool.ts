@@ -1,0 +1,144 @@
+import { Effect, Schema } from "effect";
+import type { ToolDefinition } from "../types.js";
+import { ToolExecutionError } from "../errors.js";
+
+/** Default `await` wait, in milliseconds. */
+export const MANAGE_AGENTS_DEFAULT_TIMEOUT_MS = 60_000;
+/** Largest `await` wait, in milliseconds. */
+export const MANAGE_AGENTS_MAX_TIMEOUT_MS = 300_000;
+
+/**
+ * What `spawn-agent` / `spawn-agents` return for a task started with
+ * `background: true`: the child is running, and `childId` is the id to pass to
+ * `manage-agents`. This is one of only two places the model sees a child id (the
+ * other is `manage-agents` output); blocking spawn results still hide it.
+ */
+export interface BackgroundSpawnResult {
+  readonly childId: string;
+  readonly name: string;
+  readonly status: "running";
+}
+
+/** The actions `manage-agents` accepts. */
+export const MANAGE_AGENTS_ACTIONS = ["list", "steer", "stop", "await"] as const;
+export type ManageAgentsAction = (typeof MANAGE_AGENTS_ACTIONS)[number];
+
+/**
+ * Validated `manage-agents` arguments. `steer` always carries `message`;
+ * `timeoutMs` is set only for `await` and always within bounds.
+ */
+export type ManageAgentsArgs =
+  | { readonly action: "list" }
+  | { readonly action: "steer"; readonly id?: string; readonly message: string }
+  | { readonly action: "stop"; readonly id?: string; readonly reason?: string }
+  | { readonly action: "await"; readonly id?: string; readonly timeoutMs: number };
+
+/**
+ * The handler the runtime injects. tools stays free of runtime imports; the
+ * runtime closes over the parent run's own children, so only those are reachable.
+ */
+export type ManageAgentsHandler = (args: ManageAgentsArgs) => Effect.Effect<unknown, Error>;
+
+const NonEmpty = Schema.String.pipe(Schema.minLength(1));
+
+const ManageAgentsInput = Schema.Union(
+  Schema.Struct({ action: Schema.Literal("list") }),
+  Schema.Struct({ action: Schema.Literal("steer"), id: Schema.optional(NonEmpty), message: NonEmpty }),
+  Schema.Struct({ action: Schema.Literal("stop"), id: Schema.optional(NonEmpty), reason: Schema.optional(Schema.String) }),
+  Schema.Struct({
+    action: Schema.Literal("await"),
+    id: Schema.optional(NonEmpty),
+    timeoutMs: Schema.optional(
+      Schema.Number.pipe(Schema.between(1, MANAGE_AGENTS_MAX_TIMEOUT_MS)),
+    ),
+  }),
+);
+
+/**
+ * Validate raw model arguments into {@link ManageAgentsArgs}. Unknown fields are
+ * ignored; an unknown action, a `steer` without `message`, or a `timeoutMs`
+ * outside 1..300000 fails with a `ToolExecutionError` the model can read.
+ */
+export const parseManageAgentsArgs = (
+  input: unknown,
+): Effect.Effect<ManageAgentsArgs, ToolExecutionError> =>
+  Schema.decodeUnknown(ManageAgentsInput, { onExcessProperty: "ignore" })(input).pipe(
+    Effect.map((v): ManageAgentsArgs =>
+      v.action === "await"
+        ? { ...v, timeoutMs: v.timeoutMs ?? MANAGE_AGENTS_DEFAULT_TIMEOUT_MS }
+        : v,
+    ),
+    Effect.mapError(
+      (e) =>
+        new ToolExecutionError({
+          message:
+            `Invalid manage-agents arguments: action must be one of ${MANAGE_AGENTS_ACTIONS.join(", ")}; ` +
+            `steer needs a non-empty message; await timeoutMs must be 1..${MANAGE_AGENTS_MAX_TIMEOUT_MS}.`,
+          toolName: "manage-agents",
+          input,
+          cause: e,
+        }),
+    ),
+  );
+
+/**
+ * Wrap an injected {@link ManageAgentsHandler} as a tool handler: validates the
+ * model's arguments first, then delegates. Same injection pattern as the spawn
+ * tools, so the runtime registers the result against `createManageAgentsTool()`.
+ */
+export const createManageAgentsHandler =
+  (handler: ManageAgentsHandler) =>
+  (input: Record<string, unknown>): Effect.Effect<unknown, Error> =>
+    parseManageAgentsArgs(input).pipe(Effect.flatMap(handler));
+
+/** The `manage-agents` tool definition: one tool to steer this run's sub-agents. */
+export const createManageAgentsTool = (): ToolDefinition => ({
+  name: "manage-agents",
+  description:
+    "Manage the sub-agents you started in this run. " +
+    "list: show them (id, name, status, task, elapsed). " +
+    "steer: send a message (id, message) a running child reads at its next iteration. " +
+    "stop: end one child (id, optional reason). " +
+    "await: wait for one child (id) or all background children (no id); returns their results " +
+    "in the same shape spawn-agent returns. Only your own children are reachable.",
+  parameters: [
+    {
+      name: "action",
+      type: "string" as const,
+      description: "What to do: list, steer, stop or await.",
+      required: true,
+      enum: [...MANAGE_AGENTS_ACTIONS],
+    },
+    {
+      name: "id",
+      type: "string" as const,
+      description: "Child id (from list or a background spawn). Needed for steer and stop; optional for await.",
+      required: false,
+    },
+    {
+      name: "message",
+      type: "string" as const,
+      description: "steer only, required: the message the child reads at its next iteration.",
+      required: false,
+    },
+    {
+      name: "reason",
+      type: "string" as const,
+      description: "stop only, optional: why the child is being stopped.",
+      required: false,
+    },
+    {
+      name: "timeoutMs",
+      type: "number" as const,
+      description: `await only: longest wait in ms (default ${MANAGE_AGENTS_DEFAULT_TIMEOUT_MS}, max ${MANAGE_AGENTS_MAX_TIMEOUT_MS}).`,
+      required: false,
+      default: MANAGE_AGENTS_DEFAULT_TIMEOUT_MS,
+    },
+  ],
+  returnType: "object" as const,
+  category: "custom" as const,
+  riskLevel: "medium" as const,
+  timeoutMs: MANAGE_AGENTS_MAX_TIMEOUT_MS + 30_000,
+  requiresApproval: false,
+  source: "function" as const,
+});

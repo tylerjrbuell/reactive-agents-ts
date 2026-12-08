@@ -398,6 +398,21 @@ export {
 // Spawn delegation guards: model allowlist check and requested-tools report.
 export { resolveSpawnModel, reportRequestedTools } from "./adapters/spawn-delegation-guard.js";
 export type { SpawnModelDecision, RequestedToolsReport } from "./adapters/spawn-delegation-guard.js";
+// manage-agents: one model-facing tool to list/steer/stop/await this run's sub-agents (handler injected by runtime).
+export {
+  createManageAgentsTool,
+  createManageAgentsHandler,
+  parseManageAgentsArgs,
+  MANAGE_AGENTS_ACTIONS,
+  MANAGE_AGENTS_DEFAULT_TIMEOUT_MS,
+  MANAGE_AGENTS_MAX_TIMEOUT_MS,
+} from "./adapters/manage-agents-tool.js";
+export type {
+  BackgroundSpawnResult,
+  ManageAgentsAction,
+  ManageAgentsArgs,
+  ManageAgentsHandler,
+} from "./adapters/manage-agents-tool.js";
 export { filterToolsByAccess, buildSubAgentCharter } from "./adapters/sub-agent-access.js";
 export type { SubAgentToolAccess, SubAgentCharterInput } from "./adapters/sub-agent-access.js";
 export type { RemoteAgentClient, TaskResult, SubAgentConfig, SubAgentResult, SubAgentRawResult, SubAgentChildEnvelope, ParentContext, ParentContextItem } from "./adapters/agent-tool-adapter.js";
