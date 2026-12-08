@@ -1,4 +1,9 @@
 {
     "url": "https://context7.com/tylerjrbuell/reactive-agents-ts",
-    "public_key": "pk_kS7lFBOpuR9RCdJDO4aXs"
+    "public_key": "pk_kS7lFBOpuR9RCdJDO4aXs",
+    "projectTitle": "Reactive Agents",
+    "description": "TypeScript agent framework: one harness that runs the same agent code on a local Ollama model or a frontier API, with tool-call healing, output verification and run traces.",
+    "folders": ["apps/docs/src/content/docs", "apps/docs/skills"],
+    "excludeFolders": ["wiki", "node_modules", "dist", "benchmark-traces", "signal-data", "apps/examples"],
+    "excludeFiles": ["CHANGELOG.md"]
 }

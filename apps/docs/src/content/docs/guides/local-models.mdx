@@ -9,6 +9,7 @@ sidebar:
 topic: local-models
 updated: "0.19"
 related:
+  - guides/ollama-tool-calling-not-working
   - features/local-model-performance
   - features/llm-providers
   - cookbook/local-agent-ollama
@@ -245,6 +246,8 @@ ReAct (`"reactive"`) is the default on every local model. Heavier strategies cos
 For multi-step local runs, ICS classifies task phase and injects a short synthesized thread instead of dumping raw history. Enable and tune it via `.withReasoning({ synthesis: …, strategies: { … } })` — see [Intelligent Context Synthesis](/features/intelligent-context-synthesis/).
 
 ## Common Pitfalls
+
+Tools never called, or the agent loops? See [Ollama tool calling not working](/guides/ollama-tool-calling-not-working/) for a symptom-to-fix walk-through.
 
 ### 1. Model hallucinates tool calls
 **Symptom:** Agent calls tools that don't exist or uses wrong parameter names.

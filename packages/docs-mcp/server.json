@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tylerjrbuell/reactive-agents-docs",
+  "title": "Reactive Agents Docs",
+  "description": "Offline Reactive Agents docs, skills and examples for coding agents, pinned to your version.",
+  "websiteUrl": "https://docs.reactiveagents.dev/guides/agent-skills/",
+  "repository": {
+    "url": "https://github.com/tylerjrbuell/reactive-agents-ts",
+    "source": "github",
+    "subfolder": "packages/docs-mcp"
+  },
+  "version": "0.20.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@reactive-agents/docs-mcp",
+      "version": "0.20.1",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

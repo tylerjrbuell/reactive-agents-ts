@@ -321,6 +321,10 @@ export default defineConfig({
                                 },
                                 { label: 'Local Models', link: 'guides/local-models/' },
                                 {
+                                    label: 'Ollama Tool Calling Fixes',
+                                    link: 'guides/ollama-tool-calling-not-working/',
+                                },
+                                {
                                     label: 'Local Model Performance',
                                     link: 'features/local-model-performance/',
                                 },

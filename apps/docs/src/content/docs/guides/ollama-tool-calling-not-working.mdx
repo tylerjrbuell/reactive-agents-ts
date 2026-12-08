@@ -1,0 +1,141 @@
+---
+title: "Ollama Tool Calling Not Working: Fix an Agent That Loops or Never Calls Tools"
+type: how-to
+description: >-
+  Diagnose why an Ollama agent never calls its tools, calls them with wrong
+  arguments or loops without finishing, and fix it with model choice, context
+  window, tool surface and iteration settings.
+sidebar:
+  order: 12
+topic: local-models
+updated: "0.20"
+related:
+  - guides/local-models
+  - guides/troubleshooting
+  - features/llm-providers
+  - reference/cli/diagnose
+---
+
+An agent on a small Ollama model can fail in three ways: it never calls a tool, it calls one with wrong arguments, or it repeats the same step and never finishes. This page walks from symptom to cause to fix. It covers only settings that exist in the framework today.
+
+## Step 1: see what happened
+
+Before you change anything, ask the recorded trace. Tracing is on by default, and reading it costs zero tokens:
+
+```bash
+rax diagnose cause latest        # how the run ended
+rax diagnose attribute latest    # harness configuration or model, and at which turn
+```
+
+A `harness:*` verdict points at your configuration. A `model:*` verdict points at the model. The verdict table is in [Is it my harness config or the model?](/guides/troubleshooting/#is-it-my-harness-config-or-the-model), and every subcommand is in the [`rax diagnose` reference](/reference/cli/diagnose/). The standalone `rax-diagnose` binary does the same thing.
+
+## Step 2: match the symptom
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| The agent answers without calling any tool | The model does not support Ollama tool calling | [Pick a model with native function calling](#1-use-a-model-with-native-function-calling) |
+| Tool names or parameter names are wrong | Too many tools in view, or a small model | [Narrow the tool surface](#2-narrow-the-tool-surface) |
+| The agent forgets earlier steps or repeats them | `num_ctx` is smaller than the prompt | [Pin the context window](#3-pin-the-context-window) |
+| The agent repeats one action or thought | A loop | [Cap iterations](#4-cap-iterations-and-stalled-calls) |
+| The run hangs on the first call | Cold model load | [Raise the LLM timeout](#4-cap-iterations-and-stalled-calls) |
+
+## Fixes
+
+### 1. Use a model with native function calling
+
+The framework calls tools through the Ollama tool calling API, so the model must support it. The [Local Models Guide](/guides/local-models/#model-recommendations) lists `qwen3:14b` as the best native function calling accuracy at its size, ahead of `llama3.1:8b`, and `qwen3:4b` as only fair.
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("ollama")
+  .withModel("qwen3:14b")
+  .withReasoning()
+  .withTools({ builtins: true })
+  .build();
+```
+
+The [Healing Pipeline](/features/llm-providers/) (`ToolNameHealer`, `ParamNameHealer`, `PathResolver`, `TypeCoercer`) repairs many malformed tool calls before they fail. It repairs mistakes in a call the model made. It cannot make a model that never emits tool calls start emitting them.
+
+If `attribute` reports `harness:tool-call-corrupted`, the model printed tool calls as text and the arguments were mangled. Use a model with native function calling.
+
+### 2. Narrow the tool surface
+
+A small model confuses tools when many are visible. Keep to 3 to 5 tools and use the `local` context profile, which cuts tool schemas to names and types:
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("ollama")
+  .withModel("qwen3:14b")
+  .withReasoning({ defaultStrategy: "reactive" })
+  .withTools({ allowedTools: ["web-search", "file-read", "file-write"] })
+  .withContextProfile({ tier: "local" })
+  .build();
+```
+
+Models such as `qwen3:14b` already resolve to the `local` tier, so setting it only matters when your model resolves to another tier. If `attribute` reports `harness:tool-surface`, a required tool was hidden from the model: check `allowedTools`.
+
+### 3. Pin the context window
+
+Ollama allocates a smaller context window than a model's maximum unless you raise it, and it silently truncates a prompt that does not fit. Set the exact `num_ctx` you want:
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("ollama")
+  .withModel({ model: "qwen3:14b", numCtx: 32768 }) // exact num_ctx sent to Ollama
+  .withReasoning()
+  .build();
+```
+
+If the model's loaded context is smaller than the `num_ctx` you asked for, the provider logs an `ollama-context-shortfall` warning to stderr. When you see it, raise `OLLAMA_CONTEXT_LENGTH` on the Ollama server or lower `num_ctx`. A larger window takes more memory; see [Pinning the context window](/guides/local-models/#pinning-the-context-window-numctx).
+
+### 4. Cap iterations and stalled calls
+
+A loop that makes no progress is caught by the circuit breaker. To end a runaway run sooner, lower the iteration cap (the default is 10). To bound a slow first call on a cold model, set an LLM timeout:
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("ollama")
+  .withModel("qwen3:14b")
+  .withMaxIterations(5)
+  .withLlmTimeout(300_000) // local cold-load allowance
+  .build();
+```
+
+If `attribute` reports `harness:premature-stop`, the opposite is true: an early-stop guard or the iteration cap ended the run too soon. Raise `maxIterations` instead. Simpler prompts also help a small model finish. See [Cold starts and stalled streams](/guides/local-models/#timeout-cold-starts-and-stalled-streams).
+
+### 5. Let the harness learn the model
+
+A model with no shipped calibration profile uses framework defaults. After 5 recorded runs, you can opt in to a profile learned from your own runs:
+
+```typescript
+import { ReactiveAgents } from "reactive-agents";
+
+const agent = await ReactiveAgents.create()
+  .withProvider("ollama")
+  .withModel("qwen3:14b")
+  .withReasoning()
+  .withCalibration("auto", { learned: true })
+  .build();
+```
+
+See [Model Calibration](/features/llm-providers/#model-calibration) for what a calibration changes.
+
+## Still stuck
+
+- A `Model not found` error or a missing tag is a different problem: see [Troubleshooting](/guides/troubleshooting/).
+- Sub-agents on small models are a known limitation; see [Common Pitfalls](/guides/local-models/#common-pitfalls).
+- Paste the `cause` and `attribute` output into your report; the [escalation template](/guides/troubleshooting/) lists what else to include.
+
+## What's next
+
+- [Local Models Guide](/guides/local-models/): model choice, context tiers and `numCtx`
+- [`rax diagnose`](/reference/cli/diagnose/): every subcommand and cause
+- [Local Model Performance](/features/local-model-performance/): the data behind the model recommendations

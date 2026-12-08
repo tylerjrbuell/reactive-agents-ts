@@ -136,6 +136,18 @@ Every `docs.reactiveagents.dev` URL the server itself returns (the `url` of a `s
 - `get_doc` returns a page whole. A page over 20,000 characters starts with a note that lists its sections; pass `section` to read one.
 - Content is fixed at build time. Install the version that matches your `reactive-agents` dependency.
 
+## Publish to the MCP registry
+
+Maintainer steps. The registry (registry.modelcontextprotocol.io) checks that the published npm package carries `mcpName` (`io.github.tylerjrbuell/reactive-agents-docs`, set in `package.json`) and that it equals `name` in `server.json`. Run these only after the release that includes `mcpName` is on npm:
+
+1. Set `version` and `packages[0].version` in `server.json` to the released version (the release flow does not stamp this file).
+2. Install the publisher: `brew install mcp-publisher`, or download the binary from the [registry releases](https://github.com/modelcontextprotocol/registry/releases/latest).
+3. In `packages/docs-mcp`, run `mcp-publisher validate`.
+4. `mcp-publisher login github` (device flow, authorize as `tylerjrbuell`).
+5. `mcp-publisher publish`.
+
+Repeat steps 1, 3 and 5 for each later release you want listed.
+
 ## Documentation
 
 - [Agent skills for coding agents](https://docs.reactiveagents.dev/guides/agent-skills/)
