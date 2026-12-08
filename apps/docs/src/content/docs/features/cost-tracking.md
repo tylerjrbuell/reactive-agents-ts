@@ -144,7 +144,7 @@ With `strict`, the kernel prices each model call before it is sent:
 
 Prices come from `.withModelPricing()` / `.withDynamicPricing()` first, then the `PriceBook`, then the bundled snapshot (see [How calls are priced](#how-calls-are-priced)). The ceiling holds to the accuracy of the prompt estimate.
 
-**Sub-agents.** `spawn-agent` and `.withAgentTool()` children run under a strict ceiling of what the parent run has left, share the parent's prices, and are not started when the allowance is spent. See [Sub-agents](/guides/sub-agents/#cost-ceiling-across-delegation).
+**Sub-agents.** `spawn-agent` and `.withAgentTool()` children run under a strict ceiling of what the parent run has left, share the parent's prices, and are not started when the allowance is spent. A `background: true` spawn is refused under a strict ceiling. See [Sub-agents](/guides/sub-agents/#cost-ceiling-across-delegation).
 
 **Known gaps:**
 

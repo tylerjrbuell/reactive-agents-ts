@@ -52,11 +52,6 @@ const agent = await ReactiveAgents.create()
 
 The parent LLM can call `data-analyst` as a tool, passing a task description. The sub-agent executes with the configured tools and persona, then returns its result.
 
-Use static sub-agents when:
-- The sub-agent's purpose is fixed and known at build time
-- You want consistent, optimized behavior for a specific task type
-- You need tight control over which tools the sub-agent can access
-
 ### Dynamic Sub-Agents (runtime via `spawn-agent`)
 
 Enable the `spawn-agent` tool to let the parent LLM create specialized agents on demand:
@@ -70,11 +65,6 @@ const agent = await ReactiveAgents.create()
 ```
 
 The parent LLM generates the sub-agent's configuration (tools, persona, task) dynamically based on what the current task requires. This is useful when the type of sub-agent needed cannot be known in advance.
-
-Use dynamic sub-agents when:
-- The sub-agent's purpose depends on runtime task content
-- The parent needs to create differently-specialized agents for different subtasks
-- You want the parent to have full flexibility in delegation
 
 ### Decision Tree
 
@@ -95,8 +85,8 @@ Sub-agents are part of the parent run, not fire-and-forget workers (v0.14):
 - **Truthful failure** — a child that fails returns a `success: false` observation to the parent instead of a fabricated success. The parent LLM sees the failure and can retry, re-scope, or route around it.
 - **Observable on the parent's bus** — child lifecycle events are published on the parent's shared EventBus tagged with `parentAgentId`, so subscriptions and the trace bridge attribute them to the delegating parent. Traces correlate across the delegation via a shared root run id plus the child's depth.
 - **Recursion cap** — every delegation carries a depth counter (0 at the root). By default delegation is **flat**: children get no spawn tools, so they cannot sub-delegate. Nesting is opt-in — set `.withDynamicSubAgents({ maxRecursionDepth })` explicitly, and children can spawn only while their depth stays below the cap. A spawn at the cap is refused with a tool-result observation the model can route around — never a thrown error.
-- **Inherited judgment and safety constraints** (v0.15): a sub-agent now runs under the parent's `taskContract`, `fabricationGuard`, `grounding`, and `approvalPolicy` instead of unconstrained. Its answer is judged against the same contract and fabrication guard, and its claims are grounded like the parent's. A sub-agent has no durable store, so a `detach` parent approval policy is coerced to block/deny-by-default in the child: a `requiresApproval` tool it calls is refused rather than run unattended. This holds for both kinds: `.withAgentTool()` sub-agents and dynamic `spawn-agent` children. Earlier releases passed these four only to `spawn-agent` children, so a `.withAgentTool()` sub-agent could run a tool the parent gates without approval.
-- **Attributed logging** (v0.15): each child's log lines carry a depth- and name-tagged prefix (`  │ researcher · `) instead of a flat indent shared by every nested child, and a delegation is framed with `▶ delegate → <name>: <task>` / `◀ <name> ✓/✗ — <tokens> tok, <ms>ms` markers so you can tell where one child's block starts and ends.
+- **Inherited judgment and safety constraints** (v0.15): a sub-agent now runs under the parent's `taskContract`, `fabricationGuard`, `grounding`, and `approvalPolicy` instead of unconstrained. Its answer is judged against the same contract and fabrication guard, and its claims are grounded like the parent's. A sub-agent has no durable store, so a `detach` parent approval policy is coerced to block/deny-by-default in the child: a `requiresApproval` tool it calls is refused rather than run unattended. This holds for both `.withAgentTool()` sub-agents and dynamic `spawn-agent` children.
+- **Attributed logging** (v0.15): each child's log lines carry a depth- and name-tagged prefix (`  │ researcher · `), and a delegation is framed with `▶ delegate → <name>: <task>` / `◀ <name> ✓/✗` markers.
 
 ```typescript
 const agent = await ReactiveAgents.create()
@@ -294,9 +284,28 @@ for await (const event of handle) {
 - The child's id is its run id, `<parentRunId>.<name>-<8hex>`. It is the `runId` on its `AgentStarted` / `AgentCompleted` events and in the run tree, and what `handle.children()` returns. The result object also carries it as `childId`, stripped from the text the parent's model sees.
 - No new child-lifecycle events were added: `AgentStarted` and `AgentCompleted` already carry `parentRunId`, `rootRunId` and `depth`.
 
-Not built yet: model-facing tools (check, steer, stop, await a child) for the parent's model, a background spawn (the spawn call still blocks until the child ends), and a Cortex live-children view. Today only your code, through the handle, can steer a child.
+Not built yet: a Cortex live-children view. The parent's model gets the same controls through `manage-agents` (next section).
 
 Implementation reference: `ChildAgents` in `packages/runtime/src/child-agents.ts`; `children()` / `child(id)` on `RunHandle` in `packages/runtime/src/run-controller.ts`.
+
+### Background sub-agents and `manage-agents`
+
+`spawn-agent` and each `spawn-agents` task take `background: true`. The call returns at once with `{ childId, name, status: "running" }` and the child keeps running while the parent continues. A blocking spawn is unchanged and still hides `childId`.
+
+The parent's model controls its children with one tool, `manage-agents`, with an `action`:
+
+| Action | Meaning |
+|---|---|
+| `list` | This run's children: `id`, `name`, `status`, `task`, `elapsedMs`, `done`. Running and finished; the last 32 finished are kept. |
+| `steer` | Send a message a running child reads at its next iteration. |
+| `stop` | End a child. |
+| `await` | Wait for one `id`, or for all background children when `id` is omitted, up to `timeoutMs` (default 60000, max 300000). Results come in the blocking spawn shape. On timeout the child keeps running. |
+
+- Only this run's own children are reachable. A child cannot see its parent's children.
+- A run that ends interrupts its unfinished background children, so the parent should `await` before it answers.
+- A background spawn is refused under a strict cost ceiling (`.withBudget({ strict: true })`).
+- If you set `allowedTools` and name `spawn-agent`, name `manage-agents` too.
+- Steering and stopping use the existing `UserSteering*` and `RunControl*` events. No new events were added.
 
 ---
 
@@ -323,12 +332,10 @@ The current context forwarding mechanism has constraints to be aware of when des
 
 ## Workarounds for Context Limitations
 
-When context forwarding falls short, use these patterns:
-
-- **Embed context in instructions** — pass critical data directly in the `instructions` field of `spawn-agent`. The parent LLM can summarize key findings inline before delegating.
-- **Keep sub-agent tasks narrow** — design sub-agents for single-purpose tasks that do not require parent history. The less context a sub-agent needs, the less forwarding matters.
-- **Use the `tools` whitelist** — constrain the sub-agent to only the tools it needs. This reduces token usage and prevents the sub-agent from taking actions outside its scope.
-- **Summarize before delegating** — instruct the parent agent (via system prompt or persona) to produce a concise summary of relevant findings in its thought step before spawning a sub-agent.
+- **Embed context in instructions** — pass critical data in the `instructions` field of `spawn-agent`.
+- **Keep sub-agent tasks narrow** — the less context a sub-agent needs, the less forwarding matters.
+- **Use the `tools` whitelist** — constrain the sub-agent to the tools it needs; this also saves tokens.
+- **Summarize before delegating** — have the parent produce a concise summary of findings before spawning.
 
 ---
 
@@ -444,14 +451,12 @@ const builder = ReactiveAgents.create().withProvider("anthropic").withAgentTool(
 
 The parent model sees each top-level property as a tool parameter. A JSON Schema is also checked on every call: arguments that break it fail the tool call with a `SubAgentInputError` that names each violation (`$.prNumber: expected integer, got string`), and no sub-agent runs. `input`, `message` and `tools` stay available as catch-all arguments even with `additionalProperties: false`. A schema the validator cannot check (an unsupported keyword, or a non-object `type`) throws a `SubAgentParametersError` when you call `.withAgentTool()`. It supports the same JSON Schema subset as `.withOutputSchema()`.
 
-### Dynamic Persona via `spawn-agent`
-
 ## Performance Considerations
 
 Sub-agent delegation adds overhead. Understand the costs before adopting this pattern:
 
-- **Delegation overhead** — delegate mode runs approximately 4x more expensive than a solo agent for simple tasks. Each delegation involves additional LLM calls for spawning and a full sub-agent execution cycle.
-- **Small model limitations** — models smaller than ~8B parameters often struggle with sub-agent tasks. They tend to hallucinate results or fail tool calls when operating as a sub-agent. Use capable models (7B+ instruction-tuned, or hosted providers) for sub-agent roles.
+- **Delegation overhead** — delegate mode runs approximately 4x more expensive than a solo agent for simple tasks: extra LLM calls for spawning plus a full sub-agent run.
+- **Small model limitations** — models under ~8B often hallucinate results or fail tool calls as sub-agents. Use capable models (7B+ instruction-tuned, or hosted).
 - **`maxIterations` for sub-agents** — defaults to `3` for `.withAgentTool()` sub-agents and `4` for dynamic ones when not set; the configured value is fully honored with no internal cap. Recommended range is 3–7: sub-agent tasks should be narrow and focused. A high iteration count on a sub-agent signals the task scope is too broad.
 - **When not to use sub-agents**:
   - Single-step lookups (one tool call is sufficient)
