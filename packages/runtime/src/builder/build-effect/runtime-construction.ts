@@ -395,8 +395,17 @@ export const buildBaseRuntimeAndEngine = (
         pulse: mt.pulse,
         recall: mt.recall,
         recallConfig: mt.recallConfig,
+        findConfig: mt.findConfig,
+        // Pick only what the kernel's pulse reads; useLLMRecommendation has no kernel counterpart.
+        pulseConfig: mt.pulseConfig
+          ? {
+              includeBehavior: mt.pulseConfig.includeBehavior,
+              includeControllerDecisions: mt.pulseConfig.includeControllerDecisions,
+            }
+          : undefined,
         relate: mt.relate,
         todo: mt.todo,
+        checkpoint: mt.checkpoint,
         staticBriefInfo: {
           indexedDocuments: [],
           availableSkills: [],

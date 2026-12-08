@@ -146,6 +146,7 @@ export const MetaToolsConfigSchema = Schema.Struct({
   recall: Schema.optional(Schema.Boolean),
   relate: Schema.optional(Schema.Boolean),
   todo: Schema.optional(Schema.Boolean),
+  checkpoint: Schema.optional(Schema.Boolean),
   todoGuidance: Schema.optional(
     Schema.Struct({
       reminder: Schema.optional(Schema.Boolean),

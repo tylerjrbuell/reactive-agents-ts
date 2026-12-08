@@ -980,11 +980,11 @@ export interface FindConfig {
   autoStoreThreshold?: number;
   minRagScore?: number;
   webFallback?: boolean;
-  preferredScope?: "documents" | "web";
+  /** Declared, currently has no effect: `find` does not read it yet. */ preferredScope?: "documents" | "web";
 }
 
 export interface PulseConfig {
-  useLLMRecommendation?: boolean;
+  /** Declared, currently has no effect: not forwarded, `pulse` does not read it. */ useLLMRecommendation?: boolean;
   includeControllerDecisions?: boolean;
   includeBehavior?: boolean;
 }
@@ -1003,9 +1003,9 @@ export interface MetaToolsConfig {
    * a harmless no-op, not an error.
    */
   relate?: boolean;
-  /** Universal task checklist (P6a) — model plans multi-step work and checks
-   *  items off; every call renders the full list. Default ON with tools. */
+  /** Task checklist (P6a): the model plans multi-step work and checks items off. Opt-in, OFF unless set (default-on needs the cross-tier lift gate). */
   todo?: boolean;
+  checkpoint?: boolean; // model-saved findings that survive context compaction; opt-in, OFF unless set
   /** Opt-in nudges to use `todo` (default off; byte-identical when unset). */
   todoGuidance?: { reminder?: boolean; systemLine?: boolean };
   harnessSkill?: HarnessSkillConfig;

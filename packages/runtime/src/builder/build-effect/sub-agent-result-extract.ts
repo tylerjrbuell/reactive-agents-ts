@@ -3,24 +3,12 @@
  * ledger off its engine result. Moved verbatim out of sub-agent-executor.ts
  * (kept under the file-size bar); the executor is the only caller.
  */
-import type { TaskResult } from "@reactive-agents/core";
+import { META_TOOLS, type TaskResult } from "@reactive-agents/core";
 import type { RunLedger } from "@reactive-agents/reasoning";
 
-// ─── Sub-agent meta-tool blacklist for delegated-tools-used computation ───
-//
-// These tools are filtered out of `delegatedToolsUsed` because they're
-// orchestration plumbing (final-answer/task-complete/checkpoint) or
-// optional helpers that should not count as the sub-agent's "real work".
-const META_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "final-answer",
-  "task-complete",
-  "context-status",
-  "brief",
-  "pulse",
-  "find",
-  "recall",
-  "checkpoint",
-]);
+// The core `META_TOOLS` set (final-answer, task-complete, todo, checkpoint, ...)
+// is filtered out of `delegatedToolsUsed`: orchestration plumbing and optional
+// helpers are not the sub-agent's "real work".
 
 /** Pull the successful, non-meta tools a sub-agent used from its reasoning steps. */
 export const extractDelegatedToolsUsed = (result: TaskResult): string[] => {
@@ -59,7 +47,7 @@ export const extractDelegatedToolsUsed = (result: TaskResult): string[] => {
         : [];
       const directTool =
         toolName &&
-        !META_TOOL_NAMES.has(toolName) &&
+        !META_TOOLS.has(toolName) &&
         toolName !== "spawn-agent" &&
         !toolName.startsWith("agent-")
           ? [toolName]
