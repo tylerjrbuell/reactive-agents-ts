@@ -43,7 +43,7 @@ import type { ToolCallSpec } from "@reactive-agents/tools";
 import { emitErrorSwallowed, emitLoadBearingFailure, errorTag, type ContentPart, type ToolCallFailureKind } from "@reactive-agents/core";
 import { toolContentView } from "./tool-result-content.js";
 import { getRecoveryHint } from "./recovery-hint.js";
-import { delegationChildFailed } from "./delegation-result.js";
+import { compressOrDelegation, delegationChildFailed, renderChildResult } from "./delegation-result.js";
 
 // ── Result type ──────────────────────────────────────────────────────────────
 
@@ -413,15 +413,9 @@ function normalizeObservation(toolName: string, result: string, exposedTools?: R
     }
 
     if (typeof parsed.subAgentName === "string" && typeof parsed.summary === "string") {
-      const icon = parsed.success ? "✓" : "✗";
-      const name = parsed.subAgentName;
-      const steps = typeof parsed.stepsCompleted === "number" ? `${parsed.stepsCompleted} steps` : "";
-      const toks = typeof parsed.tokensUsed === "number" && parsed.tokensUsed > 0 ? `${parsed.tokensUsed} tok` : "";
-      const meta = [steps, toks].filter(Boolean).join(", ");
-      const metaStr = meta ? ` (${meta})` : "";
-      // Generous limit — this is the primary handoff the parent reasons over
-      const content = String(parsed.summary).slice(0, 800);
-      return `${icon} Sub-agent "${name}"${metaStr}:\n${content}`;
+      // The child's whole answer: this is the primary handoff the parent
+      // reasons over (the display path bounds it by the context window).
+      return renderChildResult(parsed, String(parsed.summary));
     }
   } catch {
     // Not JSON — return as-is
@@ -609,7 +603,7 @@ export function executeToolCall(
           const budget = toolResultBudget(toolRequest.tool, compressionConfig?.budget ?? profile?.toolResultMaxChars ?? 800, profile?.maxTokens);
           const previewItems = compressionConfig?.previewItems ?? profile?.toolResultPreviewItems ?? 3;
           const autoStore = compressionConfig?.autoStore ?? true;
-          const compressed = compressToolResult(normalized, toolRequest.tool, budget, previewItems, scratchpadStore);
+          const compressed = compressOrDelegation(r.result, normalized, toolRequest.tool, budget, previewItems, scratchpadStore, profile?.maxTokens);
           if (autoStore && compressed.stored && scratchpadStore) {
             setScratchpadBounded(
               scratchpadStore,
@@ -798,7 +792,7 @@ export function executeNativeToolCall(
           // A recall read gets a window-bounded budget, not the per-result one (R1).
           const budget = toolResultBudget(toolCall.name, config.compression.budget ?? config.profile?.toolResultMaxChars ?? 800, config.profile?.maxTokens);
           const previewItems = config.compression.previewItems ?? config.profile?.toolResultPreviewItems ?? 5;
-          const compressed = compressToolResult(content, toolCall.name, budget, previewItems, config.scratchpad);
+          const compressed = compressOrDelegation(r.result, content, toolCall.name, budget, previewItems, config.scratchpad, config.profile?.maxTokens);
           content = compressed.content;
           if (compressed.stored) {
             storedKey = compressed.stored.key;
