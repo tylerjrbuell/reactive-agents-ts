@@ -248,14 +248,14 @@ Implementation reference: `filterToolsByAccess()` in `packages/tools/src/adapter
 
 ## The child charter
 
-Every delegated child now starts with a charter in its system prompt, in place of the bare sub-agent directive. The charter tells the child:
+With `charter: true`, a delegated child starts with a charter in its system prompt, in place of the bare sub-agent directive. The charter tells the child:
 
 - it is a delegate of the named parent, with the parent's task (cut to 200 characters) and its own task;
-- its answer goes back to the parent as a tool result, and the parent cannot answer follow-up questions;
+- its answer returns to the parent as a tool result, with no follow-up;
 - which tools it holds (the real final tool names) and whether they are read-only;
 - to reply with `FINAL ANSWER:` followed by findings with raw values and sources, then a `BLOCKED:` line naming anything it could not do (`BLOCKED: none` if nothing) and a confidence of low, medium or high.
 
-The `FINAL ANSWER:` protocol and the parent-context block are unchanged. The charter is on by default and is a prompt change. `.withDynamicSubAgents({ charter: false })` (agent file `dynamicSubAgents.charter`) restores the plain sub-agent directive. An ablation (a measured comparison on delegating tasks) is in progress, so no lift is claimed.
+The charter is opt-in: `.withDynamicSubAgents({ charter: true })` (agent file `dynamicSubAgents.charter`). Across three model tiers it showed no resolvable lift, so it is not default. Its one clear effect: on cogito:14b, children stopped calling write tools (8 of 20 runs without, 0 of 20 with). To stop child side effects, use `tools: { access: "read-only" }`.
 Implementation reference: `buildSubAgentCharter()` in `packages/tools/src/adapters/sub-agent-access.ts`, `composeCharterPrompt()` in `packages/runtime/src/builder/build-effect/sub-agent-access.ts`.
 
 ---
