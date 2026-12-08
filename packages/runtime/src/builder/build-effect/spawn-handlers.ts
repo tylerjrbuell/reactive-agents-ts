@@ -12,6 +12,7 @@ import { ChildDashboardRegistry } from "@reactive-agents/observability";
 import {
   createManageAgentsHandler,
   resolveSpawnModel,
+  ToolExecutionError,
   type BackgroundSpawnResult,
   type SubAgentResult,
 } from "@reactive-agents/tools";
@@ -36,6 +37,28 @@ export const withManageAgents = (
 /** A background spawn's immediate answer (not a blocking `SubAgentResult`, which also carries `subAgentName`). */
 const isStartedBackground = (r: SubAgentResult | BackgroundSpawnResult): r is BackgroundSpawnResult =>
   "childId" in r && !("subAgentName" in r);
+
+/**
+ * A batch where every child failed or was refused (none succeeded, none started
+ * in the background) is a failed tool call; each child's reason is in the message.
+ * One success or one started background child leaves the batch result as is.
+ */
+const failWhenNoneStarted = (
+  results: readonly (SubAgentResult | BackgroundSpawnResult)[],
+  input: Record<string, unknown>,
+): Effect.Effect<void, ToolExecutionError> => {
+  const failed = results.filter((r): r is SubAgentResult => !isStartedBackground(r) && !r.success);
+  if (results.length === 0 || failed.length !== results.length) return Effect.void;
+  return Effect.fail(
+    new ToolExecutionError({
+      message:
+        `spawn-agents: all ${results.length} sub-agents failed. ` +
+        failed.map((r) => `${r.subAgentName}: ${r.summary}`).join(" | "),
+      toolName: "spawn-agents",
+      input,
+    }),
+  );
+};
 
 // Derive a descriptive kebab-case name from a task description.
 // Extracts the primary action verb + object from the task text.
@@ -240,13 +263,21 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
       // run concurrently by Effect.all. buildSubAgentTask never fails, so a
       // child failure is already a `SubAgentResult{success:false}` — no cascade.
       // failFast aborts remaining children on the first FAILED result.
-      const wantsBackground = (i: number): boolean => (rawTasks[i] as Record<string, unknown>).background === true;
+      // A top-level `background: true` is the default for a task that sets none;
+      // a task's own `background` (including an explicit false) wins.
+      const defaultBackground = args.background === true;
+      const wantsBackground = (i: number): boolean => {
+        const own = (rawTasks[i] as Record<string, unknown>).background;
+        return typeof own === "boolean" ? own : defaultBackground;
+      };
       // Every task asks for background: start them all and answer with their ids,
       // in order. (A batch has no failFast / concurrency to apply: starting is instant.)
       if (rawTasks.length > 0 && taskArgs.every((_, i) => wantsBackground(i))) {
-        return yield* Effect.forEach(taskArgs, (ta, i) =>
+        const started = yield* Effect.forEach(taskArgs, (ta, i) =>
           runTask(ta, (rawTasks[i] as Record<string, unknown>).model, runtimeShared, true),
         );
+        yield* failWhenNoneStarted(started, args);
+        return started;
       }
 
       const results: (SubAgentResult | BackgroundSpawnResult)[] = yield* Effect.all(
@@ -266,6 +297,8 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
         // failed result itself is the error payload.
         Effect.catchAll((firstFailure) => Effect.succeed([firstFailure])),
       );
+
+      yield* failWhenNoneStarted(results, args);
 
       return {
         results,

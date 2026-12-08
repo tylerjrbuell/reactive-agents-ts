@@ -17,7 +17,16 @@ export interface BackgroundSpawnResult {
   readonly childId: string;
   readonly name: string;
   readonly status: "running";
+  /** The step the model must take next; build it with {@link backgroundNextStep}. */
+  readonly next: string;
 }
+
+/**
+ * The fixed `next` text for a background spawn result: tells the model the child
+ * is running and that it must `await` it before answering.
+ */
+export const backgroundNextStep = (childId: string): string =>
+  `Running in the background. Call manage-agents with action "await" (id: ${childId}) before you answer; your answer must use its result.`;
 
 /** The actions `manage-agents` accepts. */
 export const MANAGE_AGENTS_ACTIONS = ["list", "steer", "stop", "await"] as const;
@@ -100,7 +109,8 @@ export const createManageAgentsTool = (): ToolDefinition => ({
     "steer: send a message (id, message) a running child reads at its next iteration. " +
     "stop: end one child (id, optional reason). " +
     "await: wait for one child (id) or all background children (no id); returns their results " +
-    "in the same shape spawn-agent returns. Only your own children are reachable.",
+    "in the same shape spawn-agent returns. A background child returns only its id: call await " +
+    "before you answer and use its result. Only your own children are reachable.",
   parameters: [
     {
       name: "action",

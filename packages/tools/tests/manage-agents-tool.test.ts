@@ -4,6 +4,7 @@ import {
   createManageAgentsTool,
   createManageAgentsHandler,
   parseManageAgentsArgs,
+  backgroundNextStep,
   createSpawnAgentTool,
   createSpawnAgentsTool,
   subAgentResultForDisplay,
@@ -87,11 +88,36 @@ describe("background flag", () => {
     expect(tasks?.items?.properties?.background).toMatchObject({ type: "boolean" });
     expect(tasks?.description).toContain("background?: boolean");
   });
+
+  it("spawn-agents accepts a top-level optional boolean background", () => {
+    const p = createSpawnAgentsTool().parameters.find((x) => x.name === "background");
+    expect(p?.type).toBe("boolean");
+    expect(p?.required).toBe(false);
+    expect(p?.description).toContain("manage-agents");
+  });
+
+  it("tool descriptions tell the model to await before answering", () => {
+    expect(createSpawnAgentTool().description).toContain("manage-agents await");
+    expect(createSpawnAgentsTool().description).toContain("top-level `background: true`");
+    expect(createManageAgentsTool().description).toContain("before you answer");
+  });
+
+  it("backgroundNextStep names the child id and the await call", () => {
+    const next = backgroundNextStep("child-w-deadbeef");
+    expect(next).toBe(
+      'Running in the background. Call manage-agents with action "await" (id: child-w-deadbeef) before you answer; your answer must use its result.',
+    );
+  });
 });
 
 describe("display stripping keeps ids that belong to the model", () => {
   it("BackgroundSpawnResult.childId survives, alone and inside a batch", () => {
-    const bg: BackgroundSpawnResult = { childId: "child-w-deadbeef", name: "w", status: "running" };
+    const bg: BackgroundSpawnResult = {
+      childId: "child-w-deadbeef",
+      name: "w",
+      status: "running",
+      next: backgroundNextStep("child-w-deadbeef"),
+    };
     expect(subAgentResultForDisplay(bg)).toEqual(bg);
     const batch = {
       results: [bg, { subAgentName: "b", success: true, summary: "s", tokensUsed: 1, childId: "child-b-cafe" }],

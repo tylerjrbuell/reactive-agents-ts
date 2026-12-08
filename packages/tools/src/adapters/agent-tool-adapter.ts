@@ -616,7 +616,7 @@ const SPAWN_ACCESS_TEXT =
 
 /** Text shared by the `background` parameter and the per-task `background` entry. */
 const SPAWN_BACKGROUND_TEXT =
-  "start the child and return its id at once; manage it with manage-agents (await to collect the result)";
+  "start the child and return its id at once; before you answer, call manage-agents with action await to collect the result";
 
 /** The optional `background` parameter of `spawn-agent`. */
 const spawnBackgroundParameter: ToolParameter = {
@@ -649,7 +649,8 @@ export const createSpawnAgentTool = (allowedModels?: readonly string[]): ToolDef
     "inherits all parent capabilities (tools, MCP servers, model, reasoning, guardrails) " +
     "and runs with a fresh context window. Just describe the task — the framework handles " +
     "all infrastructure. Optionally steer the sub-agent's approach with role/instructions. " +
-    "Use 'tools' to restrict which tools the sub-agent can access." +
+    "Use 'tools' to restrict which tools the sub-agent can access. " +
+    "With background: true it returns its id at once; call manage-agents await before you answer." +
     (allowedModels !== undefined && allowedModels.length > 0 ? " Use 'model' to pick which model it runs on." : ""),
   parameters: [
     {
@@ -734,7 +735,9 @@ export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDe
     "values: URLs, IDs, file paths, usernames, dates, phone numbers. Never say 'the repo' " +
     "— say 'github.com/owner/repo'. Never say 'the user' — say 'user@example.com'. " +
     "\n\nSet `failFast: true` for all-or-nothing workflows (e.g., deployment steps). " +
-    "Set `maxConcurrency` when tasks call rate-limited APIs (e.g., 3 for GitHub API).",
+    "Set `maxConcurrency` when tasks call rate-limited APIs (e.g., 3 for GitHub API). " +
+    "Set top-level `background: true` to start every task in the background (a task's own " +
+    "`background` wins): each returns its id at once; call manage-agents await before you answer.",
   parameters: [
     {
       name: "tasks",
@@ -782,6 +785,15 @@ export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDe
         "Maximum number of agents running simultaneously. Default: all tasks run at once. " +
         "Cap this when tasks call rate-limited APIs — e.g., set to 3 for GitHub API tasks.",
       required: false,
+    },
+    {
+      name: "background",
+      type: "boolean" as const,
+      description:
+        "Default for every task that sets no `background` of its own: true starts each child " +
+        "in the background (id returned at once; await it with manage-agents before you answer).",
+      required: false,
+      default: false,
     },
   ],
   returnType: "object" as const,

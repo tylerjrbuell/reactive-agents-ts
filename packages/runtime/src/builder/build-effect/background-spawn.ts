@@ -11,7 +11,7 @@
  * the run's lifetime scope interrupts any child still running.
  */
 import { Effect, Scope } from "effect";
-import type { BackgroundSpawnResult, SubAgentResult } from "@reactive-agents/tools";
+import { backgroundNextStep, type BackgroundSpawnResult, type SubAgentResult } from "@reactive-agents/tools";
 import { getRunSlot } from "@reactive-agents/core/internal/run-scope";
 import { childAgentsSlot } from "../../child-agents.js";
 import type { RunBudgetArmLimits } from "../../engine/run-budget-arm.js";
@@ -72,5 +72,5 @@ export const startBackgroundSubAgent = (
       }),
       lifetime,
     );
-    return { childId: id, name: t.name, status: "running" } satisfies BackgroundSpawnResult;
+    return { childId: id, name: t.name, status: "running", next: backgroundNextStep(id) } satisfies BackgroundSpawnResult;
   });

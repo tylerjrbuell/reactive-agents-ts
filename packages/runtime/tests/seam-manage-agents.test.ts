@@ -15,7 +15,7 @@ import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import { rootContext } from "@reactive-agents/core";
 import { bindRun, getRunSlot, withRunScope } from "@reactive-agents/core/internal/run-scope";
-import type { SubAgentResult } from "@reactive-agents/tools";
+import { backgroundNextStep, type SubAgentResult } from "@reactive-agents/tools";
 import { ReactiveAgents } from "../src/builder.js";
 import { childAgentsSlot, makeChildAgents, MAX_FINISHED_CHILDREN, type ChildAgents } from "../src/child-agents.js";
 import { startRun } from "../src/engine/start-run.js";
@@ -80,6 +80,7 @@ interface Started {
   readonly childId: string;
   readonly name: string;
   readonly status: string;
+  readonly next: string;
 }
 
 const isStarted = (v: unknown): v is Started =>
@@ -107,7 +108,9 @@ describe("background spawn", () => {
     const t0 = Date.now();
     const out = startedOf(await h.spawn({ task: "background job", name: "bgjob", background: true }));
     expect(Date.now() - t0).toBeLessThan(250);
-    expect(out).toEqual({ childId: out.childId, name: "bgjob", status: "running" });
+    expect(out).toEqual({ childId: out.childId, name: "bgjob", status: "running", next: backgroundNextStep(out.childId) });
+    expect(out.next).toContain(out.childId);
+    expect(out.next).toContain('action "await"');
     expect(out.childId).toMatch(/^parent-task\.bgjob-[0-9a-f]{8}$/);
     // The spawn call's own scope has closed; the child is still registered and running.
     expect(h.registry.list().map((c) => c.id)).toEqual([out.childId]);
@@ -138,6 +141,50 @@ describe("background spawn", () => {
     const all = (await h.manage({ action: "await", timeoutMs: 10_000 })) as { results: SubAgentResult[]; summary: { total: number } };
     expect(all.results.map((r) => r.subAgentName).sort()).toEqual(["one", "two"]);
     expect(all.summary.total).toBe(2);
+  }, 30_000);
+
+  it("spawn-agents top-level background: true is the default; a task's own background wins (explicit false blocks)", async () => {
+    const h = await harness({ parentTestScenario: [{ text: "FINAL ANSWER: done" }] });
+    const allBg = await h.spawnMany({
+      background: true,
+      tasks: [{ task: "job one", name: "one" }, { task: "job two", name: "two" }],
+    });
+    expect((allBg as unknown[]).map(startedOf).map((s) => s.name)).toEqual(["one", "two"]);
+    await h.registry.close().pipe(Effect.runPromise);
+
+    const h2 = await harness({ parentTestScenario: [{ text: "FINAL ANSWER: done" }] });
+    const mixed = (await h2.spawnMany({
+      background: true,
+      tasks: [{ task: "job one", name: "bgone" }, { task: "job two", name: "blockone", background: false }],
+    })) as { results: (SubAgentResult | Started)[]; summary: { total: number; succeeded: number } };
+    const [first, second] = mixed.results;
+    expect(startedOf(first).name).toBe("bgone");
+    expect((second as SubAgentResult).subAgentName).toBe("blockone");
+    expect((second as SubAgentResult).success).toBe(true);
+    await h2.registry.close().pipe(Effect.runPromise);
+
+    // Without a top-level flag a task's own `background: true` still applies.
+    const h3 = await harness();
+    const own = await h3.spawnMany({ tasks: [{ task: "x", name: "ownbg", background: true }] });
+    expect(startedOf((own as unknown[])[0]).name).toBe("ownbg");
+    await h3.registry.close().pipe(Effect.runPromise);
+  }, 30_000);
+
+  it("a spawn-agents batch where every child failed to start is a failed tool call; one success keeps it ok", async () => {
+    const h = await harness({ parentBudgetLimits: { costLimit: 5, strict: true } });
+    const failure = await h
+      .spawnMany({ background: true, tasks: [{ task: "a", name: "ra" }, { task: "b", name: "rb" }] })
+      .then(() => undefined, (e: unknown) => e);
+    expect(failure).toBeDefined();
+    expect(String((failure as { message?: string }).message)).toContain("all 2 sub-agents failed");
+    expect(String((failure as { message?: string }).message)).toContain("strict cost ceiling");
+
+    // One refused child (a `model` with no allowedModels) beside a succeeding one: still ok.
+    const h2 = await harness({ parentTestScenario: [{ text: "FINAL ANSWER: ok" }] });
+    const mixed = (await h2.spawnMany({
+      tasks: [{ task: "a", name: "ra", model: "nope" }, { task: "b", name: "blk" }],
+    })) as { summary: { total: number; succeeded: number; failed: number } };
+    expect(mixed.summary).toEqual({ total: 2, succeeded: 1, failed: 1 });
   }, 30_000);
 
   it("a strict parent cost ceiling refuses background (nothing starts) but still allows a blocking spawn", async () => {

@@ -56,7 +56,7 @@ Implementation reference: `ChildAgents` in `packages/runtime/src/child-agents.ts
 
 ## Background sub-agents and `manage-agents`
 
-`spawn-agent` and each `spawn-agents` task take `background: true`. The call returns at once with `{ childId, name, status: "running" }` and the child keeps running while the parent continues. A blocking spawn is unchanged and still hides `childId`.
+`spawn-agent` and each `spawn-agents` task take `background: true`; a top-level `background: true` on `spawn-agents` is the default for tasks that set none (a task's own value wins). The call returns at once with `{ childId, name, status: "running", next }`, where `next` tells the model to call `manage-agents` `await` before it answers, and the child keeps running while the parent continues. A blocking spawn is unchanged and still hides `childId`. A `spawn-agents` batch where every child failed or was refused fails the tool call with each child's reason.
 
 The parent's model controls its children with one tool, `manage-agents`, with an `action`:
 

@@ -403,6 +403,7 @@ export {
   createManageAgentsTool,
   createManageAgentsHandler,
   parseManageAgentsArgs,
+  backgroundNextStep,
   MANAGE_AGENTS_ACTIONS,
   MANAGE_AGENTS_DEFAULT_TIMEOUT_MS,
   MANAGE_AGENTS_MAX_TIMEOUT_MS,
