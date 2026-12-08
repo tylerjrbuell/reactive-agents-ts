@@ -49,6 +49,33 @@ const CAPABILITY_GIVEUP_PATTERNS: ReadonlyArray<RegExp> = [
 ];
 
 /**
+ * Not-done STATUS statements (issue #314 invariant 3): the answer itself says
+ * the task is not done, or that the work never finished. Unlike the capability
+ * patterns this arm does NOT wait for zero grounded evidence: the answer
+ * declares its own non-completion, so a run that grounded something (a
+ * delegated child that returned) still cannot end `success` on it. Bounded to
+ * short answers: a long report that mentions a failure as a finding is not a
+ * status line. Spike on 3,743 recorded successful runs: zero flips.
+ */
+const NOT_DONE_STATUS_PATTERNS: ReadonlyArray<RegExp> = [
+  /\b(?:task|work|job|request|assignment)\b[^.\n]{0,30}\b(?:is|was|remains|has\s+been|had\s+been)\s+(?:not|n'?t|never)\s+(?:yet\s+)?(?:done|complete[d]?|finished|accomplished|delivered)\b/i,
+  /\b(?:task|work|job|request)\b[^.\n]{0,30}\b(?:isn'?t|wasn'?t|hasn'?t\s+been)\s+(?:yet\s+)?(?:done|complete[d]?|finished)\b/i,
+  /\b(?:unable|not\s+able|failed)\s+to\s+(?:finish|complete|deliver|proceed|carry\s+out)\b/i,
+  /\b(?:work|task|job|sub-?agents?|delegat\w+)\b[^.\n]{0,40}\b(?:never|did\s+not|didn'?t|has\s+not|hasn'?t|have\s+not)\s+(?:finish\w*|complete\w*|deliver\w*|succeed\w*)\b/i,
+  /\bnothing\s+(?:was|has\s+been)\s+(?:produced|delivered|completed|done)\b/i,
+];
+
+/** Longest answer still read as a status line rather than a report. */
+const NOT_DONE_MAX_CHARS = 300;
+
+/** Does `text` state, in a short answer, that the task is not done? */
+export function isNotDoneStatement(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length === 0 || trimmed.length > NOT_DONE_MAX_CHARS) return false;
+  return NOT_DONE_STATUS_PATTERNS.some((p) => p.test(trimmed));
+}
+
+/**
  * Raw kernel terminals that mean the HARNESS (not the model) ended the run:
  * loop detection, iteration/budget exhaustion, early-stop vetoes. A run that
  * reaches `done` through one of these did not cleanly deliver an answer: it
@@ -216,6 +243,9 @@ export function decideGiveUpGate(input: GiveUpGateInput): GiveUpGateDecision {
   const nothingToGround = planPosture || (input.toolsVisible === false && input.requiredToolCount === 0);
   const harnessForcedArm =
     isHarnessForcedTerminal(input.rawTerminal) && (!nothingToGround || looksLikeSuccessClaim(input.text));
-  const fires = !input.settled && !hasGroundedEvidence(input.steps) && (harnessForcedArm || giveUpArm);
-  return { fires, giveUpArm };
+  // The not-done arm ignores grounding (the answer disowns its own completion).
+  const notDoneArm = !planPosture && isNotDoneStatement(input.text);
+  const fires =
+    !input.settled && (notDoneArm || (!hasGroundedEvidence(input.steps) && (harnessForcedArm || giveUpArm)));
+  return { fires, giveUpArm: giveUpArm || notDoneArm };
 }

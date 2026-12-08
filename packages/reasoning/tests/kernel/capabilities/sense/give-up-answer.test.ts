@@ -11,6 +11,7 @@ import {
   hasGroundedEvidence,
   isHarnessForcedTerminal,
   decideGiveUpGate,
+  isNotDoneStatement,
 } from "../../../../src/kernel/capabilities/sense/give-up-answer.js";
 
 let seq = 0;
@@ -169,5 +170,44 @@ describe("decideGiveUpGate", () => {
   it("never fires on a settled or grounded result", () => {
     expect(decideGiveUpGate({ ...base, settled: true }).fires).toBe(false);
     expect(decideGiveUpGate({ ...base, steps: [step("observation", obs("web-search", true))] }).fires).toBe(false);
+  });
+});
+
+describe("isNotDoneStatement (issue #314 invariant 3)", () => {
+  it.each([
+    "The task is not done: the sub-agent failed, so nothing was produced.",
+    "Unable to finish. The delegated work never finished.",
+    "The work was never completed.",
+    "The request hasn't been finished yet.",
+    "Nothing was produced.",
+    "The sub-agent did not deliver anything.",
+  ])("recognises %p", (text) => {
+    expect(isNotDoneStatement(text)).toBe(true);
+  });
+
+  it.each([
+    "All work is complete.",
+    "The test suite ran and 3 tests failed; the failures are in auth.test.ts.",
+    "The sub-agent returned a failed status for one record, which I flagged. Totals: 42 rows processed.",
+    "Done. The task is complete and the report is attached.",
+    `${"Findings: ".repeat(40)} the task is not done`,
+  ])("leaves honest or long answers alone: %p", (text) => {
+    expect(isNotDoneStatement(text)).toBe(false);
+  });
+
+  it("the gate fires on a not-done statement even when the run grounded something", () => {
+    const input = {
+      text: "The task is not done: the sub-agent failed.",
+      settled: false,
+      rawTerminal: "end_turn",
+      steps: [step("observation", obs("spawn-agent", true))],
+      toolsVisible: true,
+      requiredToolCount: 0,
+      posture: undefined,
+    } as const;
+    expect(decideGiveUpGate(input).fires).toBe(true);
+    expect(decideGiveUpGate({ ...input, settled: true }).fires).toBe(false);
+    expect(decideGiveUpGate({ ...input, posture: "plan" }).fires).toBe(false);
+    expect(decideGiveUpGate({ ...input, text: "All work is complete." }).fires).toBe(false);
   });
 });
