@@ -148,8 +148,8 @@ Prices come from `.withModelPricing()` / `.withDynamicPricing()` first, then the
 
 **Known gaps:**
 
-- It covers kernel think calls. Direct strategy calls (plan, reflect, critique) are still checked only against spend so far.
-- A `spawn-agents` batch splits the remainder evenly (`floor(remaining / n)` per child), and a zero share refuses the spawn. `.withAgentTool()` children called in parallel as separate tool calls are not batched, so each reads the full remainder and together they can pass the ceiling.
+- It covers kernel think calls and direct strategy calls (plan, reflect, critique): both go through the same gate at the gateway.
+- A `spawn-agents` batch splits the remainder evenly (`floor(remaining / n)` per child), and a zero share refuses the spawn. Children running at the same time, including `.withAgentTool()` calls made as separate tool calls, draw from one per-run pool: a child reserves what is unreserved, so a first single spawn takes the whole remainder and a second parallel spawn is refused until it ends, and a finished child releases its unused share.
 
 ### Budget Persistence
 

@@ -90,6 +90,55 @@ describe("CortexReporter", () => {
     expect(sentPayloads[0]).toContain('"taskId":"task-forward-1"');
   });
 
+  it("forwards an event dispatched in the same tick as the socket's onopen", async () => {
+    const sent: string[] = [];
+    let opened: (() => void) | null = null;
+
+    class ManualSocket {
+      static OPEN = 1;
+      readyState = ManualSocket.OPEN;
+      onopen: ((event: unknown) => void) | null = null;
+      onclose: ((event: unknown) => void) | null = null;
+      onerror: ((event: unknown) => void) | null = null;
+      constructor(_url: string) {
+        // The test fires onopen by hand, so the connect state is observed with no scheduler gap.
+        opened = () => this.onopen?.({});
+      }
+      send(payload: string) {
+        sent.push(payload);
+      }
+      close() {}
+    }
+    installWebSocket(ManualSocket);
+
+    const listeners: Array<(event: unknown) => Effect.Effect<void, never>> = [];
+    const bus = Layer.succeed(EventBus, {
+      publish: () => Effect.void,
+      subscribe: (listener: (event: unknown) => Effect.Effect<void, never>) =>
+        Effect.sync(() => {
+          listeners.push(listener);
+          return () => {};
+        }),
+      on: () => Effect.succeed(() => {}),
+    } as any);
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* CortexReporter;
+        // Open and dispatch back to back with no yield between them.
+        opened!();
+        yield* Effect.sync(() => {
+          for (const l of listeners) {
+            Effect.runSync(
+              l({ _tag: "AgentStarted", taskId: "t-race", agentId: "a-race", timestamp: 1 }),
+            );
+          }
+        });
+      }).pipe(Effect.provide(CortexReporterLive("http://localhost:4321").pipe(Layer.provide(bus)))),
+    );
+    expect(sent.length).toBe(1);
+  });
+
   const runWithSocket = async (
     send: (payload: string) => void,
     events: ReadonlyArray<unknown>,
