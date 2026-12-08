@@ -41,6 +41,11 @@ const CAPABILITY_GIVEUP_PATTERNS: ReadonlyArray<RegExp> = [
   /\bnot\s+support(ed)?\s+by\s+(the\s+)?(available\s+|current\s+|configured\s+)?tools?\b/i,
   /\b(do\s+not|don'?t|does\s+not|doesn'?t)\s+have\s+(access|a\s+tool|any\s+tool|the\s+ability|the\s+capability)\b/i,
   /\bnot\s+(currently\s+)?(possible|available|supported)\s+(with|using|in)\s+the\s+(current|available|configured)\b/i,
+  // GH #301: an answer that reports its own failed delegation ("the sub-agent
+  // failed to complete the task ... I cannot report its answer") or admits it
+  // has no result to hand over. Same no-grounding gate as above.
+  /\b(sub-?agents?|delegat\w+|child\s+(?:agent|run))\b[^.]{0,80}\b(failed|errored|could\s+not|couldn't|was\s+unable|did\s+not\s+succeed)\b/i,
+  /\b(cannot|can't|could\s+not|couldn't|unable\s+to)\s+(report|provide|give|deliver|return|share)\b[^.]{0,40}\b(answer|result|output|response)\b/i,
 ];
 
 /**

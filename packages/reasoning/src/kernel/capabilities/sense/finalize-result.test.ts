@@ -914,6 +914,28 @@ describe("5.3 delegation-laundering join (worst-of over child envelopes)", () =>
     const meta = r.metadata as { terminatedBy?: string };
     expect(meta.terminatedBy === "abstained" || r.status !== "completed").toBe(true);
   });
+
+  // GH #301: a failed delegation (nothing required, nothing grounded) whose
+  // answer reports the failure must not ship as a verified completed run.
+  it("an answer reporting its own failed delegation, with nothing grounded, is not a completed run", async () => {
+    const r = await Effect.runPromise(
+      provideTestEnvelope(
+        finalizeStrategyResult({
+          ...baseParams,
+          status: "completed",
+          output:
+            'The sub-agent "MathSolver" failed to complete the task. Therefore, I cannot report the sub-agent\'s answer.',
+          steps: [makeStep("observation", "child failed", {
+            observationResult: makeObservationResult("spawn-agent", false, "sub-agent failed"),
+          })],
+          extraMetadata: { rawTerminatedBy: "end_turn", terminatedBy: "end_turn" },
+        }),
+      ),
+    );
+    const meta = r.metadata as { terminatedBy?: string };
+    expect(meta.terminatedBy).toBe("abstained");
+    expect(r.status).not.toBe("completed");
+  });
 });
 
 // ── D9: the strategy delivery mint (no kernel meta + runContract) ───────────

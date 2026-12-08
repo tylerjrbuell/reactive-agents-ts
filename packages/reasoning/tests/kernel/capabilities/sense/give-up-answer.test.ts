@@ -65,6 +65,20 @@ describe("isGiveUpAnswer", () => {
     ).toBe(true);
   });
 
+  it("flags an answer that reports its own failed delegation (GH #301)", () => {
+    expect(
+      isGiveUpAnswer(
+        'The sub-agent "MathSolver" failed to complete the task. Therefore, I cannot report the sub-agent\'s answer.',
+      ),
+    ).toBe(true);
+    expect(isGiveUpAnswer("The delegated helper errored out, so I cannot provide the result.")).toBe(true);
+  });
+
+  it("does not flag a real answer that merely mentions a sub-agent", () => {
+    expect(isGiveUpAnswer("The sub-agent answered 391, so 17 times 23 is 391.")).toBe(false);
+    expect(isGiveUpAnswer("You cannot report revenue before the quarter closes.")).toBe(false);
+  });
+
   it("does not flag real answers", () => {
     expect(isGiveUpAnswer("The capital of France is Paris.")).toBe(false);
     expect(isGiveUpAnswer("You cannot divide by zero.")).toBe(false);
