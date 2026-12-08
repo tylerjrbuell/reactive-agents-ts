@@ -9,7 +9,10 @@ describe("spawn tools expose `model` only when models are allowed", () => {
   test("default schemas are unchanged: no model parameter", () => {
     expect(createSpawnAgentTool().parameters.map((p) => p.name)).not.toContain("model");
     expect(createSpawnAgentTool([]).parameters.map((p) => p.name)).not.toContain("model");
-    expect(createSpawnAgentsTool().parameters.find((p) => p.name === "tasks")?.items).toEqual({ type: "object" });
+    expect(createSpawnAgentsTool().parameters.find((p) => p.name === "tasks")?.items).toEqual({
+      type: "object",
+      properties: { access: { type: "string", enum: ["inherit", "read-only"] } },
+    });
   });
 
   test("spawn-agent gains an enumerated model parameter", () => {
@@ -23,6 +26,7 @@ describe("spawn tools expose `model` only when models are allowed", () => {
   test("spawn-agents lists the allowed models for each agent", () => {
     const tasks = createSpawnAgentsTool(ALLOWED).parameters.find((p) => p.name === "tasks");
     expect(tasks?.items?.properties?.model).toEqual({ type: "string", enum: [...ALLOWED] });
+    expect(tasks?.items?.properties?.access).toEqual({ type: "string", enum: ["inherit", "read-only"] });
     expect(tasks?.description).toContain("claude-haiku-4-5");
   });
 });

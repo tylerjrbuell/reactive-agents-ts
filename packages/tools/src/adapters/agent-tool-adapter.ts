@@ -602,6 +602,21 @@ const spawnModelParameter = (allowedModels: readonly string[]): ToolParameter =>
   enum: [...allowedModels],
 });
 
+/** Text shared by the `access` parameter and the per-task `access` entry. */
+const SPAWN_ACCESS_TEXT =
+  "'read-only' limits the sub-agent to tools declared read-only (use it for pure research or " +
+  "inspection). 'inherit' (default) keeps the tools it was offered. You can only tighten access: " +
+  "if the developer's policy is already read-only, 'inherit' does not loosen it.";
+
+/** The optional `access` parameter of `spawn-agent`: enumerated, tighten-only. */
+const spawnAccessParameter: ToolParameter = {
+  name: "access",
+  type: "string" as const,
+  description: `Optional tool access level for this sub-agent. ${SPAWN_ACCESS_TEXT}`,
+  required: false,
+  enum: ["inherit", "read-only"],
+};
+
 /**
  * @param allowedModels Model ids the parent may assign to a sub-agent. When
  *   non-empty the tool gains an enumerated `model` parameter; when absent or
@@ -669,6 +684,7 @@ export const createSpawnAgentTool = (allowedModels?: readonly string[]): ToolDef
         "A name the sub-agent cannot have is reported back in the result, not silently dropped.",
       required: false,
     },
+    spawnAccessParameter,
     ...(allowedModels !== undefined && allowedModels.length > 0 ? [spawnModelParameter(allowedModels)] : []),
   ],
   returnType: "object" as const,
@@ -703,13 +719,15 @@ export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDe
     {
       name: "tasks",
       type: "array" as const,
-      items:
-        allowedModels !== undefined && allowedModels.length > 0
-          ? {
-              type: "object" as const,
-              properties: { model: { type: "string", enum: [...allowedModels] } },
-            }
-          : { type: "object" as const },
+      items: {
+        type: "object" as const,
+        properties: {
+          ...(allowedModels !== undefined && allowedModels.length > 0
+            ? { model: { type: "string", enum: [...allowedModels] } }
+            : {}),
+          access: { type: "string", enum: ["inherit", "read-only"] },
+        },
+      },
       description:
         "Array of sub-agent task descriptors to run in parallel. Each element: " +
         "{ task: string (required, fully self-contained), " +
@@ -721,7 +739,8 @@ export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDe
           ? `model?: string (one of: ${allowedModels.join(", ")} — omit to use your own model), `
           : "") +
         "tools?: string[] (whitelist of tool names — omit for all parent tools; " +
-        "a name the sub-agent cannot have is reported back, not silently dropped) }",
+        "a name the sub-agent cannot have is reported back, not silently dropped), " +
+        `access?: 'inherit' | 'read-only' (${SPAWN_ACCESS_TEXT}) }`,
       required: true,
     },
     {

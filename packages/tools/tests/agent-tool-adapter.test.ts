@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach } from "bun:test";
 import {
   createAgentTool,
   createRemoteAgentTool,
+  createSpawnAgentTool,
   createSpawnAgentsTool,
   createSubAgentExecutor,
   executeAgentTool,
@@ -222,6 +223,16 @@ describe("Agent Tool Adapter", () => {
     });
   });
 
+  describe("createSpawnAgentTool access", () => {
+    it("has an optional enumerated access parameter, tighten-only", () => {
+      const param = createSpawnAgentTool().parameters.find((p) => p.name === "access");
+      expect(param).toBeDefined();
+      expect(param!.required).toBe(false);
+      expect(param!.enum).toEqual(["inherit", "read-only"]);
+      expect(param!.description).toContain("only tighten");
+    });
+  });
+
   describe("createSpawnAgentsTool", () => {
     it("has name spawn-agents", () => {
       expect(createSpawnAgentsTool().name).toBe("spawn-agents");
@@ -249,6 +260,23 @@ describe("Agent Tool Adapter", () => {
       expect(param).toBeDefined();
       expect(param!.required).toBe(false);
       expect(param!.type).toBe("number");
+    });
+
+    it("per-task items offer an enumerated access, described as tighten-only", () => {
+      const tool = createSpawnAgentsTool();
+      const param = tool.parameters.find((p) => p.name === "tasks");
+      const items = param!.items as { properties?: Record<string, { enum?: string[] }> };
+      expect(items.properties?.access?.enum).toEqual(["inherit", "read-only"]);
+      expect(items.properties?.model).toBeUndefined();
+      expect(param!.description).toContain("access?: 'inherit' | 'read-only'");
+      expect(param!.description).toContain("only tighten");
+    });
+
+    it("keeps model and access side by side when models are allowed", () => {
+      const param = createSpawnAgentsTool(["a", "b"]).parameters.find((p) => p.name === "tasks");
+      const items = param!.items as { properties?: Record<string, { enum?: string[] }> };
+      expect(items.properties?.model?.enum).toEqual(["a", "b"]);
+      expect(items.properties?.access?.enum).toEqual(["inherit", "read-only"]);
     });
 
     it("description explains when to use vs spawn-agent", () => {
