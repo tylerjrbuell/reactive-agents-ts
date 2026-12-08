@@ -123,11 +123,14 @@ export const ModelConfigSchema = Schema.Struct({
   topP: Schema.optional(Schema.Number),
   /** Stop sequences to halt generation (optional) */
   stopSequences: Schema.optional(Schema.Array(Schema.String)),
+  /** Anthropic prompt-cache TTL (`"5m"` default or `"1h"`); ignored by other providers */
+  cacheTtl: Schema.optional(Schema.Literal("5m", "1h")),
 });
 
 /**
  * LLM model configuration type.
  * Specifies which LLM to use and how to configure its behavior.
+ * Supports optional prompt-cache TTL configuration on Anthropic models.
  */
 export type ModelConfig = Schema.Schema.Type<typeof ModelConfigSchema>;
 
@@ -395,16 +398,13 @@ export const TokenUsageSchema = Schema.Struct({
   estimatedCost: Schema.optional(Schema.Number),
   /** Where `estimatedCost` came from (core `PriceSource`); "unknown" when it is absent. */
   priceSource: Schema.optional(PriceSourceSchema),
-  /**
-   * Tokens that wrote NEW entries to the provider's prompt cache on this turn,
-   * billed at the model's cache-write rate. Optional: absent without caching.
-   */
+  /** Tokens that wrote NEW entries to the provider's prompt cache on this turn. */
   cacheCreationInputTokens: Schema.optional(Schema.Number),
-  /**
-   * Tokens served from the provider's prompt cache (cache hit), billed at the
-   * model's cache-read rate. Indicates the caching infrastructure (Lever 1,
-   * GH #143-followup) is firing. Optional: absent without prompt caching.
-   */
+  /** Subset of `cacheCreationInputTokens` written at the 5-minute TTL (Anthropic). */
+  cacheCreation5mInputTokens: Schema.optional(Schema.Number),
+  /** Subset of `cacheCreationInputTokens` written at the 1-hour TTL (Anthropic). */
+  cacheCreation1hInputTokens: Schema.optional(Schema.Number),
+  /** Tokens served from the provider's prompt cache (cache hit), billed at the cache-read rate. */
   cacheReadInputTokens: Schema.optional(Schema.Number),
   /**
    * Hidden reasoning tokens (OpenAI `completion_tokens_details.reasoning_tokens`).

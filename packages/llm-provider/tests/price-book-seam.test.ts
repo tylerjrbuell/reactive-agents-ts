@@ -259,6 +259,29 @@ describe("per-model rates the old multipliers got wrong", () => {
     expectUsd(costFields("anthropic", "claude-sonnet-4-6", usage).estimatedCost, (1_000 * 3.75 + 2_000 * 6) / 1e6 + 0.03);
   });
 
+  it("anthropic cache_creation_input_tokens without wire split follows configured cacheTtl", () => {
+    const wireOnlyTotal = {
+      input_tokens: 1_000,
+      output_tokens: 500,
+      cache_creation_input_tokens: 4_000,
+    };
+    const as5m = anthropicBillableUsage(wireOnlyTotal, "5m");
+    expect(as5m.cacheWrite5m).toBe(4_000);
+    expect(as5m.cacheWrite1h).toBe(0);
+    expectUsd(
+      costFields("anthropic", "claude-sonnet-4-6", as5m).estimatedCost,
+      (1_000 * 3 + 500 * 15 + 4_000 * 3.75) / 1e6,
+    );
+
+    const as1h = anthropicBillableUsage(wireOnlyTotal, "1h");
+    expect(as1h.cacheWrite5m).toBe(0);
+    expect(as1h.cacheWrite1h).toBe(4_000);
+    expectUsd(
+      costFields("anthropic", "claude-sonnet-4-6", as1h).estimatedCost,
+      (1_000 * 3 + 500 * 15 + 4_000 * 6) / 1e6,
+    );
+  });
+
   it("gemini toolUsePromptTokenCount bills as input; audio prompt tokens at the audio rate", () => {
     const usage = geminiBillableUsage({
       promptTokenCount: 1_000,

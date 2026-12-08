@@ -465,9 +465,7 @@ export type {
 } from "./lifecycle-hook-types.js";
 
 /**
- * Model parameters for the builder's `.withModel()` method.
- * Allows setting model name along with thinking mode, temperature, and maxTokens.
- *
+ * Model parameters for `.withModel()`: model name, thinking, temperature, maxTokens, numCtx, cacheTtl.
  * @example
  * ```typescript
  * builder.withModel({ model: "qwen3.5", thinking: true, temperature: 0.5 })
@@ -484,6 +482,8 @@ export const ModelParamsSchema = Schema.Struct({
   maxTokens: Schema.optional(Schema.Number),
   /** Context window size for local providers (Ollama `options.num_ctx`); ignored by hosted providers */
   numCtx: Schema.optional(Schema.Number),
+  /** Anthropic prompt-cache TTL (`"5m"` default or `"1h"`); ignored by other providers */
+  cacheTtl: Schema.optional(Schema.Literal("5m", "1h")),
 });
 export type ModelParams = typeof ModelParamsSchema.Type;
 

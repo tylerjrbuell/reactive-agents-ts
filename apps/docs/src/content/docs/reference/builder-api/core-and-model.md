@@ -54,8 +54,8 @@ Extra key/value context merged into the system prompt's `Environment:` block (fr
 
 | Method         | Signature                                                                                    | Description                                                                |
 | -------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `withModel`    | `(model: string, params?: Omit<ModelParams, "model">) => this`                               | Set the LLM model by name (e.g., `"claude-sonnet-4-6"`), optionally with `thinking`, `temperature`, `maxTokens`, `numCtx` |
-| `withModel`    | `(params: ModelParams) => this`                                                              | Set model with advanced parameters: `thinking`, `temperature`, `maxTokens`, `numCtx`. `model` may be omitted to keep the provider default |
+| `withModel`    | `(model: string, params?: Omit<ModelParams, "model">) => this`                               | Set the LLM model by name (e.g., `"claude-sonnet-4-6"`), optionally with `thinking`, `temperature`, `maxTokens`, `numCtx`, `cacheTtl` |
+| `withModel`    | `(params: ModelParams) => this`                                                              | Set model with advanced parameters: `thinking`, `temperature`, `maxTokens`, `numCtx`, `cacheTtl`. `model` may be omitted to keep the provider default |
 | `withThinking` | `(options?: boolean \| ThinkingOptions) => this`                                             | Enable native thinking / reasoning mode with optional effort + budget. The rich-config home for thinking; `.withModel({ thinking })` remains the quick boolean. `true` / absent enables, `false` disables, or pass `{ effort, budgetTokens }`. Off unless enabled. |
 | `withProvider` | `(provider: "anthropic" \| "openai" \| "ollama" \| "gemini" \| "groq" \| "xai" \| "litellm" \| "test", options?: WithProviderOptions) => this` | Set the LLM provider. Options: `baseUrl`, `apiKey`, `headers`, `keepAlive`, `openaiPromptCacheKey`, `anthropicCacheTtl`, `useStoredKey`. See [Provider keys](#provider-keys) and [Prompt cache options](#prompt-cache-options) |
 
@@ -85,7 +85,7 @@ Two opt-in `.withProvider()` options tune provider prompt caching. Both default 
 | Option | Type | Provider | Effect |
 | --- | --- | --- | --- |
 | `openaiPromptCacheKey` | `string` | OpenAI only | Sent as `prompt_cache_key` on every request so calls that share a long prefix route to the same prompt cache. Use one stable value per shared-prefix workload. Ignored by other providers. |
-| `anthropicCacheTtl` | `"5m" \| "1h"` | Anthropic only | `"5m"` (default, same as unset) or `"1h"` for the 1-hour prompt cache. 1-hour cache writes cost more than 5-minute writes. Ignored by other providers. |
+| `anthropicCacheTtl` | `"5m" \| "1h"` | Anthropic only | `"5m"` (default, same as unset) or `"1h"` for the 1-hour prompt cache. Also settable via `.withModel({ model, cacheTtl: "1h" })` and `cacheTtl` in agent files. 1-hour cache writes bill at the model's `cacheWrite1h` rate. Ignored by other providers. |
 
 ```typescript
 const agent = await ReactiveAgents.create()
@@ -93,7 +93,8 @@ const agent = await ReactiveAgents.create()
     .build()
 
 const longLived = await ReactiveAgents.create()
-    .withProvider("anthropic", { anthropicCacheTtl: "1h" })
+    .withProvider("anthropic")
+    .withModel({ model: "claude-sonnet-4-6", cacheTtl: "1h" })
     .build()
 ```
 
@@ -106,6 +107,7 @@ interface ModelParams {
     temperature?: number // Sampling temperature 0.0–1.0
     maxTokens?: number // Maximum output tokens
     numCtx?: number // Exact provider context window (Ollama num_ctx); ignored by providers without a context knob
+    cacheTtl?: "5m" | "1h" // Anthropic prompt-cache TTL ("5m" default or "1h"); ignored by other providers
 }
 ```
 

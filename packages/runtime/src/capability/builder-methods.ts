@@ -58,8 +58,8 @@ export const BUILDER_METHOD_ANNOTATIONS: Readonly<Record<string, Annotation>> = 
   withProvider: { kind: "config", configKeys: ["provider"], description: "LLM provider." },
   withModel: {
     kind: "config",
-    configKeys: ["model", "thinking", "temperature", "maxTokens", "numCtx"],
-    description: "Model id + params (thinking/temperature/maxTokens/numCtx).",
+    configKeys: ["model", "thinking", "temperature", "maxTokens", "numCtx", "cacheTtl"],
+    description: "Model id + params (thinking/temperature/maxTokens/numCtx/cacheTtl).",
   },
   withThinking: { kind: "config", configKeys: ["thinking"], description: "Extended thinking: on/off, effort, token budget." },
   withSystemPrompt: { kind: "config", configKeys: ["systemPrompt"], description: "System prompt." },

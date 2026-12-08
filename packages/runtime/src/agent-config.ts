@@ -883,6 +883,8 @@ export const AgentConfigSchema = Schema.Struct({
   maxTokens: Schema.optional(Schema.Number),
   /** Context window size for local providers (Ollama `options.num_ctx`); ignored by hosted providers. */
   numCtx: Schema.optional(Schema.Number),
+  /** Anthropic prompt-cache TTL (`"5m"` default or `"1h"`); ignored by other providers. */
+  cacheTtl: Schema.optional(Schema.Literal("5m", "1h")),
   /** Feature flags. */
   features: Schema.optional(
     Schema.Struct({

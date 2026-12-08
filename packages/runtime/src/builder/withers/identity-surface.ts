@@ -204,13 +204,18 @@ export const applyWithChannels = (state: BuilderState, config: ChannelsConfig) =
 export const applyWithProvider = (state: BuilderState, provider: ProviderName, config?: WithProviderOptions) => {
     state._provider = provider
     state._providerExplicit = true
+    const preservedCacheTtl = state._providerConfig?.anthropicCacheTtl
     if (config === undefined) {
-        state._providerConfig = undefined
+        state._providerConfig = preservedCacheTtl !== undefined ? { anthropicCacheTtl: preservedCacheTtl } : undefined
         return
     }
     const { useStoredKey, ...connection } = config
-    state._providerConfig =
+    const resolved =
         useStoredKey === true && connection.apiKey === undefined ? withStoredKey(provider, connection) : connection
+    state._providerConfig =
+        resolved.anthropicCacheTtl === undefined && preservedCacheTtl !== undefined
+            ? { ...resolved, anthropicCacheTtl: preservedCacheTtl }
+            : resolved
 }
 
 /** The second argument of `.withProvider()`. */

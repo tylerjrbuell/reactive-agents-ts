@@ -270,4 +270,82 @@ describe("Anthropic cache TTL (anthropicCacheTtl, opt-in)", () => {
       expect(JSON.stringify(capturedStreamOpts!.cache_control)).toBe('{"type":"ephemeral"}');
     }
   });
+
+  it("attributes cacheCreation1hInputTokens and prices 1h writes at cacheWrite1h on complete() and stream()", async () => {
+    const runComplete = async (ttl?: "5m" | "1h") =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const llm = yield* LLMService;
+          return yield* llm.complete({ messages: [{ role: "user", content: "hi" }] });
+        }).pipe(Effect.provide(layerWith(ttl))),
+      );
+
+    const res5m = await runComplete("5m");
+    expect(res5m.usage.cacheCreationInputTokens).toBe(100);
+    expect(res5m.usage.cacheCreation5mInputTokens).toBe(100);
+    expect(res5m.usage.cacheCreation1hInputTokens).toBe(0);
+    // claude-sonnet-4-6: input 10*$3 + output 5*$15 + read 500*$0.3 + write5m 100*$3.75 (per 1M)
+    expect(res5m.usage.estimatedCost).toBeCloseTo((10 * 3 + 5 * 15 + 500 * 0.3 + 100 * 3.75) / 1e6, 9);
+
+    const res1h = await runComplete("1h");
+    expect(res1h.usage.cacheCreationInputTokens).toBe(100);
+    expect(res1h.usage.cacheCreation5mInputTokens).toBe(0);
+    expect(res1h.usage.cacheCreation1hInputTokens).toBe(100);
+    // claude-sonnet-4-6: write1h 100*$6 (per 1M)
+    expect(res1h.usage.estimatedCost).toBeCloseTo((10 * 3 + 5 * 15 + 500 * 0.3 + 100 * 6) / 1e6, 9);
+
+    const streamEvents = await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        const s = yield* llm.stream({ messages: [{ role: "user", content: "hi" }] });
+        return yield* Stream.runCollect(s);
+      }).pipe(Effect.provide(layerWith("1h"))),
+    );
+    const usageEvent = Array.from(streamEvents).find((e) => e.type === "usage");
+    expect(usageEvent?.type).toBe("usage");
+    if (usageEvent?.type === "usage") {
+      expect(usageEvent.usage.cacheCreation1hInputTokens).toBe(100);
+      expect(usageEvent.usage.cacheCreation5mInputTokens).toBe(0);
+      expect(usageEvent.usage.estimatedCost).toBeCloseTo((10 * 3 + 5 * 15 + 500 * 0.3 + 100 * 6) / 1e6, 9);
+    }
+  });
+
+  it("honors Anthropic wire cache_creation ephemeral_5m/1h split and per-request model.cacheTtl", async () => {
+    const splitResponse = {
+      ...mockResponse,
+      usage: {
+        input_tokens: 10,
+        output_tokens: 5,
+        cache_creation_input_tokens: 100,
+        cache_read_input_tokens: 500,
+        cache_creation: {
+          ephemeral_5m_input_tokens: 40,
+          ephemeral_1h_input_tokens: 60,
+        },
+      },
+    };
+    mockCreate.mockImplementationOnce(async (opts: unknown) => {
+      capturedCreateOpts = opts as Record<string, unknown>;
+      return splitResponse;
+    });
+
+    const res = await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        return yield* llm.complete({
+          messages: [{ role: "user", content: "hi" }],
+          model: { provider: "anthropic", model: "claude-sonnet-4-6", cacheTtl: "1h" },
+        });
+      }).pipe(Effect.provide(layerWith(undefined))),
+    );
+
+    expect(capturedCreateOpts!.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    expect(res.usage.cacheCreationInputTokens).toBe(100);
+    expect(res.usage.cacheCreation5mInputTokens).toBe(40);
+    expect(res.usage.cacheCreation1hInputTokens).toBe(60);
+    expect(res.usage.estimatedCost).toBeCloseTo(
+      (10 * 3 + 5 * 15 + 500 * 0.3 + 40 * 3.75 + 60 * 6) / 1e6,
+      9,
+    );
+  });
 });

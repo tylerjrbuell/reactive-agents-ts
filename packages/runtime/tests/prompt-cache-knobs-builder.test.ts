@@ -75,7 +75,15 @@ mock.module("@anthropic-ai/sdk", () => ({
   },
 }));
 
-const { ReactiveAgentBuilder, ReactiveAgents } = await import("../src/index.js");
+const {
+  ReactiveAgentBuilder,
+  ReactiveAgents,
+  ModelOptionError,
+  agentConfigToAgentSpec,
+  agentConfigFromAgentSpec,
+  agentConfigToBuilder,
+} = await import("../src/index.js");
+const { Effect } = await import("effect");
 const { asBuilderState } = await import("../src/builder/withers/_state.js");
 const { providerModelParams } = await import("../src/provider-config.js");
 
@@ -135,5 +143,64 @@ describe(".withProvider prompt-cache knobs", () => {
     await runOnce(ReactiveAgents.create().withProvider("anthropic", { apiKey: "test-key" }), "claude-sonnet-4-6");
     expect(anthropicBodies.length).toBeGreaterThan(0);
     for (const b of anthropicBodies) expect(b["cache_control"]).toEqual({ type: "ephemeral" });
+  });
+
+  it("Anthropic: .withModel({ model, cacheTtl: '1h' }) and (model, { cacheTtl: '1h' }) reach cache_control.ttl", async () => {
+    const viaObject = await ReactiveAgents.create()
+      .withModel({ model: "claude-sonnet-4-6", cacheTtl: "1h" })
+      .withProvider("anthropic", { apiKey: "test-key" })
+      .withMaxIterations(2)
+      .build();
+    try {
+      await viaObject.run("Say done.");
+    } finally {
+      await viaObject.dispose();
+    }
+    expect(anthropicBodies.length).toBeGreaterThan(0);
+    for (const b of anthropicBodies) expect(b["cache_control"]).toEqual({ type: "ephemeral", ttl: "1h" });
+
+    anthropicBodies.length = 0;
+    const viaTwoArg = await ReactiveAgents.create()
+      .withProvider("anthropic", { apiKey: "test-key" })
+      .withModel("claude-sonnet-4-6", { cacheTtl: "1h" })
+      .withMaxIterations(2)
+      .build();
+    try {
+      await viaTwoArg.run("Say done.");
+    } finally {
+      await viaTwoArg.dispose();
+    }
+    expect(anthropicBodies.length).toBeGreaterThan(0);
+    for (const b of anthropicBodies) expect(b["cache_control"]).toEqual({ type: "ephemeral", ttl: "1h" });
+  });
+
+  it("round-trips cacheTtl through AgentConfig and portable Open Agent Spec files", async () => {
+    const config = ReactiveAgents.create()
+      .withProvider("anthropic")
+      .withModel({ model: "claude-sonnet-4-6", cacheTtl: "1h" })
+      .toConfig();
+    expect(config.cacheTtl).toBe("1h");
+
+    const spec = agentConfigToAgentSpec(config);
+    const imported = await Effect.runPromise(agentConfigFromAgentSpec(spec));
+    expect(imported.config.cacheTtl).toBe("1h");
+
+    const rebuilt = await (await agentConfigToBuilder(imported.config))
+      .withProvider("anthropic", { apiKey: "test-key" })
+      .withMaxIterations(2)
+      .build();
+    try {
+      await rebuilt.run("Say done.");
+    } finally {
+      await rebuilt.dispose();
+    }
+    expect(anthropicBodies.length).toBeGreaterThan(0);
+    for (const b of anthropicBodies) expect(b["cache_control"]).toEqual({ type: "ephemeral", ttl: "1h" });
+  });
+
+  it("rejects an invalid cacheTtl value with ModelOptionError", () => {
+    expect(() =>
+      ReactiveAgents.create().withModel("claude-sonnet-4-6", { cacheTtl: "2h" as "1h" }),
+    ).toThrow(ModelOptionError);
   });
 });

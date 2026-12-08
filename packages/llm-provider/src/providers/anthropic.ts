@@ -14,6 +14,7 @@ import type {
   CompletionResponse,
   StreamEvent,
   LLMMessage,
+  TokenUsage,
 } from "../types.js";
 import { estimateTokenCount } from "../token-counter.js";
 import { anthropicBillableUsage, costFields, type AnthropicWireUsage } from "../price-book/price-usage.js";
@@ -72,11 +73,19 @@ export function totalInputTokens(usage: {
   readonly input_tokens: number;
   readonly cache_read_input_tokens?: number | null;
   readonly cache_creation_input_tokens?: number | null;
+  readonly cache_creation?: {
+    readonly ephemeral_5m_input_tokens?: number | null;
+    readonly ephemeral_1h_input_tokens?: number | null;
+  } | null;
 }): number {
+  const cacheCreation =
+    usage.cache_creation_input_tokens ??
+    ((usage.cache_creation?.ephemeral_5m_input_tokens ?? 0) +
+      (usage.cache_creation?.ephemeral_1h_input_tokens ?? 0));
   return (
     usage.input_tokens +
     (usage.cache_read_input_tokens ?? 0) +
-    (usage.cache_creation_input_tokens ?? 0)
+    cacheCreation
   );
 }
 
@@ -100,6 +109,14 @@ export const toAnthropicTool = (tool: {
     ...normalizeToolSchemaFor(tool.name, tool.inputSchema),
   },
 });
+
+/** Resolve effective Anthropic cache TTL (`request.model.cacheTtl` > `config.anthropicCacheTtl`). */
+const resolveAnthropicCacheTtl = (
+  requestModel: string | { readonly cacheTtl?: "5m" | "1h" } | undefined,
+  config: { readonly anthropicCacheTtl?: "5m" | "1h" },
+): "5m" | "1h" | undefined =>
+  (typeof requestModel === "object" ? requestModel?.cacheTtl : undefined) ??
+  config.anthropicCacheTtl;
 
 /**
  * The top-level `cache_control` request field. Default (`anthropicCacheTtl`
@@ -226,7 +243,9 @@ export const AnthropicProviderLive = Layer.effect(
                 ),
                 // Automatic prompt caching — see the "Prompt caching
                 // (automatic)" note above `toAnthropicMessages`.
-                cache_control: anthropicCacheControl(config),
+                cache_control: anthropicCacheControl({
+                  anthropicCacheTtl: resolveAnthropicCacheTtl(request.model, config),
+                }),
                 system: request.systemPrompt,
                 messages: wire.messages,
                 stop_sequences: request.stopSequences
@@ -255,6 +274,7 @@ export const AnthropicProviderLive = Layer.effect(
             response as AnthropicRawResponse,
             model,
             config.pricingRegistry,
+            resolveAnthropicCacheTtl(request.model, config),
           );
           // Cluster B parity (mirrors gemini.ts): don't paper over a non-OK
           // stop with empty content. Anthropic otherwise returns success+empty
@@ -343,7 +363,9 @@ export const AnthropicProviderLive = Layer.effect(
               ),
               // Automatic prompt caching — see the "Prompt caching
               // (automatic)" note above `toAnthropicMessages`.
-              cache_control: anthropicCacheControl(config),
+              cache_control: anthropicCacheControl({
+                anthropicCacheTtl: resolveAnthropicCacheTtl(request.model, config),
+              }),
               system: request.systemPrompt,
               messages: streamWire.messages,
               tools: request.tools?.map((t) => toAnthropicTool(t)),
@@ -486,24 +508,12 @@ export const AnthropicProviderLive = Layer.effect(
               });
               emit.single({
                 type: "usage",
-                usage: {
-                  // TRUE prompt size, cache pools INCLUDED. See the note on the
-                  // complete() path below — reporting the uncached remainder
-                  // here made a caching run look ~600x cheaper per call than it
-                  // was, and silently confounded every token ablation.
-                  inputTokens: totalInputTokens(msg.usage),
-                  outputTokens: msg.usage.output_tokens,
-                  totalTokens: totalInputTokens(msg.usage) + msg.usage.output_tokens,
-                  // Every billable pool at the model's own rate (PriceBook).
-                  ...costFields("anthropic", model, anthropicBillableUsage(msg.usage), config.pricingRegistry),
-                  // Lever 1 prompt-caching observability — mirrors complete() path.
-                  ...(typeof msg.usage.cache_creation_input_tokens === "number"
-                    ? { cacheCreationInputTokens: msg.usage.cache_creation_input_tokens }
-                    : {}),
-                  ...(typeof msg.usage.cache_read_input_tokens === "number"
-                    ? { cacheReadInputTokens: msg.usage.cache_read_input_tokens }
-                    : {}),
-                },
+                usage: buildAnthropicTokenUsage(
+                  msg.usage,
+                  model,
+                  config.pricingRegistry,
+                  resolveAnthropicCacheTtl(request.model, config),
+                ),
               });
               emit.end();
             });
@@ -612,7 +622,9 @@ export const AnthropicProviderLive = Layer.effect(
                   ),
                   // Automatic prompt caching — see the "Prompt caching
                   // (automatic)" note above `toAnthropicMessages`.
-                  cache_control: anthropicCacheControl(config),
+                  cache_control: anthropicCacheControl({
+                    anthropicCacheTtl: resolveAnthropicCacheTtl(request.model, config),
+                  }),
                   system: request.systemPrompt,
                   messages: anthropicMsgs,
                   ...(forcedTool ? anthropicStructuredToolFields(forcedTool) : {}),
@@ -632,7 +644,12 @@ export const AnthropicProviderLive = Layer.effect(
 
             const raw = completeResult as AnthropicRawResponse;
             // F8: same pricing as complete()/stream() (user registry + PriceBook).
-            const response = mapAnthropicResponse(raw, structuredModel, config.pricingRegistry);
+            const response = mapAnthropicResponse(
+              raw,
+              structuredModel,
+              config.pricingRegistry,
+              resolveAnthropicCacheTtl(request.model, config),
+            );
             const stopReason = reportedStopReason(raw.stop_reason, "anthropic");
             const thinkingChars = anthropicThinkingChars(completeResult);
 
@@ -782,10 +799,42 @@ const anthropicThinkingChars = (raw: unknown): number | undefined => {
   return chars > 0 ? chars : undefined;
 };
 
+const buildAnthropicTokenUsage = (
+  wireUsage: AnthropicWireUsage,
+  model: string,
+  registry?: PricingRegistry,
+  cacheTtl?: "5m" | "1h",
+): TokenUsage => {
+  const billable = anthropicBillableUsage(wireUsage, cacheTtl);
+  const inputTokens = totalInputTokens(wireUsage);
+  const hasCacheCreation =
+    typeof wireUsage.cache_creation_input_tokens === "number" ||
+    typeof wireUsage.cache_creation?.ephemeral_5m_input_tokens === "number" ||
+    typeof wireUsage.cache_creation?.ephemeral_1h_input_tokens === "number";
+  return {
+    inputTokens,
+    outputTokens: wireUsage.output_tokens,
+    totalTokens: inputTokens + wireUsage.output_tokens,
+    // Every billable pool at the model's own rate (PriceBook), honoring 5m vs 1h TTL.
+    ...costFields("anthropic", model, billable, registry),
+    ...(hasCacheCreation
+      ? {
+          cacheCreationInputTokens: billable.cacheWrite5m + billable.cacheWrite1h,
+          cacheCreation5mInputTokens: billable.cacheWrite5m,
+          cacheCreation1hInputTokens: billable.cacheWrite1h,
+        }
+      : {}),
+    ...(typeof wireUsage.cache_read_input_tokens === "number"
+      ? { cacheReadInputTokens: wireUsage.cache_read_input_tokens }
+      : {}),
+  };
+};
+
 const mapAnthropicResponse = (
   response: AnthropicRawResponse,
   model: string,
   registry?: PricingRegistry,
+  cacheTtl?: "5m" | "1h",
 ): CompletionResponse => {
   const textContent = response.content
     .filter(
@@ -839,22 +888,7 @@ const mapAnthropicResponse = (
   return {
     content: textContent,
     stopReason,
-    usage: {
-      inputTokens: totalInputTokens(response.usage),
-      outputTokens: response.usage.output_tokens,
-      totalTokens: totalInputTokens(response.usage) + response.usage.output_tokens,
-      // Every billable pool at the model's own rate (PriceBook).
-      ...costFields("anthropic", model, anthropicBillableUsage(response.usage), registry),
-      // Lever 1 prompt-caching observability — surface cache hit/creation
-      // counts up the stack so bench reports and runtime metrics can show
-      // "X input tok (Y cached)" instead of just total input.
-      ...(typeof response.usage.cache_creation_input_tokens === "number"
-        ? { cacheCreationInputTokens: response.usage.cache_creation_input_tokens }
-        : {}),
-      ...(typeof response.usage.cache_read_input_tokens === "number"
-        ? { cacheReadInputTokens: response.usage.cache_read_input_tokens }
-        : {}),
-    },
+    usage: buildAnthropicTokenUsage(response.usage, model, registry, cacheTtl),
     model: response.model ?? model,
     // A max_tokens stop with a tool_use block: the last call may be cut.
     toolCalls: toolCalls.length > 0 ? markCutOffToolCalls(toolCalls, stopReason) : undefined,

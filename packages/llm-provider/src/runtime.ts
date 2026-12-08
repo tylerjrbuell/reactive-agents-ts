@@ -66,7 +66,7 @@ export const createLLMProviderLayer = (
   provider: LLMProviderName = "anthropic",
   testScenario?: TestTurn[],
   model?: string,
-  modelParams?: { thinking?: boolean; thinkingOptions?: import("./thinking/index.js").ThinkingOptions; temperature?: number; maxTokens?: number; numCtx?: number; seed?: number; ollamaTimeoutMs?: number; ollamaKeepAlive?: string | number; openaiPromptCacheKey?: string; anthropicCacheTtl?: "5m" | "1h"; baseUrl?: string; apiKey?: string; headers?: Record<string, string> },
+  modelParams?: { thinking?: boolean; thinkingOptions?: import("./thinking/index.js").ThinkingOptions; temperature?: number; maxTokens?: number; numCtx?: number; seed?: number; ollamaTimeoutMs?: number; ollamaKeepAlive?: string | number; openaiPromptCacheKey?: string; anthropicCacheTtl?: "5m" | "1h"; cacheTtl?: "5m" | "1h"; baseUrl?: string; apiKey?: string; headers?: Record<string, string> },
   circuitBreaker?: Partial<CircuitBreakerConfig> | false,
   pricingRegistry?: PricingRegistry,
 ) => {
@@ -95,7 +95,8 @@ export const createLLMProviderLayer = (
   if (modelParams?.ollamaKeepAlive !== undefined) configOverrides.ollamaKeepAlive = modelParams.ollamaKeepAlive;
   // Opt-in prompt-cache knobs (LLMConfig.openaiPromptCacheKey / anthropicCacheTtl); unset = wire unchanged.
   if (modelParams?.openaiPromptCacheKey !== undefined) configOverrides.openaiPromptCacheKey = modelParams.openaiPromptCacheKey;
-  if (modelParams?.anthropicCacheTtl !== undefined) configOverrides.anthropicCacheTtl = modelParams.anthropicCacheTtl;
+  const resolvedCacheTtl = modelParams?.cacheTtl ?? modelParams?.anthropicCacheTtl;
+  if (resolvedCacheTtl !== undefined) configOverrides.anthropicCacheTtl = resolvedCacheTtl;
   // Single generic override: apiKey is read by every adapter; baseUrl/headers
   // by the OpenAI-compatible ones — see LLMConfig.providerConfig JSDoc.
   if (modelParams?.baseUrl !== undefined || modelParams?.apiKey !== undefined || modelParams?.headers !== undefined) {

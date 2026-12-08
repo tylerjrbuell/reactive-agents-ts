@@ -38,6 +38,7 @@ import type {
 export interface BuilderStateForSerialization {
   _name: string;
   _provider: string;
+  _providerConfig?: { anthropicCacheTtl?: "5m" | "1h" };
   _model?: string;
   _thinking?: boolean;
   _thinkingOptions?: import("@reactive-agents/llm-provider").ThinkingOptions;
@@ -187,6 +188,9 @@ export function serializeBuilder(state: BuilderStateForSerialization): AgentConf
   if (state._temperature !== undefined) config["temperature"] = state._temperature;
   if (state._maxTokens !== undefined) config["maxTokens"] = state._maxTokens;
   if (state._numCtx !== undefined) config["numCtx"] = state._numCtx;
+  if (state._providerConfig?.anthropicCacheTtl !== undefined) {
+    config["cacheTtl"] = state._providerConfig.anthropicCacheTtl;
+  }
   if (state._systemPrompt) config["systemPrompt"] = state._systemPrompt;
   if (state._persona) config["persona"] = state._persona;
 

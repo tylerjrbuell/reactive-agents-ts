@@ -56,6 +56,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `budget.costLimit` | `number` | no |  |
 | `budget.tokenLimit` | `number` | no |  |
 | `budget.warningRatio` | `number` | no |  |
+| `cacheTtl` | `5m` \| `1h` | no |  |
 | `calibration.community` | `boolean` | no |  |
 | `calibration.learned` | `boolean` | no |  |
 | `calibration.mode` | `auto` \| `skip` | **yes** |  |
@@ -353,7 +354,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 |--------|---------|-------------|
 | `.withName(name)` | `"agent"` | Agent identifier used in logs and metrics |
 | `.withProvider(provider)` | `"test"` | LLM provider: `"anthropic"` \| `"openai"` \| `"gemini"` \| `"groq"` \| `"xai"` \| `"ollama"` \| `"litellm"` \| `"test"` |
-| `.withModel(model)` / `.withModel(model, params)` | Provider default | Model string, `ModelParams` (`model`, `thinking?`, `temperature?`, `maxTokens?`, `numCtx?`), or a model string plus the other params, e.g. `.withModel("qwen3:14b", { numCtx: 32768 })`. Unknown keys throw `ModelOptionError`. `numCtx` pins the exact provider context window (Ollama `num_ctx`); also a top-level `AgentConfig` field |
+| `.withModel(model)` / `.withModel(model, params)` | Provider default | Model string, `ModelParams` (`model`, `thinking?`, `temperature?`, `maxTokens?`, `numCtx?`, `cacheTtl?`), or a model string plus the other params, e.g. `.withModel("qwen3:14b", { numCtx: 32768 })` or `.withModel("claude-sonnet-4-6", { cacheTtl: "1h" })`. Unknown keys throw `ModelOptionError`. `numCtx` pins the exact provider context window (Ollama `num_ctx`); `cacheTtl` sets the Anthropic prompt-cache TTL (`"5m"` or `"1h"`); both are top-level `AgentConfig` fields |
 | `.withSystemPrompt(prompt)` | none | Custom system prompt prepended to all LLM calls |
 | `.withPersona(persona)` | none | Structured persona: `{ name?, role?, background?, instructions?, tone?, traits?, responseStyle? }`. `traits` is a string array rendered as `Traits: a, b`; `responseStyle` is `"prose"` \| `"bullet-points"` \| `"structured"`. Other values throw `PersonaOptionError` |
 | `.withEnvironment(context)` | none | Extra `Record<string, string>` merged into system prompt (beyond built-in date/tz/platform) |

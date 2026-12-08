@@ -394,6 +394,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
   temperature: 0.2,
   maxTokens: 4096,
   numCtx: 32_768,
+  cacheTtl: "1h",
   features: {
     guardrails: true,
     verification: true,
