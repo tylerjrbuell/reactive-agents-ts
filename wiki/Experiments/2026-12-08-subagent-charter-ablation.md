@@ -204,7 +204,7 @@ Next step for the parent (not done here; design is the parent's): the evidence s
 
 ### Ledger (re-gate)
 
-Not run: ledger path is outside this brief's authority (same as the first gate). Parent command (run from the main checkout; the gate input is `all2-report.json` in the scratchpad, regenerate with `subagent-charter-ablation.ts report --in <all2.jsonl>` if lost):
+Written 2026-12-08 (later session, from the main checkout, input `all2-report.json`): entry id `9ea62461-82e1-4b4e-84f4-32c2a9cf9d60`, decision `reject`, lift 0.0pp aggregate, +1.8% billed tokens, 3 tiers; the ledger now has 92 entries. The command exits 1 on a reject decision; the ledger append succeeded. Command as run:
 
 ```
 bun run rax -- eval gate --report <all2-report.json> --baseline charter-off --candidate charter-on --ledger wiki/Research/Harness-Reports/improvement-ledger.json

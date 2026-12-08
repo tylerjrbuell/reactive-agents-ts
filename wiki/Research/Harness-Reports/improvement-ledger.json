@@ -1968,6 +1968,19 @@
         ]
       },
       "status": "inert"
+    },
+    {
+      "id": "9ea62461-82e1-4b4e-84f4-32c2a9cf9d60",
+      "createdAt": "2026-12-08T19:29:52.456Z",
+      "weakness": "charter-on vs charter-off",
+      "hypothesis": "charter-on",
+      "baselineVariantId": "charter-off",
+      "candidateVariantId": "charter-on",
+      "decision": "reject",
+      "liftPp": 5.921189464667501e-16,
+      "tokenOverheadPct": 1.821261740199045,
+      "rationale": "REJECT · 3 tier(s) · 0.0pp lift · 1.8% billed tok — a tier significantly regresses",
+      "status": "rejected"
     }
   ]
 }
