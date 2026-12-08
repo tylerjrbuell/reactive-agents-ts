@@ -41,9 +41,13 @@ export const makeChildController = (
     // No durable hooks (`onCheckpoint`, `onToolEffect*`): they persist the
     // PARENT run's state under its run id, and a child's own state would
     // overwrite it. The child's work reaches the parent as a tool result.
+    // `noteCheckpoint` is NOT forwarded either: the parent's durable wiring
+    // wraps it to remember the last noted state, and a stop/pause/loop-stop
+    // persists that as the parent's resume snapshot under the parent's run id
+    // (`installDurableCheckpointing`, run-controller.ts); `inspect()` reads it
+    // too. A forwarded child snapshot would replace the parent's own.
     noteCheckpoint: (snapshot, iteration) => {
       own.noteCheckpoint(snapshot, iteration);
-      parent?.noteCheckpoint?.(snapshot, iteration);
     },
     onInterruption: (listener: (kind: RunControlKind) => void, opts) => {
       const offOwn = own.onInterruption(listener, opts);

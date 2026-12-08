@@ -24,7 +24,7 @@ import { startBackgroundSubAgent } from "../src/builder/build-effect/background-
 import { manageAgentsHandler } from "../src/builder/build-effect/manage-agents-handler.js";
 import { makeSpawnHandlers, withManageAgents } from "../src/builder/build-effect/spawn-handlers.js";
 import { buildSubAgentTask, type SubAgentExecutorDeps } from "../src/builder/build-effect/sub-agent-executor.js";
-import { SUBAGENT_TOOL_NAMES } from "../src/subagent-telemetry.js";
+import { DELEGATION_TOOL_NAMES, SUBAGENT_TOOL_NAMES } from "../src/subagent-telemetry.js";
 
 const makeDeps = async (over: Partial<SubAgentExecutorDeps>): Promise<SubAgentExecutorDeps> => ({
   parentProvider: "test",
@@ -342,7 +342,8 @@ describe("run lifetime", () => {
 
 describe("tool-name lists", () => {
   it("manage-agents is a delegation tool name, and a child gets it only with a spawn tool the policy permits", () => {
-    expect(SUBAGENT_TOOL_NAMES.has("manage-agents")).toBe(true);
+    expect(DELEGATION_TOOL_NAMES.has("manage-agents")).toBe(true);
+    expect(SUBAGENT_TOOL_NAMES.has("manage-agents")).toBe(false);
     expect(withManageAgents(["spawn-agent"], () => true)).toEqual(["spawn-agent", "manage-agents"]);
     expect(withManageAgents([], () => true)).toEqual([]);
     expect(withManageAgents(["spawn-agent"], (n) => n !== "manage-agents")).toEqual(["spawn-agent"]);

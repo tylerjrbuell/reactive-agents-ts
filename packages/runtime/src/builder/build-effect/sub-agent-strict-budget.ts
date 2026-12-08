@@ -20,8 +20,17 @@
  * floors to 0 refuses the spawn. With a `maxConcurrency` below n, a later
  * child reads a remainder the earlier ones already spent, so its share only
  * shrinks. A single spawn (n = 1) takes the whole remainder, as before.
+ *
+ * Concurrent children: calls that run in parallel (separate `spawn-agent`
+ * calls, `.withAgentTool()` calls) also read before any has spent, so each
+ * spawn reserves its budget from one per-run pool ({@link strictReservationsSlot}):
+ * it gets min(its share, what no running child has reserved), and a spawn with
+ * nothing left to reserve is refused. The reservation is released when the
+ * spawning call's scope closes (after the child's spend is folded), returning
+ * the unused part.
  */
-import { Effect, FiberRef } from "effect";
+import { Effect, FiberRef, type Scope } from "effect";
+import { getRunSlot, runSlot } from "@reactive-agents/core/internal/run-scope";
 import { CurrentRunBudget } from "@reactive-agents/reasoning";
 import type { RunBudgetArmLimits } from "../../engine/run-budget-arm.js";
 
@@ -42,6 +51,7 @@ export const childBudgetDecision = (
   limits: RunBudgetArmLimits | null,
   spentCost: number,
   batchSize = 1,
+  reservedCost = 0,
 ): ChildBudgetDecision => {
   if (limits === null || limits.strict !== true || limits.costLimit === undefined) return {};
   const remaining = limits.costLimit - spentCost;
@@ -52,8 +62,10 @@ export const childBudgetDecision = (
         `($${spentCost.toFixed(4)}). Answer with what you have.`,
     };
   }
-  if (batchSize <= 1) return { budgetLimits: { costLimit: remaining, strict: true } };
-  const share = Math.floor((remaining * 1e6) / batchSize) / 1e6;
+  // The batch split reads the remainder (the n children of one call are not yet
+  // reserved when each decides); the reservation caps it at what running
+  // children have not already set aside.
+  const share = batchSize <= 1 ? remaining : Math.floor((remaining * 1e6) / batchSize) / 1e6;
   if (share <= 0) {
     return {
       refusal:
@@ -61,8 +73,31 @@ export const childBudgetDecision = (
         `to split across ${batchSize} sub-agents. Spawn fewer, or answer with what you have.`,
     };
   }
-  return { budgetLimits: { costLimit: share, strict: true } };
+  if (reservedCost <= 0) return { budgetLimits: { costLimit: share, strict: true } };
+  const unreserved = Math.floor(((remaining - reservedCost) * 1e6)) / 1e6;
+  if (unreserved <= 0) {
+    return {
+      refusal:
+        `Sub-agent not started: the run's remaining strict cost allowance ($${remaining.toFixed(4)}) is already ` +
+        `set aside for running sub-agents. Wait for one to finish, or answer with what you have.`,
+    };
+  }
+  return { budgetLimits: { costLimit: Math.min(share, unreserved), strict: true } };
 };
+
+/**
+ * One run's outstanding strict-ceiling reservations: the cost running children
+ * were given at spawn and have not yet returned. A cell per run scope (a child
+ * run resets it: its own children draw on its own ceiling).
+ */
+export interface StrictReservations {
+  outstanding: number;
+}
+
+export const strictReservationsSlot = runSlot<StrictReservations>("runtime.strictReservations", {
+  child: "reset",
+  fresh: () => ({ outstanding: 0 }),
+});
 
 /**
  * {@link childBudgetDecision} for the spawning run: `limits` are the spawning
@@ -73,7 +108,21 @@ export const childBudgetDecision = (
 export const resolveChildBudget = (
   limits: RunBudgetArmLimits | undefined,
   batchSize = 1,
-): Effect.Effect<ChildBudgetDecision> =>
-  Effect.map(FiberRef.get(CurrentRunBudget), (meter) =>
-    childBudgetDecision(limits ?? null, meter?.cost ?? 0, batchSize),
-  );
+): Effect.Effect<ChildBudgetDecision, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    const meter = yield* FiberRef.get(CurrentRunBudget);
+    const pool = yield* getRunSlot(strictReservationsSlot);
+    const decision = childBudgetDecision(limits ?? null, meter?.cost ?? 0, batchSize, pool.outstanding);
+    const given = decision.budgetLimits?.costLimit;
+    if (given === undefined) return decision;
+    pool.outstanding += given;
+    // Reserve in the same synchronous step as the read, so a sibling deciding
+    // next sees it. The child's actual spend is folded into the run meter
+    // before the caller's scope closes; the release then returns the unused part.
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        pool.outstanding = Math.max(0, pool.outstanding - given);
+      }),
+    );
+    return decision;
+  });

@@ -26,7 +26,7 @@ import {
   type SubAgentCharterInput,
   type SubAgentToolAccess,
 } from "@reactive-agents/tools";
-import { SUBAGENT_TOOL_NAMES } from "../../subagent-telemetry.js";
+import { DELEGATION_TOOL_NAMES } from "../../subagent-telemetry.js";
 import { checkRequestedTools, type ToolGate } from "./sub-agent-delegation-policy.js";
 
 export type { SubAgentToolAccess };
@@ -68,7 +68,7 @@ export const accessGate = (
   const byName = new Map<string, AccessDef>([...builtinDefs, ...defs].map((d) => [d.name, d]));
   const declared = [...byName.values()].map((d) => ({ ...d, requiresApproval: d.requiresApproval ?? false }));
   const keep = new Set(filterToolsByAccess(declared, access).map((d) => d.name));
-  return (name) => META_TOOLS.has(name) || SUBAGENT_TOOL_NAMES.has(name) || keep.has(name);
+  return (name) => META_TOOLS.has(name) || DELEGATION_TOOL_NAMES.has(name) || keep.has(name);
 };
 
 /** Both gates at once; `undefined` when neither restricts. */

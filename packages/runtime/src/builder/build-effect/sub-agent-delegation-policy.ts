@@ -22,7 +22,7 @@ import {
   type SubAgentResult,
   type SubAgentToolAccess,
 } from "@reactive-agents/tools";
-import { SUBAGENT_TOOL_NAMES } from "../../subagent-telemetry.js";
+import { DELEGATION_TOOL_NAMES } from "../../subagent-telemetry.js";
 
 /** Which tools a sub-agent may use. Deny always wins over allow. */
 export interface SubAgentToolPolicy {
@@ -87,7 +87,7 @@ export const dropUnregisteredDelegation = (
   registered: readonly string[],
 ): { readonly tools: readonly string[]; readonly note?: string } => {
   const have = new Set(registered);
-  const dropped = requested.filter((n) => SUBAGENT_TOOL_NAMES.has(n) && !have.has(n));
+  const dropped = requested.filter((n) => DELEGATION_TOOL_NAMES.has(n) && !have.has(n));
   if (dropped.length === 0) return { tools: requested };
   return {
     tools: requested.filter((n) => !dropped.includes(n)),

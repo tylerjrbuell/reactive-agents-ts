@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { isSubagentCall, SUBAGENT_TOOL_NAMES } from "../src/subagent-telemetry.js";
+import { DELEGATION_TOOL_NAMES, isSubagentCall, SUBAGENT_TOOL_NAMES } from "../src/subagent-telemetry.js";
 
 describe("isSubagentCall", () => {
   it("recognizes spawn-agent and spawn-agents as builtin subagent tools", () => {
@@ -17,10 +17,17 @@ describe("isSubagentCall", () => {
     expect(isSubagentCall("file-write", ["research-assistant"])).toBe(false);
   });
 
-  it("exports the builtin set with exactly 3 entries (the two spawn tools and manage-agents)", () => {
-    expect(SUBAGENT_TOOL_NAMES.size).toBe(3);
-    expect(SUBAGENT_TOOL_NAMES.has("manage-agents")).toBe(true);
+  it("manage-agents is not a delegation call: it starts no child", () => {
+    expect(isSubagentCall("manage-agents", [])).toBe(false);
+  });
+
+  it("exports the builtin set with exactly the two spawn tools", () => {
+    expect(SUBAGENT_TOOL_NAMES.size).toBe(2);
     expect(SUBAGENT_TOOL_NAMES.has("spawn-agent")).toBe(true);
     expect(SUBAGENT_TOOL_NAMES.has("spawn-agents")).toBe(true);
+  });
+
+  it("the delegation-policy set adds manage-agents", () => {
+    expect([...DELEGATION_TOOL_NAMES].sort()).toEqual(["manage-agents", "spawn-agent", "spawn-agents"]);
   });
 });

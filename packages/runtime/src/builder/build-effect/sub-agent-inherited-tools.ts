@@ -22,7 +22,7 @@ import {
   REQUEST_USER_INPUT_TOOL_NAME,
   resolveBuiltinSelection,
 } from "@reactive-agents/tools";
-import { SUBAGENT_TOOL_NAMES } from "../../subagent-telemetry.js";
+import { DELEGATION_TOOL_NAMES } from "../../subagent-telemetry.js";
 import { builtinsAsList } from "../builtins-option.js";
 import type { ToolsOptions } from "../types.js";
 
@@ -80,7 +80,7 @@ export const inheritableParentTools = <T extends ParentListedTool>(
       !d.name.includes("/") &&
       !BUILTIN_TOOL_NAMES.has(d.name) &&
       !META_TOOLS.has(d.name) &&
-      !SUBAGENT_TOOL_NAMES.has(d.name) &&
+      !DELEGATION_TOOL_NAMES.has(d.name) &&
       !delegation.has(d.name) &&
       d.name !== REQUEST_USER_INPUT_TOOL_NAME &&
       (allowed === undefined || allowed.has(d.name)),

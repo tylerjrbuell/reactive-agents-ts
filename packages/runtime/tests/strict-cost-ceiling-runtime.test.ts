@@ -116,7 +116,7 @@ describe("withBudget strict: sub-agent child budget", () => {
           () =>
             Effect.gen(function* () {
               yield* addRunSpend({ tokens: 10, cost: 0.4 });
-              return yield* resolveChildBudget(limits);
+              return yield* Effect.scoped(resolveChildBudget(limits));
             }),
           limits,
         )({ id: "t" }),
@@ -125,7 +125,7 @@ describe("withBudget strict: sub-agent child budget", () => {
     expect(await decide({ costLimit: 1 })).toEqual({});
     // A child's ceiling is its own: a grandchild is capped by the CHILD's remaining allowance.
     const child = (await decide({ costLimit: 1, strict: true })).budgetLimits;
-    expect(await Effect.runPromise(resolveChildBudget(child))).toEqual({ budgetLimits: { costLimit: 0.6, strict: true } });
+    expect(await Effect.runPromise(Effect.scoped(resolveChildBudget(child)))).toEqual({ budgetLimits: { costLimit: 0.6, strict: true } });
   });
 
   it("the child's budget and the parent's user prices reach the child's light runtime config", () => {
