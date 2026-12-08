@@ -43,6 +43,7 @@ import { buildSubAgentSystemPrompt, interpolateTemplate } from "../helpers.js";
 import type { AgentPersona, AgentToolOptions, ProviderName, ToolsOptions } from "../types.js";
 import {
   makeSpawnHandlers,
+  type SpawnHandlerDeps,
   type SpawnHandlers,
 } from "./spawn-handlers.js";
 import { foldChildMeter, spendOfChildResult, failedChildSpend } from "./child-spend-probe.js";
@@ -450,6 +451,7 @@ export interface DynamicSpawnDeps {
   readonly toolsMod: {
     readonly createSpawnAgentTool: (allowedModels?: readonly string[]) => ToolDefinition;
     readonly createSpawnAgentsTool: (allowedModels?: readonly string[]) => ToolDefinition;
+    readonly createManageAgentsTool: () => ToolDefinition;
   };
   /** `.withDynamicSubAgents({ allowedModels })`: shown to the parent's LLM as the `model` choices and enforced per spawn. */
   readonly allowedModels?: readonly string[];
@@ -462,10 +464,12 @@ export interface DynamicSpawnDeps {
   readonly buildSubAgentTask: (
     args: SubAgentTaskArgs,
   ) => Effect.Effect<SubAgentResult, never, never>;
+  /** Pre-bound background starter (see `SpawnHandlerDeps.startBackgroundSubAgent`); same parent closure as `buildSubAgentTask`. */
+  readonly startBackgroundSubAgent?: SpawnHandlerDeps["startBackgroundSubAgent"];
 }
 
 /**
- * Build the `[spawn-agent, spawn-agents]` registration pair for the
+ * Build the `[spawn-agent, spawn-agents, manage-agents]` registration triple for the
  * built-in dynamic sub-agent tools (registered when
  * `.withDynamicSubAgents()` is on).
  */
@@ -477,6 +481,7 @@ export const createDynamicSpawnRegistrations = (
 
   const handlers: SpawnHandlers = makeSpawnHandlers({
     buildSubAgentTask,
+    ...(deps.startBackgroundSubAgent !== undefined ? { startBackgroundSubAgent: deps.startBackgroundSubAgent } : {}),
     ...(allowedModels !== undefined ? { allowedModels } : {}),
   });
 
@@ -484,5 +489,6 @@ export const createDynamicSpawnRegistrations = (
   return [
     { def: spawnToolDef, handler: handlers.spawnHandler },
     { def: spawnAgentsToolDef, handler: handlers.spawnAgentsHandler },
+    { def: toolsMod.createManageAgentsTool(), handler: handlers.manageAgentsHandler },
   ];
 };

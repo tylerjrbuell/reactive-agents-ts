@@ -26,6 +26,7 @@ import {
 } from "./stream-scope.js";
 import type { TaskError } from "@reactive-agents/core";
 import { getRunSlot, streamSinkSlot } from "@reactive-agents/core/internal/run-scope";
+import { childAgentsSlot } from "../child-agents.js";
 import {
   EventBus,
   emitErrorSwallowed,
@@ -200,10 +201,13 @@ export const makeExecuteStream =
     // inherits the run scope, so runStream() and chat() are covered.
     return startRun({
       context: rootContext(String(task.id), config.agentId),
+      // The run lives in the producer daemon below, which closes the children itself.
+      childrenOutliveEffect: true,
       ...(workspaceDir !== undefined ? { workspace: workspaceDir } : {}),
       ...(Object.keys(state).length > 0 ? { state } : {}),
     })(Effect.gen(function* () {
       const queue = yield* Queue.unbounded<AgentStreamEvent>();
+      const runChildren = yield* getRunSlot(childAgentsSlot);
       const density = options?.density ?? config.streamDensity ?? "tokens";
       const startMs = Date.now();
 
@@ -843,6 +847,8 @@ export const makeExecuteStream =
         Effect.tap(() => runTerminal?.settle ?? Effect.void),
         Effect.ensuring(runTerminal?.release ?? Effect.void),
         Effect.ensuring(Effect.sync(() => { releaseActive(); unbindSteering(); })),
+        // The run is over: background sub-agents it started are interrupted (child-agents.ts).
+        Effect.ensuring(runChildren.close()),
         Effect.forkDaemon,
       );
 

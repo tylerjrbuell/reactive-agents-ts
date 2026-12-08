@@ -9,13 +9,33 @@
 import { Effect, Option } from "effect";
 import { EventBus } from "@reactive-agents/core";
 import { ChildDashboardRegistry } from "@reactive-agents/observability";
-import { resolveSpawnModel, type SubAgentResult } from "@reactive-agents/tools";
+import {
+  createManageAgentsHandler,
+  resolveSpawnModel,
+  type BackgroundSpawnResult,
+  type SubAgentResult,
+} from "@reactive-agents/tools";
 import type {
   SubAgentTaskArgs,
   SubAgentRuntimeShared,
 } from "./sub-agent-executor.js";
 import { refusedSpawnResult } from "./sub-agent-delegation-policy.js";
 import { parseAccess } from "./sub-agent-access.js";
+import { manageAgentsHandler } from "./manage-agents-handler.js";
+
+/**
+ * The delegation tool names a child is given: `manage-agents` rides along only
+ * when the child may spawn at all and the tool policy (`permits`) allows it.
+ */
+export const withManageAgents = (
+  spawnNames: readonly string[],
+  permits: (name: string) => boolean,
+): readonly string[] =>
+  spawnNames.length > 0 && permits("manage-agents") ? [...spawnNames, "manage-agents"] : spawnNames;
+
+/** A background spawn's immediate answer (not a blocking `SubAgentResult`, which also carries `subAgentName`). */
+const isStartedBackground = (r: SubAgentResult | BackgroundSpawnResult): r is BackgroundSpawnResult =>
+  "childId" in r && !("subAgentName" in r);
 
 // Derive a descriptive kebab-case name from a task description.
 // Extracts the primary action verb + object from the task text.
@@ -75,9 +95,22 @@ export interface SpawnHandlerDeps {
    * as a failed result the parent's model reads; no child starts.
    */
   readonly allowedModels?: readonly string[];
+  /**
+   * Start a task as a background child (`background: true`): returns the
+   * {@link BackgroundSpawnResult} at once, or the failed result of a refusal.
+   * Absent: a `background` request is refused (nothing starts).
+   */
+  readonly startBackgroundSubAgent?: (
+    args: SubAgentTaskArgs,
+    runtimeShared?: SubAgentRuntimeShared,
+  ) => Effect.Effect<BackgroundSpawnResult | SubAgentResult, never, never>;
 }
 
 export interface SpawnHandlers {
+  /** The `manage-agents` tool handler (arguments validated, then {@link manageAgentsHandler}). */
+  readonly manageAgentsHandler: (
+    args: Record<string, unknown>,
+  ) => Effect.Effect<unknown, Error>;
   readonly spawnHandler: (
     args: Record<string, unknown>,
   ) => Effect.Effect<unknown, Error>;
@@ -87,21 +120,25 @@ export interface SpawnHandlers {
 }
 
 export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
-  const { buildSubAgentTask, allowedModels } = deps;
+  const { buildSubAgentTask, startBackgroundSubAgent, allowedModels } = deps;
 
-  /** Run one task unless its `model` is refused; a refusal is a failed result, never a throw. */
+  /**
+   * Run one task unless its `model` is refused; a refusal is a failed result,
+   * never a throw. `background`: start it and return its {@link BackgroundSpawnResult}.
+   */
   const runTask = (
     ta: SubAgentTaskArgs,
     requestedModel: unknown,
     runtimeShared: SubAgentRuntimeShared,
-  ): Effect.Effect<SubAgentResult, never, never> => {
+    background = false,
+  ): Effect.Effect<SubAgentResult | BackgroundSpawnResult, never, never> => {
     const decision = resolveSpawnModel(allowedModels, requestedModel);
-    return decision.ok
-      ? buildSubAgentTask(
-          decision.model !== undefined ? { ...ta, model: decision.model } : ta,
-          runtimeShared,
-        )
-      : Effect.succeed(refusedSpawnResult(ta.name, decision.refusal));
+    if (!decision.ok) return Effect.succeed(refusedSpawnResult(ta.name, decision.refusal));
+    const task = decision.model !== undefined ? { ...ta, model: decision.model } : ta;
+    if (!background) return buildSubAgentTask(task, runtimeShared);
+    return startBackgroundSubAgent !== undefined
+      ? startBackgroundSubAgent(task, runtimeShared)
+      : Effect.succeed(refusedSpawnResult(ta.name, "Sub-agent not started: background spawn is unavailable here."));
   };
 
   const spawnHandler = (args: Record<string, unknown>) =>
@@ -150,6 +187,7 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
         },
         args.model,
         runtimeShared,
+        args.background === true,
       );
     });
 
@@ -202,11 +240,20 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
       // run concurrently by Effect.all. buildSubAgentTask never fails, so a
       // child failure is already a `SubAgentResult{success:false}` — no cascade.
       // failFast aborts remaining children on the first FAILED result.
-      const results: SubAgentResult[] = yield* Effect.all(
+      const wantsBackground = (i: number): boolean => (rawTasks[i] as Record<string, unknown>).background === true;
+      // Every task asks for background: start them all and answer with their ids,
+      // in order. (A batch has no failFast / concurrency to apply: starting is instant.)
+      if (rawTasks.length > 0 && taskArgs.every((_, i) => wantsBackground(i))) {
+        return yield* Effect.forEach(taskArgs, (ta, i) =>
+          runTask(ta, (rawTasks[i] as Record<string, unknown>).model, runtimeShared, true),
+        );
+      }
+
+      const results: (SubAgentResult | BackgroundSpawnResult)[] = yield* Effect.all(
         taskArgs.map((ta, i) =>
-          runTask(ta, (rawTasks[i] as Record<string, unknown>).model, runtimeShared).pipe(
+          runTask(ta, (rawTasks[i] as Record<string, unknown>).model, runtimeShared, wantsBackground(i)).pipe(
             Effect.flatMap((r) =>
-              failFast && !r.success
+              failFast && !isStartedBackground(r) && !r.success
                 ? Effect.fail(r)
                 : Effect.succeed(r),
             ),
@@ -224,11 +271,11 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
         results,
         summary: {
           total: results.length,
-          succeeded: results.filter((r) => r.success).length,
-          failed: results.filter((r) => !r.success).length,
+          succeeded: results.filter((r) => !isStartedBackground(r) && r.success).length,
+          failed: results.filter((r) => !isStartedBackground(r) && !r.success).length,
         },
       };
     });
 
-  return { spawnHandler, spawnAgentsHandler };
+  return { spawnHandler, spawnAgentsHandler, manageAgentsHandler: createManageAgentsHandler(manageAgentsHandler) };
 };

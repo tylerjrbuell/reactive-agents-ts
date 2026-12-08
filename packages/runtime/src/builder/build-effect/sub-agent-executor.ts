@@ -94,7 +94,9 @@ import type {
   RunLedger,
 } from "@reactive-agents/reasoning";
 import { mergePassLedger } from "@reactive-agents/reasoning";
-import { makeSpawnHandlers } from "./spawn-handlers.js";
+import { makeSpawnHandlers, withManageAgents } from "./spawn-handlers.js";
+import { startBackgroundSubAgent } from "./background-spawn.js";
+import { extractChildRunLedger, extractDelegatedToolsUsed } from "./sub-agent-result-extract.js";
 import {
   dropUnregisteredDelegation,
   policyChildAllowed,
@@ -104,21 +106,7 @@ import {
   type SubAgentToolPolicy,
 } from "./sub-agent-delegation-policy.js";
 
-// ─── Sub-agent meta-tool blacklist for delegated-tools-used computation ───
-//
-// These tools are filtered out of `delegatedToolsUsed` because they're
-// orchestration plumbing (final-answer/task-complete/checkpoint) or
-// optional helpers that should not count as the sub-agent's "real work".
-const META_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "final-answer",
-  "task-complete",
-  "context-status",
-  "brief",
-  "pulse",
-  "find",
-  "recall",
-  "checkpoint",
-]);
+// The meta-tool blacklist for delegated-tools-used lives in sub-agent-result-extract.ts.
 
 /** Per-task arguments for a single sub-agent dispatch. */
 export interface SubAgentTaskArgs {
@@ -297,64 +285,6 @@ export const resolveSpawningContext = (
   parentAgentId: string,
 ): Effect.Effect<RunContext, never, never> =>
   Effect.map(currentRunContext, (ctx) => ctx ?? rootContext(`run-${crypto.randomUUID().slice(0, 8)}`, parentAgentId));
-
-/** Pull the successful, non-meta tools a sub-agent used from its reasoning steps. */
-const extractDelegatedToolsUsed = (result: TaskResult): string[] => {
-  const subReasoningSteps = ((
-    result.metadata as { reasoningSteps?: unknown }
-  ).reasoningSteps ?? []) as Array<{
-    type?: string;
-    content?: string;
-    metadata?: {
-      toolUsed?: string;
-      observationResult?: {
-        success?: boolean;
-        delegatedToolsUsed?: readonly string[];
-      };
-    };
-  }>;
-  return [...subReasoningSteps.entries()]
-    .flatMap(([index, step]) => {
-      if (step.type !== "action") return [] as string[];
-      const toolName =
-        step.metadata?.toolUsed ??
-        (typeof step.content === "string"
-          ? step.content.split("(")[0]?.trim()
-          : undefined);
-      const observationStep = subReasoningSteps[index + 1];
-      const observationResult = observationStep?.metadata?.observationResult;
-      const succeeded =
-        observationStep?.type === "observation"
-          ? observationResult?.success !== false
-          : true;
-      if (!succeeded) return [] as string[];
-      const nestedDelegated = Array.isArray(observationResult?.delegatedToolsUsed)
-        ? observationResult.delegatedToolsUsed.filter(
-            (name): name is string => typeof name === "string" && name.length > 0,
-          )
-        : [];
-      const directTool =
-        toolName &&
-        !META_TOOL_NAMES.has(toolName) &&
-        toolName !== "spawn-agent" &&
-        !toolName.startsWith("agent-")
-          ? [toolName]
-          : [];
-      return [...directTool, ...nestedDelegated];
-    })
-    .filter((toolName, index, arr) => arr.indexOf(toolName) === index);
-};
-
-/**
- * The child's run-scoped RunLedger off its TaskResult (Wave C.2 slice 1 put it
- * there). Guarded, not cast: a child that recorded nothing (or a shape drift)
- * degrades to undefined rather than crossing a non-array into the parent's
- * ledger merge.
- */
-const extractChildRunLedger = (result: TaskResult): RunLedger | undefined => {
-  const ledger = (result.metadata as { runLedger?: unknown }).runLedger;
-  return Array.isArray(ledger) ? (ledger as RunLedger) : undefined;
-};
 
 /**
  * The child's completion envelope off its engine result (Wave 5.3 delegation-
@@ -560,7 +490,7 @@ export const startSubAgentTask = (
       // A child is only ever told about delegation tools it really has.
       const nestingOpen = maxRecursionDepth !== undefined && childCtx.depth < maxDepth;
       const childSpawnToolNames = nestingOpen
-        ? (["spawn-agent", "spawn-agents"] as const).filter(permits)
+        ? withManageAgents((["spawn-agent", "spawn-agents"] as const).filter(permits), permits)
         : [];
       const registerChildSpawn = childSpawnToolNames.length > 0;
 
@@ -815,18 +745,16 @@ export const startSubAgentTask = (
             // run scope's RunContext is childCtx — so a grandchild derives
             // at childCtx.depth + 1 and the recursion cap advances honestly.
             // Same `allowedModels` as the parent: the model list is one policy.
+            const childDeps: SubAgentExecutorDeps = {
+              ...deps,
+              parentBudgetLimits: childBudget.budgetLimits,
+              // A read-only child's own children stay read-only.
+              ...(access === "read-only" ? { subAgentToolPolicy: { ...subAgentToolPolicy, access } } : {}),
+            };
             const childHandlers = makeSpawnHandlers({
-              buildSubAgentTask: (childArgs, childShared) =>
-                buildSubAgentTask(
-                  childArgs,
-                  {
-                    ...deps,
-                    parentBudgetLimits: childBudget.budgetLimits,
-                    // A read-only child's own children stay read-only.
-                    ...(access === "read-only" ? { subAgentToolPolicy: { ...subAgentToolPolicy, access } } : {}),
-                  },
-                  childShared,
-                ),
+              buildSubAgentTask: (childArgs, childShared) => buildSubAgentTask(childArgs, childDeps, childShared),
+              // The child's own background children live in the child's own registry.
+              startBackgroundSubAgent: (childArgs, childShared) => startBackgroundSubAgent(childArgs, childDeps, childShared),
               ...(allowedModels !== undefined ? { allowedModels } : {}),
             });
             if (childSpawnToolNames.includes("spawn-agent")) {
@@ -840,6 +768,9 @@ export const startSubAgentTask = (
                 subToolsMod.createSpawnAgentsTool(allowedModels),
                 childHandlers.spawnAgentsHandler,
               );
+            }
+            if (childSpawnToolNames.includes("manage-agents")) {
+              yield* subTs.register(subToolsMod.createManageAgentsTool(), childHandlers.manageAgentsHandler);
             }
           }
         }

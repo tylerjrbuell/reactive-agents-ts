@@ -30,9 +30,11 @@ import type {
 } from "../types.js";
 import type {
   ParentSafetyRails,
+  SubAgentExecutorDeps,
   SubAgentTaskArgs as ExtractedSubAgentTaskArgs,
 } from "./sub-agent-executor.js";
 import { buildSubAgentTask } from "./sub-agent-executor.js";
+import { startBackgroundSubAgent } from "./background-spawn.js";
 import { createRemoteAgentToolRegistration } from "./remote-agent-tools.js";
 import {
   createLocalAgentToolRegistration,
@@ -203,17 +205,7 @@ export const buildToolMcpRegistrations = (
           deps.dynamicSubAgentOptions?.maxRecursionDepth;
         const allowedModels = deps.dynamicSubAgentOptions?.allowedModels;
 
-        const buildSingleSubAgentTask = (
-          t: SubAgentTaskArgs,
-          runtimeShared?: import("./sub-agent-executor.js").SubAgentRuntimeShared,
-        ): Effect.Effect<
-          import("@reactive-agents/tools").SubAgentResult,
-          never,
-          never
-        > =>
-          buildSubAgentTask(
-            t as ExtractedSubAgentTaskArgs,
-            {
+        const executorDeps: SubAgentExecutorDeps = {
               parentProvider: deps.parentProvider,
               parentModel: deps.parentModel,
               ...(deps.parentName !== undefined ? { parentName: deps.parentName } : {}),
@@ -261,16 +253,25 @@ export const buildToolMcpRegistrations = (
                 finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
                 resolveMaxRecursionDepth: toolsMod.resolveMaxRecursionDepth,
               },
-            },
-            runtimeShared,
-          );
+        };
+        const buildSingleSubAgentTask = (
+          t: SubAgentTaskArgs,
+          runtimeShared?: import("./sub-agent-executor.js").SubAgentRuntimeShared,
+        ): Effect.Effect<
+          import("@reactive-agents/tools").SubAgentResult,
+          never,
+          never
+        > => buildSubAgentTask(t as ExtractedSubAgentTaskArgs, executorDeps, runtimeShared);
 
         for (const reg of createDynamicSpawnRegistrations({
           toolsMod: {
             createSpawnAgentTool: toolsMod.createSpawnAgentTool,
             createSpawnAgentsTool: toolsMod.createSpawnAgentsTool,
+            createManageAgentsTool: toolsMod.createManageAgentsTool,
           },
           buildSubAgentTask: buildSingleSubAgentTask,
+          startBackgroundSubAgent: (t, runtimeShared) =>
+            startBackgroundSubAgent(t as ExtractedSubAgentTaskArgs, executorDeps, runtimeShared),
           ...(allowedModels !== undefined ? { allowedModels } : {}),
         })) {
           registrations.push(reg);

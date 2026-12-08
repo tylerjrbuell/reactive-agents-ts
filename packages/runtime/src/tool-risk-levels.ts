@@ -107,6 +107,7 @@ export const unknownRiskLevelToolNames = (
     ...META_TOOLS,
     "spawn-agent",
     "spawn-agents",
+    "manage-agents",
     ...input.customToolNames,
     ...input.agentToolNames,
     ...(input.terminal ? [shellExecuteTool.name] : []),

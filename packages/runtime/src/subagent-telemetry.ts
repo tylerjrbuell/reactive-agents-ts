@@ -1,4 +1,4 @@
-export const SUBAGENT_TOOL_NAMES: ReadonlySet<string> = new Set(["spawn-agent", "spawn-agents"]);
+export const SUBAGENT_TOOL_NAMES: ReadonlySet<string> = new Set(["spawn-agent", "spawn-agents", "manage-agents"]);
 
 export function isSubagentCall(
   toolName: string,

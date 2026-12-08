@@ -17,8 +17,9 @@ describe("isSubagentCall", () => {
     expect(isSubagentCall("file-write", ["research-assistant"])).toBe(false);
   });
 
-  it("exports the builtin set with exactly 2 entries", () => {
-    expect(SUBAGENT_TOOL_NAMES.size).toBe(2);
+  it("exports the builtin set with exactly 3 entries (the two spawn tools and manage-agents)", () => {
+    expect(SUBAGENT_TOOL_NAMES.size).toBe(3);
+    expect(SUBAGENT_TOOL_NAMES.has("manage-agents")).toBe(true);
     expect(SUBAGENT_TOOL_NAMES.has("spawn-agent")).toBe(true);
     expect(SUBAGENT_TOOL_NAMES.has("spawn-agents")).toBe(true);
   });

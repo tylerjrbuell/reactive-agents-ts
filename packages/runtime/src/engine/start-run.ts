@@ -37,6 +37,7 @@ import {
   interactionResponseSlot,
   modelOverrideSlot,
   recoveredToolEffectsSlot,
+  getRunSlot,
   resumeStateSlot,
   runControllerSlot,
   withRunScope,
@@ -137,6 +138,12 @@ export interface StartRunSpec {
   readonly workspace?: string;
   /** Per-run values the public entry knows before the run starts. */
   readonly state?: RunStateSpec;
+  /**
+   * The run keeps going after the wrapped effect returns (a stream's producer
+   * fiber), so the entry does not end the run's background sub-agents then:
+   * the caller closes `childAgentsSlot` when the run really ends.
+   */
+  readonly childrenOutliveEffect?: boolean;
 }
 
 /**
@@ -197,7 +204,12 @@ export const startRun = (spec: StartRunSpec) => {
         // Unset: the slot stays unbound, so the tools fall back to an ambient
         // `withAdditionalRoots()` store, then none.
         if (Option.isSome(extraRoots)) bindings.push(bindRun(additionalRootsSlot, extraRoots.value));
-        return withRunScope(spec.context, ...bindings)(effect);
+        // The run ends with its effect: background sub-agents still running are
+        // interrupted (child-agents.ts). Read inside the scope, where the slot is bound.
+        const run = spec.childrenOutliveEffect === true
+          ? effect
+          : Effect.ensuring(effect, Effect.flatMap(getRunSlot(childAgentsSlot), (children) => children.close()));
+        return withRunScope(spec.context, ...bindings)(run);
       },
     );
 };
