@@ -64,7 +64,7 @@ const maximal = (): Record<string, unknown> => ({
     { kind: "local", toolName: "researcher", agent: { name: "Research", tools: ["web-search"], maxIterations: 4 } },
     { kind: "remote", toolName: "far", remoteUrl: "http://far.example" },
   ],
-  dynamicSubAgents: { enabled: true, maxIterations: 3, maxRecursionDepth: 2, model: "haiku-sub", allowedModels: ["haiku-sub", "sonnet-sub"], tools: { allow: ["web-search"], deny: ["file-write"] } },
+  dynamicSubAgents: { enabled: true, maxIterations: 3, maxRecursionDepth: 2, charter: false, model: "haiku-sub", allowedModels: ["haiku-sub", "sonnet-sub"], tools: { allow: ["web-search"], deny: ["file-write"], access: "read-only" } },
   strategy: "plan-execute-reflect",
   minIterations: 2,
   verificationStep: "reflect",
@@ -153,8 +153,8 @@ describe("each former overlay maps onto its AgentConfig path", () => {
       { name: "far", remoteUrl: "http://far.example" },
     ]);
     expect(cfg().dynamicSubAgents).toEqual({
-      maxIterations: 3, maxRecursionDepth: 2,
-      model: "haiku-sub", allowedModels: ["haiku-sub", "sonnet-sub"], tools: { allow: ["web-search"], deny: ["file-write"] },
+      maxIterations: 3, maxRecursionDepth: 2, charter: false,
+      model: "haiku-sub", allowedModels: ["haiku-sub", "sonnet-sub"], tools: { allow: ["web-search"], deny: ["file-write"], access: "read-only" },
     });
     expect(cortexParamsToAgentConfig({ provider: "test", dynamicSubAgents: { enabled: true } }).dynamicSubAgents).toEqual({});
     expect(cortexParamsToAgentConfig({ provider: "test", dynamicSubAgents: { enabled: false } }).dynamicSubAgents).toBeUndefined();

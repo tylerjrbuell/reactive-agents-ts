@@ -18,7 +18,10 @@ export type CortexDynamicSubAgents = {
   maxRecursionDepth?: number;
   model?: string;
   allowedModels?: string[];
-  tools?: { allow?: string[]; deny?: string[] };
+  /** `access: "read-only"`: a child gets only tools known not to mutate external state. Unset = inherit. */
+  tools?: { allow?: string[]; deny?: string[]; access?: "inherit" | "read-only" };
+  /** Open each child's prompt with the delegate charter. Unset = on (framework default); only `false` is stored. */
+  charter?: boolean;
 };
 
 /** Matches server `CortexAgentToolEntry` for POST /api/runs and saved gateway config. */
@@ -34,6 +37,8 @@ export type CortexAgentToolConfig =
         tools?: string[];
         maxIterations?: number;
         systemPrompt?: string;
+        /** `"read-only"`: the sub-agent keeps only read-only tools. Unset = inherit. */
+        access?: "inherit" | "read-only";
       };
     }
   | { kind: "remote"; toolName: string; remoteUrl: string };

@@ -124,7 +124,8 @@ describe("AgentConfig → LaunchParams parity", () => {
     expect(p.dynamicSubAgents?.maxRecursionDepth).toBe(2);
     expect(p.dynamicSubAgents?.model).toBe("haiku-sub");
     expect(p.dynamicSubAgents?.allowedModels).toEqual(["haiku-sub", "sonnet-sub"]);
-    expect(p.dynamicSubAgents?.tools).toEqual({ allow: ["web-search"], deny: ["file-write"] });
+    expect(p.dynamicSubAgents?.charter).toBe(false);
+    expect(p.dynamicSubAgents?.tools).toEqual({ allow: ["web-search"], deny: ["file-write"], access: "read-only" });
 
     expect(p.taskContext).toEqual({ project: "acme", environment: "staging" });
     expect(p.healthCheck).toBe(true);

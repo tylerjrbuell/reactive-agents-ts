@@ -124,7 +124,7 @@ function agentToolEntries(v: AgentConfig["agentTools"]): Obj[] | undefined {
       continue;
     }
     const agent = e.agent;
-    const known = ["name", "description", "provider", "model", "tools", "maxIterations", "systemPrompt"];
+    const known = ["name", "description", "provider", "model", "tools", "maxIterations", "systemPrompt", "access"];
     if (!isObj(agent) || Object.keys(e).length !== 2 || Object.keys(agent).some((k) => !known.includes(k))) return undefined;
     out.push({ kind: "local", toolName: e.name, agent: { ...agent } });
   }
@@ -259,6 +259,7 @@ export function agentConfigToCortexFields(config: AgentConfig, savedMcp: readonl
     delete dyn.maxRecursionDepth;
     delete dyn.model;
     delete dyn.allowedModels;
+    delete dyn.charter;
     delete dyn.tools;
     keep(raw, "dynamicSubAgents", dyn);
   } else fields.dynamicSubAgents = { enabled: false, maxIterations: 8 };

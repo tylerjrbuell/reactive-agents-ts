@@ -525,6 +525,7 @@ function parseAgentToolEntry(x: unknown): CortexAgentToolEntry | null {
         ...(typeof a.systemPrompt === "string" && a.systemPrompt.trim()
           ? { systemPrompt: a.systemPrompt.trim() }
           : {}),
+        ...(a.access === "read-only" ? { access: "read-only" as const } : {}),
       },
     };
   }
@@ -655,6 +656,8 @@ export type CortexAgentToolEntry =
         readonly tools?: readonly string[];
         readonly maxIterations?: number;
         readonly systemPrompt?: string;
+        /** `"read-only"`: the sub-agent keeps only tools declared read-only. Unset = `"inherit"`. */
+        readonly access?: "inherit" | "read-only";
       };
     }
   | { readonly kind: "remote"; readonly toolName: string; readonly remoteUrl: string };
@@ -673,7 +676,14 @@ export type CortexDynamicSubAgentsConfig = {
   /** `.withDynamicSubAgents({ allowedModels })`: models the parent's LLM may pick per spawn. Unset = it cannot choose. */
   readonly allowedModels?: readonly string[];
   /** `.withDynamicSubAgents({ tools })`: deny always wins; an `allow` list narrows (an empty one = no tools). */
-  readonly tools?: { readonly allow?: readonly string[]; readonly deny?: readonly string[] };
+  readonly tools?: {
+    readonly allow?: readonly string[];
+    readonly deny?: readonly string[];
+    /** `"read-only"`: a child gets only tools known not to mutate external state (unannotated tools excluded); a spawn call can only tighten it. Unset = `"inherit"` (framework default). */
+    readonly access?: "inherit" | "read-only";
+  };
+  /** `.withDynamicSubAgents({ charter })`: open each child's prompt with the delegate charter. Framework default is on, so only the opt-out (`false`) is stored. */
+  readonly charter?: boolean;
 };
 
 const stringList = (v: unknown): string[] | undefined =>
@@ -684,7 +694,7 @@ const stringList = (v: unknown): string[] | undefined =>
  * read from a loose object. Unset stays unset; an `allow: []` is kept, since the framework reads
  * it as "no tools". Shared by body normalization and agent-file import.
  */
-export function parseSubAgentPolicy(o: Record<string, unknown>): Pick<CortexDynamicSubAgentsConfig, "model" | "allowedModels" | "tools"> {
+export function parseSubAgentPolicy(o: Record<string, unknown>): Pick<CortexDynamicSubAgentsConfig, "model" | "allowedModels" | "tools" | "charter"> {
   const model = typeof o.model === "string" && o.model.trim() !== "" ? o.model.trim() : undefined;
   const allowedModels = stringList(o.allowedModels);
   const t = o.tools && typeof o.tools === "object" && !Array.isArray(o.tools) ? (o.tools as Record<string, unknown>) : {};
@@ -693,11 +703,14 @@ export function parseSubAgentPolicy(o: Record<string, unknown>): Pick<CortexDyna
   const tools = {
     ...(allow ? { allow } : {}),
     ...(deny && deny.length > 0 ? { deny } : {}),
+    // "inherit" is the framework default, so only the opt-in is stored.
+    ...(t.access === "read-only" ? { access: "read-only" as const } : {}),
   };
   return {
     ...(model ? { model } : {}),
     ...(allowedModels && allowedModels.length > 0 ? { allowedModels } : {}),
     ...(Object.keys(tools).length > 0 ? { tools } : {}),
+    ...(o.charter === false ? { charter: false } : {}),
   };
 }
 

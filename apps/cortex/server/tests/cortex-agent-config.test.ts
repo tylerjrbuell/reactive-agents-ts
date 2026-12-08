@@ -92,6 +92,27 @@ describe("normalizeCortexAgentConfig", () => {
     expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, maxRecursionDepth: 0 } }).dynamicSubAgents).toEqual({ enabled: true });
   });
 
+  test("keeps charter only as the opt-out", () => {
+    expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, charter: false } }).dynamicSubAgents)
+      .toEqual({ enabled: true, charter: false });
+    expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, charter: true } }).dynamicSubAgents)
+      .toEqual({ enabled: true });
+  });
+
+  test("keeps tools.access read-only (and agent.access); drops inherit/unknown values", () => {
+    expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, tools: { access: "read-only" } } }).dynamicSubAgents)
+      .toEqual({ enabled: true, tools: { access: "read-only" } });
+    expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, tools: { access: "inherit" } } }).dynamicSubAgents)
+      .toEqual({ enabled: true });
+    const out = normalizeCortexAgentConfig({
+      agentTools: [{ kind: "local", toolName: "r", agent: { name: "R", access: "read-only" } }, { kind: "local", toolName: "w", agent: { name: "W", access: "bogus" } }],
+    });
+    expect(out.agentTools).toEqual([
+      { kind: "local", toolName: "r", agent: { name: "R", access: "read-only" } },
+      { kind: "local", toolName: "w", agent: { name: "W" } },
+    ]);
+  });
+
   test("normalizes the dynamicSubAgents delegation policy (model, allowedModels, tools)", () => {
     const out = normalizeCortexAgentConfig({
       dynamicSubAgents: {

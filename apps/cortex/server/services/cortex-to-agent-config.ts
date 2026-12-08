@@ -282,13 +282,15 @@ export function cortexParamsToAgentConfig(
               ...(at.agent.tools && at.agent.tools.length > 0 ? { tools: [...at.agent.tools] } : {}),
               ...(at.agent.maxIterations ? { maxIterations: at.agent.maxIterations } : {}),
               ...(at.agent.systemPrompt ? { systemPrompt: at.agent.systemPrompt } : {}),
+              ...(at.agent.access === "read-only" ? { access: "read-only" as const } : {}),
             },
           },
     );
   }
   if (params.dynamicSubAgents?.enabled) {
-    const { maxIterations, maxRecursionDepth, model, allowedModels, tools } = params.dynamicSubAgents;
+    const { maxIterations, maxRecursionDepth, model, allowedModels, tools, charter } = params.dynamicSubAgents;
     draft.dynamicSubAgents = {
+      ...(charter === false ? { charter: false } : {}),
       ...(maxIterations ? { maxIterations } : {}),
       ...(maxRecursionDepth && maxRecursionDepth > 0 ? { maxRecursionDepth } : {}),
       ...(model ? { model } : {}),
@@ -298,6 +300,7 @@ export function cortexParamsToAgentConfig(
             tools: {
               ...(tools.allow ? { allow: [...tools.allow] } : {}),
               ...(tools.deny && tools.deny.length > 0 ? { deny: [...tools.deny] } : {}),
+              ...(tools.access === "read-only" ? { access: "read-only" as const } : {}),
             },
           }
         : {}),

@@ -31,11 +31,11 @@ export const FULL_CONFIG_BODY = {
   metaTools:          { enabled: true, brief: true, find: true, pulse: false, recall: true, harnessSkill: false, todo: true },
   observability:      { checklist: false },
   agentTools:         [
-    { kind: "local", toolName: "researcher", agent: { name: "Research", tools: ["web-search"], maxIterations: 5 } },
+    { kind: "local", toolName: "researcher", agent: { name: "Research", tools: ["web-search"], maxIterations: 5, access: "read-only" } },
   ],
   dynamicSubAgents:   {
-    enabled: true, maxIterations: 6, maxRecursionDepth: 2,
-    model: "haiku-sub", allowedModels: ["haiku-sub", "sonnet-sub"], tools: { allow: ["web-search"], deny: ["file-write"] },
+    enabled: true, maxIterations: 6, maxRecursionDepth: 2, charter: false,
+    model: "haiku-sub", allowedModels: ["haiku-sub", "sonnet-sub"], tools: { allow: ["web-search"], deny: ["file-write"], access: "read-only" },
   },
   /** Phase 1 — background context for reasoning (`withTaskContext`) */
   taskContext:        { project: "acme", environment: "staging" },

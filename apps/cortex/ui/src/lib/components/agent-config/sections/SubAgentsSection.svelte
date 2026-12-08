@@ -2,6 +2,7 @@
   import ConfigSection from "../ConfigSection.svelte";
   import ListField from "$lib/components/ListField.svelte";
   import Button from "$lib/components/kit/Button.svelte";
+  import Select from "$lib/components/kit/Select.svelte";
   import { defaultConfig, type CortexAgentToolConfig } from "$lib/types/agent-config.js";
   import type { PanelAgentConfig } from "../types.js";
 
@@ -11,6 +12,11 @@
     onToggle: () => void;
   }
   let { config = $bindable(), open, onToggle }: Props = $props();
+
+  const ACCESS_OPTIONS = [
+    { value: "inherit", label: "Inherit (everything offered)" },
+    { value: "read-only", label: "Read-only" },
+  ];
 
   function addLocalAgentTool() {
     const base = defaultConfig();
@@ -68,7 +74,17 @@
   /** `allow` / `deny` for the tools a spawned agent may use; both empty drops `tools` entirely. */
   function setToolPolicy(key: "allow" | "deny", next: string[] | undefined) {
     const tools = { ...dynamic.tools, [key]: next };
-    patchDynamic({ tools: tools.allow || tools.deny ? tools : undefined });
+    patchDynamic({ tools: tools.allow || tools.deny || tools.access ? tools : undefined });
+  }
+
+  /** `"inherit"` (the framework default) is stored as unset; only `"read-only"` is kept. */
+  function setAccess(raw: string) {
+    const tools = { ...dynamic.tools, access: raw === "read-only" ? ("read-only" as const) : undefined };
+    patchDynamic({ tools: tools.allow || tools.deny || tools.access ? tools : undefined });
+  }
+
+  function setAgentToolAccess(index: number, at: Extract<CortexAgentToolConfig, { kind: "local" }>, raw: string) {
+    patchAgentTool(index, { ...at, agent: { ...at.agent, access: raw === "read-only" ? "read-only" : undefined } });
   }
 </script>
 
@@ -137,6 +153,23 @@
                 placeholder="A tool name, then Enter"
                 onChange={(next) => setToolPolicy("deny", Array.isArray(next) ? next : undefined)} />
               <p class="acp-hint">Deny always wins over allow (<code>tools.deny</code>).</p>
+            </div>
+            <label class="acp-check">
+              <input type="checkbox" id="dyn-sub-charter"
+                checked={dynamic.charter !== false}
+                onchange={() => patchDynamic({ charter: dynamic.charter === false ? undefined : false })} />
+              <span>
+                <span class="acp-check-t">Delegate charter</span>
+                <span class="acp-hint">Opens each spawned agent's prompt with the delegate charter. Off: the bare directive only (<code>charter</code>).</span>
+              </span>
+            </label>
+            <div>
+              <label for="dyn-sub-access" class="config-label">Tool access</label>
+              <Select id="dyn-sub-access" class="config-input" value={dynamic.tools?.access ?? "inherit"}
+                options={ACCESS_OPTIONS} onchange={setAccess} />
+              <p class="acp-hint">
+                Read-only: a spawned agent gets only tools known not to mutate external state; tools with no read-only annotation are excluded. A spawn call can only tighten this, never loosen it (<code>tools.access</code>).
+              </p>
             </div>
           {/if}
         </div>
@@ -208,6 +241,12 @@
                       const tools = raw.split(",").map((s) => s.trim()).filter(Boolean);
                       patchAgentTool(i, { ...at, agent: { ...at.agent, tools: tools.length ? tools : undefined } });
                     }} />
+                </div>
+                <div class="col-span-2">
+                  <label class="config-label" for={`subagent-l-${i}-access`}>Tool access</label>
+                  <Select id={`subagent-l-${i}-access`} class="config-input" value={at.agent.access ?? "inherit"}
+                    options={ACCESS_OPTIONS} onchange={(v) => setAgentToolAccess(i, at, v)} />
+                  <p class="acp-hint">Read-only keeps only tools known not to mutate external state (<code>agent.access</code>).</p>
                 </div>
                 <div class="col-span-2">
                   <label class="config-label" for={`subagent-l-${i}-sysprompt`}>System prompt</label>
