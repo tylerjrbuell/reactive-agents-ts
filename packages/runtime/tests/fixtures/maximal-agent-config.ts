@@ -379,7 +379,7 @@ export const MAXIMAL_CONFIG: AgentConfig = {
     model: "claude-haiku-4-5",
     allowedModels: ["claude-haiku-4-5", "claude-sonnet-4-5"],
     tools: { allow: ["web-search", "file-read"], deny: ["shell-execute"], access: "read-only" },
-    charter: false,
+    charter: true,
   },
   verificationStep: { mode: "reflect", prompt: "Check the answer against the task." },
   documents: [

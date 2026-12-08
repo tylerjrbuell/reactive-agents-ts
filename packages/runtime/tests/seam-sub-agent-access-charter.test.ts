@@ -136,6 +136,7 @@ describe("charter: prompt text", () => {
     steerable: true,
     configSystemPrompt: "CONFIG_PROMPT",
     parentCtx: { taskDescription: "write the report" },
+    charter: true,
   });
 
   it("names the parent, both tasks, the real tool list and the access", () => {
@@ -153,7 +154,7 @@ describe("charter: prompt text", () => {
   });
 
   it("no parent context: the parent task reads as not stated", () => {
-    expect(composeCharterPrompt({ parentName: "p", childTask: "t", toolNames: [], access: "inherit", steerable: true })).toContain(
+    expect(composeCharterPrompt({ parentName: "p", childTask: "t", toolNames: [], access: "inherit", steerable: true, charter: true })).toContain(
       "(not stated)",
     );
   });
@@ -204,10 +205,11 @@ const writeScenario: TestTurn[] = [
   { text: "Wrote it." },
 ];
 
-const run = (service: unknown, t: Partial<SubAgentTaskArgs>, scenario: TestTurn[], extra?: Partial<SubAgentExecutorDeps>) =>
+const runBase = (service: unknown, t: Partial<SubAgentTaskArgs>, scenario: TestTurn[], extra?: Partial<SubAgentExecutorDeps>) =>
   Effect.runPromise(
     buildSubAgentTask({ task: "WRITECHILD publish the page", name: "researcher", ...t }, deps(service, scenario, extra)),
   );
+const run = runBase;
 
 describe("read-only access reaches every tool source", () => {
   it("default (inherit): the child can still call the inherited mutating MCP tool (unchanged)", async () => {
@@ -290,7 +292,11 @@ describe("read-only access reaches every tool source", () => {
   });
 });
 
-describe("charter reaches the child's system prompt", () => {
+describe("charter reaches the child's system prompt (opt-in: charter: true)", () => {
+  // Every case here opts in; the default path is pinned in seam-sub-agent-wrapup.test.ts.
+  const run = (service: unknown, t: Partial<SubAgentTaskArgs>, scenario: TestTurn[], extra?: Partial<SubAgentExecutorDeps>) =>
+    runBase(service, t, scenario, { charter: true, ...extra });
+
   // Scripted `match` guards read the system prompt too: first turn that matches wins.
   // A child that holds required tools retries a text answer, so the matching
   // turn repeats: whichever attempt is the final answer still carries `hit`.
@@ -316,6 +322,14 @@ describe("charter reaches the child's system prompt", () => {
     expect(filtered.summary).toContain("CLEAN");
     const open = await run(service, {}, probe(needle, "LEAK", "CLEAN"));
     expect(open.summary).toContain("LEAK"); // inherit lists it
+  }, 60_000);
+
+  it("default (charter absent): the child sees the bare directive, no charter", async () => {
+    const { service } = makeParent();
+    const bare = await runBase(service, {}, probe("You are a focused sub-agent", "BARE", "OK"));
+    expect(bare.summary).toContain("BARE");
+    const chartered = await runBase(service, {}, probe("delegate of parent agent", "CHARTER", "NONE"));
+    expect(chartered.summary).toContain("NONE");
   }, 60_000);
 
   it("the bare directive is gone from the child prompt; the FINAL ANSWER protocol stays", async () => {

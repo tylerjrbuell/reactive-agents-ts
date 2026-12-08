@@ -51,9 +51,10 @@ export interface DynamicSubAgentOptions {
   /** Tool access for sub-agents. */
   tools?: SubAgentToolPolicy;
   /**
-   * Open each child's system prompt with the delegate charter (default `true`).
-   * `false` restores the bare sub-agent directive, byte-identical to before the
-   * charter existed. Applies to `spawn-agent(s)` and `.withAgentTool()` children.
+   * Open each child's system prompt with the delegate charter (default `false`,
+   * opt-in: the ablation rejected it as default-on). Absent or `false` keeps the
+   * bare sub-agent directive, byte-identical to before the charter existed.
+   * Applies to `spawn-agent(s)` and `.withAgentTool()` children.
    */
   charter?: boolean;
 }

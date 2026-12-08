@@ -17,7 +17,7 @@ export const DynamicSubAgentsConfigSchema = Schema.Struct({
   model: Schema.optional(Schema.String),
   /** Models the parent's LLM may pick per spawn. Unset: it cannot choose. */
   allowedModels: Schema.optional(Schema.Array(Schema.String)),
-  /** Open each child's prompt with the delegate charter (default true); false = the bare directive. */
+  /** Open each child's prompt with the delegate charter (opt-in, default false = the bare directive; the ablation rejected it as default-on). */
   charter: Schema.optional(Schema.Boolean),
   /** Tool access for sub-agents: deny always wins, allow narrows (empty = none). */
   tools: Schema.optional(

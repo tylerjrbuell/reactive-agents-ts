@@ -126,10 +126,10 @@ export interface CharterPromptInput extends Omit<SubAgentCharterInput, "parentTa
   readonly configSystemPrompt?: string;
   readonly parentCtx?: ParentContext;
   /**
-   * `false` (`.withDynamicSubAgents({ charter: false })`): the pre-charter
-   * prompt, byte-identical (`SUB_AGENT_DIRECTIVE`, parent-context block,
-   * config prompt). Anything else: the charter. Exists so an A/B arm can
-   * switch the charter off.
+   * `true` (`.withDynamicSubAgents({ charter: true })`): the charter. Absent
+   * or `false`: the pre-charter prompt, byte-identical (`SUB_AGENT_DIRECTIVE`,
+   * parent-context block, config prompt). Opt-in: the ablation rejected the
+   * charter as default-on (haiku -45pp, wiki/Experiments/2026-12-08-subagent-charter-ablation.md).
    */
   readonly charter?: boolean;
 }
@@ -142,7 +142,7 @@ export interface CharterPromptInput extends Omit<SubAgentCharterInput, "parentTa
  * missing one reads as not stated.
  */
 export const composeCharterPrompt = (input: CharterPromptInput): string =>
-  input.charter === false
+  input.charter !== true
     ? composeSubAgentDirectivePrompt(input.configSystemPrompt, input.parentCtx)
     : [
         buildSubAgentCharter({

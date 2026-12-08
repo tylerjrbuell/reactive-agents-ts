@@ -50,10 +50,13 @@ describe("charter: false is the pre-charter prompt", () => {
     );
   });
 
-  it("default and charter: true keep the charter", () => {
-    expect(composeCharterPrompt(input)).toContain("delegate of parent agent");
+  it("default (charter absent) is the pre-charter prompt; charter: true opts in", () => {
+    const pre = toolsMod.composeSubAgentDirectivePrompt("CONFIG_PROMPT", { taskDescription: "write the report" });
+    expect(composeCharterPrompt(input)).toBe(pre);
+    expect(composeCharterPrompt(input)).not.toContain("delegate of parent agent");
     expect(composeCharterPrompt({ ...input, charter: true })).toContain("delegate of parent agent");
-    expect(composeCharterPrompt(input)).not.toContain(toolsMod.SUB_AGENT_DIRECTIVE);
+    expect(composeCharterPrompt({ ...input, charter: true })).toContain("file-read");
+    expect(composeCharterPrompt({ ...input, charter: true })).not.toContain(toolsMod.SUB_AGENT_DIRECTIVE);
   });
 });
 

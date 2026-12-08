@@ -196,7 +196,7 @@ export interface SubAgentExecutorDeps extends ParentSafetyRails {
   readonly parentModel: string | undefined;
   /** The spawning agent's name, shown to the child in its charter (falls back to `parentAgentId`). */
   readonly parentName?: string;
-  /** `.withDynamicSubAgents({ charter })`: `false` = the pre-charter prompt. */
+  /** `.withDynamicSubAgents({ charter })`: `true` = the charter; absent/false = the pre-charter prompt. */
   readonly charter?: boolean;
   /** `.withDynamicSubAgents({ model })`: the model a child runs on when the spawn call names none. */
   readonly subAgentModel?: string;
