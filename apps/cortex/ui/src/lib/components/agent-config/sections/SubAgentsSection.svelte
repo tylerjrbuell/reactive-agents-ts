@@ -156,11 +156,11 @@
             </div>
             <label class="acp-check">
               <input type="checkbox" id="dyn-sub-charter"
-                checked={dynamic.charter !== false}
-                onchange={() => patchDynamic({ charter: dynamic.charter === false ? undefined : false })} />
+                checked={dynamic.charter === true}
+                onchange={() => patchDynamic({ charter: dynamic.charter === true ? undefined : true })} />
               <span>
                 <span class="acp-check-t">Delegate charter</span>
-                <span class="acp-hint">Opens each spawned agent's prompt with the delegate charter. Off: the bare directive only (<code>charter</code>).</span>
+                <span class="acp-hint">Opt-in. Opens each spawned agent's prompt with the delegate charter. Off (default): the bare directive only (<code>charter</code>).</span>
               </span>
             </label>
             <div>

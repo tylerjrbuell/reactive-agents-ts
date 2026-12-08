@@ -92,10 +92,10 @@ describe("normalizeCortexAgentConfig", () => {
     expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, maxRecursionDepth: 0 } }).dynamicSubAgents).toEqual({ enabled: true });
   });
 
-  test("keeps charter only as the opt-out", () => {
-    expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, charter: false } }).dynamicSubAgents)
-      .toEqual({ enabled: true, charter: false });
+  test("keeps charter only as the opt-in", () => {
     expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, charter: true } }).dynamicSubAgents)
+      .toEqual({ enabled: true, charter: true });
+    expect(normalizeCortexAgentConfig({ dynamicSubAgents: { enabled: true, charter: false } }).dynamicSubAgents)
       .toEqual({ enabled: true });
   });
 

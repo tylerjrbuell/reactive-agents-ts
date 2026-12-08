@@ -34,7 +34,7 @@ export const FULL_CONFIG_BODY = {
     { kind: "local", toolName: "researcher", agent: { name: "Research", tools: ["web-search"], maxIterations: 5, access: "read-only" } },
   ],
   dynamicSubAgents:   {
-    enabled: true, maxIterations: 6, maxRecursionDepth: 2, charter: false,
+    enabled: true, maxIterations: 6, maxRecursionDepth: 2, charter: true,
     model: "haiku-sub", allowedModels: ["haiku-sub", "sonnet-sub"], tools: { allow: ["web-search"], deny: ["file-write"], access: "read-only" },
   },
   /** Phase 1 — background context for reasoning (`withTaskContext`) */

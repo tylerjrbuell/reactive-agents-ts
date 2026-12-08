@@ -20,7 +20,7 @@ export type CortexDynamicSubAgents = {
   allowedModels?: string[];
   /** `access: "read-only"`: a child gets only tools known not to mutate external state. Unset = inherit. */
   tools?: { allow?: string[]; deny?: string[]; access?: "inherit" | "read-only" };
-  /** Open each child's prompt with the delegate charter. Unset = on (framework default); only `false` is stored. */
+  /** Open each child's prompt with the delegate charter. Unset = off (framework default, opt-in); only `true` is stored. */
   charter?: boolean;
 };
 

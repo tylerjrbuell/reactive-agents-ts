@@ -290,7 +290,7 @@ export function cortexParamsToAgentConfig(
   if (params.dynamicSubAgents?.enabled) {
     const { maxIterations, maxRecursionDepth, model, allowedModels, tools, charter } = params.dynamicSubAgents;
     draft.dynamicSubAgents = {
-      ...(charter === false ? { charter: false } : {}),
+      ...(charter === true ? { charter: true } : {}),
       ...(maxIterations ? { maxIterations } : {}),
       ...(maxRecursionDepth && maxRecursionDepth > 0 ? { maxRecursionDepth } : {}),
       ...(model ? { model } : {}),

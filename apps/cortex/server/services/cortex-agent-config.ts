@@ -682,7 +682,7 @@ export type CortexDynamicSubAgentsConfig = {
     /** `"read-only"`: a child gets only tools known not to mutate external state (unannotated tools excluded); a spawn call can only tighten it. Unset = `"inherit"` (framework default). */
     readonly access?: "inherit" | "read-only";
   };
-  /** `.withDynamicSubAgents({ charter })`: open each child's prompt with the delegate charter. Framework default is on, so only the opt-out (`false`) is stored. */
+  /** `.withDynamicSubAgents({ charter })`: open each child's prompt with the delegate charter. Framework default is off (opt-in; ablation rejected default-on), so only the opt-in (`true`) is stored. */
   readonly charter?: boolean;
 };
 
@@ -710,7 +710,7 @@ export function parseSubAgentPolicy(o: Record<string, unknown>): Pick<CortexDyna
     ...(model ? { model } : {}),
     ...(allowedModels && allowedModels.length > 0 ? { allowedModels } : {}),
     ...(Object.keys(tools).length > 0 ? { tools } : {}),
-    ...(o.charter === false ? { charter: false } : {}),
+    ...(o.charter === true ? { charter: true } : {}),
   };
 }
 

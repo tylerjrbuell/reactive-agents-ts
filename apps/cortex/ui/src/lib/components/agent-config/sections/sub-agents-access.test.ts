@@ -18,9 +18,9 @@ describe("SubAgentsSection tool access", () => {
     expect(html).toContain('id="dyn-sub-access"');
     expect(text(html)).toContain("Read-only");
     expect(html).toContain("tools known not to mutate external state");
-    expect(html).toMatch(/id="dyn-sub-charter"[^>]*checked/);
-    const noCharter = markup(await renderComponent(file, props({ ...config, dynamicSubAgents: { ...config.dynamicSubAgents, charter: false } })));
-    expect(noCharter).not.toMatch(/id="dyn-sub-charter"[^>]*checked/);
+    expect(html).not.toMatch(/id="dyn-sub-charter"[^>]*checked/);
+    const withCharter = markup(await renderComponent(file, props({ ...config, dynamicSubAgents: { ...config.dynamicSubAgents, charter: true } })));
+    expect(withCharter).toMatch(/id="dyn-sub-charter"[^>]*checked/);
   });
 
   test("a local sub-agent exposes its own access select", async () => {
