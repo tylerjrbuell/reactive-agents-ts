@@ -66,7 +66,7 @@ import { stepEnvironmentUpdate } from "../reflect/environment-update.js";
 import { markRendered } from "../../state/signal-ledger.js";
 import { closeSignal } from "../../state/signal-ledger.js";
 import { classifySignalEffect } from "../../loop/runner-helpers/signal-effect.js";
-import { META_TOOLS as META_TOOL_SET } from "../../../kernel/state/kernel-constants.js";
+import { isHarnessScopedTool, OFF_NATIVE_WIRE_REASON } from "./tool-surface.js";
 import { buildToolIndexText, indexStubTools } from "./tool-index-disclosure.js";
 import { indexedTools, presentationOf, toSurfaceAllocation } from "./tool-schema-allocator.js";
 import { buildThinkProviderRequest } from "./build-think-provider-request.js";
@@ -454,11 +454,19 @@ export function handleThinking(
           surfaceReasons.set(ts.name, "hidden: recall-overflow gate (no recallable key in window)");
         }
       }
+      // Native FC strips harness-scope tools from the wire below; the record
+      // must match what the model receives, so they are neither visible nor callable.
+      const onWire = context.toolCallingDriver.mode !== "native-fc"
+        ? (_ts: ToolSchema): boolean => true
+        : (ts: ToolSchema): boolean => !isHarnessScopedTool(ts);
+      for (const ts of [...promptSchemas, ...gatedToolSchemas]) {
+        if (!onWire(ts)) surfaceReasons.set(ts.name, OFF_NATIVE_WIRE_REASON);
+      }
       yield* emitToolSurfaceResolved({
         taskId: state.taskId,
         iteration: state.iteration,
-        visible: promptSchemas.map((ts) => ts.name),
-        callable: gatedToolSchemas.map((ts) => ts.name),
+        visible: promptSchemas.filter(onWire).map((ts) => ts.name),
+        callable: gatedToolSchemas.filter(onWire).map((ts) => ts.name),
         reasons: [...surfaceReasons].map(([tool, reason]) => ({ tool, reason })),
         ...(toolSurface.allocation !== undefined ? { allocation: toSurfaceAllocation(toolSurface.allocation) } : {}),
       });
@@ -672,9 +680,7 @@ export function handleThinking(
     // an in-progress task never loses a real affordance.
     const isNativeFC = context.toolCallingDriver.mode === "native-fc";
     const baseWireToolSchemas = isNativeFC
-      ? gatedToolSchemas.filter(
-          (ts) => ts.scope === "domain" || (ts.scope !== "harness" && !META_TOOL_SET.has(ts.name)),
-        )
+      ? gatedToolSchemas.filter((ts) => !isHarnessScopedTool(ts))
       : gatedToolSchemas;
     // Every schema on the wire is a visible tool the allocator presented
     // `full` or `compact`, then (native FC) the `index` tools as stubs.

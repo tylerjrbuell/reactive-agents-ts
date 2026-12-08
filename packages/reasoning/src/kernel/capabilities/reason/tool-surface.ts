@@ -493,6 +493,19 @@ export interface ResolvedToolSurface {
   readonly owedPinned?: readonly string[];
 }
 
+/**
+ * Harness-scope tool: the `scope` field when set, else `META_TOOLS` membership.
+ * One predicate for the native-FC wire strip (think.ts) and the
+ * `tool-surface-resolved` label, so the trace cannot disagree with the wire.
+ */
+export function isHarnessScopedTool(ts: ToolSchema): boolean {
+  return ts.scope === "harness" || (ts.scope !== "domain" && META_TOOL_SET.has(ts.name));
+}
+
+/** Reason a harness-scope tool is not on the native-FC tool list. */
+export const OFF_NATIVE_WIRE_REASON =
+  "hidden: harness-scope tool is off the native tool list (control rides the response shape)";
+
 /** First-match visibility reason for a tool that survived resolution. */
 function visibleReason(
   name: string,
