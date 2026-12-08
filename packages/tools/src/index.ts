@@ -398,6 +398,8 @@ export {
 // Spawn delegation guards: model allowlist check and requested-tools report.
 export { resolveSpawnModel, reportRequestedTools } from "./adapters/spawn-delegation-guard.js";
 export type { SpawnModelDecision, RequestedToolsReport } from "./adapters/spawn-delegation-guard.js";
+export { filterToolsByAccess, buildSubAgentCharter } from "./adapters/sub-agent-access.js";
+export type { SubAgentToolAccess, SubAgentCharterInput } from "./adapters/sub-agent-access.js";
 export type { RemoteAgentClient, TaskResult, SubAgentConfig, SubAgentResult, SubAgentRawResult, SubAgentChildEnvelope, ParentContext, ParentContextItem } from "./adapters/agent-tool-adapter.js";
 
 export { fetchJsonTool, HttpToolError } from "./adapters/http-tool-adapter.js";
