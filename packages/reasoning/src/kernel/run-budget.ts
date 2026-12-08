@@ -31,6 +31,7 @@ import { Effect, FiberRef } from "effect";
 import { EMPTY_COST_SUM, addCost } from "@reactive-agents/core";
 import type { CostSum } from "@reactive-agents/core";
 import { addKnown, contributedHalf } from "./utils/known-count.js";
+import type { StrictBudgetRefusal } from "./loop/strict-call-budget.js";
 
 /**
  * A single call's spend contribution, as reported by the provider.
@@ -162,6 +163,13 @@ export interface RunBudgetMeter {
   outputTokens?: number;
   llmCalls?: number;
   /**
+   * Set by the gateway's direct-call gate when a strict cost ceiling refused a
+   * call a strategy made outside the kernel think step (there is no kernel
+   * state to carry it). `budgetSignalOfState` reads it as an exceeded budget,
+   * exactly like `state.meta.strictBudgetRefusal`.
+   */
+  strictRefusal?: StrictBudgetRefusal;
+  /**
    * Set by {@link settleRunMeter} once the run's spend is reported. A settled
    * meter ignores further spend, so work after settlement (the forked debrief
    * synthesis) cannot change a total already copied onto the result.
@@ -183,7 +191,8 @@ export interface RunBudgetLimits {
   readonly warningRatio?: number;
   /**
    * Strict cost ceiling (needs `costLimit`): each kernel think call is priced
-   * BEFORE it starts (input estimate + `maxTokens` at the output rate). It is
+   * BEFORE it starts (input estimate + `maxTokens` at the output rate), and so
+   * is each direct strategy call, at the gateway (`gatewayComplete`). It is
    * lowered to fit the remaining allowance, or the run ends `budget_exceeded`.
    * Absent / false = the plain check (spend so far, up to one call over).
    * See `kernel/loop/strict-call-budget.ts`.

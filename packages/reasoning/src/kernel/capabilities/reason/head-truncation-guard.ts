@@ -44,19 +44,17 @@
  */
 import { Effect } from "effect";
 import {
-  estimateTokenCount,
   type LLMMessage,
   type TokenizerFamily,
 } from "@reactive-agents/llm-provider";
 import { resolveOutputBudget, type LlmCallIntent } from "../../llm-gateway.js";
 import { THINKING_SAFE_MIN_TOKENS } from "../../utils/stream-parser.js";
 
-/** The FC wire-array element shape as built by think.ts `llmTools`. */
-export interface WireToolPayload {
-  readonly name: string;
-  readonly description?: string;
-  readonly inputSchema?: Record<string, unknown>;
-}
+// The wire-tool shape and the prompt estimate live in `strict-call-pricing.ts`
+// (the strict cost ceiling's direct-call gate prices with the same estimate and
+// cannot import this module without a cycle through the gateway).
+import { estimateWireTokens, type WireToolPayload } from "../../strict-call-pricing.js";
+export { estimateWireTokens, type WireToolPayload };
 
 export interface HeadTruncationGuardInput<T extends WireToolPayload = WireToolPayload> {
   readonly systemPrompt: string;
@@ -117,35 +115,10 @@ export const GUARD_MIN_OUTPUT_RESERVE = THINKING_SAFE_MIN_TOKENS;
 /** Safety margin kept between prompt + clamped output and num_ctx. */
 export const GUARD_OUTPUT_MARGIN = 64;
 
-/**
- * Corrected wire cost of a (system, history, schema) triple:
- * prompt term + schema term, both through the W2c tokenizer-corrected
- * estimator. The schema term rides the estimator as its own dense-JSON
- * message — this is "feeding the schema term in" (the term no estimate ever
- * carried before 2.5). Exported so tests assert against the SAME arithmetic
- * the guard runs (one definition, no drift).
- */
-export function estimateWireTokens(
-  systemPrompt: string,
-  messages: readonly LLMMessage[],
-  wireTools: readonly WireToolPayload[],
-  tokenizerFamily?: TokenizerFamily,
-): Effect.Effect<number, never> {
-  return Effect.gen(function* () {
-    const promptTerm = yield* estimateTokenCount(
-      [{ role: "system" as const, content: systemPrompt }, ...messages],
-      tokenizerFamily,
-    );
-    const schemaTerm =
-      wireTools.length === 0
-        ? 0
-        : yield* estimateTokenCount(
-            [{ role: "user" as const, content: JSON.stringify(wireTools) }],
-            tokenizerFamily,
-          );
-    return promptTerm + schemaTerm;
-  });
-}
+// `estimateWireTokens` (re-exported above) is the corrected wire cost of a
+// (system, history, schema) triple: prompt term + schema term through the W2c
+// tokenizer-corrected estimator, the schema term as its own dense-JSON message.
+// Tests assert against the SAME arithmetic the guard runs (one definition).
 
 /**
  * Deterministic pre-request preflight + shrink ladder (module docblock owns

@@ -160,7 +160,8 @@ export function budgetSignalOfState(state: BudgetStateView): BudgetSignal | unde
       costUsd: meter ? Math.max(meter.cost, state.cost ?? 0) : (state.cost ?? 0),
       limits: effectiveLimits,
     }),
-    state.meta.strictBudgetRefusal,
+    // A refused kernel think call (state) or a refused direct strategy call (meter).
+    state.meta.strictBudgetRefusal ?? meter?.strictRefusal,
   );
 }
 

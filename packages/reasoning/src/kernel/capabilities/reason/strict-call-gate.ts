@@ -16,31 +16,20 @@
  *
  * No strict ceiling declared: returns its inputs untouched (byte-identical).
  */
-import { Effect, Option } from "effect";
-import { PriceBook, priceFor, type PriceEntry, type TokenizerFamily } from "@reactive-agents/llm-provider";
+import { Effect } from "effect";
+import type { TokenizerFamily } from "@reactive-agents/llm-provider";
 import type { LlmCallIntent } from "../../llm-gateway.js";
 import { resolveOutputBudget } from "../../llm-gateway.js";
 import { budgetSignalOfState, strictCostLimitOfState } from "../decide/budget-signal.js";
-import { refusalOfVerdict, strictCallVerdict, type StrictCallRates } from "../../loop/strict-call-budget.js";
+import { refusalOfVerdict } from "../../loop/strict-call-budget.js";
 import { transitionState, type KernelState } from "../../state/kernel-state.js";
 import { makeStep } from "../sense/step-utils.js";
 import { injectSignal } from "../reflect/signal-injection.js";
-import { estimateWireTokens, type WireToolPayload } from "./head-truncation-guard.js";
+import { priceStrictCall, worstCaseRates, type WireToolPayload } from "../../strict-call-pricing.js";
 import type { LLMMessage } from "@reactive-agents/llm-provider";
 
-/**
- * The dearest per-1M rates a call of `promptTokens` can bill at: the entry's
- * long-context tier for that prompt size, and the dearest of uncached input
- * and cache-write rates for the input side. Pure.
- */
-export function worstCaseRates(entry: PriceEntry, promptTokens: number): StrictCallRates {
-  const tier = [...(entry.tiers ?? [])].reverse().find((t) => promptTokens >= t.minPromptTokens);
-  const input = tier?.input ?? entry.input;
-  const output = tier?.output ?? entry.output;
-  const write5m = tier?.cacheWrite5m ?? entry.cacheWrite5m ?? input;
-  const write1h = tier?.cacheWrite1h ?? entry.cacheWrite1h ?? write5m;
-  return { inputPerMillion: Math.max(input, write5m, write1h), outputPerMillion: output };
-}
+// The pricing rule is shared with the gateway's direct-call gate; the name stays importable from here.
+export { worstCaseRates };
 
 /** What {@link applyStrictCallGate} reads. */
 export interface StrictCallGateParams {
@@ -88,19 +77,18 @@ export function applyStrictCallGate(params: StrictCallGateParams) {
 
     const signal = budgetSignalOfState(state);
     const meter = state.meta.runBudgetMeter;
-    const inputTokens = yield* estimateWireTokens(params.systemPrompt, params.messages, params.wireTools, params.tokenizerFamily);
-    const book = yield* Effect.serviceOption(PriceBook);
-    const provider = params.providerName ?? "";
-    const model = params.modelId ?? "";
-    const entry = Option.isSome(book) ? book.value.priceFor(provider, model) : priceFor(provider, model);
     const requestedMaxTokens = resolveOutputBudget(intent);
-    const verdict = strictCallVerdict({
+    const { verdict, inputTokens } = yield* priceStrictCall({
       costLimit,
       spendUsd: signal?.costUsd ?? 0,
       spendComplete: meter?.costComplete !== false,
-      inputTokens,
+      providerName: params.providerName,
+      modelId: params.modelId,
+      systemPrompt: params.systemPrompt,
+      messages: params.messages,
+      wireTools: params.wireTools,
+      tokenizerFamily: params.tokenizerFamily,
       requestedMaxTokens,
-      rates: Option.isSome(entry) ? worstCaseRates(entry.value, inputTokens) : undefined,
     });
     if (verdict.kind === "fits") return { state, intent, refused: false } satisfies StrictCallGateResult;
 

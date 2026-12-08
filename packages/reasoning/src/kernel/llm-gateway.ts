@@ -45,6 +45,7 @@ import type {
 } from "@reactive-agents/llm-provider";
 import { THINKING_SAFE_MIN_TOKENS } from "./utils/stream-parser.js";
 import type { PaceBand } from "./assessment/assess.js";
+import { gateDirectCall } from "./direct-call-strict-gate.js";
 import { resolveRoutedModel, type ModelRoutingPool } from "./policy/purpose-routing.js";
 
 /**
@@ -287,10 +288,12 @@ export function gatewayComplete(
   const budget = resolveOutputBudget(intent);
   return FiberRef.get(CurrentModelRouting).pipe(
     Effect.flatMap((pool) =>
-      llm.complete(
-        finalize(applyModelRouting(request, intent.purpose, pool), budget, intent.purpose),
-      ),
+      // Strict cost ceiling: every direct call is priced on the final wire
+      // request (after routing), like the kernel think call. No strict ceiling
+      // armed: `gateDirectCall` returns the request as-is.
+      gateDirectCall(llm, finalize(applyModelRouting(request, intent.purpose, pool), budget, intent.purpose)),
     ),
+    Effect.flatMap((wire) => llm.complete(wire)),
   );
 }
 
