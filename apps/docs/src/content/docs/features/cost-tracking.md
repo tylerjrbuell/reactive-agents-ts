@@ -149,7 +149,7 @@ Prices come from `.withModelPricing()` / `.withDynamicPricing()` first, then the
 **Known gaps:**
 
 - It covers kernel think calls. Direct strategy calls (plan, reflect, critique) are still checked only against spend so far.
-- A `spawn-agents` batch reads the allowance once per child, so a batch can together overshoot by up to (children - 1) allowances; each child stays within its own.
+- A `spawn-agents` batch splits the remainder evenly (`floor(remaining / n)` per child), and a zero share refuses the spawn. `.withAgentTool()` children called in parallel as separate tool calls are not batched, so each reads the full remainder and together they can pass the ceiling.
 
 ### Budget Persistence
 

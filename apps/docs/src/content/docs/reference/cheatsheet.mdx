@@ -134,7 +134,7 @@ Reactive Intelligence is on by default; its passive and active parts, and their 
 
 | Method | What it does |
 |--------|--------------|
-| `.withDynamicSubAgents({ maxIterations, model, allowedModels, tools })` | Model-spawned sub-agents at runtime; `model`, `allowedModels` and `tools: { allow, deny, access }` control their model and tool access (`access: "read-only"` keeps children to read-only tools) |
+| `.withDynamicSubAgents({ maxIterations, model, allowedModels, tools, charter })` | Model-spawned sub-agents; `tools.access: "read-only"` keeps children to read-only tools; `charter: false` drops the delegate charter |
 | `.withAgentTool(name, config)` | Named purpose-built sub-agent; `access: "read-only"` limits it to read-only tools |
 | `handle.children()` / `handle.child(id)` | On a `runStream()` handle: list live sub-agents, then `steer`, `stop`, `pause`, `resume`, `status` one of them |
 | `.withA2A()` | Agent Cards + JSON-RPC + SSE for cross-agent calls |

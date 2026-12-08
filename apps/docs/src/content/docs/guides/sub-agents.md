@@ -255,8 +255,7 @@ Every delegated child now starts with a charter in its system prompt, in place o
 - which tools it holds (the real final tool names) and whether they are read-only;
 - to reply with `FINAL ANSWER:` followed by findings with raw values and sources, then a `BLOCKED:` line naming anything it could not do (`BLOCKED: none` if nothing) and a confidence of low, medium or high.
 
-The `FINAL ANSWER:` protocol and the parent-context block are unchanged. The charter is on by default and is a prompt change. An ablation (a measured comparison on delegating tasks) is pending before release, so no lift is claimed. Treat it as a default whose effect is not yet measured.
-
+The `FINAL ANSWER:` protocol and the parent-context block are unchanged. The charter is on by default and is a prompt change. `.withDynamicSubAgents({ charter: false })` (agent file `dynamicSubAgents.charter`) restores the plain sub-agent directive. An ablation (a measured comparison on delegating tasks) is in progress, so no lift is claimed.
 Implementation reference: `buildSubAgentCharter()` in `packages/tools/src/adapters/sub-agent-access.ts`, `composeCharterPrompt()` in `packages/runtime/src/builder/build-effect/sub-agent-access.ts`.
 
 ---
@@ -292,9 +291,10 @@ for await (const event of handle) {
 - Only the spawning run's handle can reach its children. A child's own children are held by that child's run.
 - A parent stop, terminate or pause still reaches its children.
 - The child's steering and control requests appear on the event bus under the child's task id (`UserSteeringQueued`, `UserSteeringApplied`, `RunControlRequested`, `RunControlApplied`).
-- The child's id is also carried on the sub-agent result object as `childId`. It is stripped from the text the parent's model sees.
+- The child's id is its run id, `<parentRunId>.<name>-<8hex>`. It is the `runId` on its `AgentStarted` / `AgentCompleted` events and in the run tree, and what `handle.children()` returns. The result object also carries it as `childId`, stripped from the text the parent's model sees.
+- No new child-lifecycle events were added: `AgentStarted` and `AgentCompleted` already carry `parentRunId`, `rootRunId` and `depth`.
 
-Not built yet: a background spawn (the spawn call still blocks until the child ends), and model-facing tools for the parent's model to check on or steer a child. Today only your code, through the handle, can steer a child.
+Not built yet: model-facing tools (check, steer, stop, await a child) for the parent's model, a background spawn (the spawn call still blocks until the child ends), and a Cortex live-children view. Today only your code, through the handle, can steer a child.
 
 Implementation reference: `ChildAgents` in `packages/runtime/src/child-agents.ts`; `children()` / `child(id)` on `RunHandle` in `packages/runtime/src/run-controller.ts`.
 
@@ -304,7 +304,9 @@ Implementation reference: `ChildAgents` in `packages/runtime/src/child-agents.ts
 
 With a strict ceiling, `.withBudget({ costLimit, strict: true })`, children draw on what the parent has left, not a fresh allowance. A child runs under a strict ceiling of the parent's remaining `costLimit`, shares the parent's `withModelPricing` prices, and is not started when the allowance is spent (the parent's model gets a failed spawn result it can route around). A child's unpriced spend keeps the parent's cost marked incomplete. See [Strict cost ceiling](/features/cost-tracking/#strict-cost-ceiling).
 
-Known gap: a `spawn-agents` batch reads the allowance once per child, so together a batch can pass the ceiling by up to (children - 1) allowances. Each child stays within its own.
+**Batches.** A `spawn-agents` call with n children gives each an equal share, `floor(remaining / n)` to a millionth of a dollar, so shares sum to at most the remainder. A share of 0 refuses the spawn. A single spawn takes the whole remainder.
+
+Known limitation: `.withAgentTool()` children called in parallel as separate tool calls are not a batch; each reads the full remainder, so together they can pass the ceiling.
 
 ---
 
