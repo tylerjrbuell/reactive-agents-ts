@@ -192,6 +192,7 @@ export const makeExecuteStream =
     const workspaceDir = workspace !== undefined && Either.isRight(workspace) ? workspace.right : undefined;
     const state: RunStateSpec = {
       ...(options?.runController ? { runController: options.runController } : {}),
+      ...(options?.runController instanceof RunController ? { childAgents: options.runController.children } : {}),
       ...(options?.discoveredTools?.length ? { carriedDiscoveredTools: options.discoveredTools } : {}),
     };
     // The run's root entry (engine/start-run.ts), opened synchronously here so

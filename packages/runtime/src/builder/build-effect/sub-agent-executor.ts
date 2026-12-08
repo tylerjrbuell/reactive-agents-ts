@@ -17,7 +17,7 @@
  * so a child failure can never cascade to fail the parent.
  */
 
-import { Context, Effect, Exit, Fiber, Schema } from "effect";
+import { Context, Effect, Exit, type Scope, Schema } from "effect";
 import type { Task, TaskResult, RunContext } from "@reactive-agents/core";
 import {
   generateTaskId,
@@ -26,7 +26,9 @@ import {
   rootContext,
   childContext,
 } from "@reactive-agents/core";
-import { childRunScope, currentRunContext } from "@reactive-agents/core/internal/run-scope";
+import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
+import type { ChildAgentHandle } from "../../child-agents.js";
+import { startChildRun } from "./child-run.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { ToolParameter } from "@reactive-agents/tools";
 import { ObservabilityService, ChildDashboardRegistry } from "@reactive-agents/observability";
@@ -378,9 +380,27 @@ export const childCompletionEnvelope = (
   };
 };
 
+/** A `SubAgentResult` that names the child that produced it (absent when no child started: a refusal). */
+export type SpawnedSubAgentResult = SubAgentResult & { readonly childId?: string };
+
+/**
+ * A sub-agent that was started, or refused before it started. `await` settles
+ * with its result and never fails; `handle` controls the live child (absent
+ * for a refusal, which started nothing).
+ */
+export interface StartedSubAgent {
+  readonly childId: string | undefined;
+  readonly handle?: ChildAgentHandle;
+  readonly await: Effect.Effect<SpawnedSubAgentResult, never, never>;
+}
+
+/** A refusal: nothing started, `await` is the result already. */
+const refused = (result: SubAgentResult): StartedSubAgent => ({ childId: undefined, await: Effect.succeed(result) });
+
 /**
  * Build and execute a single sub-agent task, forked into the parent's fiber
  * tree. Shared by spawnHandler (singular) and spawnAgentsHandler (batch).
+ * Blocking: it starts the child ({@link startSubAgentTask}) and awaits it.
  *
  * Returns an Effect (never fails) that yields a structured `SubAgentResult`.
  * The child runs on the parent's shared EventBus (G1) and, because it is forked
@@ -392,8 +412,22 @@ export const buildSubAgentTask = (
   t: SubAgentTaskArgs,
   deps: SubAgentExecutorDeps,
   runtimeShared?: SubAgentRuntimeShared,
-): Effect.Effect<SubAgentResult, never, never> =>
-  Effect.scoped(
+): Effect.Effect<SpawnedSubAgentResult, never, never> =>
+  Effect.scoped(Effect.flatMap(startSubAgentTask(t, deps, runtimeShared), (started) => started.await));
+
+/**
+ * Start a sub-agent and return at once: the child's fiber is running and
+ * registered in the spawning run's child registry (`child-agents.ts`) before
+ * this resolves. The result comes from `await` (see {@link StartedSubAgent}).
+ * The child lives in the caller's scope: it is interrupted when that scope
+ * closes, so a caller that does not await must keep the scope open.
+ * Refusals (depth, budget, tool policy) start nothing.
+ */
+export const startSubAgentTask = (
+  t: SubAgentTaskArgs,
+  deps: SubAgentExecutorDeps,
+  runtimeShared?: SubAgentRuntimeShared,
+): Effect.Effect<StartedSubAgent, never, Scope.Scope> =>
     Effect.gen(function* () {
       const {
         parentProvider,
@@ -426,11 +460,11 @@ export const buildSubAgentTask = (
       const maxDepth = toolsMod.resolveMaxRecursionDepth(maxRecursionDepth);
       if (spawningCtx.depth >= maxDepth) {
         // Refusal is an observation the model can route around, never a throw.
-        return toolsMod.subAgentDepthRefusal(t.name, maxDepth);
+        return refused(toolsMod.subAgentDepthRefusal(t.name, maxDepth));
       }
       // Strict parent ceiling: the child runs under what the run has left, or is refused.
       const childBudget = yield* resolveChildBudget(deps.parentBudgetLimits);
-      if (childBudget.refusal !== undefined) return refusedSpawnResult(t.name, childBudget.refusal);
+      if (childBudget.refusal !== undefined) return refused(refusedSpawnResult(t.name, childBudget.refusal));
       const childCtx = childContext(spawningCtx, t.name);
       // Lineage for the rolled-up dashboard: every descendant records into the
       // SAME flat, root-level registry (see run-registry.ts), so without this
@@ -532,7 +566,7 @@ export const buildSubAgentTask = (
           ? resolveSubAgentToolNames(t.tools, childUniverse)
           : undefined;
       if (toolResolution && toolResolution.tools.length === 0 && toolResolution.unresolved.length > 0) {
-        return unresolvedSubAgentToolsResult(t.name, toolResolution, childUniverse);
+        return refused(unresolvedSubAgentToolsResult(t.name, toolResolution, childUniverse));
       }
 
       // The parent's per-spawn `tools` can only narrow: drop delegation tools
@@ -552,10 +586,10 @@ export const buildSubAgentTask = (
         requestedTools.length > 0 &&
         (policyCheck?.granted.length ?? 0) === 0
       ) {
-        return refusedSpawnResult(
+        return refused(refusedSpawnResult(
           t.name,
           `Sub-agent not started: none of the requested tools can be used. ${requestNote ?? ""}`.trim(),
-        );
+        ));
       }
       const grantedTools = policyCheck?.granted;
 
@@ -804,14 +838,15 @@ export const buildSubAgentTask = (
         return { execResult, childDashboard };
       }).pipe(
         Effect.provide(subRuntime),
-        // The child's run scope carries its RunContext (a nested spawn derives
-        // from it) and task id. `inherit` slots (file root, document store,
-        // controller) keep the parent's value; `reset` slots (tool stores,
-        // stream sink, resume/approval state, model override) start fresh, so
-        // child tokens never reach the parent's AgentStream (child progress
-        // reaches it only as wrapped SubAgentActivity via the bus).
-        childRunScope({ ...childCtx, taskId: String(childTaskId) }),
       );
+      // startChildRun gives the child its run scope: it carries the child's
+      // RunContext (a nested spawn derives from it) and task id. `inherit`
+      // slots (file root, document store) keep the parent's value; `reset`
+      // slots (tool stores, stream sink, resume/approval state, model override,
+      // sub-agent registry) start fresh, so child tokens never reach the
+      // parent's AgentStream (child progress reaches it only as wrapped
+      // SubAgentActivity via the bus). The run controller is the child's own,
+      // layered over the parent's (child-run.ts).
 
       // Dispatch/completion framing — previously a logged "▶ delegate → name" /
       // "◀ name ✓/✗ …" delimiter pair emitted via the PARENT's logger. That
@@ -825,8 +860,15 @@ export const buildSubAgentTask = (
       // Fork into the PARENT's fiber tree: parent interruption reaches the
       // child. `Fiber.await` returns an Exit, so a child FAILURE is contained
       // here and mapped to a structured result — it never cascades.
-      const fiber = yield* Effect.forkScoped(childEffect);
-      const exit = yield* fiber.await;
+      const started = yield* startChildRun({
+        name: t.name,
+        task: t.task,
+        taskId: String(childTaskId),
+        context: childCtx,
+        effect: childEffect,
+      });
+      const settle = Effect.gen(function* () {
+      const exit = yield* started.fiber.await;
 
       if (Exit.isSuccess(exit)) {
         const { execResult: result, childDashboard } = exit.value;
@@ -913,5 +955,10 @@ export const buildSubAgentTask = (
         completionStatus: "failed",
       } satisfies SubAgentResult;
       return withNote(withSubAgentToolNote(failed, toolResolution), requestNote);
-    }),
-  );
+      });
+      return {
+        childId: started.id,
+        handle: started.handle,
+        await: Effect.map(settle, (result): SpawnedSubAgentResult => ({ ...result, childId: started.id })),
+      };
+    });

@@ -495,7 +495,7 @@ export class ChatEngine {
       stop: (opts?: { reason?: string }) => inner.handle?.stop(opts),
       terminate: (opts?: { reason?: string }) => inner.handle?.terminate(opts),
       status: () => inner.handle?.status() ?? ("running" as const),
-      inspect: () => inner.handle?.inspect(), controlEvents: () => inner.handle?.controlEvents() ?? [], steer: (text: string) => inner.handle?.steer(text) ?? { accepted: false as const, reason: "no-live-run" as const },
+      inspect: () => inner.handle?.inspect(), controlEvents: () => inner.handle?.controlEvents() ?? [], steer: (text: string) => inner.handle?.steer(text) ?? { accepted: false as const, reason: "no-live-run" as const }, children: () => inner.handle?.children() ?? [], child: (id: string) => inner.handle?.child(id),
     });
   }
 

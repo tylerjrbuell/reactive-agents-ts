@@ -43,7 +43,7 @@ function makeStubHandle(): RunHandle {
     stop: (_opts?: { reason?: string }) => {},
     terminate: (_opts?: { reason?: string }) => {},
     status: () => "running",
-    inspect: () => undefined, controlEvents: () => [], steer: () => ({ accepted: false as const, reason: "no-live-run" as const }),
+    inspect: () => undefined, controlEvents: () => [], steer: () => ({ accepted: false as const, reason: "no-live-run" as const }), children: () => [], child: () => undefined,
   });
 }
 

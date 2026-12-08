@@ -30,7 +30,7 @@ import {
   EventBus,
   childContext,
 } from "@reactive-agents/core";
-import { childRunScope } from "@reactive-agents/core/internal/run-scope";
+import { startChildRun } from "./child-run.js";
 import type {
   ParentContext,
   SubAgentResult,
@@ -361,16 +361,19 @@ export const createLocalAgentToolRegistration = (
         const childEffect = Effect.gen(function* () {
           const subEngine = yield* ExecutionEngine;
           return yield* subEngine.execute(taskObj);
-        }).pipe(
-          Effect.provide(subRuntime),
-          // Child run scope (carries its RunContext and task id): file root,
-          // document store and controller inherited; tool stores, stream sink
-          // and resume state fresh.
-          childRunScope({ ...childCtx, taskId: String(taskObj.id) }),
-        );
+        }).pipe(Effect.provide(subRuntime));
 
-        const fiber = yield* Effect.forkScoped(childEffect);
-        const exit = yield* fiber.await;
+        // startChildRun gives the child its run scope (carries its RunContext and
+        // task id; file root and document store inherited; tool stores, stream
+        // sink and resume state fresh) and its own, registered controller.
+        const started = yield* startChildRun({
+          name: subName,
+          task,
+          taskId: String(taskObj.id),
+          context: childCtx,
+          effect: childEffect,
+        });
+        const exit = yield* started.fiber.await;
 
         if (Exit.isSuccess(exit)) {
           const result = exit.value;
@@ -394,7 +397,7 @@ export const createLocalAgentToolRegistration = (
             },
             parentScratchpadWriter,
           );
-          return withSubAgentToolNote(finalized, toolResolution);
+          return { ...withSubAgentToolNote(finalized, toolResolution), childId: started.id };
         }
         const summary = Exit.isInterrupted(exit)
           ? "Sub-agent was interrupted before completion"
@@ -410,7 +413,7 @@ export const createLocalAgentToolRegistration = (
           // Wave 5.3 review fix: stamp the crash (see sub-agent-executor.ts).
           completionStatus: "failed",
         } satisfies SubAgentResult;
-        return withSubAgentToolNote(failed, toolResolution);
+        return { ...withSubAgentToolNote(failed, toolResolution), childId: started.id };
       }),
     );
   return { def: toolDef, handler };

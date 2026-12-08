@@ -42,6 +42,7 @@ import {
   withRunScope,
   type RunBinding,
 } from "@reactive-agents/core/internal/run-scope";
+import { childAgentsSlot, type ChildAgents } from "../child-agents.js";
 import type { RagMemoryStore } from "@reactive-agents/tools";
 import { additionalRootsSlot, capturedFileRoot, documentStoreSlot, fileRootSlot } from "@reactive-agents/tools/internal/run-slots";
 import { discoveredToolsBinding } from "../chat/discovered-tools-carry.js";
@@ -146,6 +147,8 @@ export interface StartRunSpec {
  */
 export interface RunStateSpec {
   readonly runController?: RunControllerLike;
+  /** The registry of the run's live sub-agents, owned by the run's handle (child-agents.ts). */
+  readonly childAgents?: ChildAgents;
   readonly modelOverride?: string;
   readonly resumeState?: string;
   readonly approvalDecision?: ApprovalDecision;
@@ -159,6 +162,7 @@ const stateBindings = (state: RunStateSpec | undefined): RunBinding[] => {
   if (state === undefined) return [];
   const out: RunBinding[] = [];
   if (state.runController !== undefined) out.push(bindRun(runControllerSlot, state.runController));
+  if (state.childAgents !== undefined) out.push(bindRun(childAgentsSlot, state.childAgents));
   if (state.modelOverride !== undefined) out.push(bindRun(modelOverrideSlot, state.modelOverride));
   if (state.resumeState !== undefined) out.push(bindRun(resumeStateSlot, state.resumeState));
   if (state.approvalDecision !== undefined) out.push(bindRun(approvalDecisionSlot, state.approvalDecision));

@@ -28,7 +28,7 @@ function handle(): RunHandle {
     yield { _tag: "StreamCompleted", output: "ok", taskId: "t", metadata: { duration: 0, cost: 0, tokensUsed: 1, stepsCount: 1 } };
   }
   return Object.assign(g(), {
-    pause: () => {}, resume: () => {}, stop: () => {}, terminate: () => {}, status: () => "running", inspect: () => undefined, controlEvents: () => [], steer: () => ({ accepted: false as const, reason: "no-live-run" as const }),
+    pause: () => {}, resume: () => {}, stop: () => {}, terminate: () => {}, status: () => "running", inspect: () => undefined, controlEvents: () => [], steer: () => ({ accepted: false as const, reason: "no-live-run" as const }), children: () => [], child: () => undefined,
   });
 }
 const drain = async (h: RunHandle) => { for await (const _ of h) void _; };

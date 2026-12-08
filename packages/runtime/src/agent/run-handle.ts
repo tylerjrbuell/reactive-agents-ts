@@ -16,4 +16,6 @@ export const makeRunHandle = (gen: AsyncGenerator<AgentStreamEvent>, controller:
         inspect: () => controller.inspect(),
         controlEvents: () => controller.controlEvents(),
         steer: (text: string) => controller.steer(text),
+        children: () => controller.children.list(),
+        child: (id: string) => controller.children.get(id),
     })

@@ -7,6 +7,7 @@ import type {
 import type { AgentStreamEvent } from "./stream-types.js";
 import type { RunControllerLike, RunControlKind, SteeringMessage, UnconsumedSteering } from "@reactive-agents/core";
 import { SteeringQueue, type SteeringReceipt } from "./engine/steering-queue.js";
+import { makeChildAgents, type ChildAgentHandle, type ChildAgentInfo } from "./child-agents.js";
 import {
     RunStoreService,
     type RunStatus as RunStoreStatus,
@@ -315,6 +316,13 @@ export type RunHandle = AsyncGenerator<AgentStreamEvent> & {
      * Untrusted input (channels, A2A) must not reach this without authentication.
      */
     steer(text: string): SteeringReceipt;
+    /** The sub-agents this run has running now (spawn-agent, spawn-agents, withAgentTool), oldest first. Empty when none. */
+    children(): readonly ChildAgentInfo[];
+    /**
+     * Control one live sub-agent of this run by its id (see {@link ChildAgentInfo.id}): steer, stop, pause,
+     * resume, status. `undefined` when this run has no such live child (another run's child, or one that ended).
+     */
+    child(id: string): ChildAgentHandle | undefined;
 };
 
 /**
@@ -425,6 +433,9 @@ export class RunController implements RunControllerLike { // RunControllerLike f
      * though `noteCheckpoint` fires every iteration.
      */
     private _lastSnapshot?: { thunk: () => string; iteration: number; at: number };
+
+    /** The run's live sub-agents; the run entry binds it into the run scope (`childAgentsSlot`). */
+    readonly children = makeChildAgents();
 
     constructor(abortController: AbortController) {
         this._abortController = abortController;

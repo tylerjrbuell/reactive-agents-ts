@@ -75,7 +75,7 @@ describe("ChatEngine serializes turns per engine (audit F18)", () => {
         stop: (_o?: { reason?: string }) => {},
         terminate: (_o?: { reason?: string }) => {},
         status: () => "running" as const,
-        inspect: () => undefined, controlEvents: () => [], steer: () => ({ accepted: false as const, reason: "no-live-run" as const }),
+        inspect: () => undefined, controlEvents: () => [], steer: () => ({ accepted: false as const, reason: "no-live-run" as const }), children: () => [], child: () => undefined,
       });
     };
     const engine = new ChatEngine(
@@ -109,7 +109,7 @@ describe("ChatEngine serializes turns per engine (audit F18)", () => {
             stop: (_o?: { reason?: string }) => {},
             terminate: (_o?: { reason?: string }) => {},
             status: () => "running" as const,
-            inspect: () => undefined, controlEvents: () => [], steer: () => ({ accepted: false as const, reason: "no-live-run" as const }),
+            inspect: () => undefined, controlEvents: () => [], steer: () => ({ accepted: false as const, reason: "no-live-run" as const }), children: () => [], child: () => undefined,
           });
         },
       },
