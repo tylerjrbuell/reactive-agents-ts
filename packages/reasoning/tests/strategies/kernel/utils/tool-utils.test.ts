@@ -397,6 +397,15 @@ describe("planNextMoveBatches — safe-tool batching", () => {
     expect(batches[0]).toHaveLength(2);
   });
 
+  it("batches manage-agents calls together (await two children, steer one)", () => {
+    const batches = planNextMoveBatches(
+      makeCalls(["manage-agents", "manage-agents", "manage-agents"]),
+      cfg,
+    );
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toHaveLength(3);
+  });
+
   it("batches two recall calls together", () => {
     const batches = planNextMoveBatches(makeCalls(["recall", "recall"]), cfg);
     expect(batches).toHaveLength(1);
