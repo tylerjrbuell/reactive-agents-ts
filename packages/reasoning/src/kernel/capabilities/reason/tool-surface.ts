@@ -40,7 +40,7 @@
  */
 
 import { filterToolsByRelevance, rankToolsByRelevance, type ToolSchema } from "../attend/tool-formatting.js";
-import { META_TOOLS as META_TOOL_SET } from "../../state/kernel-constants.js";
+import { META_TOOLS as META_TOOL_SET, isDelegationTool } from "../../state/kernel-constants.js";
 import type { ResolvedHarness } from "../../../harness-config.js";
 import { classifyToolProvenance } from "./wire-facts.js";
 import {
@@ -168,6 +168,28 @@ export function computePromptSchemas(opts: {
     return effectiveSchemas;
   }
   return promptSchemas;
+}
+
+/** The tool that rides with any delegation tool on the surface (see the companion rule in `resolveToolSurface`). */
+const DELEGATION_COMPANION = "manage-agents";
+
+/**
+ * Delegation companion rule, the one definition: the `manage-agents` schema(s)
+ * from `candidates` (already deny-list filtered) that must join `onSurface`
+ * because a delegation tool is on it and the companion is not. Empty when no
+ * delegation tool is on the surface, the companion is already there, it is not
+ * among the candidates (never invented), or a non-empty allowlist leaves it out.
+ * Also used by plan-execute's per-step tool selection.
+ */
+export function delegationCompanion(
+  onSurface: readonly ToolSchema[],
+  candidates: readonly ToolSchema[],
+  allowedTools: readonly string[],
+  requiredTools: readonly string[] = [],
+): readonly ToolSchema[] {
+  if (!onSurface.some((ts) => isDelegationTool(ts.name)) || onSurface.some((ts) => ts.name === DELEGATION_COMPANION)) return [];
+  const permitted = allowedTools.length === 0 || allowedTools.includes(DELEGATION_COMPANION) || requiredTools.includes(DELEGATION_COMPANION);
+  return permitted ? candidates.filter((ts) => ts.name === DELEGATION_COMPANION).slice(0, 1) : [];
 }
 
 /** The discovery meta-tool, offered only while a permitted tool is still unloaded. */
@@ -709,7 +731,16 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     !pressureArm && !strictDiscover && !budgeted.some((ts) => !META_TOOL_SET.has(ts.name)) && permittedDomain.length > 0
       ? neverZeroFloor(permittedDomain, inputs)
       : [];
-  const floored = [...budgeted, ...floor];
+  // Delegation companion: `manage-agents` rides with any spawn or agent-* tool
+  // on the surface (their descriptions tell the model to call it to await a
+  // background child). Permission bounds it: deny-list (`permittedDomain`) and
+  // a non-empty allowlist; never invented when it is not registered.
+  const preCompanion = [...budgeted, ...floor];
+  const companion: readonly ToolSchema[] = pressureArm
+    ? []
+    : delegationCompanion(preCompanion, permittedDomain, inputs.allowedTools, inputs.requiredTools);
+  const companionNames = new Set(companion.map((ts) => ts.name));
+  const floored = [...preCompanion, ...companion];
   // Offer gating (META_OFFER_PRECONDITIONS): a meta-tool whose precondition
   // fails over run state is withheld; required tools are exempt. Stable mode
   // keeps it listed (`notReady`) and refuses the call instead; recall from
@@ -737,7 +768,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   const pin = stable ? inputs.pin : undefined;
   const pinnedSet = new Set(pin?.pinned ?? []);
   const shed = new Set(pin?.shed ?? []);
-  const known = new Map(dedupeByName([...augmented, ...floor, ...permittedDomain]).map((ts) => [ts.name, ts]));
+  const known = new Map(dedupeByName([...augmented, ...floor, ...companion, ...permittedDomain]).map((ts) => [ts.name, ts]));
   const pinnedSchemas: readonly ToolSchema[] = (pin?.pinned ?? []).flatMap((n) => {
     const ts = known.get(n);
     return ts !== undefined && !denied.has(n) ? [ts] : [];
@@ -793,6 +824,7 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
     ...inputs.augmented.map((ts) => ts.name),
     ...discoveredFromCatalog.map((ts) => ts.name),
     ...floorNames,
+    ...companionNames,
     ...(pressureCritical && !inputs.lazyMode ? [inputs.finalAnswerSchema.name] : []),
     ...pinnedSet,
   ]);
@@ -811,6 +843,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
       reasons.set(name, `${mode}, not ready (${why}); a call is refused until ready`);
     } else if (pinnedSet.has(name) && !freshNames.has(name)) {
       reasons.set(name, "visible: pinned at run start (stable tool list)");
+    } else if (companionNames.has(name) && callableNames.has(name)) {
+      reasons.set(name, "visible: delegation companion (a spawn tool is on the surface; its background result is awaited with manage-agents)");
     } else if (floorNames.has(name) && callableNames.has(name)) {
       reasons.set(name, "visible: never-zero floor (no domain tool survived the prune)");
     } else if (!visibleNames.has(name)) {
@@ -851,8 +885,8 @@ export function resolveToolSurface(inputs: ToolSurfaceInputs): ResolvedToolSurfa
   // A floor tool may live only in the catalog; it must resolve like any offered tool.
   // A pinned tool resolves even on a turn its fresh rule would not show it.
   const universe = pinnedSchemas.length > 0
-    ? dedupeByName([...effectiveSchemas, ...floor, ...pinnedSchemas])
-    : floor.length > 0 ? [...effectiveSchemas, ...floor] : effectiveSchemas;
+    ? dedupeByName([...effectiveSchemas, ...floor, ...companion, ...pinnedSchemas])
+    : floor.length + companion.length > 0 ? dedupeByName([...effectiveSchemas, ...floor, ...companion]) : effectiveSchemas;
   // Owed tools visible only because they are owed: appended above, or essential
   // under "auto" without being part of the change ranking's own essential set.
   const owedPinned = [

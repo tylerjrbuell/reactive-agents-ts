@@ -51,6 +51,7 @@ import { makeStep, reactResultPause } from "../../kernel/capabilities/sense/step
 import { shouldGate } from "../../kernel/capabilities/decide/tool-gating.js";
 import { deliverableToContent } from "@reactive-agents/core";
 import type { ToolSchema } from "../../kernel/capabilities/attend/tool-formatting.js";
+import { delegationCompanion } from "../../kernel/capabilities/reason/tool-surface.js";
 import { extractDeliverableContent } from "../../kernel/utils/stream-parser.js";
 import { withEnvContext } from "../../context/context-engine.js";
 import { priorResultsBudgetChars, priorResultsForPrompt } from "../planning/prior-results.js";
@@ -445,12 +446,25 @@ export function executeStep(
   }
 
   // Composite steps: ReAct kernel with scoped tools
-  const kernelToolSchemas =
+  const hintedSchemas =
     step.toolHints
       ? (input.availableToolSchemas ?? []).filter((t) =>
           step.toolHints!.includes(t.name),
         )
       : undefined;
+  // A step scoped to a spawn tool keeps its `manage-agents` companion (the
+  // spawn tool's description tells the model to call it to await the child).
+  const kernelToolSchemas =
+    hintedSchemas === undefined
+      ? undefined
+      : [
+          ...hintedSchemas,
+          ...delegationCompanion(
+            hintedSchemas,
+            (input.availableToolSchemas ?? []).filter((t) => !(input.forbiddenTools ?? []).includes(t.name)),
+            input.allowedTools ?? [],
+          ),
+        ];
 
   // D-2026-07-28-C: the plan is the one typed sub-goal ledger in the codebase
   // (07-08 audit). Titles of every OTHER step not yet done — pending or

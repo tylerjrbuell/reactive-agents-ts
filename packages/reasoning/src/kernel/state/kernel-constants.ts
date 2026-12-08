@@ -68,7 +68,7 @@ export {
   scoresEntropyInline,
 } from "@reactive-agents/core";
 
-/** Returns true when the tool is a delegation adapter (spawn-agent, agent-*). */
+/** Returns true when the tool is a delegation adapter (spawn-agent, spawn-agents, agent-*). */
 export function isDelegationTool(toolName: string): boolean {
-  return toolName === "spawn-agent" || toolName.startsWith("agent-");
+  return toolName === "spawn-agent" || toolName === "spawn-agents" || toolName.startsWith("agent-");
 }
