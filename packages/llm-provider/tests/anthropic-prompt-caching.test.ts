@@ -1,5 +1,5 @@
 import { describe, it, expect, mock, beforeAll, afterAll } from "bun:test";
-import { Effect, Layer, Stream } from "effect";
+import { Effect, Layer, Schema, Stream } from "effect";
 
 // Bun module mocks are process-global and leak across test FILES. Capture the
 // real module and re-install it in afterAll so later files (e.g. runtime
@@ -35,6 +35,14 @@ const mockResponse = {
 
 const mockCreate = mock(async (opts: unknown) => {
   capturedCreateOpts = opts as Record<string, unknown>;
+  // completeStructured forces the structured_output tool when thinking is off.
+  if ((opts as { tool_choice?: { type?: string } }).tool_choice?.type === "tool") {
+    return {
+      ...mockResponse,
+      content: [{ type: "tool_use", id: "toolu_1", name: "structured_output", input: { a: 1 } }],
+      stop_reason: "tool_use",
+    };
+  }
   return mockResponse;
 });
 
@@ -347,5 +355,93 @@ describe("Anthropic cache TTL (anthropicCacheTtl, opt-in)", () => {
       (10 * 3 + 5 * 15 + 500 * 0.3 + 40 * 3.75 + 60 * 6) / 1e6,
       9,
     );
+  });
+});
+
+describe("Anthropic request.model.cacheTtl wire on complete(), stream(), completeStructured()", () => {
+  const runAll = async (model: { provider: "anthropic"; model: string; cacheTtl?: "5m" | "1h" } | undefined) => {
+    capturedCreateOpts = null;
+    capturedStreamOpts = null;
+    const structuredOpts: Array<Record<string, unknown> | null> = [];
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        yield* llm.complete({ messages: [{ role: "user", content: "hi" }], ...(model ? { model } : {}) });
+        const completeOpts = capturedCreateOpts;
+        const s = yield* llm.stream({ messages: [{ role: "user", content: "hi" }], ...(model ? { model } : {}) });
+        yield* Stream.runDrain(s);
+        capturedCreateOpts = null;
+        yield* llm.completeStructured({
+          messages: [{ role: "user", content: "give a" }],
+          outputSchema: Schema.Struct({ a: Schema.Number }),
+          ...(model ? { model } : {}),
+        });
+        structuredOpts.push(completeOpts, capturedCreateOpts);
+      }).pipe(Effect.provide(makeLayer())),
+    );
+    return { complete: structuredOpts[0], structured: structuredOpts[1], stream: capturedStreamOpts };
+  };
+
+  it("'1h' adds ttl on all three paths", async () => {
+    const r = await runAll({ provider: "anthropic", model: "claude-sonnet-4-6", cacheTtl: "1h" });
+    for (const opts of [r.complete, r.stream, r.structured]) {
+      expect(opts).not.toBeNull();
+      expect(opts!.cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    }
+  });
+
+  it("'5m' and unset are byte-identical to the pre-TTL wire on all three paths", async () => {
+    for (const model of [
+      { provider: "anthropic" as const, model: "claude-sonnet-4-6", cacheTtl: "5m" as const },
+      { provider: "anthropic" as const, model: "claude-sonnet-4-6" },
+      undefined,
+    ]) {
+      const r = await runAll(model);
+      for (const opts of [r.complete, r.stream, r.structured]) {
+        expect(opts).not.toBeNull();
+        expect(JSON.stringify(opts!.cache_control)).toBe('{"type":"ephemeral"}');
+      }
+    }
+  });
+});
+
+describe("cacheTtl precedence: request.model > .withModel > .withProvider", () => {
+  const callWith = async (
+    params: { cacheTtl?: "5m" | "1h"; anthropicCacheTtl?: "5m" | "1h" },
+    requestTtl?: "5m" | "1h",
+  ) => {
+    capturedCreateOpts = null;
+    const { createLLMProviderLayer } = await import("../src/runtime.js");
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const llm = yield* LLMService;
+        yield* llm.complete({
+          messages: [{ role: "user", content: "hi" }],
+          ...(requestTtl
+            ? { model: { provider: "anthropic" as const, model: "claude-sonnet-4-6", cacheTtl: requestTtl } }
+            : {}),
+        });
+      }).pipe(
+        Effect.provide(
+          createLLMProviderLayer("anthropic", undefined, "claude-sonnet-4-6", { apiKey: "test-key", ...params }),
+        ),
+      ),
+    );
+    return JSON.stringify(capturedCreateOpts!.cache_control);
+  };
+
+  const H = '{"type":"ephemeral","ttl":"1h"}';
+  const F = '{"type":"ephemeral"}';
+
+  it(".withProvider anthropicCacheTtl alone applies", async () => {
+    expect(await callWith({ anthropicCacheTtl: "1h" })).toBe(H);
+  });
+  it(".withModel cacheTtl beats .withProvider anthropicCacheTtl (both directions)", async () => {
+    expect(await callWith({ cacheTtl: "1h", anthropicCacheTtl: "5m" })).toBe(H);
+    expect(await callWith({ cacheTtl: "5m", anthropicCacheTtl: "1h" })).toBe(F);
+  });
+  it("request.model.cacheTtl beats both (both directions)", async () => {
+    expect(await callWith({ cacheTtl: "5m", anthropicCacheTtl: "5m" }, "1h")).toBe(H);
+    expect(await callWith({ cacheTtl: "1h", anthropicCacheTtl: "1h" }, "5m")).toBe(F);
   });
 });

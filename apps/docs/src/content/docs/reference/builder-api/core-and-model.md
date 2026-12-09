@@ -87,7 +87,7 @@ Two opt-in `.withProvider()` options tune provider prompt caching. Both default 
 | Option | Type | Provider | Effect |
 | --- | --- | --- | --- |
 | `openaiPromptCacheKey` | `string` | OpenAI only | Sent as `prompt_cache_key` on every request so calls that share a long prefix route to the same prompt cache. Use one stable value per shared-prefix workload. Ignored by other providers. |
-| `anthropicCacheTtl` | `"5m" \| "1h"` | Anthropic only | `"5m"` (default, same as unset) or `"1h"` for the 1-hour prompt cache. Also settable via `.withModel({ model, cacheTtl: "1h" })` and `cacheTtl` in agent files. 1-hour cache writes bill at the model's `cacheWrite1h` rate. Ignored by other providers. |
+| `anthropicCacheTtl` | `"5m" \| "1h"` | Anthropic only | `"5m"` (default, same as unset) or `"1h"` for the 1-hour prompt cache. `.withModel({ cacheTtl })` wins over it. 1h cache writes bill at `cacheWrite1h`. Ignored by other providers. |
 
 ```typescript
 const agent = await ReactiveAgents.create()

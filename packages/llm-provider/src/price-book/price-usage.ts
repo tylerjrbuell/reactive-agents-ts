@@ -129,19 +129,21 @@ export const anthropicBillableUsage = (
     u.cache_creation_input_tokens != null
       ? n(u.cache_creation_input_tokens)
       : explicit5m + explicit1h;
-  const write1h = has1h
-    ? explicit1h
-    : has5m
-      ? defaultWriteTtl === "1h"
-        ? Math.max(0, writeTotal - explicit5m)
-        : 0
-      : defaultWriteTtl === "1h"
-        ? writeTotal
-        : 0;
-  const write5m =
-    has5m && !has1h && defaultWriteTtl === "1h"
-      ? explicit5m
-      : Math.max(0, writeTotal - write1h);
+  let write5m: number;
+  let write1h: number;
+  if (has1h) {
+    // 1h given (with or without 5m): the 5m pool is the remainder.
+    write1h = explicit1h;
+    write5m = Math.max(0, writeTotal - write1h);
+  } else if (defaultWriteTtl === "1h") {
+    // No 1h given, default TTL 1h: an explicit 5m stays 5m, the rest is 1h.
+    write5m = has5m ? explicit5m : 0;
+    write1h = Math.max(0, writeTotal - write5m);
+  } else {
+    // No 1h given, default TTL 5m: everything is 5m.
+    write1h = 0;
+    write5m = writeTotal;
+  }
   const cacheRead = n(u.cache_read_input_tokens);
   return {
     ...EMPTY,

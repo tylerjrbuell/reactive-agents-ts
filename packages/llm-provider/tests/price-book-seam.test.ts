@@ -282,6 +282,34 @@ describe("per-model rates the old multipliers got wrong", () => {
     );
   });
 
+  describe("anthropic cache write split x default TTL (total 100)", () => {
+    const base = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 100 };
+    const cases: ReadonlyArray<{
+      name: string;
+      split: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number } | undefined;
+      // expected [write5m, write1h] under default TTL "5m" and "1h"
+      d5m: readonly [number, number];
+      d1h: readonly [number, number];
+    }> = [
+      { name: "both given", split: { ephemeral_5m_input_tokens: 30, ephemeral_1h_input_tokens: 70 }, d5m: [30, 70], d1h: [30, 70] },
+      { name: "only 5m given", split: { ephemeral_5m_input_tokens: 30 }, d5m: [100, 0], d1h: [30, 70] },
+      { name: "only 1h given", split: { ephemeral_1h_input_tokens: 70 }, d5m: [30, 70], d1h: [30, 70] },
+      { name: "no split", split: undefined, d5m: [100, 0], d1h: [0, 100] },
+    ];
+    for (const c of cases) {
+      for (const [ttl, want] of [["5m", c.d5m], ["1h", c.d1h]] as const) {
+        it(`${c.name}, default ${ttl}`, () => {
+          const u = anthropicBillableUsage(
+            { ...base, ...(c.split ? { cache_creation: c.split } : {}) },
+            ttl,
+          );
+          expect([u.cacheWrite5m, u.cacheWrite1h]).toEqual([...want]);
+          expect(u.promptTokensForTier).toBe(100);
+        });
+      }
+    }
+  });
+
   it("gemini toolUsePromptTokenCount bills as input; audio prompt tokens at the audio rate", () => {
     const usage = geminiBillableUsage({
       promptTokenCount: 1_000,
