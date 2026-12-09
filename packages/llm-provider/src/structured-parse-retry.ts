@@ -90,6 +90,20 @@ const addUsage = (a: TokenUsage, b: TokenUsage): TokenUsage => ({
           (a.cacheCreationInputTokens ?? 0) + (b.cacheCreationInputTokens ?? 0),
       }
     : {}),
+  ...(a.cacheCreation5mInputTokens !== undefined ||
+  b.cacheCreation5mInputTokens !== undefined
+    ? {
+        cacheCreation5mInputTokens:
+          (a.cacheCreation5mInputTokens ?? 0) + (b.cacheCreation5mInputTokens ?? 0),
+      }
+    : {}),
+  ...(a.cacheCreation1hInputTokens !== undefined ||
+  b.cacheCreation1hInputTokens !== undefined
+    ? {
+        cacheCreation1hInputTokens:
+          (a.cacheCreation1hInputTokens ?? 0) + (b.cacheCreation1hInputTokens ?? 0),
+      }
+    : {}),
   ...(a.cacheReadInputTokens !== undefined || b.cacheReadInputTokens !== undefined
     ? {
         cacheReadInputTokens:

@@ -105,7 +105,7 @@ const agent = await ReactiveAgents.create()
 | Method | Params | Notes |
 |--------|--------|-------|
 | `.withProvider(p, opts?)` | `"anthropic"\|"openai"\|"gemini"\|"ollama"\|"litellm"\|"test"`; `opts: { baseUrl?, apiKey?, headers?, keepAlive?, openaiPromptCacheKey?, anthropicCacheTtl?, useStoredKey? }` | Required. Option details below the table |
-| `.withModel(m, params?)` | `string \| { model, thinking?, temperature?, maxTokens?, numCtx? }`; or `(string, { thinking?, temperature?, maxTokens?, numCtx? })` | Uses provider default if omitted. Unknown keys (e.g. `provider`) throw `ModelOptionError` |
+| `.withModel(m, params?)` | `string \| { model, thinking?, temperature?, maxTokens?, numCtx?, cacheTtl? }`; or `(string, { thinking?, temperature?, maxTokens?, numCtx?, cacheTtl? })` | Uses provider default if omitted. `cacheTtl` (`"5m" \| "1h"`, Anthropic only) requests the 1-hour prompt cache and round-trips through `AgentConfig` / agent files. Unknown keys (e.g. `provider`) throw `ModelOptionError` |
 | `.withRateLimiting(cfg)` | `{ requestsPerMinute?, tokensPerMinute?, maxConcurrent? }` | Provider-level rate limits |
 | `.withCircuitBreaker(cfg?)` | `{ failureThreshold?, cooldownMs?, halfOpenRequests? }` | Retries with backoff on errors |
 | `.withDynamicPricing(provider)` | `PricingProvider` (`openRouterPricingProvider`, `urlPricingProvider(url)`) | Fetches price rows during build; never overrides `withModelPricing`; a failed fetch warns and falls back to the bundled price snapshot (fails the build only under `withStrictValidation()`) |

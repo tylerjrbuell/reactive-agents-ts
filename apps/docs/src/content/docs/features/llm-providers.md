@@ -280,12 +280,9 @@ Each provider implements caching differently. When the provider reports cached t
 
 ### Anthropic — Explicit `cache_control`
 
-Anthropic uses **manual cache hints** via `cache_control: { type: "ephemeral" }` blocks. The framework automatically applies these to system prompts ≥ 1,024 tokens and to the full tool schema block on every request:
+Anthropic requests carry a top-level `cache_control: { type: "ephemeral" }` hint, caching the prefix (tools, system prompt, and prior turns) above the model's minimum cacheable threshold.
 
-- **System prompt**: Cached when `>= ~4,096 chars`; cache reads and writes bill at the model's cache rates
-- **Tool schemas**: Last tool in the array is marked, caching the full schema block
-
-Cache TTL is 5 minutes by default. Opt-in 1-hour cache (costlier writes): `anthropicCacheTtl: "1h"` ([details](/reference/builder-api/core-and-model/#prompt-cache-options)).
+Cache TTL is 5 minutes by default. Opt in to the 1-hour cache (`ttl: "1h"`) via `.withModel({ model, cacheTtl: "1h" })`, `.withProvider("anthropic", { anthropicCacheTtl: "1h" })`, or `cacheTtl: "1h"` in agent files; 1-hour writes report `cacheCreation1hInputTokens` and bill at `cacheWrite1h` ([details](/reference/builder-api/core-and-model/#prompt-cache-options)).
 
 ### Gemini — Automatic Implicit Caching
 

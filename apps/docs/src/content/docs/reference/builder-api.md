@@ -116,7 +116,7 @@ reference](/reference/configuration/) for the declarative field list.
 | `withMemoryConsolidation` | `memory.memoryConsolidation` | config | Background memory consolidation/decay/prune. |
 | `withMetaTools` | `metaTools` | config | Conductor's-suite meta-tools. |
 | `withMinIterations` | `execution.minIterations` | config | Continue until the run reaches N kernel turns (the unit metadata.iterations reports). |
-| `withModel` | `model`, `thinking`, `temperature`, `maxTokens`, `numCtx` | config | Model id + params (thinking/temperature/maxTokens/numCtx). |
+| `withModel` | `model`, `thinking`, `temperature`, `maxTokens`, `numCtx`, `cacheTtl` | config | Model id + params (thinking/temperature/maxTokens/numCtx/cacheTtl). |
 | `withModelPricing` | `pricingRegistry` | config | Custom model pricing registry. |
 | `withModelRouting` | `modelRouting` | config | Cost-aware model routing. |
 | `withName` | `name` | config | Agent name. |

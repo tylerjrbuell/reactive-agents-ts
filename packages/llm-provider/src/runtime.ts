@@ -58,6 +58,8 @@ export interface ProviderModelParams {
   readonly ollamaKeepAlive?: string | number;
   readonly openaiPromptCacheKey?: string;
   readonly anthropicCacheTtl?: "5m" | "1h";
+  /** Anthropic prompt-cache TTL from `.withModel`; wins over `anthropicCacheTtl` (`.withProvider`). */
+  readonly cacheTtl?: "5m" | "1h";
   readonly baseUrl?: string;
   readonly apiKey?: string;
   readonly headers?: Readonly<Record<string, string>>;
@@ -117,7 +119,8 @@ export const createLLMProviderLayer = (
   if (modelParams?.ollamaKeepAlive !== undefined) configOverrides.ollamaKeepAlive = modelParams.ollamaKeepAlive;
   // Opt-in prompt-cache knobs (LLMConfig.openaiPromptCacheKey / anthropicCacheTtl); unset = wire unchanged.
   if (modelParams?.openaiPromptCacheKey !== undefined) configOverrides.openaiPromptCacheKey = modelParams.openaiPromptCacheKey;
-  if (modelParams?.anthropicCacheTtl !== undefined) configOverrides.anthropicCacheTtl = modelParams.anthropicCacheTtl;
+  const resolvedCacheTtl = modelParams?.cacheTtl ?? modelParams?.anthropicCacheTtl;
+  if (resolvedCacheTtl !== undefined) configOverrides.anthropicCacheTtl = resolvedCacheTtl;
   // Single generic override: apiKey is read by every adapter; baseUrl/headers
   // by the OpenAI-compatible ones — see LLMConfig.providerConfig JSDoc.
   if (modelParams?.baseUrl !== undefined || modelParams?.apiKey !== undefined || modelParams?.headers !== undefined) {

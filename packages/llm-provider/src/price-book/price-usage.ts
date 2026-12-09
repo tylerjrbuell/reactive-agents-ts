@@ -113,19 +113,41 @@ export interface AnthropicWireUsage {
   readonly server_tool_use?: { readonly web_search_requests?: number | null } | null;
 }
 
-/** Normalize Anthropic usage. Without the 5m/1h split, every write is 5m. */
-export const anthropicBillableUsage = (u: AnthropicWireUsage): BillableUsage => {
-  const write1h = n(u.cache_creation?.ephemeral_1h_input_tokens);
+/**
+ * Normalize Anthropic usage. Explicit `cache_creation` split wins; otherwise
+ * `cache_creation_input_tokens` is attributed to `defaultWriteTtl` (default `"5m"`).
+ */
+export const anthropicBillableUsage = (
+  u: AnthropicWireUsage,
+  defaultWriteTtl: "5m" | "1h" = "5m",
+): BillableUsage => {
+  const has1h = u.cache_creation?.ephemeral_1h_input_tokens != null;
+  const has5m = u.cache_creation?.ephemeral_5m_input_tokens != null;
+  const explicit1h = n(u.cache_creation?.ephemeral_1h_input_tokens);
+  const explicit5m = n(u.cache_creation?.ephemeral_5m_input_tokens);
   const writeTotal =
     u.cache_creation_input_tokens != null
       ? n(u.cache_creation_input_tokens)
-      : n(u.cache_creation?.ephemeral_5m_input_tokens) + write1h;
+      : explicit5m + explicit1h;
+  const write1h = has1h
+    ? explicit1h
+    : has5m
+      ? defaultWriteTtl === "1h"
+        ? Math.max(0, writeTotal - explicit5m)
+        : 0
+      : defaultWriteTtl === "1h"
+        ? writeTotal
+        : 0;
+  const write5m =
+    has5m && !has1h && defaultWriteTtl === "1h"
+      ? explicit5m
+      : Math.max(0, writeTotal - write1h);
   const cacheRead = n(u.cache_read_input_tokens);
   return {
     ...EMPTY,
     inputUncached: n(u.input_tokens),
     cacheRead,
-    cacheWrite5m: Math.max(0, writeTotal - write1h),
+    cacheWrite5m: write5m,
     cacheWrite1h: write1h,
     output: n(u.output_tokens),
     promptTokensForTier: n(u.input_tokens) + cacheRead + writeTotal,

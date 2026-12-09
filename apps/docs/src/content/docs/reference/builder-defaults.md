@@ -31,7 +31,7 @@ This page is the **lookup for builder defaults**: each fluent method, grouped by
 | `.withRetryPolicy({ maxRetries, backoffMs })` | `maxRetries: 0` | Transient LLM retries |
 | `.withErrorHandler(fn)` | none | Observe-only callback when `run()` fails |
 
-- `.withModel()` takes a model string, `ModelParams` (`model`, `thinking?`, `temperature?`, `maxTokens?`, `numCtx?`), or a model string plus the other params, e.g. `.withModel("qwen3:14b", { numCtx: 32768 })`. Unknown keys throw `ModelOptionError`. `numCtx` pins the exact provider context window (Ollama `num_ctx`); it is also a top-level `AgentConfig` field.
+- `.withModel()` takes a model string, `ModelParams` (`model`, `thinking?`, `temperature?`, `maxTokens?`, `numCtx?`, `cacheTtl?`), or a model string plus the other params, e.g. `.withModel("qwen3:14b", { numCtx: 32768 })` or `.withModel("claude-sonnet-4-6", { cacheTtl: "1h" })`. Unknown keys throw `ModelOptionError`. `numCtx` pins the exact provider context window (Ollama `num_ctx`); it is also a top-level `AgentConfig` field.
 - `.withPersona()`: `traits` is a string array rendered as `Traits: a, b`; `responseStyle` is `"prose"` \| `"bullet-points"` \| `"structured"`. Other values throw `PersonaOptionError`.
 
 From 0.20.1 a `.withProvider()` name outside this list makes `build()` reject with `BuildValidationError` in every validation mode; the failure names the value, the nearest valid name and the valid providers. See [Troubleshooting](/guides/troubleshooting/#unknown-provider-name).

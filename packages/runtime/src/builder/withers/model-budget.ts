@@ -44,6 +44,17 @@ const assertModelParams = (
       message: `withModel(): unknown ${argument} key(s) ${unknown.map((k) => `\`${k}\``).join(", ")}; accepted keys: ${allowed.join(", ")}.`,
     });
   }
+  if (
+    "cacheTtl" in value &&
+    value.cacheTtl !== undefined &&
+    value.cacheTtl !== "5m" &&
+    value.cacheTtl !== "1h"
+  ) {
+    throw new ModelOptionError({
+      argument,
+      message: `withModel(): \`cacheTtl\` must be "5m" or "1h", got ${JSON.stringify(value.cacheTtl)}.`,
+    });
+  }
   return value as ModelParamsInput;
 };
 
@@ -98,6 +109,12 @@ const applyModelParams = (
     s._maxTokens = modelOrParams.maxTokens;
   if (modelOrParams.numCtx !== undefined)
     s._numCtx = modelOrParams.numCtx;
+  if (modelOrParams.cacheTtl !== undefined) {
+    s._providerConfig = {
+      ...(s._providerConfig ?? {}),
+      anthropicCacheTtl: modelOrParams.cacheTtl,
+    };
+  }
 };
 
 /**

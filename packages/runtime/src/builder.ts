@@ -853,7 +853,7 @@ export class ReactiveAgentBuilder<TOut = unknown> {
      * @example `.withModel({ temperature: 0.2 })` — params without pinning a model (provider default).
      * @param model - Model identifier (provider-specific), e.g. `"gpt-4-turbo"`, `"gemini-2.0-flash"`
      * @param params - Overrides for that model: `thinking` (auto-detect if omitted), `temperature`,
-     *   `maxTokens`, `numCtx` (Ollama `options.num_ctx`; ignored by hosted providers). Absent = provider default.
+     *   `maxTokens`, `numCtx` (Ollama `options.num_ctx`), `cacheTtl` (Anthropic `"5m"` | `"1h"`). Absent = provider default.
      * @throws ModelOptionError when an argument has the wrong shape or a key is not a `ModelParams`
      *   field (e.g. `num_ctx`), so a setting is never silently dropped.
      * @returns `this` for chaining

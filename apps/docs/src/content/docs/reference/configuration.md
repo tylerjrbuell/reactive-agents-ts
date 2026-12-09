@@ -58,6 +58,7 @@ Every key of `AgentConfig`, its type, and whether it is required. This table is
 | `budget.strict` | `boolean` | no |  |
 | `budget.tokenLimit` | `number` | no |  |
 | `budget.warningRatio` | `number` | no |  |
+| `cacheTtl` | `5m` \| `1h` | no |  |
 | `calibration.community` | `boolean` | no |  |
 | `calibration.learned` | `boolean` | no |  |
 | `calibration.mode` | `auto` \| `skip` | **yes** |  |

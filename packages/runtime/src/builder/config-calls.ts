@@ -157,7 +157,8 @@ export function agentConfigToBuilderCalls(config: AgentConfig): readonly Builder
     thinkingFlag !== undefined ||
     config.temperature !== undefined ||
     config.maxTokens !== undefined ||
-    config.numCtx !== undefined;
+    config.numCtx !== undefined ||
+    config.cacheTtl !== undefined;
   if (config.model && !hasParams) {
     push(call("withModel", config.model));
   } else if (config.model || hasParams) {
@@ -170,6 +171,7 @@ export function agentConfigToBuilderCalls(config: AgentConfig): readonly Builder
           temperature: config.temperature,
           maxTokens: config.maxTokens,
           numCtx: config.numCtx,
+          cacheTtl: config.cacheTtl,
         }),
       ),
     );
