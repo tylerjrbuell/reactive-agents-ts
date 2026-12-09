@@ -123,7 +123,14 @@ describe("access: pure rules", () => {
     });
     expect(narrowAllowedByAccess(["file-write"], "read-only").toolsOff).toBe(true);
     expect(narrowAllowedByAccess(["file-write"], "inherit")).toEqual({ allowed: ["file-write"], toolsOff: false, dropped: [] });
-    expect(narrowAllowedByAccess(undefined, "read-only").toolsOff).toBe(false);
+    // No list: the child holds its whole tool universe, so read-only gates the universe
+    // (it must never mean "unrestricted"); without a universe to gate it passes through.
+    const gated = narrowAllowedByAccess(undefined, "read-only", ["file-read", "file-write", "final-answer"]);
+    expect(gated.allowed).toEqual(["file-read", "final-answer"]);
+    expect(gated.dropped).toEqual(["file-write"]);
+    expect(gated.toolsOff).toBe(false);
+    expect(narrowAllowedByAccess(undefined, "inherit", ["file-write"]).allowed).toBeUndefined();
+    expect(narrowAllowedByAccess(undefined, "read-only").allowed).toBeUndefined();
   });
 });
 

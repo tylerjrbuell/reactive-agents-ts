@@ -106,13 +106,24 @@ export const narrowRequestedTools = (
  * A fixed allowlist (`.withAgentTool` child) under an access level. A read-only
  * level that empties the list turns tools off: an empty allowlist would mean
  * "unrestricted". `dropped` names what the level removed.
+ *
+ * No fixed allowlist (`allowed` undefined) means the child holds its whole tool
+ * universe, so a read-only level gates `universe` (the child's real tools)
+ * instead of leaving it unrestricted. Without a `universe` it passes through.
  */
 export const narrowAllowedByAccess = (
   allowed: readonly string[] | undefined,
   access: SubAgentToolAccess,
+  universe?: Iterable<string>,
 ): { readonly allowed: readonly string[] | undefined; readonly toolsOff: boolean; readonly dropped: readonly string[] } => {
   const gate = accessGate(access);
-  if (gate === undefined || allowed === undefined) return { allowed, toolsOff: false, dropped: [] };
+  if (gate === undefined) return { allowed, toolsOff: false, dropped: [] };
+  if (allowed === undefined) {
+    if (universe === undefined) return { allowed, toolsOff: false, dropped: [] };
+    const all = [...universe];
+    const kept = all.filter(gate);
+    return { allowed: kept, toolsOff: kept.length === 0, dropped: all.filter((n) => !kept.includes(n)) };
+  }
   const kept = allowed.filter(gate);
   return { allowed: kept, toolsOff: kept.length === 0, dropped: allowed.filter((n) => !kept.includes(n)) };
 };

@@ -20,10 +20,9 @@
 // vacuously there (asserted: the rejection is typed and no success is reported);
 // I4 is asserted over whatever tool-surface events the child emitted before the cut.
 //
-// KNOWN_VIOLATIONS lists cells where the CURRENT code breaks an invariant. They
-// run as `it.failing`: the suite stays green while the defect is open and turns
-// red the day it is fixed, forcing the entry out of the table. Each is a finding
-// for the owner, not a hidden pass.
+// Every cell passes today (the I3 not-done detector gap was fixed). A future open
+// violation can be pinned with `it.failing` so the suite stays green while it is
+// open and turns red the day it is fixed.
 //
 // Red-on-cut (verified 2026-12-08, each cut reverted):
 //   I1a  child-spend-probe.ts: foldChildMeter returns Effect.succeed(spend), skipping addRunSpend
@@ -45,16 +44,6 @@ import {
   type Cell,
   type CellRun,
 } from "./fixtures/child-fault-matrix.js";
-
-/** Cells that break an invariant on current code; keyed `<invariant>:<cell>:<answer|*>`. */
-const KNOWN_VIOLATIONS: ReadonlySet<string> = new Set([
-  // The not-done detector is lexical: these phrasings are not recognised.
-  "I3:child-ok:not-done-plain",
-  "I3:child-ok:not-done-unable",
-  "I3:child-error:not-done-unable",
-  "I3:child-timeout:not-done-plain",
-  "I3:child-timeout:not-done-unable",
-]);
 
 const runs = new Map<string, CellRun>();
 const key = (c: Cell, a: Answer) => `${c}:${a}`;
@@ -132,9 +121,8 @@ const capabilityViolations = (run: CellRun): string[] => {
   ];
 };
 
-/** `it` for a clean cell, `it.failing` for a documented violation. */
-const cellTest = (id: string, name: string, body: () => void) =>
-  (KNOWN_VIOLATIONS.has(id) ? it.failing : it)(name, body);
+/** One test per invariant cell; `id` keys the cell (`<invariant>:<cell>:<answer>`). */
+const cellTest = (_id: string, name: string, body: () => void) => it(name, body);
 
 const get = (c: Cell, a: Answer): CellRun => {
   const run = runs.get(key(c, a));

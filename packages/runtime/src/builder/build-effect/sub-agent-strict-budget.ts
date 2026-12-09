@@ -40,6 +40,13 @@ export interface ChildBudgetDecision {
   readonly budgetLimits?: RunBudgetArmLimits;
   /** Set when the parent's allowance is spent: the spawn is refused. */
   readonly refusal?: string;
+  /**
+   * Present when the spawn reserved budget. Returns the reservation to the pool;
+   * idempotent. The executor calls it in the same step as the child's spend fold
+   * (`foldChildMeter`), so a sibling never sees that spend both as spent and as
+   * still reserved. The spawning scope's close calls it too (a child that never folded).
+   */
+  readonly release?: () => void;
 }
 
 /**
@@ -117,12 +124,16 @@ export const resolveChildBudget = (
     if (given === undefined) return decision;
     pool.outstanding += given;
     // Reserve in the same synchronous step as the read, so a sibling deciding
-    // next sees it. The child's actual spend is folded into the run meter
-    // before the caller's scope closes; the release then returns the unused part.
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        pool.outstanding = Math.max(0, pool.outstanding - given);
-      }),
-    );
-    return decision;
+    // next sees it. `remaining` already excludes a child's folded spend, so the
+    // reservation must be returned when that spend folds (`release`, called by
+    // `foldChildMeter`), not only when the caller's scope closes: between the two
+    // a sibling would be refused or short-changed by spend counted twice.
+    let released = false;
+    const release = (): void => {
+      if (released) return;
+      released = true;
+      pool.outstanding = Math.max(0, pool.outstanding - given);
+    };
+    yield* Effect.addFinalizer(() => Effect.sync(release));
+    return { ...decision, release };
   });

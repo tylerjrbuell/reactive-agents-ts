@@ -121,11 +121,16 @@ describe("withBudget strict: sub-agent child budget", () => {
           limits,
         )({ id: "t" }),
       );
-    expect(await decide({ costLimit: 1, strict: true })).toEqual({ budgetLimits: { costLimit: 0.6, strict: true } });
+    // A reserving decision also carries `release` (returns the reservation when the child's spend folds).
+    const strict = await decide({ costLimit: 1, strict: true });
+    expect(strict).toMatchObject({ budgetLimits: { costLimit: 0.6, strict: true } });
+    expect(typeof strict.release).toBe("function");
     expect(await decide({ costLimit: 1 })).toEqual({});
     // A child's ceiling is its own: a grandchild is capped by the CHILD's remaining allowance.
-    const child = (await decide({ costLimit: 1, strict: true })).budgetLimits;
-    expect(await Effect.runPromise(Effect.scoped(resolveChildBudget(child)))).toEqual({ budgetLimits: { costLimit: 0.6, strict: true } });
+    const child = strict.budgetLimits;
+    expect(await Effect.runPromise(Effect.scoped(resolveChildBudget(child)))).toMatchObject({
+      budgetLimits: { costLimit: 0.6, strict: true },
+    });
   });
 
   it("the child's budget and the parent's user prices reach the child's light runtime config", () => {

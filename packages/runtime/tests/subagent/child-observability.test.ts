@@ -95,7 +95,7 @@ describe("sub-agent observability (G1)", () => {
     expect(child).toBeDefined();
     // The correlation id stays uniquified — that is deliberate, and exactly why a
     // separate display name is needed.
-    expect(child!.agentId).toMatch(/^sub-researcher-\d+$/);
+    expect(child!.agentId).toMatch(/^sub-researcher-[0-9a-f]{8}$/);
     // …and the RENDERED name is clean.
     expect(child!.agentDisplayName).toBe("researcher");
 

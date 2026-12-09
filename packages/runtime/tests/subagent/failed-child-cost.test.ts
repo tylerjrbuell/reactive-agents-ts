@@ -134,7 +134,11 @@ describe("failed child spend folds into the parent run meter", () => {
     );
     expect(src).toContain("subEngine.registerHook(h)");
     expect(src).toMatch(/spendOfChildResult\(result\?\.metadata\)/);
-    expect(src).toMatch(/foldChildMeter\(failedChildSpend\(spendProbe\.read\(\)\)\)/);
+    // The executor folds through the probe's once-only `fold` (failure exit and an interrupted wait)...
+    expect(src).toMatch(/spendProbe\.fold\(failedChildSpend\(spendProbe\.read\(\)\)/);
+    // ...which is foldChildMeter and nothing else.
+    const probeSrc = readFileSync(new URL("../../src/builder/build-effect/child-spend-probe.ts", import.meta.url), "utf8");
+    expect(probeSrc).toMatch(/return foldChildMeter\(spend, release\)/);
     // No second fold path: the meter is only touched through foldChildMeter.
     expect(src).not.toMatch(/addRunSpend\(/);
   });

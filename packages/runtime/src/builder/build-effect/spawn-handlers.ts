@@ -97,6 +97,47 @@ const deriveSubAgentName = (task: string): string => {
   return meaningful.join("-").slice(0, 30);
 };
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** One `spawn-agents` batch element after normalisation. */
+interface BatchEntry {
+  readonly task: SubAgentTaskArgs;
+  /** The element's own `model` request, checked by `runTask`. */
+  readonly model: unknown;
+  /** The element's own `background`; absent = the batch default. */
+  readonly background?: boolean;
+  /** Set when the element was not an object: it is refused, nothing starts. */
+  readonly malformed?: string;
+}
+
+/** Turn one model-supplied batch element into a {@link BatchEntry}; never throws. */
+const normaliseBatchItem = (item: unknown, index: number, batchSize: number): BatchEntry => {
+  if (!isRecord(item)) {
+    return {
+      task: { task: "", name: `task-${index + 1}`, batchSize },
+      model: undefined,
+      malformed: `Sub-agent not started: tasks[${index}] must be an object with a "task" string, got ${item === null ? "null" : Array.isArray(item) ? "an array" : typeof item}.`,
+    };
+  }
+  const taskStr = typeof item.task === "string" ? item.task : "";
+  const rawName = typeof item.name === "string" ? item.name.trim() : "";
+  return {
+    task: {
+      task: taskStr,
+      name: rawName.length > 0 ? rawName : deriveSubAgentName(taskStr),
+      role: typeof item.role === "string" ? item.role : undefined,
+      instructions: typeof item.instructions === "string" ? item.instructions : undefined,
+      tone: typeof item.tone === "string" ? item.tone : undefined,
+      tools: Array.isArray(item.tools) ? item.tools.filter((x): x is string => typeof x === "string") : undefined,
+      access: parseAccess(item.access),
+      batchSize,
+    },
+    model: item.model,
+    ...(typeof item.background === "boolean" ? { background: item.background } : {}),
+  };
+};
+
 export interface SpawnHandlerDeps {
   /**
    * Function the spawn handler delegates to. In builder.ts this is
@@ -164,6 +205,16 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
       : Effect.succeed(refusedSpawnResult(ta.name, "Sub-agent not started: background spawn is unavailable here."));
   };
 
+  /** {@link runTask} for a normalised batch element; a malformed one is a failed result. */
+  const runBatchEntry = (
+    e: BatchEntry,
+    runtimeShared: SubAgentRuntimeShared,
+    background: boolean,
+  ): Effect.Effect<SubAgentResult | BackgroundSpawnResult, never, never> =>
+    e.malformed !== undefined
+      ? Effect.succeed(refusedSpawnResult(e.task.name, e.malformed))
+      : runTask(e.task, e.model, runtimeShared, background);
+
   const spawnHandler = (args: Record<string, unknown>) =>
     // Resolve the parent's EventBus from ambient context (the tool handler runs
     // inside the parent's runtime) so the child can JOIN it — audit G1. Reading
@@ -227,37 +278,16 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
         sharedEventBus: Option.getOrUndefined(busOpt),
         sharedChildDashboardRegistry: Option.getOrUndefined(registryOpt),
       };
-      const rawTasks = Array.isArray(args.tasks)
-        ? (args.tasks as unknown[])
-        : [];
+      const rawTasks: readonly unknown[] = Array.isArray(args.tasks) ? args.tasks : [];
       const failFast = args.failFast === true;
       const maxConcurrency =
         typeof args.maxConcurrency === "number"
           ? Math.max(1, args.maxConcurrency)
           : Math.max(1, rawTasks.length);
 
-      const taskArgs: SubAgentTaskArgs[] = rawTasks.map((item) => {
-        const obj = item as Record<string, unknown>;
-        const taskStr = typeof obj.task === "string" ? obj.task : "";
-        const rawName = typeof obj.name === "string" ? obj.name.trim() : "";
-        return {
-          task: taskStr,
-          name: rawName.length > 0 ? rawName : deriveSubAgentName(taskStr),
-          role: typeof obj.role === "string" ? obj.role : undefined,
-          instructions:
-            typeof obj.instructions === "string"
-              ? obj.instructions
-              : undefined,
-          tone: typeof obj.tone === "string" ? obj.tone : undefined,
-          tools: Array.isArray(obj.tools)
-            ? (obj.tools as unknown[]).filter(
-                (x): x is string => typeof x === "string",
-              )
-            : undefined,
-          access: parseAccess(obj.access),
-          batchSize: rawTasks.length,
-        };
-      });
+      // Normalise the batch once. A model-supplied element that is not an object
+      // (null, a string, an array) becomes a refused task, never a TypeError.
+      const entries: BatchEntry[] = rawTasks.map((item, i) => normaliseBatchItem(item, i, rawTasks.length));
 
       // Each sub-agent forks into this fiber's tree (via the executor) and is
       // run concurrently by Effect.all. buildSubAgentTask never fails, so a
@@ -266,23 +296,18 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
       // A top-level `background: true` is the default for a task that sets none;
       // a task's own `background` (including an explicit false) wins.
       const defaultBackground = args.background === true;
-      const wantsBackground = (i: number): boolean => {
-        const own = (rawTasks[i] as Record<string, unknown>).background;
-        return typeof own === "boolean" ? own : defaultBackground;
-      };
+      const wantsBackground = (e: BatchEntry): boolean => e.background ?? defaultBackground;
       // Every task asks for background: start them all and answer with their ids,
       // in order. (A batch has no failFast / concurrency to apply: starting is instant.)
-      if (rawTasks.length > 0 && taskArgs.every((_, i) => wantsBackground(i))) {
-        const started = yield* Effect.forEach(taskArgs, (ta, i) =>
-          runTask(ta, (rawTasks[i] as Record<string, unknown>).model, runtimeShared, true),
-        );
+      if (entries.length > 0 && entries.every(wantsBackground)) {
+        const started = yield* Effect.forEach(entries, (e) => runBatchEntry(e, runtimeShared, true));
         yield* failWhenNoneStarted(started, args);
         return started;
       }
 
       const results: (SubAgentResult | BackgroundSpawnResult)[] = yield* Effect.all(
-        taskArgs.map((ta, i) =>
-          runTask(ta, (rawTasks[i] as Record<string, unknown>).model, runtimeShared, wantsBackground(i)).pipe(
+        entries.map((e) =>
+          runBatchEntry(e, runtimeShared, wantsBackground(e)).pipe(
             Effect.flatMap((r) =>
               failFast && !isStartedBackground(r) && !r.success
                 ? Effect.fail(r)

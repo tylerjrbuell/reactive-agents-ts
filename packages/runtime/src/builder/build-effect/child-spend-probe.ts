@@ -30,6 +30,14 @@ export interface ChildSpendProbe {
   readonly hooks: ReadonlyArray<LifecycleHook>;
   /** Snapshot of the child's run meter; zero when the hook has not run yet. */
   readonly read: () => RunBudgetSpend;
+  /**
+   * {@link foldChildMeter} at most once per child: the first call folds, later
+   * calls fold nothing and return what the first folded. The executor calls it
+   * on the settle exits AND when the awaiting fiber is interrupted (a
+   * background child stopped at run end), so a child that already folded is
+   * never counted twice.
+   */
+  readonly fold: (spend: RunBudgetSpend, release?: () => void) => Effect.Effect<RunBudgetSpend>;
 }
 
 /**
@@ -50,7 +58,17 @@ export const makeChildSpendProbe = (): ChildSpendProbe => {
         return ctx;
       }),
   };
-  return { hooks: [hook], read: () => (childMeter === null ? { tokens: 0, cost: 0 } : { ...childMeter }) };
+  let folded: RunBudgetSpend | undefined;
+  return {
+    hooks: [hook],
+    read: () => (childMeter === null ? { tokens: 0, cost: 0 } : { ...childMeter }),
+    fold: (spend, release) =>
+      Effect.suspend(() => {
+        if (folded !== undefined) return Effect.succeed(folded);
+        folded = spend;
+        return foldChildMeter(spend, release);
+      }),
+  };
 };
 
 /**
@@ -74,8 +92,16 @@ export const spendOfChildResult = (
  * Fold a child's spend into the parent's ambient run meter, exactly once per
  * child exit. No-op when no meter is armed. Returns the folded spend.
  */
-export const foldChildMeter = (spend: RunBudgetSpend): Effect.Effect<RunBudgetSpend> =>
-  addRunSpend(spend).pipe(Effect.as(spend));
+export const foldChildMeter = (spend: RunBudgetSpend, release?: () => void): Effect.Effect<RunBudgetSpend> =>
+  // `release` returns the child's strict-ceiling reservation in the same
+  // uninterruptible step: the spend is now in the meter, so a sibling must not
+  // also see it as reserved (sub-agent-strict-budget.ts).
+  Effect.uninterruptible(
+    addRunSpend(spend).pipe(
+      Effect.zipRight(Effect.sync(() => release?.())),
+      Effect.as(spend),
+    ),
+  );
 
 /**
  * A FAILED child's spend. A child that fails (an error exit, an interruption,

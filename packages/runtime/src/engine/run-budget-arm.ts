@@ -108,10 +108,14 @@ export const settleRunSpend = <C extends Pick<ExecutionContext, "tokensUsed" | "
     // a timeout) may be billed with no usage the meter could add: the run's
     // cost is a lower bound (llm-in-flight.ts).
     if (yield* hasInFlightLlmCall) yield* addRunSpend(UNKNOWN_SPEND);
-    // A background child still running as the run settles is interrupted at run
-    // end with no spend folded back: same lower bound.
+    // A background child still running as the run settles is stopped here, while
+    // the meter is live: its executor folds the spend it had made on interruption
+    // (a settled meter would ignore it). What it was mid-call on is unknown: the
+    // run's cost stays a lower bound.
     const children = yield* getRunSlot(childAgentsSlot);
-    if (children.runningBackground() > 0) yield* addRunSpend(UNKNOWN_SPEND);
+    const unfinished = children.runningBackground() > 0;
+    if (unfinished) yield* children.close();
+    if (unfinished) yield* addRunSpend(UNKNOWN_SPEND);
     const meter = yield* FiberRef.get(CurrentRunBudget);
     if (meter === null) return ctx;
     settleRunMeter(meter);

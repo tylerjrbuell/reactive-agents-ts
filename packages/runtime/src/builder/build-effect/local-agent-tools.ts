@@ -68,7 +68,7 @@ import {
   unresolvedSubAgentToolsResult,
   withSubAgentToolNote,
 } from "./sub-agent-tool-names.js";
-import { subAgentMemoryId } from "./sub-agent-memory-id.js";
+import { subAgentCorrelationId, subAgentMemoryId } from "./sub-agent-memory-id.js";
 
 /** Registration entry produced by both helpers — `(toolDef, handler)` pair. */
 export interface LocalAgentToolRegistration {
@@ -132,7 +132,7 @@ export const subAgentMaxCallsPerTool = (
 
 /** Per-call values the `.withAgentTool` handler resolves before building the child runtime. */
 export interface LocalAgentCall {
-  /** Uniquified child id (`sub-<name>-<epoch>`). */
+  /** Uniquified child id (`sub-<name>-<8 hex>`). */
   readonly childAgentId: string;
   /** Stable parent-scoped memory id (`sub-<parent>-<name>`), see sub-agent-memory-id.ts. */
   readonly memoryAgentId?: string;
@@ -140,6 +140,11 @@ export interface LocalAgentCall {
   readonly systemPrompt?: string;
   /** Per-call `tools` arg (like spawn-agent's). Absent: the static `agent.tools` allowlist applies. */
   readonly perCallTools?: readonly string[];
+  /**
+   * Read-only access with no allowlist anywhere: the child's real tools passed
+   * through the read-only gate. Becomes `allowedTools` only; never a required tool.
+   */
+  readonly gatedUniverse?: readonly string[];
   /** Read-only access left the child no tool: run it with tools off. */
   readonly toolsOff?: boolean;
   /** Parent's EventBus, so child lifecycle events reach the parent (G1). */
@@ -182,7 +187,7 @@ export const localAgentRuntimeOptions = (
     enableReasoning: true,
     // An access level that emptied the allowlist turns tools off (an empty one means unrestricted).
     enableTools: call.toolsOff !== true,
-    allowedTools: call.toolsOff === true ? undefined : effectiveAllowed,
+    allowedTools: call.toolsOff === true ? undefined : (effectiveAllowed ?? call.gatedUniverse),
     requiredTools: effectiveRequired,
     sharedEventBus: call.sharedEventBus,
     ...(call.budgetLimits !== undefined ? { budgetLimits: call.budgetLimits } : {}),
@@ -297,7 +302,7 @@ export const createLocalAgentToolRegistration = (
         if (childBudget.refusal !== undefined) return refusedSpawnResult(subName, childBudget.refusal);
         const spawningCtx = yield* resolveSpawningContext(agentId);
         const childCtx = childContext(spawningCtx, subName);
-        const childAgentId = `sub-${subName}-${Date.now()}`;
+        const childAgentId = subAgentCorrelationId(subName, childCtx.runId);
 
         // Interpolate declared parameters into the sub-agent's system prompt
         // and persona fields so a single `withAgentTool` registration can serve
@@ -328,8 +333,11 @@ export const createLocalAgentToolRegistration = (
         // Access (`agent.access`): read-only keeps only tools declared read-only.
         // What it drops from the parent's per-call request is told to the parent.
         const access = agentCfg.access ?? "inherit";
-        const narrowed = narrowAllowedByAccess(toolResolution?.tools ?? agentCfg.tools, access);
-        const perCallTools = access === "read-only" ? narrowed.allowed : toolResolution?.tools;
+        const requestedTools = toolResolution?.tools ?? agentCfg.tools;
+        // No list at all: read-only gates the child's whole tool universe (not "unrestricted").
+        const narrowed = narrowAllowedByAccess(requestedTools, access, childUniverse);
+        const perCallTools = access === "read-only" && requestedTools !== undefined ? narrowed.allowed : toolResolution?.tools;
+        const gatedUniverse = access === "read-only" && requestedTools === undefined ? narrowed.allowed : undefined;
         const droppedByAccess = narrowed.dropped.filter((n) => toolResolution?.tools.includes(n));
         const accessNote =
           droppedByAccess.length > 0
@@ -340,7 +348,7 @@ export const createLocalAgentToolRegistration = (
           composeCharterPrompt({
             parentName: deps.parentName ?? agentId,
             childTask: task,
-            toolNames: narrowed.toolsOff ? [] : (perCallTools ?? agentCfg.tools ?? []),
+            toolNames: narrowed.toolsOff ? [] : (perCallTools ?? gatedUniverse ?? agentCfg.tools ?? []),
             access,
             steerable: true,
             configSystemPrompt: interpolatedSystemPrompt,
@@ -358,6 +366,7 @@ export const createLocalAgentToolRegistration = (
             memoryAgentId: subAgentMemoryId(agentId, subName),
             systemPrompt: composedSystemPrompt,
             ...(perCallTools !== undefined ? { perCallTools } : {}),
+            ...(gatedUniverse !== undefined ? { gatedUniverse } : {}),
             ...(narrowed.toolsOff ? { toolsOff: true } : {}),
             sharedEventBus,
             ...(childBudget.budgetLimits !== undefined ? { budgetLimits: childBudget.budgetLimits } : {}),
@@ -406,7 +415,7 @@ export const createLocalAgentToolRegistration = (
           // child that reports a total only folds no split. `foldChildMeter`
           // is the one fold shared with the spawn path (child-spend-probe.ts).
           const reported = spendOfChildResult(result.metadata);
-          yield* foldChildMeter(result.success === false ? failedChildSpend(reported) : reported);
+          yield* foldChildMeter(result.success === false ? failedChildSpend(reported) : reported, childBudget.release);
           const finalized = finalizeSubAgentResult(
             { name: subName },
             {
@@ -424,7 +433,7 @@ export const createLocalAgentToolRegistration = (
           : `Sub-agent failed: ${String(exit.cause)}`;
         // A crashed local-agent child has no result and no probe: its spend is
         // unknown, so the parent's cost is marked a lower bound (#300).
-        yield* foldChildMeter(failedChildSpend({ tokens: 0, cost: 0 }));
+        yield* foldChildMeter(failedChildSpend({ tokens: 0, cost: 0 }), childBudget.release);
         const failed = {
           subAgentName: subName,
           success: false,
