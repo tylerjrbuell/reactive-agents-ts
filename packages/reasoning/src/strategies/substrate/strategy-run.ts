@@ -235,17 +235,19 @@ export interface StrategyRun {
 }
 
 /** Metadata keys the substrate derives; strategy extras may not set them. */
-type ReservedRelayKey =
-  | "terminatedBy"
-  | "rawTerminatedBy"
-  | "runLedger"
-  | "abstention"
-  | "llmCalls"
-  | "harnessAuthoredOutput"
-  | "budgetTerminalPartial"
-  | "verificationWarning"
-  | "outstandingCriteria"
-  | "statusCap";
+export const RESERVED_RELAY_KEYS = [
+  "terminatedBy",
+  "rawTerminatedBy",
+  "runLedger",
+  "abstention",
+  "llmCalls",
+  "harnessAuthoredOutput",
+  "budgetTerminalPartial",
+  "verificationWarning",
+  "outstandingCriteria",
+  "statusCap",
+] as const;
+type ReservedRelayKey = (typeof RESERVED_RELAY_KEYS)[number];
 
 /** Strategy-specific result metadata. Relay keys are reserved (type error to set). */
 export type StrategyExtras = Readonly<Record<string, unknown>> & {

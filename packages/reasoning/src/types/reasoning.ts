@@ -5,7 +5,8 @@ import { ReasoningStepSchema } from "./step.js";
 // ─── Reasoning Strategy ───
 // Canonical definition lives in @reactive-agents/core.
 // Re-export here so downstream reasoning code can import from either package.
-import { ReasoningStrategy } from "@reactive-agents/core";
+import { ReasoningStrategy, TerminatedBy } from "@reactive-agents/core";
+import type { RunLedger } from "../kernel/ledger/run-ledger.js";
 export { ReasoningStrategy };
 
 // ─── Result Status ───
@@ -92,6 +93,56 @@ export const ReasoningMetadataSchema = Schema.Struct({
    * API surface instead of merely losing them).
    */
   extensions: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.Unknown })),
+  /**
+   * Keys below are the relay and strategy-extra keys the strategy substrate
+   * emits (`StrategyExtras`, `kernelTerminalMetadata`). Declared here so this
+   * schema is the single source: a consumer that rebuilds metadata field by
+   * field (runtime `normalizeReasoningResult`) derives from it instead of
+   * silently dropping a key the source schema omitted.
+   */
+  /** Closed public narrowing of why the run ended. */
+  terminatedBy: Schema.optional(TerminatedBy),
+  /** Open-string terminal reason outside the closed enum (e.g. `budget-limit:tokens:1/0`). */
+  rawTerminatedBy: Schema.optional(Schema.String),
+  /** The kernel flagged the output as harness-authored, not model-authored. */
+  harnessAuthoredOutput: Schema.optional(Schema.Boolean),
+  /** Durable approval pause: the stored tool call awaiting a human decision. */
+  awaitingApprovalFor: Schema.optional(
+    Schema.Struct({ gateId: Schema.String, toolName: Schema.String, args: Schema.Unknown }),
+  ),
+  /** Durable interaction pause: the `request_user_input` descriptor awaiting a response. */
+  awaitingInteractionFor: Schema.optional(
+    Schema.Struct({
+      interactionId: Schema.String,
+      kind: Schema.String,
+      prompt: Schema.String,
+      schemaJson: Schema.String,
+    }),
+  ),
+  /** Present when the run ended by an earned abstention. */
+  abstention: Schema.optional(
+    Schema.Struct({ reason: Schema.String, missing: Schema.Array(Schema.String) }),
+  ),
+  /** Contract criteria still unmet at the terminal. */
+  outstandingCriteria: Schema.optional(Schema.Array(Schema.String)),
+  /** The run stopped at its budget with partial work. */
+  budgetTerminalPartial: Schema.optional(Schema.Boolean),
+  /** Honesty warning on a shipped-but-unverified result. */
+  verificationWarning: Schema.optional(Schema.String),
+  /** The run's append-only tool/requirement ledger. */
+  runLedger: Schema.optional(
+    Schema.declare((u): u is RunLedger => Array.isArray(u)),
+  ),
+  /** Full (uncompressed) tool-result store, keyed by scratchpad key. */
+  scratchpad: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.String })),
+  /** Tool-call dialect the kernel last resolved (calibration learning reads it). */
+  lastDialectObserved: Schema.optional(Schema.String),
+  /** Set by the engine when the strategy failed and the run fell back. */
+  strategyFallback: Schema.optional(Schema.Boolean),
+  /** The strategy was asked for the plan alone and stopped after planning. */
+  planOnly: Schema.optional(Schema.Boolean),
+  /** Model calls the run made, summed over every pass. */
+  llmCalls: Schema.optional(Schema.Number),
 });
 export type ReasoningMetadata = typeof ReasoningMetadataSchema.Type;
 
