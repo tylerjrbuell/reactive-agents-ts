@@ -133,8 +133,12 @@ describe("failed child spend folds into the parent run meter", () => {
       "utf8",
     );
     expect(src).toContain("subEngine.registerHook(h)");
-    expect(src).toMatch(/spendOfChildResult\(result\?\.metadata\)/);
-    // The executor folds through the probe's once-only `fold` (failure exit and an interrupted wait)...
+    // The exit mapping lives in sub-agent-settle.ts (moved out of the executor).
+    const settleSrc = readFileSync(new URL("../../src/builder/build-effect/sub-agent-settle.ts", import.meta.url), "utf8");
+    expect(settleSrc).toMatch(/spendOfChildResult\(result\?\.metadata\)/);
+    // The settle step folds through the probe's once-only `fold` (failure exit)...
+    expect(settleSrc).toMatch(/spendProbe\.fold\(failedChildSpend\(spendProbe\.read\(\)\)/);
+    // ...and so does the executor's interrupted wait.
     expect(src).toMatch(/spendProbe\.fold\(failedChildSpend\(spendProbe\.read\(\)\)/);
     // ...which is foldChildMeter and nothing else.
     const probeSrc = readFileSync(new URL("../../src/builder/build-effect/child-spend-probe.ts", import.meta.url), "utf8");

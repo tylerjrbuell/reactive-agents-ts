@@ -7,12 +7,13 @@
 // parent 01M7TDTJ9D) spawned a docs warden with `{ task, name }` only. The parent
 // could use file-read / list-directory / grep / shell-execute; the child's
 // tool-surface-resolved was `visible: ["activate-skill"]` and it abstained.
-// Red-on-cut: in sub-agent-executor.ts pass `allowedTools: subAllowed` (drop
+// Red-on-cut: in sub-agent-executor.ts / sub-agent-tool-surface.ts pass `allowedTools: subAllowed` (drop
 // `childAllowed`) or stop proxying `parentOwnToolDefs`, and the integration cases
 // fail (the child's call never reaches the parent tool / the built-in is filtered).
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import * as toolsMod from "@reactive-agents/tools";
+import type { ToolDefinition } from "@reactive-agents/tools";
 import {
   inheritableParentTools,
   inheritedBuiltinNames,
@@ -20,12 +21,13 @@ import {
 } from "../src/builder/build-effect/sub-agent-inherited-tools.js";
 import {
   buildSubAgentTask,
+  type ParentToolService,
   type SubAgentExecutorDeps,
 } from "../src/builder/build-effect/sub-agent-executor.js";
 import type { ParentToolSurface } from "../src/builder/build-effect/sub-agent-inherited-tools.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 
-const def = (name: string, source = "function") => ({
+const def = (name: string, source: ToolDefinition["source"] = "function"): ToolDefinition => ({
   name,
   source,
   description: `${name} tool`,
@@ -78,7 +80,7 @@ describe("inherited tool surface (pure)", () => {
 
 const makeParent = () => {
   const calls: string[] = [];
-  const service = {
+  const service: ParentToolService = {
     listTools: () =>
       Effect.succeed([
         def("file-read", "builtin"), def("grep", "builtin"), def("list-directory", "builtin"),
@@ -87,13 +89,13 @@ const makeParent = () => {
     execute: (p: { toolName: string }) =>
       Effect.sync(() => {
         calls.push(p.toolName);
-        return { success: true, result: "docs: up to date" };
+        return { success: true, result: "docs: up to date", toolName: p.toolName, executionTimeMs: 0 };
       }),
   };
   return { calls, service };
 };
 
-const deps = (service: unknown, scenario: TestTurn[], surface: ParentToolSurface): SubAgentExecutorDeps => ({
+const deps = (service: ParentToolService, scenario: TestTurn[], surface: ParentToolSurface): SubAgentExecutorDeps => ({
   parentProvider: "test",
   parentModel: "test-model",
   defaultMaxIter: 4,

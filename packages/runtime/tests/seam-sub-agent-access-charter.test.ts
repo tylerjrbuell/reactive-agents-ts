@@ -13,6 +13,7 @@
 import { describe, expect, it } from "bun:test";
 import { Effect, Schema } from "effect";
 import * as toolsMod from "@reactive-agents/tools";
+import type { ToolDefinition } from "@reactive-agents/tools";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import { AgentConfigSchema, agentConfigToBuilder } from "../src/agent-config.js";
 import { ReactiveAgents } from "../src/builder.js";
@@ -27,6 +28,7 @@ import {
 } from "../src/builder/build-effect/sub-agent-access.js";
 import {
   buildSubAgentTask,
+  type ParentToolService,
   type SubAgentExecutorDeps,
   type SubAgentTaskArgs,
 } from "../src/builder/build-effect/sub-agent-executor.js";
@@ -38,7 +40,7 @@ import {
 import type { AgentToolOptions } from "../src/builder/types.js";
 import { toolPolicyGate, type SubAgentToolPolicy } from "../src/builder/build-effect/sub-agent-delegation-policy.js";
 
-const def = (name: string, extra: Record<string, unknown> = {}) => ({
+const def = (name: string, extra: Partial<ToolDefinition> = {}): ToolDefinition => ({
   name,
   source: name.includes("/") ? "mcp" : "function",
   description: `${name} tool`,
@@ -171,19 +173,19 @@ describe("charter: prompt text", () => {
 
 const makeParent = () => {
   const calls: string[] = [];
-  const service = {
+  const service: ParentToolService = {
     listTools: () => Effect.succeed(LISTED),
     execute: (p: { toolName: string }) =>
       Effect.sync(() => {
         calls.push(p.toolName);
-        return { success: true, result: "ok" };
+        return { success: true, result: "ok", toolName: p.toolName, executionTimeMs: 0 };
       }),
   };
   return { calls, service };
 };
 
 const deps = (
-  service: unknown,
+  service: ParentToolService,
   scenario: TestTurn[],
   extra: Partial<SubAgentExecutorDeps> = {},
 ): SubAgentExecutorDeps => ({
@@ -212,7 +214,7 @@ const writeScenario: TestTurn[] = [
   { text: "Wrote it." },
 ];
 
-const runBase = (service: unknown, t: Partial<SubAgentTaskArgs>, scenario: TestTurn[], extra?: Partial<SubAgentExecutorDeps>) =>
+const runBase = (service: ParentToolService, t: Partial<SubAgentTaskArgs>, scenario: TestTurn[], extra?: Partial<SubAgentExecutorDeps>) =>
   Effect.runPromise(
     buildSubAgentTask({ task: "WRITECHILD publish the page", name: "researcher", ...t }, deps(service, scenario, extra)),
   );
@@ -301,7 +303,7 @@ describe("read-only access reaches every tool source", () => {
 
 describe("charter reaches the child's system prompt (opt-in: charter: true)", () => {
   // Every case here opts in; the default path is pinned in seam-sub-agent-wrapup.test.ts.
-  const run = (service: unknown, t: Partial<SubAgentTaskArgs>, scenario: TestTurn[], extra?: Partial<SubAgentExecutorDeps>) =>
+  const run = (service: ParentToolService, t: Partial<SubAgentTaskArgs>, scenario: TestTurn[], extra?: Partial<SubAgentExecutorDeps>) =>
     runBase(service, t, scenario, { charter: true, ...extra });
 
   // Scripted `match` guards read the system prompt too: first turn that matches wins.

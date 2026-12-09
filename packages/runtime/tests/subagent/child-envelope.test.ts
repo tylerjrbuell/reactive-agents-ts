@@ -10,7 +10,7 @@
 import { describe, expect, it } from "bun:test";
 import type { TaskResult } from "@reactive-agents/core";
 import { makeTaskResult } from "../../src/testing/index.js";
-import { childCompletionEnvelope } from "../../src/builder/build-effect/sub-agent-executor.js";
+import { childCompletionEnvelope } from "../../src/builder/build-effect/sub-agent-result-extract.js";
 
 // The engine result carries honesty markers as keys that core's ResultMetadata
 // schema does not declare; makeTaskResult layers them over a schema-decoded base.

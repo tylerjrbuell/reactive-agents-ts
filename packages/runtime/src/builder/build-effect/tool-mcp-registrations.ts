@@ -30,8 +30,9 @@ import type {
 } from "../types.js";
 import type {
   ParentSafetyRails,
+  ParentToolService,
   SubAgentExecutorDeps,
-  SubAgentTaskArgs as ExtractedSubAgentTaskArgs,
+  SubAgentTaskArgs,
 } from "./sub-agent-executor.js";
 import { buildSubAgentTask } from "./sub-agent-executor.js";
 import { startBackgroundSubAgent } from "./background-spawn.js";
@@ -184,19 +185,7 @@ export const buildToolMcpRegistrations = (
       // Mutable ref for the parent's ToolService — set during agentToolInitEffect,
       // read by spawn handler at call time. This avoids duplicate MCP containers
       // by letting sub-agents proxy tool calls through the parent's live connections.
-      let parentToolServiceRef: unknown = null;
-
-      /** Per-task arguments for a single sub-agent dispatch. */
-      type SubAgentTaskArgs = {
-        task: string;
-        name: string;
-        role?: string;
-        instructions?: string;
-        tone?: string;
-        tools?: string[];
-        model?: string;
-        access?: import("./sub-agent-access.js").SubAgentToolAccess;
-      };
+      let parentToolServiceRef: ParentToolService | null = null;
 
       // Register the built-in spawn-agent tool when dynamic sub-agents are enabled.
       if (deps.allowDynamicSubAgents) {
@@ -261,7 +250,7 @@ export const buildToolMcpRegistrations = (
           import("@reactive-agents/tools").SubAgentResult,
           never,
           never
-        > => buildSubAgentTask(t as ExtractedSubAgentTaskArgs, executorDeps, runtimeShared);
+        > => buildSubAgentTask(t, executorDeps, runtimeShared);
 
         for (const reg of createDynamicSpawnRegistrations({
           toolsMod: {
@@ -271,7 +260,7 @@ export const buildToolMcpRegistrations = (
           },
           buildSubAgentTask: buildSingleSubAgentTask,
           startBackgroundSubAgent: (t, runtimeShared) =>
-            startBackgroundSubAgent(t as ExtractedSubAgentTaskArgs, executorDeps, runtimeShared),
+            startBackgroundSubAgent(t, executorDeps, runtimeShared),
           ...(allowedModels !== undefined ? { allowedModels } : {}),
         })) {
           registrations.push(reg);

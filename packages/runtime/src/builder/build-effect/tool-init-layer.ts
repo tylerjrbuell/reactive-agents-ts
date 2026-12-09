@@ -28,6 +28,7 @@ import type {
   ToolDefinition,
 } from "@reactive-agents/tools";
 import type { ToolService as ToolServiceTag } from "@reactive-agents/tools";
+import { adaptToolHandler } from "./tool-handler.js";
 import type { MCPServerConfig } from "../../runtime.js";
 import type { ToolsOptions } from "../types.js";
 
@@ -264,19 +265,8 @@ export const buildToolInitLayer = (
   } = deps;
   const shellPrograms = deps.shellPrograms ?? [];
 
-  /**
-   * Adapt a handler's `Error` channel to the `ToolExecutionError` channel that
-   * `ToolService.register` expects. Errors flow through unchanged at runtime —
-   * the cast only widens the static signature so the registration payload
-   * matches the Tag's declared type without `(ts as any)`.
-   */
-  type RegisterParams = Parameters<ToolService["register"]>;
-  const adaptHandler = (
-    handler: (
-      args: Record<string, unknown>,
-    ) => Effect.Effect<unknown, Error>,
-  ): RegisterParams[1] =>
-    handler as unknown as RegisterParams[1];
+  /** Adapt a handler's `Error` channel to the one `ToolService.register` expects (tool-handler.ts). */
+  const adaptHandler = adaptToolHandler<Error>;
 
   const inferMcpTransport = (
     config: MCPServerConfig,

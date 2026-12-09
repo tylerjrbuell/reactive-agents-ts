@@ -15,13 +15,14 @@
 import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 import * as toolsMod from "@reactive-agents/tools";
+import type { ToolDefinition } from "@reactive-agents/tools";
 import type { RunControllerLike } from "@reactive-agents/core";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import { composeCharterPrompt } from "../src/builder/build-effect/sub-agent-access.js";
 import { childBudgetDecision } from "../src/builder/build-effect/sub-agent-strict-budget.js";
 import { makeChildController } from "../src/builder/build-effect/child-run.js";
 import { makeSpawnHandlers } from "../src/builder/build-effect/spawn-handlers.js";
-import { buildSubAgentTask, type SubAgentExecutorDeps } from "../src/builder/build-effect/sub-agent-executor.js";
+import { buildSubAgentTask, type ParentToolService, type SubAgentExecutorDeps } from "../src/builder/build-effect/sub-agent-executor.js";
 import { buildSubAgentSystemPrompt } from "../src/builder/helpers.js";
 
 describe("charter: false is the pre-charter prompt", () => {
@@ -62,7 +63,7 @@ describe("charter: false is the pre-charter prompt", () => {
 
 // ── a scripted three-level delegation under a Cortex-shaped parent ─────────────
 
-const def = (name: string, extra: Record<string, unknown> = {}) => ({
+const def = (name: string, extra: Partial<ToolDefinition> = {}): ToolDefinition => ({
   name,
   source: name.includes("/") ? "mcp" : "function",
   description: `${name} tool`,
@@ -75,18 +76,18 @@ const def = (name: string, extra: Record<string, unknown> = {}) => ({
 
 const makeParent = () => {
   const calls: string[] = [];
-  const service = {
+  const service: ParentToolService = {
     listTools: () => Effect.succeed([def("notion/notion-create-pages")]),
     execute: (p: { toolName: string }) =>
       Effect.sync(() => {
         calls.push(p.toolName);
-        return { success: true, result: "ok" };
+        return { success: true, result: "ok", toolName: p.toolName, executionTimeMs: 0 };
       }),
   };
   return { calls, service };
 };
 
-const deps = (service: unknown, scenario: TestTurn[], extra: Partial<SubAgentExecutorDeps>): SubAgentExecutorDeps => ({
+const deps = (service: ParentToolService, scenario: TestTurn[], extra: Partial<SubAgentExecutorDeps>): SubAgentExecutorDeps => ({
   parentProvider: "test",
   parentModel: "test-model",
   parentName: "lead-parent",

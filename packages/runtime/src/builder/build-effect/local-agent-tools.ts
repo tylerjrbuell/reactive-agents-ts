@@ -54,11 +54,8 @@ import {
 } from "./sub-agent-parameters.js";
 import type { JsonSchemaObject } from "../../engine/finalize/json-schema-contract.js";
 import type { ParentSafetyRails, SubAgentTaskArgs } from "./sub-agent-executor.js";
-import {
-  childCompletionEnvelope,
-  inheritedSafetyRails,
-  resolveSpawningContext,
-} from "./sub-agent-executor.js";
+import { inheritedSafetyRails, resolveSpawningContext } from "./sub-agent-executor.js";
+import { childCompletionEnvelope } from "./sub-agent-result-extract.js";
 import { resolveChildBudget } from "./sub-agent-strict-budget.js";
 import { refusedSpawnResult, withNote } from "./sub-agent-delegation-policy.js";
 import { composeCharterPrompt, narrowAllowedByAccess } from "./sub-agent-access.js";

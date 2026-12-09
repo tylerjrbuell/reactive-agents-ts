@@ -7,7 +7,7 @@
 // parent passed `umami_get_website_stats`; the child allowlist kept it verbatim,
 // matched nothing, and the child ran with an empty toolbox (trace
 // 01M6KBVJTC6JEPNWDNZKGMBA74). Red-on-cut: pass `t.tools` straight to
-// `computeEffectiveTools` in sub-agent-executor.ts and the integration cases fail
+// `computeEffectiveTools` in sub-agent-tool-surface.ts and the integration cases fail
 // (the proxied MCP tool is filtered out of the child, and an all-unknown spawn
 // starts a doomed child instead of refusing).
 import { describe, expect, it } from "bun:test";
@@ -21,6 +21,7 @@ import {
 } from "../src/builder/build-effect/sub-agent-tool-names.js";
 import {
   buildSubAgentTask,
+  type ParentToolService,
   type SubAgentExecutorDeps,
 } from "../src/builder/build-effect/sub-agent-executor.js";
 import { createLocalAgentToolRegistration } from "../src/builder/build-effect/local-agent-tools.js";
@@ -81,7 +82,7 @@ describe("resolveSubAgentToolNames (pure)", () => {
 
 const makeParent = () => {
   const calls: string[] = [];
-  const service = {
+  const service: ParentToolService = {
     listTools: () =>
       Effect.succeed([
         {
@@ -97,13 +98,13 @@ const makeParent = () => {
     execute: (p: { toolName: string }) =>
       Effect.sync(() => {
         calls.push(p.toolName);
-        return { success: true, result: "visitors: 42" };
+        return { success: true, result: "visitors: 42", toolName: p.toolName, executionTimeMs: 0 };
       }),
   };
   return { calls, service };
 };
 
-const deps = (service: unknown, scenario: TestTurn[]): SubAgentExecutorDeps => ({
+const deps = (service: ParentToolService, scenario: TestTurn[]): SubAgentExecutorDeps => ({
   parentProvider: "test",
   parentModel: "test-model",
   defaultMaxIter: 4,

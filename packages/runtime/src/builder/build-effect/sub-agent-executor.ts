@@ -1,24 +1,33 @@
 /**
- * Sub-agent task executor — builds and runs an isolated sub-agent for
- * a delegated task. Used by both spawnHandler (single) and
- * spawnAgentsHandler (batch).
+ * Sub-agent task executor: starts an isolated sub-agent for a delegated task
+ * and hands back its handle and a never-failing `await`. Used by both
+ * spawnHandler (single) and spawnAgentsHandler (batch), by background spawn
+ * (`background-spawn.ts`) and by a child's own nested spawn tools.
  *
- * Owns: createLightRuntime invocation for the sub-agent runtime, parent MCP
- * tool proxy setup, tool filtering & scoping (META_TOOL_NAMES, allowedTools →
- * required-tools conversion), persona composition, task result unwrapping,
- * tool-usage extraction.
+ * This file is the orchestration: the depth guard and strict-ceiling
+ * reservation, the parent's tool listing, the child's persona and system
+ * prompt, the `createLightRuntime` invocation, proxy and nested-spawn tool
+ * registration, and the fork into the parent's fiber tree. The pieces with
+ * their own seams live beside it:
+ *   - `sub-agent-tool-surface.ts`: which tools the child gets (allowlist,
+ *     required tools, tools-off, refusals).
+ *   - `sub-agent-settle.ts`: the child's exit mapped to a `SubAgentResult`,
+ *     with spend, ledger and dashboard carried back to the parent.
+ *   - `sub-agent-result-extract.ts`: guarded reads off the child's result.
+ *   - `child-spend-probe.ts`, `sub-agent-strict-budget.ts`: spend folding and
+ *     the strict cost ceiling across delegation.
  *
  * B8-T4 (2026-07-20): the child no longer runs on a DETACHED root fiber
- * (`await Effect.runPromise(subEffect)`). `buildSubAgentTask` now returns an
+ * (`await Effect.runPromise(subEffect)`). `buildSubAgentTask` returns an
  * Effect that forks the child into the PARENT's fiber tree (`Effect.forkScoped`
  * + `Fiber.await`) on the parent's shared service stack. Interrupting the parent
  * therefore reaches in-flight children (real cancellation), and a FAILED child
- * surfaces as `SubAgentResult{success:false}` — `Fiber.await` returns an `Exit`,
+ * surfaces as `SubAgentResult{success:false}`: `Fiber.await` returns an `Exit`,
  * so a child failure can never cascade to fail the parent.
  */
 
-import { Context, Effect, Exit, type Scope, Schema } from "effect";
-import type { Task, TaskResult, RunContext } from "@reactive-agents/core";
+import { Effect, type Context, type Scope, Schema } from "effect";
+import type { Task, RunContext } from "@reactive-agents/core";
 import {
   generateTaskId,
   AgentId,
@@ -30,25 +39,20 @@ import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 import type { ChildAgentHandle } from "../../child-agents.js";
 import { startChildRun } from "./child-run.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
-import type { ToolParameter } from "@reactive-agents/tools";
+import type { ToolService } from "@reactive-agents/tools";
 import { ObservabilityService, ChildDashboardRegistry } from "@reactive-agents/observability";
 
 import { buildSubAgentLogPrefix } from "./log-prefix.js";
 import { resolveChildBudget } from "./sub-agent-strict-budget.js";
-import { makeChildSpendProbe, spendOfChildResult, failedChildSpend } from "./child-spend-probe.js";
-import {
-  resolveSubAgentToolNames,
-  subAgentToolUniverse,
-  unresolvedSubAgentToolsResult,
-  withSubAgentToolNote,
-} from "./sub-agent-tool-names.js";
+import { makeChildSpendProbe, failedChildSpend } from "./child-spend-probe.js";
 import { subAgentCorrelationId, subAgentMemoryId } from "./sub-agent-memory-id.js";
 import {
   inheritableParentTools,
-  inheritedBuiltinNames,
-  inheritedChildAllowedTools,
   type ParentToolSurface,
 } from "./sub-agent-inherited-tools.js";
+import { resolveChildToolSurface, type ParentMcpToolDef } from "./sub-agent-tool-surface.js";
+import { settleChild } from "./sub-agent-settle.js";
+import { adaptToolHandler } from "./tool-handler.js";
 export { buildSubAgentLogPrefix };
 
 /** Per-execution shared handles resolved from the parent's ambient context. */
@@ -66,14 +70,12 @@ export interface SubAgentRuntimeShared {
 import type {
   ParentContext,
   SubAgentResult,
-  SubAgentRawResult,
   SubAgentToolAccess,
 } from "@reactive-agents/tools";
 import {
   accessGate,
   allOf,
   composeCharterPrompt,
-  narrowRequestedTools,
   tightenAccess,
 } from "./sub-agent-access.js";
 import { childHasDiscoverableTools, childReasoningOptions } from "./child-tool-discovery.js";
@@ -89,24 +91,14 @@ import type {
   ProviderName,
   ObservabilityOptions,
 } from "../types.js";
-import type {
-  ContextProfile,
-  RunLedger,
-} from "@reactive-agents/reasoning";
-import { mergePassLedger } from "@reactive-agents/reasoning";
+import type { ContextProfile } from "@reactive-agents/reasoning";
 import { makeSpawnHandlers, withManageAgents } from "./spawn-handlers.js";
 import { startBackgroundSubAgent } from "./background-spawn.js";
-import { extractChildRunLedger, extractDelegatedToolsUsed } from "./sub-agent-result-extract.js";
 import {
-  dropUnregisteredDelegation,
-  policyChildAllowed,
   refusedSpawnResult,
   toolPolicyGate,
-  withNote,
   type SubAgentToolPolicy,
 } from "./sub-agent-delegation-policy.js";
-
-// The meta-tool blacklist for delegated-tools-used lives in sub-agent-result-extract.ts.
 
 /** Per-task arguments for a single sub-agent dispatch. */
 export interface SubAgentTaskArgs {
@@ -124,15 +116,11 @@ export interface SubAgentTaskArgs {
   batchSize?: number;
 }
 
-/** Tool definition shape proxied from the parent's ToolService (MCP or the parent's own tools). */
-interface ParentMcpToolDef {
-  readonly name: string;
-  readonly mutatesExternalState?: boolean;
-  readonly requiresApproval?: boolean;
-  readonly source?: string;
-  readonly description?: string;
-  readonly parameters?: ReadonlyArray<ToolParameter>;
-}
+/**
+ * The parent's ToolService as a sub-agent reads it: it lists the parent's tools
+ * (to proxy MCP and own tools into the child) and executes proxied calls.
+ */
+export type ParentToolService = Pick<Context.Tag.Service<typeof ToolService>, "listTools" | "execute">;
 
 /**
  * Cross-cutting inheritance (2026-07-23): the parent's judgment + safety rails a
@@ -206,7 +194,7 @@ export interface SubAgentExecutorDeps extends ParentSafetyRails {
    * agentToolInitEffect and read at sub-agent dispatch time. Returning
    * null means parent tools are unavailable.
    */
-  readonly getParentToolService: () => unknown | null;
+  readonly getParentToolService: () => ParentToolService | null;
   /** Configured MCP servers (used to gate proxy setup). */
   readonly mcpServers: ReadonlyArray<MCPServerConfig>;
   /**
@@ -287,47 +275,6 @@ export const resolveSpawningContext = (
   Effect.map(currentRunContext, (ctx) => ctx ?? rootContext(`run-${crypto.randomUUID().slice(0, 8)}`, parentAgentId));
 
 /**
- * The child's completion envelope off its engine result (Wave 5.3 delegation-
- * laundering join). Guarded, not cast: reads the top-level `terminatedBy` /
- * `success` the engine stamps plus the FOLD-forwarded honesty markers on
- * metadata (`outstandingCriteria`, `harnessAuthoredOutput`,
- * `budgetTerminalPartial` — cast through as unknown keys since core's
- * `ResultMetadata` schema does not declare them). A shape drift degrades to
- * "completed"/"failed" off the success bit alone, never to a forged partial.
- *
- * Always returns an envelope (the parent join needs completed envelopes too —
- * `joinEnvelopes` over all children, not just the unhappy ones).
- */
-export const childCompletionEnvelope = (
-  result: TaskResult,
-): NonNullable<SubAgentRawResult["completionEnvelope"]> => {
-  const md = result.metadata as unknown as Record<string, unknown>;
-  const outstanding = md.outstandingCriteria;
-  const partialMarkers =
-    (Array.isArray(outstanding) && outstanding.length > 0) ||
-    md.harnessAuthoredOutput === true ||
-    md.budgetTerminalPartial === true;
-  const terminatedBy: unknown = (result as unknown as Record<string, unknown>).terminatedBy;
-  // Order matters: a partial-capped child arrives with success:false AND
-  // markers (the FOLD veto flips the bit), so the markers must be read before
-  // the success bit — otherwise every honest partial degrades to "failed".
-  const completionStatus =
-    terminatedBy === "abstained"
-      ? ("abstained" as const)
-      : partialMarkers
-        ? ("partial" as const)
-        : !result.success
-          ? ("failed" as const)
-          : ("completed" as const);
-  return {
-    completionStatus,
-    ...(md.harnessAuthoredOutput === true ? { harnessAuthoredOutput: true as const } : {}),
-    ...(md.budgetTerminalPartial === true ? { budgetTerminalPartial: true as const } : {}),
-    ...(typeof md.verificationWarning === "string" ? { verificationWarning: md.verificationWarning } : {}),
-  };
-};
-
-/**
  * A sub-agent that was started, or refused before it started. `await` settles
  * with its result and never fails; `handle` controls the live child (absent
  * for a refusal, which started nothing).
@@ -372,558 +319,371 @@ export const startSubAgentTask = (
   deps: SubAgentExecutorDeps,
   runtimeShared?: SubAgentRuntimeShared,
 ): Effect.Effect<StartedSubAgent, never, Scope.Scope> =>
-    Effect.gen(function* () {
-      const {
-        parentProvider,
-        parentModel,
-        subAgentModel,
-        allowedModels,
-        subAgentToolPolicy,
-        defaultMaxIter,
-        maxRecursionDepth,
-        getParentToolService,
-        mcpServers,
-        parentToolSurface,
-        parentReasoningOptions,
-        parentEnableGuardrails,
-        parentEnableObservability,
-        parentObservabilityOptions,
-        parentContextProfile,
-        parentEnableCostTracking,
-        parentTestScenario,
-        parentAgentId,
-        getParentContext,
-        parentMaxCallsPerTool,
-        toolsMod,
-      } = deps;
-      const sharedEventBus = runtimeShared?.sharedEventBus;
-      const sharedChildDashboardRegistry = runtimeShared?.sharedChildDashboardRegistry;
+  Effect.gen(function* () {
+    const {
+      parentProvider,
+      parentModel,
+      subAgentModel,
+      allowedModels,
+      subAgentToolPolicy,
+      defaultMaxIter,
+      maxRecursionDepth,
+      getParentToolService,
+      mcpServers,
+      parentToolSurface,
+      parentReasoningOptions,
+      parentEnableGuardrails,
+      parentEnableObservability,
+      parentObservabilityOptions,
+      parentContextProfile,
+      parentEnableCostTracking,
+      parentTestScenario,
+      parentAgentId,
+      getParentContext,
+      parentMaxCallsPerTool,
+      toolsMod,
+    } = deps;
+    const sharedEventBus = runtimeShared?.sharedEventBus;
+    const sharedChildDashboardRegistry = runtimeShared?.sharedChildDashboardRegistry;
 
-      // ── Depth guard (B8-T5) ── the spawning agent's RunContext drives the cap.
-      const spawningCtx = yield* resolveSpawningContext(parentAgentId);
-      const maxDepth = toolsMod.resolveMaxRecursionDepth(maxRecursionDepth);
-      if (spawningCtx.depth >= maxDepth) {
-        // Refusal is an observation the model can route around, never a throw.
-        return refused(toolsMod.subAgentDepthRefusal(t.name, maxDepth));
-      }
-      // Strict parent ceiling: the child runs under what the run has left, or is refused.
-      const childBudget = yield* resolveChildBudget(deps.parentBudgetLimits, t.batchSize);
-      if (childBudget.refusal !== undefined) return refused(refusedSpawnResult(t.name, childBudget.refusal));
-      const childCtx = childContext(spawningCtx, t.name);
-      // Lineage for the rolled-up dashboard: every descendant records into the
-      // SAME flat, root-level registry (see run-registry.ts), so without this
-      // a grandchild renders as a misleading SIBLING of its parent instead of
-      // nested underneath it. `spawningCtx` is the RunContext of the agent
-      // DOING this dispatch (resolved above); depth > 0 means that agent is
-      // itself a sub-agent (its `agentId` was set to its own `t.name` by
-      // `childContext` when IT was spawned — see line 330 below/above), so its
-      // `agentId` is exactly the display name to attribute as the parent. A
-      // direct child of the root (spawningCtx.depth === 0) gets no parentName.
-      const spawningAgentName =
-        spawningCtx.depth > 0 ? spawningCtx.agentId : undefined;
+    // ── Depth guard (B8-T5) ── the spawning agent's RunContext drives the cap.
+    const spawningCtx = yield* resolveSpawningContext(parentAgentId);
+    const maxDepth = toolsMod.resolveMaxRecursionDepth(maxRecursionDepth);
+    if (spawningCtx.depth >= maxDepth) {
+      // Refusal is an observation the model can route around, never a throw.
+      return refused(toolsMod.subAgentDepthRefusal(t.name, maxDepth));
+    }
+    // Strict parent ceiling: the child runs under what the run has left, or is refused.
+    const childBudget = yield* resolveChildBudget(deps.parentBudgetLimits, t.batchSize);
+    if (childBudget.refusal !== undefined) return refused(refusedSpawnResult(t.name, childBudget.refusal));
+    const childCtx = childContext(spawningCtx, t.name);
+    // Lineage for the rolled-up dashboard: every descendant records into the
+    // SAME flat, root-level registry (see run-registry.ts), so without this
+    // a grandchild renders as a misleading SIBLING of its parent instead of
+    // nested underneath it. `spawningCtx` is the RunContext of the agent
+    // DOING this dispatch (resolved above); depth > 0 means that agent is
+    // itself a sub-agent (its `agentId` was set to its own `t.name` by
+    // `childContext` when IT was spawned), so its
+    // `agentId` is exactly the display name to attribute as the parent. A
+    // direct child of the root (spawningCtx.depth === 0) gets no parentName.
+    const spawningAgentName =
+      spawningCtx.depth > 0 ? spawningCtx.agentId : undefined;
 
-      // Depth- and name-aware log prefix so a sub-agent's lines are FOLLOWABLE.
-      // The old prefix was a flat "  │ " for every child at every depth: with
-      // parallel or nested children the lines interleaved into one indistinct
-      // stream — you could not tell which agent said what, nor how deep it was.
-      // execution-engine prepends this to EVERY log line (info/debug/warn/error).
-      const childLogPrefix = buildSubAgentLogPrefix(childCtx.depth, t.name);
+    // Depth- and name-aware log prefix so a sub-agent's lines are FOLLOWABLE.
+    // The old prefix was a flat "  │ " for every child at every depth: with
+    // parallel or nested children the lines interleaved into one indistinct
+    // stream — you could not tell which agent said what, nor how deep it was.
+    // execution-engine prepends this to EVERY log line (info/debug/warn/error).
+    const childLogPrefix = buildSubAgentLogPrefix(childCtx.depth, t.name);
 
-      const agentId = subAgentCorrelationId(t.name, childCtx.runId);
-      const persona: AgentPersona | undefined =
-        t.role || t.instructions || t.tone
-          ? { role: t.role, instructions: t.instructions, tone: t.tone }
-          : undefined;
+    const agentId = subAgentCorrelationId(t.name, childCtx.runId);
+    const persona: AgentPersona | undefined =
+      t.role || t.instructions || t.tone
+        ? { role: t.role, instructions: t.instructions, tone: t.tone }
+        : undefined;
 
-      // ── Collect parent's MCP tool definitions for proxy ──
-      // List the parent's already-connected tools and register proxy handlers
-      // that route calls through the parent's ToolService (no duplicate Docker).
-      let parentMcpToolDefs: ParentMcpToolDef[] = [];
-      // Parent tools that are neither built-in nor MCP (custom tools, the
-      // terminal shell), proxied the same way (sub-agent-inherited-tools.ts).
-      let parentOwnToolDefs: ParentMcpToolDef[] = [];
-      // False while MCP servers are configured but their tools could not be
-      // listed: names are then passed through, never dropped as unknown.
-      let childToolNamesKnown = mcpServers.length === 0;
-      let parentListedDefs: ReadonlyArray<ParentMcpToolDef> = [];
-      const parentToolServiceRef = getParentToolService();
-      if (parentToolServiceRef && (mcpServers.length > 0 || parentToolSurface !== undefined)) {
-        const listed = yield* Effect.either(
-          (
-            parentToolServiceRef as {
-              listTools: () => Effect.Effect<
-                ReadonlyArray<ParentMcpToolDef>,
-                Error
-              >;
-            }
-          ).listTools(),
+    // ── Collect parent's MCP tool definitions for proxy ──
+    // List the parent's already-connected tools and register proxy handlers
+    // that route calls through the parent's ToolService (no duplicate Docker).
+    let parentMcpToolDefs: ParentMcpToolDef[] = [];
+    // Parent tools that are neither built-in nor MCP (custom tools, the
+    // terminal shell), proxied the same way (sub-agent-inherited-tools.ts).
+    let parentOwnToolDefs: ParentMcpToolDef[] = [];
+    // False while MCP servers are configured but their tools could not be
+    // listed: names are then passed through, never dropped as unknown.
+    let childToolNamesKnown = mcpServers.length === 0;
+    let parentListedDefs: ReadonlyArray<ParentMcpToolDef> = [];
+    const parentToolService = getParentToolService();
+    if (parentToolService && (mcpServers.length > 0 || parentToolSurface !== undefined)) {
+      const listed = yield* Effect.either(parentToolService.listTools());
+      if (listed._tag === "Right") {
+        parentListedDefs = listed.right;
+        parentMcpToolDefs = listed.right.filter(
+          (m) => m.source === "mcp" || m.name?.includes("/"),
         );
-        if (listed._tag === "Right") {
-          parentListedDefs = listed.right;
-          parentMcpToolDefs = listed.right.filter(
-            (m) => m.source === "mcp" || m.name?.includes("/"),
-          );
-          if (parentToolSurface !== undefined) {
-            parentOwnToolDefs = inheritableParentTools(listed.right, parentToolSurface);
-          }
-          childToolNamesKnown = true;
+        if (parentToolSurface !== undefined) {
+          parentOwnToolDefs = inheritableParentTools(listed.right, parentToolSurface);
         }
-        // Left ⇒ parent tools unavailable — sub-agent gets built-ins only.
+        childToolNamesKnown = true;
       }
-      const proxiedToolDefs = [...parentMcpToolDefs, ...parentOwnToolDefs];
+      // Left ⇒ parent tools unavailable — sub-agent gets built-ins only.
+    }
+    const proxiedToolDefs = [...parentMcpToolDefs, ...parentOwnToolDefs];
 
-      // Developer tool policy (`withDynamicSubAgents({ tools })`) plus tool
-      // access (`tools.access`, tightened by the spawn call): `undefined`
-      // when neither is set, and then every `permits` call below is true, so the
-      // default path is unchanged. A denied tool is not registered in the child
-      // at all (a proxied MCP tool would otherwise join its allowlist).
-      const policyGate = toolPolicyGate(subAgentToolPolicy);
-      const access = tightenAccess(subAgentToolPolicy?.access, t.access);
-      const readOnlyGate = accessGate(access, parentListedDefs);
-      const gate = allOf(policyGate, readOnlyGate);
-      const permits = (name: string): boolean => gate === undefined || gate(name);
-      const proxyToRegister = proxiedToolDefs.filter((m) => permits(m.name));
-      const scopedMcpDefs = parentMcpToolDefs.filter((m) => permits(m.name));
+    // Developer tool policy (`withDynamicSubAgents({ tools })`) plus tool
+    // access (`tools.access`, tightened by the spawn call): `undefined`
+    // when neither is set, and then every `permits` call below is true, so the
+    // default path is unchanged. A denied tool is not registered in the child
+    // at all (a proxied MCP tool would otherwise join its allowlist).
+    const policyGate = toolPolicyGate(subAgentToolPolicy);
+    const access = tightenAccess(subAgentToolPolicy?.access, t.access);
+    const readOnlyGate = accessGate(access, parentListedDefs);
+    const gate = allOf(policyGate, readOnlyGate);
+    const permits = (name: string): boolean => gate === undefined || gate(name);
+    const proxyToRegister = proxiedToolDefs.filter((m) => permits(m.name));
+    const scopedMcpDefs = parentMcpToolDefs.filter((m) => permits(m.name));
 
-      // Delegation the child is actually given: nesting is opt-in (an explicit
-      // `maxRecursionDepth` below the cap) and the policy must permit the tool.
-      // A child is only ever told about delegation tools it really has.
-      const nestingOpen = maxRecursionDepth !== undefined && childCtx.depth < maxDepth;
-      const childSpawnToolNames = nestingOpen
-        ? withManageAgents((["spawn-agent", "spawn-agents"] as const).filter(permits), permits)
-        : [];
-      const registerChildSpawn = childSpawnToolNames.length > 0;
+    // Delegation the child is actually given: nesting is opt-in (an explicit
+    // `maxRecursionDepth` below the cap) and the policy must permit the tool.
+    // A child is only ever told about delegation tools it really has.
+    const nestingOpen = maxRecursionDepth !== undefined && childCtx.depth < maxDepth;
+    const childSpawnToolNames = nestingOpen
+      ? withManageAgents((["spawn-agent", "spawn-agents"] as const).filter(permits), permits)
+      : [];
+    const registerChildSpawn = childSpawnToolNames.length > 0;
 
-      // Resolve the requested names against the tools the child will have
-      // (`umami_get_website_stats` → `umami/get_website_stats`) before they
-      // become its allowlist and required tools. Nothing resolves ⇒ do not
-      // start a child that could only fail with an empty toolbox.
-      const childUniverse = subAgentToolUniverse(proxiedToolDefs.map((m) => m.name));
-      const toolResolution =
-        t.tools !== undefined && childToolNamesKnown
-          ? resolveSubAgentToolNames(t.tools, childUniverse)
-          : undefined;
-      if (toolResolution && toolResolution.tools.length === 0 && toolResolution.unresolved.length > 0) {
-        return refused(unresolvedSubAgentToolsResult(t.name, toolResolution, childUniverse));
-      }
-
-      // The parent's per-spawn `tools` can only narrow: drop delegation tools
-      // the child was not given (a required-but-unregistered tool fails as
-      // "Tool not found"), then drop what the policy denies. Both tell the
-      // parent's model what went, and a request left with nothing starts no child.
-      const requestedTools = toolResolution?.tools ?? t.tools;
-      const delegation =
-        requestedTools !== undefined
-          ? dropUnregisteredDelegation(requestedTools, childSpawnToolNames)
-          : undefined;
-      const policyCheck =
-        delegation !== undefined ? narrowRequestedTools(delegation.tools, policyGate, readOnlyGate) : undefined;
-      const requestNote = [delegation?.note, policyCheck?.note].filter((n) => n !== undefined).join(" ") || undefined;
-      if (
-        requestedTools !== undefined &&
-        requestedTools.length > 0 &&
-        (policyCheck?.granted.length ?? 0) === 0
-      ) {
-        return refused(refusedSpawnResult(
-          t.name,
-          `Sub-agent not started: none of the requested tools can be used. ${requestNote ?? ""}`.trim(),
-        ));
-      }
-      const grantedTools = policyCheck?.granted;
-
-      // Auto-scope: when no explicit whitelist was given, filter MCP tools by
-      // task relevance so the sub-agent doesn't see all 40+ tools.
-      let subAllowed = toolsMod.computeEffectiveTools(grantedTools);
-      if (
-        (!subAllowed || subAllowed.length === 0) &&
-        scopedMcpDefs.length > 0
-      ) {
-        const { filterToolsByRelevance } = yield* Effect.promise(
-          () => import("@reactive-agents/reasoning"),
-        );
-        const mcpSchemas = scopedMcpDefs.map((m) => ({
-          name: m.name,
-          description: m.description ?? "",
-          parameters: m.parameters ?? [],
-        }));
-        const filtered = filterToolsByRelevance(t.task, mcpSchemas);
-        if (
-          filtered.primary.length > 0 &&
-          filtered.primary.length < mcpSchemas.length * 0.7
-        ) {
-          subAllowed = [...filtered.primary.map((s) => s.name)];
-        }
-      }
-
-      // subRequiredTools must exclude ALWAYS_INCLUDE_TOOLS (e.g. recall).
-      const subRequiredToolNames =
-        subAllowed?.filter(
-          (tn) => !toolsMod.ALWAYS_INCLUDE_TOOLS.includes(tn as never),
-        ) ?? [];
-
-      // No `tools` on the spawn call ⇒ the child inherits the parent's tool
-      // surface (allowed, never required). An explicit list narrows instead.
-      const inheritedAllowed =
-        t.tools === undefined && parentToolSurface !== undefined
-          ? inheritedChildAllowedTools({
-              scoped: subAllowed,
-              mcpNames: parentMcpToolDefs.map((m) => m.name),
-              inherited: [
-                ...inheritedBuiltinNames(parentToolSurface),
-                ...parentOwnToolDefs.map((m) => m.name),
-              ],
-            })
-          : subAllowed;
-      // Policy narrows the inherited surface (an explicit `tools` list was
-      // already checked above). A policy that leaves nothing runs the child
-      // with tools off: an empty allowlist would mean "unrestricted".
-      const policyAllowed =
-        gate !== undefined && t.tools === undefined
-          ? policyChildAllowed(
-              inheritedAllowed,
-              [...proxyToRegister.map((m) => m.name), ...childSpawnToolNames],
-              gate,
-            )
-          : undefined;
-      const childHasNoTools = policyAllowed !== undefined && policyAllowed.length === 0;
-      const childAllowed = policyAllowed !== undefined && !childHasNoTools ? policyAllowed : inheritedAllowed;
-      const subRequiredTools =
-        subRequiredToolNames.length > 0 && !childHasNoTools
-          ? { tools: subRequiredToolNames, adaptive: false, maxRetries: 2 }
-          : undefined;
-
-      // The child's charter names its real, final tool set (never the offered one).
-      const composedSystemPrompt = buildSubAgentSystemPrompt(
-        persona,
-        composeCharterPrompt({
-          parentName: spawningAgentName ?? deps.parentName ?? parentAgentId,
-          childTask: t.task,
-          toolNames: childHasNoTools
-            ? []
-            : (childAllowed ?? [...proxyToRegister.map((m) => m.name), ...childSpawnToolNames]),
-          access,
-          steerable: true,
-          parentCtx: getParentContext(),
-          charter: deps.charter,
-        }),
-        t.name,
-      );
-
-      const childReasoning = childReasoningOptions(
-        parentReasoningOptions,
-        childHasDiscoverableTools({
-          allowedTools: childHasNoTools ? undefined : childAllowed,
-          proxiedToolCount: childHasNoTools ? 0 : proxyToRegister.length,
-          hasSpawnTools: registerChildSpawn && !childHasNoTools,
-        }),
-      );
-      const subRuntime = createLightRuntime({
-        agentId,
-        // `agentId` is uniquified for correlation (`sub-<name>-<epoch>`), which is
-        // NOT fit to render. Thread the given name so the child's `AgentStarted`
-        // carries a clean `agentDisplayName` ("researcher") for the status
-        // renderer's collapsed sub-agent line — without this the line showed the
-        // raw id. Pinned by tests/subagent/child-observability.test.ts.
-        agentDisplayName: t.name,
-        // Memory identity is stable per (parent, name); `agentId` stays unique.
-        memoryAgentId: subAgentMemoryId(parentAgentId, t.name),
-        provider: parentProvider ?? "test",
-        // Spawn call's model (checked against `allowedModels`), else the
-        // developer's `model` default, else the parent's.
-        model: t.model ?? subAgentModel ?? parentModel,
-        maxIterations: defaultMaxIter,
-        systemPrompt: composedSystemPrompt,
-        enableReasoning: true,
-        enableTools: !childHasNoTools,
-        allowedTools: childHasNoTools ? undefined : childAllowed,
-        requiredTools: subRequiredTools,
-        reasoningOptions: childReasoning,
-        enableGuardrails: parentEnableGuardrails,
-        enableObservability: parentEnableObservability,
-        // Only inherit the parent's observabilityOptions (e.g. `verbosity`) when
-        // the parent actually enabled observability — `parentObservabilityOptions`
-        // is populated from the builder's default `_observabilityOptions` even
-        // when `.withObservability()` was never called, so spreading it
-        // unconditionally would leak the parent's options into sub-agents whose
-        // parent never opted in (the default once carried `verbosity: 'minimal'`
-        // and silently muted them). Mirrors the guard in runtime-construction.ts.
-        observabilityOptions: parentEnableObservability && parentObservabilityOptions
-          ? { ...parentObservabilityOptions, logPrefix: childLogPrefix, emitConsole: false }
-          : { logPrefix: childLogPrefix, emitConsole: false },
-        contextProfile: parentContextProfile,
-        enableCostTracking: parentEnableCostTracking,
-        // Inherit the deterministic scenario so `test`-provider sub-agents are
-        // scriptable (delays for cancellation tests, nested tool calls).
-        testScenario: parentTestScenario,
-        // G1: join the parent's EventBus so this sub-agent's lifecycle events
-        // are observable on the parent's bus + trace bridge.
-        sharedEventBus,
-        // Thread the run's ChildDashboardRegistry down so that IF this child
-        // itself spawns a grandchild (registerChildSpawn below), the
-        // grandchild's dashboard is recorded into the SAME (root-originated)
-        // registry rather than being silently dropped. Mirrors sharedEventBus.
-        sharedChildDashboardRegistry,
-        // ── Cross-cutting inheritance (2026-07-23) — a TRUE sub-agent runs under
-        //    the parent's judgment + safety constraints, not rubber-stamped. The
-        //    child builds its OWN RunEnvelope from these, so its answer is judged
-        //    against the same contract / fabrication guard / grounding, and a
-        //    gated tool it calls is refused rather than executed unattended.
-        //    Approval is coerced to block INSIDE createLightRuntime (no durable
-        //    store here → detach would strand the child).
-        ...inheritedSafetyRails(deps),
-        ...(childBudget.budgetLimits !== undefined ? { budgetLimits: childBudget.budgetLimits } : {}),
-        ...(parentMaxCallsPerTool !== undefined ? { maxCallsPerTool: parentMaxCallsPerTool } : {}),
-      });
-
-      // Register proxied MCP tools + execute in one Effect scope. This whole
-      // Effect is forked into the PARENT's fiber tree below.
-      // B8-T5: nesting is opt-in. Children get spawn tools (and can therefore
-      // sub-delegate) only when the parent EXPLICITLY set maxRecursionDepth and
-      // the child is still below the cap. Default configs give children no spawn
-      // tools — matching the documented behavior and keeping flat delegations
-      // free of any nested-spawn side effects.
-      // (`registerChildSpawn` is decided above, with the tool policy applied.)
-      const needsProxy = proxyToRegister.length > 0 && parentToolServiceRef && !childHasNoTools;
-      const registerSpawn = registerChildSpawn && !childHasNoTools;
-
-      // D-2026-10-29-CHILD-COST: captures the child's run meter so a child
-      // that FAILS (no result to read) still folds its full spend.
-      const spendProbe = makeChildSpendProbe();
-      // Minted here so the child's run scope carries the task id it executes.
-      const childTaskId = generateTaskId();
-
-      const childEffect = Effect.gen(function* () {
-        const subEngine = yield* ExecutionEngine;
-        yield* Effect.forEach(spendProbe.hooks, (h) => subEngine.registerHook(h), { discard: true });
-
-        if (needsProxy || registerSpawn) {
-          const subToolsMod = yield* Effect.promise(
-            () => import("@reactive-agents/tools"),
-          );
-          const subTs =
-            yield* (subToolsMod.ToolService as unknown as Context.Tag<
-              unknown,
-              {
-                register: (
-                  def: unknown,
-                  handler: (
-                    args: Record<string, unknown>,
-                  ) => Effect.Effect<unknown, Error>,
-                ) => Effect.Effect<unknown>;
-              }
-            >);
-
-          if (needsProxy) {
-            for (const toolDef of proxyToRegister) {
-              // Proxy handler routes calls to the parent's live tool (MCP
-              // connection or own handler), in the child's fiber.
-              const proxyHandler = (
-                args: Record<string, unknown>,
-              ): Effect.Effect<unknown> =>
-                (
-                  parentToolServiceRef as {
-                    execute: (p: {
-                      toolName: string;
-                      arguments: Record<string, unknown>;
-                      agentId: string;
-                      sessionId: string;
-                    }) => Effect.Effect<unknown>;
-                  }
-                ).execute({
-                  toolName: toolDef.name,
-                  arguments: args,
-                  agentId,
-                  sessionId: `sub-${t.name}`,
-                });
-              yield* subTs.register(toolDef, proxyHandler);
-            }
-          }
-
-          if (registerSpawn) {
-            // Give the child its own spawn tools so it can sub-delegate. The
-            // recursive buildSubAgentTask runs in the CHILD's fiber, where the
-            // run scope's RunContext is childCtx — so a grandchild derives
-            // at childCtx.depth + 1 and the recursion cap advances honestly.
-            // Same `allowedModels` as the parent: the model list is one policy.
-            const childDeps: SubAgentExecutorDeps = {
-              ...deps,
-              parentBudgetLimits: childBudget.budgetLimits,
-              // A read-only child's own children stay read-only.
-              ...(access === "read-only" ? { subAgentToolPolicy: { ...subAgentToolPolicy, access } } : {}),
-            };
-            const childHandlers = makeSpawnHandlers({
-              buildSubAgentTask: (childArgs, childShared) => buildSubAgentTask(childArgs, childDeps, childShared),
-              // The child's own background children live in the child's own registry.
-              startBackgroundSubAgent: (childArgs, childShared) => startBackgroundSubAgent(childArgs, childDeps, childShared),
-              ...(allowedModels !== undefined ? { allowedModels } : {}),
-            });
-            if (childSpawnToolNames.includes("spawn-agent")) {
-              yield* subTs.register(
-                subToolsMod.createSpawnAgentTool(allowedModels),
-                childHandlers.spawnHandler,
-              );
-            }
-            if (childSpawnToolNames.includes("spawn-agents")) {
-              yield* subTs.register(
-                subToolsMod.createSpawnAgentsTool(allowedModels),
-                childHandlers.spawnAgentsHandler,
-              );
-            }
-            if (childSpawnToolNames.includes("manage-agents")) {
-              yield* subTs.register(subToolsMod.createManageAgentsTool(), childHandlers.manageAgentsHandler);
-            }
-          }
-        }
-
-        const taskObj: Task = {
-          id: childTaskId,
-          agentId: Schema.decodeSync(AgentId)(agentId),
-          type: "query" as const,
-          input: { question: t.task },
-          priority: "medium" as const,
-          status: "pending" as const,
-          // G1/T3b: stamp parentAgentId + the child's RunContext so the child's
-          // AgentStarted/AgentCompleted (published on the shared bus) are
-          // attributable to this parent and correlated in the trace tree.
-          metadata: {
-            tags: [],
-            context: { parentAgentId, runContext: childCtx },
-          },
-          createdAt: new Date(),
-        };
-        const execResult = yield* subEngine.execute(taskObj);
-        // Capture the child's own dashboard data (console printing already
-        // suppressed via observabilityOptions.emitConsole:false above) so the
-        // PARENT can roll it up into its single end-of-run print instead of
-        // this child ever flushing/printing its own — this is the fix for the
-        // "sub-agent prints its own dashboard mid-stream" defect.
-        const childObsOpt = yield* Effect.serviceOption(ObservabilityService);
-        const childDashboard =
-          childObsOpt._tag === "Some" ? yield* childObsOpt.value.getDashboardData() : undefined;
-        return { execResult, childDashboard };
-      }).pipe(
-        Effect.provide(subRuntime),
-      );
-      // startChildRun gives the child its run scope: it carries the child's
-      // RunContext (a nested spawn derives from it) and task id. `inherit`
-      // slots (file root, document store) keep the parent's value; `reset`
-      // slots (tool stores, stream sink, resume/approval state, model override,
-      // sub-agent registry) start fresh, so child tokens never reach the
-      // parent's AgentStream (child progress reaches it only as wrapped
-      // SubAgentActivity via the bus). The run controller is the child's own,
-      // layered over the parent's (child-run.ts).
-
-      // Dispatch/completion framing — previously a logged "▶ delegate → name" /
-      // "◀ name ✓/✗ …" delimiter pair emitted via the PARENT's logger. That
-      // pair is now superseded by the live status renderer's collapsed
-      // sub-agent line (Task 7, observability unified run-tree): in TTY/status
-      // mode the renderer tracks the shared EventBus's AgentStarted/
-      // AgentCompleted events directly into a one-line, live-updating summary
-      // per sub-agent, rather than the parent's logger emitting a separate
-      // delimiter pair around the child's block.
-
-      // Fork into the PARENT's fiber tree: parent interruption reaches the
-      // child. `Fiber.await` returns an Exit, so a child FAILURE is contained
-      // here and mapped to a structured result — it never cascades.
-      const started = yield* startChildRun({
-        name: t.name,
-        task: t.task,
-        taskId: String(childTaskId),
-        context: childCtx,
-        effect: childEffect,
-      });
-      const settle = Effect.gen(function* () {
-      const exit = yield* started.fiber.await;
-
-      if (Exit.isSuccess(exit)) {
-        const { execResult: result, childDashboard } = exit.value;
-        // W5.4 budget inheritance: a delegated child's LLM spend folds into
-        // the PARENT's ambient run-scoped meter. The child executes on a light
-        // runtime whose LLM path never calls `addRunSpend`, so without this
-        // fold the run meter under-counts by the full child spend (measured:
-        // parent-only 508 while the child added 224) and `.withBudget()`
-        // silently under-enforces on any delegating run: the double-spend
-        // the Wave-5 lift metric targets. The fold lands on the ambient meter
-        // the parent's `armRunBudget` armed (every run arms one). The child's
-        // prompt/completion split and call count ride along (its
-        // result reports them from ITS OWN run meter), so the parent's
-        // inputTokens/outputTokens/llmCalls include the child exactly once.
-        // `spendProbe.fold` is the one fold for both exits (failure below) and for an interrupted wait (the `await` below).
-        const reported = spendOfChildResult(result?.metadata);
-        yield* spendProbe.fold(result?.success === false ? failedChildSpend(reported) : reported, childBudget.release);
-        const delegatedToolsUsed = extractDelegatedToolsUsed(result);
-        // Wave C.2 — carry the child's run-scoped ledger back to the parent,
-        // stamped `sub-agent:<name>` so the parent's kernel merges it under this
-        // child's provenance. `mergePassLedger` re-bases the child's seqs from 0
-        // and preserves any deeper `sub-agent:*` stamps a grandchild already set.
-        // Empty child ledger ⇒ omit the field (a `test`-provider child records
-        // nothing), so a childless run is byte-identical.
-        const childRunLedger = extractChildRunLedger(result);
-        const stampedChildLedger =
-          childRunLedger && childRunLedger.length > 0
-            ? mergePassLedger(undefined, childRunLedger, `sub-agent:${t.name}`)
-            : undefined;
-        // Record the child's dashboard into the SPAWNING agent's own ambient
-        // registry — the same registry the root created (and threaded down to
-        // every descendant via `sharedChildDashboardRegistry`, mirroring how
-        // `sharedEventBus` propagates). `Effect.serviceOption` degrades to a
-        // no-op when absent (e.g. observability off, or a test that doesn't
-        // wire the registry) rather than failing the spawn.
-        if (childDashboard !== undefined) {
-          const registryOpt = yield* Effect.serviceOption(ChildDashboardRegistry);
-          if (registryOpt._tag === "Some") {
-            yield* registryOpt.value.record({
-              name: t.name,
-              data: childDashboard,
-              ...(spawningAgentName !== undefined ? { parentName: spawningAgentName } : {}),
-            });
-          }
-        }
-        const raw: SubAgentRawResult = {
-          output: String(result.output ?? ""),
-          success: result.success,
-          tokensUsed: result.metadata.tokensUsed,
-          stepsCompleted: result.metadata.stepsCount ?? 0,
-          delegatedToolsUsed:
-            delegatedToolsUsed.length > 0 ? delegatedToolsUsed : undefined,
-          ...(stampedChildLedger ? { childRunLedger: stampedChildLedger } : {}),
-          completionEnvelope: childCompletionEnvelope(result),
-          // NOTE: `childDashboard` deliberately does NOT ride on `raw` — the
-          // registry `record()` above is its ONLY transport. `raw` becomes the
-          // `SubAgentResult` the model sees serialized in its observation, so a
-          // DashboardData blob here would leak phases/tools/alerts/entropyTrace
-          // straight into the LLM's context (and the tool cache) for free.
-        };
-
-        const finalized = toolsMod.finalizeSubAgentResult({ name: t.name }, raw);
-        return withNote(withSubAgentToolNote(finalized, toolResolution), requestNote);
-      }
-
-      // Failure or interruption — contained, never rethrown to the parent.
-      // Wave 5.3 review fix: a crashed child must still stamp an envelope
-      // (failed), or the parent join sees nothing and can claim `completed`
-      // over the hardest failures — the exact laundering the join exists to
-      // prevent.
-      const cause = exit.cause;
-      const summary = Exit.isInterrupted(exit)
-        ? "Sub-agent was interrupted before completion"
-        : `Sub-agent failed: ${String(cause)}`;
-      // D-2026-10-29-CHILD-COST: fold the failed child's full meter (tokens,
-      // cost, in/out, llmCalls) through the same fold as the success branch.
-      const failedSpend = yield* spendProbe.fold(failedChildSpend(spendProbe.read()), childBudget.release);
-      const failed = {
-        subAgentName: t.name,
-        success: false,
-        summary,
-        tokensUsed: failedSpend.tokens,
-        stepsCompleted: 0,
-        completionStatus: "failed",
-      } satisfies SubAgentResult;
-      return withNote(withSubAgentToolNote(failed, toolResolution), requestNote);
-      });
-      return {
-        childId: started.id,
-        handle: started.handle,
-        await: Effect.map(Effect.onInterrupt(settle, () => spendProbe.fold(failedChildSpend(spendProbe.read()), childBudget.release)), (result): SubAgentResult => ({ ...result, childId: started.id })),
-      };
+    // The child's tool surface: allowlist, required tools, tools-off, or a
+    // refusal when the request leaves nothing usable (sub-agent-tool-surface.ts).
+    const outcome = yield* resolveChildToolSurface({
+      task: t,
+      toolsMod,
+      parentToolSurface,
+      proxiedToolDefs,
+      parentMcpToolDefs,
+      parentOwnToolDefs,
+      childToolNamesKnown,
+      policyGate,
+      readOnlyGate,
+      gate,
+      proxyToRegister,
+      scopedMcpDefs,
+      childSpawnToolNames,
     });
+    if (outcome.refused !== undefined) return refused(outcome.refused);
+    const { toolResolution, requestNote, childAllowed, childHasNoTools, subRequiredTools } = outcome.surface;
+
+    // The child's charter names its real, final tool set (never the offered one).
+    const composedSystemPrompt = buildSubAgentSystemPrompt(
+      persona,
+      composeCharterPrompt({
+        parentName: spawningAgentName ?? deps.parentName ?? parentAgentId,
+        childTask: t.task,
+        toolNames: childHasNoTools
+          ? []
+          : (childAllowed ?? [...proxyToRegister.map((m) => m.name), ...childSpawnToolNames]),
+        access,
+        steerable: true,
+        parentCtx: getParentContext(),
+        charter: deps.charter,
+      }),
+      t.name,
+    );
+
+    const childReasoning = childReasoningOptions(
+      parentReasoningOptions,
+      childHasDiscoverableTools({
+        allowedTools: childHasNoTools ? undefined : childAllowed,
+        proxiedToolCount: childHasNoTools ? 0 : proxyToRegister.length,
+        hasSpawnTools: registerChildSpawn && !childHasNoTools,
+      }),
+    );
+    const subRuntime = createLightRuntime({
+      agentId,
+      // `agentId` is uniquified for correlation (`sub-<name>-<8 hex>`), which is
+      // NOT fit to render. Thread the given name so the child's `AgentStarted`
+      // carries a clean `agentDisplayName` ("researcher") for the status
+      // renderer's collapsed sub-agent line — without this the line showed the
+      // raw id. Pinned by tests/subagent/child-observability.test.ts.
+      agentDisplayName: t.name,
+      // Memory identity is stable per (parent, name); `agentId` stays unique.
+      memoryAgentId: subAgentMemoryId(parentAgentId, t.name),
+      provider: parentProvider ?? "test",
+      // Spawn call's model (checked against `allowedModels`), else the
+      // developer's `model` default, else the parent's.
+      model: t.model ?? subAgentModel ?? parentModel,
+      maxIterations: defaultMaxIter,
+      systemPrompt: composedSystemPrompt,
+      enableReasoning: true,
+      enableTools: !childHasNoTools,
+      allowedTools: childHasNoTools ? undefined : childAllowed,
+      requiredTools: subRequiredTools,
+      reasoningOptions: childReasoning,
+      enableGuardrails: parentEnableGuardrails,
+      enableObservability: parentEnableObservability,
+      // Only inherit the parent's observabilityOptions (e.g. `verbosity`) when
+      // the parent actually enabled observability — `parentObservabilityOptions`
+      // is populated from the builder's default `_observabilityOptions` even
+      // when `.withObservability()` was never called, so spreading it
+      // unconditionally would leak the parent's options into sub-agents whose
+      // parent never opted in (the default once carried `verbosity: 'minimal'`
+      // and silently muted them). Mirrors the guard in runtime-construction.ts.
+      observabilityOptions: parentEnableObservability && parentObservabilityOptions
+        ? { ...parentObservabilityOptions, logPrefix: childLogPrefix, emitConsole: false }
+        : { logPrefix: childLogPrefix, emitConsole: false },
+      contextProfile: parentContextProfile,
+      enableCostTracking: parentEnableCostTracking,
+      // Inherit the deterministic scenario so `test`-provider sub-agents are
+      // scriptable (delays for cancellation tests, nested tool calls).
+      testScenario: parentTestScenario,
+      // G1: join the parent's EventBus so this sub-agent's lifecycle events
+      // are observable on the parent's bus + trace bridge.
+      sharedEventBus,
+      // Thread the run's ChildDashboardRegistry down so that IF this child
+      // itself spawns a grandchild (registerChildSpawn below), the
+      // grandchild's dashboard is recorded into the SAME (root-originated)
+      // registry rather than being silently dropped. Mirrors sharedEventBus.
+      sharedChildDashboardRegistry,
+      // ── Cross-cutting inheritance (2026-07-23) — a TRUE sub-agent runs under
+      //    the parent's judgment + safety constraints, not rubber-stamped. The
+      //    child builds its OWN RunEnvelope from these, so its answer is judged
+      //    against the same contract / fabrication guard / grounding, and a
+      //    gated tool it calls is refused rather than executed unattended.
+      //    Approval is coerced to block INSIDE createLightRuntime (no durable
+      //    store here → detach would strand the child).
+      ...inheritedSafetyRails(deps),
+      ...(childBudget.budgetLimits !== undefined ? { budgetLimits: childBudget.budgetLimits } : {}),
+      ...(parentMaxCallsPerTool !== undefined ? { maxCallsPerTool: parentMaxCallsPerTool } : {}),
+    });
+
+    // Register proxied MCP tools + execute in one Effect scope. This whole
+    // Effect is forked into the PARENT's fiber tree below.
+    // B8-T5: nesting is opt-in. Children get spawn tools (and can therefore
+    // sub-delegate) only when the parent EXPLICITLY set maxRecursionDepth and
+    // the child is still below the cap. Default configs give children no spawn
+    // tools — matching the documented behavior and keeping flat delegations
+    // free of any nested-spawn side effects.
+    // (`registerChildSpawn` is decided above, with the tool policy applied.)
+    const proxyService = proxyToRegister.length > 0 && !childHasNoTools ? parentToolService : null;
+    const registerSpawn = registerChildSpawn && !childHasNoTools;
+
+    // D-2026-10-29-CHILD-COST: captures the child's run meter so a child
+    // that FAILS (no result to read) still folds its full spend.
+    const spendProbe = makeChildSpendProbe();
+    // Minted here so the child's run scope carries the task id it executes.
+    const childTaskId = generateTaskId();
+
+    const childEffect = Effect.gen(function* () {
+      const subEngine = yield* ExecutionEngine;
+      yield* Effect.forEach(spendProbe.hooks, (h) => subEngine.registerHook(h), { discard: true });
+
+      if (proxyService || registerSpawn) {
+        const subToolsMod = yield* Effect.promise(
+          () => import("@reactive-agents/tools"),
+        );
+        const subTs = yield* subToolsMod.ToolService;
+
+        if (proxyService) {
+          for (const toolDef of proxyToRegister) {
+            // Proxy handler routes calls to the parent's live tool (MCP
+            // connection or own handler), in the child's fiber.
+            const proxyHandler = (args: Record<string, unknown>) =>
+              proxyService.execute({
+                toolName: toolDef.name,
+                arguments: args,
+                agentId,
+                sessionId: `sub-${t.name}`,
+              });
+            yield* subTs.register(toolDef, adaptToolHandler(proxyHandler));
+          }
+        }
+
+        if (registerSpawn) {
+          // Give the child its own spawn tools so it can sub-delegate. The
+          // recursive buildSubAgentTask runs in the CHILD's fiber, where the
+          // run scope's RunContext is childCtx — so a grandchild derives
+          // at childCtx.depth + 1 and the recursion cap advances honestly.
+          // Same `allowedModels` as the parent: the model list is one policy.
+          const childDeps: SubAgentExecutorDeps = {
+            ...deps,
+            parentBudgetLimits: childBudget.budgetLimits,
+            // A read-only child's own children stay read-only.
+            ...(access === "read-only" ? { subAgentToolPolicy: { ...subAgentToolPolicy, access } } : {}),
+          };
+          const childHandlers = makeSpawnHandlers({
+            buildSubAgentTask: (childArgs, childShared) => buildSubAgentTask(childArgs, childDeps, childShared),
+            // The child's own background children live in the child's own registry.
+            startBackgroundSubAgent: (childArgs, childShared) => startBackgroundSubAgent(childArgs, childDeps, childShared),
+            ...(allowedModels !== undefined ? { allowedModels } : {}),
+          });
+          if (childSpawnToolNames.includes("spawn-agent")) {
+            yield* subTs.register(
+              subToolsMod.createSpawnAgentTool(allowedModels),
+              adaptToolHandler(childHandlers.spawnHandler),
+            );
+          }
+          if (childSpawnToolNames.includes("spawn-agents")) {
+            yield* subTs.register(
+              subToolsMod.createSpawnAgentsTool(allowedModels),
+              adaptToolHandler(childHandlers.spawnAgentsHandler),
+            );
+          }
+          if (childSpawnToolNames.includes("manage-agents")) {
+            yield* subTs.register(subToolsMod.createManageAgentsTool(), adaptToolHandler(childHandlers.manageAgentsHandler));
+          }
+        }
+      }
+
+      const taskObj: Task = {
+        id: childTaskId,
+        agentId: Schema.decodeSync(AgentId)(agentId),
+        type: "query" as const,
+        input: { question: t.task },
+        priority: "medium" as const,
+        status: "pending" as const,
+        // G1/T3b: stamp parentAgentId + the child's RunContext so the child's
+        // AgentStarted/AgentCompleted (published on the shared bus) are
+        // attributable to this parent and correlated in the trace tree.
+        metadata: {
+          tags: [],
+          context: { parentAgentId, runContext: childCtx },
+        },
+        createdAt: new Date(),
+      };
+      const execResult = yield* subEngine.execute(taskObj);
+      // Capture the child's own dashboard data (console printing already
+      // suppressed via observabilityOptions.emitConsole:false above) so the
+      // PARENT can roll it up into its single end-of-run print instead of
+      // this child ever flushing/printing its own — this is the fix for the
+      // "sub-agent prints its own dashboard mid-stream" defect.
+      const childObsOpt = yield* Effect.serviceOption(ObservabilityService);
+      const childDashboard =
+        childObsOpt._tag === "Some" ? yield* childObsOpt.value.getDashboardData() : undefined;
+      return { execResult, childDashboard };
+    }).pipe(
+      Effect.provide(subRuntime),
+    );
+    // startChildRun gives the child its run scope: it carries the child's
+    // RunContext (a nested spawn derives from it) and task id. `inherit`
+    // slots (file root, document store) keep the parent's value; `reset`
+    // slots (tool stores, stream sink, resume/approval state, model override,
+    // sub-agent registry) start fresh, so child tokens never reach the
+    // parent's AgentStream (child progress reaches it only as wrapped
+    // SubAgentActivity via the bus). The run controller is the child's own,
+    // layered over the parent's (child-run.ts).
+
+    // Dispatch/completion framing — previously a logged "▶ delegate → name" /
+    // "◀ name ✓/✗ …" delimiter pair emitted via the PARENT's logger. That
+    // pair is now superseded by the live status renderer's collapsed
+    // sub-agent line (Task 7, observability unified run-tree): in TTY/status
+    // mode the renderer tracks the shared EventBus's AgentStarted/
+    // AgentCompleted events directly into a one-line, live-updating summary
+    // per sub-agent, rather than the parent's logger emitting a separate
+    // delimiter pair around the child's block.
+
+    // Fork into the PARENT's fiber tree: parent interruption reaches the
+    // child. `Fiber.await` returns an Exit, so a child FAILURE is contained
+    // in `settleChild` and mapped to a structured result — it never cascades.
+    const started = yield* startChildRun({
+      name: t.name,
+      task: t.task,
+      taskId: String(childTaskId),
+      context: childCtx,
+      effect: childEffect,
+    });
+    const settle = settleChild({
+      name: t.name,
+      fiber: started.fiber,
+      spendProbe,
+      releaseReservation: childBudget.release,
+      spawningAgentName,
+      toolResolution,
+      requestNote,
+      finalizeSubAgentResult: toolsMod.finalizeSubAgentResult,
+    });
+    return {
+      childId: started.id,
+      handle: started.handle,
+      // Interrupted while waiting (a background child stopped at run end): fold what the child spent so far.
+      await: Effect.map(Effect.onInterrupt(settle, () => spendProbe.fold(failedChildSpend(spendProbe.read()), childBudget.release)), (result): SubAgentResult => ({ ...result, childId: started.id })),
+    };
+  });
