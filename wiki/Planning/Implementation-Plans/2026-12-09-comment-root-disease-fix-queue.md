@@ -1,0 +1,66 @@
+---
+type: plan
+status: draft
+created: 2026-12-09
+tags: [comments, code-quality, root-disease, delete-comments, pilot]
+---
+
+# Comment pilot: root-disease fix queue
+
+Source: `delete-comments` pilot on `reasoning/kernel/loop` (61 files) and `runtime/engine` (77 files), branch `chore/comment-pilot`. 844 comment lines deleted; 467 `fix_hint`s recorded on comments kept or trimmed because code could not yet say what the comment says. Each hint names a code change that would make the comment deletable. Every hint with file and line (at base `c7c69fa00`) is in [[2026-12-09-comment-root-disease-fix-queue-hints]].
+
+Goal: agents copy what they see. Replace prose-held invariants with structure (types, one writer, one helper, a gate); then the comment goes and the pattern stays.
+
+**Evidence caveats.** Diseases are hypotheses read from comments, not yet confirmed in code: step 1 of the method confirms each before any change. Hint counts come from a first-pass keyword match (first rule wins, so each hint is counted once); 61 of 467 matched no rule and are `unclassified` in the appendix. Items 1-3 and 6 rank high on comment-slug prevalence (e.g. `exit-gate-propose-dispose` 15, `no-harness-written-answer` 12, `whitelist-rebuild-drops-fields` 17) and on severity (they guard correctness invariants), not on hint count.
+
+## Queue (each item = one reviewed change via the owning warden)
+
+Owner from `bun run repo scope` on the item's files: `packages/reasoning/src/kernel/loop/**` is kernel-warden, `packages/runtime/src/engine/**` is runtime-warden. Hint split is kernel/runtime.
+
+| # | Disease | Hints (k/r) | Evidence | Fix (boundary, not site) |
+|---|---|---|---|---|
+| 0 | Dead code and hacks behind justifications | 9 (6/3) | `void iterRecallContext; void iterRecallSkills;` in `loop/turn-operations.ts`; `detectCompletionGaps` re-exported from `react-kernel.ts` (not in the package `index.ts`; one test, `tests/strategies/kernel/react-kernel.test.ts`, imports it from there; real use imports `@reactive-agents/tools`); re-exports kept for importers; issues #319 #320 #321 | Sole-caller grep, delete or wire; repoint the test to `@reactive-agents/tools`; close #319-#321 with code |
+| 1 | Run-ending and answer ownership policed by prose | 16 (15/1) | slugs above plus `single-output-writer`, `answer-release-gate`; hints: route through `commitDeliverable`, ban other writers, `proposeHarnessExit` typed so the gate accepts `proposedBy: "harness"` | One typed writer; `ExitProposal.proposedBy` a closed union; extend `check-termination-paths` (confirm it does not already cover the writers) instead of comments |
+| 2 | Result rebuilt by whitelist, drops fields | 8 (2/6) | `whitelist-rebuild-drops-fields`; hints: derive via `Pick`/`Omit` of `TaskResult.metadata`, shared type so the compiler enforces forwarding | Derive the rebuilt type from its source; one place to add a field. **Confirm where the 17 sites live before assigning** (engine vs kernel) |
+| 3 | Run-scoped state forwarded by hand | 14 (6/8) | `carryRunScopedSeeds`; loose `planBudget*` fields; "ride the typed extension slot"; steering dropped across passes (#319) | One run-scoped object on the pass scope; compiler enforces carry. May merge with #319 |
+| 4 | Untyped metadata and casts | 57 (18/39) | `ctx.metadata` bag, `as unknown as Error`, branded `SerializedKernelState` (3), typed accessor instead of cast, `relevantTools` coupled to `hasClassification` | Type `ExecutionContext.metadata`; branded types; type guards replace casts. Cast-ceiling gate already ratchets this |
+| 5 | Booleans and null mixing states | 60 (24/36) | `grounded` conflates not-grounded and not-checked; `null`/`undefined` returns; `{ended:false}\|{ended:true,outcome}` (3) | Discriminated unions at the producer (`'grounded'\|'ungrounded'\|'not-evaluated'`); exhaustive switch in consumers |
+| 6 | Spend and cost semantics repeated | 7 (5/2) | `run-budget-spend-only-when-armed`, `run-cost-finalized-split`, `in-flight-call-cost-lower-bound` | One cost-meter module owns arming, in-flight lower bound, finalize (`spendLowerBound` pair `{usd, complete}`) |
+| 7 | Same logic at two sites | 48 (20/28) | `run()` vs `runStream()` parity (one shared `createRun`), `persistPause(kind)`, `kernelToolVisibilityParams(config)`, `commitSynthesis`, `bindSteeringEvents` stream param, `forbiddenToolsOf(config)` | Extract once, import at both sites; parity test only where two entry points remain |
+| 8 | Mutated threaded counters | 6 (5/1) | "return updated counters, keep args immutable" (`StallStepResult`), "return markers instead of mutating `ctx.metadata`" | Pure step returns the delta; caller folds |
+| 9 | Swallowed errors, silent fallbacks | 7 (0/7) | `emitErrorSwallowed` instead of empty catch, `Effect.once` | Use the existing sink helper everywhere |
+| 10 | Rationale in the wrong home | 43 (27/16) | JSDoc on type/field/function; `authorityOf` table (4 sites share one rationale) | Move to the declaration once; delete site comments |
+| 11 | Names that need a comment | 65 (36/29) | `rename X`, named predicate, named constant (`MIN_FILTERED_TOOLS = 2`, `isStreakBreaker`) | Mechanical rename sweep, last, batched per package |
+| 12 | Behavior pinned only by prose | 66 (35/31) | "test pinning ..." | Write the test, delete the comment; fold into the owning disease change, never standalone |
+| - | Unclassified | 61 (24/37) | no keyword match | Human triage into 0-12 before dispatch |
+
+Sum is 467. Items 5 and 4 are separate buckets (first-match), not nested.
+
+Rule: 2nd instance of a defect class means fix the boundary, not the 3rd site. Items 8, 9, 11 are small and ride with whichever disease touches the same file.
+
+**Order:** 0, then 1, 2, 3 (correctness-bearing, same files as most TRIM comments), then 6, then 4, 5, 7 (bulk typing and dedup, biggest by hint count but each is low-risk once the boundaries above are fixed), then 8-12.
+
+## Method per item
+
+1. Confirm the disease in code (2-3 call sites, quoted). If not real, drop the item and record why.
+2. Zero-token spike: count sites; write the pinning test or type first.
+3. MissionBrief to the owning warden (`.agents/skills/mission-brief`); one disease per brief, <=5 key tasks, paths narrowed to the sites.
+4. Parent verifies: `bun run repo verify <pkg-dir>`, runtime tests after any reasoning/tools change, `bun run repo check --all`.
+5. Delete the now-redundant comments in the same change; lower `COMMENT_BASELINE` entries and file-size ceilings.
+6. Advisor reviews each item's design before dispatch (owner directive for this campaign).
+
+## Decision records (not fixes)
+
+~427 decision slugs survive in comments. After items 1-7 land, regroup survivors into ~20-25 ADRs in `wiki/Decisions/`, one per why code still cannot show; index each in the Decision Index. No ADR for a comment a fix above will delete.
+
+## Constraints
+
+- A disease that is a real bug changes behavior: changeset plus owner call before it lands.
+- `chore/comment-pilot` does not merge to `dev` before the 0.21.0 tag unless the owner says so (then rerun `bun run release:dry 0.21.0`).
+- Leave alone (not this campaign's): `apps/cortex/server/*`, pending `wiki/*` edits by others, `.agents/MEMORY.md`, `.changeset/cortex-allowlist-manage-agents.md`.
+
+## Open before dispatch
+
+- Does `check-termination-paths` already cover "no other writer of `state.answer`"? (item 1)
+- Item 3 and #319 may be one change.
+- The 118 TRIM comments (dangling fragments) are not in this queue; reword them after items 1-3, which change the same lines.
