@@ -11,7 +11,10 @@ import { EventBus } from "@reactive-agents/core";
 import { ChildDashboardRegistry } from "@reactive-agents/observability";
 import {
   createManageAgentsHandler,
+  isBackgroundSpawnResult,
+  MANAGE_AGENTS_TOOL_NAME,
   resolveSpawnModel,
+  SPAWN_AGENTS_TOOL_NAME,
   ToolExecutionError,
   type BackgroundSpawnResult,
   type SubAgentResult,
@@ -32,11 +35,8 @@ export const withManageAgents = (
   spawnNames: readonly string[],
   permits: (name: string) => boolean,
 ): readonly string[] =>
-  spawnNames.length > 0 && permits("manage-agents") ? [...spawnNames, "manage-agents"] : spawnNames;
+  spawnNames.length > 0 && permits(MANAGE_AGENTS_TOOL_NAME) ? [...spawnNames, MANAGE_AGENTS_TOOL_NAME] : spawnNames;
 
-/** A background spawn's immediate answer (not a blocking `SubAgentResult`, which also carries `subAgentName`). */
-const isStartedBackground = (r: SubAgentResult | BackgroundSpawnResult): r is BackgroundSpawnResult =>
-  "childId" in r && !("subAgentName" in r);
 
 /**
  * A batch where every child failed or was refused (none succeeded, none started
@@ -47,14 +47,14 @@ const failWhenNoneStarted = (
   results: readonly (SubAgentResult | BackgroundSpawnResult)[],
   input: Record<string, unknown>,
 ): Effect.Effect<void, ToolExecutionError> => {
-  const failed = results.filter((r): r is SubAgentResult => !isStartedBackground(r) && !r.success);
+  const failed = results.filter((r): r is SubAgentResult => !isBackgroundSpawnResult(r) && !r.success);
   if (results.length === 0 || failed.length !== results.length) return Effect.void;
   return Effect.fail(
     new ToolExecutionError({
       message:
         `spawn-agents: all ${results.length} sub-agents failed. ` +
         failed.map((r) => `${r.subAgentName}: ${r.summary}`).join(" | "),
-      toolName: "spawn-agents",
+      toolName: SPAWN_AGENTS_TOOL_NAME,
       input,
     }),
   );
@@ -309,7 +309,7 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
         entries.map((e) =>
           runBatchEntry(e, runtimeShared, wantsBackground(e)).pipe(
             Effect.flatMap((r) =>
-              failFast && !isStartedBackground(r) && !r.success
+              failFast && !isBackgroundSpawnResult(r) && !r.success
                 ? Effect.fail(r)
                 : Effect.succeed(r),
             ),
@@ -329,8 +329,8 @@ export const makeSpawnHandlers = (deps: SpawnHandlerDeps): SpawnHandlers => {
         results,
         summary: {
           total: results.length,
-          succeeded: results.filter((r) => !isStartedBackground(r) && r.success).length,
-          failed: results.filter((r) => !isStartedBackground(r) && !r.success).length,
+          succeeded: results.filter((r) => !isBackgroundSpawnResult(r) && r.success).length,
+          failed: results.filter((r) => !isBackgroundSpawnResult(r) && !r.success).length,
         },
       };
     });

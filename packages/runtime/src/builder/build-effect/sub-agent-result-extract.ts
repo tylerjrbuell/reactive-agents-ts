@@ -7,7 +7,7 @@
  */
 import { META_TOOLS, type TaskResult } from "@reactive-agents/core";
 import type { LedgerEntry, LedgerEntryKind, RunLedger } from "@reactive-agents/reasoning";
-import type { SubAgentRawResult } from "@reactive-agents/tools";
+import { SPAWN_AGENT_TOOL_NAME, type SubAgentRawResult } from "@reactive-agents/tools";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -65,7 +65,7 @@ export const extractDelegatedToolsUsed = (result: { readonly metadata?: unknown 
       const directTool =
         toolName &&
         !META_TOOLS.has(toolName) &&
-        toolName !== "spawn-agent" &&
+        toolName !== SPAWN_AGENT_TOOL_NAME &&
         !toolName.startsWith("agent-")
           ? [toolName]
           : [];

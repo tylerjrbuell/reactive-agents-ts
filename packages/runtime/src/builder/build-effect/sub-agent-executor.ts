@@ -40,6 +40,7 @@ import type { ChildAgentHandle } from "../../child-agents.js";
 import { startChildRun } from "./child-run.js";
 import type { TestTurn } from "@reactive-agents/llm-provider";
 import type { ToolService } from "@reactive-agents/tools";
+import { MANAGE_AGENTS_TOOL_NAME, SPAWN_AGENTS_TOOL_NAME, SPAWN_AGENT_TOOL_NAME } from "@reactive-agents/tools";
 import { ObservabilityService, ChildDashboardRegistry } from "@reactive-agents/observability";
 
 import { buildSubAgentLogPrefix } from "./log-prefix.js";
@@ -428,7 +429,7 @@ export const startSubAgentTask = (
     // A child is only ever told about delegation tools it really has.
     const nestingOpen = maxRecursionDepth !== undefined && childCtx.depth < maxDepth;
     const childSpawnToolNames = nestingOpen
-      ? withManageAgents((["spawn-agent", "spawn-agents"] as const).filter(permits), permits)
+      ? withManageAgents(([SPAWN_AGENT_TOOL_NAME, SPAWN_AGENTS_TOOL_NAME] as const).filter(permits), permits)
       : [];
     const registerChildSpawn = childSpawnToolNames.length > 0;
 
@@ -595,19 +596,19 @@ export const startSubAgentTask = (
             startBackgroundSubAgent: (childArgs, childShared) => startBackgroundSubAgent(childArgs, childDeps, childShared),
             ...(allowedModels !== undefined ? { allowedModels } : {}),
           });
-          if (childSpawnToolNames.includes("spawn-agent")) {
+          if (childSpawnToolNames.includes(SPAWN_AGENT_TOOL_NAME)) {
             yield* subTs.register(
               subToolsMod.createSpawnAgentTool(allowedModels),
               adaptToolHandler(childHandlers.spawnHandler),
             );
           }
-          if (childSpawnToolNames.includes("spawn-agents")) {
+          if (childSpawnToolNames.includes(SPAWN_AGENTS_TOOL_NAME)) {
             yield* subTs.register(
               subToolsMod.createSpawnAgentsTool(allowedModels),
               adaptToolHandler(childHandlers.spawnAgentsHandler),
             );
           }
-          if (childSpawnToolNames.includes("manage-agents")) {
+          if (childSpawnToolNames.includes(MANAGE_AGENTS_TOOL_NAME)) {
             yield* subTs.register(subToolsMod.createManageAgentsTool(), adaptToolHandler(childHandlers.manageAgentsHandler));
           }
         }
