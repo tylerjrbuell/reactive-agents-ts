@@ -52,13 +52,9 @@ import { extractTaskText, toRiWireOutcome, type ObservedDialect, type RunOutcome
 import { modelToolCalls, type ToolCallEntry } from "../execute-event-collectors.js";
 import { readActOrAnswerCounts } from "./act-or-answer-read.js";
 
-// ─── Narrow service types (mirrors execution-engine.ts) ───
-
 type ObsLike = {
   setGauge: (name: string, value: number, labels?: Record<string, string>) => Effect.Effect<void, never>;
 };
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 /** Full shape of a single entropy log entry (matches the declaration in execution-engine.ts). */
 type EntropyLogEntry = {
@@ -79,7 +75,6 @@ type EntropyLogEntry = {
   readonly confidence: "high" | "medium" | "low";
 };
 
-/** Shape of the reasoning result stored in ctx.metadata.reasoningResult. */
 type RrLike =
   | {
       output?: unknown;
@@ -117,8 +112,6 @@ export interface TelemetryEmitDeps {
   readonly dialectObserved: ObservedDialect;
 }
 
-// ─── Main export ──────────────────────────────────────────────────────────────
-
 export const emitTelemetryRunReport = (
   deps: TelemetryEmitDeps,
 ): Effect.Effect<void, never> => {
@@ -143,7 +136,6 @@ export const emitTelemetryRunReport = (
   const toolCallLog = modelToolCalls(deps.toolCallLog);
 
   return Effect.gen(function* () {
-    // ── Record entropy metrics for dashboard ──
     if (obs && entropyLog.length > 0) {
       for (const pt of entropyLog) {
         yield* obs.setGauge("entropy.composite", pt.composite, {
@@ -200,7 +192,6 @@ export const emitTelemetryRunReport = (
 
           const outcome = runOutcome;
 
-          // ── Enrichment fields (see telemetry-enrichment.ts for logic + tests) ──
           const trajectoryFingerprint = buildTrajectoryFingerprint(entropyLog);
           const abstractToolPattern = toolsUsed.map(abstractifyToolName);
           const iterationsToFirstConvergence = firstConvergenceIteration(entropyLog);
@@ -254,23 +245,17 @@ export const emitTelemetryRunReport = (
             taskComplexity,
             failurePattern,
             thoughtToActionRatio,
-            // Enhanced entropy features (Task 11)
             entropyVariance: entropyVariance(entropyLog),
             entropyOscillationCount: entropyOscillationCount(entropyLog),
             finalCompositeEntropy: finalCompositeEntropy(entropyLog),
             entropyAreaUnderCurve: entropyAreaUnderCurve(entropyLog),
             // Model replies that carried 2+ tool calls (grouped by reply, see replyLog).
             parallelTurnCount: countParallelTurnsFromLog(replyLog),
-            // Classifier accuracy diff (Task 14)
             classifierFalsePositives: classifierAcc.falsePositives,
             classifierFalseNegatives: classifierAcc.falseNegatives,
-            // Subagent invocation outcomes (Task 15)
             subagentInvocations,
-            // Tool argument validity rate (Task 16)
             toolArgValidityRate,
-            // Resolver dialect tier (Task 13)
             toolCallDialectObserved: dialectObserved,
-            // Act-or-answer (forced tool call) outcomes
             ...actOrAnswer,
           });
         }

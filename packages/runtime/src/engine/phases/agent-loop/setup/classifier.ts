@@ -131,7 +131,6 @@ export const classifyTools = (
       classifierReliability !== "skip" &&
       wantsClassification;
 
-    // Branch 1: low reliability + wants classification → literal-mention fallback
     if (
       !needsClassification &&
       classifierReliability === "low" &&
@@ -164,7 +163,6 @@ export const classifyTools = (
       };
     }
 
-    // Branch 2: classifier not wanted → return config defaults unchanged
     if (!needsClassification) {
       return {
         effectiveRequiredTools,
@@ -173,7 +171,6 @@ export const classifyTools = (
       };
     }
 
-    // Branch 3: classifier wanted + reliable → call classifyToolRelevance (LLM)
     const classifyResult = yield* classifyToolRelevance({
       taskDescription: extractIntentText(task.input, task.metadata),
       availableTools: cachedToolDefs.map((t) => ({
@@ -263,7 +260,6 @@ export const classifyTools = (
         ),
       );
 
-      // Sequential mode: clamp per-tool quantities to 1.
       if (
         config.reasoningOptions?.parallelToolCalls === false &&
         effectiveRequiredToolQuantities
@@ -295,7 +291,6 @@ export const classifyTools = (
       }
     }
 
-    // Merge demoted-required into the relevant set.
     const demotedRelevant = classifyResult.required.filter(
       (t) => !effectiveRequired.includes(t),
     );

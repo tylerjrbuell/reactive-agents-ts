@@ -60,10 +60,8 @@ export interface RunCostIds {
   readonly runId?: string;
 }
 
-/** Unknown cost: nothing counted, flagged incomplete. */
 const UNKNOWN_COST: CostSum = { usd: 0, complete: false };
 
-/** The debrief call's cost from its `synthesisTokens` (absent usage = unknown). */
 export const synthesisCostOf = (debrief: AgentDebrief | undefined): CostSum => {
   const synthesis = debrief?.metrics.synthesisTokens;
   if (synthesis === undefined) return UNKNOWN_COST;
@@ -194,7 +192,6 @@ export const publishAbortedRunCost = (eb: EbLike | null, ids: RunCostIds): Effec
  * `metadata.cost` stays the engine's settled spend.
  */
 interface PostRunCost {
-  /** The run whose finalize waits for {@link settled}. */
   readonly taskId: string;
   readonly meter: RunBudgetMeter;
   readonly settled: Deferred.Deferred<CostSum>;
@@ -246,5 +243,4 @@ export const withPostRunCost =
           );
         });
 
-/** No debrief call made: nothing to add. */
 export const NO_SYNTHESIS_COST: CostSum = EMPTY_COST_SUM;

@@ -17,13 +17,11 @@ import { Effect } from "effect";
 import { runTaskId } from "@reactive-agents/core";
 import { currentRunContext } from "@reactive-agents/core/internal/run-scope";
 
-/** The provenance pair persisted with semantic and procedural memory rows. */
 export interface RunMemoryProvenance {
   readonly taskId?: string;
   readonly runId?: string;
 }
 
-/** The active run's provenance; `{}` outside a run. */
 export const currentRunProvenance: Effect.Effect<RunMemoryProvenance> = Effect.map(
   currentRunContext,
   (rc) => (rc === null ? {} : { taskId: runTaskId(rc), runId: rc.runId }),

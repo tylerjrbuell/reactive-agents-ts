@@ -26,8 +26,6 @@ import type { KernelVerdict } from "@reactive-agents/reasoning";
 import { kernelIterationArg, kernelVerdictArg } from "./result-verification.js";
 import { finalizeRunCost, resultCost } from "./run-cost.js";
 
-// ─── Deps interface ───────────────────────────────────────────────────────────
-
 export interface RunFinalizeDeps {
   readonly ctx: ExecutionContext;
   readonly task: Task;
@@ -47,7 +45,6 @@ interface CompletionInput {
   readonly awaitingInteractionFor?: { readonly kind: string };
 }
 
-/** The two pause rails, as carried by an engine result or a reasoning result's metadata. */
 interface PauseRails {
   readonly awaitingApprovalFor?: unknown;
   readonly awaitingInteractionFor?: unknown;
@@ -92,7 +89,6 @@ export const completionVerb = (result: CompletionInput): string => {
   return result.success ? "completed" : "failed";
 };
 
-/** The gate fields of a `RunPaused` event. */
 export type RunPausedGate =
   | { readonly gate: "approval"; readonly toolName: string }
   | { readonly gate: "interaction"; readonly interactionKind: string };
@@ -163,8 +159,6 @@ export const completedOutcomeFields = (
   };
 };
 
-// ─── Main export ──────────────────────────────────────────────────────────────
-
 export const finalizeRun = (
   deps: RunFinalizeDeps,
 ): Effect.Effect<void, never> => {
@@ -219,9 +213,7 @@ export const finalizeRun = (
       const rc = task.metadata?.context?.["runContext"] as
         | { runId?: string; rootRunId?: string; parentRunId?: string; depth?: number }
         | undefined;
-      // Plan 8 K1: lift the kernel's reconciled outcome onto the event.
       const kernelOutcome = readTerminalOutcome(result.metadata);
-      // Fold the runtime verifier gate / success vetoes into the same record.
       const reconciledOutcome =
         kernelOutcome !== undefined
           ? foldRuntimeAuthority(kernelOutcome, ctx.metadata as Record<string, unknown>, executionSucceeded)
@@ -297,12 +289,10 @@ export const finalizeRun = (
       ids: { taskId: ctx.taskId, agentId: config.agentId, ...(costRc?.runId ? { runId: costRc.runId } : {}) },
     });
 
-    // Attach entropy trace to result metadata for dashboard consumption
     if (entropyLog.length > 0) {
       (result.metadata as Record<string, unknown>).entropyTrace = entropyLog;
     }
 
-    // Emit token and cost metrics for status renderer
     yield* Effect.serviceOption(ObservableLogger).pipe(
       Effect.tap((loggerOpt) => {
         if (loggerOpt._tag === "Some") {
@@ -328,7 +318,6 @@ export const finalizeRun = (
       Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/run-finalize.ts:token-cost-metrics", tag: errorTag(err) })),
     );
 
-    // Emit completion event
     const executionDuration = Date.now() - executionStartMs;
     yield* Effect.serviceOption(ObservableLogger).pipe(
       Effect.tap((loggerOpt) => {
@@ -346,7 +335,6 @@ export const finalizeRun = (
       Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/finalize/run-finalize.ts:completion-event", tag: errorTag(err) })),
     );
 
-    // Handle non-live mode output
     const loggerConfig = config.logging ?? { live: true };
     if (!loggerConfig.live) {
       yield* Effect.serviceOption(ObservableLogger).pipe(

@@ -28,7 +28,6 @@ export class AnswerReleaseGate extends Context.Tag("@reactive-agents/runtime/Ans
   { readonly release: Effect.Effect<void> }
 >() {}
 
-/** True when the run screens its final output (guardrails or behavioral contracts on). */
 export const outputScreenActive = (config: ReactiveAgentsConfig): boolean =>
   config.enableGuardrails === true || config.enableBehavioralContracts === true;
 

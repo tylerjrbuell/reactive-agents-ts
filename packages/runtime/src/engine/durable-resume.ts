@@ -33,7 +33,6 @@ import {
   InteractionStateError,
 } from "../errors.js";
 
-/** The data needed to continue a crashed/paused run from its last checkpoint. */
 export interface ResumePayload {
   readonly run: RunRecord;
   /** Codec-serialized `KernelState` from the highest-iteration checkpoint. */
@@ -78,13 +77,6 @@ export const checkpointTaskId = (stateJson: string): string | undefined => {
   return typeof taskId === "string" && taskId.length > 0 ? taskId : undefined;
 };
 
-/**
- * Load + validate the resume payload for `runId` from the RunStore at `dbPath`.
- *
- * Fails `DurableRunNotFoundError` when the run row or any checkpoint is missing,
- * and `DurableConfigMismatchError` when the stored config hash differs from the
- * resuming agent's `currentConfigHash`.
- */
 export const loadResumePayload = (params: {
   readonly runId: string;
   readonly dbPath: string;
@@ -235,7 +227,6 @@ export const listDurableRuns = (params: {
     return yield* store.listRuns({ status: params.status, userId: params.userId });
   }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
 
-/** Flip a run's lifecycle status (best-effort; never fails the caller). */
 export const markRunStatus = (params: {
   readonly dbPath: string;
   readonly runId: string;
@@ -270,7 +261,6 @@ export const decideApprovalRecord = (params: {
     return { gateId: pending.gateId };
   }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
 
-/** The single pending approval for a run (or undefined). Used by `listPendingApprovals`. */
 export const getPendingApprovalAt = (params: {
   readonly dbPath: string;
   readonly runId: string;
@@ -292,12 +282,10 @@ export const createDurableRun = (params: {
   readonly agentId: string;
   readonly task: string;
   readonly configHash: string;
-  /** Fork lineage (Arc 1 Task 6) — see {@link RunRecord.forkedFrom}. */
   readonly forkedFrom?: string;
   readonly forkedAtIteration?: number;
   /** Continuation provenance (`resumeRun` with `newRun`) — see {@link RunRecord.continuedFrom}. */
   readonly continuedFrom?: string;
-  /** The run's own working directory — see {@link RunRecord.workspace}. */
   readonly workspace?: string;
   /** The run's owner, kept when a resume recreates the row. */
   readonly userId?: string;
@@ -408,7 +396,6 @@ export const decideInteractionRecord = (params: {
     }
   }).pipe(Effect.provide(RunStoreLive(params.dbPath)));
 
-/** The single pending interaction for a run (or undefined). Used by `listPendingInteractions`. */
 export const getPendingInteractionAt = (params: {
   readonly dbPath: string;
   readonly runId: string;

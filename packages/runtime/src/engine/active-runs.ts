@@ -11,7 +11,6 @@
 import type { RunController } from "../run-controller.js";
 import type { UserStopKind } from "./run-interrupt.js";
 
-/** The live durable runs of one agent. */
 export interface ActiveRuns {
   /** Track a live run; returns its (idempotent) release, called once the run's end is persisted. */
   readonly register: (runId: string, controller: RunController) => () => void;
@@ -22,11 +21,9 @@ export interface ActiveRuns {
    * `false` when no live run in this agent has that id.
    */
   readonly request: (runId: string, kind: UserStopKind) => Promise<boolean>;
-  /** Ids of the runs live in this agent now. */
   readonly ids: () => readonly string[];
 }
 
-/** Make an empty registry. */
 export const makeActiveRuns = (): ActiveRuns => {
   const live = new Map<string, { readonly controller: RunController; readonly settled: Promise<void>; readonly done: () => void }>();
   return {

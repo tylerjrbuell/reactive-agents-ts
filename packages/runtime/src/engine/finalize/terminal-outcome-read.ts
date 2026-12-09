@@ -7,7 +7,6 @@
  */
 import type { AgentEvent } from "@reactive-agents/core";
 
-/** The reconciled outcome, as carried on `AgentCompleted.outcome`. */
 export type ReconciledOutcome = NonNullable<
   Extract<AgentEvent, { _tag: "AgentCompleted" }>["outcome"]
 >;

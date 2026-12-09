@@ -19,7 +19,6 @@ import { RunController, type RunControlBusEvent, type RunControlEvent } from "..
 import type { AgentStreamEvent } from "../stream-types.js";
 import type { EbLike } from "./runtime-context.js";
 
-/** The stream form of a control entry (the bus event without `taskId`). */
 export const toRunControlStreamEvent = (event: RunControlEvent): AgentStreamEvent =>
   event._tag === "RunControlRequested"
     ? { _tag: "RunControlRequested", kind: event.kind, requestedAt: event.requestedAt }

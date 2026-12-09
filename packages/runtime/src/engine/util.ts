@@ -7,11 +7,6 @@ import { extractCurrentTurn } from "@reactive-agents/reasoning";
  * phase module.
  */
 
-// HS-cleanup-1 (2026-05-23): framework markup is stripped at producers
-// (think.ts + step.metadata.frameworkInstrumentation). Runtime no longer
-// needs stripFrameworkLeaks; the shim was removed from this file along with
-// its callers in `sanitizeOutput` and `normalizeReasoningResult`.
-
 /**
  * Resolve the effective model name for telemetry, snapshot, and capability lookup.
  *
@@ -67,7 +62,6 @@ export function extractIntentText(input: unknown, metadata?: Pick<TaskMetadata, 
   return typedCurrentTurnText(metadata) ?? extractCurrentTurn(extractTaskText(input)).text.trim();
 }
 
-/** The text of `metadata.currentTurn`, or `undefined` when absent or blank. */
 export function typedCurrentTurnText(metadata?: Pick<TaskMetadata, "currentTurn">): string | undefined {
   const turn = metadata?.currentTurn;
   if (turn === undefined) return undefined;
@@ -94,7 +88,6 @@ export function checkAllowedToolsMismatch(
   return allowedTools.filter((name) => !registered.has(name.trim()));
 }
 
-/** Map SkillResolver rows on execution metadata into `brief` skill entries. */
 export function briefResolvedSkillsFromMetadata(
   metadata: Record<string, unknown>,
 ): readonly { readonly name: string; readonly purpose: string }[] | undefined {
@@ -132,17 +125,12 @@ export function sanitizeOutput(text: string): string {
     thinkBlocks.push(inner.trim());
     return "";
   });
-  // Strip "FINAL ANSWER:" prefix
   result = result.replace(/^FINAL ANSWER:\s*/i, "");
-  // Strip internal step markers
   result = result.replace(/^\[(?:STEP \d+\/\d+|EXEC s\d+|SYNTHESIS|REFLECT \d+|SKIP s\d+|PATCH)\]\s*/gim, "");
-  // Strip ReAct protocol prefixes at line start
   result = result.replace(/^(?:Thought|Action|Action Input|Observation):\s*/gim, "");
   // Strip tool call echo lines: "tool/name: {json}"
   result = result.replace(/^[\w\-]+\/[\w\-]+:\s*\{[^}]*\}\s*$/gm, "");
-  // Strip lines that are just raw JSON with internal keys
   result = result.replace(/^\s*\{\s*"(?:recipient|toolName|callId|stepId|_tag)"[^}]*\}\s*$/gm, "");
-  // Collapse multiple blank lines
   result = result.replace(/\n{3,}/g, "\n\n");
   result = result.trim();
   // Fallback: if stripping <think> blocks left nothing, use the last paragraph
@@ -154,8 +142,6 @@ export function sanitizeOutput(text: string): string {
   }
   return result;
 }
-
-// ─── Task Complexity Classification ───
 
 // MOVE-3 Phase 3 (2026-05-26) — type unification. Pre-Phase-3 this file
 // owned a duplicate `TaskComplexity = "trivial" | "moderate" | "complex"`
@@ -286,8 +272,6 @@ export function deriveRunOutcome(
   // a failure; this is the two lanes agreeing.
   if (terminatedBy === "llm_error") return "failure";
 
-  // Incomplete work, no provider fault — the iteration cap or a harness guard
-  // (loop / stall / low progress) stopped the run before it finished.
   if (terminatedBy === "max_iterations" || terminatedBy === "guard_stop") return "partial";
 
   // Errors occurred during the loop. An explicit finish (`final_answer` /

@@ -27,7 +27,6 @@ import type { ModelTier } from "@reactive-agents/cost";
 import type { ModelRoutingPool } from "@reactive-agents/reasoning";
 
 export interface AdaptiveModelPoolInputs {
-  /** True when `.withAdaptiveHarness()` is on. */
   readonly adaptiveHarness: boolean | undefined;
   /** The `.withModelRouting()` config (tier overrides). Absent → gate (b) fails. */
   readonly modelRouting:
@@ -36,9 +35,7 @@ export interface AdaptiveModelPoolInputs {
         readonly minTier?: "haiku" | "sonnet" | "opus";
       }
     | undefined;
-  /** The configured provider name (e.g. "anthropic"). */
   readonly provider: string | undefined;
-  /** The run's configured model — the STRONG tier. */
   readonly strongModel: string;
   /** Estimated prompt tokens for the window check (same heuristic as cost-route). */
   readonly estimatedPromptTokens: number;
@@ -51,11 +48,8 @@ export interface AdaptiveModelPoolInputs {
 export function resolveAdaptiveModelPool(
   inputs: AdaptiveModelPoolInputs,
 ): ModelRoutingPool | undefined {
-  // Gate (a): adaptive.
   if (inputs.adaptiveHarness !== true) return undefined;
-  // Gate (b): a configured multi-model pool.
   if (inputs.modelRouting === undefined) return undefined;
-  // Gate (c): a routable provider (narrows `provider` to Provider).
   if (!isRoutableProvider(inputs.provider)) return undefined;
   const provider = inputs.provider;
 
@@ -67,7 +61,6 @@ export function resolveAdaptiveModelPool(
     inputs.modelRouting.tierModels,
   );
 
-  // Nothing cheaper to route to → keep the run byte-identical.
   if (cheap === inputs.strongModel) return undefined;
 
   return { cheap, strong: inputs.strongModel };

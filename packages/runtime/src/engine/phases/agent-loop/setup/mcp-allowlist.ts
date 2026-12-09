@@ -14,7 +14,6 @@
  */
 import type { ToolDefinition } from "@reactive-agents/tools";
 
-/** Server prefix of a registered MCP tool name (`umami/get-stats` -> `umami`). */
 const serverOf = (toolName: string): string | undefined => {
   const i = toolName.indexOf("/");
   return i > 0 ? toolName.slice(0, i) : undefined;

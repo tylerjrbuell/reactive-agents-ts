@@ -72,7 +72,6 @@ export function mergeBehavioralContractIntoConfig(
 ): ReactiveAgentsConfig {
   let next: ReactiveAgentsConfig = config;
 
-  // ── allowedTools (intersection) ──
   if (contract.allowedTools && contract.allowedTools.length > 0) {
     const existing = config.allowedTools;
     const merged =
@@ -82,7 +81,6 @@ export function mergeBehavioralContractIntoConfig(
     next = { ...next, allowedTools: merged };
   }
 
-  // ── deniedTools (union) ──
   if (contract.deniedTools && contract.deniedTools.length > 0) {
     // Prompt-visibility exclusion (tool-schemas.ts reads config.forbiddenTools).
     const existingForbidden = new Set(config.forbiddenTools ?? []);
@@ -114,7 +112,6 @@ export function mergeBehavioralContractIntoConfig(
     }
   }
 
-  // ── maxIterations (tighten only) ──
   if (contract.maxIterations != null) {
     const existingProfileCap = config.contextProfile?.maxIterations;
     const tightened =
@@ -181,7 +178,5 @@ export function startMaxToolCallsGuard(args: {
   });
 }
 
-// Re-export for callers that only need the type (keeps execution-engine.ts's
-// import list to one module for this feature).
 export type { BehavioralContract };
 export { KillSwitchService };

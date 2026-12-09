@@ -32,7 +32,6 @@ import { DEFAULT_MAX_ITERATIONS } from "../run-defaults.js";
 import { extractTaskText } from "./util.js";
 import type { EbLike } from "./runtime-context.js";
 
-/** One debrief entry from the ToolCallCompleted listener. */
 export type ToolCallEntry = {
   readonly toolName: string;
   readonly durationMs: number;
@@ -46,7 +45,6 @@ export type ToolCallEntry = {
    * reply, so it cannot group them. Absent on hand-built logs.
    */
   readonly reply?: string;
-  /** Tool arguments when the emitter carried them (`ToolCallCompleted.args`); absent otherwise. */
   readonly arguments?: Record<string, unknown>;
   /**
    * `true` when the harness made the call with no model reply behind it
@@ -67,7 +65,6 @@ export type ToolCallEntry = {
 export const modelToolCalls = (log: readonly ToolCallEntry[]): readonly ToolCallEntry[] =>
   log.filter((e) => e.byHarness !== true);
 
-/** Grouping key for "same model reply" (see {@link ToolCallEntry.reply}). */
 export const replyKeyOf = (
   event: { readonly llmCallId?: string; readonly kernelPass?: string; readonly iteration?: number },
   stepCursor: number,
@@ -86,7 +83,6 @@ export type RationaleEntry = {
   rationale: { why: string; refs?: readonly string[]; confidence?: number };
 };
 
-/** One EntropyScored telemetry sample. */
 export type EntropyLogEntry = {
   iteration: number;
   composite: number;
@@ -155,7 +151,6 @@ export const registerExecutionEventCollectors = (
           });
         }),
       );
-      // Collect rationale from ToolCallStarted events
       yield* eb.on("ToolCallStarted", (event) => {
         if (event.rationale) {
           return Effect.sync(() => {
@@ -179,7 +174,6 @@ export const registerExecutionEventCollectors = (
       // just tool calls. Each emitter already records a "why" string;
       // promote it into structured Rationale shape with a decision tag.
 
-      // Curator decisions — already carry structured Rationale (required).
       yield* eb.on("CuratorDecisionEmitted", (event) =>
         Effect.sync(() => {
           rationaleLog.push({
@@ -194,7 +188,6 @@ export const registerExecutionEventCollectors = (
         }),
       );
 
-      // Strategy switches — promote `reason` string into structured form.
       yield* eb.on("StrategySwitched", (event) =>
         Effect.sync(() => {
           if (!event.reason || event.reason.trim().length === 0) return;
@@ -208,7 +201,6 @@ export const registerExecutionEventCollectors = (
         }),
       );
 
-      // Reactive interventions — corrective dispatch (early-stop, branch, compress…).
       yield* eb.on("ReactiveDecision", (event) =>
         Effect.sync(() => {
           if (!event.reason || event.reason.trim().length === 0) return;
@@ -225,7 +217,6 @@ export const registerExecutionEventCollectors = (
         }),
       );
 
-      // Termination — captured from KernelStateSnapshotEmitted when terminationRationale present.
       const terminationSeen = new Set<string>();
       yield* eb.on("KernelStateSnapshotEmitted", (event) => {
         const tr = event.terminationRationale;
@@ -247,7 +238,6 @@ export const registerExecutionEventCollectors = (
       });
     }
 
-    // ── Collect EntropyScored events for telemetry + dashboard ──
     const entropyLog: {
       iteration: number;
       composite: number;

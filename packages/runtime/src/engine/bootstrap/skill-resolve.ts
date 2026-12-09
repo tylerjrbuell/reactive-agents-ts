@@ -45,7 +45,6 @@ export interface RunSkillsRecord {
   readonly workspace?: false;
 }
 
-/** One run's resolved skills. */
 export interface RunSkills {
   readonly resolved: ResolvedSkills;
   /** `<available_skills>` catalog XML (empty when nothing resolved). */
@@ -61,7 +60,6 @@ export interface RunSkills {
 
 const EMPTY: ResolvedSkills = { all: [], autoActivate: [], catalog: [], activatable: new Map() };
 
-/** The run's own pins from `task.metadata.context.skillsActivate`. */
 export const readRunSkillPins = (task: Pick<Task, "metadata">): readonly string[] => {
   const raw = (task.metadata?.context as Record<string, unknown> | undefined)?.[SKILLS_ACTIVATE_CONTEXT_KEY];
   return Array.isArray(raw) ? raw.filter((n): n is string => typeof n === "string" && n.length > 0) : [];
@@ -111,7 +109,6 @@ export const bootstrapSkillActivations = (
   }));
 };
 
-/** Build the record from what the run resolved. Pure. */
 export const buildRunSkillsRecord = (args: {
   readonly roots: readonly string[];
   readonly catalog: readonly SkillRecord[];

@@ -64,7 +64,6 @@ export const subscribeReasoningStreamLogger = (
       "ReasoningStepCompleted",
       (event) => {
         const rawContent = event.thought ?? event.action ?? event.observation ?? "";
-        // Skip events with no displayable content (e.g. prompt-only events when logModelIO is off)
         if (!rawContent) return Effect.void;
         const prefix = event.thought
           ? "┄ [thought]"

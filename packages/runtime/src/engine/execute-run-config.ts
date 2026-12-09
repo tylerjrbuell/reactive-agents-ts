@@ -40,7 +40,6 @@ import { leanModeVerifier } from "../lean-verifier.js";
 import { ORIGIN_CONTEXT_KEY } from "../chat/todo-seed.js";
 import type { RunSkillsRecord } from "./bootstrap/skill-resolve.js";
 
-/** Hard cap on the serialized snapshot (chars). */
 export const RUN_CONFIG_MAX_CHARS = 8 * 1024;
 const LIST_CAP = 50;
 
@@ -48,10 +47,8 @@ const SECRET_ENV_NAME = /KEY|TOKEN|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL/i;
 /** Values recorded verbatim: booleans and numbers. Anything else (paths, free text) records `<set>`. */
 const FLAG_ENV_VALUE = /^(?:true|false|on|off|yes|no|-?\d+(?:\.\d+)?)$/i;
 
-/** The snapshot document. */
 export type RunConfigSnapshot = {
   readonly mechanisms: Readonly<Record<string, unknown>>;
-  /** Resolved tool disclosure, the layer that decided it and the tools-array budget (tool-disclosure.ts). */
   readonly disclosure: ResolvedDisclosure;
   readonly builder: Readonly<Record<string, unknown>>;
   readonly env: Readonly<Record<string, string>>;
@@ -90,13 +87,11 @@ export function readRaEnv(env: NodeJS.ProcessEnv = process.env): Record<string, 
 const names = (xs: readonly string[] | undefined): readonly string[] | undefined =>
   xs === undefined ? undefined : [...xs].sort().slice(0, LIST_CAP);
 
-/** Cap the skills catalog at {@link LIST_CAP} entries, recording the real count when capped. */
 const capSkills = (s: RunSkillsRecord): NonNullable<RunConfigSnapshot["skills"]> =>
   s.catalog.length <= LIST_CAP
     ? s
     : { ...s, catalog: s.catalog.slice(0, LIST_CAP), catalogTotal: s.catalog.length };
 
-/** Drop `undefined` values so absent == not-set and key order stays stable. */
 const defined = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
@@ -209,7 +204,6 @@ export function buildRunConfigSnapshot(args: {
     inputPrefetch: harness.inputPrefetch === true,
     recallFromStart: harness.recallFromStart === true,
     llmRecoveryBudget: llmRecoveryBudgetOf(harness),
-    // The backstop the guard uses: the configured (clamped) one, else the default fraction.
     repetitionBackstop: harness.repetitionBackstop ?? { iterationFraction: DEFAULT_REPETITION_BACKSTOP_FRACTION },
     // The act-time guards switched off, and configured ids that name no guard.
     disabledGuards: harness.disabledGuards ?? [],
@@ -244,9 +238,6 @@ export function buildRunConfigSnapshot(args: {
     grounding: config.grounding?.mode ?? false,
     fabricationGuard: config.fabricationGuard ?? "off",
     stallPolicy: config.stallPolicy !== undefined,
-    // The stall threshold the kernel uses (same rule as turn-guard-operations.ts):
-    // a configured `stallThreshold`, else the long-horizon scaled value, else 4
-    // with a composed controller and 2 without.
     stallThreshold: stallThresholdInForce(
       config.stallPolicy,
       controller?.composed === true,
@@ -332,11 +323,6 @@ export function buildRunConfigSnapshot(args: {
   return { mechanisms, disclosure, builder: slim, env, ...skills, ...resolvedCalibration, truncated: true };
 }
 
-/**
- * Resolve the caller origin for a run: an explicit, valid
- * `task.metadata.context.origin` wins; else a delegated child (parent agent or
- * depth > 0) is `"subagent"`; else `"user"`.
- */
 export function resolveRunOrigin(task: Pick<Task, "metadata">): RunOrigin {
   const ctx = task.metadata?.context as Record<string, unknown> | undefined;
   const explicit = ctx?.[ORIGIN_CONTEXT_KEY];

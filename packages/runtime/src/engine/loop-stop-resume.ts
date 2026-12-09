@@ -56,11 +56,8 @@ export interface ResumeRunOptions {
   readonly newRun?: boolean;
 }
 
-/** What a loop-stop resume runs with. */
 export interface LoopStopResume {
-  /** Codec-serialized resumed state: the `resumeState` of the continued run. */
   readonly stateJson: string;
-  /** The iteration cap for the continued run (`ExecutionContext.maxIterations`). */
   readonly maxIterations: number;
 }
 
@@ -72,7 +69,6 @@ const readState = (stateJson: string): KernelState | undefined => {
   }
 };
 
-/** The loop-stop record of a serialized state, when it ended by a loop guard. */
 export const loopStopOfState = (stateJson: string): LoopStopRecord | undefined => {
   if (!stateJson.includes("loopStop") && !stateJson.includes("loop_")) return undefined;
   const state = readState(stateJson);
@@ -129,12 +125,10 @@ export const tapLoopStop = (controller: RunControllerLike | undefined): (() => L
   return () => (last === undefined ? undefined : loopStopOfState(last));
 };
 
-/** True for a plain loop-stop record (the shape the kernel relays; a malformed value is dropped). */
 const isLoopStopRecord = (v: unknown): v is LoopStopRecord =>
   typeof v === "object" && v !== null && typeof Reflect.get(v, "reason") === "string" && typeof Reflect.get(v, "iteration") === "number" &&
   Array.isArray(Reflect.get(v, "toolsDone")) && Array.isArray(Reflect.get(v, "unfinished"));
 
-/** The stop record a strategy relayed on `result.metadata.extensions.loopStop`, when well formed. */
 export const loopStopOfResult = (result: Pick<AgentResult, "metadata">): LoopStopRecord | undefined => {
   const raw = result.metadata?.extensions?.["loopStop"];
   return isLoopStopRecord(raw) ? raw : undefined;

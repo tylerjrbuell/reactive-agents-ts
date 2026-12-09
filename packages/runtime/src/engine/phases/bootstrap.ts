@@ -26,7 +26,6 @@ export const bootstrap: Phase = {
 
   run: (ctx, _deps) =>
     Effect.gen(function* () {
-      // A hosted provider with no key fails here, before any model call.
       yield* requireProviderKey;
 
       const memoryContext = yield* Effect.serviceOption(MemoryServiceTag).pipe(

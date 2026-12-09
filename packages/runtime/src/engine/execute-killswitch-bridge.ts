@@ -23,7 +23,6 @@ import {
 } from "./phases/agent-loop/behavioral-contract-bridge.js";
 import type { EbLike } from "./runtime-context.js";
 
-/** Resolved value type of the guardrails KillSwitchService tag. */
 export type KillSwitchValue = Context.Tag.Service<typeof KillSwitchService>;
 
 export interface ContractKillSwitchDeps {
@@ -66,7 +65,6 @@ export const resolveContractAndKillSwitch = (
       ? mergeBehavioralContractIntoConfig(config, activeBehavioralContract)
       : config;
 
-    // ── Acquire KillSwitchService optionally ──
     const ksOpt = config.enableKillSwitch || activeBehavioralContract?.maxToolCalls != null
       ? yield* Effect.serviceOption(KillSwitchService).pipe(
           Effect.catchAll(() => Effect.succeed({ _tag: "None" as const })),

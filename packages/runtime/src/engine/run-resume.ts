@@ -65,7 +65,6 @@ const openTodoGuidance = (state: KernelState): string | undefined => {
   );
 };
 
-/** True for the stops a person asked for. */
 const isUserStop = (kind: RunStopKind | undefined): boolean => kind === "user-paused" || kind === "user-stopped";
 
 /**

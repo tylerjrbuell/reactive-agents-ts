@@ -29,7 +29,6 @@ import {
   STRATEGY_RESULT_FAILED_MARKER,
 } from "./finalize/status-authority.js";
 
-/** Shape of the reasoning result stored in ctx.metadata.reasoningResult. */
 type ReasoningResultLike = ExecutionContext["metadata"]["reasoningResult"];
 
 export interface SuccessInvariantsDeps {

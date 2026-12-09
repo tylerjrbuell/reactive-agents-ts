@@ -33,7 +33,6 @@ import type { ResultVerificationOutcome } from "./finalize/result-verification.j
 import type { TraceLinkage } from "./finalize/trace-linkage.js";
 import type { EntropyLogEntry, EvidenceTally, ToolCallEntry } from "./execute-event-collectors.js";
 
-/** Shape of the reasoning result stored in ctx.metadata.reasoningResult. */
 type ReasoningResultLike = ExecutionContext["metadata"]["reasoningResult"];
 
 export interface ResultAssemblyDeps {
@@ -164,7 +163,6 @@ export function assembleTaskResult(
       // A mid-run kernel switch is invisible on ctx.selectedStrategy (the
       // strategy result names the entry strategy); report the switch target.
       strategyUsed: readStrategySwitchedTo(ctx.metadata) ?? ctx.selectedStrategy,
-      // Every switch of the run, in order (absent when it never switched).
       ...(() => {
         const switches = readStrategySwitches(ctx.metadata);
         return switches.length > 0 ? ({ strategySwitches: switches } as Record<string, unknown>) : {};

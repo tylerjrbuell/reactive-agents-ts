@@ -1,5 +1,3 @@
-// File: src/engine/run-budget-arm.ts
-//
 // Issue #232 Gap 2 — arm ONE run-scoped spend meter around the WHOLE run.
 //
 // `ReasoningService.execute` used to create a meter per execution, so the meter
@@ -146,7 +144,6 @@ export interface SettledRunSplit {
   readonly costComplete?: false;
 }
 
-/** ctx.metadata key `settleRunSpend` writes and {@link readSettledRunSplit} reads. */
 const SETTLED_SPLIT_KEY = "settledRunSplit";
 
 const splitOf = (meter: RunBudgetMeter): SettledRunSplit => ({

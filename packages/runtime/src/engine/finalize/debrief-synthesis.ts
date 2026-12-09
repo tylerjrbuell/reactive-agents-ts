@@ -43,9 +43,6 @@ import { deriveFailureCause } from "./failure-cause.js";
 import { isPausedResult } from "./run-finalize.js";
 import { NO_SYNTHESIS_COST, synthesisCostOf, type DebriefFiberValue } from "./run-cost.js";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-/** Shape of the reasoning result stored in ctx.metadata.reasoningResult. */
 type RrLike =
   | {
       output?: unknown;
@@ -124,8 +121,6 @@ export interface DebriefSynthesisResult {
   readonly debriefTokensUsed: number;
 }
 
-// ─── prepareDebrief (cheap, critical-path) ──────────────────────────────────────
-
 /**
  * Compute the deterministic debrief signals + fallback. No LLM call. Emits
  * FinalAnswerProduced (needed for streaming consumers). Cheap enough to stay on
@@ -137,7 +132,6 @@ export const prepareDebrief = (
   const { ctx, task, config, eb, rr, terminatedByRaw, sanitizedOutput, outputForSuccess, hasSubstantiveOutput, toolCallLog, rationaleLog, executionSucceeded } = deps;
 
   return Effect.gen(function* () {
-    // Publish FinalAnswerProduced event when final-answer tool is called
     if (terminatedByRaw === "final_answer_tool" && eb) {
       const capture = rr?.metadata?.finalAnswerCapture as { output?: unknown } | undefined;
       const rawAnswer = capture?.output ?? sanitizedOutput ?? "";
@@ -172,7 +166,6 @@ export const prepareDebrief = (
       }),
     );
 
-    // Collect errors from tool call log + reasoning step observations
     const errorsFromLoop: string[] = [];
     for (const tc of toolCallLog) {
       if (!tc.success) errorsFromLoop.push(`Tool ${tc.toolName} failed`);
@@ -275,8 +268,6 @@ export const prepareDebrief = (
   });
 };
 
-// ─── finalizeDebriefBackground (expensive, forkable) ────────────────────────────
-
 /**
  * Produce the FINAL debrief — the LLM-synthesized rich version when warranted,
  * else the deterministic fallback — then emit DebriefCompleted and persist to
@@ -292,7 +283,6 @@ export const finalizeDebriefBackground = (
 ): Effect.Effect<DebriefFiberValue, never> => {
   const { ctx, task, eb, terminatedByRaw, sanitizedOutput } = deps;
   const { debriefInput, fallbackDebrief, shouldFinalize, shouldSynthesizeLLM } = prepared;
-  // No debrief LLM call: nothing to add to the run's cost.
   const noCall: DebriefFiberValue = { debrief: fallbackDebrief, tokensUsed: 0, synthesisCost: NO_SYNTHESIS_COST };
 
   return Effect.gen(function* () {
@@ -348,7 +338,6 @@ export const finalizeDebriefBackground = (
         );
     }
 
-    // Persist debrief if DebriefStoreService is available
     if (debrief !== undefined) {
       yield* Effect.serviceOption(DebriefStoreService).pipe(
         Effect.flatMap((storeOpt) => {
@@ -387,8 +376,6 @@ export const finalizeDebriefBackground = (
     return debriefAndTokens;
   });
 };
-
-// ─── synthesizeAndStoreDebrief (sequential composition — awaited) ────────────────
 
 /**
  * Original awaited composition: prepare then finalize, in sequence. Preserved

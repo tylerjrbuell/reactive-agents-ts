@@ -4,7 +4,6 @@ import type { AgentEvent, ChecklistGroup, ChecklistSnapshot } from "@reactive-ag
 import type { AgentStreamEvent } from "../stream-types.js";
 import type { EbLike } from "./runtime-context.js";
 
-/** Project a checklist snapshot onto the public stream shape. */
 export function toChecklistStreamEvent(snapshot: ChecklistSnapshot, iteration: number): AgentStreamEvent {
   return { _tag: "ChecklistUpdated", checklist: snapshot, iteration };
 }

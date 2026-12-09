@@ -46,13 +46,10 @@ import type { ReactiveAgentsConfig } from "../../types.js";
 export interface ResultVerificationArgs {
   readonly config: ReactiveAgentsConfig;
   readonly taskId: string;
-  /** The task text the user asked for. */
   readonly task: string;
-  /** The answer as it will ship. */
   readonly output: string;
   /** Did the run succeed (pre-verification)? */
   readonly success: boolean;
-  /** The run's full step ledger — the evidence corpus. */
   readonly steps: readonly ReasoningStep[];
   /** Tool names actually used (substantive + meta). */
   readonly toolsUsed: ReadonlySet<string>;

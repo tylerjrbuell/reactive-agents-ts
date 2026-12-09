@@ -20,7 +20,6 @@
 import { redactInlineMedia } from "@reactive-agents/core";
 import type { ExecutionContext } from "../types.js";
 
-/** One step as carried on `ExecutionContext.metadata.reasoningSteps`. */
 export type ExportableStep = NonNullable<ExecutionContext["metadata"]["reasoningSteps"]>[number];
 
 /** The step's `metadata.contentParts`, when present as an array. Typed `unknown` at this boundary. */
@@ -31,7 +30,6 @@ const contentPartsOf = (step: ExportableStep): readonly unknown[] | undefined =>
   return Array.isArray(parts) ? parts : undefined;
 };
 
-/** One step with its inline media parts stubbed, or the same step when it has none. */
 const exportableStep = (step: ExportableStep): ExportableStep => {
   const parts = contentPartsOf(step);
   if (parts === undefined) return step;

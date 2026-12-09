@@ -11,13 +11,11 @@
 import type { RunController } from "../run-controller.js";
 import type { SteeringReceipt } from "./steering-queue.js";
 
-/** The live, steerable runs of one agent. */
 export interface SteerableRuns {
   /** Track a live run under `ids`; returns its (idempotent) release. */
   readonly register: (ids: readonly string[], controller: RunController) => () => void;
   /** Queue `text` onto the live run `runId`; `{ accepted: false, reason: "no-live-run" }` when there is none. */
   readonly steer: (runId: string, text: string) => SteeringReceipt;
-  /** Ids of the runs live now. */
   readonly ids: () => readonly string[];
 }
 

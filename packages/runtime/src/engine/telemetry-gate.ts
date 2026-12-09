@@ -17,16 +17,11 @@
  */
 import { telemetryOptedOut } from "@reactive-agents/reactive-intelligence";
 
-/** `REACTIVE_AGENTS_TELEMETRY=1|true` (case-insensitive) opts the process in. */
 export function telemetryOptedInByEnv(): boolean {
   const v = process.env["REACTIVE_AGENTS_TELEMETRY"]?.toLowerCase();
   return v === "1" || v === "true";
 }
 
-/**
- * The explicit `telemetry` setting from the RI options: `true`/`false` when
- * the caller set it, `undefined` when they did not.
- */
 function explicitTelemetrySetting(telemetryCfg: unknown): boolean | undefined {
   if (typeof telemetryCfg === "boolean") return telemetryCfg;
   if (typeof telemetryCfg === "object" && telemetryCfg !== null) {
@@ -53,7 +48,6 @@ export function isRunTelemetryEnabled(riOptions: unknown): boolean {
   return telemetryOptedInByEnv();
 }
 
-/** The custom reports endpoint from `telemetry: { endpoint }`, if any. */
 export function telemetryEndpoint(riOptions: unknown): string | undefined {
   if (typeof riOptions !== "object" || riOptions === null) return undefined;
   const telemetryCfg = (riOptions as Record<string, unknown>)["telemetry"];

@@ -90,12 +90,9 @@ export const emitCompletionObservability = (
       ).pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/execute-completion-obs.ts:67", tag: errorTag(err) })));
     }
 
-    // Calibration provenance (Task 21)
     if (obs && resolvedCalibration) {
       try {
         const modelId = String(ctx.selectedModel ?? config.defaultModel ?? "unknown");
-        // True sources from the resolver's per-field provenance (not a guess
-        // from the presence of local observations).
         const sources = provenanceSourcesOf(calibrationResolution);
         const localSamples = sources.includes("local")
           ? loadObservations(modelId, { baseDir: process.env["REACTIVE_AGENTS_OBSERVATIONS_DIR"] }).sampleCount
@@ -116,7 +113,6 @@ export const emitCompletionObservability = (
       }
     }
 
-    // Record final metrics for dashboard
     if (obs) {
       yield* obs.setGauge("execution.tokens_used", ctx.tokensUsed, { taskId: ctx.taskId })
         .pipe(Effect.catchAll((err) => emitErrorSwallowed({ site: "runtime/src/engine/execute-completion-obs.ts:97", tag: errorTag(err) })));

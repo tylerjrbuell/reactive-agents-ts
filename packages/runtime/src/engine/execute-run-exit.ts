@@ -20,7 +20,6 @@ import { withInFlightLlmTracking } from "./llm-in-flight.js";
 
 const ERROR_CAP = 200;
 
-/** Classify a failed exit. Interrupt-only ⇒ `interrupt`; typed failure ⇒ `failure`; else `defect`. */
 export function classifyAbort(cause: Cause.Cause<unknown>): RunAbortCause {
   if (Cause.isInterruptedOnly(cause)) return "interrupt";
   return Option.isSome(Cause.failureOption(cause)) ? "failure" : "defect";

@@ -81,7 +81,6 @@ const unconsumedSteeringField = (controller: RunControllerLike | undefined) => {
 /** Max chars of a tool result/error forwarded on the public stream (full output stays in traces). */
 const TOOL_RESULT_STREAM_CAP = 8_000;
 
-/** Parse a persisted interaction schemaJson into an unknown value; empty object on parse failure. */
 const safeParseSchema = (schemaJson: string): unknown => {
   try {
     return JSON.parse(schemaJson);
@@ -90,13 +89,11 @@ const safeParseSchema = (schemaJson: string): unknown => {
   }
 };
 
-/** `{ questions }` when the persisted schema is a structured call's; `{}` for a legacy schema. */
 const questionsField = (schemaJson: string) => {
   const questions = questionsOfSchema(safeParseSchema(schemaJson));
   return questions !== undefined ? { questions } : {};
 };
 
-/** Persist a paused run: status → awaiting-approval + a pending approval row. */
 const persistApprovalPause = (params: {
   runStoreLayer: Layer.Layer<RunStoreService>;
   runId: string;
@@ -175,7 +172,6 @@ export interface ExecuteStreamOptions extends DiscoveredToolsOption {
   workspace?: string;
 }
 
-/** The `executeStream` method's signature. */
 export type ExecuteStreamFn = (
   task: Task,
   options?: ExecuteStreamOptions,
@@ -215,7 +211,6 @@ export const makeExecuteStream =
         Effect.catchAll(() => Effect.succeed({ _tag: "None" as const })),
       );
       const eb: EbLike | null = ebOpt._tag === "Some" ? (ebOpt.value as EbLike) : null;
-      // An aborted stream's terminal bus event (stream-abort-terminal.ts).
       const runTerminal = eb ? yield* watchRunTerminal(eb, String(task.id), config.agentId): undefined;
 
       if (eb) {
@@ -348,7 +343,6 @@ export const makeExecuteStream =
           ...(e.args !== undefined ? { args: e.args } : {}),
         }));
 
-        // How each structured-output extraction got its value (or why not).
         yield* subscribe("StructuredOutputReported", "StructuredOutputReported", (e) => ({
           _tag: "StructuredOutputReported",
           taskId: String(e.taskId ?? ""),
@@ -483,7 +477,6 @@ export const makeExecuteStream =
         const dbPath = join(dir, "runs.db");
         const checkpointEvery = config.durableRuns.checkpointEvery ?? 1;
         const runStoreLayer = RunStoreLive(dbPath);
-        // Stable-ish run id: content hash of agent + task + start time.
         const runId = hash(`${agentId}:${String(task.id)}:${startMs}`).toString(36);
         const runTaskText = String((task.input as { question?: unknown })?.question ?? task.id);
         runStoreCtx = { runId, runStoreLayer };
@@ -535,7 +528,6 @@ export const makeExecuteStream =
         }
       }
 
-      // Steerable from here: reachable by task id and, for a durable run, by its run id.
       if (options?.runController instanceof RunController && options.steerableRuns !== undefined) {
         const releaseSteer = options.steerableRuns.register(
           [String(task.id), ...(runStoreCtx !== undefined ? [runStoreCtx.runId] : [])],
@@ -553,11 +545,8 @@ export const makeExecuteStream =
         // run scope, before StreamCompleted is offered (so the next turn sees them).
         Effect.onExit(reportCarriedTools(options?.onDiscoveredTools)),
         Effect.tap((taskResult) => {
-          // Durable HITL: detect if the run paused for approval.
           const gate = (taskResult as { awaitingApprovalFor?: { gateId: string; toolName: string; args: unknown } }).awaitingApprovalFor;
           const paused = gate !== undefined && runStoreCtx !== undefined;
-          // Agentic-UI interaction rail (Task 10): mirror the approval pause
-          // detection above for `request_user_input`.
           const interaction = (taskResult as { awaitingInteractionFor?: { interactionId: string; kind: string; prompt: string; schemaJson: string } }).awaitingInteractionFor;
           const pausedInteraction = interaction !== undefined && runStoreCtx !== undefined;
 
@@ -598,8 +587,6 @@ export const makeExecuteStream =
                 ...(config.requiredTools?.tools ? { requiredTools: config.requiredTools.tools } : {}),
                 ...(config.taskContract !== undefined ? { taskContract: config.taskContract } : {}),
                 ...(readPosture(task) === "plan" ? { posture: "plan" as const } : {}),
-                // Single shared source with the non-streaming site — see
-                // deriveReceiptModelId's JSDoc (builder/helpers.ts).
                 modelId: deriveReceiptModelId(config.defaultModel, config.provider),
                 now: Date.now(),
               });
@@ -610,11 +597,6 @@ export const makeExecuteStream =
               tokensUsed: 0,
               stepsCount: 0,
             };
-          // Same projection `reactive-agent.ts`'s run() applies to
-          // AgentResultMetadata.toolCalls — the stream path never derived
-          // this before (task 4, wire-or-delete hardening wave), so a
-          // streamed tool-loop run collected with `metadata.toolCalls`
-          // undefined even though tools ran.
           const derivedStreamToolCalls = deriveMetadataToolCalls(
             (baseMetadata as { reasoningSteps?: ReadonlyArray<{ type: string; metadata?: Record<string, unknown> }> })
               .reasoningSteps,
@@ -847,7 +829,6 @@ export const makeExecuteStream =
         Effect.tap(() => runTerminal?.settle ?? Effect.void),
         Effect.ensuring(runTerminal?.release ?? Effect.void),
         Effect.ensuring(Effect.sync(() => { releaseActive(); unbindSteering(); })),
-        // The run is over: background sub-agents it started are interrupted (child-agents.ts).
         Effect.ensuring(runChildren.close()),
         Effect.forkDaemon,
       );
@@ -900,7 +881,6 @@ export const makeExecuteStream =
         }
       }
 
-      // Stream reads from queue, stops after terminal event.
       return EStream.unfoldEffect(false as boolean, (done) => {
         if (done) return Effect.succeed(Option.none());
         return Queue.take(queue).pipe(
