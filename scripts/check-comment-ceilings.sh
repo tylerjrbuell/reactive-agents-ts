@@ -76,7 +76,7 @@ COMMENT_BASELINE=(
   "packages/reasoning/src/kernel/loop/runner-helpers/tier-guards.ts:9"
   "packages/reasoning/src/kernel/loop/runner-helpers/tool-substitution.ts:5"
   "packages/reasoning/src/kernel/loop/runner-output-quality-gate.ts:69"
-  "packages/reasoning/src/kernel/loop/runner-post-loop-deliverable.ts:103"
+  "packages/reasoning/src/kernel/loop/runner-post-loop-deliverable.ts:101"
   "packages/reasoning/src/kernel/loop/runner-resume-reentry.ts:55"
   "packages/reasoning/src/kernel/loop/runner-terminal-verify-gate.ts:179"
   "packages/reasoning/src/kernel/loop/runner.ts:285"

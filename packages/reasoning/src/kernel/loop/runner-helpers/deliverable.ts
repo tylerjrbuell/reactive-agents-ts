@@ -241,24 +241,18 @@ export function passthroughOutputDeliverable(output: string | null): Deliverable
 }
 
 /**
- * The SINGLE writer of `state.output` for the harness-assembly paths. Sets
- * `output = deliverableToContent(d)` via `transitionState`.
+ * The sole writer of a non-empty `KernelState.output`: sets
+ * `output = deliverableToContent(d)` and stamps `meta.deliverableProvenance`.
+ * Its only siblings are {@link commitAbstention} and {@link commitNoAnswer},
+ * which write an EMPTY output. Every other `transitionState` patch may only
+ * clear it (`output: null`); `seam-output-writers.test.ts` pins this over
+ * `packages/reasoning/src`. `terminate()` reaches output only through these
+ * three.
  *
- * Provenance is carried by the `terminatedBy` reason (see
- * {@link deliverableTerminationReason}), which the post-loop promotion stamps.
- * A dedicated typed `meta.deliverableSource` field was intentionally NOT added
- * here: that requires editing `kernel-state.ts`, which is P1 mission 2B
- * territory (and outside this mission's authority paths).
- *
- * Callers that also need to set `terminatedBy`/`previousTerminatedBy` (the
- * post-loop promotion at runner.ts:501) pass them via `extraMeta`; callers
- * that already own `terminatedBy` (the runner.ts:524 fallback) pass nothing so
- * their reason is never clobbered.
- *
- * NOTE: this is NOT yet the kernel-wide single writer — the `terminate()`-based
- * paths (stall-deliverable.ts, loop-resolution.ts) still write output through
- * `terminate()`. Routing those is P1 mission 2B. This writer owns the two
- * direct-`transitionState({output})` paths in runner.ts.
+ * Callers that also need `terminatedBy`/`previousTerminatedBy` pass them via
+ * `extraMeta`; callers that already own `terminatedBy` pass nothing, so their
+ * reason is never clobbered. Provenance as a termination reason is derived by
+ * {@link deliverableTerminationReason}.
  */
 export function commitDeliverable(
   state: KernelState,

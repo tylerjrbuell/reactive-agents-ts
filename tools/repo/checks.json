@@ -452,6 +452,19 @@
       "reviewBy": "2027-03-09"
     },
     {
+      "id": "check-output-writers",
+      "script": "scripts/check-output-writers.sh",
+      "scope": [
+        "packages/reasoning/src/**",
+        "scripts/check-output-writers.sh"
+      ],
+      "stages": [
+        "ci"
+      ],
+      "owner": "kernel-warden",
+      "reviewBy": "2027-03-09"
+    },
+    {
       "id": "check-type-escape-hatches",
       "script": "scripts/check-type-escape-hatches.sh",
       "scope": [

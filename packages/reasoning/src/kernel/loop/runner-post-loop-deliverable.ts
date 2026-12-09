@@ -168,8 +168,6 @@ export function applyNonFinalAnswerDeliverable(args: {
       if (artifactCount > 0) {
         const previousTerminatedBy = state.meta.terminatedBy;
         const deliverable = assembleDeliverable(state);
-        // Single-writer: commitDeliverable owns state.output; we hand it the
-        // terminatedBy promotion to stamp alongside (Sprint-1 P1 mission 2A).
         state = commitDeliverable(state, deliverable, {
           terminatedBy: deliverableTerminationReason(deliverable),
           previousTerminatedBy,
