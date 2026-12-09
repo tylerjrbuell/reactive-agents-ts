@@ -323,15 +323,7 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       // per-iter LOCALS (not KernelState); Phase 2 decides persistence
       // shape after the migration of upstream recall (engine/bootstrap)
       // through this seam.
-      const { iterRecallContext, iterRecallSkills } = yield* runPerIterRecall({ state: t.state });
-      // Phase 1 leaves iterRecallContext / iterRecallSkills unused beyond
-      // capture — strategies still consume `input.priorContext` /
-      // `input.briefResolvedSkills` as today. Phase 2 (runtime-warden) will
-      // either merge these into the prompt directly or expose via a new
-      // KernelState field once the upstream `engine/bootstrap` recall is
-      // migrated through this seam.
-      void iterRecallContext;
-      void iterRecallSkills;
+      yield* runPerIterRecall({ state: t.state });
       return NEXT;
     }),
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import { Effect } from "effect";
-import { executeReActKernel, reactKernel, detectCompletionGaps } from "../../../src/kernel/loop/react-kernel.js";
+import { executeReActKernel, reactKernel } from "../../../src/kernel/loop/react-kernel.js";
 import { TestLLMServiceLayer } from "@reactive-agents/llm-provider";
 import {
   initialKernelState,
@@ -10,7 +10,7 @@ import {
   type KernelState,
 } from "../../../src/kernel/state/kernel-state.js";
 import { CONTEXT_PROFILES } from "../../../src/context/context-profile.js";
-import { createToolCallResolver, TextParseDriver } from "@reactive-agents/tools";
+import { createToolCallResolver, TextParseDriver, detectCompletionGaps } from "@reactive-agents/tools";
 
 describe("executeReActKernel", () => {
   it("produces a final answer for a simple task (no tools)", async () => {

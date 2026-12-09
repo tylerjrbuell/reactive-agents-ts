@@ -17,13 +17,7 @@ import { Effect, Option } from "effect";
 import type { ReasoningStep } from "../../types/index.js";
 import { ExecutionError } from "../../errors/errors.js";
 import { LLMService } from "@reactive-agents/llm-provider";
-import {
-  detectCompletionGaps,
-  type FinalAnswerCapture,
-} from "@reactive-agents/tools";
-
-// Re-export for test and consumer backward compatibility
-export { detectCompletionGaps } from "@reactive-agents/tools";
+import { type FinalAnswerCapture } from "@reactive-agents/tools";
 
 import { runKernel } from "./runner.js";
 import {
