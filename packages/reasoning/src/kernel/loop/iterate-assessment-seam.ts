@@ -42,7 +42,6 @@ import { transitionState, type KernelState } from "../../kernel/state/kernel-sta
 import { contributeGuidance } from "../state/guidance-channel.js";
 import type { HorizonProfile } from "./runner-helpers/horizon-profile.js";
 
-/** The budget input assess() reads, from live state (one shape for every read). */
 function passBudget(state: KernelState, currentOptions: KernelRunOptions): Parameters<typeof assess>[2] {
   const limits = state.meta.budgetLimits;
   return {
@@ -55,7 +54,6 @@ function passBudget(state: KernelState, currentOptions: KernelRunOptions): Param
   };
 }
 
-/** Assess + record + emit for one pass (former lines 504-550). */
 export function assessAndRecordPass(args: {
   state: KernelState;
   readonly contract: RunContract;
@@ -113,10 +111,6 @@ function workRemaining(assessment: RunAssessment): boolean {
   return assessment.phase !== "synthesize" && assessment.phase !== "verify";
 }
 
-/**
- * W4.1 (e) — evidence-staleness iterations of one assessment: its ledger-derived
- * `health.iterationsSinceEvidence`, gated to the working phases.
- */
 export function staleIterationsOf(assessment: RunAssessment): number {
   return workRemaining(assessment) ? assessment.health.iterationsSinceEvidence : 0;
 }

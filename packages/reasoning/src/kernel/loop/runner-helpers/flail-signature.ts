@@ -1,4 +1,3 @@
-// File: src/kernel/loop/runner-helpers/flail-signature.ts
 //
 // The FLAIL discriminator for the default-on zero-evidence stand-down
 // (W4-live fix rounds 1+2). The stand-down's raw signal — "N iterations with no

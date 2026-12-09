@@ -91,8 +91,6 @@ export function handleDispatcherEarlyStop(args: {
         // denied, and on accept hands finalization to the Arbitrator below
         // (the verdict oracle keeps owning this exit's terminal verdict).
         const arbitrate = (s: KernelState) =>
-          // WS-3 Phase 5b — emit BudgetSignal + arbitrate in a single call
-          // colocated at the Decide capability boundary (invariant 10).
           arbitrateAndApplyWithBudgetEmit({
             state: s,
             intent: {

@@ -1,4 +1,3 @@
-// File: src/kernel/loop/strict-call-budget.ts
 /**
  * The strict cost ceiling's per-call verdict (`.withBudget({ costLimit, strict: true })`).
  *
@@ -38,10 +37,8 @@ export interface StrictCallRates {
   readonly outputPerMillion: number;
 }
 
-/** What {@link strictCallVerdict} reads. */
 export interface StrictCallArgs {
   readonly costLimit: number;
-  /** Run spend so far, USD. */
   readonly spendUsd: number;
   /** `false` once any earlier call had no known price: `spendUsd` is then a lower bound. */
   readonly spendComplete: boolean;
@@ -53,7 +50,6 @@ export interface StrictCallArgs {
   readonly rates: StrictCallRates | undefined;
 }
 
-/** The verdict for one call. */
 export type StrictCallVerdict =
   | { readonly kind: "fits"; readonly worstCaseUsd: number }
   | {
@@ -79,7 +75,6 @@ export interface StrictBudgetRefusal {
   readonly projectedUsd?: number;
 }
 
-/** The refusal a non-sending verdict stands for; `undefined` when the call may go. */
 export function refusalOfVerdict(verdict: StrictCallVerdict, costLimit: number): StrictBudgetRefusal | undefined {
   if (verdict.kind === "nothing-fits") return { reason: "nothing-fits", costLimit, projectedUsd: verdict.projectedUsd };
   if (verdict.kind === "unknown-price") {
@@ -90,11 +85,9 @@ export function refusalOfVerdict(verdict: StrictCallVerdict, costLimit: number):
 
 const PER_MILLION = 1_000_000;
 
-/** Price one call's worst case. */
 const worstCase = (inputTokens: number, maxTokens: number, rates: StrictCallRates): number =>
   (inputTokens * rates.inputPerMillion + maxTokens * rates.outputPerMillion) / PER_MILLION;
 
-/** Decide one call against the remaining cost allowance. Pure. */
 export function strictCallVerdict(args: StrictCallArgs): StrictCallVerdict {
   const { rates, costLimit, spendUsd, requestedMaxTokens } = args;
   if (rates === undefined) return { kind: "unknown-price", reason: "model" };

@@ -53,7 +53,6 @@ export function runAutoCheckpointStep(args: {
   });
 }
 
-/** Decide + stamp this pass's execution lane (gather vs synthesize). */
 export function applyExecutionLane(args: {
   state: KernelState;
   readonly currentInput: KernelInput;
@@ -61,7 +60,6 @@ export function applyExecutionLane(args: {
   let state = args.state;
   const { currentInput } = args;
 
-      // ── Lane controller (gather vs synthesize) ───────────────────────────
       const laneDecision = decideExecutionLane({
         requiredTools: currentInput.requiredTools ?? [],
         requiredToolQuantities: currentInput.requiredToolQuantities,

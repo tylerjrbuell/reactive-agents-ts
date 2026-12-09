@@ -71,11 +71,6 @@ export type TerminateOptions = {
   readonly rationale?: Rationale;
 };
 
-// Sprint-1 A4 (2026-06-02): RA_POST_CONDITIONS flag deleted. Terminal
-// post-condition verification is unconditional — closes the false-success
-// hole at the imperative gateway. Aligns with canonical-harness-core
-// part 4 (state-grounded verification as success authority).
-
 /**
  * Terminal PostCondition hard-stop — the success authority at the single-owner
  * imperative gateway (the brief's "verifier.ts + terminate.ts" wiring).
@@ -142,8 +137,6 @@ function applyTerminalPostConditionGate(
     opts.extraMeta?.deliverableDecision?.exitGate?.gateDecision === "handoff"
   )
     return null;
-  // Widened with the contract's per-item deliverables (declared-deliverables.ts)
-  // — the SAME set the Arbitrator's steer gate reads.
   const conditions = deliveryConditions(state.meta);
   if (!conditions || conditions.length === 0) return null;
 

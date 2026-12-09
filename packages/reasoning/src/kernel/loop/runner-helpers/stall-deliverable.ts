@@ -54,7 +54,6 @@ import { guardEvidence } from "../../../kernel/utils/guard-evidence.js";
 import { getToolFailureRecovery, steerRecoveryDecision } from "./recovery-steering.js";
 import { toolRecoveryTarget } from "../../state/tool-recovery.js";
 
-/** Outcome of the stall / harness-deliverable phase-step. */
 export type StallOutcome = "break" | "next" | "proceed";
 
 /**
@@ -131,9 +130,7 @@ export interface StallStepArgs {
   readonly missingRequiredByCount: readonly string[];
   /** Whether the stall guard is eligible to fire this iteration. */
   readonly stallTriggered: boolean;
-  /** Total deliverable artifacts seen this iteration. */
   readonly totalArtifacts: number;
-  /** Consecutive stalled-iteration count (for the delivery log message). */
   readonly consecutiveStalled: number;
   /** The live stalled-iteration threshold (trace evidence only). */
   readonly stallThreshold?: number;
@@ -205,7 +202,6 @@ export function runStallDeliverableStep(
     });
 
     if (!stallTriggered) return proceed();
-    // Plan 9 2a: the meta churn this streak held (not counted) — trace evidence.
     const metaCallsExcluded = metaCallsSinceLastCandidate(state);
 
     if (missingRequiredByCount.length > 0) {
@@ -218,8 +214,6 @@ export function runStallDeliverableStep(
       // (deliver-or-fail) instead of burning iterations up to the full cap.
       // Counters persist across iterations via state.meta (no carrier change).
       const policy = { ...DEFAULT_STALL_POLICY, ...(currentInput.stallPolicy ?? {}) };
-      // A2 — resolve the effective ignored-nudge tolerance. Precedence:
-      // explicit user stallPolicy > long-horizon scaled value > default (2).
       const ignoredNudgeTolerance =
         currentInput.stallPolicy?.ignoredNudgeTolerance ??
         args.horizonIgnoredNudgeTolerance ??
@@ -239,7 +233,6 @@ export function runStallDeliverableStep(
       const fastEscalate = consecutiveIgnoredNudges >= ignoredNudgeTolerance;
 
       if (requiredToolNudgeCount > maxRequiredToolNudges || fastEscalate) {
-        // Decision provenance: the counter that tripped vs its live threshold.
         const nudgeEvidence = fastEscalate
           ? guardEvidence("consecutiveIgnoredNudges", consecutiveIgnoredNudges, ignoredNudgeTolerance)
           : guardEvidence("requiredToolNudgeCount", requiredToolNudgeCount, maxRequiredToolNudges);
@@ -286,7 +279,6 @@ export function runStallDeliverableStep(
         state = gated.state;
         return { outcome: "break", exit: gated, state, requiredToolNudgeCount, failureRecoveryRedirects };
       }
-      // ── Nudge content escalation (StallPolicy C) ─────────────────────────
       const guidance = buildRequiredToolNudge(
         missingRequiredByCount,
         requiredToolNudgeCount,
@@ -336,8 +328,6 @@ export function runStallDeliverableStep(
 
     if (shouldNudgeRecovery) {
       failureRecoveryRedirects++;
-      // One recovery decision per turn (state/tool-recovery.ts), folded with
-      // the RI controller's redirect when it fired this turn.
       const decision = steerRecoveryDecision(state, recovery, failureRecoveryRedirects, maxFailureRecoveryRedirects, "stall");
       const guidance = decision.text;
 

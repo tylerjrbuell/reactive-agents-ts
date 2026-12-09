@@ -1,4 +1,3 @@
-// File: src/kernel/loop/iterate-compute-offload-seam.ts
 //
 // Compute offload guidance (harness switch `computeOffload`, default OFF).
 //
@@ -33,7 +32,6 @@ declare module "../state/kernel-state.js" {
   }
 }
 
-/** True when a successful observation came from a tool that read data (not a meta, write, pseudo or compute tool). */
 function readData(state: KernelState): boolean {
   return state.steps.some((s) => {
     if (s.type !== "observation" || s.metadata?.frameworkInstrumentation === GUARD_OBSERVATION_TAG) return false;
@@ -44,7 +42,6 @@ function readData(state: KernelState): boolean {
   });
 }
 
-/** True when a `code-execute` call has already succeeded in this run. */
 function computed(state: KernelState): boolean {
   return state.steps.some(
     (s) => s.type === "observation" && s.metadata?.observationResult?.toolName === COMPUTE_TOOL && s.metadata.observationResult.success === true,

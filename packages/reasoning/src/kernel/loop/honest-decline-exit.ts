@@ -1,4 +1,3 @@
-// File: src/kernel/loop/honest-decline-exit.ts
 /**
  * An honest decline is not a failure (measurement overhaul Phase 0 item 0.4).
  *
@@ -134,7 +133,6 @@ function neverSucceededAmong(state: KernelState, missing: readonly string[]): re
   for (const tool of missing) {
     const mine = outcomes.filter((o) => o.toolName === tool);
     if (mine.some((o) => o.success)) return undefined;
-    // A permanent error class (ENOENT, 404, not found) is final after one call.
     const needed = mine.length >= 1 && failedWithPermanentError(state, tool) ? 1 : MIN_FAILED_CALLS;
     if (mine.length < needed) return undefined;
   }

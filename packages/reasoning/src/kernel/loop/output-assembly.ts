@@ -71,12 +71,10 @@ export function extractCodeBlocks(text: string): string[] {
   return indented;
 }
 
-/** Check if text contains code blocks. */
 function hasCodeBlocks(text: string): boolean {
   return extractCodeBlocks(text).length > 0;
 }
 
-/** Predicate: is the step framework-internal scaffolding (not a user-output candidate)? */
 function isFrameworkInstrumentation(step: ReasoningStep): boolean {
   return typeof step.metadata?.frameworkInstrumentation === "string" &&
     step.metadata.frameworkInstrumentation.length > 0;
@@ -94,7 +92,6 @@ export function assembleOutput(ctx: OutputAssemblyContext): AssembledOutput {
   const { steps, entropyScores } = ctx;
   const finalAnswer = ctx.finalAnswer;
 
-  // Rule 1: Final answer already has code or is substantial → use as-is
   if (hasCodeBlocks(finalAnswer) || finalAnswer.length > 200) {
     return { text: finalAnswer, codeBlocks: extractCodeBlocks(finalAnswer), sources: ["final_answer"] };
   }
@@ -121,7 +118,6 @@ export function assembleOutput(ctx: OutputAssemblyContext): AssembledOutput {
   }
 
   if (stepsWithCode.length === 0) {
-    // No code found anywhere → use final answer as-is
     return { text: finalAnswer, codeBlocks: [], sources: ["final_answer"] };
   }
 

@@ -1,4 +1,3 @@
-// File: src/kernel/loop/iterate-pass.ts
 /**
  * Per-iteration body of `runKernel()` — lifted from `runner.ts` in WS-6 Phase 4
  * (2026-05-29) so runner.ts can return to "orchestrator only" scope.
@@ -53,33 +52,6 @@
  *      decide → act → verify → reflect → learn) is preserved by the fixed
  *      operation order; extracting a block doesn't change where it runs.
  *
- * HISTORY
- * -------
- *   - WS-6 Phase 2 (2026-05-28): runner.ts 1976 → 1615 via four helper buckets
- *     (tier-guards, deliverable, recovery-steering, state-queries) under
- *     `runner-helpers/`. Phase 2 UpwardReport flagged iteration-block lift as
- *     the highest-leverage remaining reduction.
- *   - WS-6 Phase 4 (2026-05-29): iteration body lifted whole into this file via
- *     a mechanical carrier/sync scaffold (relocation, not decomposition).
- *   - WS-6 CORRECTION 5 (2026-05-29): replaced the scaffold's LOC-theater with
- *     real cohesion — extracted the three F2-named coupling blocks (strategy
- *     switch, stall/deliverable, loop resolution) into named phase-steps with
- *     immutable state threading + explicit counter params. Carrier reduced.
- *   - W4.0 (2026-10-13): single-writer refactor. The 18 manual per-return
- *     `sync()` call sites + the `sync` closure were replaced by a generator
- *     return-protocol: the body is one inner `Effect.gen` returning
- *     `IterationSignal`, and the carrier write-back happens exactly once, after
- *     it settles (unconditional — the inner effect's error channel is `never`).
- *     "Forgot to sync" is now unrepresentable. Behavior byte-identical.
- *   - Plan 9 Phase 4 stage 1 (2026-11-05): the inner body became the ordered
- *     operation list (`turn-operations.ts`); unanchored groups moved there
- *     verbatim, anchored ones stayed here as named operations. Behavior identical.
- *   - Plan 9 Phase 4 stage 2 (2026-11-05): every run-ending operation proposes
- *     to the exit gate (harness ends as harness-authority proposals the gate
- *     accepts as before); the anchored operations moved to
- *     `turn-guard-operations.ts` with the gate scripts. Behavior identical.
- *
- * Spec: wiki/Planning/Implementation-Plans/2026-05-28-canonical-refactor.md §3 line 468 + §5.5a.
  */
 import { Effect } from "effect";
 import type { LogEvent } from "@reactive-agents/observability";

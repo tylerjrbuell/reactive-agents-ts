@@ -1,4 +1,3 @@
-// File: src/kernel/loop/budget-pre-call.ts
 /**
  * The run-budget check before a kernel think call.
  *

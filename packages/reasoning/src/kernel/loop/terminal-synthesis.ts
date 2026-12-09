@@ -1,4 +1,3 @@
-// File: src/kernel/loop/terminal-synthesis.ts
 /**
  * The ONE terminal synthesis call — the LLM pass that renders a run's
  * deliverable (Plan 9 Phase 2, one completion authority).

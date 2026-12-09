@@ -240,14 +240,15 @@ GIANT_BAR=1000
 # 2026-12-08 strict cost ceiling: kernel-state.ts 1257->1249 (three inline budget-limit shapes replaced by the shared RunBudgetLimits type, which gains `strict`; +1 strictBudgetRefusal meta field).
 # 2026-12-07 sub-agent model and tool policy: builder.ts 2194->2192 (withDynamicSubAgents options typed as the shared DynamicSubAgentOptions instead of an inline shape).
 # 2026-12-08 strict cost ceiling (runtime): types.ts 1016->1015 (budgetLimits JSDoc condensed; +1 `strict` schema field), runtime-types.ts 1065->1064 (EventBus JSDoc condensed; +2 light-runtime fields); builder.ts, runtime.ts unchanged (comments condensed to offset the new field/layer/options).
+# 2026-12-09 comment-only deletion pass (kernel/loop): runner.ts 839->796, iterate-pass.ts 263->235.
 SIZE_BASELINE=(
   "runtime/src/reactive-agent.ts:1834"
   "runtime/src/chat/engine.ts:654"
   "runtime/src/builder.ts:2192"
   "runtime/src/execution-engine.ts:944"
   "reasoning/src/kernel/capabilities/decide/arbitrator.ts:796"
-  "reasoning/src/kernel/loop/runner.ts:839"
-  "reasoning/src/kernel/loop/iterate-pass.ts:263"
+  "reasoning/src/kernel/loop/runner.ts:796"
+  "reasoning/src/kernel/loop/iterate-pass.ts:235"
   "reasoning/src/strategies/plan-execute.ts:735"
   "benchmarks/src/runner.ts:937"
   "core/src/services/event-bus.ts:188"

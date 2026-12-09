@@ -1,4 +1,3 @@
-// File: src/kernel/loop/turn-guard-operations.ts
 /**
  * The guard and control operations of the kernel turn (Plan 9 Phase 4) — the
  * `KERNEL_TURN_OPERATIONS` entries whose bodies the CI gates
@@ -18,11 +17,6 @@
  * gate's `ExitDisposition`. The turn runner (`runKernelTurn`) maps it to
  * the pass signal. No operation returns `"break"` (the type forbids it; pinned).
  *
- * Three heavy blocks delegate to named phase-step helpers under `runner-helpers/`:
- *   · `applyStrategySwitch`     — reinit for a new strategy + reset counters
- *                                 (shared by dispatcher + loop-detector switch).
- *   · `runStallDeliverableStep` — harness stall / deliverable decision tree.
- *   · `resolveDetectedLoop`     — confirmed-loop recovery / deliver / fail tree.
  */
 import { Effect } from "effect";
 import { modelSynthesisDeliverable, sentinelDeliverable } from "@reactive-agents/core";
@@ -171,9 +165,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           }
         }
 
-        // ── E3 pace ACTIONS — turn the just-computed pace band into actuator
-        // actions. Decomposed verbatim to ./iterate-assessment-seam.ts
-        // (quality program Task 9).
         const pace = yield* applyE3PaceActions({
           state: t.state, contract, assessment, currentInput: t.currentInput, currentOptions: t.currentOptions,
           horizon, emitLog,
@@ -274,8 +265,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
         );
         t.state = transitionState(t.state, { consecutiveLowDeltaCount: newConsecutiveLowDelta });
 
-        // Only fire the guard when there are remaining iterations to save
-        // (if we're already at the last iteration, the loop exits naturally).
         const hasRemainingIterations = t.state.iteration < t.currentOptions.maxIterations - 1;
         const missingRequiredForLowDelta = missingRequiredToolsForInput(t.state, t.currentInput);
         // A declared deliverable that has not been produced is the same class of
@@ -297,8 +286,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           shouldExitOnLowDelta({ iteration: t.state.iteration, tokenDelta, consecutiveLowDeltaCount: newConsecutiveLowDelta, tier: profile.tier })
         ) {
           yield* Effect.log(`[token-delta-guard] Early exit: 2 consecutive iterations with <${tierGuards.tokenDeltaThreshold} token delta (delta=${tokenDelta}, iter=${t.state.iteration})`);
-          // Plan 8 item 3: a proposal; the exit gate disposes and emits this
-          // guard's event with an outcome from its decision (Task #43).
           return yield* proposeGuardExit(t.state, "low_delta_guard", "low_delta_guard", passthroughOutputDeliverable(t.state.output), t.currentInput, t.currentOptions, undefined, {
             guard: "low_delta_guard",
             reason: "low_delta",
@@ -316,7 +303,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
   "dispatcher-strategy-switch": (t, cfg) =>
     Effect.gen(function* () {
       const { options, context, hooks } = cfg;
-      // Honor dispatcher-requested strategy switch
       if (t.state.meta.terminatedBy === "dispatcher-strategy-switch") {
         const pending = t.state.meta.dispatchedStrategySwitch;
         const switchCfg = options.strategySwitching;
@@ -349,7 +335,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           } = switchResult.resetCounters);
           return "continue";
         }
-        // Switching not enabled or exhausted — deliver what we have
         return yield* proposeGuardExit(t.state, "switching_exhausted", "switching_exhausted", passthroughOutputDeliverable(t.state.output), t.currentInput, t.currentOptions);
       }
       return "next";
@@ -405,8 +390,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
             const guidance = decision.text;
 
             if (horizon !== undefined) {
-              // Control plane (F3 seam) — resolve redirect vs abstain. Decomposed
-              // verbatim to ./iterate-control-plane-seams.ts (quality Task 9).
               const f3Plane = yield* resolveF3ControlPlane({
                 state: t.state,
                 currentInput: t.currentInput,
@@ -493,10 +476,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
         services, horizon, requiredTools, maxRequiredToolNudges, maxFailureRecoveryRedirects, verifier, emitLog,
       } = cfg;
       const { toolsThisStep, refusedThisStep, laneDecision } = t.pass;
-      // ── Harness artifact stall tracking ─────────────────────────────────
-      // Track whether this iteration produced new non-meta tool observations.
-      // The harness owns completion: when the model stalls but has gathered
-      // useful data, it assembles and delivers the accumulated artifacts.
       const totalArtifacts = countDeliverableCandidates(t.state);
       const artifactDelta = Math.max(0, totalArtifacts - t.prevArtifactCount);
       // E2 (audit 02-#3 stall staleness): the stall counter tracked new
@@ -531,8 +510,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
         t.state.iteration >= 2 &&
         t.state.status === "thinking";
 
-      // ── Control plane (stall seam) — resolve steer vs abstain ───────────────
-      // Decomposed verbatim to ./iterate-control-plane-seams.ts (quality Task 9).
       if (horizon !== undefined && stallTriggered) {
         const stallPlane = yield* resolveStallControlPlane({
           state: t.state, currentInput: t.currentInput, requiredTools, currentOptions: t.currentOptions, horizon, laneDecision,
@@ -627,12 +604,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
             { error: `Oracle forced exit after ${nudgeCount} ignored readyToAnswer signals, but the model never produced a deliverable answer.`, stampReason: true },
             oracleEvent);
         } else if (shouldNudgeForOracle) {
-          // Stage 1: inject mandatory oracle guidance, increment count.
-          //
-          // The nudge text is composed by the Layer 1 intelligent default
-          // builder `buildOracleNudge` (Spec: 2026-05-06-intelligent-default-builders).
-          // The builder owns the M3 Pivot B "describe vs emit" example
-          // pair and the final-attempt escalation footer.
           const mandatoryNudge = buildOracleNudge({
             nudgeCount,
             nudgeLimit: effectiveOracleNudgeLimit,
@@ -685,26 +656,21 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           return "continue";
         }
 
-        // ── Strategy switching ────────────────────────────────────────────
         if (loopMsg !== null) {
           const switchCfg = options.strategySwitching;
           const maxSwitches = switchCfg?.maxSwitches ?? 1;
 
           if (switchCfg?.enabled && t.switchCount < maxSwitches) {
-            // Transition to "evaluating" while we decide
             t.state = transitionState(t.state, { status: "evaluating" });
 
             const evaluation = yield* resolveLoopSwitchEvaluation({
               state: t.state, switchCfg, currentInput: t.currentInput, triedStrategies: t.triedStrategies,
             });
 
-            // Fire evaluated hook regardless of whether switch will happen — observability
             yield* hooks.onStrategySwitchEvaluated(t.state, evaluation);
 
             if (evaluation.shouldSwitch && evaluation.recommendedStrategy) {
               if (horizon !== undefined) {
-                // Control plane (F1) — switch vs abstain (the P5 fix). Decomposed
-                // verbatim to ./iterate-control-plane-seams.ts (quality Task 9).
                 const switchPlane = yield* resolveSwitchControlPlane({
                   state: t.state, currentInput: t.currentInput, requiredTools, currentOptions: t.currentOptions, horizon,
                 });
@@ -742,7 +708,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
                 failureRecoveryRedirects: t.failureRecoveryRedirects,
               } = switchResult.resetCounters);
 
-              // Continue the outer while loop with fresh state
               return "continue";
             }
           }
@@ -813,7 +778,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
             },
           }));
         }
-        // Inject feedback and redirect back to thinking
         const feedbackStep = makeStep(
           "observation",
           `⚠️ Required tools not yet used: ${missingTools.join(", ")}. ` +
@@ -825,7 +789,6 @@ export const GUARD_TURN_OPERATIONS: Omit<TurnOperationImpls, SeamOperationName> 
           output: null,
           steps: [...t.state.steps, feedbackStep],
         });
-        // Continue the loop — kernel will see the feedback in steps
       }
     }
     return Effect.succeed("next");

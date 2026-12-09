@@ -82,7 +82,6 @@ import type { ReasoningStep } from "../../types/index.js";
 // `state.meta.lastShippedTools` (declared by wire-facts.ts' module augmentation).
 import "../capabilities/reason/wire-facts.js";
 
-/** Which record of the run an open-work item comes from. */
 export type OpenWorkSource = "contract" | "todo" | "requested-action" | "failed-write" | "refused-answer-turn";
 
 /**
@@ -107,7 +106,6 @@ export interface OpenWorkItem {
   readonly text: string;
   readonly source: OpenWorkSource;
   readonly basis: RequirementBasis;
-  /** Set when an item that would block was made advisory (see {@link OpenWorkAdvisoryCause}). */
   readonly advisoryBecause?: OpenWorkAdvisoryCause;
 }
 
@@ -229,7 +227,6 @@ function collectOpenWork(
   // The owed-tool rule (comprehend/owed-tools.ts), shared with the tool surface.
   const owedNow = owedTools(input);
   const { change, mutating } = owedNow;
-  // Only the writes that make the thing asked for anchor the request.
   const named = change === undefined ? owedNow.writes : primaryWriteTools(change, owedNow.writes);
   // Fix 2 of the peer-review brief (a write made before the request closing a
   // later one) has no kernel-side boundary to read: a chat turn is a fresh run
@@ -356,10 +353,8 @@ function failedCallGoalMet(
   });
 }
 
-/** The items that may hold a run back (declared or evidence basis): the gate's outstanding work. */
 export const blockingWork = (items: readonly OpenWorkItem[]): readonly OpenWorkItem[] =>
   items.filter((i) => blocksTerminal(i.basis));
 
-/** The items that only advise (heuristic basis): guidance on the gate record, never a reason to deny. */
 export const advisoryWork = (items: readonly OpenWorkItem[]): readonly string[] =>
   items.filter((i) => !blocksTerminal(i.basis)).map((i) => i.text);

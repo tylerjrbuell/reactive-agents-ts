@@ -16,19 +16,12 @@
 
 import { guardEvidence } from "../../utils/guard-evidence.js";
 
-// ── Tier-aware guard thresholds ───────────────────────────────────────────────
-
-/** Per-tier thresholds for kernel guards. */
 export interface TierGuardConfig {
-  /** Token delta below which an iteration is considered "low progress". */
   readonly tokenDeltaThreshold: number;
-  /** Default max same-tool calls before loop detection fires. */
   readonly maxSameToolDefault: number;
-  /** Number of ignored oracle nudges before force-exit. */
   readonly oracleNudgeLimit: number;
 }
 
-/** Tier-specific guard thresholds — local is strict, frontier is lenient. */
 export const TIER_GUARD_THRESHOLDS: Record<string, TierGuardConfig> = {
   // M3 Pivot B (2026-05-06): local-tier oracleNudgeLimit raised from 1 → 2.
   // Empirical evidence (cogito:14b T4 baseline trace 01KQZFH4YSJX6X4BJA94PEZXWG):
@@ -44,8 +37,6 @@ export const TIER_GUARD_THRESHOLDS: Record<string, TierGuardConfig> = {
   large:    { tokenDeltaThreshold: 700,  maxSameToolDefault: 4, oracleNudgeLimit: 3 },
   frontier: { tokenDeltaThreshold: 1000, maxSameToolDefault: 5, oracleNudgeLimit: 3 },
 };
-
-// ── Token-delta guard ─────────────────────────────────────────────────────────
 
 /**
  * Guard: exit when model stops making progress (2 consecutive low-delta iterations).
@@ -84,8 +75,6 @@ export function lowDeltaEvidence(opts: { tokenDelta: number; consecutiveLowDelta
 export function oracleForcedEvidence(nudgeCount: number, nudgeLimit: number) {
   return guardEvidence("readyToAnswerNudgeCount", nudgeCount, nudgeLimit);
 }
-
-// ── Oracle hard gate ──────────────────────────────────────────────────────────
 
 /**
  * Guard: force exit when the pulse oracle has said readyToAnswer=true but the

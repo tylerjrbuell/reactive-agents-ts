@@ -44,7 +44,6 @@ import { deserializeKernelState, serializeKernelState } from "../state/kernel-co
 import { contributeGuidance } from "../state/guidance-channel.js";
 import { transitionState, type KernelState } from "../state/kernel-state.js";
 
-/** How many trailing actions the repeated-call read looks at. */
 const REPEAT_WINDOW = 6;
 const MAX_LISTED = 6;
 const MAX_CALL_CHARS = 120;
@@ -90,7 +89,6 @@ export const isLoopStopped = (state: KernelState): boolean =>
 
 const truncate = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}...` : text);
 
-/** The repeated call among the last {@link REPEAT_WINDOW} actions: the last action's call when it occurs at least twice. */
 function repeatedCallOf(steps: KernelState["steps"]): Pick<LoopStopRecord, "repeatedTool" | "repeatedCall"> {
   const actions = steps.filter((s) => s.type === "action").slice(-REPEAT_WINDOW);
   const last = actions[actions.length - 1];
@@ -164,7 +162,6 @@ export function buildStopRecordFromSerialized(
   }
 }
 
-/** Stamp the record on a loop-stopped state; identity for any other state. */
 export function stampLoopStop(state: KernelState): KernelState {
   if (!isLoopStopped(state)) return state;
   return transitionState(state, {
@@ -195,7 +192,6 @@ export function checkpointLoopStop(state: KernelState): Effect.Effect<void> {
   });
 }
 
-/** The terminal-pipeline step: stamp the stop record, then checkpoint the final state. */
 export const runLoopStopStep = (state: KernelState): Effect.Effect<KernelState> =>
   Effect.gen(function* () {
     const stamped = stampLoopStop(state);
@@ -234,7 +230,6 @@ export function loopResumeGuidanceText(record: LoopStopRecord): string {
   return parts.join(" ");
 }
 
-/** Terminal meta a resume clears: the run is live again, none of these describe it any more. */
 const CLEARED_TERMINAL_META = {
   terminatedBy: undefined,
   previousTerminatedBy: undefined,

@@ -39,8 +39,6 @@ import { carriedProtocolStrikes, chooseFallbackThought } from "../../kernel/capa
 import { handleActing } from "../../kernel/capabilities/act/act.js";
 import { envelopeFromKernelState } from "../../kernel/state/completion-envelope.js";
 
-// ── Public input / output types ──────────────────────────────────────────────
-
 // Defined in kernel-state to avoid circular imports; re-exported here for backward compatibility
 import type { ReActKernelInput, ReActKernelResult } from "../../kernel/state/kernel-state.js";
 export type { ReActKernelInput, ReActKernelResult };
@@ -51,8 +49,6 @@ import {
   buildRunEnvelope,
   mergeRunEnvelopeIntoKernelInput,
 } from "../../kernel/envelope/run-envelope.js";
-
-// ── makeKernel / reactKernel ─────────────────────────────────────────────────
 
 /**
  * Creates a ReAct kernel with a configurable phase pipeline.
@@ -78,7 +74,6 @@ export function makeKernel(options?: { phases?: Phase[] }): ThoughtKernel {
   ): Effect.Effect<KernelState, never, LLMService> => {
     if (state.status === "thinking") return thinkPhase!(state, context);
     if (state.status === "acting") return actPhase!(state, context);
-    // Any other status (done/failed) is terminal — return state unchanged
     return Effect.succeed(state);
   };
 }
@@ -101,9 +96,6 @@ export const reactKernel: ThoughtKernel = makeKernel();
 import { deriveTerminatedBy } from "./terminate-reason.js";
 export { deriveTerminatedBy };
 
-// ── Backwards-compatible wrapper ─────────────────────────────────────────────
-
-/** The inputs one ReAct pass hands `runKernel` — the output of {@link prepareReActPass}. */
 export interface PreparedReActPass {
   readonly kernelInput: KernelInput;
   readonly options: KernelRunOptions;

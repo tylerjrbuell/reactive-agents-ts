@@ -24,7 +24,6 @@ import { WRITING_TOOL_NAMES } from "../capabilities/verify/post-conditions.js";
 import { verifyDelivery } from "../capabilities/verify/delivery-authority.js";
 import { transitionState, type KernelState } from "../state/kernel-state.js";
 
-/** Cap on named inputs in the line: beyond it the count says the rest. */
 const MAX_NAMED = 6;
 
 /** Listed inputs not yet read (task order), by entity as written. Empty when the switch is off. */
@@ -35,7 +34,6 @@ export function unreadListedInputs(state: KernelState): readonly string[] {
   return unmet.flatMap((c) => (c.kind === "InputRead" ? [c.entity] : []));
 }
 
-/** True when a write-tool action step sits at or after `fromStep`. */
 export function wroteSince(state: KernelState, fromStep: number): boolean {
   return state.steps.slice(fromStep).some((s) => {
     if (s.type !== "action") return false;
@@ -44,7 +42,6 @@ export function wroteSince(state: KernelState, fromStep: number): boolean {
   });
 }
 
-/** The guidance line naming the unread inputs, or undefined when there is nothing to say. */
 export function inputOrderLine(state: KernelState, stepsAtPassStart: number): string | undefined {
   if (!wroteSince(state, stepsAtPassStart)) return undefined;
   const unread = unreadListedInputs(state);
@@ -57,7 +54,6 @@ export function inputOrderLine(state: KernelState, stepsAtPassStart: number): st
   );
 }
 
-/** Append the read-before-write line to the pending guidance when it applies. */
 export function applyInputOrderGuidance(state: KernelState, stepsAtPassStart: number): KernelState {
   const line = inputOrderLine(state, stepsAtPassStart);
   return line === undefined

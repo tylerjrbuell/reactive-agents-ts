@@ -19,7 +19,6 @@ import { drainSteeringAtBoundary } from "./steering-drain.js";
 import { passthroughOutputDeliverable } from "./runner-helpers/deliverable.js";
 import { type KernelState } from "../../kernel/state/kernel-state.js";
 
-/** Pause/stop checkpoint + durable/live-inspection observers (former lines 416-473). */
 export function runPassBoundaryCheckpoint(args: {
   state: KernelState;
   readonly _runCtl: RunControllerLike;
@@ -114,7 +113,6 @@ export function runPassBoundaryCheckpoint(args: {
   });
 }
 
-/** Post-phase live-inspection seam + durable HITL paused-state checkpoint (former lines 863-921). Read-only over `state`. */
 export function runPostPhaseCheckpointSeams(args: {
   readonly state: KernelState;
   readonly _runCtl: RunControllerLike | null;

@@ -13,8 +13,6 @@
 import { Effect } from "effect";
 import type { OutputFormat, TaskIntent } from "../../kernel/capabilities/comprehend/task-intent.js";
 
-// ── Types ────────────────────────────────────────────────────────────────────
-
 /** Pre-finalization candidate produced by any termination path. */
 export interface FinalAnswerCandidate {
   /** The raw output text (from assembleDeliverable, model output, or fallback). */
@@ -47,8 +45,6 @@ export interface FormatValidationResult {
   readonly reason?: string;
 }
 
-// ── Format Validation ────────────────────────────────────────────────────────
-
 /**
  * Validate that output conforms to the requested format.
  * Pure function — no LLM calls.
@@ -80,7 +76,6 @@ export function validateOutputFormat(
 }
 
 function validateMarkdown(output: string): FormatValidationResult {
-  // Check for common markdown formatting features
   const hasHeadings = /^#{1,6}\s/m.test(output);
   const hasBold = /\*\*[^*]+\*\*/.test(output) || /__[^_]+__/.test(output);
   const hasItalic = /(?<!\*)\*(?!\*)[^*]+\*(?!\*)/.test(output) || /(?<!_)_(?!_)[^_]+_(?!_)/.test(output);
@@ -98,21 +93,17 @@ function validateMarkdown(output: string): FormatValidationResult {
 }
 
 function validateJson(output: string): FormatValidationResult {
-  // Try parsing directly
   try {
     JSON.parse(output.trim());
     return { valid: true };
   } catch {
-    // noop — try extracting from code fence
   }
-  // Try extracting from ```json ... ``` code fence
   const fenceMatch = output.match(/```(?:json)?\s*\n?([\s\S]*?)```/);
   if (fenceMatch?.[1]) {
     try {
       JSON.parse(fenceMatch[1].trim());
       return { valid: true };
     } catch {
-      // noop
     }
   }
   return { valid: false, reason: "Output is not valid JSON" };
@@ -150,8 +141,6 @@ function validateList(output: string): FormatValidationResult {
   }
   return { valid: false, reason: "No bullet or numbered list structure found" };
 }
-
-// ── Content Completeness Validation ──────────────────────────────────────────
 
 /**
  * Check whether the output mentions the entities the task explicitly named.
@@ -192,8 +181,6 @@ export function validateContentCompleteness(
   return { complete, missingEntities, missingContent };
 }
 
-// ── Candidate Builder ────────────────────────────────────────────────────────
-
 /**
  * Build a `FinalAnswerCandidate` from raw output and task intent.
  */
@@ -210,8 +197,6 @@ export function buildFinalAnswerCandidate(
     summaryHint,
   };
 }
-
-// ── Synthesis Prompt ─────────────────────────────────────────────────────────
 
 /**
  * Build a constrained synthesis prompt for format repair.
@@ -279,8 +264,6 @@ export function buildSynthesisPrompt(
   return lines.join("\n");
 }
 
-// ── De-scaffolding Fallback ──────────────────────────────────────────────────
-
 /** Matches a leading `✓ toolName: ` / `✗ toolName: ` tool-observation scaffolding
  *  marker at the start of a line (tool-execution.ts's success/failure prefix). */
 const SCAFFOLD_PREFIX_RE = /^[✓✗]\s*[\w-]+\s*:\s*/;
@@ -304,8 +287,6 @@ export function deScaffoldRawDeliverable(raw: string): string {
     .filter((block) => block.length > 0)
     .join("\n\n");
 }
-
-// ── Finalization Pipeline ────────────────────────────────────────────────────
 
 /**
  * Canonical finalization pipeline. All termination paths route through here.
@@ -353,7 +334,6 @@ function finalizeOutputSync(
   // structural format looks fine.
   const contentCheck = validateContentCompleteness(candidate.output, intent);
 
-  // No format requested and model-generated → pass through unless content is incomplete
   if (!intent.format && candidate.source === "model") {
     if (!contentCheck.complete) {
       const missing = [...contentCheck.missingEntities, ...contentCheck.missingContent];
@@ -373,7 +353,6 @@ function finalizeOutputSync(
     };
   }
 
-  // No format requested (fallback source) → pass through
   if (!intent.format) {
     return {
       output: candidate.output,
@@ -383,10 +362,8 @@ function finalizeOutputSync(
     };
   }
 
-  // Validate against requested format
   const validation = validateOutputFormat(candidate.output, intent.format);
 
-  // Even if format is structurally valid, content must be complete
   if (validation.valid && contentCheck.complete) {
     return {
       output: candidate.output,
@@ -396,7 +373,6 @@ function finalizeOutputSync(
     };
   }
 
-  // Format or content doesn't match — mark as not validated
   const reasons: string[] = [];
   if (!validation.valid && validation.reason) reasons.push(validation.reason);
   if (!contentCheck.complete) {

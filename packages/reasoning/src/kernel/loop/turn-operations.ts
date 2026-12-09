@@ -1,4 +1,3 @@
-// File: src/kernel/loop/turn-operations.ts
 /**
  * The kernel turn as an ordered list of named operations (Plan 9 Phase 4 /
  * Plan 8 D10). Mirrors `terminal-pipeline.ts`: the order is ONE exported array
@@ -81,13 +80,10 @@ import { emitPlanBudgetExtended, proposePlanBudgetExtension } from "./plan-budge
 export interface TurnPassLocals {
   /** The run's pause/stop controller, read once at pass start. */
   runCtl: RunControllerLike | null;
-  /** `state.tokens` at pass start (token-delta guard baseline). */
   prevTokens: number;
   /** `state.iteration` at pass start: progress fires only when the pass advanced it. */
   iterationAtPassStart: number;
-  /** W4.1 (e) — evidence-staleness iterations at pass start (ledger-derived). */
   evidenceStaleIterations: number;
-  /** F3 marker: step count before the kernel step (failures appended THIS pass). */
   stepsAtPassStart: number;
   /** F1 marker: grounding-redirect count before the Arbitrator could bump it. */
   groundingRedirectsAtPassStart: number;
@@ -95,18 +91,15 @@ export interface TurnPassLocals {
   toolsThisStep: string[];
   /** Calls of `toolsThisStep` a guard refused with no data (`guardRefusedCalls`; duplicates kept). */
   refusedThisStep: readonly string[];
-  /** Gather vs synthesize lane for this pass. */
   laneDecision: LaneDecision;
   /** Pulse `readyToAnswer` as seen by the ICS step (read again by the oracle gate). */
   oracleReady: boolean;
 }
 
-/** The mutable per-pass scope every operation reads and writes. */
 export interface TurnScope extends IterationCarrier {
   readonly pass: TurnPassLocals;
 }
 
-/** A pass's spine scope seeded from the carrier; `pass` starts at its defaults. */
 export function openTurnScope(carrier: IterationCarrier): TurnScope {
   return {
     ...carrier,
@@ -128,10 +121,8 @@ export function openTurnScope(carrier: IterationCarrier): TurnScope {
 type StateSlot = "state" | `state.${keyof KernelState & string}` | `state.meta.${string}`;
 type CarrySlot = `carry.${Exclude<keyof IterationCarrier, "state"> & string}`;
 type PassSlot = `pass.${keyof TurnPassLocals & string}`;
-/** A state slice an operation declares it reads or writes. */
 export type TurnSlot = StateSlot | CarrySlot | PassSlot;
 
-/** One entry of the turn list. */
 export interface TurnOperationSpec {
   readonly name: string;
   readonly reads: readonly TurnSlot[];
@@ -255,13 +246,11 @@ type ProposingOperationName = Extract<OperationEntry, { proposesExit: true }>["n
  */
 export type TurnSignal = "next" | "continue" | ExitDisposition;
 
-/** One operation over the pass scope. */
 export type TurnOperation<S extends TurnSignal = TurnSignal> = (
   t: TurnScope,
   cfg: IterationConfig,
 ) => Effect.Effect<S, never, LLMService>;
 
-/** Implementations keyed by name; only `proposesExit: true` operations may return a gate disposition. */
 export type TurnOperationImpls = {
   readonly [K in KernelTurnOperationName]: TurnOperation<
     K extends ProposingOperationName ? TurnSignal : "next" | "continue"
@@ -282,7 +271,6 @@ export type SeamOperationName =
 export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> = {
   "run-control-checkpoint": (t) =>
     Effect.gen(function* () {
-      // Pause/stop checkpoint: awaits resume() if paused, returns { stop: true } on stop().
       const _runCtl = yield* getRunSlot(runControllerSlot);
       t.pass.runCtl = _runCtl;
       if (_runCtl) {
@@ -391,8 +379,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       // rather than the advanced counter; both hooks of a turn agree.
       const turnIteration = t.state.iteration;
 
-      // 'before think' hooks — may abort iteration. Decomposed verbatim to
-      // ./iterate-before-think-seam.ts (quality program Task 9).
       const beforeThink = yield* runBeforeThinkHooks({
         state: t.state, effectiveInput, eventBus: cfg.services.eventBus, dispatchesThink,
       });
@@ -401,7 +387,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
         return beforeThink.exit;
       }
 
-      // A spent run budget ends the run before the model call (budget-pre-call.ts).
       if (dispatchesThink) {
         const overBudget = yield* proposeBudgetExitBeforeThink({
           state: t.state, input: t.currentInput, taskId: t.currentOptions.taskId ?? t.state.taskId,
@@ -409,8 +394,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
         if (overBudget !== null) return overBudget;
       }
 
-      // The last think call the budget allows is the model's answer turn when
-      // evidence exists and only the answer is outstanding (budget-answer-turn.ts).
       if (dispatchesThink) {
         t.state = yield* reserveBudgetAnswerTurn({
           state: t.state, input: t.currentInput, maxIterations: t.currentOptions.maxIterations,
@@ -442,13 +425,8 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       // Plan 9 item 9: the pass's ONE assessment, after the act; every guard below reads it.
       t.state = yield* assessAfterAct({ state: t.state, currentOptions: t.currentOptions });
 
-      // Live-inspection post-phase seam + durable HITL/interaction paused-state
-      // checkpoint — decomposed verbatim to ./iterate-run-ctl-checkpoint.ts
-      // (quality program Task 9).
       yield* runPostPhaseCheckpointSeams({ state: t.state, _runCtl: t.pass.runCtl });
 
-      // 'after think' hooks — paired with the 'before' fire above, so they
-      // only run when this pass actually dispatched a thinking step.
       if (dispatchesThink) {
         const state = t.state;
         yield* Effect.promise(() =>
@@ -476,7 +454,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
     }),
 
   "scratchpad-sync": (t) => {
-    // Sync scratchpad: kernel may have added entries
     for (const [k, v] of t.state.scratchpad) {
       t.mutableScratchpad.set(k, v);
     }
@@ -572,7 +549,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
         t.prevActionCount = t.state.steps.length;
         yield* emitBookkeepingRefund(t.state, t.currentOptions, toolsThisStep);
       }
-      // Near the plan budget's first-stage bound: the rest only on progress (plan-budget.ts).
       const extension = proposePlanBudgetExtension({ state: t.state, options: t.currentOptions, refunds: bookkeepingRefundsIssued(t.state) });
       if (extension !== undefined) {
         t.state = extension.state;
@@ -584,7 +560,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
     }),
 
   "execution-lane": (t) => {
-    // ── Lane controller (gather vs synthesize) ───────────────────────────
     const laneSeam = applyExecutionLane({ state: t.state, currentInput: t.currentInput });
     t.state = laneSeam.state;
     t.pass.laneDecision = laneSeam.laneDecision;
@@ -593,8 +568,6 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
 
   "broken-tool-exit": (t) =>
     Effect.gen(function* () {
-      // A required tool that keeps failing is an unsatisfiable requirement: end
-      // honestly now instead of stalling to the cap (broken-tool-exit.ts).
       const exit = yield* proposeBrokenToolExit({ state: t.state, input: t.currentInput, options: t.currentOptions });
       if (exit === null) return NEXT;
       t.state = exit.state;
@@ -615,11 +588,8 @@ export const SEAM_TURN_OPERATIONS: Pick<TurnOperationImpls, SeamOperationName> =
       t.state = yield* runIcsNudgeStep({
         state: t.state, currentInput: t.currentInput, effectiveToolsUsed, profile: cfg.profile, shouldAllowIcsNudge,
       });
-      // Read-before-write order: a write made while listed inputs are unread says so (inputCoverage only).
       t.state = applyInputOrderGuidance(t.state, t.pass.stepsAtPassStart);
-      // Compute offload: once data was read, one advisory line says to compute with code-execute (computeOffload only).
       t.state = applyComputeOffloadGuidance(t.state, t.currentInput);
-      // Seeded plan checklist: while a step is unchecked, one advisory line says to work the list.
       t.state = applyFollowPlanGuidance(t.state, t.currentInput, t.pass.stepsAtPassStart);
       return NEXT;
     }),

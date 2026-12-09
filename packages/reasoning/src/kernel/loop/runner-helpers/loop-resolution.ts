@@ -63,14 +63,12 @@ import {
 import { getToolFailureRecovery, steerRecoveryDecision } from "./recovery-steering.js";
 import { toolRecoveryTarget } from "../../state/tool-recovery.js";
 
-/** Outcome of the loop-resolution phase-step. */
 export type LoopResolutionOutcome = "break" | "next";
 
 export interface LoopResolutionArgs {
   readonly state: KernelState;
   readonly currentInput: KernelInput;
   readonly currentOptions: KernelRunOptions;
-  /** The loop-detector message that tripped this resolution (non-null). */
   readonly loopMsg: string;
   /** The detection behind `loopMsg` (pattern id + counter evidence), for trace provenance only. */
   readonly detection?: LoopDetection | null;
@@ -108,7 +106,6 @@ export function resolveDetectedLoop(
       maxRequiredToolNudges,
       emitLog,
     } = args;
-    // Decision provenance spread into every terminal `loop_resolution` record.
     const det = args.detection;
     const loopMeta = det ? { pattern: det.pattern.id, patternName: det.pattern.name, ...det.evidence } : {};
     // Truth item 4 (2026-11-06): builder-config advice is for the developer.
@@ -157,8 +154,6 @@ export function resolveDetectedLoop(
         }),
       );
 
-    // Before failing: if the model has gathered artifacts, succeed with them.
-    // Loops with data → deliver. Loops without data → fail.
     const recovery = getToolFailureRecovery(state, currentInput);
     const shouldNudgeRecovery =
       recovery.failedUnresolved.length > 0 &&
@@ -166,7 +161,6 @@ export function resolveDetectedLoop(
 
     if (shouldNudgeRecovery) {
       failureRecoveryRedirects++;
-      // One recovery decision per turn (state/tool-recovery.ts).
       const decision = steerRecoveryDecision(state, recovery, failureRecoveryRedirects, maxFailureRecoveryRedirects, "loop");
       const guidance = decision.text;
       const recoverySignal = yield* injectSignal(state, {
@@ -189,8 +183,6 @@ export function resolveDetectedLoop(
         steps: [
           ...state.steps,
           makeStep("harness_signal", `⚠️ ${guidance}`, {
-            // Spec §5b (W-Q) — loop recovery redirect. Deterministic: an
-            // unresolved tool failure the run must resolve (evidence-driven).
             intervention: {
               actor: "recovery-steering",
               authorityClass: authorityOf("recovery-steering"),
@@ -214,7 +206,6 @@ export function resolveDetectedLoop(
         if (requiredToolNudgeCount > maxRequiredToolNudges) {
           yield* emitLog({ _tag: "warning", message: `[harness-deliverable] Required-tool nudge budget exhausted in loop detection (${maxRequiredToolNudges}) — delivering ${loopArtifactCount} artifacts`, timestamp: new Date() });
           const d = assembleDeliverable(state);
-          // The nudge budget is spent: a `cap`-kind proposal (accept or handoff).
           return yield* propose("cap", deliverableTerminationReason(d), d, {
             reason: deliverableTerminationReason(d),
             metadata: { loopArtifactCount, trigger: "loop_required_tool_exhausted", ...loopMeta },
@@ -238,8 +229,6 @@ export function resolveDetectedLoop(
           steps: [
             ...state.steps,
             makeStep("harness_signal", `⚠️ ${guidance}`, {
-              // Spec §5b (W-Q) — loop-with-missing-required-tools nudge.
-              // Deterministic: a loop AND a still-missing required tool (facts).
               intervention: {
                 actor: "loop-missing-tools",
                 authorityClass: authorityOf("loop-missing-tools"),
@@ -297,7 +286,6 @@ export function resolveDetectedLoop(
       return { outcome: "break", exit, state: exit.state, failureRecoveryRedirects, requiredToolNudgeCount };
     }
     if (lastThoughtContent && lastThoughtContent.trim().length > 0) {
-      // Model-authored trailing thought → model_synthesis provenance.
       return yield* propose(
         "soft",
         "loop_graceful",

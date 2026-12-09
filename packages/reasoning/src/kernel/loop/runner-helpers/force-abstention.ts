@@ -14,7 +14,6 @@
  */
 
 export interface ForceAbstentionInput {
-  /** True when a declared required tool is absent from the registered schema set. */
   readonly requiredToolUnavailable: boolean;
   /** The unsatisfied required-tool names (empty array when not derivable). */
   readonly missingRequiredTools: readonly string[];
@@ -55,7 +54,6 @@ export interface ForcedAbstention {
   readonly missing: string[];
 }
 
-/** Threshold: ≥2 ungrounded synthesis rejections → force abstention. */
 export const FORCE_UNGROUNDED_THRESHOLD = 2;
 
 /**
@@ -76,11 +74,6 @@ export function decideForcedAbstention(i: ForceAbstentionInput): ForcedAbstentio
     };
   }
   if (i.ungroundedSynthesisRejections >= FORCE_UNGROUNDED_THRESHOLD) {
-    // F1 — grounded-terminal invariant: when the caller identified WHICH
-    // required tools never landed a successful call, name them so the
-    // abstention is auditable ("what grounding was missing"), mirroring the
-    // required-tool-unavailable branch above. No named tools → generic reason
-    // (pre-F1 contract, byte-identical).
     const named = i.ungroundedRequiredTools ?? [];
     if (named.length > 0) {
       return {

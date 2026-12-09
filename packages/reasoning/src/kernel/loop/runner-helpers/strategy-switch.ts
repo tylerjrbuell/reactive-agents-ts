@@ -304,9 +304,6 @@ export function applyStrategySwitch(
       state = transitionState(state, { steps: [...state.steps, ...carriedShaped] });
     }
 
-    // Inject synthetic failure observations so the new strategy immediately
-    // knows which required tools are permanently unavailable, without having
-    // to rediscover this through wasted retry iterations.
     if (handoff.permanentlyFailedTools.length > 0) {
       const failedSteps = handoff.permanentlyFailedTools.map((toolName) =>
         makeStep(

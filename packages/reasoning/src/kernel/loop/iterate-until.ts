@@ -1,4 +1,3 @@
-// File: src/kernel/loop/iterate-until.ts
 /**
  * Iterative-refinement combinator — the highest-leverage move per the
  * strategic direction memo (2026-05-25).

@@ -20,7 +20,6 @@ export interface SignalEffectResult {
   readonly detail?: string;
 }
 
-/** Last tool name observed in the step list (the most recent act). */
 function lastObservedTool(steps: readonly ReasoningStep[]): string | undefined {
   for (let i = steps.length - 1; i >= 0; i--) {
     const s = steps[i];
@@ -31,7 +30,6 @@ function lastObservedTool(steps: readonly ReasoningStep[]): string | undefined {
   return undefined;
 }
 
-/** Whether the last observation's tool+args equal the denied payload. */
 function lastObservationText(steps: readonly ReasoningStep[]): string {
   for (let i = steps.length - 1; i >= 0; i--) {
     const s = steps[i];
@@ -66,7 +64,6 @@ export function classifySignalEffect(
       : { response: "ignored", observedTool, detail: "no final-answer after steer" };
   }
 
-  // required-tool: remediated if the required tool was called.
   if (policy === "required-tool") {
     if (tool && observedTool === tool) {
       return { response: "remediated", observedTool, detail: "required tool called" };
@@ -74,9 +71,6 @@ export function classifySignalEffect(
     return { response: "ignored", observedTool, detail: "required tool not called" };
   }
 
-  // denied-tool-retry: remediated if the denied tool was retried with changed
-  // args (args text differs from the denied payload); contradicted if the
-  // exact same call repeated; ignored if a different tool was called.
   if (policy === "denied-tool-retry") {
     if (!tool) return { response: "ambiguous", observedTool, detail: "no target tool" };
     if (observedTool === tool) {
@@ -93,7 +87,6 @@ export function classifySignalEffect(
     return { response: "ignored", observedTool, detail: "different tool called" };
   }
 
-  // alternate-tool: remediated if the named alternate was called.
   if (policy === "alternate-tool") {
     if (tool && observedTool === tool) {
       return { response: "remediated", observedTool, detail: "alternate tool called" };

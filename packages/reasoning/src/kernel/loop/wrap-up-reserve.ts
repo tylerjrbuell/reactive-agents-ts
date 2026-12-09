@@ -1,4 +1,3 @@
-// File: src/kernel/loop/wrap-up-reserve.ts
 //
 // Wrap-up reserve: on a run seeded with a plan checklist, the last think call
 // the iteration budget allows is the model's turn to answer from the evidence
@@ -27,7 +26,6 @@ import { collectValidatedObservations } from "./runner-helpers/deliverable.js";
 /** The guard name the wrap-up reserve's trace event carries (distinct from the budget answer turn's, so activation is countable). */
 export const WRAP_UP_RESERVE_GUARD = "wrap_up_reserve";
 
-/** Most unchecked steps the hint names; the count says the rest. */
 const MAX_NAMED = 5;
 
 /** A wrap-up reservation: the gate record that withholds tools, and the hint the model reads. */

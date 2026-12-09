@@ -81,7 +81,6 @@ export function unverifiedExecutionClaims(
 const isCorrection = (s: ReasoningStep): boolean =>
   s.metadata?.exitGate?.reason.startsWith(`${CLAIM_CORRECTION_REASON}:`) === true;
 
-/** True once the run's one correction turn was given. */
 export const correctionGiven = (steps: readonly ReasoningStep[]): boolean => steps.some(isCorrection);
 
 /** An outstanding item that is an execution-outcome claim (claimed-actions.ts `describeUnbackedClaim`). */
@@ -91,11 +90,9 @@ export const isClaimItem = (item: string): boolean => item.startsWith(UNVERIFIED
 export const unfinishedClaimLine = (item: string): string =>
   isClaimItem(item) ? item.slice(0, item.indexOf('". ') + 1 || item.length) : item;
 
-/** A model answer: a thought with text that called no tool (narration around a call is not one). */
 const isModelAnswer = (s: ReasoningStep): boolean =>
   s.type === "thought" && (s.metadata?.assistantTurn?.callIds.length ?? 0) === 0 && s.content.trim().length > 0;
 
-/** Index of the correction turn's gate record in `history`, or -1. */
 function correctionAt(history: readonly ReasoningStep[]): number {
   for (let i = history.length - 1; i >= 0; i--) if (isCorrection(history[i]!)) return i;
   return -1;

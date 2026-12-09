@@ -55,7 +55,6 @@ function normalizeForContainment(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
-/** Minimum thought length to be treated as a model-authored final synthesis. */
 export const MIN_MODEL_SYNTHESIS_LENGTH = 100;
 
 /**
@@ -268,7 +267,6 @@ export function commitDeliverable(
 ): KernelState {
   return transitionState(state, {
     output: deliverableToContent(d),
-    // H3: every deliverable carries typed provenance, stamped at the single writer.
     meta: { ...state.meta, deliverableProvenance: provenanceOf(d), ...(extraMeta ?? {}) },
   });
 }
