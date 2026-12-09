@@ -21,7 +21,7 @@ import type { ExecutionContext } from "../types.js";
 import type { AgentDebrief } from "../debrief.js";
 import { readRunLedger } from "./run-ledger-scope.js";
 import { readSettledRunSplit } from "./run-budget-arm.js";
-import { classifyComplexity } from "./util.js";
+import { classifyComplexity, type EngineMetadataKey, type ExecutionReasoningMetadata } from "./util.js";
 import { exportableSteps } from "./exportable-steps.js";
 import { deriveFailureCause } from "./finalize/failure-cause.js";
 import { deriveAgentOutcome } from "./finalize/derive-outcome.js";
@@ -33,7 +33,25 @@ import type { ResultVerificationOutcome } from "./finalize/result-verification.j
 import type { TraceLinkage } from "./finalize/trace-linkage.js";
 import type { EntropyLogEntry, EvidenceTally, ToolCallEntry } from "./execute-event-collectors.js";
 
-type ReasoningResultLike = ExecutionContext["metadata"]["reasoningResult"];
+type CtxReasoningResult = NonNullable<ExecutionContext["metadata"]["reasoningResult"]>;
+type ReasoningResultLike =
+  | (Omit<CtxReasoningResult, "metadata"> & { metadata: CtxReasoningResult["metadata"] & Omit<ExecutionReasoningMetadata, "runLedger"> })
+  | undefined;
+
+/**
+ * Where each engine metadata key goes. Adding a key to `ENGINE_METADATA_KEYS`
+ * fails compilation here until it is classified, so a decoded key cannot be
+ * silently dropped before the result.
+ */
+export const ENGINE_METADATA_DESTINATION = {
+  inputTokens: "result", outputTokens: "result", kernelIterations: "engine", strategyFallback: "result",
+  planOnly: "result", confidence: "result", llmCalls: "result", terminatedBy: "engine",
+  rawTerminatedBy: "engine", selectedStrategy: "engine", harnessAuthoredOutput: "result",
+  awaitingApprovalFor: "result", awaitingInteractionFor: "result", abstention: "result",
+  outstandingCriteria: "result", budgetTerminalPartial: "result", verificationWarning: "result",
+  verdict: "result", extensions: "result", runLedger: "result", scratchpad: "result",
+  lastDialectObserved: "engine",
+} as const satisfies Record<EngineMetadataKey, "result" | "engine">;
 
 export interface ResultAssemblyDeps {
   readonly task: Task;
@@ -233,7 +251,7 @@ export function assembleTaskResult(
       ...(rr?.metadata?.extensions !== undefined ? { extensions: rr.metadata.extensions } : {}),
       ...(rr?.metadata?.strategyFallback === true ? { strategyFallback: true } : {}),
       // A plan-only run (`agent.plan({ strategy })`) says so: its plan is in `extensions.plan`, nothing else ran.
-      ...(rr?.metadata !== undefined && Reflect.get(rr.metadata, "planOnly") === true ? { planOnly: true } : {}),
+      ...(rr?.metadata?.planOnly === true ? { planOnly: true } : {}),
       ...(ctx.metadata.budgetExceeded ? { budgetExceeded: true } : {}),
       complexity: ctx.metadata.taskComplexity ?? classifyComplexity(
         ctx.iteration,
@@ -329,22 +347,16 @@ export function assembleTaskResult(
     // The run's total new evidence (sum of its AssessmentEmitted deltas).
     ...(evidence !== undefined && evidence.assessed > 0 ? { evidenceDelta: evidence.delta } : {}),
     ...(debrief !== undefined ? { debrief } : {}),
-    ...((rr?.metadata as Record<string, unknown> | undefined)?.["awaitingApprovalFor"] !== undefined
-      ? { awaitingApprovalFor: (rr!.metadata as Record<string, unknown>)["awaitingApprovalFor"] as { gateId: string; toolName: string; args: unknown } }
-      : {}),
+    ...(rr?.metadata?.awaitingApprovalFor !== undefined ? { awaitingApprovalFor: rr.metadata.awaitingApprovalFor } : {}),
     // Agentic-UI interaction rail (Task 10): forward the paused
     // interaction descriptor so ReactiveAgent can surface
     // pendingInteraction + persist. Mirrors awaitingApprovalFor above.
-    ...((rr?.metadata as Record<string, unknown> | undefined)?.["awaitingInteractionFor"] !== undefined
-      ? { awaitingInteractionFor: (rr!.metadata as Record<string, unknown>)["awaitingInteractionFor"] as { interactionId: string; kind: string; prompt: string; schemaJson: string } }
-      : {}),
+    ...(rr?.metadata?.awaitingInteractionFor !== undefined ? { awaitingInteractionFor: rr.metadata.awaitingInteractionFor } : {}),
     // O3 C1: forward the run-level abstention surface from the
     // strategy result so ReactiveAgent.projectAbstention(r) can
     // populate AgentResult.abstention. Mirrors awaitingApprovalFor
     // above. Only present when terminatedBy === "abstained".
-    ...((rr?.metadata as Record<string, unknown> | undefined)?.["abstention"] !== undefined
-      ? { abstention: (rr!.metadata as Record<string, unknown>)["abstention"] as { reason: string; missing: readonly string[] } }
-      : {}),
+    ...(rr?.metadata?.abstention !== undefined ? { abstention: rr.metadata.abstention } : {}),
   };
 
   return result;

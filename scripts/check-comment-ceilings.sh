@@ -59,7 +59,7 @@ COMMENT_BASELINE=(
   "packages/reasoning/src/kernel/loop/owed-call-retries.ts:13"
   "packages/reasoning/src/kernel/loop/pending-batch.ts:3"
   "packages/reasoning/src/kernel/loop/plan-budget.ts:38"
-  "packages/reasoning/src/kernel/loop/react-kernel.ts:73"
+  "packages/reasoning/src/kernel/loop/react-kernel.ts:72"
   "packages/reasoning/src/kernel/loop/runner-forced-abstention-inputs.ts:48"
   "packages/reasoning/src/kernel/loop/runner-helpers/deliverable-decision.ts:4"
   "packages/reasoning/src/kernel/loop/runner-helpers/deliverable.ts:34"
@@ -88,7 +88,7 @@ COMMENT_BASELINE=(
   "packages/reasoning/src/kernel/loop/terminate-reason.ts:35"
   "packages/reasoning/src/kernel/loop/terminate.ts:67"
   "packages/reasoning/src/kernel/loop/turn-guard-operations.ts:156"
-  "packages/reasoning/src/kernel/loop/turn-operations.ts:93"
+  "packages/reasoning/src/kernel/loop/turn-operations.ts:87"
   "packages/reasoning/src/kernel/loop/unverified-execution-claim.ts:43"
   "packages/reasoning/src/kernel/loop/wrap-up-reserve.ts:18"
   "packages/runtime/src/engine/abstention-projection.ts:19"
@@ -152,7 +152,7 @@ COMMENT_BASELINE=(
   "packages/runtime/src/engine/stream-object.ts:9"
   "packages/runtime/src/engine/token-usage-stream.ts:3"
   "packages/runtime/src/engine/tool-disclosure.ts:2"
-  "packages/runtime/src/engine/util.ts:97"
+  "packages/runtime/src/engine/util.ts:46"
 )
 
 tmp="$(mktemp -d)"
