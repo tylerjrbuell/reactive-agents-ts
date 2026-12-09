@@ -21,7 +21,6 @@
   import RunCauseCard from "$lib/components/run/RunCauseCard.svelte";
   import RunLiveToolCalls from "$lib/components/run/RunLiveToolCalls.svelte";
   import RunChildren from "$lib/components/run/RunChildren.svelte";
-  import { runChildrenOf } from "$lib/run-children.js";
   import CompareWithPicker from "$lib/components/run/CompareWithPicker.svelte";
   import RerunDrawer from "$lib/components/run/RerunDrawer.svelte";
   import SaveEvalCaseDrawer from "$lib/components/evals/SaveEvalCaseDrawer.svelte";
@@ -91,9 +90,6 @@
   });
   const controlView = $derived($pendingControl ? { kind: $pendingControl.kind, note: controlNote($pendingControl, controlNow) } : undefined);
   const agentStore = getContext<AgentStore>("agentStore");
-  // The run's sub-agent tree, from the desk store's delegation forest.
-  const hierarchy = agentStore.hierarchy;
-  const childRows = $derived(runChildrenOf($hierarchy, runId));
 
   // ── Replay ─────────────────────────────────────────────────────────────
   // null = live; a number = the 1-based kernel loop the views below show.
@@ -593,7 +589,7 @@
         onInspectLoop={(loop) => (traceInspect = { loop })}
       />
       <RunLiveToolCalls events={$runStore.events} live={!isRunSettled($runStore.status)} />
-      <RunChildren rows={childRows} />
+      <RunChildren {runId} />
       <!-- The Answer panel above shows the final answer, so the trace does not open it again. -->
       <TracePanel forkPoints={isRunSettled($runStore.status) ? lineageInfo?.fork : undefined} onFork={(n) => (rerunDrawer = { fork: n })} autoOpenFinal={false} frames={$traceStore} timeline={$timelineStore} status={$runStore.status} streamText={$runStore.streamText} frame={selectedFrame} focus={traceFocus} inspect={traceInspect} safetyMarks={safetySummary.byLoop} {contextWindow} />
     </div>

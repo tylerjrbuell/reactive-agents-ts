@@ -34,10 +34,11 @@ export function registerSvelteLoader(): void {
 export async function renderComponent(
   file: string,
   props: Record<string, unknown> = {},
+  context?: Map<unknown, unknown>,
 ): Promise<string> {
   registerSvelteLoader();
   const mod = (await import(file)) as { default: Component<Record<string, unknown>> };
-  const { body } = render(mod.default, { props });
+  const { body } = render(mod.default, { props, ...(context ? { context } : {}) });
   return body;
 }
 
