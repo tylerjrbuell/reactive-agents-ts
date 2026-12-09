@@ -60,7 +60,7 @@ On a network whose only route out is a forward proxy (a container with an egress
 Rules:
 
 - `https:` targets use `HTTPS_PROXY` and fall back to `HTTP_PROXY`; `http:` targets use `HTTP_PROXY`. `NO_PROXY` accepts hosts, domain suffixes (`.example.com`), `host:port` and `*`. With no variable set, requests go direct exactly as before.
-- The proxy URL must use the `http:` scheme. Credentials in the URL (`http://user:pass@proxy:3128`) are sent only as a `Proxy-Authorization` header and never appear in error messages or logs.
+- `HTTP_PROXY` and `HTTPS_PROXY` must be `http://` proxy URLs. An `https://` proxy URL (TLS to the proxy itself) is not supported on Node: the call fails with an error naming the variable (on Bun the native fetch may handle it). Gemini does not honour the proxy on Node. Credentials in the URL (`http://user:pass@proxy:3128`) are sent only as a `Proxy-Authorization` header and never appear in error messages or logs.
 - On Node the proxy is reached with a built-in CONNECT tunnel; on Bun, with fetch's native `proxy` option. Neither adds a dependency.
 
 Not covered, so plan egress around them:
