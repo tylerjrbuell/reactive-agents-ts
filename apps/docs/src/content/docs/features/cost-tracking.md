@@ -139,6 +139,7 @@ With `strict`, the kernel prices each model call before it is sent:
 - The worst case is the estimated prompt tokens (plus a 10% safety margin) plus `maxTokens` billed at the output rate. It uses the dearest of the model's input, cache-write and long-context rates.
 - If the run's spend plus that worst case would pass `costLimit`, the call's `maxTokens` is lowered to what fits.
 - If fewer than 64 output tokens fit, the call is not sent. The run ends with the existing `budget_exceeded` outcome and one `BudgetExhausted` event.
+- A refusal is sticky. Once a strict call is refused, whether a kernel think call or a direct strategy call, the run ends `budget_exceeded` at the next pre-call check, even if a smaller call would fit.
 - A model with no known price is refused rather than guessed. So is every later call once one call had an unknown price.
 - Each lowering or refusal is recorded in the trace as a harness signal with `origin: "strict-cost-ceiling"`.
 

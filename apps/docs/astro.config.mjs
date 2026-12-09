@@ -840,6 +840,7 @@ export default defineConfig({
                             collapsed: true,
                             items: [
                                 { label: 'Configuration Reference', link: 'reference/configuration/' },
+                                { label: 'Builder Method Defaults', link: 'reference/builder-defaults/' },
                                 { label: 'Portable Agent File', link: 'reference/agent-file/' },
                             ],
                         },

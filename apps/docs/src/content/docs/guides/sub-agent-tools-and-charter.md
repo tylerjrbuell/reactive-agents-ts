@@ -137,6 +137,9 @@ With `charter: true`, a delegated child starts with a charter in its system prom
 - to reply with `FINAL ANSWER:` followed by findings with raw values and sources, then a `BLOCKED:` line naming anything it could not do (`BLOCKED: none` if nothing) and a confidence of low, medium or high.
 
 The charter is opt-in: `.withDynamicSubAgents({ charter: true })` (agent file `dynamicSubAgents.charter`). Across three model tiers it showed no resolvable lift, so it is not default. Its one clear effect: on cogito:14b, children stopped calling write tools (8 of 20 runs without, 0 of 20 with). To stop child side effects, use `tools: { access: "read-only" }`.
+
+On the other two tiers the second measurement (`wiki/Experiments/2026-12-08-subagent-charter-ablation.md`, re-gate) found no lift. `claude-haiku-5-5` read 10 percentage points lower with the charter (60% against 70%), inside the 13-point gap between two identical charter-off arms. `qwen3:latest` also read 10 points lower (40% against 50%, Fisher p = 1.0). The runs are small (10 to 40 per arm), so neither gap is a resolvable effect.
+
 Implementation reference: `buildSubAgentCharter()` in `packages/tools/src/adapters/sub-agent-access.ts`, `composeCharterPrompt()` in `packages/runtime/src/builder/build-effect/sub-agent-access.ts`.
 
 ## What's Next

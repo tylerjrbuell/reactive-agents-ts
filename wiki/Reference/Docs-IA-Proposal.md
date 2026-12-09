@@ -390,6 +390,7 @@ Actions: `keep`, `move` (file path changes, redirect needed), `merge-into` (cont
 | `/reference/cli/diagnose/` | new | self | Rax CLI | rax diagnose subcommands, cause, attribute, trace retention |
 | `/reference/compose-api/` | keep | self | Reference | fix 2 slashless links |
 | `/reference/configuration/` | keep | self | Reference | "Builder Methods" section (lines 312-426) becomes a pointer to builder-api; fix its description |
+| `/reference/builder-defaults/` | new | self | Reference | builder method defaults by area; split from reference/configuration 2026-12-08 when it passed 3,500 words (whitespace count) |
 | `/reference/agent-file/` | new | self | Reference | portable agent file (Open Agent Spec): format, mapping, secrets, errors, limits |
 | `/reference/harness-tags/` | keep | self | Reference |  |
 | `/reference/stability/` | keep | self | Reference |  |

@@ -50,7 +50,7 @@ for await (const event of handle) {
 - The child's id is its run id, `<parentRunId>.<name>-<8hex>`. It is the `runId` on its `AgentStarted` / `AgentCompleted` events and in the run tree, and what `handle.children()` returns. The result object also carries it as `childId`, stripped from the text the parent's model sees.
 - No new child-lifecycle events were added: `AgentStarted` and `AgentCompleted` already carry `parentRunId`, `rootRunId` and `depth`.
 
-Not built yet: a Cortex live-children view. The parent's model gets the same controls through `manage-agents` (next section).
+The Cortex [Run view](/features/cortex/tour/#run-view) lists a run's sub-agents in a read-only **Sub-agents** card; it does not steer, stop or pause them. Steering stays in code (`child.steer()`), and the parent's model gets the same controls through `manage-agents` (next section).
 
 Implementation reference: `ChildAgents` in `packages/runtime/src/child-agents.ts`; `children()` / `child(id)` on `RunHandle` in `packages/runtime/src/run-controller.ts`.
 

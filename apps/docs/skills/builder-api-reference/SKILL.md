@@ -104,12 +104,19 @@ const agent = await ReactiveAgents.create()
 
 | Method | Params | Notes |
 |--------|--------|-------|
-| `.withProvider(p, opts?)` | `"anthropic"\|"openai"\|"gemini"\|"ollama"\|"litellm"\|"test"`; `opts: { baseUrl?, apiKey?, headers?, keepAlive?, openaiPromptCacheKey?, anthropicCacheTtl?, useStoredKey? }` | Required. `useStoredKey: true` (default off): `apiKey` > env var > key saved with `rax keys`/Cortex. `openaiPromptCacheKey` (string, OpenAI only) sends `prompt_cache_key`; `anthropicCacheTtl` (`"5m"` default \| `"1h"`, Anthropic only; 1h writes cost more). Unset = request unchanged |
+| `.withProvider(p, opts?)` | `"anthropic"\|"openai"\|"gemini"\|"ollama"\|"litellm"\|"test"`; `opts: { baseUrl?, apiKey?, headers?, keepAlive?, openaiPromptCacheKey?, anthropicCacheTtl?, useStoredKey? }` | Required. Option details below the table |
 | `.withModel(m, params?)` | `string \| { model, thinking?, temperature?, maxTokens?, numCtx? }`; or `(string, { thinking?, temperature?, maxTokens?, numCtx? })` | Uses provider default if omitted. Unknown keys (e.g. `provider`) throw `ModelOptionError` |
 | `.withRateLimiting(cfg)` | `{ requestsPerMinute?, tokensPerMinute?, maxConcurrent? }` | Provider-level rate limits |
 | `.withCircuitBreaker(cfg?)` | `{ failureThreshold?, cooldownMs?, halfOpenRequests? }` | Retries with backoff on errors |
 | `.withDynamicPricing(provider)` | `PricingProvider` (`openRouterPricingProvider`, `urlPricingProvider(url)`) | Fetches price rows during build; never overrides `withModelPricing`; a failed fetch warns and falls back to the bundled price snapshot (fails the build only under `withStrictValidation()`) |
 | `.withModelPricing(registry)` | `Record<string, { input, output, cacheRead?, cacheWrite5m?, cacheWrite1h? }>` | Your $/1M rates; always win. Unlisted models use the bundled PriceBook snapshot or report price unknown (`metadata.costComplete: false`) |
+
+`.withProvider()` options:
+
+- `useStoredKey: true` (default off): `apiKey` > env var > key saved with `rax keys`/Cortex.
+- `openaiPromptCacheKey` (string, OpenAI only) sends `prompt_cache_key`.
+- `anthropicCacheTtl` (`"5m"` default \| `"1h"`, Anthropic only; 1h writes cost more).
+- Unset options leave the request unchanged.
 
 ### Reasoning & iteration
 
@@ -118,17 +125,33 @@ const agent = await ReactiveAgents.create()
 | `.withReasoning(opts?)` | `{ defaultStrategy?, maxIterations?, enableStrategySwitching?, maxStrategySwitches?, fallbackStrategy? }` | Strategies: `"reactive"`, `"plan-execute-reflect"`, `"tree-of-thought"`, `"reflexion"`, `"adaptive"` |
 | `.withMaxIterations(n)` | `number` | Hard cap; overrides `.withReasoning` value |
 | `.withRequiredTools(cfg)` | `{ tools?, adaptive?, maxRetries? }` | Forces tool calls before completion |
-| `.withHarness(config)` | `HarnessConfig` (plain object; the callback overload is `.compose()`) | Per-agent harness mechanism switches. `parallelToolHint` is on by default: the system prompt asks the model to batch independent tool calls in one reply, only for models whose calibration rates parallel calls `reliable`; `"always"` forces it for any model; `{ parallelToolHint: false }` or `RA_PARALLEL_TOOL_HINT=0` turns it off. Opt-in, off by default and unmeasured: `actionGrounding: true` fails a run whose turn asks for a change but made no successful action call (or claims a change when every action call failed); `verifyCommand: "bun test"` runs that command through `shell-execute` after a run with a successful action call, and a non-zero exit fails the run (needs the terminal and an allowlist permitting the program, else only a warning). `disabledGuards: ["repetition_guard"]` switches off named tool-call guards by id (`GUARD_IDS` from `@reactive-agents/reasoning`), for measurement and ablation only; unknown ids are ignored. Fields and defaults: docs `features/harness-control` |
+| `.withHarness(config)` | `HarnessConfig` (plain object; the callback overload is `.compose()`) | Per-agent harness mechanism switches. Details below the table; fields and defaults: docs `features/harness-control` |
 | `.withStallPolicy(policy)` | `{ ignoredNudgeTolerance?, escalateNudgeContent?, stallThreshold? }` | `stallThreshold` sets the stall threshold whether or not a reactive controller runs; unset it stays 4 with a controller, 2 without |
 | `.withReactiveIntelligence(opts?)` | `{ controller?: { earlyStop?, strategySwitch?, toolFailureRedirect? }, entropy?, telemetry?, ... }` or `false` | On by default. Each `controller` key merges over its default (all `true`), so `{ controller: { earlyStop: false } }` turns off only early stop |
+
+`.withHarness()` fields:
+
+- `parallelToolHint` is on by default: the system prompt asks the model to batch independent tool calls in one reply, only for models whose calibration rates parallel calls `reliable`. `"always"` forces it for any model; `{ parallelToolHint: false }` or `RA_PARALLEL_TOOL_HINT=0` turns it off.
+- `actionGrounding: true` (opt-in, off by default, unmeasured) fails a run whose turn asks for a change but made no successful action call, or claims a change when every action call failed.
+- `verifyCommand: "bun test"` (opt-in, off by default, unmeasured) runs that command through `shell-execute` after a run with a successful action call; a non-zero exit fails the run. It needs the terminal and an allowlist permitting the program, else only a warning.
+- `disabledGuards: ["repetition_guard"]` switches off named tool-call guards by id (`GUARD_IDS` from `@reactive-agents/reasoning`), for measurement and ablation only; unknown ids are ignored.
 
 ### Tools
 
 | Method | Params | Notes |
 |--------|--------|-------|
-| `.withTools(opts?)` | `{ tools?, builtins?, allowedTools?, focusedTools?, disclosure?, schemaBudget?, adaptive?, resultCompression?, maxCallsPerTool?, terminal?, workspace?, additionalRoots?, workspaceContext? }` | Default disclosure is per tier: `"auto"` on local and mid, `"discover"` on large and frontier (no tier: local on Ollama, else mid). `disclosure: "auto"` fits tool schemas into `schemaBudget` tokens per turn (default 4000, integer >= 500 else `ToolsOptionError`): needed and `focusedTools` tools full, relevant tools compact, the rest as tool-index lines callable by name. `"all"` ships every schema full and ignores the budget; `"discover"` keeps the `discover-tools` flow (still the frontier/large default); `"index"` is a deprecated alias of `"auto"`. Disclosure never changes which tools are permitted. No args enables the tools layer, but built-ins are not shown to the model unless named in `builtins` (`true`, names, or toolset aliases like `"research"`), `allowedTools` or required tools, or picked as relevant by the tool classifier. `maxCallsPerTool: { "web-search": 3 }` caps runs per tool for the whole run; a call past the cap is answered "not run", never executed (every strategy). Sub-agents inherit the caps; `.withAgentTool()` can merge its own over them. `workspace: "/abs/dir"` is the agent's working directory: file tools resolve and confine to it, `shell-execute` runs in it, sub-agents inherit it; must exist or `ToolsOptionError`; override per run with `agent.run(task, { workspace })` (also `runStream`, `runEffect`). The workspace is always read-write. `additionalRoots: [{ path: "~/docs" }, { path: "/data/out", access: "read-write" }]` grants more directories to file tools and `shell-execute` (opt-in, `access` default `"read"`; deepest nested root decides; a write needs read-write on both the written and the symlink-resolved path; `~`/`~/x` expand, `~user` refused; stored absolute; sub-agents inherit; recorded on `run-started.config.builder.tools.additionalRoots`; round-trips as `tools.additionalRoots`; refusals list the allowed roots and name this option; `validateAdditionalRoots(value)` from `@reactive-agents/runtime` checks a value without building and returns one typed issue per bad entry, `[]` when valid). `workspaceContext: true` (opt-in, off by default) adds the working directory, its top-level entries, declared manifest scripts and `AGENTS.md`/`CLAUDE.md` (4,000-char cap) to the system prompt's `Environment:` block; enable it only for trusted workspaces, since the instructions file enters the system prompt |
+| `.withTools(opts?)` | `{ tools?, builtins?, allowedTools?, focusedTools?, disclosure?, schemaBudget?, adaptive?, resultCompression?, maxCallsPerTool?, terminal?, workspace?, additionalRoots?, workspaceContext? }` | No args enables the tools layer. Option details below the table |
 | `.withDocuments(docs)` | `DocumentSpec[]` | RAG context injection |
 | `.withPrompts(opts?)` | prompts config | Custom prompt templates |
+
+`.withTools()` options:
+
+- **Built-ins:** no args enables the tools layer, but built-ins are not shown to the model unless named in `builtins` (`true`, names, or toolset aliases like `"research"`), `allowedTools` or required tools, or picked as relevant by the tool classifier.
+- **Disclosure:** the default is per tier: `"auto"` on local and mid, `"discover"` on large and frontier (no tier: local on Ollama, else mid). `disclosure: "auto"` fits tool schemas into `schemaBudget` tokens per turn (default 4000, integer >= 500 else `ToolsOptionError`): needed and `focusedTools` tools full, relevant tools compact, the rest as tool-index lines callable by name. `"all"` ships every schema full and ignores the budget; `"discover"` keeps the `discover-tools` flow (still the frontier/large default); `"index"` is a deprecated alias of `"auto"`. Disclosure never changes which tools are permitted.
+- **Call caps:** `maxCallsPerTool: { "web-search": 3 }` caps runs per tool for the whole run; a call past the cap is answered "not run", never executed (every strategy). Sub-agents inherit the caps; `.withAgentTool()` can merge its own over them.
+- **Workspace:** `workspace: "/abs/dir"` is the agent's working directory: file tools resolve and confine to it, `shell-execute` runs in it, sub-agents inherit it; it must exist or `ToolsOptionError`. Override per run with `agent.run(task, { workspace })` (also `runStream`, `runEffect`). The workspace is always read-write.
+- **Extra roots:** `additionalRoots: [{ path: "~/docs" }, { path: "/data/out", access: "read-write" }]` grants more directories to file tools and `shell-execute` (opt-in, `access` default `"read"`; deepest nested root decides; a write needs read-write on both the written and the symlink-resolved path; `~`/`~/x` expand, `~user` refused; stored absolute; sub-agents inherit; recorded on `run-started.config.builder.tools.additionalRoots`; round-trips as `tools.additionalRoots`; refusals list the allowed roots and name this option). `validateAdditionalRoots(value)` from `@reactive-agents/runtime` checks a value without building and returns one typed issue per bad entry, `[]` when valid.
+- **Workspace context:** `workspaceContext: true` (opt-in, off by default) adds the working directory, its top-level entries, declared manifest scripts and `AGENTS.md`/`CLAUDE.md` (4,000-char cap) to the system prompt's `Environment:` block. Enable it only for trusted workspaces, since the instructions file enters the system prompt.
 
 ### Memory
 
@@ -151,7 +174,9 @@ const agent = await ReactiveAgents.create()
 | Method | Params | Notes |
 |--------|--------|-------|
 | `.withCostTracking(opts?)` | `{ perRequest?, perSession?, daily?, monthly? }` | USD budgets; throws on breach |
-| `.withBudget(limits)` | `{ tokenLimit?, costLimit?, strict?, warningRatio?, maxIterations?, minIterations?, timeout?, llmTimeout? }` | In-loop run cap. `strict: true` (needs `costLimit`, else the wither throws) prices each model call at its worst case first, lowers `maxTokens` to fit or refuses, and ends the run `budget_exceeded`; a model with no known price is refused. Children draw on the parent's remaining allowance |
+| `.withBudget(limits)` | `{ tokenLimit?, costLimit?, strict?, warningRatio?, maxIterations?, minIterations?, timeout?, llmTimeout? }` | In-loop run cap. Strict-ceiling details below the table |
+
+`.withBudget({ strict: true })` needs `costLimit`, else the wither throws. It prices each model call at its worst case first, lowers `maxTokens` to fit or refuses, and ends the run `budget_exceeded`; a model with no known price is refused. A refusal is sticky: once a strict call is refused, whether a kernel think call or a direct strategy call, the run ends `budget_exceeded` at the next pre-call check, even if a smaller call would fit. Children draw on the parent's remaining allowance.
 
 ### Observability & logging
 
@@ -167,16 +192,22 @@ const agent = await ReactiveAgents.create()
 | `.withGateway(opts?)` | `GatewayOptions` | Persistent agent with heartbeats/crons/webhooks. `queue: { capacity?, overflow?: "drop-oldest" \| "drop-newest" }` bounds the inbound queue so overlapping events are queued, not dropped. Crons are durable: list them with `agent.schedules()` |
 | `.withA2A(opts?)` | `{ port?, basePath? }` | A2A server (JSON-RPC 2.0 + SSE) |
 | `.withStreaming(opts?)` | `{ density?: "tokens"\|"full" }` | Streaming output |
-| `.withAgentTool(name, cfg)` | name + `{ agent }` | Local agent registered as a tool. `parameters` (an array of tool parameters, or a JSON Schema) gives the parent model typed per-call arguments instead of one free-form `input` string. `access: "read-only"` keeps the sub-agent to tools declared read-only |
+| `.withAgentTool(name, cfg)` | name + `{ agent }` | Local agent registered as a tool; see the notes below the table |
 | `.withDebrief(enabled?)` | `boolean` (default `true`) | Post-run debrief, independent of memory. Unset it follows `.withMemory()`; `.withDebrief(false)` turns it off with memory on |
-| `.withDynamicSubAgents(opts?)` | `{ maxIterations?, maxRecursionDepth?, model?, allowedModels?, tools?: { allow?, deny?, access? }, charter? }` | Dynamic sub-agent spawning. `charter` (default `true`) opens each child's prompt with the delegate charter; `false` restores the plain directive. `model` = default child model; `allowedModels` = what the parent LLM may pick per spawn (unset = it cannot choose); `tools` deny wins, allow narrows only; `tools.access: "read-only"` keeps children to tools declared read-only (a spawn call can only tighten it) |
+| `.withDynamicSubAgents(opts?)` | `{ maxIterations?, maxRecursionDepth?, model?, allowedModels?, tools?: { allow?, deny?, access? }, charter? }` | Dynamic sub-agent spawning; see the notes below the table |
 | `.withRemoteAgent(name, url)` | name + A2A URL | Remote A2A agent as callable tool |
 | `.withCortex(url?)` | optional URL | Cortex desk server integration |
 | `.withHealthCheck()` | — | Self-monitoring health endpoint |
 | `.withErrorHandler(fn)` | `(err, ctx) => void` | Custom error handling callback |
-| `.withHook(hook)` | `LifecycleHook` (`{ phase, timing, handler }`) | Lifecycle callbacks, once per phase occurrence. Engine phases (`bootstrap` … `complete`) get `ExecutionContext`; `think` / `act` / `observe` get `KernelTurnHookContext \| ExecutionContext`: narrow with `"metadata" in ctx` before reading engine fields |
+| `.withHook(hook)` | `LifecycleHook` (`{ phase, timing, handler }`) | Lifecycle callbacks, once per phase occurrence; context types below the table |
 | `.withSelfImprovement()` | — | Meta-learning from past runs |
 | `.withExperienceLearning()` | — | Injects prior-run experience tips into context |
+
+Notes on the table above:
+
+- `.withAgentTool()`: `parameters` (an array of tool parameters, or a JSON Schema) gives the parent model typed per-call arguments instead of one free-form `input` string. `access: "read-only"` keeps the sub-agent to tools declared read-only.
+- `.withDynamicSubAgents()`: `charter` is opt-in (default off, so the plain sub-agent directive stays; the ablation rejected it as default-on); `charter: true` opens each child's prompt with the delegate charter. `model` is the default child model. `allowedModels` is what the parent LLM may pick per spawn (unset = it cannot choose). For `tools`, deny wins and allow only narrows. `tools.access: "read-only"` keeps children to tools declared read-only (a spawn call can only tighten it).
+- `.withHook()`: engine lifecycle phases (`bootstrap` … `complete`) get `ExecutionContext`; `think` / `act` / `observe` get `KernelTurnHookContext | ExecutionContext`, so narrow with `"metadata" in ctx` before reading engine fields.
 
 ### Build
 

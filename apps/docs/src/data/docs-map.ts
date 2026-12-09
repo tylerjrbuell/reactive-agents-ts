@@ -165,6 +165,7 @@ export const DOCS_MAP_GROUPS: readonly DocsMapGroup[] = [
     links: [
       { text: "Builder API", href: "/reference/builder-api/" },
       { text: "Configuration", href: "/reference/configuration/" },
+      { text: "Builder Method Defaults", href: "/reference/builder-defaults/" },
       { text: "CLI Commands", href: "/reference/cli/" },
       { text: "rax run", href: "/reference/cli/run/" },
       { text: "Diagnose a Run", href: "/reference/cli/diagnose/" },

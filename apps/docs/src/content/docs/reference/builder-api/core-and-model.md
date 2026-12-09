@@ -56,8 +56,10 @@ Extra key/value context merged into the system prompt's `Environment:` block (fr
 | -------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `withModel`    | `(model: string, params?: Omit<ModelParams, "model">) => this`                               | Set the LLM model by name (e.g., `"claude-sonnet-4-6"`), optionally with `thinking`, `temperature`, `maxTokens`, `numCtx` |
 | `withModel`    | `(params: ModelParams) => this`                                                              | Set model with advanced parameters: `thinking`, `temperature`, `maxTokens`, `numCtx`. `model` may be omitted to keep the provider default |
-| `withThinking` | `(options?: boolean \| ThinkingOptions) => this`                                             | Enable native thinking / reasoning mode with optional effort + budget. The rich-config home for thinking; `.withModel({ thinking })` remains the quick boolean. `true` / absent enables, `false` disables, or pass `{ effort, budgetTokens }`. Off unless enabled. |
+| `withThinking` | `(options?: boolean \| ThinkingOptions) => this`                                             | Enable native thinking / reasoning mode with optional effort + budget; see below. Off unless enabled. |
 | `withProvider` | `(provider: "anthropic" \| "openai" \| "ollama" \| "gemini" \| "groq" \| "xai" \| "litellm" \| "test", options?: WithProviderOptions) => this` | Set the LLM provider. Options: `baseUrl`, `apiKey`, `headers`, `keepAlive`, `openaiPromptCacheKey`, `anthropicCacheTtl`, `useStoredKey`. See [Provider keys](#provider-keys) and [Prompt cache options](#prompt-cache-options) |
+
+`withThinking` is the rich-config home for thinking; `.withModel({ thinking })` remains the quick boolean. `true` or no argument enables, `false` disables, or pass `{ effort, budgetTokens }`.
 
 ### Provider keys
 

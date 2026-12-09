@@ -366,9 +366,11 @@ The server route can pass content parts to `agent.runStream()` or `session.chat(
 | Package | Exports |
 |---------|---------|
 | `@reactive-agents/react` | `useAgent`, `useAgentStream`; drop-in blocks at `/components`, Markdown at `/markdown`, `styles.css` |
-| `@reactive-agents/vue` | `useAgent`, `useAgentStream`; from 0.20.1 `useRun`, `useResumableRun`, `useInteractions`, `useTaskInbox`, `useRunCost`, `useRunSteps`, `decideApproval`, `respondToInteraction` (Vue 3.2+); drop-in blocks at `/components`, Markdown at `/markdown`, `styles.css` |
+| `@reactive-agents/vue` | `useAgent`, `useAgentStream`; more from 0.20.1 (list below the table); drop-in blocks at `/components`, Markdown at `/markdown`, `styles.css` |
 | `@reactive-agents/svelte` | `createAgent`, `createAgentStream` |
 | `@reactive-agents/runtime` | `AgentStream` (server-side SSE adapter) |
+
+From 0.20.1 `@reactive-agents/vue` also exports `useRun`, `useResumableRun`, `useInteractions`, `useTaskInbox`, `useRunCost`, `useRunSteps`, `decideApproval` and `respondToInteraction` (Vue 3.2+).
 
 ## Pitfalls
 
