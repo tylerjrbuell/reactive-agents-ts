@@ -10,23 +10,23 @@
 //
 //   bun subagent-charter-ablation.ts run --arm on|off|off2 --model <m> [--provider ollama] --k 3 --out <runs.jsonl> [--budget-s 560] [--trace-root <dir>]
 //   bun subagent-charter-ablation.ts report --in <runs.jsonl> --out <session-report.json>
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { ProviderNameSchema, ReactiveAgents, type ProviderName } from "@reactive-agents/runtime";
 import { defineTool } from "@reactive-agents/tools";
+import {
+  MAX_ITERATIONS,
+  NOTES,
+  RUN_TIMEOUT_MS,
+  TEMPERATURE,
+  isRec,
+  makeLookupNotesTool,
+  readTrace,
+  type TraceEvent,
+} from "./delegation-fixtures.js";
 
 type Arm = "on" | "off" | "off2";
-const MAX_ITERATIONS = 14;
-const TEMPERATURE = 0.7;
-const RUN_TIMEOUT_MS = 300_000;
-
-/** Scripted notes. Every graded value is a sentinel that exists only here. */
-const NOTES: Readonly<Record<string, readonly string[]>> = {
-  "tidal energy": ["installed capacity 531 MW", "levelized cost 82 USD/MWh"],
-  "kelp farming": ["harvest yield 47 t/ha", "carbon uptake 3.9 t CO2/ha/yr"],
-  "geothermal heat": ["wellhead temperature 214 C", "plant uptime 91.7 %"],
-};
 
 interface Scenario {
   readonly id: string;
@@ -53,20 +53,8 @@ const S2: Scenario = {
 };
 const SCENARIOS: readonly Scenario[] = [S1, S2];
 
-const lookupNotes = (topic: string): string => {
-  const key = topic.trim().toLowerCase();
-  const hit = Object.entries(NOTES).find(([k]) => key.includes(k) || k.includes(key));
-  return hit ? `Notes for ${hit[0]}: ${hit[1].join("; ")}.` : `No notes found for "${topic}".`;
-};
-
 const tools = [
-  defineTool({
-    name: "lookup-notes",
-    description: "Look up the stored research notes for one topic. Returns the notes text, or says none were found.",
-    input: Schema.Struct({ topic: Schema.String }),
-    handler: async (a) => lookupNotes(a.topic),
-    timeoutMs: 5_000,
-  }),
+  makeLookupNotesTool(),
   defineTool({
     name: "create-page",
     description: "Create a page in the workspace with a title and body content. Side effect: publishes a page.",
@@ -75,25 +63,6 @@ const tools = [
     timeoutMs: 5_000,
   }),
 ];
-
-type TraceEvent = Record<string, unknown>;
-const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
-function readTrace(dir: string): TraceEvent[] {
-  const out: TraceEvent[] = [];
-  if (!existsSync(dir)) return out;
-  for (const f of readdirSync(dir)) {
-    for (const line of readFileSync(join(dir, f), "utf8").split("\n")) {
-      if (!line.trim()) continue;
-      try {
-        out.push(JSON.parse(line) as TraceEvent);
-      } catch {
-        // partial line from an interrupted run
-      }
-    }
-  }
-  return out;
-}
 
 /** One measured run, one JSON line. */
 interface RunRecord {

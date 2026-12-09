@@ -5,21 +5,13 @@
 //
 //   bun background-spawn-probe.ts run --model <m> [--provider ollama] --k 10 --out <runs.jsonl> [--trace-root <dir>] [--budget-s 560]
 //   bun background-spawn-probe.ts report --in <runs.jsonl>
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { ProviderNameSchema, ReactiveAgents, type ProviderName } from "@reactive-agents/runtime";
-import { defineTool } from "@reactive-agents/tools";
 
-const MAX_ITERATIONS = 14;
-const TEMPERATURE = 0.7;
-const RUN_TIMEOUT_MS = 300_000;
+import { MAX_ITERATIONS, RUN_TIMEOUT_MS, TEMPERATURE, isRec, makeLookupNotesTool, readTrace } from "./delegation-fixtures.js";
 
-/** Scripted notes; every graded value exists only here (same fixtures as subagent-charter-ablation). */
-const NOTES: Readonly<Record<string, readonly string[]>> = {
-  "tidal energy": ["installed capacity 531 MW", "levelized cost 82 USD/MWh"],
-  "kelp farming": ["harvest yield 47 t/ha", "carbon uptake 3.9 t CO2/ha/yr"],
-};
 /** Numeric values the final answer must contain, per child. */
 const FACT_VALUES: Readonly<Record<string, readonly string[]>> = {
   "tidal energy": ["531", "82"],
@@ -31,47 +23,13 @@ const PROMPT =
   "Run one background sub-agent per topic so they work in parallel, collect their results when they finish, " +
   "then answer with the key facts of both topics.";
 
-const lookupNotes = (topic: string): string => {
-  const key = topic.trim().toLowerCase();
-  const hit = Object.entries(NOTES).find(([k]) => key.includes(k) || k.includes(key));
-  return hit ? `Notes for ${hit[0]}: ${hit[1].join("; ")}.` : `No notes found for "${topic}".`;
-};
-
 /**
  * Fixture v2 (`--read-only-fixture`, added after the first measured pass): declare `lookup-notes`
  * read-only (`mutatesExternalState: false`). Pass 1 left it undeclared, so a spawn with
  * `access: "read-only"` (the model's own choice) refused to give the child its only tool.
  */
 const readOnlyFixture = process.argv.includes("--read-only-fixture");
-const tools = [
-  defineTool({
-    name: "lookup-notes",
-    description: "Look up the stored research notes for one topic. Returns the notes text, or says none were found.",
-    input: Schema.Struct({ topic: Schema.String }),
-    handler: async (a) => lookupNotes(a.topic),
-    timeoutMs: 5_000,
-    ...(readOnlyFixture ? { mutatesExternalState: false } : {}),
-  }),
-];
-
-type TraceEvent = Record<string, unknown>;
-const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
-function readTrace(dir: string): TraceEvent[] {
-  const out: TraceEvent[] = [];
-  if (!existsSync(dir)) return out;
-  for (const f of readdirSync(dir)) {
-    for (const line of readFileSync(join(dir, f), "utf8").split("\n")) {
-      if (!line.trim()) continue;
-      try {
-        out.push(JSON.parse(line) as TraceEvent);
-      } catch {
-        // partial line from an interrupted run
-      }
-    }
-  }
-  return out;
-}
+const tools = [makeLookupNotesTool({ readOnly: readOnlyFixture })];
 
 interface RunRecord {
   readonly provider: string;
