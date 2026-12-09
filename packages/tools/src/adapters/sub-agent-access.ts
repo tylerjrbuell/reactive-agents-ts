@@ -7,7 +7,6 @@
  */
 import { isReadOnlyTool } from "../read-only.js";
 import type { ToolDefinition } from "../types.js";
-import { SUB_AGENT_DIRECTIVE } from "./agent-tool-adapter.js";
 
 /**
  * Tool access for a delegated child.
@@ -46,7 +45,7 @@ export interface SubAgentCharterInput {
  * The child's system-prompt block: it is a delegate, its answer goes to the
  * parent as a tool result, what it holds, what to do when blocked.
  * Keeps the `FINAL ANSWER:` protocol. Not byte-equal to
- * {@link SUB_AGENT_DIRECTIVE}; callers opt in, the directive stays the default.
+ * `SUB_AGENT_DIRECTIVE` (in agent-tool-adapter.ts); callers opt in, the directive stays the default.
  */
 export const buildSubAgentCharter = (input: SubAgentCharterInput): string => {
   const tools = input.toolNames.length > 0 ? input.toolNames.join(", ") : "(none)";

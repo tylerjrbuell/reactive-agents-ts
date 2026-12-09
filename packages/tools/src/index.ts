@@ -394,6 +394,8 @@ export {
   MAX_RECURSION_DEPTH,
   MAX_PARENT_CONTEXT_CHARS,
   ALWAYS_INCLUDE_TOOLS,
+  SPAWN_AGENT_TOOL_NAME,
+  SPAWN_AGENTS_TOOL_NAME,
 } from "./adapters/agent-tool-adapter.js";
 // Spawn delegation guards: model allowlist check and requested-tools report.
 export { resolveSpawnModel, reportRequestedTools } from "./adapters/spawn-delegation-guard.js";
@@ -404,6 +406,8 @@ export {
   createManageAgentsHandler,
   parseManageAgentsArgs,
   backgroundNextStep,
+  isBackgroundSpawnResult,
+  MANAGE_AGENTS_TOOL_NAME,
   MANAGE_AGENTS_ACTIONS,
   MANAGE_AGENTS_DEFAULT_TIMEOUT_MS,
   MANAGE_AGENTS_MAX_TIMEOUT_MS,

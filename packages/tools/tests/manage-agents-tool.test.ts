@@ -8,9 +8,45 @@ import {
   createSpawnAgentTool,
   createSpawnAgentsTool,
   subAgentResultForDisplay,
+  isBackgroundSpawnResult,
+  SPAWN_AGENT_TOOL_NAME,
+  SPAWN_AGENTS_TOOL_NAME,
+  MANAGE_AGENTS_TOOL_NAME,
   type BackgroundSpawnResult,
   type ManageAgentsArgs,
 } from "../src/index.js";
+
+describe("delegation tool names", () => {
+  it("exported constants pin the literals and match the factories", () => {
+    expect(SPAWN_AGENT_TOOL_NAME).toBe("spawn-agent");
+    expect(SPAWN_AGENTS_TOOL_NAME).toBe("spawn-agents");
+    expect(MANAGE_AGENTS_TOOL_NAME).toBe("manage-agents");
+    expect(createSpawnAgentTool().name).toBe(SPAWN_AGENT_TOOL_NAME);
+    expect(createSpawnAgentsTool().name).toBe(SPAWN_AGENTS_TOOL_NAME);
+    expect(createManageAgentsTool().name).toBe(MANAGE_AGENTS_TOOL_NAME);
+  });
+});
+
+describe("isBackgroundSpawnResult", () => {
+  it("accepts a background start", () => {
+    expect(
+      isBackgroundSpawnResult({ childId: "r.w-ab12", name: "w", status: "running", next: backgroundNextStep("r.w-ab12") }),
+    ).toBe(true);
+  });
+  it("rejects a blocking result, even one carrying childId", () => {
+    expect(
+      isBackgroundSpawnResult({ subAgentName: "w", success: true, summary: "s", tokensUsed: 1, childId: "r.w-ab12" }),
+    ).toBe(false);
+  });
+  it("rejects wrong status, missing next, and junk", () => {
+    expect(isBackgroundSpawnResult({ childId: "x", name: "w", status: "done", next: "n" })).toBe(false);
+    expect(isBackgroundSpawnResult({ childId: "x", name: "w", status: "running" })).toBe(false);
+    expect(isBackgroundSpawnResult({ childId: 1, status: "running", next: "n" })).toBe(false);
+    for (const junk of [null, undefined, "running", 42, [], {}]) {
+      expect(isBackgroundSpawnResult(junk)).toBe(false);
+    }
+  });
+});
 
 const parse = (input: unknown) => Effect.runPromiseExit(parseManageAgentsArgs(input));
 

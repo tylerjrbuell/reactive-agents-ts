@@ -2,6 +2,9 @@ import { Effect, Schema } from "effect";
 import type { ToolDefinition } from "../types.js";
 import { ToolExecutionError } from "../errors.js";
 
+/** Name of the `manage-agents` tool. */
+export const MANAGE_AGENTS_TOOL_NAME = "manage-agents";
+
 /** Default `await` wait, in milliseconds. */
 export const MANAGE_AGENTS_DEFAULT_TIMEOUT_MS = 60_000;
 /** Largest `await` wait, in milliseconds. */
@@ -20,6 +23,17 @@ export interface BackgroundSpawnResult {
   /** The step the model must take next; build it with {@link backgroundNextStep}. */
   readonly next: string;
 }
+
+/**
+ * True when `value` is a {@link BackgroundSpawnResult}: a string `childId`,
+ * `status` exactly `"running"`, and a string `next`. A blocking `SubAgentResult`
+ * (which has no `status`) is not one.
+ */
+export const isBackgroundSpawnResult = (value: unknown): value is BackgroundSpawnResult => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.childId === "string" && v.status === "running" && typeof v.next === "string";
+};
 
 /**
  * The fixed `next` text for a background spawn result: tells the model the child
@@ -83,7 +97,7 @@ export const parseManageAgentsArgs = (
           message:
             `Invalid manage-agents arguments: action must be one of ${MANAGE_AGENTS_ACTIONS.join(", ")}; ` +
             `steer needs a non-empty message; await timeoutMs must be 1..${MANAGE_AGENTS_MAX_TIMEOUT_MS}.`,
-          toolName: "manage-agents",
+          toolName: MANAGE_AGENTS_TOOL_NAME,
           input,
           cause: e,
         }),
@@ -102,7 +116,7 @@ export const createManageAgentsHandler =
 
 /** The `manage-agents` tool definition: one tool to steer this run's sub-agents. */
 export const createManageAgentsTool = (): ToolDefinition => ({
-  name: "manage-agents",
+  name: MANAGE_AGENTS_TOOL_NAME,
   description:
     "Manage the sub-agents you started in this run. " +
     "list: show them (id, name, status, task, elapsed). " +

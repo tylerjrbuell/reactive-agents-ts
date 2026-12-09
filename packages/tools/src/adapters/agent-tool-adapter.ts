@@ -2,6 +2,12 @@ import { Effect, Schema } from "effect";
 import { errorMessage, type AgentDefinition, type Capability } from "@reactive-agents/core";
 import type { ToolDefinition, ToolParameter } from "../types.js";
 import { ToolExecutionError } from "../errors.js";
+import { isBackgroundSpawnResult } from "./manage-agents-tool.js";
+
+/** Name of the `spawn-agent` tool. */
+export const SPAWN_AGENT_TOOL_NAME = "spawn-agent";
+/** Name of the `spawn-agents` tool. */
+export const SPAWN_AGENTS_TOOL_NAME = "spawn-agents";
 
 /**
  * Default sub-agent recursion depth cap.
@@ -172,7 +178,7 @@ export interface SubAgentResult {
   /** Advisory warning from the child's terminal verification. */
   readonly verificationWarning?: string;
   /**
-   * Registry id of the child (`child-<name>-<8hex>`), stamped by the runtime when
+   * Registry id of the child (`<parent.runId>.<name>-<8hex>`), stamped by the runtime when
    * it registers the child. Out-of-band carrier for later check/steer/stop tools;
    * like `childRunLedger` it is stripped by {@link subAgentResultForDisplay}, so
    * the model-facing observation text is unchanged.
@@ -182,14 +188,17 @@ export interface SubAgentResult {
 
 /**
  * Drop the `childRunLedger` and `childId` carriers from one result object (no-op if absent).
- * `childId` is dropped only from a blocking `SubAgentResult` (has `subAgentName`): a
- * `BackgroundSpawnResult` ({ childId, name, status }) carries it for the model on purpose.
+ * `childId` is dropped unless the object is a `BackgroundSpawnResult`
+ * ({@link isBackgroundSpawnResult}), which carries it for the model on purpose.
  */
 const stripChildLedger = (obj: Record<string, unknown>): Record<string, unknown> => {
-  const dropId = "childId" in obj && "subAgentName" in obj;
+  const dropId = "childId" in obj && !isBackgroundSpawnResult(obj);
   if (!("childRunLedger" in obj) && !dropId) return obj;
+  if (dropId) {
+    const { childRunLedger: _ledger, childId: _id, ...rest } = obj;
+    return rest;
+  }
   const { childRunLedger: _ledger, ...rest } = obj;
-  if (dropId) delete rest["childId"];
   return rest;
 };
 
@@ -589,11 +598,6 @@ const deriveInputSchemaFromCapabilities = (
 };
 
 /**
- * Create the `spawn-agent` tool definition used when `.withDynamicSubAgents()`
- * is enabled on the builder. The handler is registered separately by the
- * builder so it can capture the parent's provider/model config as a closure.
- */
-/**
  * The optional `model` parameter, present only when the developer allowed
  * models (`allowedModels` non-empty): enumerated, so the parent picks from the
  * list and can never name a model the developer did not allow.
@@ -637,13 +641,17 @@ const spawnAccessParameter: ToolParameter = {
 };
 
 /**
+ * Create the `spawn-agent` tool definition used when `.withDynamicSubAgents()`
+ * is enabled on the builder. The handler is registered separately by the
+ * builder so it can capture the parent's provider/model config as a closure.
+ *
  * @param allowedModels Model ids the parent may assign to a sub-agent. When
  *   non-empty the tool gains an enumerated `model` parameter; when absent or
  *   empty the schema is unchanged. The handler must check the choice with
  *   `resolveSpawnModel` ({@link ./spawn-delegation-guard.ts}).
  */
 export const createSpawnAgentTool = (allowedModels?: readonly string[]): ToolDefinition => ({
-  name: "spawn-agent",
+  name: SPAWN_AGENT_TOOL_NAME,
   description:
     "Spawn a sub-agent to handle a self-contained subtask. The sub-agent automatically " +
     "inherits all parent capabilities (tools, MCP servers, model, reasoning, guardrails) " +
@@ -722,7 +730,7 @@ export const createSpawnAgentTool = (allowedModels?: readonly string[]): ToolDef
  * The handler is registered by the builder alongside `spawn-agent`.
  */
 export const createSpawnAgentsTool = (allowedModels?: readonly string[]): ToolDefinition => ({
-  name: "spawn-agents",
+  name: SPAWN_AGENTS_TOOL_NAME,
   description:
     "Dispatch multiple sub-agents in parallel with a single tool call. Each sub-agent " +
     "runs independently and simultaneously — use this when tasks have NO dependencies " +
