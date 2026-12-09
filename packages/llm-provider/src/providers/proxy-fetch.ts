@@ -11,6 +11,13 @@
 // small node:http/node:https implementation (CONNECT tunnel for https targets,
 // absolute-URI forwarding for http targets), so no new dependency is needed.
 //
+// Boundary note: this file is the deliberate non-Effect I/O boundary. It must
+// look like the global `fetch` (Promise-returning, rejecting with TypeError),
+// so raw Promise, async/await and thrown failures are intentional here; callers
+// inside Effect wrap it with Effect.tryPromise. Only http:// proxy URLs are
+// supported (CONNECT / absolute-URI over plain TCP to the proxy); an https://
+// proxy URL fails with a message naming the variable and this limit.
+//
 // Security: a proxy URL can carry user:pass. The credentials go only into the
 // Proxy-Authorization header; they never appear in an error message.
 
@@ -91,10 +98,15 @@ const openTunnel = (proxy: URL, host: string, port: string, signal?: AbortSignal
     // Raw socket handshake (not http.request): works the same on Node and Bun.
     const socket = net.connect(Number(proxy.port || "80"), proxy.hostname.replace(/^\[|\]$/g, ""));
     const fail = (e: unknown) => {
+      settle();
       socket.destroy();
       reject(proxyFailure("CONNECT", proxy, e));
     };
-    signal?.addEventListener("abort", () => fail(signal.reason), { once: true });
+    const onAbort = () => fail(signal?.reason);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    // The caller's signal can outlive this request: drop the listener once the
+    // handshake settles (the request phase has its own abort wiring).
+    const settle = () => signal?.removeEventListener("abort", onAbort);
     let head = Buffer.alloc(0);
     const onData = (chunk: Buffer) => {
       head = Buffer.concat([head, chunk]);
@@ -106,6 +118,7 @@ const openTunnel = (proxy: URL, host: string, port: string, signal?: AbortSignal
       if (status !== "200") return fail(`status ${status ?? "?"}`);
       const rest = head.subarray(end + 4);
       if (rest.length > 0) socket.unshift(rest);
+      settle();
       resolve(socket);
     };
     socket.on("data", onData);
@@ -164,7 +177,11 @@ export const makeNodeProxyFetch = (opts: NodeProxyFetchOptions = {}): typeof fet
     const proxy = resolveProxyFor(target, env);
     if (proxy === undefined) return direct(input, init);
     if (proxy.protocol !== "http:") {
-      throw proxyFailure(`unsupported proxy scheme ${proxy.protocol}`, proxy, undefined);
+      const variable = target.protocol === "https:" ? "HTTPS_PROXY/HTTP_PROXY" : "HTTP_PROXY";
+      // No proxy.href here: it could carry credentials.
+      throw new TypeError(
+        `fetch failed: ${variable} has unsupported scheme ${proxy.protocol}//; only http:// proxy URLs are supported (TLS to the proxy itself is not)`,
+      );
     }
     const body = request.body === null ? undefined : Buffer.from(await request.arrayBuffer());
     const headers: Record<string, string> = {};
@@ -175,13 +192,20 @@ export const makeNodeProxyFetch = (opts: NodeProxyFetchOptions = {}): typeof fet
     if (body !== undefined) headers["content-length"] = String(body.length);
     const signal = request.signal;
     return new Promise<Response>((resolve, reject) => {
-      const onResponse = (res: http.IncomingMessage) => resolve(toResponse(res));
-      const onError = (e: unknown) => reject(proxyFailure("request", proxy, e));
       const finish = (req: http.ClientRequest) => {
-        req.once("response", onResponse);
-        req.once("error", onError);
+        // The caller's signal can outlive this request: remove the listener
+        // when the request closes (after the response body ends, so an abort
+        // still cancels a streaming body) or errors.
+        const onAbort = () => req.destroy();
+        const settle = () => signal.removeEventListener("abort", onAbort);
+        req.once("close", settle);
+        req.once("response", (res) => resolve(toResponse(res)));
+        req.once("error", (e) => {
+          settle();
+          reject(proxyFailure("request", proxy, e));
+        });
         if (signal.aborted) req.destroy();
-        signal.addEventListener("abort", () => req.destroy(), { once: true });
+        else signal.addEventListener("abort", onAbort, { once: true });
         req.end(body);
       };
       if (target.protocol === "https:") {

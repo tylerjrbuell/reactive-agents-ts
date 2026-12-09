@@ -352,6 +352,7 @@ export { ModelDiscoveryError, OllamaAuthError, UnknownProviderError } from "./er
 export {
   createLLMProviderLayer,
   createLLMProviderLayerWithConfig,
+  type ProviderModelParams,
 } from "./runtime.js";
 export {
   LLM_PROVIDER_LAYER_NAMES,

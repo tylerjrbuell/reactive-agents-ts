@@ -2,6 +2,7 @@
 // A fake proxy on 127.0.0.1 records what reaches it; no network, no keys.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
+import { getEventListeners } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import * as http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -156,6 +157,33 @@ describe("node proxy fetch against a fake proxy", () => {
   it("an unreachable proxy rejects instead of going direct", async () => {
     const f = makeNodeProxyFetch({ env: { HTTPS_PROXY: "http://127.0.0.1:1" } });
     await expect(f("https://api.openai.com/v1/models")).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it("many sequential requests on one signal leave no abort listeners behind", async () => {
+    const ac = new AbortController();
+    const f = makeNodeProxyFetch({ env: env() });
+    const baseline = getEventListeners(ac.signal, "abort").length;
+    for (let i = 0; i < 10; i++) {
+      const res = await f(`http://127.0.0.1:${originPort}/n${i}`, { signal: ac.signal });
+      await res.text();
+      // refused tunnel: exercises the CONNECT handshake listener too
+      await f("https://api.anthropic.com/v1/x", { signal: ac.signal }).catch(() => undefined);
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(getEventListeners(ac.signal, "abort").length).toBe(baseline);
+  });
+
+  it("an https:// proxy URL fails with a message naming the variable and the http-only limit, without credentials", async () => {
+    const f = makeNodeProxyFetch({ env: { HTTPS_PROXY: "https://u:s3cret@127.0.0.1:9" } });
+    const err = await f("https://api.openai.com/v1/models").then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(TypeError);
+    const msg = (err as Error).message;
+    expect(msg).toContain("HTTPS_PROXY");
+    expect(msg).toContain("only http:// proxy URLs are supported");
+    expect(msg).not.toContain("s3cret");
   });
 
   it("ollamaSdkFetch: undefined with neither proxy nor signal; carries the signal otherwise", async () => {

@@ -10,6 +10,7 @@ import { makeEmbeddingCache } from "./embedding-cache.js";
 import { makeCircuitBreaker } from "./circuit-breaker.js";
 import type { CircuitBreakerConfig } from "./retry.js";
 import type { PricingRegistry } from "./price-book/schema.js";
+import type { ThinkingOptions } from "./thinking/index.js";
 
 /**
  * Layer that wraps the underlying LLMService.embed() with a content-hash
@@ -42,6 +43,27 @@ const makeCircuitBreakerLayer = (config?: Partial<CircuitBreakerConfig>) =>
     }),
   );
 /**
+ * Per-run model parameters accepted by `createLLMProviderLayer`. Each set field
+ * overrides the matching `LLMConfig` value; unset fields leave the env-derived
+ * config unchanged. `baseUrl` / `apiKey` / `headers` feed `LLMConfig.providerConfig`.
+ */
+export interface ProviderModelParams {
+  readonly thinking?: boolean;
+  readonly thinkingOptions?: ThinkingOptions;
+  readonly temperature?: number;
+  readonly maxTokens?: number;
+  readonly numCtx?: number;
+  readonly seed?: number;
+  readonly ollamaTimeoutMs?: number;
+  readonly ollamaKeepAlive?: string | number;
+  readonly openaiPromptCacheKey?: string;
+  readonly anthropicCacheTtl?: "5m" | "1h";
+  readonly baseUrl?: string;
+  readonly apiKey?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+/**
  * Create the LLM provider layer for a specific provider.
  * Uses env vars for configuration by default.
  *
@@ -66,7 +88,7 @@ export const createLLMProviderLayer = (
   provider: LLMProviderName = "anthropic",
   testScenario?: TestTurn[],
   model?: string,
-  modelParams?: { thinking?: boolean; thinkingOptions?: import("./thinking/index.js").ThinkingOptions; temperature?: number; maxTokens?: number; numCtx?: number; seed?: number; ollamaTimeoutMs?: number; ollamaKeepAlive?: string | number; openaiPromptCacheKey?: string; anthropicCacheTtl?: "5m" | "1h"; baseUrl?: string; apiKey?: string; headers?: Record<string, string> },
+  modelParams?: ProviderModelParams,
   circuitBreaker?: Partial<CircuitBreakerConfig> | false,
   pricingRegistry?: PricingRegistry,
 ) => {
