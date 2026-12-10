@@ -19,7 +19,8 @@
 
 import type { Deliverable, Rationale } from "@reactive-agents/core";
 import { deliverableToContent } from "@reactive-agents/core";
-import type { KernelMeta, KernelState } from "../state/kernel-state.js";
+import type { KernelState } from "../state/kernel-state.js";
+import type { TerminalExtraMeta } from "../state/terminal-authority.js";
 import { transitionState } from "../state/kernel-state.js";
 import { commitAbstention, commitDeliverable, commitNoAnswer } from "./runner-helpers/deliverable.js";
 import { describeUnmet } from "../capabilities/verify/post-conditions.js";
@@ -58,10 +59,9 @@ export type TerminateOptions = {
   readonly deliverable: Deliverable;
   /**
    * Additional KernelMeta fields to merge alongside `terminatedBy`. Common use:
-   * `previousTerminatedBy`, `escalateTo`, etc. Do NOT pass `terminatedBy` here
-   * — that's set from `reason`.
+   * `previousTerminatedBy`, `escalateTo`, etc. `terminatedBy` is set from `reason`.
    */
-  readonly extraMeta?: Partial<KernelMeta>;
+  readonly extraMeta?: TerminalExtraMeta;
   /**
    * Optional structured rationale for the termination (v0.11.x).
    * When provided, surfaces on `KernelStateSnapshotEvent.terminationRationale`.

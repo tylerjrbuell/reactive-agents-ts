@@ -28,6 +28,7 @@
 import { Effect } from "effect";
 import { modelSynthesisDeliverable } from "@reactive-agents/core";
 import type { KernelInput, KernelState } from "../../state/kernel-state.js";
+import type { TerminalExtraMeta } from "../../state/terminal-authority.js";
 import { stepTodoWrapUp } from "./todo-wrap-up.js";
 import { DISPATCHER_EARLY_STOP, outstandingItems, proposeExit, type ExitGateDecision, type ExitProposal } from "../../loop/exit-gate.js";
 import { isTemplatedTerminateReason } from "../../loop/terminate-reason.js";
@@ -53,7 +54,7 @@ export function disposeModelExit(
   state: KernelState,
   input: KernelInput,
   intent: ModelAnswerIntent,
-  extraMeta?: Record<string, unknown>,
+  extraMeta?: TerminalExtraMeta,
 ): Effect.Effect<ModelExitDisposition, never, never> {
   // The grounding redirect's off-switch rides the context of the one path a
   // model answer reaches the grounded-terminal gate by.

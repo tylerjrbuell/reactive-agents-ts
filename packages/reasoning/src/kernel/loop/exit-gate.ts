@@ -72,6 +72,7 @@ import {
 } from "../state/kernel-state.js";
 import { contributeGuidance } from "../state/guidance-channel.js";
 import { gateHistory } from "../state/resume-epoch.js";
+import type { TerminalExtraMeta } from "../state/terminal-authority.js";
 import { makeStep } from "../capabilities/sense/step-utils.js";
 import { authorityOf } from "../capabilities/decide/authority.js";
 import { deliverableTextOf } from "../capabilities/reason/assistant-turn.js";
@@ -127,7 +128,7 @@ export interface ExitProposal {
   readonly kind: "soft" | "cap";
   readonly reason: TerminateReason;
   readonly deliverable: Deliverable;
-  readonly extraMeta?: Partial<KernelState["meta"]>;
+  readonly extraMeta?: TerminalExtraMeta;
   /**
    * The guard's own honest failure, used when the gate lets the exit stand on
    * a run with NOTHING to hand off (no validated tool evidence, no model draft)
